@@ -3133,6 +3133,94 @@
         "title": "GraphChangePreviewResponse",
         "type": "object"
       },
+      "GraphDraftCompileRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "actor_key": {
+            "title": "Actor Key",
+            "type": "string"
+          },
+          "expected_revision": {
+            "minimum": 1.0,
+            "title": "Expected Revision",
+            "type": "integer"
+          },
+          "idempotency_key": {
+            "format": "uuid",
+            "title": "Idempotency Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expected_revision",
+          "actor_key",
+          "idempotency_key"
+        ],
+        "title": "GraphDraftCompileRequest",
+        "type": "object"
+      },
+      "GraphDraftCompileResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "compile_attempt_id": {
+            "format": "uuid",
+            "title": "Compile Attempt Id",
+            "type": "string"
+          },
+          "compiled_research_graph_id": {
+            "format": "uuid",
+            "title": "Compiled Research Graph Id",
+            "type": "string"
+          },
+          "context": {
+            "$ref": "#/components/schemas/ApiContext"
+          },
+          "draft_intent_id": {
+            "format": "uuid",
+            "title": "Draft Intent Id",
+            "type": "string"
+          },
+          "graph_artifact_id": {
+            "format": "uuid",
+            "title": "Graph Artifact Id",
+            "type": "string"
+          },
+          "graph_draft_id": {
+            "format": "uuid",
+            "title": "Graph Draft Id",
+            "type": "string"
+          },
+          "graph_draft_revision": {
+            "title": "Graph Draft Revision",
+            "type": "integer"
+          },
+          "graph_fingerprint": {
+            "title": "Graph Fingerprint",
+            "type": "string"
+          },
+          "quality": {
+            "$ref": "#/components/schemas/QualitySummary"
+          },
+          "reused": {
+            "title": "Reused",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "context",
+          "quality",
+          "graph_draft_id",
+          "graph_draft_revision",
+          "draft_intent_id",
+          "compile_attempt_id",
+          "compiled_research_graph_id",
+          "graph_artifact_id",
+          "graph_fingerprint",
+          "reused"
+        ],
+        "title": "GraphDraftCompileResponse",
+        "type": "object"
+      },
       "GraphDraftCreateRequest": {
         "additionalProperties": false,
         "properties": {
@@ -11566,6 +11654,59 @@
           }
         },
         "summary": "Confirm Graph Draft Change",
+        "tags": [
+          "workspace-v022"
+        ]
+      }
+    },
+    "/api/v2/workspace/graph-drafts/{graph_draft_id}/compile": {
+      "post": {
+        "operationId": "compile_graph_draft_api_v2_workspace_graph_drafts__graph_draft_id__compile_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "graph_draft_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Graph Draft Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GraphDraftCompileRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphDraftCompileResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Compile Graph Draft",
         "tags": [
           "workspace-v022"
         ]

@@ -110,6 +110,46 @@ def test_graph_draft_revision_idempotency_and_locked_cascade() -> None:
     assert selected.snapshot.revision == 2
     assert replayed_event.snapshot.revision == 2
 
+    compile_key = uuid.uuid4()
+    compiled = client.post(
+        f"/api/v2/workspace/graph-drafts/{draft.graph_draft_id}/compile",
+        json={
+            "expected_revision": 2,
+            "actor_key": "m3_researcher",
+            "idempotency_key": str(compile_key),
+        },
+    )
+    replayed_compile = client.post(
+        f"/api/v2/workspace/graph-drafts/{draft.graph_draft_id}/compile",
+        json={
+            "expected_revision": 2,
+            "actor_key": "m3_researcher",
+            "idempotency_key": str(compile_key),
+        },
+    )
+    assert compiled.status_code == 200
+    assert replayed_compile.status_code == 200
+    compiled_payload = compiled.json()
+    assert compiled_payload["graph_draft_revision"] == 2
+    assert compiled_payload["compile_attempt_id"] == replayed_compile.json()[
+        "compile_attempt_id"
+    ]
+    assert service.get(draft.graph_draft_id).revision == 2
+
+    reused_compile = service.compile(
+        draft.graph_draft_id,
+        expected_revision=2,
+        actor_key="m3_researcher",
+        idempotency_key=uuid.uuid4(),
+    )
+    assert str(reused_compile.compiled_research_graph_id) == compiled_payload[
+        "compiled_research_graph_id"
+    ]
+    assert reused_compile.compile_attempt_id != uuid.UUID(
+        compiled_payload["compile_attempt_id"]
+    )
+    assert reused_compile.reused is True
+
     with pytest.raises(GraphDraftRevisionConflict):
         service.apply_event(
             draft.graph_draft_id,
@@ -168,6 +208,17 @@ def test_graph_draft_revision_idempotency_and_locked_cascade() -> None:
     assert no_op.applied is False
     assert no_op.snapshot.revision == 3
 
+    blocked_compile = client.post(
+        f"/api/v2/workspace/graph-drafts/{draft.graph_draft_id}/compile",
+        json={
+            "expected_revision": 3,
+            "actor_key": "m3_researcher",
+            "idempotency_key": str(uuid.uuid4()),
+        },
+    )
+    assert blocked_compile.status_code == 409
+    assert blocked_compile.json()["code"] == "selection_conflict"
+
     with engine.connect() as connection:
         revision_count = connection.scalar(
             text(
@@ -183,9 +234,31 @@ def test_graph_draft_revision_idempotency_and_locked_cascade() -> None:
             ),
             {"draft": draft.graph_draft_id},
         )
+        bridge = connection.execute(
+            text(
+                """
+                SELECT b.graph_draft_revision,i.revision,i.intent_document,
+                       d.last_compiled_research_graph_id
+                FROM workspace.v022_graph_draft_compile_binding b
+                JOIN workspace.v022_draft_intent i
+                  ON i.draft_intent_id=b.draft_intent_id
+                JOIN workspace.v022_graph_draft d
+                  ON d.graph_draft_id=b.graph_draft_id
+                WHERE b.graph_draft_id=:draft
+                """
+            ),
+            {"draft": draft.graph_draft_id},
+        ).mappings().one()
     engine.dispose()
     assert revision_count == 3
     assert event_count == 3
+    assert bridge["graph_draft_revision"] == bridge["revision"] == 2
+    assert bridge["intent_document"]["aggregation_inputs"] == [
+        "return_continuation__w120"
+    ]
+    assert str(bridge["last_compiled_research_graph_id"]) == compiled_payload[
+        "compiled_research_graph_id"
+    ]
 
 
 @pytest.mark.skipif(not DATABASE_URL, reason="STYLE_ROTATION_TEST_DATABASE_URL is not set")

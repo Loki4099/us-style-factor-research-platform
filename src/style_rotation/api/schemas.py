@@ -504,6 +504,25 @@ class GraphChangeConfirmRequest(ApiModel):
     idempotency_key: UUID
 
 
+class GraphDraftCompileRequest(ApiModel):
+    expected_revision: int = Field(ge=1)
+    actor_key: str
+    idempotency_key: UUID
+
+
+class GraphDraftCompileResponse(ApiModel):
+    context: ApiContext
+    quality: QualitySummary
+    graph_draft_id: UUID
+    graph_draft_revision: int
+    draft_intent_id: UUID
+    compile_attempt_id: UUID
+    compiled_research_graph_id: UUID
+    graph_artifact_id: UUID
+    graph_fingerprint: str
+    reused: bool
+
+
 class WorkspaceCompileRequest(ApiModel):
     frequency: Literal["weekly", "monthly"]
     asset_security_ids: list[UUID]

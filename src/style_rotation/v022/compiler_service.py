@@ -97,6 +97,96 @@ class GraphCompilerService:
             )
         return DraftIdentity(draft_id, draft_key, revision, fingerprint)
 
+    def ensure_bridge_draft(
+        self,
+        *,
+        graph_draft_id: uuid.UUID,
+        graph_draft_revision: int,
+        catalog_release_id: uuid.UUID,
+        intent: DraftIntent,
+        actor_key: str,
+    ) -> DraftIdentity:
+        """Create or verify the immutable compiler input for one exact Graph revision."""
+        document = intent.model_dump(mode="json")
+        fingerprint = sha256_hexdigest(document)
+        draft_key = f"graph_draft:{graph_draft_id}"
+        draft_id = uuid.uuid5(
+            uuid.NAMESPACE_URL,
+            f"bird:v0.22:graph-draft:{graph_draft_id}:revision:{graph_draft_revision}",
+        )
+        with self._engine.begin() as connection:
+            release_fingerprint = connection.scalar(
+                text(
+                    "SELECT release_fingerprint FROM workspace.v022_catalog_release "
+                    "WHERE catalog_release_id=:release"
+                ),
+                {"release": catalog_release_id},
+            )
+            if release_fingerprint != intent.catalog_release_fingerprint:
+                raise ValueError("Graph Draft Catalog Release fingerprint mismatch")
+            connection.execute(
+                text(
+                    """
+                    INSERT INTO workspace.v022_draft_intent (
+                      draft_intent_id,catalog_release_id,draft_key,revision,status,
+                      intent_document,intent_fingerprint,created_by
+                    ) VALUES (:id,:release,:key,:revision,'draft',CAST(:intent AS jsonb),
+                              :fingerprint,:actor)
+                    ON CONFLICT (draft_intent_id) DO NOTHING
+                    """
+                ),
+                {
+                    "id": draft_id,
+                    "release": catalog_release_id,
+                    "key": draft_key,
+                    "revision": graph_draft_revision,
+                    "intent": json.dumps(document, sort_keys=True),
+                    "fingerprint": fingerprint,
+                    "actor": actor_key,
+                },
+            )
+            row = connection.execute(
+                text(
+                    "SELECT draft_key,revision,intent_fingerprint,catalog_release_id "
+                    "FROM workspace.v022_draft_intent WHERE draft_intent_id=:id"
+                ),
+                {"id": draft_id},
+            ).mappings().one()
+            if (
+                row["draft_key"] != draft_key
+                or row["revision"] != graph_draft_revision
+                or row["intent_fingerprint"] != fingerprint
+                or row["catalog_release_id"] != catalog_release_id
+            ):
+                raise ValueError("Graph Draft compiler bridge identity collision")
+            connection.execute(
+                text(
+                    """
+                    INSERT INTO workspace.v022_graph_draft_compile_binding (
+                      graph_draft_id,graph_draft_revision,draft_intent_id,
+                      bridge_contract_version
+                    ) VALUES (:draft,:revision,:intent,'v0.22.0')
+                    ON CONFLICT (graph_draft_id,graph_draft_revision) DO NOTHING
+                    """
+                ),
+                {
+                    "draft": graph_draft_id,
+                    "revision": graph_draft_revision,
+                    "intent": draft_id,
+                },
+            )
+            bound_id = connection.scalar(
+                text(
+                    "SELECT draft_intent_id "
+                    "FROM workspace.v022_graph_draft_compile_binding "
+                    "WHERE graph_draft_id=:draft AND graph_draft_revision=:revision"
+                ),
+                {"draft": graph_draft_id, "revision": graph_draft_revision},
+            )
+            if bound_id != draft_id:
+                raise ValueError("Graph Draft revision is bound to another compiler input")
+        return DraftIdentity(draft_id, draft_key, graph_draft_revision, fingerprint)
+
     def compile(self, draft_intent_id: uuid.UUID) -> CompileOutcome:
         with self._engine.connect() as connection:
             row = (

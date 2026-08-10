@@ -34,10 +34,11 @@
 
 ## 尚未完成（不得据此标记 M3 完成）
 
-- 按精确 Graph Draft revision 编译，并把 Graph Draft revision 与旧编译输入桥接身份显式固化；
-- `POST /api/v2/workspace/graph-drafts/{graph_draft_id}/compile`；
 - 前端 Graph Provider：创建/恢复 Draft、事件保存、revision conflict 刷新、
   级联影响确认 UI；
 - M3 全量回归、迁移审计与 `M3_GATE.md`。
 
 在上述项目完成前，v0.22 Workspace 继续保持独立预览入口，不替换 v0.21 默认入口。
+
+精确 revision 编译的后续进展见
+[`M3_EXACT_REVISION_COMPILE_CHECKPOINT.md`](M3_EXACT_REVISION_COMPILE_CHECKPOINT.md)。

@@ -40,6 +40,8 @@ from style_rotation.api.schemas import (
     GraphChangeConfirmRequest,
     GraphChangePreviewRequest,
     GraphChangePreviewResponse,
+    GraphDraftCompileRequest,
+    GraphDraftCompileResponse,
     GraphDraftCreateRequest,
     GraphDraftEventRequest,
     GraphDraftSnapshotResponse,
@@ -94,6 +96,7 @@ from style_rotation.signal.export_jobs import SignalExportJob, SignalResearchExp
 from style_rotation.v022.draft_service import (
     CascadeConfirmationRequired,
     ChangePreviewExpired,
+    GraphDraftCompilationBlocked,
     GraphDraftIdempotencyConflict,
     GraphDraftRevisionConflict,
     GraphDraftService,
@@ -397,7 +400,7 @@ def create_app(
         return JSONResponse(
             status_code=409,
             content=ApiError(
-                code="graph_draft_revision_conflict",
+                code="draft_revision_conflict",
                 message=str(error),
                 details={"current_revision": error.current_revision},
             ).model_dump(),
@@ -410,7 +413,20 @@ def create_app(
         return JSONResponse(
             status_code=409,
             content=ApiError(
-                code="graph_draft_idempotency_conflict", message=str(error)
+                code="idempotency_payload_conflict", message=str(error)
+            ).model_dump(),
+        )
+
+    @app.exception_handler(GraphDraftCompilationBlocked)
+    async def graph_draft_compilation_blocked(
+        _request: Request, error: GraphDraftCompilationBlocked
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=409,
+            content=ApiError(
+                code="selection_conflict",
+                message=str(error),
+                details={"blockers": list(error.blockers)},
             ).model_dump(),
         )
 
@@ -434,7 +450,7 @@ def create_app(
         return JSONResponse(
             status_code=410,
             content=ApiError(
-                code="graph_change_preview_expired", message=str(error)
+                code="impact_preview_expired", message=str(error)
             ).model_dump(),
         )
 
@@ -1259,6 +1275,26 @@ def create_app(
             idempotency_key=request.idempotency_key,
         )
         return graph_draft_response(snapshot, applied=True)
+
+    @app.post(
+        "/api/v2/workspace/graph-drafts/{graph_draft_id}/compile",
+        response_model=GraphDraftCompileResponse,
+        tags=["workspace-v022"],
+    )
+    def compile_graph_draft(
+        graph_draft_id: uuid.UUID, request: GraphDraftCompileRequest
+    ) -> GraphDraftCompileResponse:
+        if graph_drafts is None:
+            raise HTTPException(status_code=503, detail="Graph Draft commands unavailable")
+        outcome = graph_drafts.compile(
+            graph_draft_id,
+            expected_revision=request.expected_revision,
+            actor_key=request.actor_key,
+            idempotency_key=request.idempotency_key,
+        )
+        return GraphDraftCompileResponse(
+            context=_context(), quality=QualitySummary(state="ok"), **outcome.to_dict()
+        )
 
     @app.get(
         "/api/v2/workspace/drafts/{researcher_id}/{draft_key}",

@@ -11,6 +11,12 @@ from sqlalchemy import Engine, text
 from sqlalchemy.engine import Connection, RowMapping
 
 from style_rotation.core.canonical import sha256_hexdigest
+from style_rotation.v022.compiler_service import GraphCompilerService
+from style_rotation.v022.graph import (
+    AggregationSelection,
+    DraftIntent,
+    FeatureSelection,
+)
 from style_rotation.v022.workspace_view import (
     ExplicitFeature,
     GraphWorkspacePreviewService,
@@ -36,6 +42,12 @@ class CascadeConfirmationRequired(RuntimeError):
 
 class ChangePreviewExpired(RuntimeError):
     pass
+
+
+class GraphDraftCompilationBlocked(RuntimeError):
+    def __init__(self, blockers: tuple[dict[str, Any], ...]) -> None:
+        self.blockers = blockers
+        super().__init__("Graph Draft cannot be compiled until all blockers are resolved")
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,12 +96,44 @@ class GraphChangePreview:
         }
 
 
+@dataclass(frozen=True, slots=True)
+class GraphDraftCompileResult:
+    graph_draft_id: uuid.UUID
+    graph_draft_revision: int
+    draft_intent_id: uuid.UUID
+    compile_attempt_id: uuid.UUID
+    compiled_research_graph_id: uuid.UUID
+    graph_artifact_id: uuid.UUID
+    graph_fingerprint: str
+    reused: bool
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "graph_draft_id": str(self.graph_draft_id),
+            "graph_draft_revision": self.graph_draft_revision,
+            "draft_intent_id": str(self.draft_intent_id),
+            "compile_attempt_id": str(self.compile_attempt_id),
+            "compiled_research_graph_id": str(self.compiled_research_graph_id),
+            "graph_artifact_id": str(self.graph_artifact_id),
+            "graph_fingerprint": self.graph_fingerprint,
+            "reused": self.reused,
+        }
+
+
 class GraphDraftService:
     """Transactional Graph Draft state machine backed by immutable revisions."""
 
-    def __init__(self, engine: Engine, workspace: GraphWorkspacePreviewService) -> None:
+    def __init__(
+        self,
+        engine: Engine,
+        workspace: GraphWorkspacePreviewService,
+        compiler: GraphCompilerService | None = None,
+    ) -> None:
         self._engine = engine
         self._workspace = workspace
+        self._compiler = compiler or GraphCompilerService(
+            engine, compiler_version="v022-compiler-m3-v2"
+        )
 
     def create(
         self,
@@ -430,6 +474,167 @@ class GraphDraftService:
                 response,
             )
             return self._get(connection, graph_draft_id, lock=False)
+
+    def compile(
+        self,
+        graph_draft_id: uuid.UUID,
+        *,
+        expected_revision: int,
+        actor_key: str,
+        idempotency_key: uuid.UUID,
+    ) -> GraphDraftCompileResult:
+        request = {
+            "graph_draft_id": graph_draft_id,
+            "expected_revision": expected_revision,
+        }
+        fingerprint = sha256_hexdigest(request)
+        with self._engine.begin() as connection:
+            snapshot = self._get(connection, graph_draft_id, lock=True)
+            replay = self._command_replay(
+                connection,
+                actor_key,
+                "compile_graph_draft",
+                idempotency_key,
+                fingerprint,
+            )
+            if replay is not None:
+                return self._compile_result(replay)
+            if snapshot.revision != expected_revision:
+                raise GraphDraftRevisionConflict(snapshot.revision)
+
+            derived = self._derive(snapshot.intent)
+            if derived["derived_state_fingerprint"] != snapshot.derived_view[
+                "derived_state_fingerprint"
+            ]:
+                raise ValueError("Stored Graph Draft Derived View does not reproduce")
+            blockers = tuple(cast(list[dict[str, Any]], derived["blockers"]))
+            if blockers:
+                raise GraphDraftCompilationBlocked(blockers)
+            root = connection.execute(
+                text(
+                    """
+                    SELECT catalog_release_id,asset_context_fingerprint,
+                           resolved_data_binding_fingerprint
+                    FROM workspace.v022_graph_draft WHERE graph_draft_id=:draft
+                    """
+                ),
+                {"draft": graph_draft_id},
+            ).mappings().one()
+            release_fingerprint = connection.scalar(
+                text(
+                    "SELECT release_fingerprint FROM workspace.v022_catalog_release "
+                    "WHERE catalog_release_id=:release"
+                ),
+                {"release": root["catalog_release_id"]},
+            )
+            intent = self._compiler_intent(
+                snapshot,
+                derived,
+                cast(str, release_fingerprint),
+                root["asset_context_fingerprint"],
+                root["resolved_data_binding_fingerprint"],
+            )
+            bridge = self._compiler.ensure_bridge_draft(
+                graph_draft_id=graph_draft_id,
+                graph_draft_revision=snapshot.revision,
+                catalog_release_id=root["catalog_release_id"],
+                intent=intent,
+                actor_key=actor_key,
+            )
+            outcome = self._compiler.compile(bridge.draft_intent_id)
+            result = GraphDraftCompileResult(
+                graph_draft_id,
+                snapshot.revision,
+                bridge.draft_intent_id,
+                outcome.compile_attempt_id,
+                outcome.compiled_research_graph_id,
+                outcome.graph_artifact_id,
+                outcome.graph_fingerprint,
+                outcome.reused,
+            )
+            connection.execute(
+                text(
+                    "UPDATE workspace.v022_graph_draft "
+                    "SET last_compiled_research_graph_id=:graph,updated_at=now() "
+                    "WHERE graph_draft_id=:draft"
+                ),
+                {"graph": outcome.compiled_research_graph_id, "draft": graph_draft_id},
+            )
+            self._insert_command_result(
+                connection,
+                actor_key,
+                "compile_graph_draft",
+                idempotency_key,
+                fingerprint,
+                result.to_dict(),
+            )
+            return result
+
+    @staticmethod
+    def _compiler_intent(
+        snapshot: GraphDraftSnapshot,
+        derived: dict[str, Any],
+        release_fingerprint: str,
+        asset_context_fingerprint: str,
+        resolved_data_binding_fingerprint: str,
+    ) -> DraftIntent:
+        preset_selections = cast(
+            dict[str, list[str]],
+            snapshot.intent.get("aggregation_parameter_preset_keys", {}),
+        )
+        aggregations: list[AggregationSelection] = []
+        for option in cast(list[dict[str, Any]], derived["aggregations"]):
+            if not option["selected"]:
+                continue
+            available = tuple(cast(list[str], option["parameter_presets"]))
+            selected = tuple(preset_selections.get(option["family_key"], []))
+            if not selected and len(available) == 1:
+                selected = available
+            if not selected and len(available) > 1:
+                raise GraphDraftCompilationBlocked(
+                    (
+                        {
+                            "layer": "aggregation",
+                            "object_key": option["family_key"],
+                            "reason_codes": ["aggregation_parameter_preset_required"],
+                        },
+                    )
+                )
+            aggregations.append(
+                AggregationSelection(
+                    family_key=option["family_key"],
+                    parameter_preset_keys=selected,
+                )
+            )
+        return DraftIntent(
+            catalog_release_fingerprint=release_fingerprint,
+            asset_context_fingerprint=asset_context_fingerprint,
+            resolved_data_binding_fingerprint=resolved_data_binding_fingerprint,
+            frequency=snapshot.intent["frequency"],
+            aggregation_inputs=tuple(derived["aggregation_inputs"]),
+            explicit_features=tuple(
+                FeatureSelection(
+                    feature_key=item["feature_key"], visible_stage=item["stage_no"]
+                )
+                for item in snapshot.intent["explicit_features"]
+            ),
+            aggregations=tuple(aggregations),
+            strategy_keys=tuple(snapshot.intent["strategy_keys"]),
+            defense_keys=tuple(snapshot.intent["defense_keys"]),
+        )
+
+    @staticmethod
+    def _compile_result(document: dict[str, Any]) -> GraphDraftCompileResult:
+        return GraphDraftCompileResult(
+            uuid.UUID(document["graph_draft_id"]),
+            int(document["graph_draft_revision"]),
+            uuid.UUID(document["draft_intent_id"]),
+            uuid.UUID(document["compile_attempt_id"]),
+            uuid.UUID(document["compiled_research_graph_id"]),
+            uuid.UUID(document["graph_artifact_id"]),
+            document["graph_fingerprint"],
+            bool(document["reused"]),
+        )
 
     def _mutate(
         self, current: GraphDraftSnapshot, event_type: str, event: dict[str, Any]

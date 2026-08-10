@@ -685,6 +685,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/workspace/graph-drafts/{graph_draft_id}/compile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Compile Graph Draft */
+        post: operations["compile_graph_draft_api_v2_workspace_graph_drafts__graph_draft_id__compile_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/workspace/graph-drafts/{graph_draft_id}/events": {
         parameters: {
             query?: never;
@@ -2030,6 +2047,54 @@ export interface components {
             /** Impact Token */
             impact_token: string;
             quality: components["schemas"]["QualitySummary"];
+        };
+        /** GraphDraftCompileRequest */
+        GraphDraftCompileRequest: {
+            /** Actor Key */
+            actor_key: string;
+            /** Expected Revision */
+            expected_revision: number;
+            /**
+             * Idempotency Key
+             * Format: uuid
+             */
+            idempotency_key: string;
+        };
+        /** GraphDraftCompileResponse */
+        GraphDraftCompileResponse: {
+            /**
+             * Compile Attempt Id
+             * Format: uuid
+             */
+            compile_attempt_id: string;
+            /**
+             * Compiled Research Graph Id
+             * Format: uuid
+             */
+            compiled_research_graph_id: string;
+            context: components["schemas"]["ApiContext"];
+            /**
+             * Draft Intent Id
+             * Format: uuid
+             */
+            draft_intent_id: string;
+            /**
+             * Graph Artifact Id
+             * Format: uuid
+             */
+            graph_artifact_id: string;
+            /**
+             * Graph Draft Id
+             * Format: uuid
+             */
+            graph_draft_id: string;
+            /** Graph Draft Revision */
+            graph_draft_revision: number;
+            /** Graph Fingerprint */
+            graph_fingerprint: string;
+            quality: components["schemas"]["QualitySummary"];
+            /** Reused */
+            reused: boolean;
         };
         /** GraphDraftCreateRequest */
         GraphDraftCreateRequest: {
@@ -5784,6 +5849,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GraphDraftSnapshotResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    compile_graph_draft_api_v2_workspace_graph_drafts__graph_draft_id__compile_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                graph_draft_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GraphDraftCompileRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphDraftCompileResponse"];
                 };
             };
             /** @description Validation Error */
