@@ -92,13 +92,18 @@ class PhysicalEncodingSeed(StrictModel):
 class PayloadCatalog(StrictModel):
     catalog_type: Literal["v022_payload"]
     catalog_version: SemVer
+    extends: list[str] = Field(default_factory=list)
     contracts: list[PayloadContractSeed] = Field(min_length=1)
-    encodings: list[PhysicalEncodingSeed] = Field(min_length=1)
+    encodings: list[PhysicalEncodingSeed]
 
     @model_validator(mode="after")
     def validate_catalog(self) -> PayloadCatalog:
         _unique("payload contract key", [item.contract_key for item in self.contracts])
         _unique("physical encoding key", [item.encoding_key for item in self.encodings])
+        for value in self.extends:
+            path = PurePosixPath(value)
+            if path.is_absolute() or ".." in path.parts or path.suffix != ".json":
+                raise ValueError("Payload Catalog extends must be a safe relative JSON path")
         return self
 
 
@@ -157,6 +162,31 @@ class NodeInputBindingSeed(StrictModel):
     ordinal: int = Field(ge=0)
 
 
+class NodeOutputFeatureSeed(StrictModel):
+    output_port_key: Key
+    family_key: Key
+    variant_key: Key
+    name: str = Field(min_length=1, max_length=240)
+    formula_identity: str = Field(min_length=1)
+    parameters: dict[str, object]
+    semantic_role: Key
+    unit: Key
+    direction: Literal[
+        "not_applicable",
+        "higher_is_better",
+        "lower_is_better",
+        "higher_is_bullish",
+        "higher_is_bearish",
+    ]
+    payload_contract_key: Key
+    aggregation_readiness: Literal[
+        "aggregation_ready", "not_aggregation_ready", "requires_explicit_adapter"
+    ]
+    research_hypothesis: str = Field(min_length=1)
+    research_tier: Literal["canonical", "sensitivity", "research_only", "compatibility"]
+    output_semantics: dict[str, object]
+
+
 class ProcessingNodeSeed(StrictModel):
     node_key: Key
     variant_key: Key
@@ -172,6 +202,7 @@ class ProcessingNodeSeed(StrictModel):
     execution_contract: dict[str, object]
     ports: list[NodePortSeed] = Field(min_length=2)
     input_bindings: list[NodeInputBindingSeed] = Field(min_length=1)
+    output_features: list[NodeOutputFeatureSeed] = Field(min_length=1)
 
     @model_validator(mode="after")
     def validate_ports(self) -> ProcessingNodeSeed:
@@ -185,6 +216,26 @@ class ProcessingNodeSeed(StrictModel):
         _unique("bound input port", [item.input_port_key for item in self.input_bindings])
         if {item.input_port_key for item in self.input_bindings} != inputs:
             raise ValueError("Every input port must have exactly one required fixed binding")
+        _unique(
+            "node output feature variant",
+            [item.variant_key for item in self.output_features],
+        )
+        _unique(
+            "node output feature port",
+            [item.output_port_key for item in self.output_features],
+        )
+        if {item.output_port_key for item in self.output_features} != outputs:
+            raise ValueError("Every output port must map to exactly one Feature Variant")
+        port_contracts = {
+            item.port_key: item.payload_contract_key
+            for item in self.ports
+            if item.direction == "output"
+        }
+        if any(
+            port_contracts[item.output_port_key] != item.payload_contract_key
+            for item in self.output_features
+        ):
+            raise ValueError("Output Feature and output port Payload Contracts must match")
         return self
 
 
@@ -195,8 +246,21 @@ class ProcessingCatalog(StrictModel):
 
     @model_validator(mode="after")
     def validate_catalog(self) -> ProcessingCatalog:
-        _unique("processing node key", [item.node_key for item in self.nodes])
         _unique("processing node variant key", [item.variant_key for item in self.nodes])
+        definitions: dict[str, tuple[str, str]] = {}
+        for item in self.nodes:
+            identity = (item.name, item.algorithm_identity)
+            previous = definitions.setdefault(item.node_key, identity)
+            if previous != identity:
+                raise ValueError("Node Definition identity must be stable across Variants")
+        _unique(
+            "produced feature variant",
+            [
+                output.variant_key
+                for item in self.nodes
+                for output in item.output_features
+            ],
+        )
         return self
 
 
@@ -337,6 +401,7 @@ class ExpectedReleaseCounts(StrictModel):
     physical_encodings: int = Field(ge=1)
     raw_inputs: int = Field(ge=1)
     processing_nodes: int = Field(ge=0)
+    processing_features: int = Field(default=0, ge=0)
     aggregation_families: int = Field(ge=1)
     strategies: int = Field(ge=1)
     defenses: int = Field(ge=1)
@@ -390,14 +455,20 @@ class CatalogBundle(StrictModel):
             self.strategy,
             self.defense,
         )
-        if any(item.catalog_version != version for item in catalogs):
-            raise ValueError("Every component file must use the Release catalog_version")
+        release_parts = tuple(int(part) for part in version.split("."))
+        for item in catalogs:
+            component_parts = tuple(int(part) for part in item.catalog_version.split("."))
+            if component_parts[:2] != release_parts[:2] or component_parts > release_parts:
+                raise ValueError(
+                    "Component Catalog version must be same-line and not newer than Release"
+                )
         expected = self.release.expected_counts
         actual = (
             len(self.payload.contracts),
             len(self.payload.encodings),
             len(self.raw_inputs.raw_inputs),
             len(self.processing.nodes),
+            sum(len(item.output_features) for item in self.processing.nodes),
             len(self.aggregation.families),
             len(self.strategy.strategies),
             len(self.defense.defenses),
@@ -407,6 +478,7 @@ class CatalogBundle(StrictModel):
             expected.physical_encodings,
             expected.raw_inputs,
             expected.processing_nodes,
+            expected.processing_features,
             expected.aggregation_families,
             expected.strategies,
             expected.defenses,
@@ -417,6 +489,11 @@ class CatalogBundle(StrictModel):
         references = {
             *(item.payload_contract_key for item in self.raw_inputs.raw_inputs),
             *(port.payload_contract_key for node in self.processing.nodes for port in node.ports),
+            *(
+                output.payload_contract_key
+                for node in self.processing.nodes
+                for output in node.output_features
+            ),
             *(item.input_payload_contract_key for item in self.aggregation.families),
             *(item.output_payload_contract_key for item in self.aggregation.families),
             *(item.input_payload_contract_key for item in self.strategy.strategies),
@@ -451,11 +528,14 @@ class CatalogBundle(StrictModel):
                         f"Node {node.variant_key} references unknown feature "
                         f"{binding.source_feature_variant_key}"
                     )
-                if source_stage != node.stage_no - 1:
-                    raise ValueError("Processing edges must connect adjacent stages")
-            if node.variant_key in stages:
-                raise ValueError(f"Duplicate produced feature identity: {node.variant_key}")
-            stages[node.variant_key] = node.stage_no
+                if source_stage >= node.stage_no:
+                    raise ValueError("Processing source must originate in an earlier stage")
+            for output in node.output_features:
+                if output.variant_key in stages:
+                    raise ValueError(
+                        f"Duplicate produced feature identity: {output.variant_key}"
+                    )
+                stages[output.variant_key] = node.stage_no
 
 
 def _unique(label: str, values: Sequence[object]) -> None:

@@ -1,0 +1,188 @@
+from __future__ import annotations
+
+from collections import defaultdict
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
+from datetime import date
+from decimal import ROUND_HALF_EVEN, Decimal
+
+from style_rotation.v022.aggregation_runtime import flat_equal_weight_mean
+
+PanelKey = tuple[str, date]
+Panel = dict[PanelKey, Decimal | None]
+QUANTUM = Decimal("1e-18")
+
+
+@dataclass(frozen=True, slots=True)
+class RepresentativeExecution:
+    features: Mapping[str, Panel]
+    aggregated_signal: Panel
+
+
+def total_return(close: Mapping[PanelKey, Decimal | None], *, window: int) -> Panel:
+    result: Panel = {}
+    for rows in _by_asset(close).values():
+        for index, (key, current) in enumerate(rows):
+            previous = rows[index - window][1] if index >= window else None
+            result[key] = _ratio_minus_one(current, previous)
+    return result
+
+
+def moving_average_ratio(
+    close: Mapping[PanelKey, Decimal | None], *, short_window: int, long_window: int
+) -> Panel:
+    result: Panel = {}
+    for rows in _by_asset(close).values():
+        values = [value for _, value in rows]
+        for index, (key, _) in enumerate(rows):
+            short = _complete_mean(values, index, short_window)
+            long = _complete_mean(values, index, long_window)
+            result[key] = _ratio_minus_one(short, long)
+    return result
+
+
+def amihud_daily_primitives(
+    adjusted_close: Mapping[PanelKey, Decimal | None],
+    close_raw: Mapping[PanelKey, Decimal | None],
+    volume_raw: Mapping[PanelKey, Decimal | None],
+) -> tuple[Panel, Panel, Panel]:
+    simple_return = total_return(adjusted_close, window=1)
+    dollar_volume: Panel = {}
+    daily_price_impact: Panel = {}
+    for key in sorted(set(adjusted_close) | set(close_raw) | set(volume_raw)):
+        close = close_raw.get(key)
+        volume = volume_raw.get(key)
+        traded = close * volume if close is not None and volume is not None else None
+        dollar_volume[key] = traded
+        daily_return = simple_return.get(key)
+        daily_price_impact[key] = (
+            abs(daily_return) / traded
+            if daily_return is not None and traded is not None and traded != 0
+            else None
+        )
+    return simple_return, dollar_volume, daily_price_impact
+
+
+def price_cross_above_ma(ratio: Mapping[PanelKey, Decimal | None]) -> Panel:
+    result: Panel = {}
+    for rows in _by_asset(ratio).values():
+        for index, (key, current) in enumerate(rows):
+            previous = rows[index - 1][1] if index else None
+            result[key] = (
+                Decimal(1)
+                if previous is not None and current is not None and previous <= 0 < current
+                else Decimal(0)
+                if previous is not None and current is not None
+                else None
+            )
+    return result
+
+
+def rolling_mean(values: Mapping[PanelKey, Decimal | None], *, window: int) -> Panel:
+    result: Panel = {}
+    for rows in _by_asset(values).values():
+        ordered = [value for _, value in rows]
+        for index, (key, _) in enumerate(rows):
+            result[key] = _complete_mean(ordered, index, window)
+    return result
+
+
+def cross_sectional_centered_rank(
+    values: Mapping[PanelKey, Decimal | None], *, direction: int
+) -> Panel:
+    if direction not in {-1, 1}:
+        raise ValueError("direction must be -1 or 1")
+    grouped: dict[date, list[tuple[PanelKey, Decimal]]] = defaultdict(list)
+    result: Panel = {key: None for key in values}
+    for key, value in values.items():
+        if value is not None:
+            grouped[key[1]].append((key, value))
+    for rows in grouped.values():
+        ordered = sorted(rows, key=lambda item: (item[1], item[0][0]))
+        count = len(ordered)
+        if count == 1:
+            result[ordered[0][0]] = Decimal(0).quantize(QUANTUM)
+            continue
+        for start, end in _tie_groups(ordered):
+            average_rank = (Decimal(start + 1) + Decimal(end)) / Decimal(2)
+            centered = Decimal(2) * (average_rank - 1) / Decimal(count - 1) - 1
+            score = (centered * direction).quantize(QUANTUM, rounding=ROUND_HALF_EVEN)
+            for index in range(start, end):
+                result[ordered[index][0]] = score
+    return result
+
+
+def execute_representative_graph(
+    *,
+    adjusted_close: Mapping[PanelKey, Decimal | None],
+    close_raw: Mapping[PanelKey, Decimal | None],
+    volume_raw: Mapping[PanelKey, Decimal | None],
+) -> RepresentativeExecution:
+    return_120 = total_return(adjusted_close, window=120)
+    ma_ratio = moving_average_ratio(adjusted_close, short_window=1, long_window=200)
+    simple_return, dollar_volume, daily_impact = amihud_daily_primitives(
+        adjusted_close, close_raw, volume_raw
+    )
+    crossover = price_cross_above_ma(ma_ratio)
+    illiquidity = rolling_mean(daily_impact, window=20)
+    continuation = cross_sectional_centered_rank(return_120, direction=1)
+    liquidity_quality = cross_sectional_centered_rank(illiquidity, direction=-1)
+    final_inputs = (continuation, crossover, liquidity_quality)
+    aggregate: Panel = {
+        key: flat_equal_weight_mean(tuple(panel.get(key) for panel in final_inputs))
+        for key in sorted(set().union(*(panel.keys() for panel in final_inputs)))
+    }
+    features = {
+        "total_return__w120": return_120,
+        "moving_average_ratio__s1_l200": ma_ratio,
+        "simple_return__amihud_daily": simple_return,
+        "dollar_volume__close_times_volume": dollar_volume,
+        "daily_price_impact__amihud": daily_impact,
+        "price_cross_above_ma__s1_l200": crossover,
+        "amihud_illiquidity__w20": illiquidity,
+        "return_continuation__w120": continuation,
+        "low_illiquidity_quality__w20": liquidity_quality,
+    }
+    return RepresentativeExecution(features, aggregate)
+
+
+def _by_asset(
+    values: Mapping[PanelKey, Decimal | None],
+) -> dict[str, list[tuple[PanelKey, Decimal | None]]]:
+    result: dict[str, list[tuple[PanelKey, Decimal | None]]] = defaultdict(list)
+    for key, value in values.items():
+        result[key[0]].append((key, value))
+    for rows in result.values():
+        rows.sort(key=lambda item: item[0][1])
+    return result
+
+
+def _complete_mean(
+    values: list[Decimal | None], index: int, window: int
+) -> Decimal | None:
+    if window <= 0:
+        raise ValueError("window must be positive")
+    if index + 1 < window:
+        return None
+    sample = values[index - window + 1 : index + 1]
+    if any(value is None for value in sample):
+        return None
+    return sum((value for value in sample if value is not None), Decimal(0)) / Decimal(window)
+
+
+def _ratio_minus_one(
+    numerator: Decimal | None, denominator: Decimal | None
+) -> Decimal | None:
+    if numerator is None or denominator is None or denominator == 0:
+        return None
+    return numerator / denominator - 1
+
+
+def _tie_groups(rows: list[tuple[PanelKey, Decimal]]) -> Iterable[tuple[int, int]]:
+    start = 0
+    while start < len(rows):
+        end = start + 1
+        while end < len(rows) and rows[end][1] == rows[start][1]:
+            end += 1
+        yield start, end
+        start = end

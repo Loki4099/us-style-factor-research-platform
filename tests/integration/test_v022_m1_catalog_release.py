@@ -80,13 +80,13 @@ def test_m1_catalog_release_is_rebuildable_idempotent_and_append_only() -> None:
 
 
 @pytest.mark.skipif(not DATABASE_URL, reason="STYLE_ROTATION_TEST_DATABASE_URL is not set")
-def test_database_rejects_non_adjacent_processing_edge() -> None:
+def test_database_allows_earlier_feature_binding_for_compiler_projection() -> None:
     assert DATABASE_URL is not None
     reset_database(DATABASE_URL, "style_rotation_test", "test")
     engine = create_postgres_engine(DATABASE_URL)
     publish_catalog_release(engine, MANIFEST, context=PUBLICATION_CONTEXT)
 
-    with pytest.raises(DBAPIError, match="adjacent stages"), engine.begin() as connection:
+    with engine.begin() as connection:
         source = connection.execute(
             text(
                 """
@@ -191,7 +191,17 @@ def test_database_rejects_non_adjacent_processing_edge() -> None:
                 "source": source.feature_version_id,
             },
         )
+    with engine.connect() as connection:
+        binding_count = connection.scalar(
+            text(
+                "SELECT count(*) FROM processing.node_input_binding b "
+                "JOIN processing.node_version n ON n.node_version_id=b.node_version_id "
+                "WHERE n.node_version_id=:node"
+            ),
+            {"node": node_version_id},
+        )
     engine.dispose()
+    assert binding_count == 1
 
 
 @pytest.mark.skipif(not DATABASE_URL, reason="STYLE_ROTATION_TEST_DATABASE_URL is not set")
@@ -219,4 +229,4 @@ def test_v021_database_upgrades_additively_to_m1() -> None:
         revision = connection.scalar(text("SELECT version_num FROM alembic_version"))
     engine.dispose()
     assert preserved == 1
-    assert revision == "20260810_54_v022_deterministic"
+    assert revision == "20260810_55_v022_projection"

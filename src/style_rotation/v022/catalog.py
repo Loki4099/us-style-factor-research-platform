@@ -79,9 +79,14 @@ def load_catalog_release(manifest_path: Path) -> LoadedCatalogRelease:
         if not path.is_relative_to(catalog_root):
             raise ValueError(f"Catalog file escapes catalog root: {reference.path}")
         raw_document = _read_json(path)
-        models[reference.component_group] = validators[reference.component_group].model_validate(
-            raw_document
-        )
+        if reference.component_group == "payload":
+            models[reference.component_group] = _resolve_payload_catalog(
+                raw_document, catalog_root, source_documents
+            )
+        else:
+            models[reference.component_group] = validators[
+                reference.component_group
+            ].model_validate(raw_document)
         source_documents[reference.path] = raw_document
     source_manifest_hash = sha256_hexdigest(
         [
@@ -100,6 +105,38 @@ def load_catalog_release(manifest_path: Path) -> LoadedCatalogRelease:
         source_manifest_hash=source_manifest_hash,
     )
     return LoadedCatalogRelease(resolved_manifest, catalog_root, bundle, source_documents)
+
+
+def _resolve_payload_catalog(
+    document: Any,
+    catalog_root: Path,
+    source_documents: dict[str, Any],
+) -> PayloadCatalog:
+    catalog = PayloadCatalog.model_validate(document)
+    contracts = list(catalog.contracts)
+    encodings = list(catalog.encodings)
+    visited: set[str] = set()
+    pending = list(catalog.extends)
+    while pending:
+        reference = pending.pop(0)
+        if reference in visited:
+            raise ValueError(f"Payload Catalog inheritance cycle or duplicate: {reference}")
+        visited.add(reference)
+        path = (catalog_root / Path(reference)).resolve()
+        if not path.is_relative_to(catalog_root):
+            raise ValueError(f"Payload Catalog extends escapes root: {reference}")
+        inherited_document = _read_json(path)
+        inherited = PayloadCatalog.model_validate(inherited_document)
+        source_documents[reference] = inherited_document
+        contracts = list(inherited.contracts) + contracts
+        encodings = list(inherited.encodings) + encodings
+        pending = list(inherited.extends) + pending
+    return PayloadCatalog(
+        catalog_type="v022_payload",
+        catalog_version=catalog.catalog_version,
+        contracts=contracts,
+        encodings=encodings,
+    )
 
 
 def lint_catalog_release(manifest_path: Path) -> dict[str, Any]:
@@ -125,12 +162,14 @@ def lint_catalog_release(manifest_path: Path) -> dict[str, Any]:
 
 
 def catalog_component_plan(bundle: CatalogBundle) -> tuple[CatalogComponentPlan, ...]:
-    components: list[CatalogComponentPlan] = []
+    components: dict[tuple[str, str, int], CatalogComponentPlan] = {}
 
     def add(kind: str, key: str, version: int, payload: Any) -> None:
-        components.append(
-            CatalogComponentPlan(kind, key, version, sha256_hexdigest(payload))
-        )
+        identity = (kind, key, version)
+        component = CatalogComponentPlan(kind, key, version, sha256_hexdigest(payload))
+        previous = components.setdefault(identity, component)
+        if previous.source_fingerprint != component.source_fingerprint:
+            raise ValueError(f"Catalog component identity drift: {identity}")
 
     for contract in bundle.payload.contracts:
         payload = contract.model_dump(mode="json")
@@ -152,7 +191,43 @@ def catalog_component_plan(bundle: CatalogBundle) -> tuple[CatalogComponentPlan,
         payload = node.model_dump(mode="json")
         add("processing_node_definition", node.node_key, 1, _node_family_payload(payload))
         add("processing_node_variant", node.variant_key, 1, _node_variant_payload(payload))
-        add("processing_node_version", node.variant_key, node.version_number, payload)
+        add(
+            "processing_node_version",
+            node.variant_key,
+            node.version_number,
+            node.model_dump(mode="json", exclude={"output_features"}),
+        )
+        for output in node.output_features:
+            family_payload = {
+                "family_key": output.family_key,
+                "name": output.name,
+                "formula_identity": output.formula_identity,
+                "input_roles": [item.binding_role for item in node.input_bindings],
+                "output_semantics": output.output_semantics,
+                "direction": output.direction,
+                "research_hypothesis": output.research_hypothesis,
+            }
+            add("feature_family", output.family_key, 1, family_payload)
+            add(
+                "feature_variant",
+                output.variant_key,
+                1,
+                {
+                    "variant_key": output.variant_key,
+                    "parameters": output.parameters,
+                    "research_tier": output.research_tier,
+                },
+            )
+            add(
+                "feature_version",
+                output.variant_key,
+                node.version_number,
+                {
+                    **output.model_dump(mode="json"),
+                    "origin_stage": node.stage_no,
+                    "node_variant_key": node.variant_key,
+                },
+            )
     for family in bundle.aggregation.families:
         payload = family.model_dump(mode="json")
         add("aggregation_family", family.family_key, 1, _aggregation_family_payload(payload))
@@ -220,7 +295,7 @@ def catalog_component_plan(bundle: CatalogBundle) -> tuple[CatalogComponentPlan,
         add("defense_version", defense.variant_key, defense.version_number, payload)
     return tuple(
         sorted(
-            components,
+            components.values(),
             key=lambda item: (
                 item.component_kind,
                 item.component_key,
@@ -294,8 +369,10 @@ def _raw_variant_payload(payload: dict[str, Any]) -> dict[str, Any]:
 
 def _node_family_payload(payload: dict[str, Any]) -> dict[str, Any]:
     return {
-        key: payload[key]
-        for key in ("node_key", "name", "algorithm_identity")
+        "node_key": payload["node_key"],
+        "name": payload["name"],
+        "algorithm_identity": payload["algorithm_identity"],
+        "description": f"Published v0.22 Processing Node for stage {payload['stage_no']}.",
     }
 
 

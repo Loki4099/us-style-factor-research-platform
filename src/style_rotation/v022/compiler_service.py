@@ -5,7 +5,7 @@ import json
 import uuid
 from dataclasses import dataclass
 from functools import partial
-from typing import cast
+from typing import Literal, cast
 
 from sqlalchemy import Engine, text
 from sqlalchemy.engine import Connection
@@ -312,7 +312,7 @@ class GraphCompilerService:
                         else None
                     ),
                     "node": node_ids.get(occurrence.node_key or ""),
-                    "port": "output" if occurrence.node_key else None,
+                    "port": occurrence.output_port_key,
                     "fingerprint": sha256_hexdigest(occurrence),
                 },
             )
@@ -402,11 +402,13 @@ class GraphCompilerService:
 
 
 def load_graph_catalog(connection: Connection, release_id: uuid.UUID) -> GraphCatalog:
-    feature_rows = connection.execute(
-        text(
+    feature_rows = list(
+        connection.execute(
+            text(
             """
             SELECT fv.feature_version_id,v.variant_key,fv.origin_stage,c.contract_key,
-                   nd.node_key,nv.node_version_id
+                   nvar.variant_key AS producer_node_key,nv.node_version_id,nv.stage_no,
+                   output_port.port_key AS output_port_key
             FROM processing.feature_version fv
             JOIN processing.feature_variant v ON v.feature_variant_id=fv.feature_variant_id
             JOIN data.payload_contract_version cv ON cv.payload_contract_version_id=fv.payload_contract_version_id
@@ -414,51 +416,61 @@ def load_graph_catalog(connection: Connection, release_id: uuid.UUID) -> GraphCa
             LEFT JOIN processing.feature_producer fp ON fp.feature_version_id=fv.feature_version_id
             LEFT JOIN processing.node_version nv ON nv.node_version_id=fp.node_version_id
             LEFT JOIN processing.node_variant nvar ON nvar.node_variant_id=nv.node_variant_id
-            LEFT JOIN processing.node_definition nd ON nd.node_definition_id=nvar.node_definition_id
+            LEFT JOIN processing.node_port output_port ON output_port.node_port_id=fp.output_port_id
             WHERE fv.artifact_id IN (SELECT component_artifact_id FROM workspace.v022_catalog_release_component WHERE catalog_release_id=:release)
             """
-        ),
-        {"release": release_id},
-    ).mappings()
+            ),
+            {"release": release_id},
+        ).mappings()
+    )
     features = {
         row["variant_key"]: FeatureSpec(
             row["variant_key"], str(row["feature_version_id"]), row["origin_stage"],
-            row["contract_key"], row["node_key"]
+            row["contract_key"], row["producer_node_key"], row["output_port_key"]
         )
         for row in feature_rows
     }
-    node_rows = list(
+    producer_rows = [row for row in feature_rows if row["producer_node_key"] is not None]
+    node_outputs: dict[str, list[str]] = {}
+    node_metadata: dict[str, tuple[str, int]] = {}
+    for row in producer_rows:
+        key = row["producer_node_key"]
+        node_outputs.setdefault(key, []).append(row["variant_key"])
+        node_metadata[key] = (str(row["node_version_id"]), row["stage_no"])
+    binding_rows = list(
         connection.execute(
             text(
                 """
-                SELECT nd.node_key,nv.node_version_id,nv.stage_no,pv.variant_key AS output_key,
-                       port.port_key,source_v.variant_key AS source_key,b.ordinal
+                SELECT nvar.variant_key AS producer_node_key,port.port_key,
+                       source_v.variant_key AS source_key,b.ordinal
                 FROM processing.node_version nv
                 JOIN processing.node_variant nvar ON nvar.node_variant_id=nv.node_variant_id
-                JOIN processing.node_definition nd ON nd.node_definition_id=nvar.node_definition_id
-                JOIN processing.feature_producer fp ON fp.node_version_id=nv.node_version_id
-                JOIN processing.feature_version pf ON pf.feature_version_id=fp.feature_version_id
-                JOIN processing.feature_variant pv ON pv.feature_variant_id=pf.feature_variant_id
                 JOIN processing.node_input_binding b ON b.node_version_id=nv.node_version_id
                 JOIN processing.node_port port ON port.node_port_id=b.input_port_id
                 JOIN processing.feature_version source_f ON source_f.feature_version_id=b.source_feature_version_id
                 JOIN processing.feature_variant source_v ON source_v.feature_variant_id=source_f.feature_variant_id
                 WHERE nv.artifact_id IN (SELECT component_artifact_id FROM workspace.v022_catalog_release_component WHERE catalog_release_id=:release)
-                ORDER BY nd.node_key,b.ordinal,port.port_key
+                ORDER BY nvar.variant_key,b.ordinal,port.port_key
                 """
             ),
             {"release": release_id},
         ).mappings()
     )
-    nodes: dict[str, NodeSpec] = {}
-    for row in node_rows:
-        existing = nodes.get(row["node_key"])
-        inputs = (() if existing is None else existing.inputs) + (
+    node_inputs: dict[str, tuple[NodeInputSpec, ...]] = {}
+    for row in binding_rows:
+        key = row["producer_node_key"]
+        node_inputs[key] = node_inputs.get(key, ()) + (
             NodeInputSpec(row["port_key"], row["source_key"], row["ordinal"]),
         )
-        nodes[row["node_key"]] = NodeSpec(
-            row["node_key"], str(row["node_version_id"]), row["stage_no"],
-            row["output_key"], inputs,
+    nodes: dict[str, NodeSpec] = {}
+    for key, outputs in node_outputs.items():
+        version_id, stage_no = node_metadata[key]
+        nodes[key] = NodeSpec(
+            key,
+            version_id,
+            _node_stage(stage_no),
+            tuple(sorted(outputs)),
+            node_inputs.get(key, ()),
         )
     aggregations = _load_aggregations(connection, release_id)
     strategy_rows = connection.execute(
@@ -519,10 +531,12 @@ def _load_aggregations(
         for prefix in ("parameter_preset", "target", "training_preset"):
             axes.append(
                 tuple(
-                    connection.scalars(
+                    _local_axis_key(row["family_key"], value)
+                    for value in connection.scalars(
                         text(
                             f"SELECT d.{prefix}_key FROM aggregation.{prefix}_definition d "
-                            "JOIN aggregation.aggregation_family f ON f.aggregation_family_id=d.aggregation_family_id "
+                            "JOIN aggregation.aggregation_family f "
+                            "ON f.aggregation_family_id=d.aggregation_family_id "
                             "WHERE f.family_key=:family ORDER BY 1"
                         ),
                         {"family": row["family_key"]},
@@ -568,8 +582,21 @@ def _axis_id(
             "ON f.aggregation_family_id=d.aggregation_family_id "
             f"WHERE f.family_key=:family AND d.{prefix}_key=:key"
         ),
-        {"family": family_key, "key": axis_key},
+        {"family": family_key, "key": f"{family_key}__{axis_key}"},
     )
     if value is None:
         raise ValueError(f"Published {prefix} not found: {family_key}/{axis_key}")
     return cast(uuid.UUID, value)
+
+
+def _local_axis_key(family_key: str, stored_key: str) -> str:
+    prefix = f"{family_key}__"
+    if not stored_key.startswith(prefix):
+        raise ValueError(f"Aggregation axis key is outside family namespace: {stored_key}")
+    return stored_key.removeprefix(prefix)
+
+
+def _node_stage(value: int) -> Literal[1, 2, 3]:
+    if value not in {1, 2, 3}:
+        raise ValueError(f"Invalid Processing Node stage: {value}")
+    return cast(Literal[1, 2, 3], value)

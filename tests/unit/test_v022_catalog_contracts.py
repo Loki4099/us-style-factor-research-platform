@@ -26,6 +26,7 @@ from style_rotation.v022.publication import (
 )
 
 MANIFEST = Path("v0.22/catalogs/releases/catalog_release.v0.22.0.json")
+M3_MANIFEST = Path("v0.22/catalogs/releases/catalog_release.v0.22.1.json")
 
 
 def test_m1_release_is_strict_complete_and_canonical() -> None:
@@ -78,52 +79,17 @@ def test_deterministic_aggregation_rejects_target_and_training_axes() -> None:
         AggregationFamilySeed.model_validate(family)
 
 
-def test_processing_graph_rejects_non_adjacent_fixed_edge() -> None:
-    document = deepcopy(load_catalog_release(MANIFEST).bundle.model_dump(mode="json"))
-    document["release"]["expected_counts"]["processing_nodes"] = 1
-    document["processing"]["nodes"] = [
-        {
-            "node_key": "illegal_stage_two_node",
-            "variant_key": "illegal_stage_two_node_v1",
-            "name": "Illegal Stage 2 node",
-            "algorithm_identity": "test only",
-            "parameters": {},
-            "version_number": 1,
-            "stage_no": 2,
-            "implementation_key": "tests.illegal_stage_two_node",
-            "implementation_version": "1",
-            "determinism_policy": "deterministic",
-            "cache_policy": "content_addressed",
-            "execution_contract": {},
-            "ports": [
-                {
-                    "port_key": "price_input",
-                    "direction": "input",
-                    "ordinal": 0,
-                    "payload_contract_key": "market_price_scalar",
-                    "binding_cardinality": "required",
-                    "semantics": {},
-                },
-                {
-                    "port_key": "signal_output",
-                    "direction": "output",
-                    "ordinal": 0,
-                    "payload_contract_key": "final_signal_numeric",
-                    "binding_cardinality": "required",
-                    "semantics": {},
-                },
-            ],
-            "input_bindings": [
-                {
-                    "input_port_key": "price_input",
-                    "source_feature_variant_key": "adjusted_close",
-                    "binding_role": "price",
-                    "ordinal": 0,
-                }
-            ],
-        }
-    ]
-    with pytest.raises(ValidationError, match="adjacent stages"):
+def test_processing_graph_rejects_same_stage_fixed_source() -> None:
+    document = deepcopy(load_catalog_release(M3_MANIFEST).bundle.model_dump(mode="json"))
+    low_illiquidity = next(
+        item
+        for item in document["processing"]["nodes"]
+        if item["node_key"] == "low_illiquidity_quality"
+    )
+    low_illiquidity["input_bindings"][0]["source_feature_variant_key"] = (
+        "return_continuation__w120"
+    )
+    with pytest.raises(ValidationError, match="earlier stage"):
         CatalogBundle.model_validate(document)
 
 

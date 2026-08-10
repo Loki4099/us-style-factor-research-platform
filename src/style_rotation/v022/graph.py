@@ -62,6 +62,7 @@ class FeatureSpec:
     origin_stage: Stage
     payload_contract_key: str
     producer_node_key: str | None = None
+    output_port_key: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,7 +77,7 @@ class NodeSpec:
     node_key: str
     version_id: str
     stage_no: Literal[1, 2, 3]
-    output_feature_key: str
+    output_feature_keys: tuple[str, ...]
     inputs: tuple[NodeInputSpec, ...]
 
 
@@ -116,6 +117,7 @@ class FeatureOccurrence:
     production_kind: Literal["raw_input", "node_output", "layer_projection"]
     source_key: tuple[str, int] | None
     node_key: str | None
+    output_port_key: str | None
     is_explicit: bool
     is_aggregation_input: bool
 
@@ -125,7 +127,7 @@ class CompiledNode:
     node_key: str
     node_version_id: str
     stage_no: int
-    output_occurrence_key: tuple[str, int]
+    output_occurrence_keys: tuple[tuple[str, int], ...]
     inputs: tuple[tuple[str, tuple[str, int], int], ...]
 
 
@@ -186,33 +188,63 @@ def compile_intent(intent: DraftIntent, catalog: GraphCatalog) -> CompilationRes
         if stage > feature.origin_stage:
             source = expand(feature_key, stage - 1)
             occurrence = FeatureOccurrence(
-                feature_key, feature.version_id, _stage(stage), "layer_projection", source, None,
+                feature_key,
+                feature.version_id,
+                _stage(stage),
+                "layer_projection",
+                source,
+                None,
+                None,
                 occurrence_flags.get(occurrence_key, False),
                 stage == 3 and feature_key in intent.aggregation_inputs,
             )
         elif feature.origin_stage == 0:
             occurrence = FeatureOccurrence(
-                feature_key, feature.version_id, 0, "raw_input", None, None,
+                feature_key,
+                feature.version_id,
+                0,
+                "raw_input",
+                None,
+                None,
+                None,
                 occurrence_flags.get(occurrence_key, False), False,
             )
         else:
             if feature.producer_node_key is None:
                 raise ValueError(f"Feature {feature_key} has no producer")
             node = _required(catalog.nodes, feature.producer_node_key, "node")
-            if node.stage_no != stage or node.output_feature_key != feature_key:
+            if node.stage_no != stage or feature_key not in node.output_feature_keys:
                 raise ValueError(f"Producer mismatch for {feature_key}")
-            compiled_inputs: list[tuple[str, tuple[str, int], int]] = []
-            for binding in sorted(node.inputs, key=lambda item: (item.ordinal, item.port_key)):
-                source = expand(binding.source_feature_key, stage - 1)
-                compiled_inputs.append((binding.port_key, source, binding.ordinal))
-            nodes[node.node_key] = CompiledNode(
-                node.node_key, node.version_id, stage, occurrence_key, tuple(compiled_inputs)
-            )
-            occurrence = FeatureOccurrence(
-                feature_key, feature.version_id, _stage(stage), "node_output", None, node.node_key,
-                occurrence_flags.get(occurrence_key, False),
-                stage == 3 and feature_key in intent.aggregation_inputs,
-            )
+            if node.node_key not in nodes:
+                compiled_inputs: list[tuple[str, tuple[str, int], int]] = []
+                for binding in sorted(
+                    node.inputs, key=lambda item: (item.ordinal, item.port_key)
+                ):
+                    source = expand(binding.source_feature_key, stage - 1)
+                    compiled_inputs.append((binding.port_key, source, binding.ordinal))
+                output_keys = tuple((key, stage) for key in node.output_feature_keys)
+                nodes[node.node_key] = CompiledNode(
+                    node.node_key,
+                    node.version_id,
+                    stage,
+                    output_keys,
+                    tuple(compiled_inputs),
+                )
+                for output_key in node.output_feature_keys:
+                    output_feature = _required(catalog.features, output_key, "feature")
+                    output_occurrence_key = (output_key, stage)
+                    occurrences[output_occurrence_key] = FeatureOccurrence(
+                        output_key,
+                        output_feature.version_id,
+                        _stage(stage),
+                        "node_output",
+                        None,
+                        node.node_key,
+                        output_feature.output_port_key,
+                        occurrence_flags.get(output_occurrence_key, False),
+                        stage == 3 and output_key in intent.aggregation_inputs,
+                    )
+            occurrence = occurrences[occurrence_key]
         visiting.remove(occurrence_key)
         occurrences[occurrence_key] = occurrence
         return occurrence_key
@@ -338,6 +370,7 @@ def _normalized_graph(
             "production_kind": item.production_kind,
             "source_key": item.source_key,
             "node_key": item.node_key,
+            "output_port_key": item.output_port_key,
             "is_explicit": item.is_explicit,
             "is_aggregation_input": item.is_aggregation_input,
         } for item in sorted(occurrences, key=lambda value: (value.stage_no, value.feature_key))],
@@ -345,7 +378,7 @@ def _normalized_graph(
             "node_key": item.node_key,
             "node_version_id": item.node_version_id,
             "stage_no": item.stage_no,
-            "output_occurrence_key": item.output_occurrence_key,
+            "output_occurrence_keys": item.output_occurrence_keys,
             "inputs": item.inputs,
         } for item in sorted(nodes, key=lambda value: (value.stage_no, value.node_key))],
         "aggregation_instances": [{

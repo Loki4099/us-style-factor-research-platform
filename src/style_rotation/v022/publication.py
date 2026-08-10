@@ -16,7 +16,12 @@ from style_rotation.catalog.versioning import semantic_version_number
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.lineage.service import ArtifactService, DependencyInput, PublicationResult
 from style_rotation.v022.catalog import LoadedCatalogRelease, load_catalog_release
-from style_rotation.v022.contracts import PayloadContractSeed, PhysicalEncodingSeed
+from style_rotation.v022.contracts import (
+    NodeOutputFeatureSeed,
+    PayloadContractSeed,
+    PhysicalEncodingSeed,
+    ProcessingNodeSeed,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,14 +72,15 @@ def publish_catalog_release(
         raise ValueError("Authenticated publisher does not match the Release policy")
     if context.reviewer_actor != loaded.bundle.release.reviewer_actor:
         raise ValueError("Authenticated reviewer does not match the Release policy")
-    if loaded.bundle.processing.nodes:
-        raise ValueError("The M1 release may not publish executable Processing nodes")
     now = datetime.now(UTC)
     with engine.begin() as connection:
         service = ArtifactService(cast(Engine, _BoundConnection(connection)))
         components, contract_versions = _publish_payload(service, connection, loaded)
         components.extend(
             _publish_raw_inputs(service, connection, loaded, contract_versions)
+        )
+        components.extend(
+            _publish_processing(service, connection, loaded, contract_versions)
         )
         components.extend(
             _publish_aggregation(service, connection, loaded, contract_versions)
@@ -521,6 +527,277 @@ def _publish_aggregation(
             )
         )
     return components
+
+
+def _publish_processing(
+    service: ArtifactService,
+    connection: Connection,
+    loaded: LoadedCatalogRelease,
+    contract_versions: dict[str, tuple[uuid.UUID, uuid.UUID]],
+) -> list[PublishedCatalogComponent]:
+    components: dict[tuple[str, str, int], PublishedCatalogComponent] = {}
+    feature_versions = _published_feature_versions(connection)
+    family_payloads: dict[str, dict[str, Any]] = {}
+    definition_payloads: dict[str, dict[str, Any]] = {}
+    for seed in sorted(
+        loaded.bundle.processing.nodes,
+        key=lambda item: (item.stage_no, item.node_key, item.variant_key),
+    ):
+        definition_payload = {
+            "node_key": seed.node_key,
+            "name": seed.name,
+            "algorithm_identity": seed.algorithm_identity,
+            "description": (
+                f"Published v0.22 Processing Node for stage {seed.stage_no}."
+            ),
+        }
+        previous_definition = definition_payloads.setdefault(
+            seed.node_key, definition_payload
+        )
+        if previous_definition != definition_payload:
+            raise ValueError(f"Node Definition drift: {seed.node_key}")
+        definition = service.publish(
+            artifact_type="v022_processing_node_definition",
+            artifact_key=seed.node_key,
+            version_number=1,
+            semantic_payload=definition_payload,
+            content_payload=definition_payload,
+            reason=f"publish Processing Node Definition {seed.node_key}",
+            draft_writer=partial(_write_node_definition, payload=definition_payload),
+        )
+        _add_component(
+            components,
+            _component("processing_node_definition", seed.node_key, 1, definition),
+        )
+        definition_id = _id_for_artifact(
+            connection,
+            "processing.node_definition",
+            "node_definition_id",
+            definition.artifact_id,
+        )
+        variant_payload = {
+            "variant_key": seed.variant_key,
+            "parameters": seed.parameters,
+        }
+        variant = service.publish(
+            artifact_type="v022_processing_node_variant",
+            artifact_key=seed.variant_key,
+            version_number=1,
+            semantic_payload=variant_payload,
+            content_payload=variant_payload,
+            dependencies=(DependencyInput(definition.artifact_id, "node_definition", 0),),
+            reason=f"publish Processing Node Variant {seed.variant_key}",
+            draft_writer=partial(
+                _write_node_variant,
+                definition_id=definition_id,
+                payload=variant_payload,
+            ),
+        )
+        _add_component(
+            components,
+            _component("processing_node_variant", seed.variant_key, 1, variant),
+        )
+        variant_id = _id_for_artifact(
+            connection,
+            "processing.node_variant",
+            "node_variant_id",
+            variant.artifact_id,
+        )
+        source_bindings: dict[str, tuple[uuid.UUID, uuid.UUID]] = {}
+        for binding in seed.input_bindings:
+            source = feature_versions.get(binding.source_feature_variant_key)
+            if source is None:
+                raise ValueError(
+                    f"Processing source not yet published: {binding.source_feature_variant_key}"
+                )
+            source_bindings[binding.input_port_key] = source
+        version_payload = seed.model_dump(mode="json", exclude={"output_features"})
+        version_dependencies = [DependencyInput(variant.artifact_id, "node_variant", 0)]
+        version_dependencies.extend(
+            DependencyInput(artifact_id, f"input:{port_key}", ordinal + 1)
+            for ordinal, (port_key, (_, artifact_id)) in enumerate(
+                sorted(source_bindings.items())
+            )
+        )
+        node_version = service.publish(
+            artifact_type="v022_processing_node_version",
+            artifact_key=seed.variant_key,
+            version_number=seed.version_number,
+            semantic_payload=version_payload,
+            content_payload=version_payload,
+            dependencies=tuple(version_dependencies),
+            reason=f"publish Processing Node Version {seed.variant_key}",
+            draft_writer=partial(
+                _write_node_version,
+                variant_id=variant_id,
+                seed=seed,
+                source_bindings=source_bindings,
+                contract_versions=contract_versions,
+                payload=version_payload,
+            ),
+        )
+        _add_component(
+            components,
+            _component(
+                "processing_node_version",
+                seed.variant_key,
+                seed.version_number,
+                node_version,
+            ),
+        )
+        node_version_id = _id_for_artifact(
+            connection,
+            "processing.node_version",
+            "node_version_id",
+            node_version.artifact_id,
+        )
+        for output in seed.output_features:
+            published = _publish_processing_feature(
+                service,
+                connection,
+                seed,
+                output,
+                node_version,
+                node_version_id,
+                contract_versions,
+                family_payloads,
+            )
+            for component in published:
+                _add_component(components, component)
+            feature_versions[output.variant_key] = (
+                _id_for_artifact(
+                    connection,
+                    "processing.feature_version",
+                    "feature_version_id",
+                    published[-1].artifact_id,
+                ),
+                published[-1].artifact_id,
+            )
+    return list(components.values())
+
+
+def _publish_processing_feature(
+    service: ArtifactService,
+    connection: Connection,
+    node: ProcessingNodeSeed,
+    output: NodeOutputFeatureSeed,
+    node_version: PublicationResult,
+    node_version_id: uuid.UUID,
+    contract_versions: dict[str, tuple[uuid.UUID, uuid.UUID]],
+    family_payloads: dict[str, dict[str, Any]],
+) -> list[PublishedCatalogComponent]:
+    family_payload = {
+        "family_key": output.family_key,
+        "name": output.name,
+        "formula_identity": output.formula_identity,
+        "input_roles": [item.binding_role for item in node.input_bindings],
+        "output_semantics": output.output_semantics,
+        "direction": output.direction,
+        "research_hypothesis": output.research_hypothesis,
+    }
+    previous = family_payloads.setdefault(output.family_key, family_payload)
+    if previous != family_payload:
+        raise ValueError(f"Feature Family identity drift: {output.family_key}")
+    family = service.publish(
+        artifact_type="v022_feature_family",
+        artifact_key=output.family_key,
+        version_number=1,
+        semantic_payload=family_payload,
+        content_payload=family_payload,
+        reason=f"publish Feature Family {output.family_key}",
+        draft_writer=partial(_write_feature_family, payload=family_payload),
+    )
+    family_id = _id_for_artifact(
+        connection,
+        "processing.feature_family",
+        "feature_family_id",
+        family.artifact_id,
+    )
+    variant_payload = {
+        "variant_key": output.variant_key,
+        "parameters": output.parameters,
+        "research_tier": output.research_tier,
+    }
+    variant = service.publish(
+        artifact_type="v022_feature_variant",
+        artifact_key=output.variant_key,
+        version_number=1,
+        semantic_payload=variant_payload,
+        content_payload=variant_payload,
+        dependencies=(DependencyInput(family.artifact_id, "feature_family", 0),),
+        reason=f"publish Feature Variant {output.variant_key}",
+        draft_writer=partial(
+            _write_feature_variant,
+            family_id=family_id,
+            payload=variant_payload,
+        ),
+    )
+    variant_id = _id_for_artifact(
+        connection,
+        "processing.feature_variant",
+        "feature_variant_id",
+        variant.artifact_id,
+    )
+    contract_id, contract_artifact = contract_versions[output.payload_contract_key]
+    version_payload = {
+        **output.model_dump(mode="json"),
+        "origin_stage": node.stage_no,
+        "node_variant_key": node.variant_key,
+    }
+    version = service.publish(
+        artifact_type="v022_feature_version",
+        artifact_key=output.variant_key,
+        version_number=node.version_number,
+        semantic_payload=version_payload,
+        content_payload=version_payload,
+        dependencies=(
+            DependencyInput(variant.artifact_id, "feature_variant", 0),
+            DependencyInput(node_version.artifact_id, "producer_node_version", 1),
+            DependencyInput(contract_artifact, "payload_contract", 2),
+        ),
+        reason=f"publish Feature Version {output.variant_key}",
+        draft_writer=partial(
+            _write_processing_feature_version,
+            variant_id=variant_id,
+            node_version_id=node_version_id,
+            contract_id=contract_id,
+            node_stage=node.stage_no,
+            output=output,
+            payload=version_payload,
+        ),
+    )
+    return [
+        _component("feature_family", output.family_key, 1, family),
+        _component("feature_variant", output.variant_key, 1, variant),
+        _component("feature_version", output.variant_key, node.version_number, version),
+    ]
+
+
+def _published_feature_versions(
+    connection: Connection,
+) -> dict[str, tuple[uuid.UUID, uuid.UUID]]:
+    return {
+        row["variant_key"]: (row["feature_version_id"], row["artifact_id"])
+        for row in connection.execute(
+            text(
+                """
+                SELECT v.variant_key,f.feature_version_id,f.artifact_id
+                FROM processing.feature_version f
+                JOIN processing.feature_variant v ON v.feature_variant_id=f.feature_variant_id
+                """
+            )
+        ).mappings()
+    }
+
+
+def _add_component(
+    components: dict[tuple[str, str, int], PublishedCatalogComponent],
+    component: PublishedCatalogComponent,
+) -> None:
+    key = (component.component_kind, component.component_key, component.component_version)
+    previous = components.setdefault(key, component)
+    if previous.semantic_fingerprint != component.semantic_fingerprint:
+        raise ValueError(f"Catalog component identity drift: {key}")
 
 
 def _publish_definition_versions(
@@ -1179,6 +1456,190 @@ def _write_raw_feature_version(
             "aggregation_readiness": aggregation_readiness,
             "semantics": _json(payload),
             "fingerprint": sha256_hexdigest(payload),
+        },
+    )
+
+
+def _write_node_definition(
+    connection: Connection, artifact_id: uuid.UUID, payload: dict[str, Any]
+) -> None:
+    connection.execute(
+        text(
+            """
+            INSERT INTO processing.node_definition (
+              node_definition_id,artifact_id,node_key,name,algorithm_identity,description
+            ) VALUES (:id,:artifact,:node_key,:name,:algorithm_identity,:description)
+            """
+        ),
+        {"id": uuid.uuid4(), "artifact": artifact_id, **payload},
+    )
+
+
+def _write_node_variant(
+    connection: Connection,
+    artifact_id: uuid.UUID,
+    definition_id: uuid.UUID,
+    payload: dict[str, Any],
+) -> None:
+    connection.execute(
+        text(
+            """
+            INSERT INTO processing.node_variant (
+              node_variant_id,node_definition_id,artifact_id,variant_key,parameters
+            ) VALUES (:id,:definition,:artifact,:key,CAST(:parameters AS jsonb))
+            """
+        ),
+        {
+            "id": uuid.uuid4(),
+            "definition": definition_id,
+            "artifact": artifact_id,
+            "key": payload["variant_key"],
+            "parameters": _json(payload["parameters"]),
+        },
+    )
+
+
+def _write_node_version(
+    connection: Connection,
+    artifact_id: uuid.UUID,
+    variant_id: uuid.UUID,
+    seed: ProcessingNodeSeed,
+    source_bindings: dict[str, tuple[uuid.UUID, uuid.UUID]],
+    contract_versions: dict[str, tuple[uuid.UUID, uuid.UUID]],
+    payload: dict[str, Any],
+) -> None:
+    node_version_id = uuid.uuid4()
+    connection.execute(
+        text(
+            """
+            INSERT INTO processing.node_version (
+              node_version_id,node_variant_id,artifact_id,version_number,stage_no,
+              implementation_key,implementation_version,determinism_policy,cache_policy,
+              execution_contract,version_fingerprint
+            ) VALUES (
+              :id,:variant,:artifact,:version,:stage,:implementation,
+              :implementation_version,:determinism,:cache,
+              CAST(:execution AS jsonb),:fingerprint
+            )
+            """
+        ),
+        {
+            "id": node_version_id,
+            "variant": variant_id,
+            "artifact": artifact_id,
+            "version": seed.version_number,
+            "stage": seed.stage_no,
+            "implementation": seed.implementation_key,
+            "implementation_version": seed.implementation_version,
+            "determinism": seed.determinism_policy,
+            "cache": seed.cache_policy,
+            "execution": _json(seed.execution_contract),
+            "fingerprint": sha256_hexdigest(payload),
+        },
+    )
+    port_ids: dict[str, uuid.UUID] = {}
+    for port in seed.ports:
+        port_id = uuid.uuid4()
+        port_ids[port.port_key] = port_id
+        contract_id = contract_versions[port.payload_contract_key][0]
+        connection.execute(
+            text(
+                """
+                INSERT INTO processing.node_port (
+                  node_port_id,node_version_id,payload_contract_version_id,port_key,
+                  direction,ordinal,binding_cardinality,port_semantics
+                ) VALUES (
+                  :id,:node,:contract,:key,:direction,:ordinal,'required',
+                  CAST(:semantics AS jsonb)
+                )
+                """
+            ),
+            {
+                "id": port_id,
+                "node": node_version_id,
+                "contract": contract_id,
+                "key": port.port_key,
+                "direction": port.direction,
+                "ordinal": port.ordinal,
+                "semantics": _json(port.semantics),
+            },
+        )
+    for binding in seed.input_bindings:
+        source_feature_id = source_bindings[binding.input_port_key][0]
+        connection.execute(
+            text(
+                """
+                INSERT INTO processing.node_input_binding (
+                  node_input_binding_id,node_version_id,input_port_id,source_feature_version_id,
+                  binding_role,ordinal
+                ) VALUES (:id,:node,:port,:source,:role,:ordinal)
+                """
+            ),
+            {
+                "id": uuid.uuid4(),
+                "node": node_version_id,
+                "port": port_ids[binding.input_port_key],
+                "source": source_feature_id,
+                "role": binding.binding_role,
+                "ordinal": binding.ordinal,
+            },
+        )
+
+
+def _write_processing_feature_version(
+    connection: Connection,
+    artifact_id: uuid.UUID,
+    variant_id: uuid.UUID,
+    node_version_id: uuid.UUID,
+    contract_id: uuid.UUID,
+    node_stage: int,
+    output: NodeOutputFeatureSeed,
+    payload: dict[str, Any],
+) -> None:
+    feature_version_id = uuid.uuid4()
+    connection.execute(
+        text(
+            """
+            INSERT INTO processing.feature_version (
+              feature_version_id,feature_variant_id,artifact_id,payload_contract_version_id,
+              version_number,origin_stage,output_port_key,aggregation_readiness,
+              execution_semantics,version_fingerprint
+            ) VALUES (:id,:variant,:artifact,:contract,1,:stage,:port,:readiness,
+                      CAST(:semantics AS jsonb),:fingerprint)
+            """
+        ),
+        {
+            "id": feature_version_id,
+            "variant": variant_id,
+            "artifact": artifact_id,
+            "contract": contract_id,
+            "stage": node_stage,
+            "port": output.output_port_key,
+            "readiness": output.aggregation_readiness,
+            "semantics": _json(payload),
+            "fingerprint": sha256_hexdigest(payload),
+        },
+    )
+    output_port_id = connection.scalar(
+        text(
+            "SELECT node_port_id FROM processing.node_port "
+            "WHERE node_version_id=:node AND port_key=:port AND direction='output'"
+        ),
+        {"node": node_version_id, "port": output.output_port_key},
+    )
+    connection.execute(
+        text(
+            """
+            INSERT INTO processing.feature_producer (
+              feature_producer_id,feature_version_id,node_version_id,output_port_id
+            ) VALUES (:id,:feature,:node,:port)
+            """
+        ),
+        {
+            "id": uuid.uuid4(),
+            "feature": feature_version_id,
+            "node": node_version_id,
+            "port": output_port_id,
         },
     )
 
