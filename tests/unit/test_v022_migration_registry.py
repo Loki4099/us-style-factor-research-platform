@@ -10,7 +10,7 @@ from style_rotation.v022.migration import (
     migration_registry_summary,
 )
 
-REGISTRY = Path("v0.22/m4/migration-registry.v0.22.0.json")
+REGISTRY = Path("v0.22/m4/migration-registry.v0.22.1.json")
 
 
 def test_m4_registry_covers_every_concrete_factor_and_signal_with_frozen_oracles() -> None:
@@ -38,6 +38,11 @@ def test_m3_executable_mappings_keep_their_frozen_feature_identities() -> None:
     assert mappings[
         "low_illiquidity_quality__amihud_illiquidity__w20"
     ].variant_key == "low_illiquidity_quality__w20"
+    assert mappings[
+        "illiquidity_premium__amihud_illiquidity__w60"
+    ].origin_stage == 3
+    assert mappings["return_continuation__total_return__w5"].origin_stage == 3
+    assert mappings["amihud_illiquidity__w60"].origin_stage == 2
 
 
 def test_registry_rejects_missing_concrete_version_and_oracle_drift(tmp_path: Path) -> None:

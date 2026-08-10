@@ -2,6 +2,10 @@
 
 日期：2026-08-11
 
+> 更新：Registry `0.22.0` 在后续 Catalog 相邻层与 Node Family 固定 stage 校验中
+> 发现 8 条 stage 错误，当前由 `0.22.1` 取代。未发布中间候选不保存为完整重复文件；
+> 错误与修正规则记录在 `M4_CATALOG_CHECKPOINT.md`。
+
 ## 已完成
 
 - 从冻结 v0.2 Factor/Signal Catalog 建立 28 个 Factor Variant 与 51 个具体 Signal Version
@@ -22,8 +26,7 @@
 - Signal Version：51/51 已映射；其中 M3 已部署 3 条为 `executable`。
 - Oracle binding：158/158。
 - 状态分布：`mapped=73`、`executable=6`、`parity_passed=0`。
-- Registry fingerprint：
-  `d4ae4ba467804c389d8aa1601788517ec308ffaaf9e712cb4874ca42f3a42bad`。
+- 有效 Registry fingerprint 以 `migration-registry.v0.22.1.json` 的验证输出为准。
 
 ## 验证
 

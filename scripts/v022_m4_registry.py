@@ -12,11 +12,16 @@ PROJECT_ROOT = Path(__file__).parents[1]
 FACTOR_CATALOG = PROJECT_ROOT / "v0.2/catalogs/factors.v0.2.0.json"
 SIGNAL_CATALOG = PROJECT_ROOT / "v0.2/catalogs/signals.v0.2.0.json"
 ORACLE_MANIFEST = PROJECT_ROOT / "v0.22/m0/v021-baseline-manifest.v0.22.0.json"
-DEFAULT_OUTPUT = PROJECT_ROOT / "v0.22/m4/migration-registry.v0.22.0.json"
+DEFAULT_OUTPUT = PROJECT_ROOT / "v0.22/m4/migration-registry.v0.22.1.json"
 EXECUTABLE_FACTORS = {
     "total_return__w120": 1,
     "moving_average_ratio__s1_l200": 1,
     "amihud_illiquidity__w20": 2,
+}
+FROZEN_FACTOR_FAMILY_STAGES = {
+    "total_return": 1,
+    "moving_average_ratio": 1,
+    "amihud_illiquidity": 2,
 }
 EXECUTABLE_SIGNALS = {
     "return_continuation__total_return__w120": ("return_continuation__w120", 3),
@@ -28,6 +33,11 @@ EXECUTABLE_SIGNALS = {
         "low_illiquidity_quality__w20",
         3,
     ),
+}
+FROZEN_SIGNAL_FAMILY_STAGES = {
+    "return_continuation": 3,
+    "price_cross_above_ma": 2,
+    "low_illiquidity_quality": 3,
 }
 
 
@@ -80,7 +90,9 @@ def build_registry() -> dict[str, Any]:
                     "mapping": {
                         "family_key": definition["key"],
                         "variant_key": legacy_key,
-                        "origin_stage": EXECUTABLE_FACTORS.get(legacy_key, 1),
+                        "origin_stage": FROZEN_FACTOR_FAMILY_STAGES.get(
+                            definition["key"], 1
+                        ),
                     },
                     "oracle_outputs": oracle_index[("factor_variant", legacy_key)],
                     "status": "executable" if legacy_key in EXECUTABLE_FACTORS else "mapped",
@@ -91,7 +103,16 @@ def build_registry() -> dict[str, Any]:
             legacy_key = f'{template["key"]}__{factor_variant}'
             suffix = factor_variant.removeprefix(f'{factor_by_variant[factor_variant]}__')
             mapped_variant, origin_stage = EXECUTABLE_SIGNALS.get(
-                legacy_key, (f'{template["key"]}__{suffix}', 2)
+                legacy_key,
+                (
+                    f'{template["key"]}__{suffix}',
+                    FROZEN_SIGNAL_FAMILY_STAGES.get(
+                        template["key"],
+                        3
+                        if factor_by_variant[factor_variant] == "amihud_illiquidity"
+                        else 2,
+                    ),
+                ),
             )
             records.append(
                 {
@@ -117,7 +138,7 @@ def build_registry() -> dict[str, Any]:
             )
     return {
         "catalog_type": "v022_migration_registry",
-        "registry_version": "0.22.0",
+        "registry_version": "0.22.1",
         "contract_version": "v0.22.0",
         "oracle_baseline_id": oracle["baseline_id"],
         "factor_catalog_fingerprint": sha256_hexdigest(factors),
