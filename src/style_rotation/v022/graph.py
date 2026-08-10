@@ -1,0 +1,387 @@
+from __future__ import annotations
+
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
+from typing import Literal
+
+from pydantic import Field, model_validator
+
+from style_rotation.core.canonical import sha256_hexdigest
+from style_rotation.v022.contracts import Key, StrictModel
+
+Stage = Literal[0, 1, 2, 3]
+
+
+class FeatureSelection(StrictModel):
+    feature_key: Key
+    visible_stage: Stage
+
+
+class AggregationSelection(StrictModel):
+    family_key: Key
+    parameter_preset_keys: tuple[Key, ...] = ()
+    target_keys: tuple[Key, ...] = ()
+    training_preset_keys: tuple[Key, ...] = ()
+
+    @model_validator(mode="after")
+    def validate_axes(self) -> AggregationSelection:
+        _unique("parameter preset", self.parameter_preset_keys)
+        _unique("target", self.target_keys)
+        _unique("training preset", self.training_preset_keys)
+        return self
+
+
+class DraftIntent(StrictModel):
+    catalog_release_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
+    asset_context_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
+    resolved_data_binding_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
+    frequency: Key
+    aggregation_inputs: tuple[Key, ...] = Field(min_length=1)
+    explicit_features: tuple[FeatureSelection, ...] = ()
+    aggregations: tuple[AggregationSelection, ...] = Field(min_length=1)
+    strategy_keys: tuple[Key, ...] = Field(min_length=1)
+    defense_keys: tuple[Key | Literal["none"], ...] = ("none",)
+
+    @model_validator(mode="after")
+    def validate_identity(self) -> DraftIntent:
+        _unique("aggregation input", self.aggregation_inputs)
+        _unique(
+            "explicit feature",
+            [(item.feature_key, item.visible_stage) for item in self.explicit_features],
+        )
+        _unique("aggregation selection", [item.family_key for item in self.aggregations])
+        _unique("strategy", self.strategy_keys)
+        _unique("defense", self.defense_keys)
+        return self
+
+
+@dataclass(frozen=True, slots=True)
+class FeatureSpec:
+    feature_key: str
+    version_id: str
+    origin_stage: Stage
+    payload_contract_key: str
+    producer_node_key: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class NodeInputSpec:
+    port_key: str
+    source_feature_key: str
+    ordinal: int
+
+
+@dataclass(frozen=True, slots=True)
+class NodeSpec:
+    node_key: str
+    version_id: str
+    stage_no: Literal[1, 2, 3]
+    output_feature_key: str
+    inputs: tuple[NodeInputSpec, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class AggregationSpec:
+    family_key: str
+    version_id: str
+    execution_mode: Literal["deterministic", "supervised"]
+    input_payload_contract_key: str
+    minimum_inputs: int
+    maximum_inputs: int
+    parameter_preset_keys: tuple[str, ...] = ()
+    target_keys: tuple[str, ...] = ()
+    training_preset_keys: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class StrategySpec:
+    version_id: str
+    supported_frequencies: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class GraphCatalog:
+    features: Mapping[str, FeatureSpec]
+    nodes: Mapping[str, NodeSpec]
+    aggregations: Mapping[str, AggregationSpec]
+    strategy_versions: Mapping[str, StrategySpec]
+    defense_versions: Mapping[str, str]
+
+
+@dataclass(frozen=True, slots=True)
+class FeatureOccurrence:
+    feature_key: str
+    feature_version_id: str
+    stage_no: Stage
+    production_kind: Literal["raw_input", "node_output", "layer_projection"]
+    source_key: tuple[str, int] | None
+    node_key: str | None
+    is_explicit: bool
+    is_aggregation_input: bool
+
+
+@dataclass(frozen=True, slots=True)
+class CompiledNode:
+    node_key: str
+    node_version_id: str
+    stage_no: int
+    output_occurrence_key: tuple[str, int]
+    inputs: tuple[tuple[str, tuple[str, int], int], ...]
+
+
+@dataclass(frozen=True, slots=True)
+class AggregationInstance:
+    instance_key: str
+    family_key: str
+    aggregation_version_id: str
+    parameter_preset_key: str | None
+    target_key: str | None
+    training_preset_key: str | None
+    ordered_inputs: tuple[tuple[str, int], ...]
+
+
+@dataclass(frozen=True, slots=True)
+class StrategyBranch:
+    branch_key: str
+    aggregation_instance_key: str
+    strategy_key: str
+    strategy_version_id: str
+    defense_key: str | None
+    defense_version_id: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class CompilationResult:
+    graph_fingerprint: str
+    normalized_graph: dict[str, object]
+    occurrences: tuple[FeatureOccurrence, ...]
+    nodes: tuple[CompiledNode, ...]
+    aggregation_instances: tuple[AggregationInstance, ...]
+    branches: tuple[StrategyBranch, ...]
+
+
+def compile_intent(intent: DraftIntent, catalog: GraphCatalog) -> CompilationResult:
+    """Pure v0.22 compiler; every external input is frozen in ``intent`` or ``catalog``."""
+
+    occurrence_flags: dict[tuple[str, int], bool] = {
+        (item.feature_key, item.visible_stage): True for item in intent.explicit_features
+    }
+    for key in intent.aggregation_inputs:
+        occurrence_flags[(key, 3)] = True
+
+    occurrences: dict[tuple[str, int], FeatureOccurrence] = {}
+    nodes: dict[str, CompiledNode] = {}
+    visiting: set[tuple[str, int]] = set()
+
+    def expand(feature_key: str, stage: int) -> tuple[str, int]:
+        occurrence_key = (feature_key, stage)
+        if occurrence_key in occurrences:
+            return occurrence_key
+        if occurrence_key in visiting:
+            raise ValueError(f"Cycle detected at {feature_key}@{stage}")
+        feature = _required(catalog.features, feature_key, "feature")
+        if stage < feature.origin_stage:
+            raise ValueError(f"Feature {feature_key} does not exist at stage {stage}")
+        visiting.add(occurrence_key)
+        if stage > feature.origin_stage:
+            source = expand(feature_key, stage - 1)
+            occurrence = FeatureOccurrence(
+                feature_key, feature.version_id, _stage(stage), "layer_projection", source, None,
+                occurrence_flags.get(occurrence_key, False),
+                stage == 3 and feature_key in intent.aggregation_inputs,
+            )
+        elif feature.origin_stage == 0:
+            occurrence = FeatureOccurrence(
+                feature_key, feature.version_id, 0, "raw_input", None, None,
+                occurrence_flags.get(occurrence_key, False), False,
+            )
+        else:
+            if feature.producer_node_key is None:
+                raise ValueError(f"Feature {feature_key} has no producer")
+            node = _required(catalog.nodes, feature.producer_node_key, "node")
+            if node.stage_no != stage or node.output_feature_key != feature_key:
+                raise ValueError(f"Producer mismatch for {feature_key}")
+            compiled_inputs: list[tuple[str, tuple[str, int], int]] = []
+            for binding in sorted(node.inputs, key=lambda item: (item.ordinal, item.port_key)):
+                source = expand(binding.source_feature_key, stage - 1)
+                compiled_inputs.append((binding.port_key, source, binding.ordinal))
+            nodes[node.node_key] = CompiledNode(
+                node.node_key, node.version_id, stage, occurrence_key, tuple(compiled_inputs)
+            )
+            occurrence = FeatureOccurrence(
+                feature_key, feature.version_id, _stage(stage), "node_output", None, node.node_key,
+                occurrence_flags.get(occurrence_key, False),
+                stage == 3 and feature_key in intent.aggregation_inputs,
+            )
+        visiting.remove(occurrence_key)
+        occurrences[occurrence_key] = occurrence
+        return occurrence_key
+
+    for item in sorted(
+        intent.explicit_features,
+        key=lambda value: (value.visible_stage, value.feature_key),
+    ):
+        expand(item.feature_key, item.visible_stage)
+    ordered_aggregation_inputs = tuple(expand(key, 3) for key in intent.aggregation_inputs)
+
+    instances: list[AggregationInstance] = []
+    for selection in sorted(intent.aggregations, key=lambda item: item.family_key):
+        specification = _required(catalog.aggregations, selection.family_key, "aggregation")
+        input_count = len(ordered_aggregation_inputs)
+        if not specification.minimum_inputs <= input_count <= specification.maximum_inputs:
+            raise ValueError(f"Aggregation {selection.family_key} rejects {input_count} inputs")
+        for occurrence_key in ordered_aggregation_inputs:
+            feature = catalog.features[occurrence_key[0]]
+            if feature.payload_contract_key != specification.input_payload_contract_key:
+                raise ValueError(
+                    f"Aggregation {selection.family_key} rejects payload "
+                    f"{feature.payload_contract_key}"
+                )
+        axes = _conditional_axes(selection, specification)
+        for parameter, target, training in axes:
+            key = "__".join(
+                value for value in (selection.family_key, parameter, target, training) if value
+            )
+            instances.append(
+                AggregationInstance(
+                    key, selection.family_key, specification.version_id, parameter, target,
+                    training, ordered_aggregation_inputs,
+                )
+            )
+
+    branches: list[StrategyBranch] = []
+    for instance in instances:
+        for strategy_key in sorted(intent.strategy_keys):
+            strategy = _required(catalog.strategy_versions, strategy_key, "strategy")
+            if intent.frequency not in strategy.supported_frequencies:
+                raise ValueError(
+                    f"Strategy {strategy_key} does not support frequency {intent.frequency}"
+                )
+            for defense_selection in sorted(intent.defense_keys):
+                defense_key = None if defense_selection == "none" else defense_selection
+                defense_version = (
+                    None
+                    if defense_key is None
+                    else _required(catalog.defense_versions, defense_key, "defense")
+                )
+                branch_key = "__".join(
+                    value for value in (instance.instance_key, strategy_key, defense_key or "none")
+                )
+                branches.append(
+                    StrategyBranch(
+                        branch_key, instance.instance_key, strategy_key, strategy.version_id,
+                        defense_key, defense_version,
+                    )
+                )
+
+    normalized = _normalized_graph(
+        intent, occurrences.values(), nodes.values(), instances, branches
+    )
+    return CompilationResult(
+        graph_fingerprint=sha256_hexdigest(normalized),
+        normalized_graph=normalized,
+        occurrences=tuple(
+            sorted(occurrences.values(), key=lambda item: (item.stage_no, item.feature_key))
+        ),
+        nodes=tuple(sorted(nodes.values(), key=lambda item: (item.stage_no, item.node_key))),
+        aggregation_instances=tuple(instances),
+        branches=tuple(branches),
+    )
+
+
+def _conditional_axes(
+    selection: AggregationSelection, specification: AggregationSpec
+) -> tuple[tuple[str | None, str | None, str | None], ...]:
+    parameters: tuple[str | None, ...] = (
+        tuple(sorted(selection.parameter_preset_keys)) or (None,)
+    )
+    if any(
+        item is not None and item not in specification.parameter_preset_keys
+        for item in parameters
+    ):
+        raise ValueError(f"Unknown preset for {selection.family_key}")
+    if specification.execution_mode == "deterministic":
+        if selection.target_keys or selection.training_preset_keys:
+            raise ValueError("Deterministic aggregation cannot expand Target/Training axes")
+        return tuple((item, None, None) for item in parameters)
+    if not selection.target_keys or not selection.training_preset_keys:
+        raise ValueError("Supervised aggregation requires Target and Training axes")
+    if not set(selection.target_keys) <= set(specification.target_keys):
+        raise ValueError(f"Unknown target for {selection.family_key}")
+    if not set(selection.training_preset_keys) <= set(specification.training_preset_keys):
+        raise ValueError(f"Unknown training preset for {selection.family_key}")
+    return tuple(
+        (parameter, target, training)
+        for parameter in parameters
+        for target in sorted(selection.target_keys)
+        for training in sorted(selection.training_preset_keys)
+    )
+
+
+def _normalized_graph(
+    intent: DraftIntent,
+    occurrences: Iterable[FeatureOccurrence],
+    nodes: Iterable[CompiledNode],
+    instances: Iterable[AggregationInstance],
+    branches: Iterable[StrategyBranch],
+) -> dict[str, object]:
+    return {
+        "compiler_contract_version": "v0.22.0",
+        "catalog_release_fingerprint": intent.catalog_release_fingerprint,
+        "asset_context_fingerprint": intent.asset_context_fingerprint,
+        "resolved_data_binding_fingerprint": intent.resolved_data_binding_fingerprint,
+        "frequency": intent.frequency,
+        "occurrences": [item.__dict__ if hasattr(item, "__dict__") else {
+            "feature_key": item.feature_key,
+            "feature_version_id": item.feature_version_id,
+            "stage_no": item.stage_no,
+            "production_kind": item.production_kind,
+            "source_key": item.source_key,
+            "node_key": item.node_key,
+            "is_explicit": item.is_explicit,
+            "is_aggregation_input": item.is_aggregation_input,
+        } for item in sorted(occurrences, key=lambda value: (value.stage_no, value.feature_key))],
+        "nodes": [{
+            "node_key": item.node_key,
+            "node_version_id": item.node_version_id,
+            "stage_no": item.stage_no,
+            "output_occurrence_key": item.output_occurrence_key,
+            "inputs": item.inputs,
+        } for item in sorted(nodes, key=lambda value: (value.stage_no, value.node_key))],
+        "aggregation_instances": [{
+            "instance_key": item.instance_key,
+            "family_key": item.family_key,
+            "aggregation_version_id": item.aggregation_version_id,
+            "parameter_preset_key": item.parameter_preset_key,
+            "target_key": item.target_key,
+            "training_preset_key": item.training_preset_key,
+            "ordered_inputs": item.ordered_inputs,
+        } for item in instances],
+        "branches": [{
+            "branch_key": item.branch_key,
+            "aggregation_instance_key": item.aggregation_instance_key,
+            "strategy_key": item.strategy_key,
+            "strategy_version_id": item.strategy_version_id,
+            "defense_key": item.defense_key,
+            "defense_version_id": item.defense_version_id,
+        } for item in branches],
+    }
+
+
+def _required[T](values: Mapping[str, T], key: str, label: str) -> T:
+    try:
+        return values[key]
+    except KeyError as error:
+        raise ValueError(f"Unknown {label}: {key}") from error
+
+
+def _stage(value: int) -> Stage:
+    if value not in {0, 1, 2, 3}:
+        raise ValueError(f"Invalid stage: {value}")
+    return value  # type: ignore[return-value]
+
+
+def _unique(label: str, values: Iterable[object]) -> None:
+    materialized = tuple(values)
+    if len(materialized) != len(set(materialized)):
+        raise ValueError(f"Duplicate {label}")

@@ -1,0 +1,575 @@
+# ruff: noqa: E501
+from __future__ import annotations
+
+import json
+import uuid
+from dataclasses import dataclass
+from functools import partial
+from typing import cast
+
+from sqlalchemy import Engine, text
+from sqlalchemy.engine import Connection
+
+from style_rotation.core.canonical import sha256_hexdigest
+from style_rotation.lineage.service import ArtifactService, DependencyInput
+from style_rotation.v022.graph import (
+    AggregationSpec,
+    CompilationResult,
+    DraftIntent,
+    FeatureSpec,
+    GraphCatalog,
+    NodeInputSpec,
+    NodeSpec,
+    StrategySpec,
+    compile_intent,
+)
+
+
+@dataclass(frozen=True, slots=True)
+class DraftIdentity:
+    draft_intent_id: uuid.UUID
+    draft_key: str
+    revision: int
+    intent_fingerprint: str
+
+
+@dataclass(frozen=True, slots=True)
+class CompileOutcome:
+    compile_attempt_id: uuid.UUID
+    compiled_research_graph_id: uuid.UUID
+    graph_artifact_id: uuid.UUID
+    graph_fingerprint: str
+    reused: bool
+
+
+class GraphCompilerService:
+    def __init__(self, engine: Engine, *, compiler_version: str = "v022-compiler-m2-v1") -> None:
+        self._engine = engine
+        self._compiler_version = compiler_version
+
+    def create_draft(
+        self,
+        *,
+        catalog_release_id: uuid.UUID,
+        draft_key: str,
+        intent: DraftIntent,
+        actor_key: str,
+    ) -> DraftIdentity:
+        fingerprint = sha256_hexdigest(intent.model_dump(mode="json"))
+        draft_id = uuid.uuid4()
+        with self._engine.begin() as connection:
+            release_fingerprint = connection.scalar(
+                text(
+                    "SELECT release_fingerprint FROM workspace.v022_catalog_release "
+                    "WHERE catalog_release_id=:release"
+                ),
+                {"release": catalog_release_id},
+            )
+            if release_fingerprint != intent.catalog_release_fingerprint:
+                raise ValueError("Draft Intent Catalog Release fingerprint mismatch")
+            revision = int(
+                connection.scalar(
+                    text(
+                        "SELECT coalesce(max(revision),0)+1 FROM workspace.v022_draft_intent "
+                        "WHERE draft_key=:key"
+                    ),
+                    {"key": draft_key},
+                )
+            )
+            connection.execute(
+                text(
+                    """
+                    INSERT INTO workspace.v022_draft_intent (
+                      draft_intent_id,catalog_release_id,draft_key,revision,status,
+                      intent_document,intent_fingerprint,created_by
+                    ) VALUES (:id,:release,:key,:revision,'draft',CAST(:intent AS jsonb),:fingerprint,:actor)
+                    """
+                ),
+                {
+                    "id": draft_id,
+                    "release": catalog_release_id,
+                    "key": draft_key,
+                    "revision": revision,
+                    "intent": json.dumps(intent.model_dump(mode="json"), sort_keys=True),
+                    "fingerprint": fingerprint,
+                    "actor": actor_key,
+                },
+            )
+        return DraftIdentity(draft_id, draft_key, revision, fingerprint)
+
+    def compile(self, draft_intent_id: uuid.UUID) -> CompileOutcome:
+        with self._engine.connect() as connection:
+            row = (
+                connection.execute(
+                    text("SELECT * FROM workspace.v022_draft_intent WHERE draft_intent_id=:id"),
+                    {"id": draft_intent_id},
+                )
+                .mappings()
+                .one()
+            )
+            intent = DraftIntent.model_validate(row["intent_document"])
+            catalog = load_graph_catalog(connection, row["catalog_release_id"])
+            release_artifact_id = connection.scalar(
+                text(
+                    "SELECT artifact_id FROM workspace.v022_catalog_release "
+                    "WHERE catalog_release_id=:id"
+                ),
+                {"id": row["catalog_release_id"]},
+            )
+        try:
+            compiled = compile_intent(intent, catalog)
+        except ValueError as error:
+            request_fingerprint = sha256_hexdigest(
+                {
+                    "draft_intent_id": draft_intent_id,
+                    "draft_revision": row["revision"],
+                    "compiler_version": self._compiler_version,
+                    "intent_fingerprint": row["intent_fingerprint"],
+                }
+            )
+            with self._engine.begin() as connection:
+                connection.execute(
+                    text(
+                        """
+                        INSERT INTO workspace.v022_compile_attempt (
+                          compile_attempt_id,draft_intent_id,draft_revision,catalog_release_id,
+                          compiler_version,context_document,request_fingerprint,status,
+                          diagnostics,compiled_research_graph_id
+                        ) VALUES (:id,:draft,:revision,:release,:compiler,'{}'::jsonb,
+                                  :request,'rejected',CAST(:diagnostics AS jsonb),NULL)
+                        """
+                    ),
+                    {
+                        "id": uuid.uuid4(),
+                        "draft": draft_intent_id,
+                        "revision": row["revision"],
+                        "release": row["catalog_release_id"],
+                        "compiler": self._compiler_version,
+                        "request": request_fingerprint,
+                        "diagnostics": json.dumps(
+                            [{"reason_code": "contract_rejected", "message": str(error)}]
+                        ),
+                    },
+                )
+            raise
+        service = ArtifactService(self._engine)
+        publication = service.publish(
+            artifact_type="v022_compiled_research_graph",
+            artifact_key=compiled.graph_fingerprint,
+            version_number=1,
+            semantic_payload=compiled.normalized_graph,
+            content_payload=compiled.normalized_graph,
+            dependencies=(DependencyInput(release_artifact_id, "catalog_release", 0),),
+            reason="publish immutable v0.22 compiled graph",
+            draft_writer=partial(
+                self._write_graph,
+                catalog_release_id=row["catalog_release_id"],
+                intent=intent,
+                compiled=compiled,
+            ),
+        )
+        with self._engine.begin() as connection:
+            graph_id = connection.scalar(
+                text(
+                    "SELECT compiled_research_graph_id FROM workspace.compiled_research_graph "
+                    "WHERE artifact_id=:artifact"
+                ),
+                {"artifact": publication.artifact_id},
+            )
+            attempt_id = uuid.uuid4()
+            request_fingerprint = sha256_hexdigest(
+                {
+                    "draft_intent_id": draft_intent_id,
+                    "draft_revision": row["revision"],
+                    "compiler_version": self._compiler_version,
+                    "graph_fingerprint": compiled.graph_fingerprint,
+                }
+            )
+            connection.execute(
+                text(
+                    """
+                    INSERT INTO workspace.v022_compile_attempt (
+                      compile_attempt_id,draft_intent_id,draft_revision,catalog_release_id,
+                      compiler_version,context_document,request_fingerprint,status,
+                      diagnostics,compiled_research_graph_id
+                    ) VALUES (:id,:draft,:revision,:release,:compiler,CAST(:context AS jsonb),
+                              :request,'succeeded','[]'::jsonb,:graph)
+                    """
+                ),
+                {
+                    "id": attempt_id,
+                    "draft": draft_intent_id,
+                    "revision": row["revision"],
+                    "release": row["catalog_release_id"],
+                    "compiler": self._compiler_version,
+                    "context": json.dumps(
+                        {
+                            "asset_context_fingerprint": intent.asset_context_fingerprint,
+                            "resolved_data_binding_fingerprint": (
+                                intent.resolved_data_binding_fingerprint
+                            ),
+                        },
+                        sort_keys=True,
+                    ),
+                    "request": request_fingerprint,
+                    "graph": graph_id,
+                },
+            )
+        return CompileOutcome(
+            attempt_id,
+            graph_id,
+            publication.artifact_id,
+            compiled.graph_fingerprint,
+            publication.reused,
+        )
+
+    def _write_graph(
+        self,
+        connection: Connection,
+        artifact_id: uuid.UUID,
+        *,
+        catalog_release_id: uuid.UUID,
+        intent: DraftIntent,
+        compiled: CompilationResult,
+    ) -> None:
+        graph_id = uuid.uuid4()
+        connection.execute(
+            text(
+                """
+                INSERT INTO workspace.compiled_research_graph (
+                  compiled_research_graph_id,artifact_id,graph_fingerprint,contract_version,
+                  compiler_version,catalog_release_id,asset_context_fingerprint,
+                  resolved_data_binding_fingerprint,frequency,normalized_graph,node_count,
+                  occurrence_count,edge_count,projection_count,aggregation_instance_count,
+                  strategy_branch_count
+                ) VALUES (:id,:artifact,:fingerprint,'v0.22.0',:compiler,:release,:asset,:binding,
+                  :frequency,CAST(:graph AS jsonb),:nodes,:occurrences,:edges,:projections,:aggregations,:branches)
+                """
+            ),
+            {
+                "id": graph_id,
+                "artifact": artifact_id,
+                "fingerprint": compiled.graph_fingerprint,
+                "compiler": self._compiler_version,
+                "release": catalog_release_id,
+                "asset": intent.asset_context_fingerprint,
+                "binding": intent.resolved_data_binding_fingerprint,
+                "frequency": intent.frequency,
+                "graph": json.dumps(compiled.normalized_graph, sort_keys=True),
+                "nodes": len(compiled.nodes),
+                "occurrences": len(compiled.occurrences),
+                "edges": sum(len(item.inputs) for item in compiled.nodes),
+                "projections": sum(
+                    item.production_kind == "layer_projection" for item in compiled.occurrences
+                ),
+                "aggregations": len(compiled.aggregation_instances),
+                "branches": len(compiled.branches),
+            },
+        )
+        node_ids: dict[str, uuid.UUID] = {}
+        for node in compiled.nodes:
+            node_id = uuid.uuid4()
+            node_ids[node.node_key] = node_id
+            connection.execute(
+                text(
+                    "INSERT INTO workspace.compiled_graph_node VALUES "
+                    "(:id,:graph,:version,:stage,:fingerprint)"
+                ),
+                {
+                    "id": node_id,
+                    "graph": graph_id,
+                    "version": uuid.UUID(node.node_version_id),
+                    "stage": node.stage_no,
+                    "fingerprint": sha256_hexdigest(node),
+                },
+            )
+        occurrence_ids: dict[tuple[str, int], uuid.UUID] = {}
+        for occurrence in compiled.occurrences:
+            occurrence_id = uuid.uuid4()
+            occurrence_ids[(occurrence.feature_key, occurrence.stage_no)] = occurrence_id
+            connection.execute(
+                text(
+                    """
+                    INSERT INTO workspace.compiled_feature_occurrence (
+                      compiled_feature_occurrence_id,compiled_research_graph_id,feature_version_id,
+                      stage_no,is_explicit,is_required,is_aggregation_input,production_kind,
+                      source_occurrence_id,compiled_graph_node_id,output_port_key,occurrence_fingerprint
+                    ) VALUES (:id,:graph,:feature,:stage,:explicit,true,:aggregation_input,:kind,
+                              :source,:node,:port,:fingerprint)
+                    """
+                ),
+                {
+                    "id": occurrence_id,
+                    "graph": graph_id,
+                    "feature": uuid.UUID(occurrence.feature_version_id),
+                    "stage": occurrence.stage_no,
+                    "explicit": occurrence.is_explicit,
+                    "aggregation_input": occurrence.is_aggregation_input,
+                    "kind": occurrence.production_kind,
+                    "source": (
+                        occurrence_ids.get(occurrence.source_key)
+                        if occurrence.source_key is not None
+                        else None
+                    ),
+                    "node": node_ids.get(occurrence.node_key or ""),
+                    "port": "output" if occurrence.node_key else None,
+                    "fingerprint": sha256_hexdigest(occurrence),
+                },
+            )
+        for node in compiled.nodes:
+            for port, source, ordinal in node.inputs:
+                connection.execute(
+                    text("INSERT INTO workspace.compiled_node_input VALUES (:node,:port,:source,:ordinal)"),
+                    {
+                        "node": node_ids[node.node_key],
+                        "port": port,
+                        "source": occurrence_ids[source],
+                        "ordinal": ordinal,
+                    },
+                )
+        instance_ids: dict[str, uuid.UUID] = {}
+        for instance in compiled.aggregation_instances:
+            instance_id = uuid.uuid4()
+            instance_ids[instance.instance_key] = instance_id
+            axis_ids = _axis_ids(
+                connection,
+                instance.family_key,
+                instance.parameter_preset_key,
+                instance.target_key,
+                instance.training_preset_key,
+            )
+            output_contract = connection.scalar(
+                text(
+                    "SELECT output_payload_contract_version_id FROM aggregation.aggregation_version "
+                    "WHERE aggregation_version_id=:id"
+                ),
+                {"id": uuid.UUID(instance.aggregation_version_id)},
+            )
+            connection.execute(
+                text(
+                    """
+                    INSERT INTO workspace.compiled_aggregation_instance (
+                      compiled_aggregation_instance_id,compiled_research_graph_id,aggregation_version_id,
+                      parameter_preset_version_id,target_version_id,training_preset_version_id,
+                      instance_key,instance_fingerprint,output_payload_contract_version_id
+                    ) VALUES (:id,:graph,:version,:parameter,:target,:training,:key,:fingerprint,:output)
+                    """
+                ),
+                {
+                    "id": instance_id,
+                    "graph": graph_id,
+                    "version": uuid.UUID(instance.aggregation_version_id),
+                    "parameter": axis_ids[0],
+                    "target": axis_ids[1],
+                    "training": axis_ids[2],
+                    "key": instance.instance_key,
+                    "fingerprint": sha256_hexdigest(instance),
+                    "output": output_contract,
+                },
+            )
+            for ordinal, occurrence_key in enumerate(instance.ordered_inputs):
+                connection.execute(
+                    text("INSERT INTO workspace.compiled_aggregation_input VALUES (:instance,'stage3_inputs',:ordinal,:occurrence)"),
+                    {
+                        "instance": instance_id,
+                        "ordinal": ordinal,
+                        "occurrence": occurrence_ids[occurrence_key],
+                    },
+                )
+        for branch in compiled.branches:
+            connection.execute(
+                text(
+                    """
+                    INSERT INTO strategy.v022_compiled_strategy_branch (
+                      compiled_strategy_branch_id,compiled_research_graph_id,
+                      compiled_aggregation_instance_id,strategy_version_id,defense_version_id,
+                      branch_key,branch_fingerprint
+                    ) VALUES (:id,:graph,:aggregation,:strategy,:defense,:key,:fingerprint)
+                    """
+                ),
+                {
+                    "id": uuid.uuid4(),
+                    "graph": graph_id,
+                    "aggregation": instance_ids[branch.aggregation_instance_key],
+                    "strategy": uuid.UUID(branch.strategy_version_id),
+                    "defense": (
+                        uuid.UUID(branch.defense_version_id) if branch.defense_version_id else None
+                    ),
+                    "key": branch.branch_key,
+                    "fingerprint": sha256_hexdigest(branch),
+                },
+            )
+
+
+def load_graph_catalog(connection: Connection, release_id: uuid.UUID) -> GraphCatalog:
+    feature_rows = connection.execute(
+        text(
+            """
+            SELECT fv.feature_version_id,v.variant_key,fv.origin_stage,c.contract_key,
+                   nd.node_key,nv.node_version_id
+            FROM processing.feature_version fv
+            JOIN processing.feature_variant v ON v.feature_variant_id=fv.feature_variant_id
+            JOIN data.payload_contract_version cv ON cv.payload_contract_version_id=fv.payload_contract_version_id
+            JOIN data.payload_contract_family c ON c.payload_contract_family_id=cv.payload_contract_family_id
+            LEFT JOIN processing.feature_producer fp ON fp.feature_version_id=fv.feature_version_id
+            LEFT JOIN processing.node_version nv ON nv.node_version_id=fp.node_version_id
+            LEFT JOIN processing.node_variant nvar ON nvar.node_variant_id=nv.node_variant_id
+            LEFT JOIN processing.node_definition nd ON nd.node_definition_id=nvar.node_definition_id
+            WHERE fv.artifact_id IN (SELECT component_artifact_id FROM workspace.v022_catalog_release_component WHERE catalog_release_id=:release)
+            """
+        ),
+        {"release": release_id},
+    ).mappings()
+    features = {
+        row["variant_key"]: FeatureSpec(
+            row["variant_key"], str(row["feature_version_id"]), row["origin_stage"],
+            row["contract_key"], row["node_key"]
+        )
+        for row in feature_rows
+    }
+    node_rows = list(
+        connection.execute(
+            text(
+                """
+                SELECT nd.node_key,nv.node_version_id,nv.stage_no,pv.variant_key AS output_key,
+                       port.port_key,source_v.variant_key AS source_key,b.ordinal
+                FROM processing.node_version nv
+                JOIN processing.node_variant nvar ON nvar.node_variant_id=nv.node_variant_id
+                JOIN processing.node_definition nd ON nd.node_definition_id=nvar.node_definition_id
+                JOIN processing.feature_producer fp ON fp.node_version_id=nv.node_version_id
+                JOIN processing.feature_version pf ON pf.feature_version_id=fp.feature_version_id
+                JOIN processing.feature_variant pv ON pv.feature_variant_id=pf.feature_variant_id
+                JOIN processing.node_input_binding b ON b.node_version_id=nv.node_version_id
+                JOIN processing.node_port port ON port.node_port_id=b.input_port_id
+                JOIN processing.feature_version source_f ON source_f.feature_version_id=b.source_feature_version_id
+                JOIN processing.feature_variant source_v ON source_v.feature_variant_id=source_f.feature_variant_id
+                WHERE nv.artifact_id IN (SELECT component_artifact_id FROM workspace.v022_catalog_release_component WHERE catalog_release_id=:release)
+                ORDER BY nd.node_key,b.ordinal,port.port_key
+                """
+            ),
+            {"release": release_id},
+        ).mappings()
+    )
+    nodes: dict[str, NodeSpec] = {}
+    for row in node_rows:
+        existing = nodes.get(row["node_key"])
+        inputs = (() if existing is None else existing.inputs) + (
+            NodeInputSpec(row["port_key"], row["source_key"], row["ordinal"]),
+        )
+        nodes[row["node_key"]] = NodeSpec(
+            row["node_key"], str(row["node_version_id"]), row["stage_no"],
+            row["output_key"], inputs,
+        )
+    aggregations = _load_aggregations(connection, release_id)
+    strategy_rows = connection.execute(
+            text(
+                "SELECT v.variant_key,ver.strategy_version_id,ver.schedule_policy "
+                "FROM strategy.v022_strategy_version ver "
+                "JOIN strategy.v022_strategy_variant v ON v.strategy_variant_id=ver.strategy_variant_id "
+                "WHERE ver.artifact_id IN (SELECT component_artifact_id FROM workspace.v022_catalog_release_component WHERE catalog_release_id=:release)"
+            ),
+            {"release": release_id},
+        ).mappings()
+    strategies = {
+        row["variant_key"]: StrategySpec(
+            str(row["strategy_version_id"]),
+            tuple(row["schedule_policy"]["frequencies"]),
+        )
+        for row in strategy_rows
+    }
+    defenses = {
+        key: value
+        for key, value in connection.execute(
+            text(
+                "SELECT v.variant_key,ver.defense_version_id FROM defense.defense_version ver "
+                "JOIN defense.defense_variant v ON v.defense_variant_id=ver.defense_variant_id "
+                "WHERE ver.artifact_id IN (SELECT component_artifact_id FROM workspace.v022_catalog_release_component WHERE catalog_release_id=:release)"
+            ),
+            {"release": release_id},
+        ).tuples()
+    }
+    return GraphCatalog(
+        features, nodes, aggregations,
+        strategies,
+        {key: str(value) for key, value in defenses.items()},
+    )
+
+
+def _load_aggregations(
+    connection: Connection, release_id: uuid.UUID
+) -> dict[str, AggregationSpec]:
+    rows = connection.execute(
+        text(
+            """
+            SELECT f.family_key,v.aggregation_version_id,v.execution_mode,c.contract_key,
+                   p.minimum_count,p.maximum_count
+            FROM aggregation.aggregation_version v
+            JOIN aggregation.aggregation_family f ON f.aggregation_family_id=v.aggregation_family_id
+            JOIN aggregation.aggregation_input_port p ON p.aggregation_version_id=v.aggregation_version_id
+            JOIN data.payload_contract_version cv ON cv.payload_contract_version_id=p.payload_contract_version_id
+            JOIN data.payload_contract_family c ON c.payload_contract_family_id=cv.payload_contract_family_id
+            WHERE v.artifact_id IN (SELECT component_artifact_id FROM workspace.v022_catalog_release_component WHERE catalog_release_id=:release)
+            """
+        ),
+        {"release": release_id},
+    ).mappings()
+    result: dict[str, AggregationSpec] = {}
+    for row in rows:
+        axes: list[tuple[str, ...]] = []
+        for prefix in ("parameter_preset", "target", "training_preset"):
+            axes.append(
+                tuple(
+                    connection.scalars(
+                        text(
+                            f"SELECT d.{prefix}_key FROM aggregation.{prefix}_definition d "
+                            "JOIN aggregation.aggregation_family f ON f.aggregation_family_id=d.aggregation_family_id "
+                            "WHERE f.family_key=:family ORDER BY 1"
+                        ),
+                        {"family": row["family_key"]},
+                    )
+                )
+            )
+        result[row["family_key"]] = AggregationSpec(
+            row["family_key"], str(row["aggregation_version_id"]), row["execution_mode"],
+            row["contract_key"], row["minimum_count"], row["maximum_count"],
+            axes[0], axes[1], axes[2],
+        )
+    return result
+
+
+def _axis_ids(
+    connection: Connection,
+    family_key: str,
+    parameter_key: str | None,
+    target_key: str | None,
+    training_key: str | None,
+) -> tuple[uuid.UUID | None, uuid.UUID | None, uuid.UUID | None]:
+    return (
+        _axis_id(connection, family_key, "parameter_preset", parameter_key),
+        _axis_id(connection, family_key, "target", target_key),
+        _axis_id(connection, family_key, "training_preset", training_key),
+    )
+
+
+def _axis_id(
+    connection: Connection,
+    family_key: str,
+    prefix: str,
+    axis_key: str | None,
+) -> uuid.UUID | None:
+    if axis_key is None:
+        return None
+    value = connection.scalar(
+        text(
+            f"SELECT v.{prefix}_version_id FROM aggregation.{prefix}_version v "
+            f"JOIN aggregation.{prefix}_definition d "
+            f"ON d.{prefix}_definition_id=v.{prefix}_definition_id "
+            "JOIN aggregation.aggregation_family f "
+            "ON f.aggregation_family_id=d.aggregation_family_id "
+            f"WHERE f.family_key=:family AND d.{prefix}_key=:key"
+        ),
+        {"family": family_key, "key": axis_key},
+    )
+    if value is None:
+        raise ValueError(f"Published {prefix} not found: {family_key}/{axis_key}")
+    return cast(uuid.UUID, value)
