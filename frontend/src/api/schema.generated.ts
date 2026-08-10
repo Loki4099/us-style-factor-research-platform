@@ -617,6 +617,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/workspace/graph-drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Graph Draft */
+        post: operations["create_graph_draft_api_v2_workspace_graph_drafts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/workspace/graph-drafts/{graph_draft_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Graph Draft */
+        get: operations["get_graph_draft_api_v2_workspace_graph_drafts__graph_draft_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/workspace/graph-drafts/{graph_draft_id}/change-previews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Graph Draft Change */
+        post: operations["preview_graph_draft_change_api_v2_workspace_graph_drafts__graph_draft_id__change_previews_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/workspace/graph-drafts/{graph_draft_id}/change-previews/{impact_token}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm Graph Draft Change */
+        post: operations["confirm_graph_draft_change_api_v2_workspace_graph_drafts__graph_draft_id__change_previews__impact_token__confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/workspace/graph-drafts/{graph_draft_id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Apply Graph Draft Event */
+        post: operations["apply_graph_draft_event_api_v2_workspace_graph_drafts__graph_draft_id__events_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/workspace/graph-preview": {
         parameters: {
             query?: never;
@@ -1896,6 +1981,128 @@ export interface components {
             release_key: string;
             /** Source Manifest Hash */
             source_manifest_hash: string;
+        };
+        /** GraphChangeConfirmRequest */
+        GraphChangeConfirmRequest: {
+            /** Actor Key */
+            actor_key: string;
+            /** Expected Revision */
+            expected_revision: number;
+            /**
+             * Idempotency Key
+             * Format: uuid
+             */
+            idempotency_key: string;
+        };
+        /** GraphChangePreviewRequest */
+        GraphChangePreviewRequest: {
+            /** Actor Key */
+            actor_key: string;
+            /** Expected Revision */
+            expected_revision: number;
+            /** Feature Key */
+            feature_key: string;
+            /**
+             * Stage No
+             * @enum {integer}
+             */
+            stage_no: 0 | 1 | 2 | 3;
+        };
+        /** GraphChangePreviewResponse */
+        GraphChangePreviewResponse: {
+            /** Base Revision */
+            base_revision: number;
+            context: components["schemas"]["ApiContext"];
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /**
+             * Graph Draft Id
+             * Format: uuid
+             */
+            graph_draft_id: string;
+            /** Impact */
+            impact: {
+                [key: string]: unknown;
+            };
+            /** Impact Token */
+            impact_token: string;
+            quality: components["schemas"]["QualitySummary"];
+        };
+        /** GraphDraftCreateRequest */
+        GraphDraftCreateRequest: {
+            /** Asset Context Fingerprint */
+            asset_context_fingerprint: string;
+            /** Draft Key */
+            draft_key: string;
+            /**
+             * Frequency
+             * @default weekly
+             * @enum {string}
+             */
+            frequency: "weekly" | "monthly";
+            /**
+             * Idempotency Key
+             * Format: uuid
+             */
+            idempotency_key: string;
+            /** Name */
+            name: string;
+            /** Researcher Key */
+            researcher_key: string;
+            /** Resolved Data Binding Fingerprint */
+            resolved_data_binding_fingerprint: string;
+        };
+        /** GraphDraftEventRequest */
+        GraphDraftEventRequest: {
+            /** Actor Key */
+            actor_key: string;
+            /** Event */
+            event: {
+                [key: string]: unknown;
+            };
+            /**
+             * Event Type
+             * @enum {string}
+             */
+            event_type: "select_feature_occurrence" | "deselect_feature_occurrence" | "select_aggregation_family" | "deselect_aggregation_family" | "set_frequency";
+            /** Expected Revision */
+            expected_revision: number;
+            /**
+             * Idempotency Key
+             * Format: uuid
+             */
+            idempotency_key: string;
+        };
+        /** GraphDraftSnapshotResponse */
+        GraphDraftSnapshotResponse: {
+            /** Applied */
+            applied?: boolean | null;
+            context: components["schemas"]["ApiContext"];
+            /** Derived View */
+            derived_view: {
+                [key: string]: unknown;
+            };
+            /** Draft Key */
+            draft_key: string;
+            /**
+             * Graph Draft Id
+             * Format: uuid
+             */
+            graph_draft_id: string;
+            /** Intent */
+            intent: {
+                [key: string]: unknown;
+            };
+            /** Name */
+            name: string;
+            quality: components["schemas"]["QualitySummary"];
+            /** Revision */
+            revision: number;
+            /** Status */
+            status: string;
         };
         /** GraphFeatureFamily */
         GraphFeatureFamily: {
@@ -5442,6 +5649,176 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkspaceDraftResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_graph_draft_api_v2_workspace_graph_drafts_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GraphDraftCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphDraftSnapshotResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_graph_draft_api_v2_workspace_graph_drafts__graph_draft_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                graph_draft_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphDraftSnapshotResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_graph_draft_change_api_v2_workspace_graph_drafts__graph_draft_id__change_previews_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                graph_draft_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GraphChangePreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphChangePreviewResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirm_graph_draft_change_api_v2_workspace_graph_drafts__graph_draft_id__change_previews__impact_token__confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                graph_draft_id: string;
+                impact_token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GraphChangeConfirmRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphDraftSnapshotResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    apply_graph_draft_event_api_v2_workspace_graph_drafts__graph_draft_id__events_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                graph_draft_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GraphDraftEventRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphDraftSnapshotResponse"];
                 };
             };
             /** @description Validation Error */

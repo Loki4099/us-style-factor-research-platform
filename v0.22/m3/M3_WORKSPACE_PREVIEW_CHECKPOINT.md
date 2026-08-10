@@ -37,4 +37,7 @@
   不冒充数据输出；
 - M3 Gate 全量回归与冻结。
 
+Graph Draft 持久化、幂等事件与级联取消的后续进展见
+[`M3_GRAPH_DRAFT_CHECKPOINT.md`](M3_GRAPH_DRAFT_CHECKPOINT.md)。
+
 上述范围完成前，v0.22 Workspace 不替换 v0.21 默认入口。

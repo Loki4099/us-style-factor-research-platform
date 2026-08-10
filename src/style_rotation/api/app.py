@@ -37,6 +37,12 @@ from style_rotation.api.schemas import (
     ExperimentResultResponse,
     FactorDatasetDiagnosticItem,
     FactorOverviewResponse,
+    GraphChangeConfirmRequest,
+    GraphChangePreviewRequest,
+    GraphChangePreviewResponse,
+    GraphDraftCreateRequest,
+    GraphDraftEventRequest,
+    GraphDraftSnapshotResponse,
     GraphWorkspacePreviewRequest,
     GraphWorkspacePreviewResponse,
     HealthResponse,
@@ -85,6 +91,14 @@ from style_rotation.persistence.session import create_postgres_engine
 from style_rotation.product.lifecycle_service import ProductRevisionConflict
 from style_rotation.product.recommendation import ProductRecommendationService
 from style_rotation.signal.export_jobs import SignalExportJob, SignalResearchExportJobService
+from style_rotation.v022.draft_service import (
+    CascadeConfirmationRequired,
+    ChangePreviewExpired,
+    GraphDraftIdempotencyConflict,
+    GraphDraftRevisionConflict,
+    GraphDraftService,
+    GraphDraftSnapshot,
+)
 from style_rotation.v022.workspace_view import (
     ExplicitFeature,
     GraphWorkspacePreviewService,
@@ -288,6 +302,7 @@ def create_app(
     commands: ApplicationCommandService | None = None,
     signal_export_jobs: SignalResearchExportJobService | None = None,
     graph_workspace: GraphWorkspacePreviewService | None = None,
+    graph_drafts: GraphDraftService | None = None,
 ) -> FastAPI:
     application_engine = None
     if reader is None:
@@ -301,6 +316,8 @@ def create_app(
         )
     if graph_workspace is None:
         graph_workspace = representative_workspace_service()
+    if graph_drafts is None and application_engine is not None:
+        graph_drafts = GraphDraftService(application_engine, graph_workspace)
     product_recommendations = (
         ProductRecommendationService(application_engine) if application_engine is not None else None
     )
@@ -371,6 +388,54 @@ def create_app(
         return JSONResponse(
             status_code=409,
             content=ApiError(code="product_revision_conflict", message=str(error)).model_dump(),
+        )
+
+    @app.exception_handler(GraphDraftRevisionConflict)
+    async def graph_draft_revision_conflict(
+        _request: Request, error: GraphDraftRevisionConflict
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=409,
+            content=ApiError(
+                code="graph_draft_revision_conflict",
+                message=str(error),
+                details={"current_revision": error.current_revision},
+            ).model_dump(),
+        )
+
+    @app.exception_handler(GraphDraftIdempotencyConflict)
+    async def graph_draft_idempotency_conflict(
+        _request: Request, error: GraphDraftIdempotencyConflict
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=409,
+            content=ApiError(
+                code="graph_draft_idempotency_conflict", message=str(error)
+            ).model_dump(),
+        )
+
+    @app.exception_handler(CascadeConfirmationRequired)
+    async def cascade_confirmation_required(
+        _request: Request, error: CascadeConfirmationRequired
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=409,
+            content=ApiError(
+                code="cascade_confirmation_required",
+                message=str(error),
+                details={"locked_by": list(error.locked_by)},
+            ).model_dump(),
+        )
+
+    @app.exception_handler(ChangePreviewExpired)
+    async def change_preview_expired(
+        _request: Request, error: ChangePreviewExpired
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=410,
+            content=ApiError(
+                code="graph_change_preview_expired", message=str(error)
+            ).model_dump(),
         )
 
     @app.exception_handler(ValueError)
@@ -1084,6 +1149,116 @@ def create_app(
             ),
             **payload,
         )
+
+    def graph_draft_response(
+        snapshot: GraphDraftSnapshot, *, applied: bool | None = None
+    ) -> GraphDraftSnapshotResponse:
+        blockers = snapshot.derived_view["blockers"]
+        return GraphDraftSnapshotResponse(
+            context=_context(),
+            quality=QualitySummary(
+                state="warning" if blockers else "ok",
+                codes=[
+                    reason
+                    for blocker in blockers
+                    for reason in blocker["reason_codes"]
+                ],
+            ),
+            **snapshot.to_dict(),
+            applied=applied,
+        )
+
+    @app.post(
+        "/api/v2/workspace/graph-drafts",
+        response_model=GraphDraftSnapshotResponse,
+        tags=["workspace-v022"],
+    )
+    def create_graph_draft(request: GraphDraftCreateRequest) -> GraphDraftSnapshotResponse:
+        if graph_drafts is None:
+            raise HTTPException(status_code=503, detail="Graph Draft commands unavailable")
+        snapshot = graph_drafts.create(
+            researcher_key=request.researcher_key,
+            draft_key=request.draft_key,
+            name=request.name,
+            asset_context_fingerprint=request.asset_context_fingerprint,
+            resolved_data_binding_fingerprint=request.resolved_data_binding_fingerprint,
+            idempotency_key=request.idempotency_key,
+            frequency=request.frequency,
+        )
+        return graph_draft_response(snapshot)
+
+    @app.get(
+        "/api/v2/workspace/graph-drafts/{graph_draft_id}",
+        response_model=GraphDraftSnapshotResponse,
+        tags=["workspace-v022"],
+    )
+    def get_graph_draft(graph_draft_id: uuid.UUID) -> GraphDraftSnapshotResponse:
+        if graph_drafts is None:
+            raise HTTPException(status_code=503, detail="Graph Draft commands unavailable")
+        return graph_draft_response(graph_drafts.get(graph_draft_id))
+
+    @app.post(
+        "/api/v2/workspace/graph-drafts/{graph_draft_id}/events",
+        response_model=GraphDraftSnapshotResponse,
+        tags=["workspace-v022"],
+    )
+    def apply_graph_draft_event(
+        graph_draft_id: uuid.UUID, request: GraphDraftEventRequest
+    ) -> GraphDraftSnapshotResponse:
+        if graph_drafts is None:
+            raise HTTPException(status_code=503, detail="Graph Draft commands unavailable")
+        result = graph_drafts.apply_event(
+            graph_draft_id,
+            expected_revision=request.expected_revision,
+            actor_key=request.actor_key,
+            idempotency_key=request.idempotency_key,
+            event_type=request.event_type,
+            event=request.event,
+        )
+        return graph_draft_response(result.snapshot, applied=result.applied)
+
+    @app.post(
+        "/api/v2/workspace/graph-drafts/{graph_draft_id}/change-previews",
+        response_model=GraphChangePreviewResponse,
+        tags=["workspace-v022"],
+    )
+    def preview_graph_draft_change(
+        graph_draft_id: uuid.UUID, request: GraphChangePreviewRequest
+    ) -> GraphChangePreviewResponse:
+        if graph_drafts is None:
+            raise HTTPException(status_code=503, detail="Graph Draft commands unavailable")
+        preview = graph_drafts.preview_cascade_deselect(
+            graph_draft_id,
+            expected_revision=request.expected_revision,
+            actor_key=request.actor_key,
+            feature_key=request.feature_key,
+            stage_no=request.stage_no,
+        )
+        return GraphChangePreviewResponse(
+            context=_context(), quality=QualitySummary(state="warning"), **preview.to_dict()
+        )
+
+    @app.post(
+        "/api/v2/workspace/graph-drafts/{graph_draft_id}/change-previews/"
+        "{impact_token}/confirm",
+        response_model=GraphDraftSnapshotResponse,
+        tags=["workspace-v022"],
+    )
+    def confirm_graph_draft_change(
+        graph_draft_id: uuid.UUID,
+        impact_token: str,
+        request: GraphChangeConfirmRequest,
+    ) -> GraphDraftSnapshotResponse:
+        if graph_drafts is None:
+            raise HTTPException(status_code=503, detail="Graph Draft commands unavailable")
+        snapshot = graph_drafts.confirm_change_preview(
+            graph_draft_id,
+            impact_token,
+            expected_revision=request.expected_revision,
+            actor_key=request.actor_key,
+            idempotency_key=request.idempotency_key,
+        )
+        return graph_draft_response(snapshot, applied=True)
 
     @app.get(
         "/api/v2/workspace/drafts/{researcher_id}/{draft_key}",

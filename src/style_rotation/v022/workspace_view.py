@@ -120,6 +120,15 @@ class GraphWorkspacePreviewService:
     def from_manifest(cls, manifest: Path) -> GraphWorkspacePreviewService:
         return cls(load_catalog_release(manifest))
 
+    def catalog_identity(self) -> dict[str, str]:
+        """Return the immutable source identity used by every derived preview."""
+        return {
+            "release_key": self._release.release_key,
+            "catalog_version": self._release.catalog_version,
+            "contract_version": self._release.contract_version,
+            "source_manifest_hash": self._source_manifest_hash,
+        }
+
     def preview(self, intent: WorkspacePreviewIntent) -> dict[str, Any]:
         explicit: set[OccurrenceKey] = {
             (item.feature_key, item.stage_no) for item in intent.explicit_features

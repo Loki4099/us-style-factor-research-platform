@@ -1,0 +1,230 @@
+from __future__ import annotations
+
+import os
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import text
+
+from style_rotation.api.app import create_app
+from style_rotation.persistence.database import reset_database
+from style_rotation.persistence.session import create_postgres_engine
+from style_rotation.v022.draft_service import (
+    CascadeConfirmationRequired,
+    ChangePreviewExpired,
+    GraphDraftEventResult,
+    GraphDraftIdempotencyConflict,
+    GraphDraftRevisionConflict,
+    GraphDraftService,
+)
+from style_rotation.v022.publication import (
+    CatalogPublicationContext,
+    publish_catalog_release,
+)
+from style_rotation.v022.workspace_view import GraphWorkspacePreviewService
+
+pytestmark = pytest.mark.integration
+DATABASE_URL = os.getenv("STYLE_ROTATION_TEST_DATABASE_URL")
+MANIFEST = (
+    Path(__file__).parents[2]
+    / "v0.22"
+    / "catalogs"
+    / "releases"
+    / "catalog_release.v0.22.1.json"
+)
+CONTEXT = CatalogPublicationContext(
+    actor_key="local_researcher",
+    reviewer_actor="local_researcher",
+    trusted_local_authorization_bootstrap=True,
+)
+
+
+class _Reader:
+    def database_revision(self) -> str:
+        return "20260810_56_v022_graph_draft"
+
+
+@pytest.mark.skipif(not DATABASE_URL, reason="STYLE_ROTATION_TEST_DATABASE_URL is not set")
+def test_graph_draft_revision_idempotency_and_locked_cascade() -> None:
+    assert DATABASE_URL is not None
+    reset_database(DATABASE_URL, "style_rotation_test", "test")
+    engine = create_postgres_engine(DATABASE_URL)
+    publish_catalog_release(engine, MANIFEST, context=CONTEXT)
+    service = GraphDraftService(engine, GraphWorkspacePreviewService.from_manifest(MANIFEST))
+
+    client = TestClient(create_app(_Reader(), graph_drafts=service))  # type: ignore[arg-type]
+    api_create = client.post(
+        "/api/v2/workspace/graph-drafts",
+        json={
+            "researcher_key": "api_researcher",
+            "draft_key": "api_vertical_slice",
+            "name": "API vertical slice",
+            "asset_context_fingerprint": "a" * 64,
+            "resolved_data_binding_fingerprint": "b" * 64,
+            "idempotency_key": str(uuid.uuid4()),
+            "frequency": "weekly",
+        },
+    )
+    assert api_create.status_code == 200
+    assert api_create.json()["revision"] == 1
+    assert api_create.json()["quality"]["state"] == "warning"
+
+    create_key = uuid.uuid4()
+    draft = service.create(
+        researcher_key="m3_researcher",
+        draft_key="persistent_vertical_slice",
+        name="Persistent vertical slice",
+        asset_context_fingerprint="a" * 64,
+        resolved_data_binding_fingerprint="b" * 64,
+        idempotency_key=create_key,
+    )
+    replayed_create = service.create(
+        researcher_key="m3_researcher",
+        draft_key="persistent_vertical_slice",
+        name="Persistent vertical slice",
+        asset_context_fingerprint="a" * 64,
+        resolved_data_binding_fingerprint="b" * 64,
+        idempotency_key=create_key,
+    )
+    assert replayed_create.graph_draft_id == draft.graph_draft_id
+    assert draft.revision == 1
+
+    event_key = uuid.uuid4()
+    def select_once() -> GraphDraftEventResult:
+        return service.apply_event(
+            draft.graph_draft_id,
+            expected_revision=1,
+            actor_key="m3_researcher",
+            idempotency_key=event_key,
+            event_type="select_feature_occurrence",
+            event={"feature_key": "return_continuation__w120", "stage_no": 3},
+        )
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        selected, replayed_event = tuple(executor.map(lambda _index: select_once(), range(2)))
+    assert selected.applied is True
+    assert selected.snapshot.revision == 2
+    assert replayed_event.snapshot.revision == 2
+
+    with pytest.raises(GraphDraftRevisionConflict):
+        service.apply_event(
+            draft.graph_draft_id,
+            expected_revision=1,
+            actor_key="m3_researcher",
+            idempotency_key=uuid.uuid4(),
+            event_type="set_frequency",
+            event={"frequency": "monthly"},
+        )
+    with pytest.raises(GraphDraftIdempotencyConflict):
+        service.apply_event(
+            draft.graph_draft_id,
+            expected_revision=1,
+            actor_key="m3_researcher",
+            idempotency_key=event_key,
+            event_type="set_frequency",
+            event={"frequency": "monthly"},
+        )
+
+    with pytest.raises(CascadeConfirmationRequired):
+        service.apply_event(
+            draft.graph_draft_id,
+            expected_revision=2,
+            actor_key="m3_researcher",
+            idempotency_key=uuid.uuid4(),
+            event_type="deselect_feature_occurrence",
+            event={"feature_key": "adjusted_close", "stage_no": 0},
+        )
+
+    preview = service.preview_cascade_deselect(
+        draft.graph_draft_id,
+        expected_revision=2,
+        actor_key="m3_researcher",
+        feature_key="adjusted_close",
+        stage_no=0,
+    )
+    assert "return_continuation__w120@3" in preview.impact["removed_explicit_occurrences"]
+    confirmed = service.confirm_change_preview(
+        draft.graph_draft_id,
+        preview.impact_token,
+        expected_revision=2,
+        actor_key="m3_researcher",
+        idempotency_key=uuid.uuid4(),
+    )
+    assert confirmed.revision == 3
+    assert confirmed.intent["explicit_features"] == []
+
+    no_op = service.apply_event(
+        draft.graph_draft_id,
+        expected_revision=3,
+        actor_key="m3_researcher",
+        idempotency_key=uuid.uuid4(),
+        event_type="set_frequency",
+        event={"frequency": "weekly"},
+    )
+    assert no_op.applied is False
+    assert no_op.snapshot.revision == 3
+
+    with engine.connect() as connection:
+        revision_count = connection.scalar(
+            text(
+                "SELECT count(*) FROM workspace.v022_graph_draft_revision "
+                "WHERE graph_draft_id=:draft"
+            ),
+            {"draft": draft.graph_draft_id},
+        )
+        event_count = connection.scalar(
+            text(
+                "SELECT count(*) FROM workspace.v022_graph_draft_event "
+                "WHERE graph_draft_id=:draft"
+            ),
+            {"draft": draft.graph_draft_id},
+        )
+    engine.dispose()
+    assert revision_count == 3
+    assert event_count == 3
+
+
+@pytest.mark.skipif(not DATABASE_URL, reason="STYLE_ROTATION_TEST_DATABASE_URL is not set")
+def test_expired_change_preview_cannot_be_confirmed() -> None:
+    assert DATABASE_URL is not None
+    reset_database(DATABASE_URL, "style_rotation_test", "test")
+    engine = create_postgres_engine(DATABASE_URL)
+    publish_catalog_release(engine, MANIFEST, context=CONTEXT)
+    service = GraphDraftService(engine, GraphWorkspacePreviewService.from_manifest(MANIFEST))
+    draft = service.create(
+        researcher_key="expiry_researcher",
+        draft_key="expiry",
+        name="Expiry",
+        asset_context_fingerprint="a" * 64,
+        resolved_data_binding_fingerprint="b" * 64,
+        idempotency_key=uuid.uuid4(),
+    )
+    selected = service.apply_event(
+        draft.graph_draft_id,
+        expected_revision=1,
+        actor_key="expiry_researcher",
+        idempotency_key=uuid.uuid4(),
+        event_type="select_feature_occurrence",
+        event={"feature_key": "return_continuation__w120", "stage_no": 3},
+    )
+    preview = service.preview_cascade_deselect(
+        draft.graph_draft_id,
+        expected_revision=selected.snapshot.revision,
+        actor_key="expiry_researcher",
+        feature_key="adjusted_close",
+        stage_no=0,
+        ttl=timedelta(seconds=-1),
+    )
+    with pytest.raises(ChangePreviewExpired):
+        service.confirm_change_preview(
+            draft.graph_draft_id,
+            preview.impact_token,
+            expected_revision=selected.snapshot.revision,
+            actor_key="expiry_researcher",
+            idempotency_key=uuid.uuid4(),
+        )
+    engine.dispose()

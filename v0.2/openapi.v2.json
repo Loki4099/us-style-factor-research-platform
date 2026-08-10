@@ -3026,6 +3026,274 @@
         "title": "GraphCatalogRelease",
         "type": "object"
       },
+      "GraphChangeConfirmRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "actor_key": {
+            "title": "Actor Key",
+            "type": "string"
+          },
+          "expected_revision": {
+            "minimum": 1.0,
+            "title": "Expected Revision",
+            "type": "integer"
+          },
+          "idempotency_key": {
+            "format": "uuid",
+            "title": "Idempotency Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expected_revision",
+          "actor_key",
+          "idempotency_key"
+        ],
+        "title": "GraphChangeConfirmRequest",
+        "type": "object"
+      },
+      "GraphChangePreviewRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "actor_key": {
+            "title": "Actor Key",
+            "type": "string"
+          },
+          "expected_revision": {
+            "minimum": 1.0,
+            "title": "Expected Revision",
+            "type": "integer"
+          },
+          "feature_key": {
+            "title": "Feature Key",
+            "type": "string"
+          },
+          "stage_no": {
+            "enum": [
+              0,
+              1,
+              2,
+              3
+            ],
+            "title": "Stage No",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "expected_revision",
+          "actor_key",
+          "feature_key",
+          "stage_no"
+        ],
+        "title": "GraphChangePreviewRequest",
+        "type": "object"
+      },
+      "GraphChangePreviewResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "base_revision": {
+            "title": "Base Revision",
+            "type": "integer"
+          },
+          "context": {
+            "$ref": "#/components/schemas/ApiContext"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "graph_draft_id": {
+            "format": "uuid",
+            "title": "Graph Draft Id",
+            "type": "string"
+          },
+          "impact": {
+            "additionalProperties": true,
+            "title": "Impact",
+            "type": "object"
+          },
+          "impact_token": {
+            "title": "Impact Token",
+            "type": "string"
+          },
+          "quality": {
+            "$ref": "#/components/schemas/QualitySummary"
+          }
+        },
+        "required": [
+          "context",
+          "quality",
+          "impact_token",
+          "graph_draft_id",
+          "base_revision",
+          "expires_at",
+          "impact"
+        ],
+        "title": "GraphChangePreviewResponse",
+        "type": "object"
+      },
+      "GraphDraftCreateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "asset_context_fingerprint": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Asset Context Fingerprint",
+            "type": "string"
+          },
+          "draft_key": {
+            "title": "Draft Key",
+            "type": "string"
+          },
+          "frequency": {
+            "default": "weekly",
+            "enum": [
+              "weekly",
+              "monthly"
+            ],
+            "title": "Frequency",
+            "type": "string"
+          },
+          "idempotency_key": {
+            "format": "uuid",
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "researcher_key": {
+            "title": "Researcher Key",
+            "type": "string"
+          },
+          "resolved_data_binding_fingerprint": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Resolved Data Binding Fingerprint",
+            "type": "string"
+          }
+        },
+        "required": [
+          "researcher_key",
+          "draft_key",
+          "name",
+          "asset_context_fingerprint",
+          "resolved_data_binding_fingerprint",
+          "idempotency_key"
+        ],
+        "title": "GraphDraftCreateRequest",
+        "type": "object"
+      },
+      "GraphDraftEventRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "actor_key": {
+            "title": "Actor Key",
+            "type": "string"
+          },
+          "event": {
+            "additionalProperties": true,
+            "title": "Event",
+            "type": "object"
+          },
+          "event_type": {
+            "enum": [
+              "select_feature_occurrence",
+              "deselect_feature_occurrence",
+              "select_aggregation_family",
+              "deselect_aggregation_family",
+              "set_frequency"
+            ],
+            "title": "Event Type",
+            "type": "string"
+          },
+          "expected_revision": {
+            "minimum": 1.0,
+            "title": "Expected Revision",
+            "type": "integer"
+          },
+          "idempotency_key": {
+            "format": "uuid",
+            "title": "Idempotency Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expected_revision",
+          "actor_key",
+          "idempotency_key",
+          "event_type",
+          "event"
+        ],
+        "title": "GraphDraftEventRequest",
+        "type": "object"
+      },
+      "GraphDraftSnapshotResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "applied": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Applied"
+          },
+          "context": {
+            "$ref": "#/components/schemas/ApiContext"
+          },
+          "derived_view": {
+            "additionalProperties": true,
+            "title": "Derived View",
+            "type": "object"
+          },
+          "draft_key": {
+            "title": "Draft Key",
+            "type": "string"
+          },
+          "graph_draft_id": {
+            "format": "uuid",
+            "title": "Graph Draft Id",
+            "type": "string"
+          },
+          "intent": {
+            "additionalProperties": true,
+            "title": "Intent",
+            "type": "object"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "quality": {
+            "$ref": "#/components/schemas/QualitySummary"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "context",
+          "quality",
+          "graph_draft_id",
+          "draft_key",
+          "name",
+          "revision",
+          "status",
+          "intent",
+          "derived_view"
+        ],
+        "title": "GraphDraftSnapshotResponse",
+        "type": "object"
+      },
       "GraphFeatureFamily": {
         "additionalProperties": false,
         "properties": {
@@ -11101,6 +11369,258 @@
         "summary": "Save Workspace Draft",
         "tags": [
           "workspace"
+        ]
+      }
+    },
+    "/api/v2/workspace/graph-drafts": {
+      "post": {
+        "operationId": "create_graph_draft_api_v2_workspace_graph_drafts_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GraphDraftCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphDraftSnapshotResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Graph Draft",
+        "tags": [
+          "workspace-v022"
+        ]
+      }
+    },
+    "/api/v2/workspace/graph-drafts/{graph_draft_id}": {
+      "get": {
+        "operationId": "get_graph_draft_api_v2_workspace_graph_drafts__graph_draft_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "graph_draft_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Graph Draft Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphDraftSnapshotResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Graph Draft",
+        "tags": [
+          "workspace-v022"
+        ]
+      }
+    },
+    "/api/v2/workspace/graph-drafts/{graph_draft_id}/change-previews": {
+      "post": {
+        "operationId": "preview_graph_draft_change_api_v2_workspace_graph_drafts__graph_draft_id__change_previews_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "graph_draft_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Graph Draft Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GraphChangePreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphChangePreviewResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview Graph Draft Change",
+        "tags": [
+          "workspace-v022"
+        ]
+      }
+    },
+    "/api/v2/workspace/graph-drafts/{graph_draft_id}/change-previews/{impact_token}/confirm": {
+      "post": {
+        "operationId": "confirm_graph_draft_change_api_v2_workspace_graph_drafts__graph_draft_id__change_previews__impact_token__confirm_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "graph_draft_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Graph Draft Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "impact_token",
+            "required": true,
+            "schema": {
+              "title": "Impact Token",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GraphChangeConfirmRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphDraftSnapshotResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Confirm Graph Draft Change",
+        "tags": [
+          "workspace-v022"
+        ]
+      }
+    },
+    "/api/v2/workspace/graph-drafts/{graph_draft_id}/events": {
+      "post": {
+        "operationId": "apply_graph_draft_event_api_v2_workspace_graph_drafts__graph_draft_id__events_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "graph_draft_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Graph Draft Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GraphDraftEventRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphDraftSnapshotResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Apply Graph Draft Event",
+        "tags": [
+          "workspace-v022"
         ]
       }
     },

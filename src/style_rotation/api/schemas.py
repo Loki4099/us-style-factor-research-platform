@@ -444,6 +444,66 @@ class GraphWorkspacePreviewResponse(ApiModel):
     warnings: list[str]
 
 
+class GraphDraftCreateRequest(ApiModel):
+    researcher_key: str
+    draft_key: str
+    name: str
+    asset_context_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
+    resolved_data_binding_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
+    idempotency_key: UUID
+    frequency: Literal["weekly", "monthly"] = "weekly"
+
+
+class GraphDraftEventRequest(ApiModel):
+    expected_revision: int = Field(ge=1)
+    actor_key: str
+    idempotency_key: UUID
+    event_type: Literal[
+        "select_feature_occurrence",
+        "deselect_feature_occurrence",
+        "select_aggregation_family",
+        "deselect_aggregation_family",
+        "set_frequency",
+    ]
+    event: dict[str, Any]
+
+
+class GraphDraftSnapshotResponse(ApiModel):
+    context: ApiContext
+    quality: QualitySummary
+    graph_draft_id: UUID
+    draft_key: str
+    name: str
+    revision: int
+    status: str
+    intent: dict[str, Any]
+    derived_view: dict[str, Any]
+    applied: bool | None = None
+
+
+class GraphChangePreviewRequest(ApiModel):
+    expected_revision: int = Field(ge=1)
+    actor_key: str
+    feature_key: str
+    stage_no: Literal[0, 1, 2, 3]
+
+
+class GraphChangePreviewResponse(ApiModel):
+    context: ApiContext
+    quality: QualitySummary
+    impact_token: str
+    graph_draft_id: UUID
+    base_revision: int
+    expires_at: datetime
+    impact: dict[str, Any]
+
+
+class GraphChangeConfirmRequest(ApiModel):
+    expected_revision: int = Field(ge=1)
+    actor_key: str
+    idempotency_key: UUID
+
+
 class WorkspaceCompileRequest(ApiModel):
     frequency: Literal["weekly", "monthly"]
     asset_security_ids: list[UUID]

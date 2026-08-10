@@ -1064,6 +1064,11 @@ def test_health_capabilities_and_openapi_expose_only_controlled_commands() -> No
         elif path == "/api/v2/workspace/drafts/{researcher_id}/{draft_key}":
             allowed = {"get", "parameters", "put"}
         elif path in {
+            "/api/v2/workspace/graph-drafts",
+            "/api/v2/workspace/graph-drafts/{graph_draft_id}/events",
+            "/api/v2/workspace/graph-drafts/{graph_draft_id}/change-previews",
+            "/api/v2/workspace/graph-drafts/{graph_draft_id}/change-previews/"
+            "{impact_token}/confirm",
             "/api/v2/workspace/suites",
             "/api/v2/signals/research-export.zip",
             "/api/v2/workspace/suites/{research_suite_id}/cancel",

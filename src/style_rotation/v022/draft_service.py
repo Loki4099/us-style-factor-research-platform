@@ -1,0 +1,720 @@
+from __future__ import annotations
+
+import json
+import uuid
+from copy import deepcopy
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from typing import Any, Literal, cast
+
+from sqlalchemy import Engine, text
+from sqlalchemy.engine import Connection, RowMapping
+
+from style_rotation.core.canonical import sha256_hexdigest
+from style_rotation.v022.workspace_view import (
+    ExplicitFeature,
+    GraphWorkspacePreviewService,
+    WorkspacePreviewIntent,
+)
+
+
+class GraphDraftRevisionConflict(RuntimeError):
+    def __init__(self, current_revision: int) -> None:
+        self.current_revision = current_revision
+        super().__init__(f"Graph Draft revision is {current_revision}; reload before retrying")
+
+
+class GraphDraftIdempotencyConflict(RuntimeError):
+    pass
+
+
+class CascadeConfirmationRequired(RuntimeError):
+    def __init__(self, locked_by: tuple[str, ...]) -> None:
+        self.locked_by = locked_by
+        super().__init__("Locked ancestor requires a cascade change preview")
+
+
+class ChangePreviewExpired(RuntimeError):
+    pass
+
+
+@dataclass(frozen=True, slots=True)
+class GraphDraftSnapshot:
+    graph_draft_id: uuid.UUID
+    draft_key: str
+    name: str
+    revision: int
+    status: str
+    intent: dict[str, Any]
+    derived_view: dict[str, Any]
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "graph_draft_id": str(self.graph_draft_id),
+            "draft_key": self.draft_key,
+            "name": self.name,
+            "revision": self.revision,
+            "status": self.status,
+            "intent": self.intent,
+            "derived_view": self.derived_view,
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class GraphDraftEventResult:
+    snapshot: GraphDraftSnapshot
+    applied: bool
+
+
+@dataclass(frozen=True, slots=True)
+class GraphChangePreview:
+    impact_token: str
+    graph_draft_id: uuid.UUID
+    base_revision: int
+    expires_at: datetime
+    impact: dict[str, Any]
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "impact_token": self.impact_token,
+            "graph_draft_id": str(self.graph_draft_id),
+            "base_revision": self.base_revision,
+            "expires_at": self.expires_at.isoformat(),
+            "impact": self.impact,
+        }
+
+
+class GraphDraftService:
+    """Transactional Graph Draft state machine backed by immutable revisions."""
+
+    def __init__(self, engine: Engine, workspace: GraphWorkspacePreviewService) -> None:
+        self._engine = engine
+        self._workspace = workspace
+
+    def create(
+        self,
+        *,
+        researcher_key: str,
+        draft_key: str,
+        name: str,
+        asset_context_fingerprint: str,
+        resolved_data_binding_fingerprint: str,
+        idempotency_key: uuid.UUID,
+        frequency: Literal["weekly", "monthly"] = "weekly",
+    ) -> GraphDraftSnapshot:
+        request = {
+            "researcher_key": researcher_key,
+            "draft_key": draft_key,
+            "name": name,
+            "asset_context_fingerprint": asset_context_fingerprint,
+            "resolved_data_binding_fingerprint": resolved_data_binding_fingerprint,
+            "frequency": frequency,
+        }
+        request_fingerprint = sha256_hexdigest(request)
+        with self._engine.begin() as connection:
+            self._lock_command_key(
+                connection, researcher_key, "create_graph_draft", idempotency_key
+            )
+            replay = self._command_replay(
+                connection,
+                researcher_key,
+                "create_graph_draft",
+                idempotency_key,
+                request_fingerprint,
+            )
+            if replay is not None:
+                return self._get(connection, uuid.UUID(replay["graph_draft_id"]), lock=False)
+
+            release_id = self._catalog_release_id(connection)
+            graph_draft_id = uuid.uuid4()
+            intent = {
+                "explicit_features": [],
+                "aggregation_family_keys": ["flat_equal_weight_mean"],
+                "frequency": frequency,
+                "strategy_keys": ["cross_section_rank_top_k_parity"],
+                "defense_keys": ["none"],
+            }
+            derived = self._derive(intent)
+            connection.execute(
+                text(
+                    """
+                    INSERT INTO workspace.v022_graph_draft (
+                      graph_draft_id,catalog_release_id,researcher_key,draft_key,name,
+                      current_revision,status,asset_context_fingerprint,
+                      resolved_data_binding_fingerprint
+                    ) VALUES (:id,:release,:researcher,:key,:name,1,'draft',:asset,:binding)
+                    """
+                ),
+                {
+                    "id": graph_draft_id,
+                    "release": release_id,
+                    "researcher": researcher_key,
+                    "key": draft_key,
+                    "name": name,
+                    "asset": asset_context_fingerprint,
+                    "binding": resolved_data_binding_fingerprint,
+                },
+            )
+            self._insert_revision(
+                connection, graph_draft_id, 1, intent, derived, researcher_key
+            )
+            response = {"graph_draft_id": str(graph_draft_id), "revision": 1}
+            self._insert_command_result(
+                connection,
+                researcher_key,
+                "create_graph_draft",
+                idempotency_key,
+                request_fingerprint,
+                response,
+            )
+            return self._get(connection, graph_draft_id, lock=False)
+
+    def get(self, graph_draft_id: uuid.UUID) -> GraphDraftSnapshot:
+        with self._engine.connect() as connection:
+            return self._get(connection, graph_draft_id, lock=False)
+
+    def apply_event(
+        self,
+        graph_draft_id: uuid.UUID,
+        *,
+        expected_revision: int,
+        actor_key: str,
+        idempotency_key: uuid.UUID,
+        event_type: str,
+        event: dict[str, Any],
+    ) -> GraphDraftEventResult:
+        request = {
+            "expected_revision": expected_revision,
+            "event_type": event_type,
+            "event": event,
+        }
+        request_fingerprint = sha256_hexdigest(request)
+        with self._engine.begin() as connection:
+            current = self._get(connection, graph_draft_id, lock=True)
+            replay = connection.execute(
+                text(
+                    """
+                    SELECT request_fingerprint,response_document,applied
+                    FROM workspace.v022_graph_draft_event
+                    WHERE graph_draft_id=:draft AND actor_key=:actor AND idempotency_key=:key
+                    """
+                ),
+                {"draft": graph_draft_id, "actor": actor_key, "key": idempotency_key},
+            ).mappings().one_or_none()
+            if replay is not None:
+                if replay["request_fingerprint"] != request_fingerprint:
+                    raise GraphDraftIdempotencyConflict(
+                        "Idempotency key was already used for another Graph Draft event"
+                    )
+                snapshot = self._get(
+                    connection,
+                    graph_draft_id,
+                    revision=int(replay["response_document"]["revision"]),
+                    lock=False,
+                )
+                return GraphDraftEventResult(snapshot, bool(replay["applied"]))
+
+            if current.revision != expected_revision:
+                raise GraphDraftRevisionConflict(current.revision)
+            next_intent = self._mutate(current, event_type, event)
+            if next_intent == current.intent:
+                self._insert_event(
+                    connection,
+                    graph_draft_id,
+                    current.revision,
+                    current.revision,
+                    actor_key,
+                    idempotency_key,
+                    request_fingerprint,
+                    event_type,
+                    event,
+                    applied=False,
+                )
+                return GraphDraftEventResult(current, False)
+
+            derived = self._derive(next_intent)
+            self._reject_explicit_hard_incompatibility(derived)
+            next_revision = current.revision + 1
+            self._insert_revision(
+                connection,
+                graph_draft_id,
+                next_revision,
+                next_intent,
+                derived,
+                actor_key,
+            )
+            connection.execute(
+                text(
+                    "UPDATE workspace.v022_graph_draft SET current_revision=:revision,"
+                    "updated_at=now() WHERE graph_draft_id=:draft"
+                ),
+                {"revision": next_revision, "draft": graph_draft_id},
+            )
+            self._insert_event(
+                connection,
+                graph_draft_id,
+                current.revision,
+                next_revision,
+                actor_key,
+                idempotency_key,
+                request_fingerprint,
+                event_type,
+                event,
+                applied=True,
+            )
+            return GraphDraftEventResult(
+                self._get(connection, graph_draft_id, lock=False), True
+            )
+
+    def preview_cascade_deselect(
+        self,
+        graph_draft_id: uuid.UUID,
+        *,
+        expected_revision: int,
+        actor_key: str,
+        feature_key: str,
+        stage_no: int,
+        ttl: timedelta = timedelta(minutes=15),
+    ) -> GraphChangePreview:
+        with self._engine.begin() as connection:
+            current = self._get(connection, graph_draft_id, lock=True)
+            if current.revision != expected_revision:
+                raise GraphDraftRevisionConflict(current.revision)
+            occurrence = self._occurrence(current.derived_view, feature_key, stage_no)
+            locked_by = tuple(cast(list[str], occurrence["locked_by"]))
+            if not locked_by:
+                raise ValueError("Occurrence is not locked; use a normal deselect event")
+            removals = set(locked_by) | {f"{feature_key}@{stage_no}"}
+            next_intent = deepcopy(current.intent)
+            next_intent["explicit_features"] = [
+                item
+                for item in next_intent["explicit_features"]
+                if f"{item['feature_key']}@{item['stage_no']}" not in removals
+            ]
+            next_derived = self._derive(next_intent)
+            before = self._present_labels(current.derived_view)
+            after = self._present_labels(next_derived)
+            impact = {
+                "requested_occurrence": f"{feature_key}@{stage_no}",
+                "removed_explicit_occurrences": sorted(
+                    removals & self._explicit_labels(current.intent)
+                ),
+                "removed_derived_occurrences": sorted(before - after),
+                "remaining_blockers": next_derived["blockers"],
+            }
+            token = sha256_hexdigest(
+                {"preview_id": uuid.uuid4(), "draft": graph_draft_id, "impact": impact}
+            )
+            preview_id = uuid.uuid4()
+            expires_at = datetime.now(UTC) + ttl
+            connection.execute(
+                text(
+                    """
+                    INSERT INTO workspace.v022_graph_change_preview (
+                      graph_change_preview_id,graph_draft_id,base_revision,impact_token,
+                      request_document,next_intent_document,impact_document,created_by,expires_at
+                    ) VALUES (:id,:draft,:revision,:token,CAST(:request AS jsonb),
+                              CAST(:intent AS jsonb),CAST(:impact AS jsonb),:actor,:expires)
+                    """
+                ),
+                {
+                    "id": preview_id,
+                    "draft": graph_draft_id,
+                    "revision": current.revision,
+                    "token": token,
+                    "request": json.dumps(
+                        {"feature_key": feature_key, "stage_no": stage_no}, sort_keys=True
+                    ),
+                    "intent": json.dumps(next_intent, sort_keys=True),
+                    "impact": json.dumps(impact, sort_keys=True),
+                    "actor": actor_key,
+                    "expires": expires_at,
+                },
+            )
+            return GraphChangePreview(
+                token, graph_draft_id, current.revision, expires_at, impact
+            )
+
+    def confirm_change_preview(
+        self,
+        graph_draft_id: uuid.UUID,
+        impact_token: str,
+        *,
+        expected_revision: int,
+        actor_key: str,
+        idempotency_key: uuid.UUID,
+    ) -> GraphDraftSnapshot:
+        request = {
+            "graph_draft_id": graph_draft_id,
+            "impact_token": impact_token,
+            "expected_revision": expected_revision,
+        }
+        fingerprint = sha256_hexdigest(request)
+        with self._engine.begin() as connection:
+            self._lock_command_key(
+                connection, actor_key, "confirm_graph_change_preview", idempotency_key
+            )
+            replay = self._command_replay(
+                connection,
+                actor_key,
+                "confirm_graph_change_preview",
+                idempotency_key,
+                fingerprint,
+            )
+            if replay is not None:
+                return self._get(
+                    connection,
+                    graph_draft_id,
+                    revision=int(replay["revision"]),
+                    lock=False,
+                )
+            preview = connection.execute(
+                text(
+                    "SELECT * FROM workspace.v022_graph_change_preview "
+                    "WHERE impact_token=:token AND graph_draft_id=:draft FOR UPDATE"
+                ),
+                {"token": impact_token, "draft": graph_draft_id},
+            ).mappings().one_or_none()
+            if preview is None:
+                raise LookupError("Graph change preview not found")
+            if preview["consumed_at"] is not None or preview["expires_at"] <= datetime.now(UTC):
+                raise ChangePreviewExpired("Graph change preview is expired or already consumed")
+            current = self._get(connection, graph_draft_id, lock=True)
+            preview_revision_matches = current.revision == preview["base_revision"]
+            if current.revision != expected_revision or not preview_revision_matches:
+                raise GraphDraftRevisionConflict(current.revision)
+            next_intent = cast(dict[str, Any], preview["next_intent_document"])
+            derived = self._derive(next_intent)
+            next_revision = current.revision + 1
+            self._insert_revision(
+                connection,
+                graph_draft_id,
+                next_revision,
+                next_intent,
+                derived,
+                actor_key,
+            )
+            connection.execute(
+                text(
+                    "UPDATE workspace.v022_graph_draft SET current_revision=:revision,"
+                    "updated_at=now() WHERE graph_draft_id=:draft"
+                ),
+                {"revision": next_revision, "draft": graph_draft_id},
+            )
+            connection.execute(
+                text(
+                    "UPDATE workspace.v022_graph_change_preview SET consumed_at=now() "
+                    "WHERE graph_change_preview_id=:id"
+                ),
+                {"id": preview["graph_change_preview_id"]},
+            )
+            self._insert_event(
+                connection,
+                graph_draft_id,
+                current.revision,
+                next_revision,
+                actor_key,
+                idempotency_key,
+                fingerprint,
+                "confirm_cascade_deselect",
+                {"impact_token": impact_token},
+                applied=True,
+            )
+            response = {"graph_draft_id": str(graph_draft_id), "revision": next_revision}
+            self._insert_command_result(
+                connection,
+                actor_key,
+                "confirm_graph_change_preview",
+                idempotency_key,
+                fingerprint,
+                response,
+            )
+            return self._get(connection, graph_draft_id, lock=False)
+
+    def _mutate(
+        self, current: GraphDraftSnapshot, event_type: str, event: dict[str, Any]
+    ) -> dict[str, Any]:
+        intent = deepcopy(current.intent)
+        if event_type in {"select_feature_occurrence", "deselect_feature_occurrence"}:
+            feature_key = str(event["feature_key"])
+            stage_no = int(event["stage_no"])
+            candidate = {"feature_key": feature_key, "stage_no": stage_no}
+            selected = intent["explicit_features"]
+            if event_type == "select_feature_occurrence":
+                self._occurrence(current.derived_view, feature_key, stage_no)
+                if candidate not in selected:
+                    selected.append(candidate)
+                    selected.sort(key=lambda item: (item["stage_no"], item["feature_key"]))
+            else:
+                occurrence = self._occurrence(current.derived_view, feature_key, stage_no)
+                locked_by = tuple(cast(list[str], occurrence["locked_by"]))
+                if locked_by:
+                    raise CascadeConfirmationRequired(locked_by)
+                intent["explicit_features"] = [item for item in selected if item != candidate]
+        elif event_type in {"select_aggregation_family", "deselect_aggregation_family"}:
+            family_key = str(event["family_key"])
+            selected_families = intent["aggregation_family_keys"]
+            if event_type == "select_aggregation_family" and family_key not in selected_families:
+                selected_families.append(family_key)
+                selected_families.sort()
+            elif event_type == "deselect_aggregation_family":
+                intent["aggregation_family_keys"] = [
+                    item for item in selected_families if item != family_key
+                ]
+        elif event_type == "set_frequency":
+            frequency = str(event["frequency"])
+            if frequency not in {"weekly", "monthly"}:
+                raise ValueError("Frequency must be weekly or monthly")
+            intent["frequency"] = frequency
+        else:
+            raise ValueError(f"Unsupported Graph Draft event: {event_type}")
+        return intent
+
+    def _derive(self, intent: dict[str, Any]) -> dict[str, Any]:
+        return self._workspace.preview(
+            WorkspacePreviewIntent(
+                tuple(
+                    ExplicitFeature(item["feature_key"], item["stage_no"])
+                    for item in intent["explicit_features"]
+                ),
+                tuple(intent["aggregation_family_keys"]),
+                intent["frequency"],
+            )
+        )
+
+    def _catalog_release_id(self, connection: Connection) -> uuid.UUID:
+        identity = self._workspace.catalog_identity()
+        release_id = connection.scalar(
+            text(
+                """
+                SELECT catalog_release_id FROM workspace.v022_catalog_release
+                WHERE release_key=:key AND source_manifest_hash=:source
+                """
+            ),
+            {
+                "key": identity["release_key"],
+                "source": identity["source_manifest_hash"],
+            },
+        )
+        if release_id is None:
+            raise LookupError("Workspace Catalog Release has not been published")
+        return cast(uuid.UUID, release_id)
+
+    def _get(
+        self,
+        connection: Connection,
+        graph_draft_id: uuid.UUID,
+        *,
+        revision: int | None = None,
+        lock: bool,
+    ) -> GraphDraftSnapshot:
+        root_sql = "SELECT * FROM workspace.v022_graph_draft WHERE graph_draft_id=:draft"
+        if lock:
+            root_sql += " FOR UPDATE"
+        root = connection.execute(
+            text(root_sql), {"draft": graph_draft_id}
+        ).mappings().one_or_none()
+        if root is None:
+            raise LookupError("Graph Draft not found")
+        selected_revision = int(root["current_revision"] if revision is None else revision)
+        row = connection.execute(
+            text(
+                """
+                SELECT * FROM workspace.v022_graph_draft_revision
+                WHERE graph_draft_id=:draft AND revision=:revision
+                """
+            ),
+            {"draft": graph_draft_id, "revision": selected_revision},
+        ).mappings().one_or_none()
+        if row is None:
+            raise LookupError("Graph Draft revision not found")
+        return self._snapshot(root, row)
+
+    @staticmethod
+    def _snapshot(root: RowMapping, revision: RowMapping) -> GraphDraftSnapshot:
+        return GraphDraftSnapshot(
+            root["graph_draft_id"],
+            root["draft_key"],
+            root["name"],
+            int(revision["revision"]),
+            root["status"],
+            cast(dict[str, Any], revision["intent_document"]),
+            cast(dict[str, Any], revision["derived_view_document"]),
+        )
+
+    @staticmethod
+    def _insert_revision(
+        connection: Connection,
+        graph_draft_id: uuid.UUID,
+        revision: int,
+        intent: dict[str, Any],
+        derived: dict[str, Any],
+        actor_key: str,
+    ) -> None:
+        connection.execute(
+            text(
+                """
+                INSERT INTO workspace.v022_graph_draft_revision (
+                  graph_draft_id,revision,intent_document,selection_fingerprint,
+                  derived_state_fingerprint,derived_view_document,created_by
+                ) VALUES (:draft,:revision,CAST(:intent AS jsonb),:selection,
+                          :derived_fingerprint,CAST(:derived AS jsonb),:actor)
+                """
+            ),
+            {
+                "draft": graph_draft_id,
+                "revision": revision,
+                "intent": json.dumps(intent, sort_keys=True),
+                "selection": derived["selection_fingerprint"],
+                "derived_fingerprint": derived["derived_state_fingerprint"],
+                "derived": json.dumps(derived, sort_keys=True),
+                "actor": actor_key,
+            },
+        )
+
+    @staticmethod
+    def _insert_event(
+        connection: Connection,
+        graph_draft_id: uuid.UUID,
+        base_revision: int,
+        resulting_revision: int,
+        actor_key: str,
+        idempotency_key: uuid.UUID,
+        request_fingerprint: str,
+        event_type: str,
+        event: dict[str, Any],
+        *,
+        applied: bool,
+    ) -> None:
+        response = {"graph_draft_id": str(graph_draft_id), "revision": resulting_revision}
+        connection.execute(
+            text(
+                """
+                INSERT INTO workspace.v022_graph_draft_event (
+                  graph_draft_event_id,graph_draft_id,base_revision,resulting_revision,
+                  event_type,event_document,actor_key,idempotency_key,request_fingerprint,
+                  response_document,applied
+                ) VALUES (:id,:draft,:base,:resulting,:type,CAST(:event AS jsonb),:actor,
+                          :key,:fingerprint,CAST(:response AS jsonb),:applied)
+                """
+            ),
+            {
+                "id": uuid.uuid4(),
+                "draft": graph_draft_id,
+                "base": base_revision,
+                "resulting": resulting_revision,
+                "type": event_type,
+                "event": json.dumps(event, sort_keys=True),
+                "actor": actor_key,
+                "key": idempotency_key,
+                "fingerprint": request_fingerprint,
+                "response": json.dumps(response, sort_keys=True),
+                "applied": applied,
+            },
+        )
+
+    @staticmethod
+    def _lock_command_key(
+        connection: Connection,
+        actor_key: str,
+        command_kind: str,
+        idempotency_key: uuid.UUID,
+    ) -> None:
+        connection.execute(
+            text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
+            {"key": f"{actor_key}:{command_kind}:{idempotency_key}"},
+        )
+
+    @staticmethod
+    def _command_replay(
+        connection: Connection,
+        actor_key: str,
+        command_kind: str,
+        idempotency_key: uuid.UUID,
+        request_fingerprint: str,
+    ) -> dict[str, Any] | None:
+        row = connection.execute(
+            text(
+                """
+                SELECT request_fingerprint,response_document FROM workspace.v022_command_result
+                WHERE actor_key=:actor AND command_kind=:kind AND idempotency_key=:key
+                """
+            ),
+            {"actor": actor_key, "kind": command_kind, "key": idempotency_key},
+        ).mappings().one_or_none()
+        if row is None:
+            return None
+        if row["request_fingerprint"] != request_fingerprint:
+            raise GraphDraftIdempotencyConflict(
+                "Idempotency key was already used for another Graph Draft command"
+            )
+        return cast(dict[str, Any], row["response_document"])
+
+    @staticmethod
+    def _insert_command_result(
+        connection: Connection,
+        actor_key: str,
+        command_kind: str,
+        idempotency_key: uuid.UUID,
+        request_fingerprint: str,
+        response: dict[str, Any],
+    ) -> None:
+        connection.execute(
+            text(
+                """
+                INSERT INTO workspace.v022_command_result (
+                  command_result_id,actor_key,command_kind,idempotency_key,
+                  request_fingerprint,response_document
+                ) VALUES (:id,:actor,:kind,:key,:fingerprint,CAST(:response AS jsonb))
+                """
+            ),
+            {
+                "id": uuid.uuid4(),
+                "actor": actor_key,
+                "kind": command_kind,
+                "key": idempotency_key,
+                "fingerprint": request_fingerprint,
+                "response": json.dumps(response, sort_keys=True),
+            },
+        )
+
+    @staticmethod
+    def _occurrence(
+        derived: dict[str, Any], feature_key: str, stage_no: int
+    ) -> dict[str, Any]:
+        for stage in derived["stages"]:
+            if stage["stage_no"] != stage_no:
+                continue
+            for family in stage["families"]:
+                for variant in family["variants"]:
+                    if variant["feature_key"] == feature_key:
+                        return cast(dict[str, Any], variant)
+        raise ValueError(f"Unknown Feature occurrence: {feature_key}@{stage_no}")
+
+    @staticmethod
+    def _reject_explicit_hard_incompatibility(derived: dict[str, Any]) -> None:
+        for stage in derived["stages"]:
+            for family in stage["families"]:
+                for variant in family["variants"]:
+                    if variant["is_explicit"] and variant["availability"] == "hard_incompatible":
+                        raise ValueError(
+                            f"Feature occurrence is incompatible: "
+                            f"{variant['feature_key']}@{variant['stage_no']}"
+                        )
+
+    @staticmethod
+    def _explicit_labels(intent: dict[str, Any]) -> set[str]:
+        return {
+            f"{item['feature_key']}@{item['stage_no']}"
+            for item in intent["explicit_features"]
+        }
+
+    @staticmethod
+    def _present_labels(derived: dict[str, Any]) -> set[str]:
+        labels: set[str] = set()
+        for stage in derived["stages"]:
+            for family in stage["families"]:
+                for variant in family["variants"]:
+                    if variant["is_present"]:
+                        labels.add(f"{variant['feature_key']}@{variant['stage_no']}")
+        return labels
