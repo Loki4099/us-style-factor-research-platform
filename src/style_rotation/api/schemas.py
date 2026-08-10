@@ -330,6 +330,120 @@ class WorkspaceOptionsResponse(ApiModel):
     strategy_families: list[WorkspaceStrategyFamilyOption]
 
 
+class GraphFeatureSelection(ApiModel):
+    feature_key: str
+    stage_no: Literal[0, 1, 2, 3]
+
+
+class GraphWorkspacePreviewRequest(ApiModel):
+    frequency: Literal["weekly", "monthly"] = "weekly"
+    explicit_features: list[GraphFeatureSelection] = Field(default_factory=list)
+    aggregation_family_keys: list[str] = Field(
+        default_factory=lambda: ["flat_equal_weight_mean"]
+    )
+
+
+class GraphCatalogRelease(ApiModel):
+    release_key: str
+    catalog_version: str
+    contract_version: str
+    source_manifest_hash: str
+
+
+class GraphWorkspaceSummary(ApiModel):
+    explicit_count: int
+    required_count: int
+    stage3_input_count: int
+    aggregation_instance_count: int
+    strategy_branch_count: int
+
+
+class GraphFeatureProducer(ApiModel):
+    kind: Literal["raw_input", "node_output", "layer_projection"]
+    source_feature_key: str | None = None
+    source_stage_no: int | None = None
+    node_variant_key: str | None = None
+    output_port_key: str | None = None
+
+
+class GraphSelectEffect(ApiModel):
+    ancestor_count: int
+    projection_count: int
+
+
+class GraphFeatureOccurrence(ApiModel):
+    family_key: str
+    feature_key: str
+    name: str
+    stage_no: Literal[0, 1, 2, 3]
+    origin_stage: Literal[0, 1, 2, 3]
+    parameters: dict[str, Any]
+    payload_contract_key: str
+    direction: str
+    aggregation_readiness: str
+    research_hypothesis: str
+    is_explicit: bool
+    is_required: bool
+    is_present: bool
+    required_by: list[str]
+    availability: Literal["ready", "requires_ancestors", "hard_incompatible"]
+    lock_state: Literal["unlocked", "locked"]
+    locked_by: list[str]
+    pinned: bool
+    producer: GraphFeatureProducer
+    select_effect: GraphSelectEffect
+    reason_codes: list[str]
+
+
+class GraphFeatureFamily(ApiModel):
+    family_key: str
+    name: str
+    pinned: bool
+    explicit_count: int
+    required_count: int
+    available_count: int
+    variants: list[GraphFeatureOccurrence]
+
+
+class GraphWorkspaceStage(ApiModel):
+    stage_no: Literal[0, 1, 2, 3]
+    explicit_count: int
+    required_count: int
+    families: list[GraphFeatureFamily]
+
+
+class GraphAggregationOption(ApiModel):
+    family_key: str
+    name: str
+    selected: bool
+    minimum_inputs: int
+    maximum_inputs: int
+    parameter_presets: list[str]
+    accepted_input_count: int
+
+
+class GraphWorkspaceBlocker(ApiModel):
+    layer: str
+    object_key: str
+    reason_codes: list[str]
+    feature_keys: list[str] = Field(default_factory=list)
+
+
+class GraphWorkspacePreviewResponse(ApiModel):
+    context: ApiContext
+    quality: QualitySummary
+    catalog_release: GraphCatalogRelease
+    selection_fingerprint: str
+    derived_state_fingerprint: str
+    frequency: Literal["weekly", "monthly"]
+    summary: GraphWorkspaceSummary
+    aggregation_inputs: list[str]
+    aggregations: list[GraphAggregationOption]
+    stages: list[GraphWorkspaceStage]
+    blockers: list[GraphWorkspaceBlocker]
+    warnings: list[str]
+
+
 class WorkspaceCompileRequest(ApiModel):
     frequency: Literal["weekly", "monthly"]
     asset_security_ids: list[UUID]

@@ -2950,6 +2950,599 @@
         "title": "FactorOverviewResponse",
         "type": "object"
       },
+      "GraphAggregationOption": {
+        "additionalProperties": false,
+        "properties": {
+          "accepted_input_count": {
+            "title": "Accepted Input Count",
+            "type": "integer"
+          },
+          "family_key": {
+            "title": "Family Key",
+            "type": "string"
+          },
+          "maximum_inputs": {
+            "title": "Maximum Inputs",
+            "type": "integer"
+          },
+          "minimum_inputs": {
+            "title": "Minimum Inputs",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "parameter_presets": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Parameter Presets",
+            "type": "array"
+          },
+          "selected": {
+            "title": "Selected",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "family_key",
+          "name",
+          "selected",
+          "minimum_inputs",
+          "maximum_inputs",
+          "parameter_presets",
+          "accepted_input_count"
+        ],
+        "title": "GraphAggregationOption",
+        "type": "object"
+      },
+      "GraphCatalogRelease": {
+        "additionalProperties": false,
+        "properties": {
+          "catalog_version": {
+            "title": "Catalog Version",
+            "type": "string"
+          },
+          "contract_version": {
+            "title": "Contract Version",
+            "type": "string"
+          },
+          "release_key": {
+            "title": "Release Key",
+            "type": "string"
+          },
+          "source_manifest_hash": {
+            "title": "Source Manifest Hash",
+            "type": "string"
+          }
+        },
+        "required": [
+          "release_key",
+          "catalog_version",
+          "contract_version",
+          "source_manifest_hash"
+        ],
+        "title": "GraphCatalogRelease",
+        "type": "object"
+      },
+      "GraphFeatureFamily": {
+        "additionalProperties": false,
+        "properties": {
+          "available_count": {
+            "title": "Available Count",
+            "type": "integer"
+          },
+          "explicit_count": {
+            "title": "Explicit Count",
+            "type": "integer"
+          },
+          "family_key": {
+            "title": "Family Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "pinned": {
+            "title": "Pinned",
+            "type": "boolean"
+          },
+          "required_count": {
+            "title": "Required Count",
+            "type": "integer"
+          },
+          "variants": {
+            "items": {
+              "$ref": "#/components/schemas/GraphFeatureOccurrence"
+            },
+            "title": "Variants",
+            "type": "array"
+          }
+        },
+        "required": [
+          "family_key",
+          "name",
+          "pinned",
+          "explicit_count",
+          "required_count",
+          "available_count",
+          "variants"
+        ],
+        "title": "GraphFeatureFamily",
+        "type": "object"
+      },
+      "GraphFeatureOccurrence": {
+        "additionalProperties": false,
+        "properties": {
+          "aggregation_readiness": {
+            "title": "Aggregation Readiness",
+            "type": "string"
+          },
+          "availability": {
+            "enum": [
+              "ready",
+              "requires_ancestors",
+              "hard_incompatible"
+            ],
+            "title": "Availability",
+            "type": "string"
+          },
+          "direction": {
+            "title": "Direction",
+            "type": "string"
+          },
+          "family_key": {
+            "title": "Family Key",
+            "type": "string"
+          },
+          "feature_key": {
+            "title": "Feature Key",
+            "type": "string"
+          },
+          "is_explicit": {
+            "title": "Is Explicit",
+            "type": "boolean"
+          },
+          "is_present": {
+            "title": "Is Present",
+            "type": "boolean"
+          },
+          "is_required": {
+            "title": "Is Required",
+            "type": "boolean"
+          },
+          "lock_state": {
+            "enum": [
+              "unlocked",
+              "locked"
+            ],
+            "title": "Lock State",
+            "type": "string"
+          },
+          "locked_by": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Locked By",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "origin_stage": {
+            "enum": [
+              0,
+              1,
+              2,
+              3
+            ],
+            "title": "Origin Stage",
+            "type": "integer"
+          },
+          "parameters": {
+            "additionalProperties": true,
+            "title": "Parameters",
+            "type": "object"
+          },
+          "payload_contract_key": {
+            "title": "Payload Contract Key",
+            "type": "string"
+          },
+          "pinned": {
+            "title": "Pinned",
+            "type": "boolean"
+          },
+          "producer": {
+            "$ref": "#/components/schemas/GraphFeatureProducer"
+          },
+          "reason_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reason Codes",
+            "type": "array"
+          },
+          "required_by": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Required By",
+            "type": "array"
+          },
+          "research_hypothesis": {
+            "title": "Research Hypothesis",
+            "type": "string"
+          },
+          "select_effect": {
+            "$ref": "#/components/schemas/GraphSelectEffect"
+          },
+          "stage_no": {
+            "enum": [
+              0,
+              1,
+              2,
+              3
+            ],
+            "title": "Stage No",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "family_key",
+          "feature_key",
+          "name",
+          "stage_no",
+          "origin_stage",
+          "parameters",
+          "payload_contract_key",
+          "direction",
+          "aggregation_readiness",
+          "research_hypothesis",
+          "is_explicit",
+          "is_required",
+          "is_present",
+          "required_by",
+          "availability",
+          "lock_state",
+          "locked_by",
+          "pinned",
+          "producer",
+          "select_effect",
+          "reason_codes"
+        ],
+        "title": "GraphFeatureOccurrence",
+        "type": "object"
+      },
+      "GraphFeatureProducer": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "raw_input",
+              "node_output",
+              "layer_projection"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "node_variant_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Node Variant Key"
+          },
+          "output_port_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Port Key"
+          },
+          "source_feature_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Feature Key"
+          },
+          "source_stage_no": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Stage No"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "GraphFeatureProducer",
+        "type": "object"
+      },
+      "GraphFeatureSelection": {
+        "additionalProperties": false,
+        "properties": {
+          "feature_key": {
+            "title": "Feature Key",
+            "type": "string"
+          },
+          "stage_no": {
+            "enum": [
+              0,
+              1,
+              2,
+              3
+            ],
+            "title": "Stage No",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "feature_key",
+          "stage_no"
+        ],
+        "title": "GraphFeatureSelection",
+        "type": "object"
+      },
+      "GraphSelectEffect": {
+        "additionalProperties": false,
+        "properties": {
+          "ancestor_count": {
+            "title": "Ancestor Count",
+            "type": "integer"
+          },
+          "projection_count": {
+            "title": "Projection Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ancestor_count",
+          "projection_count"
+        ],
+        "title": "GraphSelectEffect",
+        "type": "object"
+      },
+      "GraphWorkspaceBlocker": {
+        "additionalProperties": false,
+        "properties": {
+          "feature_keys": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Feature Keys",
+            "type": "array"
+          },
+          "layer": {
+            "title": "Layer",
+            "type": "string"
+          },
+          "object_key": {
+            "title": "Object Key",
+            "type": "string"
+          },
+          "reason_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reason Codes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "layer",
+          "object_key",
+          "reason_codes"
+        ],
+        "title": "GraphWorkspaceBlocker",
+        "type": "object"
+      },
+      "GraphWorkspacePreviewRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "aggregation_family_keys": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Aggregation Family Keys",
+            "type": "array"
+          },
+          "explicit_features": {
+            "items": {
+              "$ref": "#/components/schemas/GraphFeatureSelection"
+            },
+            "title": "Explicit Features",
+            "type": "array"
+          },
+          "frequency": {
+            "default": "weekly",
+            "enum": [
+              "weekly",
+              "monthly"
+            ],
+            "title": "Frequency",
+            "type": "string"
+          }
+        },
+        "title": "GraphWorkspacePreviewRequest",
+        "type": "object"
+      },
+      "GraphWorkspacePreviewResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "aggregation_inputs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Aggregation Inputs",
+            "type": "array"
+          },
+          "aggregations": {
+            "items": {
+              "$ref": "#/components/schemas/GraphAggregationOption"
+            },
+            "title": "Aggregations",
+            "type": "array"
+          },
+          "blockers": {
+            "items": {
+              "$ref": "#/components/schemas/GraphWorkspaceBlocker"
+            },
+            "title": "Blockers",
+            "type": "array"
+          },
+          "catalog_release": {
+            "$ref": "#/components/schemas/GraphCatalogRelease"
+          },
+          "context": {
+            "$ref": "#/components/schemas/ApiContext"
+          },
+          "derived_state_fingerprint": {
+            "title": "Derived State Fingerprint",
+            "type": "string"
+          },
+          "frequency": {
+            "enum": [
+              "weekly",
+              "monthly"
+            ],
+            "title": "Frequency",
+            "type": "string"
+          },
+          "quality": {
+            "$ref": "#/components/schemas/QualitySummary"
+          },
+          "selection_fingerprint": {
+            "title": "Selection Fingerprint",
+            "type": "string"
+          },
+          "stages": {
+            "items": {
+              "$ref": "#/components/schemas/GraphWorkspaceStage"
+            },
+            "title": "Stages",
+            "type": "array"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/GraphWorkspaceSummary"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "context",
+          "quality",
+          "catalog_release",
+          "selection_fingerprint",
+          "derived_state_fingerprint",
+          "frequency",
+          "summary",
+          "aggregation_inputs",
+          "aggregations",
+          "stages",
+          "blockers",
+          "warnings"
+        ],
+        "title": "GraphWorkspacePreviewResponse",
+        "type": "object"
+      },
+      "GraphWorkspaceStage": {
+        "additionalProperties": false,
+        "properties": {
+          "explicit_count": {
+            "title": "Explicit Count",
+            "type": "integer"
+          },
+          "families": {
+            "items": {
+              "$ref": "#/components/schemas/GraphFeatureFamily"
+            },
+            "title": "Families",
+            "type": "array"
+          },
+          "required_count": {
+            "title": "Required Count",
+            "type": "integer"
+          },
+          "stage_no": {
+            "enum": [
+              0,
+              1,
+              2,
+              3
+            ],
+            "title": "Stage No",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "stage_no",
+          "explicit_count",
+          "required_count",
+          "families"
+        ],
+        "title": "GraphWorkspaceStage",
+        "type": "object"
+      },
+      "GraphWorkspaceSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "aggregation_instance_count": {
+            "title": "Aggregation Instance Count",
+            "type": "integer"
+          },
+          "explicit_count": {
+            "title": "Explicit Count",
+            "type": "integer"
+          },
+          "required_count": {
+            "title": "Required Count",
+            "type": "integer"
+          },
+          "stage3_input_count": {
+            "title": "Stage3 Input Count",
+            "type": "integer"
+          },
+          "strategy_branch_count": {
+            "title": "Strategy Branch Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "explicit_count",
+          "required_count",
+          "stage3_input_count",
+          "aggregation_instance_count",
+          "strategy_branch_count"
+        ],
+        "title": "GraphWorkspaceSummary",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -10508,6 +11101,47 @@
         "summary": "Save Workspace Draft",
         "tags": [
           "workspace"
+        ]
+      }
+    },
+    "/api/v2/workspace/graph-preview": {
+      "post": {
+        "operationId": "graph_workspace_preview_api_v2_workspace_graph_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GraphWorkspacePreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphWorkspacePreviewResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Graph Workspace Preview",
+        "tags": [
+          "workspace-v022"
         ]
       }
     },

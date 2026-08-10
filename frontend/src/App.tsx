@@ -14,6 +14,7 @@ import { SignalsPage } from "./pages/SignalsPage";
 import { ModelsPage } from "./pages/ModelsPage";
 import { StrategiesPage } from "./pages/StrategiesPage";
 import { WorkspacePage } from "./pages/WorkspacePage";
+import { GraphWorkspacePage } from "./pages/GraphWorkspacePage";
 import { RunsPage } from "./pages/RunsPage";
 import { WorkspaceSelectionProvider } from "./workspace/WorkspaceSelectionContext";
 
@@ -26,6 +27,7 @@ export function AppRoutes() {
     <WorkspaceSelectionProvider><Routes>
       <Route element={<AppShell />}>
         <Route index element={<WorkspacePage />} />
+        <Route path="workspace-v022" element={<GraphWorkspacePage />} />
         <Route path="assets" element={<AssetsPage />} />
         <Route path="factors" element={<FactorsPage />} />
         <Route path="signals" element={<SignalsPage />} />

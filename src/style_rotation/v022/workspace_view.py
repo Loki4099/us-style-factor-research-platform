@@ -1,0 +1,488 @@
+from __future__ import annotations
+
+from collections import defaultdict
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Literal
+
+from style_rotation.core.canonical import sha256_hexdigest
+from style_rotation.v022.catalog import LoadedCatalogRelease, load_catalog_release
+
+Stage = Literal[0, 1, 2, 3]
+OccurrenceKey = tuple[str, int]
+
+
+@dataclass(frozen=True, slots=True)
+class ExplicitFeature:
+    feature_key: str
+    stage_no: Stage
+
+
+@dataclass(frozen=True, slots=True)
+class WorkspacePreviewIntent:
+    explicit_features: tuple[ExplicitFeature, ...]
+    aggregation_family_keys: tuple[str, ...]
+    frequency: Literal["weekly", "monthly"]
+
+
+@dataclass(frozen=True, slots=True)
+class _Feature:
+    family_key: str
+    variant_key: str
+    name: str
+    origin_stage: Stage
+    payload_contract_key: str
+    direction: str
+    aggregation_readiness: str
+    research_hypothesis: str
+    parameters: dict[str, object]
+    producer_node_key: str | None
+    output_port_key: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class _Node:
+    variant_key: str
+    stage_no: Stage
+    inputs: tuple[str, ...]
+    outputs: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class _Aggregation:
+    family_key: str
+    name: str
+    input_payload_contract_key: str
+    minimum_inputs: int
+    maximum_inputs: int
+    parameter_presets: tuple[str, ...]
+
+
+class GraphWorkspacePreviewService:
+    """M3 graph-aware derived view over one immutable source Catalog Release."""
+
+    def __init__(self, loaded: LoadedCatalogRelease) -> None:
+        self._release = loaded.bundle.release
+        self._source_manifest_hash = loaded.bundle.source_manifest_hash
+        features: dict[str, _Feature] = {}
+        for raw in loaded.bundle.raw_inputs.raw_inputs:
+            features[raw.variant_key] = _Feature(
+                raw.family_key,
+                raw.variant_key,
+                raw.name,
+                0,
+                raw.payload_contract_key,
+                raw.direction,
+                raw.aggregation_readiness,
+                raw.research_hypothesis,
+                {},
+                None,
+                None,
+            )
+        nodes: dict[str, _Node] = {}
+        for node in loaded.bundle.processing.nodes:
+            outputs = tuple(item.variant_key for item in node.output_features)
+            nodes[node.variant_key] = _Node(
+                node.variant_key,
+                _stage(node.stage_no),
+                tuple(item.source_feature_variant_key for item in node.input_bindings),
+                outputs,
+            )
+            for output in node.output_features:
+                features[output.variant_key] = _Feature(
+                    output.family_key,
+                    output.variant_key,
+                    output.name,
+                    _stage(node.stage_no),
+                    output.payload_contract_key,
+                    output.direction,
+                    output.aggregation_readiness,
+                    output.research_hypothesis,
+                    output.parameters,
+                    node.variant_key,
+                    output.output_port_key,
+                )
+        self._features = features
+        self._nodes = nodes
+        self._aggregations = {
+            item.family_key: _Aggregation(
+                item.family_key,
+                item.name,
+                item.input_payload_contract_key,
+                item.minimum_inputs,
+                item.maximum_inputs,
+                tuple(preset.preset_key for preset in item.parameter_presets),
+            )
+            for item in loaded.bundle.aggregation.families
+        }
+
+    @classmethod
+    def from_manifest(cls, manifest: Path) -> GraphWorkspacePreviewService:
+        return cls(load_catalog_release(manifest))
+
+    def preview(self, intent: WorkspacePreviewIntent) -> dict[str, Any]:
+        explicit: set[OccurrenceKey] = {
+            (item.feature_key, item.stage_no) for item in intent.explicit_features
+        }
+        if len(explicit) != len(intent.explicit_features):
+            raise ValueError("Duplicate explicit Feature occurrence")
+        for key in explicit:
+            self._validate_occurrence(key)
+        for family_key in intent.aggregation_family_keys:
+            if family_key not in self._aggregations:
+                raise ValueError(f"Unknown Aggregation Family: {family_key}")
+        if len(set(intent.aggregation_family_keys)) != len(intent.aggregation_family_keys):
+            raise ValueError("Duplicate Aggregation Family")
+
+        present: set[OccurrenceKey] = set()
+        required_by: dict[OccurrenceKey, set[str]] = defaultdict(set)
+        reason_codes: dict[OccurrenceKey, set[str]] = defaultdict(set)
+        for occurrence in sorted(explicit, key=lambda item: (item[1], item[0])):
+            self._expand(
+                occurrence,
+                root=_occurrence_label(occurrence),
+                present=present,
+                required_by=required_by,
+                reason_codes=reason_codes,
+            )
+
+        aggregation_inputs = tuple(sorted(key[0] for key in explicit if key[1] == 3))
+        blockers = self._aggregation_blockers(
+            aggregation_inputs, intent.aggregation_family_keys
+        )
+        stages = [
+            self._stage_view(
+                _stage(stage),
+                explicit,
+                present,
+                required_by,
+                reason_codes,
+                intent.aggregation_family_keys,
+            )
+            for stage in range(4)
+        ]
+        selection_document = {
+            "explicit_features": [
+                {"feature_key": key, "stage_no": stage}
+                for key, stage in sorted(explicit, key=lambda item: (item[1], item[0]))
+            ],
+            "aggregation_family_keys": list(intent.aggregation_family_keys),
+            "frequency": intent.frequency,
+        }
+        derived_document = {
+            "selection": selection_document,
+            "present": sorted(_occurrence_label(key) for key in present),
+            "required_by": {
+                _occurrence_label(key): sorted(values)
+                for key, values in sorted(required_by.items())
+            },
+            "blockers": blockers,
+        }
+        branch_count = 0 if blockers else max(1, len(intent.aggregation_family_keys))
+        return {
+            "catalog_release": {
+                "release_key": self._release.release_key,
+                "catalog_version": self._release.catalog_version,
+                "contract_version": self._release.contract_version,
+                "source_manifest_hash": self._source_manifest_hash,
+            },
+            "selection_fingerprint": sha256_hexdigest(selection_document),
+            "derived_state_fingerprint": sha256_hexdigest(derived_document),
+            "frequency": intent.frequency,
+            "summary": {
+                "explicit_count": len(explicit),
+                "required_count": len(present - explicit),
+                "stage3_input_count": len(aggregation_inputs),
+                "aggregation_instance_count": branch_count,
+                "strategy_branch_count": branch_count,
+            },
+            "aggregation_inputs": list(aggregation_inputs),
+            "aggregations": [
+                {
+                    "family_key": item.family_key,
+                    "name": item.name,
+                    "selected": item.family_key in intent.aggregation_family_keys,
+                    "minimum_inputs": item.minimum_inputs,
+                    "maximum_inputs": item.maximum_inputs,
+                    "parameter_presets": list(item.parameter_presets),
+                    "accepted_input_count": sum(
+                        self._features[key].payload_contract_key
+                        == item.input_payload_contract_key
+                        for key in aggregation_inputs
+                    ),
+                }
+                for item in self._aggregations.values()
+            ],
+            "stages": stages,
+            "blockers": blockers,
+            "warnings": [],
+        }
+
+    def _stage_view(
+        self,
+        stage: Stage,
+        explicit: set[OccurrenceKey],
+        present: set[OccurrenceKey],
+        required_by: dict[OccurrenceKey, set[str]],
+        occurrence_reasons: dict[OccurrenceKey, set[str]],
+        aggregation_family_keys: tuple[str, ...],
+    ) -> dict[str, Any]:
+        variants: list[dict[str, Any]] = []
+        for feature in self._features.values():
+            if feature.origin_stage > stage:
+                continue
+            key = (feature.variant_key, stage)
+            candidate_present = set(present)
+            candidate_required: dict[OccurrenceKey, set[str]] = defaultdict(set)
+            self._expand(
+                key,
+                root=_occurrence_label(key),
+                present=candidate_present,
+                required_by=candidate_required,
+                reason_codes=defaultdict(set),
+            )
+            new_occurrences = candidate_present - present - {key}
+            incompatible = self._incompatible_aggregations(
+                feature, stage, aggregation_family_keys
+            )
+            availability = (
+                "hard_incompatible"
+                if incompatible
+                else "requires_ancestors"
+                if new_occurrences
+                else "ready"
+            )
+            dependencies = sorted(required_by.get(key, set()))
+            is_explicit = key in explicit
+            is_present = key in present
+            variants.append(
+                {
+                    "family_key": feature.family_key,
+                    "feature_key": feature.variant_key,
+                    "name": feature.name,
+                    "stage_no": stage,
+                    "origin_stage": feature.origin_stage,
+                    "parameters": feature.parameters,
+                    "payload_contract_key": feature.payload_contract_key,
+                    "direction": feature.direction,
+                    "aggregation_readiness": feature.aggregation_readiness,
+                    "research_hypothesis": feature.research_hypothesis,
+                    "is_explicit": is_explicit,
+                    "is_required": bool(dependencies),
+                    "is_present": is_present,
+                    "required_by": dependencies,
+                    "availability": availability,
+                    "lock_state": "locked" if dependencies else "unlocked",
+                    "locked_by": dependencies,
+                    "pinned": is_present,
+                    "producer": self._producer(feature, stage),
+                    "select_effect": {
+                        "ancestor_count": len(new_occurrences),
+                        "projection_count": sum(
+                            occurrence[1] > self._features[occurrence[0]].origin_stage
+                            for occurrence in new_occurrences
+                        ),
+                    },
+                    "reason_codes": sorted(
+                        occurrence_reasons.get(key, set())
+                        | {f"aggregation_rejected:{item}" for item in incompatible}
+                    ),
+                }
+            )
+        variants.sort(key=_variant_sort_key)
+        families: list[dict[str, Any]] = []
+        for family_key in sorted({item["family_key"] for item in variants}):
+            family_variants = [item for item in variants if item["family_key"] == family_key]
+            families.append(
+                {
+                    "family_key": family_key,
+                    "name": family_variants[0]["name"],
+                    "pinned": any(item["pinned"] for item in family_variants),
+                    "explicit_count": sum(item["is_explicit"] for item in family_variants),
+                    "required_count": sum(
+                        item["is_required"] and not item["is_explicit"]
+                        for item in family_variants
+                    ),
+                    "available_count": sum(
+                        item["availability"] != "hard_incompatible"
+                        for item in family_variants
+                    ),
+                    "variants": family_variants,
+                }
+            )
+        families.sort(key=lambda item: (not item["pinned"], item["family_key"]))
+        return {
+            "stage_no": stage,
+            "explicit_count": sum(key[1] == stage for key in explicit),
+            "required_count": sum(key[1] == stage for key in present - explicit),
+            "families": families,
+        }
+
+    def _expand(
+        self,
+        occurrence: OccurrenceKey,
+        *,
+        root: str,
+        present: set[OccurrenceKey],
+        required_by: dict[OccurrenceKey, set[str]],
+        reason_codes: dict[OccurrenceKey, set[str]],
+    ) -> None:
+        feature = self._features[occurrence[0]]
+        stage = occurrence[1]
+        present.add(occurrence)
+        if stage > feature.origin_stage:
+            source = (feature.variant_key, stage - 1)
+            required_by[source].add(root)
+            self._expand(
+                source,
+                root=root,
+                present=present,
+                required_by=required_by,
+                reason_codes=reason_codes,
+            )
+            return
+        if feature.producer_node_key is None:
+            return
+        node = self._nodes[feature.producer_node_key]
+        for output_key in node.outputs:
+            output_occurrence = (output_key, stage)
+            present.add(output_occurrence)
+            if output_occurrence != occurrence:
+                required_by[output_occurrence].add(root)
+                reason_codes[output_occurrence].add("co_produced_output")
+        for source_key in node.inputs:
+            source = (source_key, stage - 1)
+            required_by[source].add(root)
+            self._expand(
+                source,
+                root=root,
+                present=present,
+                required_by=required_by,
+                reason_codes=reason_codes,
+            )
+
+    def _producer(self, feature: _Feature, stage: Stage) -> dict[str, object]:
+        if stage > feature.origin_stage:
+            return {
+                "kind": "layer_projection",
+                "source_feature_key": feature.variant_key,
+                "source_stage_no": stage - 1,
+            }
+        if feature.producer_node_key is None:
+            return {"kind": "raw_input"}
+        return {
+            "kind": "node_output",
+            "node_variant_key": feature.producer_node_key,
+            "output_port_key": feature.output_port_key,
+        }
+
+    def _aggregation_blockers(
+        self,
+        aggregation_inputs: tuple[str, ...],
+        aggregation_family_keys: tuple[str, ...],
+    ) -> list[dict[str, object]]:
+        blockers: list[dict[str, object]] = []
+        if not aggregation_inputs:
+            blockers.append(
+                {
+                    "layer": "stage3",
+                    "object_key": "aggregation_inputs",
+                    "reason_codes": ["stage3_input_required"],
+                }
+            )
+        if not aggregation_family_keys:
+            blockers.append(
+                {
+                    "layer": "aggregation",
+                    "object_key": "aggregation_family",
+                    "reason_codes": ["aggregation_required"],
+                }
+            )
+        for family_key in aggregation_family_keys:
+            aggregation = self._aggregations[family_key]
+            if not (
+                aggregation.minimum_inputs
+                <= len(aggregation_inputs)
+                <= aggregation.maximum_inputs
+            ):
+                blockers.append(
+                    {
+                        "layer": "aggregation",
+                        "object_key": family_key,
+                        "reason_codes": ["input_count_rejected"],
+                    }
+                )
+            rejected = [
+                key
+                for key in aggregation_inputs
+                if self._features[key].payload_contract_key
+                != aggregation.input_payload_contract_key
+            ]
+            if rejected:
+                blockers.append(
+                    {
+                        "layer": "aggregation",
+                        "object_key": family_key,
+                        "reason_codes": ["payload_contract_incompatible"],
+                        "feature_keys": rejected,
+                    }
+                )
+        return blockers
+
+    def _incompatible_aggregations(
+        self,
+        feature: _Feature,
+        stage: Stage,
+        aggregation_family_keys: tuple[str, ...],
+    ) -> tuple[str, ...]:
+        if stage != 3:
+            return ()
+        return tuple(
+            family_key
+            for family_key in aggregation_family_keys
+            if feature.payload_contract_key
+            != self._aggregations[family_key].input_payload_contract_key
+        )
+
+    def _validate_occurrence(self, occurrence: OccurrenceKey) -> None:
+        feature = self._features.get(occurrence[0])
+        if feature is None:
+            raise ValueError(f"Unknown Feature Variant: {occurrence[0]}")
+        if occurrence[1] < feature.origin_stage or occurrence[1] not in {0, 1, 2, 3}:
+            raise ValueError(
+                f"Feature {occurrence[0]} does not exist at stage {occurrence[1]}"
+            )
+
+
+def _variant_sort_key(item: dict[str, Any]) -> tuple[object, ...]:
+    return (
+        not item["pinned"],
+        not (item["is_explicit"] and item["is_required"]),
+        not item["is_explicit"],
+        not item["is_required"],
+        {"ready": 0, "requires_ancestors": 1, "hard_incompatible": 2}[
+            item["availability"]
+        ],
+        item["feature_key"],
+    )
+
+
+def _occurrence_label(key: OccurrenceKey) -> str:
+    return f"{key[0]}@{key[1]}"
+
+
+def _stage(value: int) -> Stage:
+    if value not in {0, 1, 2, 3}:
+        raise ValueError(f"Invalid stage: {value}")
+    return value  # type: ignore[return-value]
+
+
+def representative_workspace_service() -> GraphWorkspacePreviewService:
+    manifest = (
+        Path(__file__).parents[3]
+        / "v0.22"
+        / "catalogs"
+        / "releases"
+        / "catalog_release.v0.22.1.json"
+    )
+    return GraphWorkspacePreviewService.from_manifest(manifest)

@@ -617,6 +617,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/workspace/graph-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Graph Workspace Preview */
+        post: operations["graph_workspace_preview_api_v2_workspace_graph_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/workspace/options": {
         parameters: {
             query?: never;
@@ -1851,6 +1868,218 @@ export interface components {
              * Format: uuid
              */
             universe_artifact_id: string;
+        };
+        /** GraphAggregationOption */
+        GraphAggregationOption: {
+            /** Accepted Input Count */
+            accepted_input_count: number;
+            /** Family Key */
+            family_key: string;
+            /** Maximum Inputs */
+            maximum_inputs: number;
+            /** Minimum Inputs */
+            minimum_inputs: number;
+            /** Name */
+            name: string;
+            /** Parameter Presets */
+            parameter_presets: string[];
+            /** Selected */
+            selected: boolean;
+        };
+        /** GraphCatalogRelease */
+        GraphCatalogRelease: {
+            /** Catalog Version */
+            catalog_version: string;
+            /** Contract Version */
+            contract_version: string;
+            /** Release Key */
+            release_key: string;
+            /** Source Manifest Hash */
+            source_manifest_hash: string;
+        };
+        /** GraphFeatureFamily */
+        GraphFeatureFamily: {
+            /** Available Count */
+            available_count: number;
+            /** Explicit Count */
+            explicit_count: number;
+            /** Family Key */
+            family_key: string;
+            /** Name */
+            name: string;
+            /** Pinned */
+            pinned: boolean;
+            /** Required Count */
+            required_count: number;
+            /** Variants */
+            variants: components["schemas"]["GraphFeatureOccurrence"][];
+        };
+        /** GraphFeatureOccurrence */
+        GraphFeatureOccurrence: {
+            /** Aggregation Readiness */
+            aggregation_readiness: string;
+            /**
+             * Availability
+             * @enum {string}
+             */
+            availability: "ready" | "requires_ancestors" | "hard_incompatible";
+            /** Direction */
+            direction: string;
+            /** Family Key */
+            family_key: string;
+            /** Feature Key */
+            feature_key: string;
+            /** Is Explicit */
+            is_explicit: boolean;
+            /** Is Present */
+            is_present: boolean;
+            /** Is Required */
+            is_required: boolean;
+            /**
+             * Lock State
+             * @enum {string}
+             */
+            lock_state: "unlocked" | "locked";
+            /** Locked By */
+            locked_by: string[];
+            /** Name */
+            name: string;
+            /**
+             * Origin Stage
+             * @enum {integer}
+             */
+            origin_stage: 0 | 1 | 2 | 3;
+            /** Parameters */
+            parameters: {
+                [key: string]: unknown;
+            };
+            /** Payload Contract Key */
+            payload_contract_key: string;
+            /** Pinned */
+            pinned: boolean;
+            producer: components["schemas"]["GraphFeatureProducer"];
+            /** Reason Codes */
+            reason_codes: string[];
+            /** Required By */
+            required_by: string[];
+            /** Research Hypothesis */
+            research_hypothesis: string;
+            select_effect: components["schemas"]["GraphSelectEffect"];
+            /**
+             * Stage No
+             * @enum {integer}
+             */
+            stage_no: 0 | 1 | 2 | 3;
+        };
+        /** GraphFeatureProducer */
+        GraphFeatureProducer: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "raw_input" | "node_output" | "layer_projection";
+            /** Node Variant Key */
+            node_variant_key?: string | null;
+            /** Output Port Key */
+            output_port_key?: string | null;
+            /** Source Feature Key */
+            source_feature_key?: string | null;
+            /** Source Stage No */
+            source_stage_no?: number | null;
+        };
+        /** GraphFeatureSelection */
+        GraphFeatureSelection: {
+            /** Feature Key */
+            feature_key: string;
+            /**
+             * Stage No
+             * @enum {integer}
+             */
+            stage_no: 0 | 1 | 2 | 3;
+        };
+        /** GraphSelectEffect */
+        GraphSelectEffect: {
+            /** Ancestor Count */
+            ancestor_count: number;
+            /** Projection Count */
+            projection_count: number;
+        };
+        /** GraphWorkspaceBlocker */
+        GraphWorkspaceBlocker: {
+            /** Feature Keys */
+            feature_keys?: string[];
+            /** Layer */
+            layer: string;
+            /** Object Key */
+            object_key: string;
+            /** Reason Codes */
+            reason_codes: string[];
+        };
+        /** GraphWorkspacePreviewRequest */
+        GraphWorkspacePreviewRequest: {
+            /** Aggregation Family Keys */
+            aggregation_family_keys?: string[];
+            /** Explicit Features */
+            explicit_features?: components["schemas"]["GraphFeatureSelection"][];
+            /**
+             * Frequency
+             * @default weekly
+             * @enum {string}
+             */
+            frequency: "weekly" | "monthly";
+        };
+        /** GraphWorkspacePreviewResponse */
+        GraphWorkspacePreviewResponse: {
+            /** Aggregation Inputs */
+            aggregation_inputs: string[];
+            /** Aggregations */
+            aggregations: components["schemas"]["GraphAggregationOption"][];
+            /** Blockers */
+            blockers: components["schemas"]["GraphWorkspaceBlocker"][];
+            catalog_release: components["schemas"]["GraphCatalogRelease"];
+            context: components["schemas"]["ApiContext"];
+            /** Derived State Fingerprint */
+            derived_state_fingerprint: string;
+            /**
+             * Frequency
+             * @enum {string}
+             */
+            frequency: "weekly" | "monthly";
+            quality: components["schemas"]["QualitySummary"];
+            /** Selection Fingerprint */
+            selection_fingerprint: string;
+            /** Stages */
+            stages: components["schemas"]["GraphWorkspaceStage"][];
+            summary: components["schemas"]["GraphWorkspaceSummary"];
+            /** Warnings */
+            warnings: string[];
+        };
+        /** GraphWorkspaceStage */
+        GraphWorkspaceStage: {
+            /** Explicit Count */
+            explicit_count: number;
+            /** Families */
+            families: components["schemas"]["GraphFeatureFamily"][];
+            /** Required Count */
+            required_count: number;
+            /**
+             * Stage No
+             * @enum {integer}
+             */
+            stage_no: 0 | 1 | 2 | 3;
+        };
+        /** GraphWorkspaceSummary */
+        GraphWorkspaceSummary: {
+            /** Aggregation Instance Count */
+            aggregation_instance_count: number;
+            /** Explicit Count */
+            explicit_count: number;
+            /** Required Count */
+            required_count: number;
+            /** Stage3 Input Count */
+            stage3_input_count: number;
+            /** Strategy Branch Count */
+            strategy_branch_count: number;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -5213,6 +5442,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkspaceDraftResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    graph_workspace_preview_api_v2_workspace_graph_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GraphWorkspacePreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphWorkspacePreviewResponse"];
                 };
             };
             /** @description Validation Error */

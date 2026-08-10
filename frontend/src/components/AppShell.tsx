@@ -1,4 +1,4 @@
-import { NavLink, Outlet } from "react-router-dom";
+import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -7,7 +7,10 @@ import fledglingLogo from "../assets/fledgling-logo.svg";
 import { useWorkspaceSelection } from "../workspace/WorkspaceSelectionContext";
 
 const navigation = [
-  { label: "nav.overview", items: [["nav.workspace", "/"]] },
+  {
+    label: "nav.overview",
+    items: [["nav.workspace", "/"], ["Workspace v0.22", "/workspace-v022"]],
+  },
   {
     label: "nav.research",
     items: [
@@ -32,6 +35,8 @@ const navigation = [
 export function AppShell() {
   const { t, i18n } = useTranslation();
   const workspace = useWorkspaceSelection();
+  const location = useLocation();
+  const v022Preview = location.pathname.startsWith("/workspace-v022");
   const language = (i18n.resolvedLanguage ?? "zh-CN") as SupportedLanguage;
   const navigationSearch = `?lang=${language}&frequency=${workspace.frequency}`;
   const [navigationOpen, setNavigationOpen] = useState(false);
@@ -42,7 +47,7 @@ export function AppShell() {
       <aside className={`sidebar${navigationOpen ? " nav-open" : ""}`}>
         <div className="brand-lockup">
           <img className="brand-mark" src={fledglingLogo} alt="" aria-hidden="true" />
-          <div><strong>{t("brand.name")}</strong><small>{t("brand.stage")}</small></div>
+          <div><strong>{t("brand.name")}</strong><small>{v022Preview ? "Graph preview · v0.22" : t("brand.stage")}</small></div>
         </div>
         <button
           className="mobile-nav-toggle"
@@ -69,7 +74,7 @@ export function AppShell() {
       </aside>
       <div className="workspace">
         <header className="topbar">
-          <span className="topbar-context">MIGRATORY BIRD LAB · v0.21</span>
+          <span className="topbar-context">MIGRATORY BIRD LAB · {v022Preview ? "v0.22 PREVIEW" : "v0.21"}</span>
           <div className="language-switch" aria-label={t("common.language")}>
             {(["zh-CN", "en"] as const).map((item) => (
               <button

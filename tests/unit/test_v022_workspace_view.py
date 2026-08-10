@@ -1,0 +1,120 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+from style_rotation.v022.workspace_view import (
+    ExplicitFeature,
+    GraphWorkspacePreviewService,
+    WorkspacePreviewIntent,
+)
+
+ROOT = Path(__file__).parents[2]
+MANIFEST = ROOT / "v0.22/catalogs/releases/catalog_release.v0.22.1.json"
+
+
+def _service() -> GraphWorkspacePreviewService:
+    return GraphWorkspacePreviewService.from_manifest(MANIFEST)
+
+
+def _variant(view: dict[str, object], stage: int, key: str) -> dict[str, object]:
+    stages = view["stages"]
+    assert isinstance(stages, list)
+    stage_view = stages[stage]
+    for family in stage_view["families"]:
+        for variant in family["variants"]:
+            if variant["feature_key"] == key:
+                return variant
+    raise AssertionError(f"variant not found: {key}@{stage}")
+
+
+def test_reverse_stage3_selection_lights_ancestors_and_multi_outputs() -> None:
+    view = _service().preview(
+        WorkspacePreviewIntent(
+            explicit_features=(ExplicitFeature("low_illiquidity_quality__w20", 3),),
+            aggregation_family_keys=("flat_equal_weight_mean",),
+            frequency="weekly",
+        )
+    )
+
+    assert view["aggregation_inputs"] == ["low_illiquidity_quality__w20"]
+    assert view["blockers"] == []
+    assert view["summary"] == {
+        "explicit_count": 1,
+        "required_count": 7,
+        "stage3_input_count": 1,
+        "aggregation_instance_count": 1,
+        "strategy_branch_count": 1,
+    }
+    adjusted = _variant(view, 0, "adjusted_close")
+    assert adjusted["is_required"] is True
+    assert adjusted["lock_state"] == "locked"
+    sibling = _variant(view, 1, "dollar_volume__close_times_volume")
+    assert sibling["is_present"] is True
+    assert sibling["reason_codes"] == ["co_produced_output"]
+
+
+def test_upstream_selection_makes_reachable_downstream_ready_without_selecting_it() -> None:
+    empty = _service().preview(
+        WorkspacePreviewIntent((), ("flat_equal_weight_mean",), "weekly")
+    )
+    selected = _service().preview(
+        WorkspacePreviewIntent(
+            (ExplicitFeature("adjusted_close", 0),),
+            ("flat_equal_weight_mean",),
+            "weekly",
+        )
+    )
+
+    before = _variant(empty, 1, "total_return__w120")
+    after = _variant(selected, 1, "total_return__w120")
+    assert before["availability"] == "requires_ancestors"
+    assert after["availability"] == "ready"
+    assert after["is_present"] is False
+
+
+def test_aggregation_compatibility_disables_non_numeric_final_inputs() -> None:
+    view = _service().preview(
+        WorkspacePreviewIntent((), ("flat_equal_weight_mean",), "weekly")
+    )
+    raw_at_stage3 = _variant(view, 3, "adjusted_close")
+    final_signal = _variant(view, 3, "return_continuation__w120")
+
+    assert raw_at_stage3["availability"] == "hard_incompatible"
+    assert raw_at_stage3["reason_codes"] == [
+        "aggregation_rejected:flat_equal_weight_mean"
+    ]
+    assert final_signal["availability"] == "requires_ancestors"
+
+
+def test_selected_families_and_variants_are_sorted_first() -> None:
+    view = _service().preview(
+        WorkspacePreviewIntent(
+            (ExplicitFeature("volume_raw", 0),),
+            ("flat_equal_weight_mean",),
+            "weekly",
+        )
+    )
+    stage = view["stages"][0]
+    assert stage["families"][0]["family_key"] == "volume_raw"
+    assert stage["families"][0]["pinned"] is True
+
+
+def test_shared_ancestor_lists_every_explicit_downstream_consumer() -> None:
+    view = _service().preview(
+        WorkspacePreviewIntent(
+            (
+                ExplicitFeature("return_continuation__w120", 3),
+                ExplicitFeature("price_cross_above_ma__s1_l200", 3),
+                ExplicitFeature("low_illiquidity_quality__w20", 3),
+            ),
+            ("flat_equal_weight_mean",),
+            "weekly",
+        )
+    )
+    adjusted = _variant(view, 0, "adjusted_close")
+
+    assert adjusted["locked_by"] == [
+        "low_illiquidity_quality__w20@3",
+        "price_cross_above_ma__s1_l200@3",
+        "return_continuation__w120@3",
+    ]

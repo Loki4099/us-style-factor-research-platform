@@ -37,6 +37,8 @@ from style_rotation.api.schemas import (
     ExperimentResultResponse,
     FactorDatasetDiagnosticItem,
     FactorOverviewResponse,
+    GraphWorkspacePreviewRequest,
+    GraphWorkspacePreviewResponse,
     HealthResponse,
     LineageManifestResponse,
     ModelDiagnosticItem,
@@ -83,6 +85,12 @@ from style_rotation.persistence.session import create_postgres_engine
 from style_rotation.product.lifecycle_service import ProductRevisionConflict
 from style_rotation.product.recommendation import ProductRecommendationService
 from style_rotation.signal.export_jobs import SignalExportJob, SignalResearchExportJobService
+from style_rotation.v022.workspace_view import (
+    ExplicitFeature,
+    GraphWorkspacePreviewService,
+    WorkspacePreviewIntent,
+    representative_workspace_service,
+)
 from style_rotation.workspace.drafts import DraftRevisionConflict
 from style_rotation.workspace.release_gates import current_release_gates
 
@@ -279,6 +287,7 @@ def create_app(
     static_directory: Path | None = None,
     commands: ApplicationCommandService | None = None,
     signal_export_jobs: SignalResearchExportJobService | None = None,
+    graph_workspace: GraphWorkspacePreviewService | None = None,
 ) -> FastAPI:
     application_engine = None
     if reader is None:
@@ -290,6 +299,8 @@ def create_app(
         signal_export_jobs = SignalResearchExportJobService(
             application_engine, directory=get_settings().signal_export_directory
         )
+    if graph_workspace is None:
+        graph_workspace = representative_workspace_service()
     product_recommendations = (
         ProductRecommendationService(application_engine) if application_engine is not None else None
     )
@@ -1041,6 +1052,37 @@ def create_app(
                 model_target_keys=tuple(request.model_target_keys),
                 strategy_preset_keys=tuple(request.strategy_preset_keys),
             ),
+        )
+
+    @app.post(
+        "/api/v2/workspace/graph-preview",
+        response_model=GraphWorkspacePreviewResponse,
+        tags=["workspace-v022"],
+    )
+    def graph_workspace_preview(
+        request: GraphWorkspacePreviewRequest,
+    ) -> GraphWorkspacePreviewResponse:
+        payload = graph_workspace.preview(
+            WorkspacePreviewIntent(
+                explicit_features=tuple(
+                    ExplicitFeature(item.feature_key, item.stage_no)
+                    for item in request.explicit_features
+                ),
+                aggregation_family_keys=tuple(request.aggregation_family_keys),
+                frequency=request.frequency,
+            )
+        )
+        return GraphWorkspacePreviewResponse(
+            context=_context(),
+            quality=QualitySummary(
+                state="warning" if payload["blockers"] else "ok",
+                codes=[
+                    reason
+                    for blocker in payload["blockers"]
+                    for reason in blocker["reason_codes"]
+                ],
+            ),
+            **payload,
         )
 
     @app.get(

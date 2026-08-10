@@ -1056,7 +1056,10 @@ def test_health_capabilities_and_openapi_expose_only_controlled_commands() -> No
     openapi = client.get("/api/v2/openapi.json").json()
     assert openapi["info"]["version"] == "0.21.0"
     for path, methods in openapi["paths"].items():
-        if path == "/api/v2/workspace/compile-preview":
+        if path in {
+            "/api/v2/workspace/compile-preview",
+            "/api/v2/workspace/graph-preview",
+        }:
             allowed = {"get", "parameters", "post"}
         elif path == "/api/v2/workspace/drafts/{researcher_id}/{draft_key}":
             allowed = {"get", "parameters", "put"}

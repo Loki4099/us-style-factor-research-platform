@@ -1,0 +1,126 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, expect, test, vi } from "vitest";
+
+import { api, type GraphWorkspacePreviewResponse } from "../api/client";
+import { GraphWorkspacePage } from "../pages/GraphWorkspacePage";
+import i18n from "../i18n";
+
+function response(selected: boolean): GraphWorkspacePreviewResponse {
+  const emptyStage = (stage_no: 0 | 1 | 2) => ({
+    stage_no,
+    explicit_count: 0,
+    required_count: selected ? 1 : 0,
+    families: [],
+  });
+  return {
+    context: { api_version: "v2", system_version: "0.21.0", read_only: false },
+    quality: { state: selected ? "ok" : "warning", codes: [] },
+    catalog_release: {
+      release_key: "bird_v022_catalog",
+      catalog_version: "0.22.1",
+      contract_version: "v0.22.0",
+      source_manifest_hash: "a".repeat(64),
+    },
+    selection_fingerprint: "b".repeat(64),
+    derived_state_fingerprint: "c".repeat(64),
+    frequency: "weekly",
+    summary: {
+      explicit_count: selected ? 1 : 0,
+      required_count: selected ? 3 : 0,
+      stage3_input_count: selected ? 1 : 0,
+      aggregation_instance_count: selected ? 1 : 0,
+      strategy_branch_count: selected ? 1 : 0,
+    },
+    aggregation_inputs: selected ? ["return_continuation__w120"] : [],
+    aggregations: [{
+      family_key: "flat_equal_weight_mean",
+      name: "Flat equal-weight mean",
+      selected: true,
+      minimum_inputs: 1,
+      maximum_inputs: 128,
+      parameter_presets: ["signal_equal_v1"],
+      accepted_input_count: selected ? 1 : 0,
+    }],
+    stages: [
+      emptyStage(0),
+      emptyStage(1),
+      emptyStage(2),
+      {
+        stage_no: 3,
+        explicit_count: selected ? 1 : 0,
+        required_count: 0,
+        families: [{
+          family_key: "return_continuation",
+          name: "Return continuation",
+          pinned: selected,
+          explicit_count: selected ? 1 : 0,
+          required_count: 0,
+          available_count: 1,
+          variants: [{
+            family_key: "return_continuation",
+            feature_key: "return_continuation__w120",
+            name: "Return continuation",
+            stage_no: 3,
+            origin_stage: 3,
+            parameters: { window: 120 },
+            payload_contract_key: "final_signal_numeric",
+            direction: "higher_is_better",
+            aggregation_readiness: "aggregation_ready",
+            research_hypothesis: "Past total return captures continuation.",
+            is_explicit: selected,
+            is_required: false,
+            is_present: selected,
+            required_by: [],
+            availability: "requires_ancestors",
+            lock_state: "unlocked",
+            locked_by: [],
+            pinned: selected,
+            producer: {
+              kind: "node_output",
+              node_variant_key: "return_continuation_node__w120",
+              output_port_key: "signal_score",
+            },
+            select_effect: { ancestor_count: 3, projection_count: 1 },
+            reason_codes: [],
+          }],
+        }],
+      },
+    ],
+    blockers: selected ? [] : [{
+      layer: "stage3",
+      object_key: "aggregation_inputs",
+      reason_codes: ["stage3_input_required"],
+      feature_keys: [],
+    }],
+    warnings: [],
+  };
+}
+
+beforeEach(async () => {
+  await i18n.changeLanguage("zh-CN");
+  vi.spyOn(api, "graphWorkspacePreview").mockImplementation(async (input) => (
+    response(input.explicitFeatures.some((item) => item.featureKey === "return_continuation__w120"))
+  ));
+});
+
+test("final signal selection is resolved by the backend and moved into the pinned section", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<QueryClientProvider client={client}><GraphWorkspacePage /></QueryClientProvider>);
+
+  expect(await screen.findByRole("heading", { name: "三层加工工作台" })).toBeInTheDocument();
+  fireEvent.click(await screen.findByRole("button", { name: "加入聚合输入" }));
+
+  await waitFor(() => expect(api.graphWorkspacePreview).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      explicitFeatures: [{ featureKey: "return_continuation__w120", stageNo: 3 }],
+    }),
+  ));
+  expect(await screen.findByText("已选择")).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: /已选择与自动需要/ })).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "查看血缘" }));
+  expect(screen.getByRole("dialog", { name: "血缘检查器" })).toHaveTextContent(
+    "return_continuation_node__w120",
+  );
+});

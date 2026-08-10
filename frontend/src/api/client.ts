@@ -14,6 +14,7 @@ export type ReleaseGateResponse = components["schemas"]["ReleaseGateResponse"];
 export type WorkspaceSuiteSubmitResponse = components["schemas"]["WorkspaceSuiteSubmitResponse"];
 export type WorkspaceSuiteStatusResponse = components["schemas"]["WorkspaceSuiteStatusResponse"];
 export type WorkspaceSuiteCancelResponse = components["schemas"]["WorkspaceSuiteCancelResponse"];
+export type GraphWorkspacePreviewResponse = components["schemas"]["GraphWorkspacePreviewResponse"];
 export type PromotionQualificationResponse = components["schemas"]["PromotionQualificationResponse"];
 export type ProductPromotionResponse = components["schemas"]["ProductPromotionResponse"];
 export type ProductLifecycleChangeResponse = components["schemas"]["ProductLifecycleChangeResponse"];
@@ -164,6 +165,18 @@ export const api = {
     model_preset_keys: input.modelPresetKeys,
     model_target_keys: input.modelTargetKeys,
     strategy_preset_keys: input.strategyPresetKeys,
+  }),
+  graphWorkspacePreview: (input: {
+    frequency: "weekly" | "monthly";
+    explicitFeatures: Array<{ featureKey: string; stageNo: 0 | 1 | 2 | 3 }>;
+    aggregationFamilyKeys: string[];
+  }) => postJson<GraphWorkspacePreviewResponse>("/api/v2/workspace/graph-preview", {
+    frequency: input.frequency,
+    explicit_features: input.explicitFeatures.map((item) => ({
+      feature_key: item.featureKey,
+      stage_no: item.stageNo,
+    })),
+    aggregation_family_keys: input.aggregationFamilyKeys,
   }),
   workspaceDraft: (researcherId = "local", draftKey = "default") =>
     getJson<WorkspaceDraftResponse>(

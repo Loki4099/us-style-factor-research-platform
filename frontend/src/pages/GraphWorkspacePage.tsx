@@ -1,0 +1,116 @@
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
+
+import { api, type GraphWorkspacePreviewResponse } from "../api/client";
+
+type StageNo = 0 | 1 | 2 | 3;
+type StageTab = StageNo | "aggregation" | "review";
+type Selection = { featureKey: string; stageNo: StageNo };
+type StageView = GraphWorkspacePreviewResponse["stages"][number];
+type Family = StageView["families"][number];
+type Occurrence = Family["variants"][number];
+
+const stageNames = ["Raw Input", "加工层 1", "加工层 2", "加工层 3"] as const;
+
+export function GraphWorkspacePage() {
+  const { i18n } = useTranslation();
+  const chinese = (i18n.resolvedLanguage ?? "zh-CN") === "zh-CN";
+  const [tab, setTab] = useState<StageTab>(3);
+  const [frequency, setFrequency] = useState<"weekly" | "monthly">("weekly");
+  const [explicit, setExplicit] = useState<Selection[]>([]);
+  const [aggregations, setAggregations] = useState(["flat_equal_weight_mean"]);
+  const [inspected, setInspected] = useState<Occurrence | null>(null);
+  const preview = useQuery({
+    queryKey: ["v022-graph-preview", frequency, explicit, aggregations],
+    queryFn: () => api.graphWorkspacePreview({
+      frequency,
+      explicitFeatures: explicit,
+      aggregationFamilyKeys: aggregations,
+    }),
+    placeholderData: keepPreviousData,
+  });
+  const selected = useMemo(
+    () => new Set(explicit.map((item) => `${item.featureKey}@${item.stageNo}`)),
+    [explicit],
+  );
+  const toggle = (item: Occurrence) => {
+    if (item.availability === "hard_incompatible" && !item.is_explicit) return;
+    const identity = `${item.feature_key}@${item.stage_no}`;
+    setExplicit((current) => selected.has(identity)
+      ? current.filter((entry) => `${entry.featureKey}@${entry.stageNo}` !== identity)
+      : [...current, { featureKey: item.feature_key, stageNo: item.stage_no }]);
+  };
+  const loadRepresentative = () => {
+    setExplicit([
+      { featureKey: "return_continuation__w120", stageNo: 3 },
+      { featureKey: "price_cross_above_ma__s1_l200", stageNo: 3 },
+      { featureKey: "low_illiquidity_quality__w20", stageNo: 3 },
+    ]);
+    setTab(3);
+  };
+  const data = preview.data;
+
+  return <div className="page graph-workspace-page">
+    <header className="page-heading graph-workspace-heading"><div><p className="eyebrow">WORKSPACE / v0.22 GRAPH PREVIEW</p><h1>{chinese ? "三层加工工作台" : "Three-stage processing workspace"}</h1><p>{chinese ? "从上游向下探索，或直接选择最终信号，由后端点亮完整人工血缘。" : "Explore forward, or choose final signals and let the backend resolve their human-designed lineage."}</p></div><span className={`graph-api-state ${preview.isFetching ? "pending" : "ready"}`}>{preview.isFetching ? (chinese ? "求解中" : "Resolving") : (chinese ? "后端已同步" : "Backend synced")}</span></header>
+    <section className="graph-context-strip"><label>{chinese ? "频率" : "Frequency"}<select value={frequency} onChange={(event) => setFrequency(event.target.value as "weekly" | "monthly")}><option value="weekly">Weekly</option><option value="monthly">Monthly</option></select></label><Metric label="Catalog" value={data?.catalog_release.catalog_version ?? "—"} /><Metric label={chinese ? "主动选择" : "Explicit"} value={data?.summary.explicit_count ?? 0} /><Metric label={chinese ? "自动血缘" : "Required"} value={data?.summary.required_count ?? 0} /><Metric label={chinese ? "最终输入" : "Final inputs"} value={data?.summary.stage3_input_count ?? 0} /><button type="button" onClick={loadRepresentative}>{chinese ? "载入三条代表链" : "Load representative chains"}</button></section>
+    <nav className="graph-stage-nav" aria-label={chinese ? "加工层导航" : "Processing stage navigation"}>{([0, 1, 2, 3] as const).map((stage) => <StageButton key={stage} active={tab === stage} index={`0${stage}`} name={stageNames[stage]} count={data ? `${data.stages[stage].explicit_count} + ${data.stages[stage].required_count}` : "—"} onClick={() => setTab(stage)} />)}<StageButton active={tab === "aggregation"} index="04" name={chinese ? "聚合层" : "Aggregation"} count={aggregations.length} onClick={() => setTab("aggregation")} /><StageButton active={tab === "review"} index="05" name="Review" count={data?.blockers.length ?? "—"} onClick={() => setTab("review")} /></nav>
+    {preview.error ? <section className="graph-message error"><strong>{chinese ? "派生状态求解失败" : "Derived view failed"}</strong><span>{String(preview.error)}</span></section> : null}
+    {typeof tab === "number" && data ? <StagePanel stage={data.stages[tab]} chinese={chinese} onToggle={toggle} onInspect={setInspected} /> : null}
+    {tab === "aggregation" && data ? <AggregationPanel data={data} selected={aggregations} onChange={setAggregations} chinese={chinese} /> : null}
+    {tab === "review" && data ? <ReviewPanel data={data} chinese={chinese} onNavigate={setTab} /> : null}
+    {inspected ? <LineageDrawer item={inspected} chinese={chinese} onClose={() => setInspected(null)} /> : null}
+  </div>;
+}
+
+function Metric({ label, value }: { label: string; value: string | number }) {
+  return <div><span>{label}</span><strong>{value}</strong></div>;
+}
+
+function StageButton({ active, index, name, count, onClick }: { active: boolean; index: string; name: string; count: string | number; onClick: () => void }) {
+  return <button type="button" className={active ? "active" : ""} aria-pressed={active} onClick={onClick}><span>{index}</span><strong>{name}</strong><small>{count}</small></button>;
+}
+
+function StagePanel({ stage, chinese, onToggle, onInspect }: { stage: StageView; chinese: boolean; onToggle: (item: Occurrence) => void; onInspect: (item: Occurrence) => void }) {
+  const pinned = stage.families.filter((family) => family.pinned);
+  const catalog = stage.families.filter((family) => !family.pinned);
+  return <section className="graph-stage-panel"><header><div><p className="eyebrow">STAGE {stage.stage_no} / DERIVED VIEW</p><h2>{stageNames[stage.stage_no]}</h2></div><button type="button" onClick={() => downloadStageManifest(stage)}>{chinese ? "导出本层血缘清单" : "Export lineage manifest"}</button></header>{pinned.length ? <FamilySection title={chinese ? "已选择与自动需要" : "Selected and required"} families={pinned} chinese={chinese} onToggle={onToggle} onInspect={onInspect} /> : null}<FamilySection title={chinese ? "可选目录" : "Available catalog"} families={catalog} chinese={chinese} onToggle={onToggle} onInspect={onInspect} /></section>;
+}
+
+function FamilySection({ title, families, chinese, onToggle, onInspect }: { title: string; families: Family[]; chinese: boolean; onToggle: (item: Occurrence) => void; onInspect: (item: Occurrence) => void }) {
+  return <div className="graph-family-section"><h3>{title}<span>{families.length}</span></h3><div className="graph-family-grid">{families.map((family) => <details className={`graph-family-card${family.pinned ? " pinned" : ""}`} key={family.family_key} open={family.pinned}><summary><div><small>FEATURE FAMILY</small><strong>{family.name}</strong><code>{family.family_key}</code></div><span>{family.explicit_count ? `${family.explicit_count} ${chinese ? "已选" : "selected"}` : family.required_count ? `${family.required_count} ${chinese ? "需要" : "required"}` : `${family.available_count} ${chinese ? "可用" : "available"}`}</span></summary><div className="graph-variant-list">{family.variants.map((item) => <VariantRow key={`${item.feature_key}@${item.stage_no}`} item={item} chinese={chinese} onToggle={onToggle} onInspect={onInspect} />)}</div></details>)}</div></div>;
+}
+
+function VariantRow({ item, chinese, onToggle, onInspect }: { item: Occurrence; chinese: boolean; onToggle: (item: Occurrence) => void; onInspect: (item: Occurrence) => void }) {
+  const state = item.is_explicit && item.is_required ? "explicit-required" : item.is_explicit ? "explicit" : item.is_required ? "required" : item.availability;
+  const status = item.is_explicit && item.is_required ? (chinese ? "已选择 · 被下游锁定" : "Selected · locked") : item.is_explicit ? (chinese ? "已选择" : "Selected") : item.is_required ? (chinese ? "下游需要" : "Required") : item.availability === "ready" ? (chinese ? "可直接选择" : "Ready") : item.availability === "requires_ancestors" ? (chinese ? `选择后补齐 ${item.select_effect.ancestor_count} 项` : `Adds ${item.select_effect.ancestor_count} ancestors`) : (chinese ? "当前聚合器不可接受" : "Rejected by aggregator");
+  const action = item.is_explicit ? (item.is_required ? (chinese ? "取消主动保留" : "Release explicit hold") : (chinese ? "取消选择" : "Deselect")) : item.is_required ? (chinese ? "保留为我的选择" : "Keep explicit") : item.stage_no === 3 ? (chinese ? "加入聚合输入" : "Add to aggregation") : (chinese ? "选择" : "Select");
+  return <article className={`graph-variant-row ${state}`}><div className="graph-variant-main"><span className="graph-state-badge">{status}</span><strong>{item.name}</strong><code>{item.feature_key}</code><p>{item.research_hypothesis}</p><small>{item.payload_contract_key} · {item.direction}</small>{item.locked_by.length ? <small className="lock-note">🔒 {chinese ? "依赖于" : "Required by"}: {item.locked_by.join(" · ")}</small> : null}</div><div className="graph-variant-actions"><button type="button" className="lineage-action" onClick={() => onInspect(item)}>{chinese ? "查看血缘" : "Lineage"}</button><button type="button" aria-pressed={item.is_explicit} disabled={item.availability === "hard_incompatible" && !item.is_explicit} onClick={() => onToggle(item)}>{action}</button></div></article>;
+}
+
+function AggregationPanel({ data, selected, onChange, chinese }: { data: GraphWorkspacePreviewResponse; selected: string[]; onChange: (next: string[]) => void; chinese: boolean }) {
+  return <section className="graph-stage-panel"><header><div><p className="eyebrow">AGGREGATION / ALL INPUTS CONSUMED</p><h2>{chinese ? "一个最终聚合层" : "One final aggregation layer"}</h2></div></header><div className="aggregation-input-bar"><span>{chinese ? "加工层 3 显式输入" : "Explicit Stage 3 inputs"}</span>{data.aggregation_inputs.length ? data.aggregation_inputs.map((key) => <code key={key}>{key}</code>) : <strong>{chinese ? "尚未选择" : "None selected"}</strong>}</div><div className="graph-family-grid">{data.aggregations.map((item) => <article className={`aggregation-card${item.selected ? " selected" : ""}`} key={item.family_key}><small>AGGREGATION FAMILY</small><h3>{item.name}</h3><code>{item.family_key}</code><p>{item.accepted_input_count} / {data.aggregation_inputs.length} {chinese ? "输入可接受" : "inputs accepted"}</p><p>{item.parameter_presets.join(" · ") || (chinese ? "无参数轴" : "No parameter axis")}</p><button type="button" aria-pressed={item.selected} onClick={() => onChange(selected.includes(item.family_key) ? selected.filter((key) => key !== item.family_key) : [...selected, item.family_key])}>{item.selected ? (chinese ? "取消聚合器" : "Deselect") : (chinese ? "选择聚合器" : "Select")}</button></article>)}</div></section>;
+}
+
+function ReviewPanel({ data, chinese, onNavigate }: { data: GraphWorkspacePreviewResponse; chinese: boolean; onNavigate: (tab: StageTab) => void }) {
+  return <section className="graph-stage-panel graph-review"><header><div><p className="eyebrow">REVIEW / EXACT DERIVED STATE</p><h2>{chinese ? "实验前汇总" : "Pre-experiment review"}</h2></div><code>{data.derived_state_fingerprint.slice(0, 16)}</code></header><div className="review-grid"><article><span>{chinese ? "最终信号" : "Final signals"}</span><strong>{data.aggregation_inputs.length}</strong>{data.aggregation_inputs.map((key) => <code key={key}>{key}</code>)}<button type="button" onClick={() => onNavigate(3)}>{chinese ? "返回加工层 3" : "Back to Stage 3"}</button></article><article><span>{chinese ? "聚合器" : "Aggregators"}</span><strong>{data.aggregations.filter((item) => item.selected).length}</strong>{data.aggregations.filter((item) => item.selected).map((item) => <code key={item.family_key}>{item.family_key}</code>)}<button type="button" onClick={() => onNavigate("aggregation")}>{chinese ? "调整聚合层" : "Edit aggregation"}</button></article><article><span>{chinese ? "预计实验分支" : "Expected branches"}</span><strong>{data.summary.strategy_branch_count}</strong><small>{data.frequency} · {data.catalog_release.catalog_version}</small></article></div>{data.blockers.length ? <div className="graph-blockers"><strong>{chinese ? "尚不能编译" : "Not ready to compile"}</strong>{data.blockers.map((item) => <p key={`${item.layer}-${item.object_key}`}>{item.layer} · {item.object_key}: {item.reason_codes.join(" · ")}</p>)}</div> : <div className="graph-ready"><strong>{chinese ? "派生状态合法" : "Derived state is valid"}</strong><span>{chinese ? "当前不会伪造实验提交；持久化 Draft 与 Compile 命令将在下一子段接入。" : "This preview does not fake a submission; persistent Draft and Compile commands follow next."}</span></div>}</section>;
+}
+
+function LineageDrawer({ item, chinese, onClose }: { item: Occurrence; chinese: boolean; onClose: () => void }) {
+  return <div className="graph-drawer-backdrop" role="presentation" onMouseDown={(event) => { if (event.currentTarget === event.target) onClose(); }}><aside className="graph-lineage-drawer" role="dialog" aria-modal="true" aria-label={chinese ? "血缘检查器" : "Lineage inspector"}><header><div><p className="eyebrow">BLOODLINE INSPECTOR</p><h2>{item.name}</h2><code>{item.feature_key}@{item.stage_no}</code></div><button type="button" aria-label={chinese ? "关闭血缘" : "Close lineage"} onClick={onClose}>×</button></header><dl><Fact term={chinese ? "产生方式" : "Producer"} value={item.producer.kind} /><Fact term={chinese ? "节点" : "Node"} value={item.producer.node_variant_key ?? "—"} /><Fact term={chinese ? "输出端口" : "Output port"} value={item.producer.output_port_key ?? "—"} /><Fact term={chinese ? "起源层" : "Origin stage"} value={item.origin_stage} /><Fact term={chinese ? "下游锁定" : "Locked by"} value={item.locked_by.join(" · ") || "—"} /><Fact term={chinese ? "选择影响" : "Selection effect"} value={`${item.select_effect.ancestor_count} ancestors · ${item.select_effect.projection_count} projections`} /></dl><p>{chinese ? "该视图只读；连线和计算节点均来自已发布人工 Catalog。" : "This view is read-only; edges and nodes come only from the published human-designed Catalog."}</p></aside></div>;
+}
+
+function Fact({ term, value }: { term: string; value: string | number }) {
+  return <div><dt>{term}</dt><dd>{value}</dd></div>;
+}
+
+function downloadStageManifest(stage: StageView) {
+  const occurrences = stage.families.flatMap((family) => family.variants).filter((item) => item.is_present);
+  const blob = new Blob([JSON.stringify({ stage_no: stage.stage_no, occurrences }, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = `v022-stage-${stage.stage_no}-lineage-manifest.json`;
+  anchor.click();
+  URL.revokeObjectURL(url);
+}
