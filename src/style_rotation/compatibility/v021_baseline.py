@@ -182,13 +182,26 @@ def _rows(connection: Connection, sql: str) -> list[dict[str, Any]]:
 
 
 def _source_files(root: Path, source_commit: str) -> list[dict[str, Any]]:
-    paths = [root / "pyproject.toml", root / "requirements.lock"]
-    paths.extend(sorted((root / "migrations" / "versions").glob("*.py")))
-    paths.extend(sorted((root / "v0.2" / "catalogs").glob("*.json")))
-    paths.extend(sorted((root / "v0.21" / "catalogs").glob("*.json")))
+    frozen_paths = _git_text(
+        root,
+        "ls-tree",
+        "-r",
+        "--name-only",
+        source_commit,
+        "--",
+        "migrations/versions",
+        "v0.2/catalogs",
+        "v0.21/catalogs",
+    ).splitlines()
+    relative_paths = ["pyproject.toml", "requirements.lock"]
+    relative_paths.extend(
+        path
+        for path in frozen_paths
+        if path.endswith(".py") or path.endswith(".json")
+    )
     output: list[dict[str, Any]] = []
-    for path in paths:
-        relative = path.relative_to(root).as_posix()
+    for relative in relative_paths:
+        path = root / relative
         working_bytes = _normalize_text_bytes(path.read_bytes())
         working_hash = hashlib.sha256(working_bytes).hexdigest()
         source_bytes = _normalize_text_bytes(_git_bytes(root, source_commit, relative))

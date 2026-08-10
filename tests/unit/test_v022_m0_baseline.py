@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
@@ -104,3 +105,36 @@ def test_baseline_writer_refuses_overwrite_and_verifier_detects_drift(
 
 def test_text_hash_normalization_is_independent_of_checkout_line_endings() -> None:
     assert _normalize_text_bytes(b"a\r\nb\rc\n") == b"a\nb\nc\n"
+
+
+def test_legacy_source_inventory_is_commit_scoped_not_worktree_scoped() -> None:
+    from style_rotation.compatibility import v021_baseline
+
+    calls: list[tuple[str, ...]] = []
+
+    def fake_git_text(_root: Path, *arguments: str) -> str:
+        calls.append(arguments)
+        return "migrations/versions/legacy.py\nv0.21/catalogs/legacy.json\n"
+
+    def fake_git_bytes(root: Path, _commit: str, relative: str) -> bytes:
+        return (root / relative).read_bytes()
+
+    with (
+        patch.object(v021_baseline, "_git_text", side_effect=fake_git_text),
+        patch.object(v021_baseline, "_git_bytes", side_effect=fake_git_bytes),
+        pytest.raises(FileNotFoundError),
+    ):
+        v021_baseline._source_files(Path.cwd(), "frozen-commit")
+
+    assert calls == [
+        (
+            "ls-tree",
+            "-r",
+            "--name-only",
+            "frozen-commit",
+            "--",
+            "migrations/versions",
+            "v0.2/catalogs",
+            "v0.21/catalogs",
+        )
+    ]

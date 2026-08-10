@@ -1,0 +1,463 @@
+from __future__ import annotations
+
+from collections.abc import Sequence
+from pathlib import PurePosixPath
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+
+Key = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]{1,159}$")]
+Fingerprint = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
+SemVer = Annotated[str, StringConstraints(pattern=r"^\d+\.\d+\.\d+$")]
+PayloadKind = Literal[
+    "numeric_scalar",
+    "tabular",
+    "vector_series",
+    "text_series",
+    "event_series",
+    "structured_pattern",
+    "document_reference",
+    "tensor_series",
+    "model_state",
+    "mapping_table",
+    "opaque_bundle",
+]
+
+
+class StrictModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class PayloadContractSeed(StrictModel):
+    contract_key: Key
+    name: str = Field(min_length=1, max_length=240)
+    semantic_role: Key
+    description: str = Field(min_length=1)
+    version_number: int = Field(ge=1)
+    payload_kind: PayloadKind
+    schema_document: dict[str, object]
+    entity_axis: dict[str, object]
+    time_axis: dict[str, object]
+    observation_grain: dict[str, object]
+    primary_key_fields: list[Key] = Field(min_length=1)
+    ordering_contract: dict[str, object]
+    missingness_contract: dict[str, object]
+    pit_contract: dict[str, object]
+    quality_contract: dict[str, object]
+    aggregation_role: Key
+    export_policy: dict[str, object]
+    compatibility_class: Literal[
+        "initial",
+        "backward_compatible",
+        "forward_compatible",
+        "breaking",
+        "semantic_change",
+    ]
+
+    @model_validator(mode="after")
+    def validate_axes(self) -> PayloadContractSeed:
+        _unique("payload primary-key field", self.primary_key_fields)
+        entity_kind = self.entity_axis.get("kind")
+        if entity_kind not in {
+            "none",
+            "asset",
+            "security",
+            "issuer",
+            "document",
+            "event",
+            "portfolio",
+            "custom",
+        }:
+            raise ValueError(f"Invalid entity_axis.kind for {self.contract_key}")
+        if "known_at_field" not in self.time_axis:
+            raise ValueError(f"Payload {self.contract_key} must freeze known_at_field")
+        return self
+
+
+class PhysicalEncodingSeed(StrictModel):
+    encoding_key: Key
+    version_number: int = Field(ge=1)
+    media_type: str = Field(min_length=1, max_length=160)
+    file_extension: Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9._-]{0,19}$")]
+    compression: Key
+    writer_version: str = Field(min_length=1, max_length=120)
+    reader_min_version: str = Field(min_length=1, max_length=120)
+    reader_max_version: str | None = Field(default=None, max_length=120)
+    canonicalization_policy: dict[str, object]
+    partition_policy: dict[str, object]
+    encryption_policy: dict[str, object]
+    verification_implementation: str = Field(min_length=1, max_length=240)
+
+
+class PayloadCatalog(StrictModel):
+    catalog_type: Literal["v022_payload"]
+    catalog_version: SemVer
+    contracts: list[PayloadContractSeed] = Field(min_length=1)
+    encodings: list[PhysicalEncodingSeed] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def validate_catalog(self) -> PayloadCatalog:
+        _unique("payload contract key", [item.contract_key for item in self.contracts])
+        _unique("physical encoding key", [item.encoding_key for item in self.encodings])
+        return self
+
+
+class RawInputSeed(StrictModel):
+    family_key: Key
+    variant_key: Key
+    name: str = Field(min_length=1, max_length=240)
+    source_series_key: Key
+    source_field: Key
+    formula_identity: str = Field(min_length=1)
+    semantic_role: Key
+    unit: Key
+    direction: Literal[
+        "not_applicable",
+        "higher_is_better",
+        "lower_is_better",
+        "higher_is_bullish",
+        "higher_is_bearish",
+    ]
+    payload_contract_key: Key
+    aggregation_readiness: Literal[
+        "aggregation_ready", "not_aggregation_ready", "requires_explicit_adapter"
+    ]
+    research_hypothesis: str = Field(min_length=1)
+
+
+class RawInputCatalog(StrictModel):
+    catalog_type: Literal["v022_raw_inputs"]
+    catalog_version: SemVer
+    raw_inputs: list[RawInputSeed] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def validate_catalog(self) -> RawInputCatalog:
+        _unique("raw family key", [item.family_key for item in self.raw_inputs])
+        _unique("raw variant key", [item.variant_key for item in self.raw_inputs])
+        _unique(
+            "raw source field",
+            [(item.source_series_key, item.source_field) for item in self.raw_inputs],
+        )
+        return self
+
+
+class NodePortSeed(StrictModel):
+    port_key: Key
+    direction: Literal["input", "output"]
+    ordinal: int = Field(ge=0)
+    payload_contract_key: Key
+    binding_cardinality: Literal["required"]
+    semantics: dict[str, object]
+
+
+class NodeInputBindingSeed(StrictModel):
+    input_port_key: Key
+    source_feature_variant_key: Key
+    binding_role: Key
+    ordinal: int = Field(ge=0)
+
+
+class ProcessingNodeSeed(StrictModel):
+    node_key: Key
+    variant_key: Key
+    name: str = Field(min_length=1, max_length=240)
+    algorithm_identity: str = Field(min_length=1)
+    parameters: dict[str, object]
+    version_number: int = Field(ge=1)
+    stage_no: int = Field(ge=1, le=3)
+    implementation_key: str = Field(min_length=1, max_length=240)
+    implementation_version: str = Field(min_length=1, max_length=80)
+    determinism_policy: Literal["deterministic", "seeded", "externally_frozen"]
+    cache_policy: Literal["content_addressed", "disabled"]
+    execution_contract: dict[str, object]
+    ports: list[NodePortSeed] = Field(min_length=2)
+    input_bindings: list[NodeInputBindingSeed] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def validate_ports(self) -> ProcessingNodeSeed:
+        _unique("node port key", [item.port_key for item in self.ports])
+        _unique("node port ordinal", [(item.direction, item.ordinal) for item in self.ports])
+        inputs = {item.port_key for item in self.ports if item.direction == "input"}
+        outputs = {item.port_key for item in self.ports if item.direction == "output"}
+        if not inputs or not outputs:
+            raise ValueError("Processing node requires input and output ports")
+        _unique("node binding role", [item.binding_role for item in self.input_bindings])
+        _unique("bound input port", [item.input_port_key for item in self.input_bindings])
+        if {item.input_port_key for item in self.input_bindings} != inputs:
+            raise ValueError("Every input port must have exactly one required fixed binding")
+        return self
+
+
+class ProcessingCatalog(StrictModel):
+    catalog_type: Literal["v022_processing"]
+    catalog_version: SemVer
+    nodes: list[ProcessingNodeSeed]
+
+    @model_validator(mode="after")
+    def validate_catalog(self) -> ProcessingCatalog:
+        _unique("processing node key", [item.node_key for item in self.nodes])
+        _unique("processing node variant key", [item.variant_key for item in self.nodes])
+        return self
+
+
+class PresetSeed(StrictModel):
+    preset_key: Key
+    name: str = Field(min_length=1, max_length=240)
+    description: str = Field(min_length=1)
+    version_number: int = Field(ge=1)
+    semantics: dict[str, object]
+
+
+class TargetSeed(StrictModel):
+    target_key: Key
+    name: str = Field(min_length=1, max_length=240)
+    description: str = Field(min_length=1)
+    version_number: int = Field(ge=1)
+    semantics: dict[str, object]
+
+
+class AggregationFamilySeed(StrictModel):
+    family_key: Key
+    name: str = Field(min_length=1, max_length=240)
+    algorithm_identity: str = Field(min_length=1)
+    objective_semantics: dict[str, object]
+    output_semantics: dict[str, object]
+    version_number: int = Field(ge=1)
+    execution_mode: Literal["deterministic", "supervised"]
+    implementation_key: str = Field(min_length=1, max_length=240)
+    input_payload_contract_key: Key
+    output_payload_contract_key: Key
+    minimum_inputs: int = Field(ge=1)
+    maximum_inputs: int = Field(ge=1)
+    ordering_policy: Literal["explicit_input_order", "family_then_variant"]
+    input_policy: dict[str, object]
+    compatibility_policy: dict[str, object]
+    missing_policy: dict[str, object]
+    tie_policy: dict[str, object]
+    parameter_presets: list[PresetSeed]
+    targets: list[TargetSeed]
+    training_presets: list[PresetSeed]
+
+    @model_validator(mode="after")
+    def validate_axes(self) -> AggregationFamilySeed:
+        if self.maximum_inputs < self.minimum_inputs:
+            raise ValueError("Aggregation maximum_inputs must cover minimum_inputs")
+        _unique(
+            "aggregation parameter preset",
+            [item.preset_key for item in self.parameter_presets],
+        )
+        _unique("aggregation target", [item.target_key for item in self.targets])
+        _unique("aggregation training preset", [item.preset_key for item in self.training_presets])
+        if self.execution_mode == "deterministic" and (self.targets or self.training_presets):
+            raise ValueError("Deterministic aggregation cannot declare target/training axes")
+        if self.execution_mode == "supervised" and not (self.targets and self.training_presets):
+            raise ValueError("Supervised aggregation requires target and training axes")
+        return self
+
+
+class AggregationCatalog(StrictModel):
+    catalog_type: Literal["v022_aggregation"]
+    catalog_version: SemVer
+    families: list[AggregationFamilySeed] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def validate_catalog(self) -> AggregationCatalog:
+        _unique("aggregation family", [item.family_key for item in self.families])
+        return self
+
+
+class StrategySeed(StrictModel):
+    family_key: Key
+    variant_key: Key
+    name: str = Field(min_length=1, max_length=240)
+    selection_semantics: dict[str, object]
+    research_hypothesis: str = Field(min_length=1)
+    parameters: dict[str, object]
+    version_number: int = Field(ge=1)
+    implementation_key: str = Field(min_length=1, max_length=240)
+    input_payload_contract_key: Key
+    schedule_policy: dict[str, object]
+    execution_policy: dict[str, object]
+
+
+class StrategyCatalog(StrictModel):
+    catalog_type: Literal["v022_strategy"]
+    catalog_version: SemVer
+    strategies: list[StrategySeed] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def validate_catalog(self) -> StrategyCatalog:
+        _unique("strategy family", [item.family_key for item in self.strategies])
+        _unique("strategy variant", [item.variant_key for item in self.strategies])
+        return self
+
+
+class DefenseSeed(StrictModel):
+    family_key: Key
+    variant_key: Key
+    name: str = Field(min_length=1, max_length=240)
+    allocation_semantics: dict[str, object]
+    research_hypothesis: str = Field(min_length=1)
+    parameters: dict[str, object]
+    version_number: int = Field(ge=1)
+    implementation_key: str = Field(min_length=1, max_length=240)
+    input_policy: dict[str, object]
+    allocation_policy: dict[str, object]
+    supported_asset_context_keys: list[Key] = Field(min_length=1)
+
+
+class DefenseCatalog(StrictModel):
+    catalog_type: Literal["v022_defense"]
+    catalog_version: SemVer
+    defenses: list[DefenseSeed] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def validate_catalog(self) -> DefenseCatalog:
+        _unique("defense family", [item.family_key for item in self.defenses])
+        _unique("defense variant", [item.variant_key for item in self.defenses])
+        return self
+
+
+class ReleaseFileSeed(StrictModel):
+    component_group: Literal[
+        "payload", "raw_inputs", "processing", "aggregation", "strategy", "defense"
+    ]
+    path: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def validate_relative_path(self) -> ReleaseFileSeed:
+        path = PurePosixPath(self.path)
+        if path.is_absolute() or ".." in path.parts or path.suffix != ".json":
+            raise ValueError("Release component path must be a safe relative JSON path")
+        return self
+
+
+class ExpectedReleaseCounts(StrictModel):
+    payload_contracts: int = Field(ge=1)
+    physical_encodings: int = Field(ge=1)
+    raw_inputs: int = Field(ge=1)
+    processing_nodes: int = Field(ge=0)
+    aggregation_families: int = Field(ge=1)
+    strategies: int = Field(ge=1)
+    defenses: int = Field(ge=1)
+
+
+class CatalogReleaseManifest(StrictModel):
+    catalog_type: Literal["v022_release"]
+    catalog_version: SemVer
+    release_key: Key
+    contract_version: Literal["v0.22.0"]
+    processing_stage_count: Literal[3]
+    publisher_actor: Key
+    reviewer_actor: Key
+    files: list[ReleaseFileSeed] = Field(min_length=6)
+    expected_counts: ExpectedReleaseCounts
+
+    @model_validator(mode="after")
+    def validate_files(self) -> CatalogReleaseManifest:
+        _unique("release file group", [item.component_group for item in self.files])
+        if {item.component_group for item in self.files} != {
+            "payload",
+            "raw_inputs",
+            "processing",
+            "aggregation",
+            "strategy",
+            "defense",
+        }:
+            raise ValueError("Release must contain every M1 component group exactly once")
+        _unique("release file path", [item.path for item in self.files])
+        return self
+
+
+class CatalogBundle(StrictModel):
+    release: CatalogReleaseManifest
+    payload: PayloadCatalog
+    raw_inputs: RawInputCatalog
+    processing: ProcessingCatalog
+    aggregation: AggregationCatalog
+    strategy: StrategyCatalog
+    defense: DefenseCatalog
+    source_manifest_hash: Fingerprint
+
+    @model_validator(mode="after")
+    def validate_bundle(self) -> CatalogBundle:
+        version = self.release.catalog_version
+        catalogs = (
+            self.payload,
+            self.raw_inputs,
+            self.processing,
+            self.aggregation,
+            self.strategy,
+            self.defense,
+        )
+        if any(item.catalog_version != version for item in catalogs):
+            raise ValueError("Every component file must use the Release catalog_version")
+        expected = self.release.expected_counts
+        actual = (
+            len(self.payload.contracts),
+            len(self.payload.encodings),
+            len(self.raw_inputs.raw_inputs),
+            len(self.processing.nodes),
+            len(self.aggregation.families),
+            len(self.strategy.strategies),
+            len(self.defense.defenses),
+        )
+        declared = (
+            expected.payload_contracts,
+            expected.physical_encodings,
+            expected.raw_inputs,
+            expected.processing_nodes,
+            expected.aggregation_families,
+            expected.strategies,
+            expected.defenses,
+        )
+        if actual != declared:
+            raise ValueError(f"Release count mismatch: expected {declared}, found {actual}")
+        contract_keys = {item.contract_key for item in self.payload.contracts}
+        references = {
+            *(item.payload_contract_key for item in self.raw_inputs.raw_inputs),
+            *(port.payload_contract_key for node in self.processing.nodes for port in node.ports),
+            *(item.input_payload_contract_key for item in self.aggregation.families),
+            *(item.output_payload_contract_key for item in self.aggregation.families),
+            *(item.input_payload_contract_key for item in self.strategy.strategies),
+        }
+        unknown = sorted(references - contract_keys)
+        if unknown:
+            raise ValueError(f"Catalog references unknown Payload Contracts: {unknown}")
+        if len(self.raw_inputs.raw_inputs) != 9:
+            raise ValueError("v0.22.0 M1 must publish exactly 9 Raw Inputs")
+        deterministic = {
+            item.family_key
+            for item in self.aggregation.families
+            if item.execution_mode == "deterministic"
+        }
+        if deterministic != {
+            "single_signal_identity",
+            "flat_equal_weight_mean",
+            "hierarchical_weighted_mean",
+            "directional_weighted_vote",
+        }:
+            raise ValueError("v0.22.0 must publish exactly the four deterministic families")
+        self._validate_node_bindings()
+        return self
+
+    def _validate_node_bindings(self) -> None:
+        stages = {item.variant_key: 0 for item in self.raw_inputs.raw_inputs}
+        for node in sorted(self.processing.nodes, key=lambda item: item.stage_no):
+            for binding in node.input_bindings:
+                source_stage = stages.get(binding.source_feature_variant_key)
+                if source_stage is None:
+                    raise ValueError(
+                        f"Node {node.variant_key} references unknown feature "
+                        f"{binding.source_feature_variant_key}"
+                    )
+                if source_stage != node.stage_no - 1:
+                    raise ValueError("Processing edges must connect adjacent stages")
+            if node.variant_key in stages:
+                raise ValueError(f"Duplicate produced feature identity: {node.variant_key}")
+            stages[node.variant_key] = node.stage_no
+
+
+def _unique(label: str, values: Sequence[object]) -> None:
+    if len(values) != len(set(values)):
+        raise ValueError(f"Duplicate {label}")
