@@ -1196,10 +1196,10 @@ def create_app(
             researcher_key=request.researcher_key,
             draft_key=request.draft_key,
             name=request.name,
-            asset_context_fingerprint=request.asset_context_fingerprint,
-            resolved_data_binding_fingerprint=request.resolved_data_binding_fingerprint,
             idempotency_key=request.idempotency_key,
             frequency=request.frequency,
+            asset_context_key=request.asset_context_key,
+            data_input_keys=tuple(request.data_input_keys),
         )
         return graph_draft_response(snapshot)
 

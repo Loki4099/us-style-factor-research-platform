@@ -31,12 +31,9 @@
 - 前端 Vitest：25 passed。
 - 前端 production build：通过；既有单 chunk 大于 500 kB 警告不阻塞本检查点。
 
-## 尚未完成（不得据此标记 M3 完成）
+## 后续完成
 
-- 前端 Graph Provider 的 Draft 创建/恢复、事件保存、revision conflict 刷新、
-  级联影响确认与 Compile UI；
-- 前端创建 Draft 时的 Asset Context 与 Resolved Data Binding fingerprint 必须来自
-  后端解析后的真实上下文，浏览器不得构造占位 fingerprint；
-- M3 全量回归、迁移审计与 `M3_GATE.md`。
-
-在上述项目完成前，v0.22 Workspace 继续保持独立入口，不替换 v0.21 默认入口。
+前端 Graph Provider/Compile UI、后端 Asset Context 与 Resolved Data Binding 解析、全量回归
+和迁移审计已经完成，结论见
+[`M3_GRAPH_CONTEXT_PROVIDER_CHECKPOINT.md`](M3_GRAPH_CONTEXT_PROVIDER_CHECKPOINT.md) 与
+[`M3_GATE.md`](M3_GATE.md)。v0.22 Workspace 仍保持独立入口，不替换 v0.21 默认入口。

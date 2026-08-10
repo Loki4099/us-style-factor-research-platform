@@ -32,13 +32,11 @@
 - 前端 Vitest：25 passed。
 - 前端 production build：通过；现有单 chunk 大于 500 kB 的 Vite 警告不阻塞本检查点。
 
-## 尚未完成（不得据此标记 M3 完成）
+## 后续完成
 
-- 前端 Graph Provider：创建/恢复 Draft、事件保存、revision conflict 刷新、
-  级联影响确认 UI；
-- M3 全量回归、迁移审计与 `M3_GATE.md`。
-
-在上述项目完成前，v0.22 Workspace 继续保持独立预览入口，不替换 v0.21 默认入口。
+前端 Graph Provider、后端 Context 解析、全量回归与迁移审计已经完成，结论见
+[`M3_GRAPH_CONTEXT_PROVIDER_CHECKPOINT.md`](M3_GRAPH_CONTEXT_PROVIDER_CHECKPOINT.md) 与
+[`M3_GATE.md`](M3_GATE.md)。v0.22 Workspace 仍保持独立入口，不替换 v0.21 默认入口。
 
 精确 revision 编译的后续进展见
 [`M3_EXACT_REVISION_COMPILE_CHECKPOINT.md`](M3_EXACT_REVISION_COMPILE_CHECKPOINT.md)。

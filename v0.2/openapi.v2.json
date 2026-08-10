@@ -3224,10 +3224,17 @@
       "GraphDraftCreateRequest": {
         "additionalProperties": false,
         "properties": {
-          "asset_context_fingerprint": {
-            "pattern": "^[0-9a-f]{64}$",
-            "title": "Asset Context Fingerprint",
+          "asset_context_key": {
+            "default": "us_style_rotation_4_etf_sample_v1",
+            "title": "Asset Context Key",
             "type": "string"
+          },
+          "data_input_keys": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Data Input Keys",
+            "type": "array"
           },
           "draft_key": {
             "title": "Draft Key",
@@ -3254,19 +3261,12 @@
           "researcher_key": {
             "title": "Researcher Key",
             "type": "string"
-          },
-          "resolved_data_binding_fingerprint": {
-            "pattern": "^[0-9a-f]{64}$",
-            "title": "Resolved Data Binding Fingerprint",
-            "type": "string"
           }
         },
         "required": [
           "researcher_key",
           "draft_key",
           "name",
-          "asset_context_fingerprint",
-          "resolved_data_binding_fingerprint",
           "idempotency_key"
         ],
         "title": "GraphDraftCreateRequest",
@@ -3330,6 +3330,11 @@
             ],
             "title": "Applied"
           },
+          "asset_context": {
+            "additionalProperties": true,
+            "title": "Asset Context",
+            "type": "object"
+          },
           "context": {
             "$ref": "#/components/schemas/ApiContext"
           },
@@ -3359,6 +3364,11 @@
           "quality": {
             "$ref": "#/components/schemas/QualitySummary"
           },
+          "resolved_data_binding": {
+            "additionalProperties": true,
+            "title": "Resolved Data Binding",
+            "type": "object"
+          },
           "revision": {
             "title": "Revision",
             "type": "integer"
@@ -3376,6 +3386,8 @@
           "name",
           "revision",
           "status",
+          "asset_context",
+          "resolved_data_binding",
           "intent",
           "derived_view"
         ],

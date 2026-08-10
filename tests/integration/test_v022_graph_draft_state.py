@@ -3,14 +3,22 @@ from __future__ import annotations
 import os
 import uuid
 from concurrent.futures import ThreadPoolExecutor
-from datetime import timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import text
+from sqlalchemy import Engine, text
 
 from style_rotation.api.app import create_app
+from style_rotation.catalog.asset_registry import (
+    publish_asset_identities,
+    publish_asset_registry,
+)
+from style_rotation.catalog.scope import publish_research_scope
+from style_rotation.data.calendar import CalendarPublicationService, XNYSCalendarGenerator
+from style_rotation.data.publication import CanonicalDataPublicationService
+from style_rotation.data.service import SnapshotInput, SourceSnapshotService, publish_data_contracts
 from style_rotation.persistence.database import reset_database
 from style_rotation.persistence.session import create_postgres_engine
 from style_rotation.v022.draft_service import (
@@ -45,7 +53,42 @@ CONTEXT = CatalogPublicationContext(
 
 class _Reader:
     def database_revision(self) -> str:
-        return "20260810_56_v022_graph_draft"
+        return "20260810_58_v022_graph_context"
+
+
+def _publish_workspace_context(engine: Engine) -> None:
+    publish_research_scope(engine, Path("v0.2/catalogs/research_scope.v0.2.0.json"))
+    publish_asset_registry(engine, Path("v0.21/catalogs/assets.v0.21.1.json"))
+    publish_asset_identities(engine, Path("v0.21/catalogs/assets.v0.21.1.json"))
+    publish_data_contracts(engine, Path("v0.2/catalogs/data_contracts.v0.2.0.json"))
+    generated = XNYSCalendarGenerator().generate(date(2026, 7, 30), date(2026, 7, 30))
+    calendar = CalendarPublicationService(engine).publish(generated)
+    snapshots = SourceSnapshotService(engine)
+    fetched = datetime(2026, 8, 3, 1, 0, tzinfo=UTC)
+    header = "session_date,Open,High,Low,Close,Adj Close,Volume,Dividends,Stock Splits\n"
+    snapshot_ids = []
+    for ordinal, symbol in enumerate(("IWF", "IWD", "IWO", "IWN", "SPY")):
+        snapshot = snapshots.publish(
+            SnapshotInput(
+                series_key="us_etf_daily_market",
+                series_version=1,
+                snapshot_key=f"v022-{symbol.lower()}",
+                requested_at=fetched - timedelta(seconds=1),
+                fetched_at=fetched + timedelta(microseconds=ordinal),
+                as_of_at=fetched + timedelta(microseconds=ordinal),
+                media_type="text/csv",
+                request_parameters={"tickers": symbol},
+                response_metadata={"fixture": True},
+                raw_payload=(
+                    header
+                    + "2026-07-30,100,102,99,101,101,1000,0,0\n"
+                ).encode(),
+            )
+        )
+        snapshot_ids.append(snapshot.artifact_id)
+    CanonicalDataPublicationService(engine).publish_market(
+        tuple(snapshot_ids), calendar.artifact_id, version_number=1
+    )
 
 
 @pytest.mark.skipif(not DATABASE_URL, reason="STYLE_ROTATION_TEST_DATABASE_URL is not set")
@@ -53,6 +96,7 @@ def test_graph_draft_revision_idempotency_and_locked_cascade() -> None:
     assert DATABASE_URL is not None
     reset_database(DATABASE_URL, "style_rotation_test", "test")
     engine = create_postgres_engine(DATABASE_URL)
+    _publish_workspace_context(engine)
     publish_catalog_release(engine, MANIFEST, context=CONTEXT)
     service = GraphDraftService(engine, GraphWorkspacePreviewService.from_manifest(MANIFEST))
 
@@ -63,8 +107,6 @@ def test_graph_draft_revision_idempotency_and_locked_cascade() -> None:
             "researcher_key": "api_researcher",
             "draft_key": "api_vertical_slice",
             "name": "API vertical slice",
-            "asset_context_fingerprint": "a" * 64,
-            "resolved_data_binding_fingerprint": "b" * 64,
             "idempotency_key": str(uuid.uuid4()),
             "frequency": "weekly",
         },
@@ -78,20 +120,30 @@ def test_graph_draft_revision_idempotency_and_locked_cascade() -> None:
         researcher_key="m3_researcher",
         draft_key="persistent_vertical_slice",
         name="Persistent vertical slice",
-        asset_context_fingerprint="a" * 64,
-        resolved_data_binding_fingerprint="b" * 64,
         idempotency_key=create_key,
     )
     replayed_create = service.create(
         researcher_key="m3_researcher",
         draft_key="persistent_vertical_slice",
         name="Persistent vertical slice",
-        asset_context_fingerprint="a" * 64,
-        resolved_data_binding_fingerprint="b" * 64,
         idempotency_key=create_key,
     )
+    recovered_by_logical_key = service.create(
+        researcher_key="m3_researcher",
+        draft_key="persistent_vertical_slice",
+        name="Persistent vertical slice",
+        idempotency_key=uuid.uuid4(),
+    )
     assert replayed_create.graph_draft_id == draft.graph_draft_id
+    assert recovered_by_logical_key.graph_draft_id == draft.graph_draft_id
     assert draft.revision == 1
+    assert draft.asset_context["asset_context_key"] == "us_style_rotation_4_etf_sample_v1"
+    assert [item["security_key"] for item in draft.asset_context["members"]] == [
+        "iwf", "iwd", "iwo", "iwn"
+    ]
+    assert draft.resolved_data_binding["bindings"][0]["input_key"] == (
+        "canonical_market_bars"
+    )
 
     event_key = uuid.uuid4()
     def select_once() -> GraphDraftEventResult:
@@ -266,14 +318,13 @@ def test_expired_change_preview_cannot_be_confirmed() -> None:
     assert DATABASE_URL is not None
     reset_database(DATABASE_URL, "style_rotation_test", "test")
     engine = create_postgres_engine(DATABASE_URL)
+    _publish_workspace_context(engine)
     publish_catalog_release(engine, MANIFEST, context=CONTEXT)
     service = GraphDraftService(engine, GraphWorkspacePreviewService.from_manifest(MANIFEST))
     draft = service.create(
         researcher_key="expiry_researcher",
         draft_key="expiry",
         name="Expiry",
-        asset_context_fingerprint="a" * 64,
-        resolved_data_binding_fingerprint="b" * 64,
         idempotency_key=uuid.uuid4(),
     )
     selected = service.apply_event(

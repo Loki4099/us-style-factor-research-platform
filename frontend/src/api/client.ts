@@ -15,6 +15,9 @@ export type WorkspaceSuiteSubmitResponse = components["schemas"]["WorkspaceSuite
 export type WorkspaceSuiteStatusResponse = components["schemas"]["WorkspaceSuiteStatusResponse"];
 export type WorkspaceSuiteCancelResponse = components["schemas"]["WorkspaceSuiteCancelResponse"];
 export type GraphWorkspacePreviewResponse = components["schemas"]["GraphWorkspacePreviewResponse"];
+export type GraphDraftSnapshotResponse = components["schemas"]["GraphDraftSnapshotResponse"];
+export type GraphChangePreviewResponse = components["schemas"]["GraphChangePreviewResponse"];
+export type GraphDraftCompileResponse = components["schemas"]["GraphDraftCompileResponse"];
 export type PromotionQualificationResponse = components["schemas"]["PromotionQualificationResponse"];
 export type ProductPromotionResponse = components["schemas"]["ProductPromotionResponse"];
 export type ProductLifecycleChangeResponse = components["schemas"]["ProductLifecycleChangeResponse"];
@@ -41,6 +44,8 @@ export class ApiClientError extends Error {
   constructor(
     message: string,
     readonly status: number,
+    readonly code?: string,
+    readonly details?: Record<string, unknown>,
   ) {
     super(message);
   }
@@ -49,14 +54,17 @@ export class ApiClientError extends Error {
 async function getJson<T>(path: string): Promise<T> {
   const response = await fetch(path, { headers: { Accept: "application/json" } });
   if (!response.ok) {
-    let message = `${response.status} ${response.statusText}`;
-    try {
-      const payload = (await response.json()) as { message?: string };
-      if (payload.message) message = payload.message;
-    } catch {
-      // A non-JSON proxy error still retains the status-based message.
-    }
-    throw new ApiClientError(message, response.status);
+    const payload = await response.json().catch(() => ({})) as {
+      message?: string;
+      code?: string;
+      details?: Record<string, unknown>;
+    };
+    throw new ApiClientError(
+      payload.message ?? `${response.status} ${response.statusText}`,
+      response.status,
+      payload.code,
+      payload.details,
+    );
   }
   return (await response.json()) as T;
 }
@@ -68,8 +76,8 @@ async function postJson<T>(path: string, body: unknown): Promise<T> {
     body: JSON.stringify(body),
   });
   if (!response.ok) {
-    const payload = await response.json().catch(() => ({})) as { message?: string };
-    throw new ApiClientError(payload.message ?? `${response.status} ${response.statusText}`, response.status);
+    const payload = await response.json().catch(() => ({})) as { message?: string; code?: string; details?: Record<string, unknown> };
+    throw new ApiClientError(payload.message ?? `${response.status} ${response.statusText}`, response.status, payload.code, payload.details);
   }
   return await response.json() as T;
 }
@@ -81,8 +89,8 @@ async function putJson<T>(path: string, body: unknown): Promise<T> {
     body: JSON.stringify(body),
   });
   if (!response.ok) {
-    const payload = await response.json().catch(() => ({})) as { message?: string };
-    throw new ApiClientError(payload.message ?? `${response.status} ${response.statusText}`, response.status);
+    const payload = await response.json().catch(() => ({})) as { message?: string; code?: string; details?: Record<string, unknown> };
+    throw new ApiClientError(payload.message ?? `${response.status} ${response.statusText}`, response.status, payload.code, payload.details);
   }
   return await response.json() as T;
 }
@@ -178,6 +186,68 @@ export const api = {
     })),
     aggregation_family_keys: input.aggregationFamilyKeys,
   }),
+  createGraphDraft: (input: {
+    idempotencyKey: string;
+    frequency?: "weekly" | "monthly";
+    assetContextKey?: string;
+  }) => postJson<GraphDraftSnapshotResponse>("/api/v2/workspace/graph-drafts", {
+    researcher_key: "local",
+    draft_key: "browser_default_v1",
+    name: "v0.22 Graph Workspace",
+    idempotency_key: input.idempotencyKey,
+    frequency: input.frequency ?? "weekly",
+    asset_context_key: input.assetContextKey ?? "us_style_rotation_4_etf_sample_v1",
+    data_input_keys: ["canonical_market_bars"],
+  }),
+  graphDraft: (graphDraftId: string) =>
+    getJson<GraphDraftSnapshotResponse>(
+      `/api/v2/workspace/graph-drafts/${encodeURIComponent(graphDraftId)}`,
+    ),
+  applyGraphDraftEvent: (graphDraftId: string, input: {
+    expectedRevision: number;
+    eventType: string;
+    event: Record<string, unknown>;
+  }) => postJson<GraphDraftSnapshotResponse>(
+    `/api/v2/workspace/graph-drafts/${encodeURIComponent(graphDraftId)}/events`,
+    {
+      expected_revision: input.expectedRevision,
+      actor_key: "local",
+      idempotency_key: crypto.randomUUID(),
+      event_type: input.eventType,
+      event: input.event,
+    },
+  ),
+  previewGraphDraftChange: (graphDraftId: string, input: {
+    expectedRevision: number;
+    featureKey: string;
+    stageNo: 0 | 1 | 2 | 3;
+  }) => postJson<GraphChangePreviewResponse>(
+    `/api/v2/workspace/graph-drafts/${encodeURIComponent(graphDraftId)}/change-previews`,
+    {
+      expected_revision: input.expectedRevision,
+      actor_key: "local",
+      feature_key: input.featureKey,
+      stage_no: input.stageNo,
+    },
+  ),
+  confirmGraphDraftChange: (graphDraftId: string, impactToken: string, expectedRevision: number) =>
+    postJson<GraphDraftSnapshotResponse>(
+      `/api/v2/workspace/graph-drafts/${encodeURIComponent(graphDraftId)}/change-previews/${encodeURIComponent(impactToken)}/confirm`,
+      {
+        expected_revision: expectedRevision,
+        actor_key: "local",
+        idempotency_key: crypto.randomUUID(),
+      },
+    ),
+  compileGraphDraft: (graphDraftId: string, expectedRevision: number) =>
+    postJson<GraphDraftCompileResponse>(
+      `/api/v2/workspace/graph-drafts/${encodeURIComponent(graphDraftId)}/compile`,
+      {
+        expected_revision: expectedRevision,
+        actor_key: "local",
+        idempotency_key: crypto.randomUUID(),
+      },
+    ),
   workspaceDraft: (researcherId = "local", draftKey = "default") =>
     getJson<WorkspaceDraftResponse>(
       `/api/v2/workspace/drafts/${encodeURIComponent(researcherId)}/${encodeURIComponent(draftKey)}`,

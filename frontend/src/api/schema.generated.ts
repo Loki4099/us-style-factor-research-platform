@@ -2098,8 +2098,13 @@ export interface components {
         };
         /** GraphDraftCreateRequest */
         GraphDraftCreateRequest: {
-            /** Asset Context Fingerprint */
-            asset_context_fingerprint: string;
+            /**
+             * Asset Context Key
+             * @default us_style_rotation_4_etf_sample_v1
+             */
+            asset_context_key: string;
+            /** Data Input Keys */
+            data_input_keys?: string[];
             /** Draft Key */
             draft_key: string;
             /**
@@ -2117,8 +2122,6 @@ export interface components {
             name: string;
             /** Researcher Key */
             researcher_key: string;
-            /** Resolved Data Binding Fingerprint */
-            resolved_data_binding_fingerprint: string;
         };
         /** GraphDraftEventRequest */
         GraphDraftEventRequest: {
@@ -2145,6 +2148,10 @@ export interface components {
         GraphDraftSnapshotResponse: {
             /** Applied */
             applied?: boolean | null;
+            /** Asset Context */
+            asset_context: {
+                [key: string]: unknown;
+            };
             context: components["schemas"]["ApiContext"];
             /** Derived View */
             derived_view: {
@@ -2164,6 +2171,10 @@ export interface components {
             /** Name */
             name: string;
             quality: components["schemas"]["QualitySummary"];
+            /** Resolved Data Binding */
+            resolved_data_binding: {
+                [key: string]: unknown;
+            };
             /** Revision */
             revision: number;
             /** Status */

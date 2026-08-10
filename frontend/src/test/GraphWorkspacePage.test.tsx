@@ -2,11 +2,16 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
 
-import { api, type GraphWorkspacePreviewResponse } from "../api/client";
-import { GraphWorkspacePage } from "../pages/GraphWorkspacePage";
+import {
+  api,
+  type GraphDraftSnapshotResponse,
+  type GraphWorkspacePreviewResponse,
+} from "../api/client";
 import i18n from "../i18n";
+import { GraphWorkspacePage } from "../pages/GraphWorkspacePage";
+import { GraphDraftProvider } from "../workspace/GraphDraftContext";
 
-function response(selected: boolean): GraphWorkspacePreviewResponse {
+function derivedView(selected: boolean): GraphWorkspacePreviewResponse {
   const emptyStage = (stage_no: 0 | 1 | 2) => ({
     stage_no,
     explicit_count: 0,
@@ -14,7 +19,7 @@ function response(selected: boolean): GraphWorkspacePreviewResponse {
     families: [],
   });
   return {
-    context: { api_version: "v2", system_version: "0.21.0", read_only: false },
+    context: { api_version: "v2", system_version: "0.22.0", read_only: false },
     quality: { state: selected ? "ok" : "warning", codes: [] },
     catalog_release: {
       release_key: "bird_v022_catalog",
@@ -97,24 +102,55 @@ function response(selected: boolean): GraphWorkspacePreviewResponse {
   };
 }
 
+function snapshot(selected: boolean): GraphDraftSnapshotResponse {
+  const view = derivedView(selected);
+  return {
+    context: { api_version: "v2", system_version: "0.22.0", read_only: false },
+    quality: { state: selected ? "ok" : "warning", codes: [] },
+    graph_draft_id: "11111111-1111-4111-8111-111111111111",
+    draft_key: "browser_default_v1",
+    name: "v0.22 Graph Workspace",
+    status: "draft",
+    revision: selected ? 2 : 1,
+    intent: {
+      frequency: "weekly",
+      explicit_features: selected
+        ? [{ feature_key: "return_continuation__w120", stage_no: 3 }]
+        : [],
+    },
+    asset_context: { asset_context_key: "us_style_rotation_4_etf_sample_v1" },
+    resolved_data_binding: { data_input_keys: ["canonical_market_bars"] },
+    derived_view: view,
+    applied: true,
+  };
+}
+
 beforeEach(async () => {
+  window.localStorage.clear();
+  vi.restoreAllMocks();
   await i18n.changeLanguage("zh-CN");
-  vi.spyOn(api, "graphWorkspacePreview").mockImplementation(async (input) => (
-    response(input.explicitFeatures.some((item) => item.featureKey === "return_continuation__w120"))
-  ));
+  vi.spyOn(api, "createGraphDraft").mockResolvedValue(snapshot(false));
+  vi.spyOn(api, "applyGraphDraftEvent").mockResolvedValue(snapshot(true));
 });
 
-test("final signal selection is resolved by the backend and moved into the pinned section", async () => {
+test("final signal selection is persisted as a draft event and pinned", async () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(<QueryClientProvider client={client}><GraphWorkspacePage /></QueryClientProvider>);
+  render(
+    <QueryClientProvider client={client}>
+      <GraphDraftProvider><GraphWorkspacePage /></GraphDraftProvider>
+    </QueryClientProvider>,
+  );
 
   expect(await screen.findByRole("heading", { name: "三层加工工作台" })).toBeInTheDocument();
   fireEvent.click(await screen.findByRole("button", { name: "加入聚合输入" }));
 
-  await waitFor(() => expect(api.graphWorkspacePreview).toHaveBeenLastCalledWith(
-    expect.objectContaining({
-      explicitFeatures: [{ featureKey: "return_continuation__w120", stageNo: 3 }],
-    }),
+  await waitFor(() => expect(api.applyGraphDraftEvent).toHaveBeenCalledWith(
+    "11111111-1111-4111-8111-111111111111",
+    {
+      expectedRevision: 1,
+      eventType: "select_feature_occurrence",
+      event: { feature_key: "return_continuation__w120", stage_no: 3 },
+    },
   ));
   expect(await screen.findByText("已选择")).toBeInTheDocument();
   expect(screen.getByRole("heading", { name: /已选择与自动需要/ })).toBeInTheDocument();

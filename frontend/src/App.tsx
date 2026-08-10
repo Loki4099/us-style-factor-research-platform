@@ -17,6 +17,7 @@ import { WorkspacePage } from "./pages/WorkspacePage";
 import { GraphWorkspacePage } from "./pages/GraphWorkspacePage";
 import { RunsPage } from "./pages/RunsPage";
 import { WorkspaceSelectionProvider } from "./workspace/WorkspaceSelectionContext";
+import { GraphDraftProvider } from "./workspace/GraphDraftContext";
 
 export const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 30_000, retry: 1, refetchOnWindowFocus: false } },
@@ -27,7 +28,7 @@ export function AppRoutes() {
     <WorkspaceSelectionProvider><Routes>
       <Route element={<AppShell />}>
         <Route index element={<WorkspacePage />} />
-        <Route path="workspace-v022" element={<GraphWorkspacePage />} />
+        <Route path="workspace-v022" element={<GraphDraftProvider><GraphWorkspacePage /></GraphDraftProvider>} />
         <Route path="assets" element={<AssetsPage />} />
         <Route path="factors" element={<FactorsPage />} />
         <Route path="signals" element={<SignalsPage />} />

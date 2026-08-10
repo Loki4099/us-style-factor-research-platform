@@ -17,6 +17,11 @@ from style_rotation.v022.graph import (
     DraftIntent,
     FeatureSelection,
 )
+from style_rotation.v022.workspace_context import (
+    CANONICAL_MARKET_INPUT,
+    DEFAULT_ASSET_CONTEXT_KEY,
+    GraphWorkspaceContextResolver,
+)
 from style_rotation.v022.workspace_view import (
     ExplicitFeature,
     GraphWorkspacePreviewService,
@@ -57,6 +62,8 @@ class GraphDraftSnapshot:
     name: str
     revision: int
     status: str
+    asset_context: dict[str, Any]
+    resolved_data_binding: dict[str, Any]
     intent: dict[str, Any]
     derived_view: dict[str, Any]
 
@@ -67,6 +74,8 @@ class GraphDraftSnapshot:
             "name": self.name,
             "revision": self.revision,
             "status": self.status,
+            "asset_context": self.asset_context,
+            "resolved_data_binding": self.resolved_data_binding,
             "intent": self.intent,
             "derived_view": self.derived_view,
         }
@@ -128,12 +137,14 @@ class GraphDraftService:
         engine: Engine,
         workspace: GraphWorkspacePreviewService,
         compiler: GraphCompilerService | None = None,
+        context_resolver: GraphWorkspaceContextResolver | None = None,
     ) -> None:
         self._engine = engine
         self._workspace = workspace
         self._compiler = compiler or GraphCompilerService(
             engine, compiler_version="v022-compiler-m3-v2"
         )
+        self._context_resolver = context_resolver or GraphWorkspaceContextResolver()
 
     def create(
         self,
@@ -141,17 +152,17 @@ class GraphDraftService:
         researcher_key: str,
         draft_key: str,
         name: str,
-        asset_context_fingerprint: str,
-        resolved_data_binding_fingerprint: str,
         idempotency_key: uuid.UUID,
         frequency: Literal["weekly", "monthly"] = "weekly",
+        asset_context_key: str = DEFAULT_ASSET_CONTEXT_KEY,
+        data_input_keys: tuple[str, ...] = (CANONICAL_MARKET_INPUT,),
     ) -> GraphDraftSnapshot:
         request = {
             "researcher_key": researcher_key,
             "draft_key": draft_key,
             "name": name,
-            "asset_context_fingerprint": asset_context_fingerprint,
-            "resolved_data_binding_fingerprint": resolved_data_binding_fingerprint,
+            "asset_context_key": asset_context_key,
+            "data_input_keys": data_input_keys,
             "frequency": frequency,
         }
         request_fingerprint = sha256_hexdigest(request)
@@ -169,7 +180,51 @@ class GraphDraftService:
             if replay is not None:
                 return self._get(connection, uuid.UUID(replay["graph_draft_id"]), lock=False)
 
+            existing_id = connection.scalar(
+                text(
+                    """
+                    SELECT graph_draft_id FROM workspace.v022_graph_draft
+                    WHERE researcher_key=:researcher AND draft_key=:key FOR UPDATE
+                    """
+                ),
+                {"researcher": researcher_key, "key": draft_key},
+            )
+            if existing_id is not None:
+                existing = self._get(connection, existing_id, lock=False)
+                existing_inputs = tuple(
+                    item["input_key"]
+                    for item in existing.resolved_data_binding.get("bindings", [])
+                )
+                same_identity = (
+                    existing.name == name
+                    and existing.intent["frequency"] == frequency
+                    and existing.asset_context.get("asset_context_key") == asset_context_key
+                    and existing_inputs == data_input_keys
+                )
+                if not same_identity:
+                    raise GraphDraftIdempotencyConflict(
+                        "Graph Draft key already exists with different creation semantics"
+                    )
+                response = {
+                    "graph_draft_id": str(existing.graph_draft_id),
+                    "revision": existing.revision,
+                }
+                self._insert_command_result(
+                    connection,
+                    researcher_key,
+                    "create_graph_draft",
+                    idempotency_key,
+                    request_fingerprint,
+                    response,
+                )
+                return existing
+
             release_id = self._catalog_release_id(connection)
+            resolved_context = self._context_resolver.resolve(
+                connection,
+                asset_context_key=asset_context_key,
+                data_input_keys=data_input_keys,
+            )
             graph_draft_id = uuid.uuid4()
             intent = {
                 "explicit_features": [],
@@ -185,8 +240,10 @@ class GraphDraftService:
                     INSERT INTO workspace.v022_graph_draft (
                       graph_draft_id,catalog_release_id,researcher_key,draft_key,name,
                       current_revision,status,asset_context_fingerprint,
-                      resolved_data_binding_fingerprint
-                    ) VALUES (:id,:release,:researcher,:key,:name,1,'draft',:asset,:binding)
+                      resolved_data_binding_fingerprint,asset_context_document,
+                      resolved_data_binding_document
+                    ) VALUES (:id,:release,:researcher,:key,:name,1,'draft',:asset,:binding,
+                              CAST(:asset_document AS jsonb),CAST(:binding_document AS jsonb))
                     """
                 ),
                 {
@@ -195,8 +252,14 @@ class GraphDraftService:
                     "researcher": researcher_key,
                     "key": draft_key,
                     "name": name,
-                    "asset": asset_context_fingerprint,
-                    "binding": resolved_data_binding_fingerprint,
+                    "asset": resolved_context.asset_context_fingerprint,
+                    "binding": resolved_context.resolved_data_binding_fingerprint,
+                    "asset_document": json.dumps(
+                        resolved_context.asset_context_document, sort_keys=True
+                    ),
+                    "binding_document": json.dumps(
+                        resolved_context.resolved_data_binding_document, sort_keys=True
+                    ),
                 },
             )
             self._insert_revision(
@@ -743,6 +806,8 @@ class GraphDraftService:
             root["name"],
             int(revision["revision"]),
             root["status"],
+            cast(dict[str, Any], root["asset_context_document"]),
+            cast(dict[str, Any], root["resolved_data_binding_document"]),
             cast(dict[str, Any], revision["intent_document"]),
             cast(dict[str, Any], revision["derived_view_document"]),
         )

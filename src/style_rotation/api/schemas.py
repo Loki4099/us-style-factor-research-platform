@@ -448,10 +448,12 @@ class GraphDraftCreateRequest(ApiModel):
     researcher_key: str
     draft_key: str
     name: str
-    asset_context_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
-    resolved_data_binding_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
     idempotency_key: UUID
     frequency: Literal["weekly", "monthly"] = "weekly"
+    asset_context_key: str = "us_style_rotation_4_etf_sample_v1"
+    data_input_keys: list[str] = Field(
+        default_factory=lambda: ["canonical_market_bars"]
+    )
 
 
 class GraphDraftEventRequest(ApiModel):
@@ -476,6 +478,8 @@ class GraphDraftSnapshotResponse(ApiModel):
     name: str
     revision: int
     status: str
+    asset_context: dict[str, Any]
+    resolved_data_binding: dict[str, Any]
     intent: dict[str, Any]
     derived_view: dict[str, Any]
     applied: bool | None = None

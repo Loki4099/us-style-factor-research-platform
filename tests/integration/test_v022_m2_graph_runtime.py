@@ -172,7 +172,7 @@ def test_m1_database_upgrades_additively_to_m2_runtime() -> None:
         )
     engine.dispose()
     assert preserved == 1
-    assert revision == "20260810_55_v022_projection"
+    assert revision == "20260810_58_v022_graph_context"
     assert runtime_tables == 3
 
 
