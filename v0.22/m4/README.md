@@ -1,0 +1,14 @@
+# 候鸟 v0.22 M4 开发记录
+
+M4 负责 28 个 Factor Variant、51 个具体 Signal Version 的等价迁移与独立 parity Evidence。
+
+当前顺序：
+
+1. 冻结完整 Migration Registry 和 M0 Oracle 绑定；
+2. 按人工 Catalog 部署所有兼容节点与逐层 Projection；
+3. 执行增量/分片复用与历史修订失效测试；
+4. 对每个具体 Variant/Version 发布独立 parity Evidence；
+5. 28/28、51/51 全部通过后生成 `M4_GATE.md`。
+
+Registry 中的 `mapped` 只表示身份和旧 recipe 已建立映射，不表示节点已部署或 parity 已通过；
+`parity_passed` 必须绑定独立 Evidence Artifact，blocked/waiver 不计入完成数。

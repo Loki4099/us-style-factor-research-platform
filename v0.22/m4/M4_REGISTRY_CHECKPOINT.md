@@ -1,0 +1,36 @@
+# 候鸟 v0.22 M4 Migration Registry 检查点
+
+日期：2026-08-11
+
+## 已完成
+
+- 从冻结 v0.2 Factor/Signal Catalog 建立 28 个 Factor Variant 与 51 个具体 Signal Version
+  的逐项 Migration Registry，不以 Family 通过替代 Variant/Version 验收。
+- 每条记录冻结 legacy family、recipe、精确 v0.22 Family/Variant、origin stage 与 Stage 3
+  可选择语义。
+- 每个对象绑定 M0 不可变 Oracle 中的两个独立数据上下文：共 56 个 Factor 输出、102 个
+  Signal 输出，合计 158 个 Artifact/hash 绑定。
+- 状态机严格区分 `mapped`、`catalog_validated`、`executable`、`oracle_bound`、
+  `parity_passed`、人工审查和发布批准；blocked 必须说明原因，waiver 不能计为 parity。
+- `parity_passed` 及其后状态必须绑定独立 Evidence Artifact ID。
+- 生成器支持从冻结输入确定性重建与 `--verify` byte-semantic 校验；源 Catalog 或 Oracle
+  fingerprint 漂移会立即失败。
+
+## 当前盘点
+
+- Factor Variant：28/28 已映射；其中 M3 已部署 3 条为 `executable`。
+- Signal Version：51/51 已映射；其中 M3 已部署 3 条为 `executable`。
+- Oracle binding：158/158。
+- 状态分布：`mapped=73`、`executable=6`、`parity_passed=0`。
+- Registry fingerprint：
+  `d4ae4ba467804c389d8aa1601788517ec308ffaaf9e712cb4874ca42f3a42bad`。
+
+## 验证
+
+- Registry 专项与既有 Catalog contract：9 passed。
+- Ruff：通过；mypy：通过。
+- 负向测试覆盖缺少具体 Version、Oracle content hash 漂移和数量不符。
+
+本检查点只冻结完整迁移台账，不声称 M4 parity 完成。下一步是将 73 条 `mapped` 记录按
+人工 Catalog 部署为兼容 Processing Node/Projection，并把 Registry/Evidence 发布为不可变
+数据库 Artifact。
