@@ -870,6 +870,7 @@ def _publish_strategies(
     contract_versions: dict[str, tuple[uuid.UUID, uuid.UUID]],
 ) -> list[PublishedCatalogComponent]:
     components: list[PublishedCatalogComponent] = []
+    published_families: dict[str, tuple[dict[str, Any], PublicationResult]] = {}
     for seed in loaded.bundle.strategy.strategies:
         family_payload = {
             "family_key": seed.family_key,
@@ -877,16 +878,25 @@ def _publish_strategies(
             "selection_semantics": seed.selection_semantics,
             "research_hypothesis": seed.research_hypothesis,
         }
-        family = service.publish(
-            artifact_type="v022_strategy_family",
-            artifact_key=seed.family_key,
-            version_number=1,
-            semantic_payload=family_payload,
-            content_payload=family_payload,
-            reason=f"publish Strategy Family {seed.family_key}",
-            draft_writer=partial(_write_strategy_family, payload=family_payload),
-        )
-        components.append(_component("strategy_family", seed.family_key, 1, family))
+        existing_family = published_families.get(seed.family_key)
+        if existing_family is None:
+            family = service.publish(
+                artifact_type="v022_strategy_family",
+                artifact_key=seed.family_key,
+                version_number=1,
+                semantic_payload=family_payload,
+                content_payload=family_payload,
+                reason=f"publish Strategy Family {seed.family_key}",
+                draft_writer=partial(_write_strategy_family, payload=family_payload),
+            )
+            published_families[seed.family_key] = (family_payload, family)
+            components.append(_component("strategy_family", seed.family_key, 1, family))
+        else:
+            expected_payload, family = existing_family
+            if expected_payload != family_payload:
+                raise ValueError(
+                    f"Strategy Family semantics drift across variants: {seed.family_key}"
+                )
         family_id = _id_for_artifact(
             connection,
             "strategy.v022_strategy_family",

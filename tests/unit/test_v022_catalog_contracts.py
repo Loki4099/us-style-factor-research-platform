@@ -19,6 +19,7 @@ from style_rotation.v022.contracts import (
     CatalogBundle,
     CatalogReleaseManifest,
     RawInputSeed,
+    StrategyCatalog,
 )
 from style_rotation.v022.publication import (
     CatalogPublicationContext,
@@ -27,6 +28,7 @@ from style_rotation.v022.publication import (
 
 MANIFEST = Path("v0.22/catalogs/releases/catalog_release.v0.22.0.json")
 M3_MANIFEST = Path("v0.22/catalogs/releases/catalog_release.v0.22.1.json")
+M5_MANIFEST = Path("v0.22/catalogs/releases/catalog_release.v0.22.3.json")
 
 
 def test_m1_release_is_strict_complete_and_canonical() -> None:
@@ -100,6 +102,37 @@ def test_catalog_diff_is_identity_stable_for_the_same_release() -> None:
     assert not diff.removed
     assert not diff.changed
     assert len(diff.unchanged) == 67
+
+
+def test_m5_release_adds_two_strategy_variants_under_one_family() -> None:
+    loaded = load_catalog_release(M5_MANIFEST)
+    lint = lint_catalog_release(M5_MANIFEST)
+    strategies = loaded.bundle.strategy.strategies
+
+    assert lint["status"] == "passed"
+    assert lint["component_count"] == 477
+    assert {item.family_key for item in strategies} == {"cross_section_rank_top_k"}
+    assert {item.variant_key for item in strategies} == {
+        "cross_section_rank_top_k_parity",
+        "cross_section_rank_top_k_large_cap_parity",
+    }
+    defenses = {item.variant_key: item for item in loaded.bundle.defense.defenses}
+    assert defenses["fixed20_defense"].version_number == 2
+    assert defenses["ma200_tiered_defense"].allocation_semantics == {
+        "indicator": "spy_close_div_sma200_minus_one",
+        "above_upper_budget": 0.0,
+        "middle_budget": 0.2,
+        "below_lower_budget": 0.4,
+        "rebalance_with_strategy": True,
+    }
+
+
+def test_strategy_variants_cannot_redefine_their_shared_family() -> None:
+    document = load_catalog_release(M5_MANIFEST).bundle.strategy.model_dump(mode="json")
+    document["strategies"][1]["research_hypothesis"] = "different family semantics"
+
+    with pytest.raises(ValidationError, match="Family semantics drift"):
+        StrategyCatalog.model_validate(document)
 
 
 def test_catalog_publish_rejects_actor_claim_not_bound_to_auth_context() -> None:

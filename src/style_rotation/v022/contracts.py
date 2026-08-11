@@ -351,8 +351,19 @@ class StrategyCatalog(StrictModel):
 
     @model_validator(mode="after")
     def validate_catalog(self) -> StrategyCatalog:
-        _unique("strategy family", [item.family_key for item in self.strategies])
         _unique("strategy variant", [item.variant_key for item in self.strategies])
+        family_contracts: dict[str, tuple[object, ...]] = {}
+        for item in self.strategies:
+            contract = (
+                item.name,
+                item.selection_semantics,
+                item.research_hypothesis,
+            )
+            previous = family_contracts.setdefault(item.family_key, contract)
+            if previous != contract:
+                raise ValueError(
+                    f"Strategy Family semantics drift across variants: {item.family_key}"
+                )
         return self
 
 
