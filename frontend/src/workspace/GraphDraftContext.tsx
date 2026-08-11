@@ -3,6 +3,7 @@ import {
   createContext,
   type ReactNode,
   useContext,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -19,6 +20,7 @@ import {
 
 const STORAGE_KEY = "style-rotation-v022-graph-draft";
 const QUERY_KEY = ["v022-graph-draft", "browser_default_v1"] as const;
+const REVISION_CHANNEL = "style-rotation-v022-graph-revisions";
 
 export type GraphDerivedView = Omit<GraphWorkspacePreviewResponse, "context" | "quality">;
 type StageNo = 0 | 1 | 2 | 3;
@@ -61,6 +63,12 @@ interface QueuedGraphCommand {
   resolve: () => void;
 }
 
+interface GraphRevisionNotice {
+  sourceId: string;
+  graphDraftId: string;
+  revision: number;
+}
+
 const Context = createContext<GraphDraftContextValue | null>(null);
 
 export function GraphDraftProvider({ children }: { children: ReactNode }) {
@@ -76,6 +84,8 @@ export function GraphDraftProvider({ children }: { children: ReactNode }) {
   const processingQueue = useRef(false);
   const pausedQueue = useRef(false);
   const exclusiveChange = useRef(false);
+  const sourceId = useRef(crypto.randomUUID());
+  const revisionChannel = useRef<BroadcastChannel | null>(null);
   const query = useQuery({
     queryKey: QUERY_KEY,
     queryFn: restoreOrCreate,
@@ -85,6 +95,11 @@ export function GraphDraftProvider({ children }: { children: ReactNode }) {
   const current = () => queryClient.getQueryData<GraphDraftSnapshotResponse>(QUERY_KEY);
   const storeSnapshot = (snapshot: GraphDraftSnapshotResponse) => {
     queryClient.setQueryData(QUERY_KEY, snapshot);
+    revisionChannel.current?.postMessage({
+      sourceId: sourceId.current,
+      graphDraftId: snapshot.graph_draft_id,
+      revision: snapshot.revision,
+    } satisfies GraphRevisionNotice);
   };
   const reloadAfterConflict = async () => {
     await queryClient.invalidateQueries({ queryKey: QUERY_KEY });
@@ -208,6 +223,36 @@ export function GraphDraftProvider({ children }: { children: ReactNode }) {
     setError(null);
     void processCommandQueue();
   };
+
+  useEffect(() => {
+    if (!("BroadcastChannel" in window)) return undefined;
+    const channel = new BroadcastChannel(REVISION_CHANNEL);
+    revisionChannel.current = channel;
+    channel.onmessage = (message: MessageEvent<GraphRevisionNotice>) => {
+      const notice = message.data;
+      const snapshot = queryClient.getQueryData<GraphDraftSnapshotResponse>(QUERY_KEY);
+      if (
+        !snapshot
+        || notice.sourceId === sourceId.current
+        || notice.graphDraftId !== snapshot.graph_draft_id
+        || notice.revision <= snapshot.revision
+      ) return;
+      if (processingQueue.current || commandQueue.current.length) {
+        pausedQueue.current = true;
+        setQueuePaused(true);
+        setError(
+          `Another tab advanced this Draft to revision ${notice.revision}; reload before resuming queued commands`,
+        );
+      }
+      void reloadAfterConflict();
+    };
+    return () => {
+      channel.close();
+      if (revisionChannel.current === channel) revisionChannel.current = null;
+    };
+  // The channel reads authoritative state through the stable QueryClient.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [queryClient]);
 
   const value = useMemo<GraphDraftContextValue>(() => ({
     snapshot: query.data,

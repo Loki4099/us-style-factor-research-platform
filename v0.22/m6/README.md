@@ -13,6 +13,7 @@ M6 将 M3 的代表性 Graph Workspace 扩展为可承载完整 Catalog、资源
   以及 Review 资源摘要。
 - `M6_BATCH_MUTATION_QUEUE_CHECKPOINT.md`：原子 Feature batch、FIFO revision 队列、pending
   行状态和 409 暂停/恢复。
+- `M6_MULTI_TAB_CONCURRENCY_CHECKPOINT.md`：BroadcastChannel revision notice、跨标签自动重读，
+  以及活动队列的 fail-closed 暂停。
 
-后续仍需多标签页并发、
-Aggregation/Strategy/Defense 完整 Review 和大列表性能验收。
+后续仍需 Aggregation/Strategy/Defense 完整 Review 和大列表性能验收。

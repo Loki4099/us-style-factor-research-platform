@@ -13,15 +13,37 @@ import i18n from "../i18n";
 import { GraphWorkspacePage } from "../pages/GraphWorkspacePage";
 import { GraphDraftProvider, useGraphDraft } from "../workspace/GraphDraftContext";
 
-function QueueHarness() {
+function QueueHarness({ prefix = "" }: { prefix?: string }) {
   const graph = useGraphDraft();
   return <div>
-    <button type="button" disabled={!graph.snapshot} onClick={() => void graph.toggleFeature("queue_first", 3, false)}>Queue first</button>
-    <button type="button" disabled={!graph.snapshot} onClick={() => void graph.toggleFeature("queue_second", 3, false)}>Queue second</button>
-    <output aria-label="pending commands">{graph.pendingCommandCount}</output>
-    <output aria-label="queue state">{graph.queuePaused ? "paused" : "running"}</output>
-    <button type="button" onClick={() => void graph.reload()}>Resume</button>
+    <button type="button" disabled={!graph.snapshot} onClick={() => void graph.toggleFeature("queue_first", 3, false)}>{prefix}Queue first</button>
+    <button type="button" disabled={!graph.snapshot} onClick={() => void graph.toggleFeature("queue_second", 3, false)}>{prefix}Queue second</button>
+    <output aria-label={`${prefix}pending commands`}>{graph.pendingCommandCount}</output>
+    <output aria-label={`${prefix}queue state`}>{graph.queuePaused ? "paused" : "running"}</output>
+    <output aria-label={`${prefix}revision`}>{graph.snapshot?.revision ?? 0}</output>
+    <button type="button" onClick={() => void graph.reload()}>{prefix}Resume</button>
   </div>;
+}
+
+class TestBroadcastChannel {
+  static readonly channels = new Set<TestBroadcastChannel>();
+  onmessage: ((event: MessageEvent) => void) | null = null;
+
+  constructor(readonly name: string) {
+    TestBroadcastChannel.channels.add(this);
+  }
+
+  postMessage(data: unknown) {
+    for (const channel of TestBroadcastChannel.channels) {
+      if (channel !== this && channel.name === this.name) {
+        queueMicrotask(() => channel.onmessage?.(new MessageEvent("message", { data })));
+      }
+    }
+  }
+
+  close() {
+    TestBroadcastChannel.channels.delete(this);
+  }
 }
 
 function derivedView(selected: boolean): GraphWorkspacePreviewResponse {
@@ -179,6 +201,8 @@ function familyPage(stageNo: 0 | 1 | 2 | 3): GraphStageFamilyPageResponse {
 }
 
 beforeEach(async () => {
+  vi.unstubAllGlobals();
+  TestBroadcastChannel.channels.clear();
   selectedState = false;
   window.localStorage.clear();
   vi.restoreAllMocks();
@@ -296,4 +320,31 @@ test("revision conflict pauses remaining commands until reload", async () => {
   await waitFor(() => expect(api.applyGraphDraftEvent).toHaveBeenCalledTimes(2));
   expect(vi.mocked(api.applyGraphDraftEvent).mock.calls[1][1].expectedRevision).toBe(5);
   expect(screen.getByLabelText("queue state")).toHaveTextContent("running");
+});
+
+test("a confirmed revision is broadcast and reloaded by another tab", async () => {
+  vi.stubGlobal("BroadcastChannel", TestBroadcastChannel);
+  vi.mocked(api.applyGraphDraftEvent).mockResolvedValue({ ...snapshot(true), revision: 2 });
+  vi.spyOn(api, "graphDraft").mockResolvedValue({ ...snapshot(true), revision: 2 });
+  const firstClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const secondClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<>
+    <QueryClientProvider client={firstClient}>
+      <GraphDraftProvider><QueueHarness prefix="First " /></GraphDraftProvider>
+    </QueryClientProvider>
+    <QueryClientProvider client={secondClient}>
+      <GraphDraftProvider><QueueHarness prefix="Second " /></GraphDraftProvider>
+    </QueryClientProvider>
+  </>);
+  const first = await screen.findByRole("button", { name: "First Queue first" });
+  const second = await screen.findByRole("button", { name: "Second Queue first" });
+  await waitFor(() => {
+    expect(first).toBeEnabled();
+    expect(second).toBeEnabled();
+  });
+
+  fireEvent.click(first);
+
+  await waitFor(() => expect(screen.getByLabelText("Second revision")).toHaveTextContent("2"));
+  expect(api.graphDraft).toHaveBeenCalled();
 });
