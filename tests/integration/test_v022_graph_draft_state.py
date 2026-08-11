@@ -59,6 +59,12 @@ from style_rotation.v022.publication import (
     publish_catalog_release,
 )
 from style_rotation.v022.release_control import ReleaseControlService
+from style_rotation.v022.shadow_comparator import (
+    ComparatorField,
+    ShadowComparatorVersionService,
+    ShadowComparisonCoordinator,
+    V021ShadowReferenceService,
+)
 from style_rotation.v022.shadow_coverage import (
     ShadowComparisonService,
     ShadowCoverageService,
@@ -93,7 +99,7 @@ CONTEXT = CatalogPublicationContext(
 
 class _Reader:
     def database_revision(self) -> str:
-        return "20260811_70_v022_dual_run"
+        return "20260811_71_v022_comparator"
 
 
 def _publish_workspace_context(engine: Engine) -> None:
@@ -1086,18 +1092,22 @@ def test_explicit_configuration_axes_compile_exact_instances_and_branches() -> N
             {"plan": shadow_plan.shadow_plan_id},
         )
     assert shadow_representative_id is not None
-    comparator = ArtifactService(engine).publish(
-        artifact_type="v022_shadow_comparator_version",
-        artifact_key="strict_decision_comparator_v1",
+    comparator = ShadowComparatorVersionService(engine).publish(
+        comparator_key="strict_decision_comparator",
         version_number=1,
-        semantic_payload={"algorithm": "strict_decision_comparison", "version": 1},
-        content_payload={"algorithm": "strict_decision_comparison", "version": 1},
+        fields=(
+            ComparatorField(
+                "execution_date",
+                ("recommended_execution_date",),
+                ("recommended_execution_date",),
+            ),
+        ),
     )
-    legacy_references = tuple(
+    manual_legacy_references = tuple(
         ArtifactService(engine)
         .publish(
-            artifact_type="v021_shadow_reference_decision",
-            artifact_key=f"legacy_reference_{ordinal}",
+            artifact_type="v021_manual_shadow_reference_fixture",
+            artifact_key=f"manual_legacy_reference_{ordinal}",
             version_number=1,
             semantic_payload={"ordinal": ordinal},
             content_payload={"ordinal": ordinal},
@@ -1186,10 +1196,16 @@ def test_explicit_configuration_axes_compile_exact_instances_and_branches() -> N
         claimed_at=datetime(2026, 8, 18, 0, 1, tzinfo=UTC),
     )
     assert v021_claim is not None and v021_claim.runtime_contract == "v0.21"
+    scheduled_reference = V021ShadowReferenceService(engine).publish(
+        shadow_runtime_binding_id=runtime_binding.shadow_runtime_binding_id,
+        decision_session_id=v021_claim.decision_session_id,
+        decision_document={"recommended_execution_date": "2026-08-11"},
+        known_at=datetime(2026, 8, 18, 0, 1, 30, tzinfo=UTC),
+    )
     exact_worker.complete(
         v021_claim,
         worker_id="exact-n-n1-worker",
-        v021_reference_artifact_id=legacy_references[0],
+        v021_reference_artifact_id=scheduled_reference.artifact_id,
         completed_at=datetime(2026, 8, 18, 0, 2, tzinfo=UTC),
     )
     v022_claim = exact_worker.claim(
@@ -1203,12 +1219,61 @@ def test_explicit_configuration_axes_compile_exact_instances_and_branches() -> N
         v022_product_decision_id=completed_decision.product_decision_id,
         completed_at=datetime(2026, 8, 18, 0, 3, tzinfo=UTC),
     )
+    coordinated_shadow = ShadowComparisonCoordinator(engine).publish_ready(
+        known_at=datetime(2026, 8, 18, 0, 4, tzinfo=UTC)
+    )
+    coordinated_shadow_replay = ShadowComparisonCoordinator(engine).publish_ready(
+        known_at=datetime(2026, 8, 18, 0, 4, tzinfo=UTC)
+    )
+    v021_missing_claim = exact_worker.claim(
+        worker_id="exact-n-n1-worker",
+        claimed_at=datetime(2026, 8, 18, 0, 5, tzinfo=UTC),
+    )
+    assert v021_missing_claim is not None
+    assert v021_missing_claim.runtime_contract == "v0.21"
+    missing_session_reference = V021ShadowReferenceService(engine).publish(
+        shadow_runtime_binding_id=runtime_binding.shadow_runtime_binding_id,
+        decision_session_id=v021_missing_claim.decision_session_id,
+        decision_document={"recommended_execution_date": "2026-08-18"},
+        known_at=datetime(2026, 8, 18, 0, 5, 30, tzinfo=UTC),
+    )
+    exact_worker.complete(
+        v021_missing_claim,
+        worker_id="exact-n-n1-worker",
+        v021_reference_artifact_id=missing_session_reference.artifact_id,
+        completed_at=datetime(2026, 8, 18, 0, 6, tzinfo=UTC),
+    )
+    v022_missing_claim = exact_worker.claim(
+        worker_id="exact-n-n1-worker",
+        claimed_at=datetime(2026, 8, 18, 0, 6, 30, tzinfo=UTC),
+    )
+    assert v022_missing_claim is not None
+    assert v022_missing_claim.runtime_contract == "v0.22"
+    exact_worker.complete(
+        v022_missing_claim,
+        worker_id="exact-n-n1-worker",
+        v022_product_decision_id=missing_decision.product_decision_id,
+        completed_at=datetime(2026, 8, 18, 0, 7, tzinfo=UTC),
+    )
+    coordinated_missing_shadow = ShadowComparisonCoordinator(engine).publish_ready(
+        known_at=datetime(2026, 8, 18, 0, 8, tzinfo=UTC)
+    )
+    with engine.connect() as connection:
+        scheduler_outcomes = tuple(
+            connection.scalars(
+                text(
+                    "SELECT outcome FROM workspace.v022_shadow_decision_comparison "
+                    "WHERE shadow_representative_id=:representative ORDER BY known_at"
+                ),
+                {"representative": scheduler_representative_id},
+            )
+        )
     shadow_comparisons = ShadowComparisonService(engine)
     matched_shadow = shadow_comparisons.publish(
         shadow_representative_id=shadow_representative_id,
         v022_product_decision_id=completed_decision.product_decision_id,
         comparator_artifact_id=comparator.artifact_id,
-        v021_reference_artifact_id=legacy_references[0],
+        v021_reference_artifact_id=manual_legacy_references[0],
         outcome="matched",
         comparison_document={"target_weights_equal": True},
         known_at=datetime(2026, 8, 10, 21, tzinfo=UTC),
@@ -1217,7 +1282,7 @@ def test_explicit_configuration_axes_compile_exact_instances_and_branches() -> N
         shadow_representative_id=shadow_representative_id,
         v022_product_decision_id=missing_decision.product_decision_id,
         comparator_artifact_id=comparator.artifact_id,
-        v021_reference_artifact_id=legacy_references[1],
+        v021_reference_artifact_id=manual_legacy_references[1],
         outcome="different",
         comparison_document={"v022_decision_status": "missing"},
         known_at=datetime(2026, 8, 17, 21, tzinfo=UTC),
@@ -1371,6 +1436,13 @@ def test_explicit_configuration_axes_compile_exact_instances_and_branches() -> N
     assert scheduled_shadow.created_work_item_count == 4
     assert scheduled_shadow_replay.created_intent_count == 0
     assert scheduled_shadow_replay.created_work_item_count == 0
+    assert coordinated_shadow.ready_pair_count == 1
+    assert coordinated_shadow.published_comparison_count == 1
+    assert coordinated_shadow_replay.ready_pair_count == 0
+    assert coordinated_shadow_replay.published_comparison_count == 0
+    assert coordinated_missing_shadow.ready_pair_count == 1
+    assert coordinated_missing_shadow.published_comparison_count == 1
+    assert scheduler_outcomes == ("matched", "different")
     assert bridge_gap.oos_eligible is False
     assert completed_decision.oos_eligible is True
     assert completed_replay.reused is True
