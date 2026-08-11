@@ -10,7 +10,7 @@ LOCAL_TEST_URL = (
 
 class DatabaseFoundationUnitTests(unittest.TestCase):
     def test_schema_boundary_contains_v022_m1_domains(self) -> None:
-        self.assertEqual(len(SCHEMA_NAMES), 14)
+        self.assertEqual(len(SCHEMA_NAMES), 15)
         self.assertEqual(
             set(SCHEMA_NAMES),
             {
@@ -28,11 +28,12 @@ class DatabaseFoundationUnitTests(unittest.TestCase):
                 "product",
                 "lineage",
                 "ops",
+                "compatibility",
             },
         )
 
     def test_clean_database_migration_has_one_v022_m1_head(self) -> None:
-        self.assertEqual(head_revisions(LOCAL_TEST_URL), ("20260810_58_v022_graph_context",))
+        self.assertEqual(head_revisions(LOCAL_TEST_URL), ("20260811_59_v022_parity",))
 
     def test_reset_requires_exact_local_project_database_confirmation(self) -> None:
         self.assertEqual(

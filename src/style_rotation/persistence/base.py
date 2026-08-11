@@ -28,6 +28,7 @@ SCHEMA_NAMES = (
     "product",
     "lineage",
     "ops",
+    "compatibility",
 )
 
 

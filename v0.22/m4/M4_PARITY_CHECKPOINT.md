@@ -36,6 +36,6 @@ missing reason 等价。
 
 ## 状态边界
 
-当前已形成可确定性重建的独立 Evidence 文件，但 v0.22 数据库还没有通用 Migration Registry /
-Parity Evidence 发布表。因此 JSON Registry 仍不提升为 `parity_passed`。下一步先增加 append-only
-数据库契约并实际发布 79 份 Evidence Artifact；发布成功后才更新迁移状态并生成 M4 Gate。
+当前已形成可确定性重建的独立 Evidence 文件。后续检查点已经增加通用 Migration Registry /
+Parity Evidence 数据库发布契约；JSON Registry 仍作为执行源台账保留原状态，数据库中的发布
+Registry 才能在 79 份 Artifact 全部成功后原子地标记 `parity_passed`。

@@ -13,6 +13,10 @@ M4 负责 28 个 Factor Variant、51 个具体 Signal Version 的等价迁移与
 Registry 中的 `mapped` 只表示身份和旧 recipe 已建立映射，不表示节点已部署或 parity 已通过；
 `parity_passed` 必须绑定独立 Evidence Artifact，blocked/waiver 不计入完成数。
 
+文件级 Evidence 不能直接提升状态。发布器会为 79 个对象分别创建 lineage Artifact，并由一个
+append-only 数据库 Migration Registry 原子绑定全部成员；只有该数据库 Registry 使用
+`parity_passed`。
+
 当前有效 Registry 为 `migration-registry.v0.22.3.json`。已提交的 `v0.22.0` 在全量 Catalog
 相邻层和 Node Family 固定 stage 校验中发现 8 条 stage 错误后被取代。未发布的中间候选
 不保存为完整重复 Registry；错误与修正规则记录在 M4 Catalog checkpoint。
