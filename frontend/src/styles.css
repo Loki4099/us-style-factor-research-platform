@@ -852,6 +852,13 @@ main:focus { outline: none; }
 .graph-family-card summary small, .graph-family-card summary code { color: var(--muted); font: 8px Consolas, monospace; overflow-wrap: anywhere; }
 .graph-family-card summary strong { font-size: 13px; }
 .graph-family-card summary > span { background: #eef0ea; color: var(--muted); font-size: 8px; padding: 5px 7px; white-space: nowrap; }
+.graph-catalog-toolbar { align-items: end; background: #f5f6f1; border: 1px solid var(--line); display: grid; gap: 12px; grid-template-columns: minmax(220px, 1fr) minmax(160px, 240px) auto; margin: 24px 0 10px; padding: 12px; }
+.graph-catalog-toolbar label { display: grid; gap: 5px; }
+.graph-catalog-toolbar label span { color: var(--muted); font-size: 9px; letter-spacing: .04em; text-transform: uppercase; }
+.graph-catalog-toolbar input, .graph-catalog-toolbar select { background: var(--paper); border: 1px solid var(--line); color: var(--ink); min-height: 38px; padding: 8px 10px; width: 100%; }
+.graph-catalog-toolbar input:focus-visible, .graph-catalog-toolbar select:focus-visible, .graph-load-more:focus-visible { outline: 3px solid #7fb8a5; outline-offset: 2px; }
+.graph-catalog-toolbar output { color: var(--muted); font: 10px Consolas, monospace; padding: 10px 4px; white-space: nowrap; }
+.graph-load-more { display: block; margin: 18px auto 4px; min-width: 220px; }
 .graph-variant-list { border-top: 1px solid var(--line); display: grid; }
 .graph-variant-row { align-items: start; border-bottom: 1px solid var(--line); display: grid; gap: 14px; grid-template-columns: 1fr auto; padding: 15px; }
 .graph-variant-row:last-child { border-bottom: 0; }
@@ -906,7 +913,7 @@ main:focus { outline: none; }
   .graph-family-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 620px) {
-  .graph-context-strip, .graph-stage-nav, .review-grid { grid-template-columns: 1fr; }
+  .graph-context-strip, .graph-stage-nav, .review-grid, .graph-catalog-toolbar { grid-template-columns: 1fr; }
   .graph-variant-row { grid-template-columns: 1fr; }
   .graph-variant-actions { flex-direction: row; flex-wrap: wrap; }
 }

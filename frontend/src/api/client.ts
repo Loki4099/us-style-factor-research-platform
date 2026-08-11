@@ -18,6 +18,7 @@ export type GraphWorkspacePreviewResponse = components["schemas"]["GraphWorkspac
 export type GraphDraftSnapshotResponse = components["schemas"]["GraphDraftSnapshotResponse"];
 export type GraphChangePreviewResponse = components["schemas"]["GraphChangePreviewResponse"];
 export type GraphDraftCompileResponse = components["schemas"]["GraphDraftCompileResponse"];
+export type GraphStageFamilyPageResponse = components["schemas"]["GraphStageFamilyPageResponse"];
 export type PromotionQualificationResponse = components["schemas"]["PromotionQualificationResponse"];
 export type ProductPromotionResponse = components["schemas"]["ProductPromotionResponse"];
 export type ProductLifecycleChangeResponse = components["schemas"]["ProductLifecycleChangeResponse"];
@@ -203,6 +204,25 @@ export const api = {
     getJson<GraphDraftSnapshotResponse>(
       `/api/v2/workspace/graph-drafts/${encodeURIComponent(graphDraftId)}`,
     ),
+  graphStageFamilies: (graphDraftId: string, input: {
+    stageNo: 0 | 1 | 2 | 3;
+    search?: string;
+    selectionFilter?: "all" | "selected" | "locked";
+    availabilityFilter?: "all" | "ready" | "requires_ancestors" | "hard_incompatible";
+    cursor?: string;
+    limit?: number;
+  }) => {
+    const search = new URLSearchParams();
+    if (input.search) search.set("search", input.search);
+    if (input.selectionFilter) search.set("selection_filter", input.selectionFilter);
+    if (input.availabilityFilter) search.set("availability_filter", input.availabilityFilter);
+    if (input.cursor) search.set("cursor", input.cursor);
+    search.set("limit", String(input.limit ?? 12));
+    return getJson<GraphStageFamilyPageResponse>(
+      `/api/v2/workspace/graph-drafts/${encodeURIComponent(graphDraftId)}`
+      + `/stages/${input.stageNo}/families?${search.toString()}`,
+    );
+  },
   applyGraphDraftEvent: (graphDraftId: string, input: {
     expectedRevision: number;
     eventType: string;

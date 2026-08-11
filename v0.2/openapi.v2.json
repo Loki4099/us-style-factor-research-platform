@@ -3691,6 +3691,83 @@
         "title": "GraphSelectEffect",
         "type": "object"
       },
+      "GraphStageFamilyPageResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "catalog_families": {
+            "items": {
+              "$ref": "#/components/schemas/GraphFeatureFamily"
+            },
+            "title": "Catalog Families",
+            "type": "array"
+          },
+          "context": {
+            "$ref": "#/components/schemas/ApiContext"
+          },
+          "graph_draft_id": {
+            "format": "uuid",
+            "title": "Graph Draft Id",
+            "type": "string"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          },
+          "pinned_families": {
+            "items": {
+              "$ref": "#/components/schemas/GraphFeatureFamily"
+            },
+            "title": "Pinned Families",
+            "type": "array"
+          },
+          "quality": {
+            "$ref": "#/components/schemas/QualitySummary"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "stage_no": {
+            "enum": [
+              0,
+              1,
+              2,
+              3
+            ],
+            "title": "Stage No",
+            "type": "integer"
+          },
+          "total_catalog_family_count": {
+            "title": "Total Catalog Family Count",
+            "type": "integer"
+          },
+          "view_token": {
+            "title": "View Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "context",
+          "quality",
+          "graph_draft_id",
+          "revision",
+          "stage_no",
+          "view_token",
+          "pinned_families",
+          "catalog_families",
+          "next_cursor",
+          "total_catalog_family_count"
+        ],
+        "title": "GraphStageFamilyPageResponse",
+        "type": "object"
+      },
       "GraphWorkspaceBlocker": {
         "additionalProperties": false,
         "properties": {
@@ -11772,6 +11849,131 @@
           }
         },
         "summary": "Apply Graph Draft Event",
+        "tags": [
+          "workspace-v022"
+        ]
+      }
+    },
+    "/api/v2/workspace/graph-drafts/{graph_draft_id}/stages/{stage_no}/families": {
+      "get": {
+        "operationId": "graph_draft_stage_families_api_v2_workspace_graph_drafts__graph_draft_id__stages__stage_no__families_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "graph_draft_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Graph Draft Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "stage_no",
+            "required": true,
+            "schema": {
+              "maximum": 3,
+              "minimum": 0,
+              "title": "Stage No",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 240,
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "selection_filter",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "enum": [
+                "all",
+                "selected",
+                "locked"
+              ],
+              "title": "Selection Filter",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "availability_filter",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "enum": [
+                "all",
+                "ready",
+                "requires_ancestors",
+                "hard_incompatible"
+              ],
+              "title": "Availability Filter",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 800,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 12,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphStageFamilyPageResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Graph Draft Stage Families",
         "tags": [
           "workspace-v022"
         ]

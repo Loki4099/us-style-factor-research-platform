@@ -36,6 +36,7 @@ interface GraphDraftContextValue {
   confirmImpact: () => Promise<void>;
   cancelImpact: () => void;
   compile: () => Promise<void>;
+  reload: () => Promise<void>;
 }
 
 const Context = createContext<GraphDraftContextValue | null>(null);
@@ -177,6 +178,7 @@ export function GraphDraftProvider({ children }: { children: ReactNode }) {
       if (!snapshot) return;
       setLastCompile(await api.compileGraphDraft(snapshot.graph_draft_id, snapshot.revision));
     }),
+    reload: () => run(reloadAfterConflict),
   // Functions intentionally close over the current query-cache helpers.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [query.data, query.error, query.isLoading, pendingImpact, lastCompile, busy, error]);

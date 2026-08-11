@@ -719,6 +719,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/workspace/graph-drafts/{graph_draft_id}/stages/{stage_no}/families": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Graph Draft Stage Families */
+        get: operations["graph_draft_stage_families_api_v2_workspace_graph_drafts__graph_draft_id__stages__stage_no__families_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/workspace/graph-preview": {
         parameters: {
             query?: never;
@@ -2286,6 +2303,33 @@ export interface components {
             ancestor_count: number;
             /** Projection Count */
             projection_count: number;
+        };
+        /** GraphStageFamilyPageResponse */
+        GraphStageFamilyPageResponse: {
+            /** Catalog Families */
+            catalog_families: components["schemas"]["GraphFeatureFamily"][];
+            context: components["schemas"]["ApiContext"];
+            /**
+             * Graph Draft Id
+             * Format: uuid
+             */
+            graph_draft_id: string;
+            /** Next Cursor */
+            next_cursor: string | null;
+            /** Pinned Families */
+            pinned_families: components["schemas"]["GraphFeatureFamily"][];
+            quality: components["schemas"]["QualitySummary"];
+            /** Revision */
+            revision: number;
+            /**
+             * Stage No
+             * @enum {integer}
+             */
+            stage_no: 0 | 1 | 2 | 3;
+            /** Total Catalog Family Count */
+            total_catalog_family_count: number;
+            /** View Token */
+            view_token: string;
         };
         /** GraphWorkspaceBlocker */
         GraphWorkspaceBlocker: {
@@ -5930,6 +5974,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GraphDraftSnapshotResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    graph_draft_stage_families_api_v2_workspace_graph_drafts__graph_draft_id__stages__stage_no__families_get: {
+        parameters: {
+            query?: {
+                search?: string;
+                selection_filter?: "all" | "selected" | "locked";
+                availability_filter?: "all" | "ready" | "requires_ancestors" | "hard_incompatible";
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                graph_draft_id: string;
+                stage_no: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphStageFamilyPageResponse"];
                 };
             };
             /** @description Validation Error */

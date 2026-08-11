@@ -444,6 +444,19 @@ class GraphWorkspacePreviewResponse(ApiModel):
     warnings: list[str]
 
 
+class GraphStageFamilyPageResponse(ApiModel):
+    context: ApiContext
+    quality: QualitySummary
+    graph_draft_id: UUID
+    revision: int
+    stage_no: Literal[0, 1, 2, 3]
+    view_token: str
+    pinned_families: list[GraphFeatureFamily]
+    catalog_families: list[GraphFeatureFamily]
+    next_cursor: str | None
+    total_catalog_family_count: int
+
+
 class GraphDraftCreateRequest(ApiModel):
     researcher_key: str
     draft_key: str

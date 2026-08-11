@@ -114,6 +114,10 @@ def test_graph_draft_revision_idempotency_and_locked_cascade() -> None:
     assert api_create.status_code == 200
     assert api_create.json()["revision"] == 1
     assert api_create.json()["quality"]["state"] == "warning"
+    assert all(
+        stage["families"] == []
+        for stage in api_create.json()["derived_view"]["stages"]
+    )
 
     create_key = uuid.uuid4()
     draft = service.create(
@@ -145,6 +149,33 @@ def test_graph_draft_revision_idempotency_and_locked_cascade() -> None:
         "canonical_market_bars"
     )
 
+    first_page = client.get(
+        f"/api/v2/workspace/graph-drafts/{draft.graph_draft_id}/stages/3/families",
+        params={"limit": 1},
+    )
+    assert first_page.status_code == 200, first_page.text
+    first_page_payload = first_page.json()
+    assert first_page_payload["revision"] == 1
+    assert first_page_payload["pinned_families"] == []
+    assert len(first_page_payload["catalog_families"]) == 1
+    assert first_page_payload["next_cursor"] is not None
+    second_page = client.get(
+        f"/api/v2/workspace/graph-drafts/{draft.graph_draft_id}/stages/3/families",
+        params={"limit": 1, "cursor": first_page_payload["next_cursor"]},
+    )
+    assert second_page.status_code == 200
+    assert second_page.json()["view_token"] == first_page_payload["view_token"]
+    wrong_query = client.get(
+        f"/api/v2/workspace/graph-drafts/{draft.graph_draft_id}/stages/3/families",
+        params={
+            "limit": 1,
+            "search": "return",
+            "cursor": first_page_payload["next_cursor"],
+        },
+    )
+    assert wrong_query.status_code == 422
+    assert wrong_query.json()["code"] == "invalid_request"
+
     event_key = uuid.uuid4()
     def select_once() -> GraphDraftEventResult:
         return service.apply_event(
@@ -161,6 +192,22 @@ def test_graph_draft_revision_idempotency_and_locked_cascade() -> None:
     assert selected.applied is True
     assert selected.snapshot.revision == 2
     assert replayed_event.snapshot.revision == 2
+
+    stale_page = client.get(
+        f"/api/v2/workspace/graph-drafts/{draft.graph_draft_id}/stages/3/families",
+        params={"limit": 1, "cursor": first_page_payload["next_cursor"]},
+    )
+    assert stale_page.status_code == 409
+    assert stale_page.json()["code"] == "workspace_view_token_conflict"
+    searched = client.get(
+        f"/api/v2/workspace/graph-drafts/{draft.graph_draft_id}/stages/3/families",
+        params={"search": "does-not-exist"},
+    )
+    assert searched.status_code == 200
+    assert searched.json()["catalog_families"] == []
+    assert [
+        family["family_key"] for family in searched.json()["pinned_families"]
+    ] == ["return_continuation"]
 
     compile_key = uuid.uuid4()
     compiled = client.post(

@@ -5,6 +5,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 import {
   api,
   type GraphDraftSnapshotResponse,
+  type GraphStageFamilyPageResponse,
   type GraphWorkspacePreviewResponse,
 } from "../api/client";
 import i18n from "../i18n";
@@ -125,12 +126,37 @@ function snapshot(selected: boolean): GraphDraftSnapshotResponse {
   };
 }
 
+let selectedState = false;
+
+function familyPage(stageNo: 0 | 1 | 2 | 3): GraphStageFamilyPageResponse {
+  const stage = derivedView(selectedState).stages[stageNo];
+  return {
+    context: { api_version: "v2", system_version: "0.22.0", read_only: false },
+    quality: { state: "ok", codes: [] },
+    graph_draft_id: "11111111-1111-4111-8111-111111111111",
+    revision: selectedState ? 2 : 1,
+    stage_no: stageNo,
+    view_token: selectedState ? "d".repeat(64) : "e".repeat(64),
+    pinned_families: stage.families.filter((family) => family.pinned),
+    catalog_families: stage.families.filter((family) => !family.pinned),
+    next_cursor: null,
+    total_catalog_family_count: stage.families.filter((family) => !family.pinned).length,
+  };
+}
+
 beforeEach(async () => {
+  selectedState = false;
   window.localStorage.clear();
   vi.restoreAllMocks();
   await i18n.changeLanguage("zh-CN");
   vi.spyOn(api, "createGraphDraft").mockResolvedValue(snapshot(false));
-  vi.spyOn(api, "applyGraphDraftEvent").mockResolvedValue(snapshot(true));
+  vi.spyOn(api, "applyGraphDraftEvent").mockImplementation(async () => {
+    selectedState = true;
+    return snapshot(true);
+  });
+  vi.spyOn(api, "graphStageFamilies").mockImplementation(
+    async (_draftId, input) => familyPage(input.stageNo),
+  );
 });
 
 test("final signal selection is persisted as a draft event and pinned", async () => {
@@ -159,4 +185,13 @@ test("final signal selection is persisted as a draft event and pinned", async ()
   expect(screen.getByRole("dialog", { name: "血缘检查器" })).toHaveTextContent(
     "return_continuation_node__w120",
   );
+
+  fireEvent.change(screen.getByRole("searchbox", { name: "搜索目录" }), {
+    target: { value: "不存在的目录" },
+  });
+  await waitFor(() => expect(api.graphStageFamilies).toHaveBeenCalledWith(
+    "11111111-1111-4111-8111-111111111111",
+    expect.objectContaining({ search: "不存在的目录", stageNo: 3 }),
+  ));
+  expect(screen.getByRole("heading", { name: /已选择与自动需要/ })).toBeInTheDocument();
 });

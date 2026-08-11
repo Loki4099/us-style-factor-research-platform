@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import base64
+import binascii
 import json
 import uuid
 from copy import deepcopy
@@ -53,6 +55,13 @@ class GraphDraftCompilationBlocked(RuntimeError):
     def __init__(self, blockers: tuple[dict[str, Any], ...]) -> None:
         self.blockers = blockers
         super().__init__("Graph Draft cannot be compiled until all blockers are resolved")
+
+
+class GraphViewTokenConflict(RuntimeError):
+    def __init__(self, current_revision: int, current_view_token: str) -> None:
+        self.current_revision = current_revision
+        self.current_view_token = current_view_token
+        super().__init__("Workspace view changed while paging; reload the current query")
 
 
 @dataclass(frozen=True, slots=True)
@@ -126,6 +135,30 @@ class GraphDraftCompileResult:
             "graph_artifact_id": str(self.graph_artifact_id),
             "graph_fingerprint": self.graph_fingerprint,
             "reused": self.reused,
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class GraphStageFamilyPage:
+    graph_draft_id: uuid.UUID
+    revision: int
+    stage_no: Literal[0, 1, 2, 3]
+    view_token: str
+    pinned_families: tuple[dict[str, Any], ...]
+    catalog_families: tuple[dict[str, Any], ...]
+    next_cursor: str | None
+    total_catalog_family_count: int
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "graph_draft_id": str(self.graph_draft_id),
+            "revision": self.revision,
+            "stage_no": self.stage_no,
+            "view_token": self.view_token,
+            "pinned_families": list(self.pinned_families),
+            "catalog_families": list(self.catalog_families),
+            "next_cursor": self.next_cursor,
+            "total_catalog_family_count": self.total_catalog_family_count,
         }
 
 
@@ -279,6 +312,95 @@ class GraphDraftService:
     def get(self, graph_draft_id: uuid.UUID) -> GraphDraftSnapshot:
         with self._engine.connect() as connection:
             return self._get(connection, graph_draft_id, lock=False)
+
+    def stage_families(
+        self,
+        graph_draft_id: uuid.UUID,
+        *,
+        stage_no: Literal[0, 1, 2, 3],
+        search: str = "",
+        selection_filter: Literal["all", "selected", "locked"] = "all",
+        availability_filter: Literal[
+            "all", "ready", "requires_ancestors", "hard_incompatible"
+        ] = "all",
+        cursor: str | None = None,
+        limit: int = 12,
+    ) -> GraphStageFamilyPage:
+        if not 1 <= limit <= 50:
+            raise ValueError("Family page limit must be between 1 and 50")
+        with self._engine.connect() as connection:
+            root = connection.execute(
+                text(
+                    "SELECT catalog_release_id,resolved_data_binding_fingerprint "
+                    "FROM workspace.v022_graph_draft WHERE graph_draft_id=:draft"
+                ),
+                {"draft": graph_draft_id},
+            ).mappings().one_or_none()
+            if root is None:
+                raise LookupError("Graph Draft not found")
+            snapshot = self._get(connection, graph_draft_id, lock=False)
+        token = sha256_hexdigest(
+            {
+                "draft_revision": snapshot.revision,
+                "catalog_release_id": root["catalog_release_id"],
+                "data_availability_revision": root[
+                    "resolved_data_binding_fingerprint"
+                ],
+                "derived_state_fingerprint": snapshot.derived_view[
+                    "derived_state_fingerprint"
+                ],
+            }
+        )
+        query = search.strip().casefold()
+        query_fingerprint = sha256_hexdigest(
+            {
+                "stage_no": stage_no,
+                "search": query,
+                "selection_filter": selection_filter,
+                "availability_filter": availability_filter,
+                "limit": limit,
+            }
+        )
+        offset = 0
+        if cursor is not None:
+            cursor_document = _decode_family_cursor(cursor)
+            if cursor_document.get("view_token") != token:
+                raise GraphViewTokenConflict(snapshot.revision, token)
+            if cursor_document.get("query_fingerprint") != query_fingerprint:
+                raise ValueError("Family page cursor belongs to another query")
+            cursor_offset = cursor_document.get("offset")
+            if not isinstance(cursor_offset, int) or cursor_offset < 0:
+                raise ValueError("Invalid Family page cursor offset")
+            offset = cursor_offset
+
+        stage = snapshot.derived_view["stages"][stage_no]
+        families = tuple(cast(dict[str, Any], item) for item in stage["families"])
+        pinned = tuple(item for item in families if item["pinned"])
+        catalog = tuple(
+            item
+            for item in families
+            if not item["pinned"]
+            and _family_matches_search(item, query)
+            and _family_matches_selection(item, selection_filter)
+            and _family_matches_availability(item, availability_filter)
+        )
+        page = catalog[offset : offset + limit]
+        next_offset = offset + len(page)
+        next_cursor = (
+            _encode_family_cursor(token, query_fingerprint, next_offset)
+            if next_offset < len(catalog)
+            else None
+        )
+        return GraphStageFamilyPage(
+            graph_draft_id,
+            snapshot.revision,
+            stage_no,
+            token,
+            pinned,
+            page,
+            next_cursor,
+            len(catalog),
+        )
 
     def apply_event(
         self,
@@ -988,3 +1110,74 @@ class GraphDraftService:
                     if variant["is_present"]:
                         labels.add(f"{variant['feature_key']}@{variant['stage_no']}")
         return labels
+
+
+def _family_matches_search(family: dict[str, Any], query: str) -> bool:
+    if not query:
+        return True
+    values = [family["family_key"], family["name"]]
+    for variant in family["variants"]:
+        values.extend(
+            (
+                variant["feature_key"],
+                variant["name"],
+                variant.get("research_hypothesis", ""),
+                variant.get("payload_contract_key", ""),
+            )
+        )
+    return any(query in str(value).casefold() for value in values)
+
+
+def _family_matches_selection(
+    family: dict[str, Any], selection_filter: str
+) -> bool:
+    if selection_filter == "all":
+        return True
+    if selection_filter == "selected":
+        return int(family["explicit_count"]) > 0
+    if selection_filter == "locked":
+        return int(family["required_count"]) > 0
+    raise ValueError(f"Unknown Family selection filter: {selection_filter}")
+
+
+def _family_matches_availability(
+    family: dict[str, Any], availability_filter: str
+) -> bool:
+    if availability_filter == "all":
+        return True
+    if availability_filter not in {
+        "ready",
+        "requires_ancestors",
+        "hard_incompatible",
+    }:
+        raise ValueError(f"Unknown Family availability filter: {availability_filter}")
+    return any(
+        variant["availability"] == availability_filter
+        for variant in family["variants"]
+    )
+
+
+def _encode_family_cursor(
+    view_token: str, query_fingerprint: str, offset: int
+) -> str:
+    payload = json.dumps(
+        {
+            "view_token": view_token,
+            "query_fingerprint": query_fingerprint,
+            "offset": offset,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    return base64.urlsafe_b64encode(payload).decode("ascii").rstrip("=")
+
+
+def _decode_family_cursor(cursor: str) -> dict[str, Any]:
+    try:
+        padding = "=" * (-len(cursor) % 4)
+        value = json.loads(base64.urlsafe_b64decode(cursor + padding))
+    except (binascii.Error, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError("Invalid Family page cursor") from exc
+    if not isinstance(value, dict):
+        raise ValueError("Invalid Family page cursor")
+    return cast(dict[str, Any], value)

@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Annotated, Any, Literal, Protocol, cast
 
 from fastapi import FastAPI, Header, HTTPException, Query, Request, Response
+from fastapi import Path as ApiPath
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -45,6 +46,7 @@ from style_rotation.api.schemas import (
     GraphDraftCreateRequest,
     GraphDraftEventRequest,
     GraphDraftSnapshotResponse,
+    GraphStageFamilyPageResponse,
     GraphWorkspacePreviewRequest,
     GraphWorkspacePreviewResponse,
     HealthResponse,
@@ -101,6 +103,7 @@ from style_rotation.v022.draft_service import (
     GraphDraftRevisionConflict,
     GraphDraftService,
     GraphDraftSnapshot,
+    GraphViewTokenConflict,
 )
 from style_rotation.v022.workspace_view import (
     ExplicitFeature,
@@ -403,6 +406,22 @@ def create_app(
                 code="draft_revision_conflict",
                 message=str(error),
                 details={"current_revision": error.current_revision},
+            ).model_dump(),
+        )
+
+    @app.exception_handler(GraphViewTokenConflict)
+    async def graph_view_token_conflict(
+        _request: Request, error: GraphViewTokenConflict
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=409,
+            content=ApiError(
+                code="workspace_view_token_conflict",
+                message=str(error),
+                details={
+                    "current_revision": error.current_revision,
+                    "current_view_token": error.current_view_token,
+                },
             ).model_dump(),
         )
 
@@ -1170,6 +1189,12 @@ def create_app(
         snapshot: GraphDraftSnapshot, *, applied: bool | None = None
     ) -> GraphDraftSnapshotResponse:
         blockers = snapshot.derived_view["blockers"]
+        payload = snapshot.to_dict()
+        derived_view = dict(snapshot.derived_view)
+        derived_view["stages"] = [
+            {**stage, "families": []} for stage in snapshot.derived_view["stages"]
+        ]
+        payload["derived_view"] = derived_view
         return GraphDraftSnapshotResponse(
             context=_context(),
             quality=QualitySummary(
@@ -1180,7 +1205,7 @@ def create_app(
                     for reason in blocker["reason_codes"]
                 ],
             ),
-            **snapshot.to_dict(),
+            **payload,
             applied=applied,
         )
 
@@ -1212,6 +1237,37 @@ def create_app(
         if graph_drafts is None:
             raise HTTPException(status_code=503, detail="Graph Draft commands unavailable")
         return graph_draft_response(graph_drafts.get(graph_draft_id))
+
+    @app.get(
+        "/api/v2/workspace/graph-drafts/{graph_draft_id}/stages/{stage_no}/families",
+        response_model=GraphStageFamilyPageResponse,
+        tags=["workspace-v022"],
+    )
+    def graph_draft_stage_families(
+        graph_draft_id: uuid.UUID,
+        stage_no: Annotated[int, ApiPath(ge=0, le=3)],
+        search: str = Query(default="", max_length=240),
+        selection_filter: Literal["all", "selected", "locked"] = "all",
+        availability_filter: Literal[
+            "all", "ready", "requires_ancestors", "hard_incompatible"
+        ] = "all",
+        cursor: str | None = Query(default=None, max_length=800),
+        limit: int = Query(default=12, ge=1, le=50),
+    ) -> GraphStageFamilyPageResponse:
+        if graph_drafts is None:
+            raise HTTPException(status_code=503, detail="Graph Draft commands unavailable")
+        page = graph_drafts.stage_families(
+            graph_draft_id,
+            stage_no=cast(Literal[0, 1, 2, 3], stage_no),
+            search=search,
+            selection_filter=selection_filter,
+            availability_filter=availability_filter,
+            cursor=cursor,
+            limit=limit,
+        )
+        return GraphStageFamilyPageResponse(
+            context=_context(), quality=QualitySummary(state="ok"), **page.to_dict()
+        )
 
     @app.post(
         "/api/v2/workspace/graph-drafts/{graph_draft_id}/events",

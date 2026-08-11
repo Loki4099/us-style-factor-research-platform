@@ -1,7 +1,12 @@
-import { useState } from "react";
+import { useInfiniteQuery } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { type GraphChangePreviewResponse } from "../api/client";
+import {
+  api,
+  ApiClientError,
+  type GraphChangePreviewResponse,
+} from "../api/client";
 import {
   type GraphDerivedView,
   useGraphDraft,
@@ -21,11 +26,61 @@ export function GraphWorkspacePage() {
   const graph = useGraphDraft();
   const [tab, setTab] = useState<StageTab>(3);
   const [inspected, setInspected] = useState<Occurrence | null>(null);
+  const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [availability, setAvailability] = useState<
+    "all" | "ready" | "requires_ancestors" | "hard_incompatible"
+  >("all");
+  const handledViewConflict = useRef<unknown>(null);
   const data = graph.derived;
   const frequency = graph.snapshot?.intent.frequency as "weekly" | "monthly" | undefined;
   const aggregations = data?.aggregations
     .filter((item) => item.selected)
     .map((item) => item.family_key) ?? [];
+  const stageNo = typeof tab === "number" ? tab : 3;
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedSearch(search), 250);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+  const familyQuery = useInfiniteQuery({
+    queryKey: [
+      "workspaceGraph",
+      "stage",
+      graph.snapshot?.graph_draft_id,
+      graph.snapshot?.revision,
+      stageNo,
+      debouncedSearch,
+      availability,
+    ],
+    queryFn: ({ pageParam }) => api.graphStageFamilies(
+      String(graph.snapshot?.graph_draft_id),
+      {
+        stageNo,
+        search: debouncedSearch,
+        availabilityFilter: availability,
+        cursor: pageParam,
+        limit: 12,
+      },
+    ),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (lastPage) => lastPage.next_cursor ?? undefined,
+    enabled: typeof tab === "number" && Boolean(graph.snapshot),
+    retry: false,
+  });
+  useEffect(() => {
+    if (
+      familyQuery.error instanceof ApiClientError
+      && familyQuery.error.code === "workspace_view_token_conflict"
+      && handledViewConflict.current !== familyQuery.error
+    ) {
+      handledViewConflict.current = familyQuery.error;
+      void graph.reload();
+    }
+  }, [familyQuery.error, graph]);
+  const pinnedFamilies = familyQuery.data?.pages[0]?.pinned_families ?? [];
+  const catalogFamilies = familyQuery.data?.pages.flatMap(
+    (page) => page.catalog_families,
+  ) ?? [];
 
   const toggle = (item: Occurrence) => {
     if (item.availability === "hard_incompatible" && !item.is_explicit) return;
@@ -99,7 +154,25 @@ export function GraphWorkspacePage() {
       <span>{graph.error}</span>
     </section> : null}
     {graph.loading ? <section className="graph-message"><strong>{chinese ? "正在恢复草稿" : "Restoring Graph Draft"}</strong></section> : null}
-    {typeof tab === "number" && data ? <StagePanel stage={data.stages[tab]} chinese={chinese} onToggle={toggle} onInspect={setInspected} /> : null}
+    {typeof tab === "number" && data ? <StagePanel
+      stage={data.stages[tab]}
+      pinned={pinnedFamilies}
+      catalog={catalogFamilies}
+      totalCatalog={familyQuery.data?.pages[0]?.total_catalog_family_count ?? 0}
+      search={search}
+      availability={availability}
+      loading={familyQuery.isLoading}
+      loadingMore={familyQuery.isFetchingNextPage}
+      hasMore={familyQuery.hasNextPage}
+      error={familyQuery.error instanceof Error ? familyQuery.error.message : null}
+      chinese={chinese}
+      onSearch={setSearch}
+      onAvailability={setAvailability}
+      onLoadMore={() => void familyQuery.fetchNextPage()}
+      onRetry={() => void familyQuery.refetch()}
+      onToggle={toggle}
+      onInspect={setInspected}
+    /> : null}
     {tab === "aggregation" && data ? <AggregationPanel data={data} selected={aggregations} onChange={changeAggregation} chinese={chinese} /> : null}
     {tab === "review" && data ? <ReviewPanel
       data={data}
@@ -128,10 +201,8 @@ function StageButton({ active, index, name, count, onClick }: { active: boolean;
   return <button type="button" className={active ? "active" : ""} aria-pressed={active} onClick={onClick}><span>{index}</span><strong>{name}</strong><small>{count}</small></button>;
 }
 
-function StagePanel({ stage, chinese, onToggle, onInspect }: { stage: StageView; chinese: boolean; onToggle: (item: Occurrence) => void; onInspect: (item: Occurrence) => void }) {
-  const pinned = stage.families.filter((family) => family.pinned);
-  const catalog = stage.families.filter((family) => !family.pinned);
-  return <section className="graph-stage-panel"><header><div><p className="eyebrow">STAGE {stage.stage_no} / DERIVED VIEW</p><h2>{stageNames[stage.stage_no]}</h2></div><button type="button" onClick={() => downloadStageManifest(stage)}>{chinese ? "导出本层血缘清单" : "Export lineage manifest"}</button></header>{pinned.length ? <FamilySection title={chinese ? "已选择与自动需要" : "Selected and required"} families={pinned} chinese={chinese} onToggle={onToggle} onInspect={onInspect} /> : null}<FamilySection title={chinese ? "可选目录" : "Available catalog"} families={catalog} chinese={chinese} onToggle={onToggle} onInspect={onInspect} /></section>;
+function StagePanel({ stage, pinned, catalog, totalCatalog, search, availability, loading, loadingMore, hasMore, error, chinese, onSearch, onAvailability, onLoadMore, onRetry, onToggle, onInspect }: { stage: StageView; pinned: Family[]; catalog: Family[]; totalCatalog: number; search: string; availability: "all" | "ready" | "requires_ancestors" | "hard_incompatible"; loading: boolean; loadingMore: boolean; hasMore: boolean; error: string | null; chinese: boolean; onSearch: (value: string) => void; onAvailability: (value: "all" | "ready" | "requires_ancestors" | "hard_incompatible") => void; onLoadMore: () => void; onRetry: () => void; onToggle: (item: Occurrence) => void; onInspect: (item: Occurrence) => void }) {
+  return <section className="graph-stage-panel"><header><div><p className="eyebrow">STAGE {stage.stage_no} / CONSISTENT CATALOG VIEW</p><h2>{stageNames[stage.stage_no]}</h2></div><button type="button" onClick={() => downloadStageManifest({ ...stage, families: pinned })}>{chinese ? "导出本层血缘清单" : "Export lineage manifest"}</button></header>{pinned.length ? <FamilySection title={chinese ? "已选择与自动需要" : "Selected and required"} families={pinned} chinese={chinese} onToggle={onToggle} onInspect={onInspect} /> : null}<div className="graph-catalog-toolbar"><label><span>{chinese ? "搜索目录" : "Search catalog"}</span><input type="search" value={search} placeholder={chinese ? "名称、Key 或经济含义" : "Name, key or research meaning"} onChange={(event) => onSearch(event.target.value)} /></label><label><span>{chinese ? "合法性" : "Availability"}</span><select value={availability} onChange={(event) => onAvailability(event.target.value as typeof availability)}><option value="all">{chinese ? "全部" : "All"}</option><option value="ready">Ready</option><option value="requires_ancestors">{chinese ? "需补齐祖先" : "Requires ancestors"}</option><option value="hard_incompatible">{chinese ? "不兼容" : "Incompatible"}</option></select></label><output aria-live="polite">{loading ? (chinese ? "正在加载…" : "Loading…") : `${catalog.length} / ${totalCatalog}`}</output></div>{error ? <div className="graph-message error" role="alert"><span>{error}</span><button type="button" onClick={onRetry}>{chinese ? "重新载入" : "Retry"}</button></div> : null}{!loading && !error ? <FamilySection title={chinese ? "可选目录" : "Available catalog"} families={catalog} chinese={chinese} onToggle={onToggle} onInspect={onInspect} /> : null}{hasMore ? <button type="button" className="graph-load-more" disabled={loadingMore} onClick={onLoadMore}>{loadingMore ? (chinese ? "加载中…" : "Loading…") : (chinese ? "加载更多 Family" : "Load more families")}</button> : null}</section>;
 }
 
 function FamilySection({ title, families, chinese, onToggle, onInspect }: { title: string; families: Family[]; chinese: boolean; onToggle: (item: Occurrence) => void; onInspect: (item: Occurrence) => void }) {
