@@ -55,12 +55,12 @@ Registry 指纹为
 
 ## Runtime 检查
 
-已增加 v0.22 Strategy/Defense compatibility adapter：
+已增加独立的 v0.22 Strategy/Defense Runtime：
 
 - ETF 与大盘股 Variant 分别校验自己的 K/buffer/sector-cap 契约；
 - none/fixed20/MA200 budget 精确回归；
 - MA200 在 ±2% 边界保持 20%，缺失 SPY/SMA200 时 fail-closed；
 - ETF 与 100 资产大盘股固定回归 Cell 均完成资金守恒检查。
 
-本检查点完成 Catalog、Registry 与纯运行适配，但尚不宣称 M5 Gate 通过。下一项是发布独立的
-Strategy/Defense 固定回归 Evidence，并验证 active Product 在 v0.22 引用下的连续决策路径。
+后续 `strategy-defense-product-parity-evidence.v0.22.0.json` 已完成独立固定回归和 active
+Product 连续决策验证；统一结论见 `M5_GATE.md`，M5 Gate 已通过。
