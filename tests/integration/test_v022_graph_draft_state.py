@@ -58,6 +58,11 @@ from style_rotation.v022.publication import (
     CatalogPublicationContext,
     publish_catalog_release,
 )
+from style_rotation.v022.shadow_plan import (
+    ShadowContext,
+    ShadowPlanService,
+    ShadowRepresentative,
+)
 from style_rotation.v022.workspace_view import GraphWorkspacePreviewService
 
 pytestmark = pytest.mark.integration
@@ -77,7 +82,7 @@ CONTEXT = CatalogPublicationContext(
 
 class _Reader:
     def database_revision(self) -> str:
-        return "20260811_67_v022_release"
+        return "20260811_68_v022_shadow"
 
 
 def _publish_workspace_context(engine: Engine) -> None:
@@ -922,6 +927,47 @@ def test_explicit_configuration_axes_compile_exact_instances_and_branches() -> N
         oos_anchor_cutoff_at=datetime(2026, 8, 4, 20, tzinfo=UTC),
         activation_effective_at=datetime(2026, 8, 5, 12, tzinfo=UTC),
     )
+    shadow_service = ShadowPlanService(engine)
+    shadow_plan = shadow_service.publish(
+        plan_key="representative_shadow_wave_1",
+        version_number=1,
+        representatives=(
+            ShadowRepresentative(
+                context=ShadowContext(
+                    "us_style_rotation_4_etf_sample_v1", "etf", "weekly"
+                ),
+                product_enrollment_id=enrollment.product_enrollment_id,
+                representative_role="active_product_shadow",
+            ),
+        ),
+    )
+    shadow_plan_replay = shadow_service.publish(
+        plan_key="representative_shadow_wave_1",
+        version_number=1,
+        representatives=(
+            ShadowRepresentative(
+                context=ShadowContext(
+                    "us_style_rotation_4_etf_sample_v1", "etf", "weekly"
+                ),
+                product_enrollment_id=enrollment.product_enrollment_id,
+                representative_role="active_product_shadow",
+            ),
+        ),
+    )
+    with pytest.raises(ValueError, match="frequency does not match"):
+        shadow_service.publish(
+            plan_key="invalid_monthly_shadow",
+            version_number=1,
+            representatives=(
+                ShadowRepresentative(
+                    context=ShadowContext(
+                        "us_style_rotation_4_etf_sample_v1", "etf", "monthly"
+                    ),
+                    product_enrollment_id=enrollment.product_enrollment_id,
+                    representative_role="shadow_only",
+                ),
+            ),
+        )
     runtime_ids = tuple(
         ArtifactService(engine)
         .publish(
@@ -1133,6 +1179,12 @@ def test_explicit_configuration_axes_compile_exact_instances_and_branches() -> N
     assert execution_version.version_id == execution_replay.version_id
     assert enrollment.first_eligible_decision_session_id == schedule.session_ids[1]
     assert enrollment_replay.reused is True
+    assert shadow_plan.representative_count == 1
+    assert shadow_plan.weekly_count == 1
+    assert shadow_plan.monthly_count == 0
+    assert shadow_plan.covers_etf is True
+    assert shadow_plan.covers_large_cap is False
+    assert shadow_plan_replay.reused is True
     assert bridge_gap.oos_eligible is False
     assert completed_decision.oos_eligible is True
     assert completed_replay.reused is True

@@ -7,6 +7,8 @@ Shadow Enrollment、SLO/告警、restore/rollback drill 和最终 cutover。所�
 
 - `M8_RELEASE_CONTROL_CHECKPOINT.md`：不可变发布状态机、Gate Evidence 和
   `maintenance_read_only` 恢复边界。
+- `M8_SHADOW_PLAN_CHECKPOINT.md`：冻结每个 Context/Frequency 的代表性 Enrollment 与
+  Execution Version，禁止跨身份合并观察期。
 
-后续仍需 shadow enrollment/差异证据、worker capability、运维/恢复演练、API mutation guard 和
+后续仍需逐 session 双跑差异与 coverage evidence、worker capability、运维/恢复演练、API mutation guard 和
 cutover Gate。
