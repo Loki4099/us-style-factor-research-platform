@@ -247,15 +247,61 @@ function ReviewPanel({ data, chinese, onNavigate, onCompile, busy, compiledFinge
 }
 
 function CascadeDialog({ preview, chinese, busy, onCancel, onConfirm }: { preview: GraphChangePreviewResponse; chinese: boolean; busy: boolean; onCancel: () => void; onConfirm: () => void }) {
+  const dialogRef = useDialogFocus(() => { if (!busy) onCancel(); });
   const removed = preview.impact.removed_explicit_occurrences as string[] | undefined;
   if (preview.impact.change_type === "rebase_catalog") {
-    return <div className="graph-drawer-backdrop"><aside className="graph-lineage-drawer" role="dialog" aria-modal="true" aria-label="Confirm Catalog rebase"><header><div><p className="eyebrow">CATALOG REBASE PREVIEW</p><h2>Catalog rebase preview</h2></div></header><p><code>{String(preview.impact.from_catalog_release_id)}</code> → <code>{String(preview.impact.to_catalog_release_id)}</code></p>{removed?.map((item) => <code key={item}>{item}</code>)}<div className="graph-variant-actions"><button type="button" disabled={busy} onClick={onCancel}>Keep current Catalog</button><button type="button" disabled={busy} onClick={onConfirm}>Confirm rebase</button></div></aside></div>;
+    return <div className="graph-drawer-backdrop"><aside ref={dialogRef} className="graph-lineage-drawer" role="dialog" aria-modal="true" aria-label="Confirm Catalog rebase"><header><div><p className="eyebrow">CATALOG REBASE PREVIEW</p><h2>Catalog rebase preview</h2></div></header><p><code>{String(preview.impact.from_catalog_release_id)}</code> → <code>{String(preview.impact.to_catalog_release_id)}</code></p>{removed?.map((item) => <code key={item}>{item}</code>)}<div className="graph-variant-actions"><button type="button" disabled={busy} onClick={onCancel}>Keep current Catalog</button><button type="button" disabled={busy} onClick={onConfirm}>Confirm rebase</button></div></aside></div>;
   }
-  return <div className="graph-drawer-backdrop"><aside className="graph-lineage-drawer" role="dialog" aria-modal="true" aria-label={chinese ? "级联取消确认" : "Confirm cascade deselection"}><header><div><p className="eyebrow">CASCADE CHANGE PREVIEW</p><h2>{chinese ? "该上游仍被下游使用" : "This ancestor is still in use"}</h2></div></header><p>{chinese ? "确认后，下列显式下游选择也会一并取消：" : "Confirming also removes these explicit downstream selections:"}</p>{removed?.map((item) => <code key={item}>{item}</code>)}<div className="graph-variant-actions"><button type="button" disabled={busy} onClick={onCancel}>{chinese ? "保留当前血缘" : "Keep current lineage"}</button><button type="button" disabled={busy} onClick={onConfirm}>{chinese ? "确认级联取消" : "Confirm cascade"}</button></div></aside></div>;
+  return <div className="graph-drawer-backdrop"><aside ref={dialogRef} className="graph-lineage-drawer" role="dialog" aria-modal="true" aria-label={chinese ? "级联取消确认" : "Confirm cascade deselection"}><header><div><p className="eyebrow">CASCADE CHANGE PREVIEW</p><h2>{chinese ? "该上游仍被下游使用" : "This ancestor is still in use"}</h2></div></header><p>{chinese ? "确认后，下列显式下游选择也会一并取消：" : "Confirming also removes these explicit downstream selections:"}</p>{removed?.map((item) => <code key={item}>{item}</code>)}<div className="graph-variant-actions"><button type="button" disabled={busy} onClick={onCancel}>{chinese ? "保留当前血缘" : "Keep current lineage"}</button><button type="button" disabled={busy} onClick={onConfirm}>{chinese ? "确认级联取消" : "Confirm cascade"}</button></div></aside></div>;
 }
 
 function LineageDrawer({ item, chinese, onClose }: { item: Occurrence; chinese: boolean; onClose: () => void }) {
-  return <div className="graph-drawer-backdrop" role="presentation" onMouseDown={(event) => { if (event.currentTarget === event.target) onClose(); }}><aside className="graph-lineage-drawer" role="dialog" aria-modal="true" aria-label={chinese ? "血缘检查器" : "Lineage inspector"}><header><div><p className="eyebrow">BLOODLINE INSPECTOR</p><h2>{item.name}</h2><code>{item.feature_key}@{item.stage_no}</code></div><button type="button" aria-label={chinese ? "关闭血缘" : "Close lineage"} onClick={onClose}>×</button></header><dl><Fact term={chinese ? "产生方式" : "Producer"} value={item.producer.kind} /><Fact term={chinese ? "节点" : "Node"} value={item.producer.node_variant_key ?? "—"} /><Fact term={chinese ? "输出端口" : "Output port"} value={item.producer.output_port_key ?? "—"} /><Fact term={chinese ? "起源层" : "Origin stage"} value={item.origin_stage} /><Fact term={chinese ? "下游锁定" : "Locked by"} value={item.locked_by.join(" · ") || "—"} /><Fact term={chinese ? "选择影响" : "Selection effect"} value={`${item.select_effect.ancestor_count} ancestors · ${item.select_effect.projection_count} projections`} /></dl><p>{chinese ? "连线和计算节点均来自已发布的人工 Catalog。" : "Edges and nodes come only from the published human-designed Catalog."}</p></aside></div>;
+  const dialogRef = useDialogFocus(onClose);
+  return <div className="graph-drawer-backdrop" role="presentation" onMouseDown={(event) => { if (event.currentTarget === event.target) onClose(); }}><aside ref={dialogRef} className="graph-lineage-drawer" role="dialog" aria-modal="true" aria-label={chinese ? "血缘检查器" : "Lineage inspector"}><header><div><p className="eyebrow">BLOODLINE INSPECTOR</p><h2>{item.name}</h2><code>{item.feature_key}@{item.stage_no}</code></div><button type="button" aria-label={chinese ? "关闭血缘" : "Close lineage"} onClick={onClose}>×</button></header><dl><Fact term={chinese ? "产生方式" : "Producer"} value={item.producer.kind} /><Fact term={chinese ? "节点" : "Node"} value={item.producer.node_variant_key ?? "—"} /><Fact term={chinese ? "输出端口" : "Output port"} value={item.producer.output_port_key ?? "—"} /><Fact term={chinese ? "起源层" : "Origin stage"} value={item.origin_stage} /><Fact term={chinese ? "下游锁定" : "Locked by"} value={item.locked_by.join(" · ") || "—"} /><Fact term={chinese ? "选择影响" : "Selection effect"} value={`${item.select_effect.ancestor_count} ancestors · ${item.select_effect.projection_count} projections`} /></dl><p>{chinese ? "连线和计算节点均来自已发布的人工 Catalog。" : "Edges and nodes come only from the published human-designed Catalog."}</p></aside></div>;
+}
+
+function useDialogFocus(onClose: () => void) {
+  const dialogRef = useRef<HTMLElement>(null);
+  const closeRef = useRef(onClose);
+  useEffect(() => {
+    closeRef.current = onClose;
+  }, [onClose]);
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    const previousFocus = document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null;
+    if (!dialog) return;
+    const focusable = () => Array.from(dialog.querySelectorAll<HTMLElement>(
+      'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex="-1"])',
+    ));
+    focusable()[0]?.focus();
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeRef.current();
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const items = focusable();
+      if (!items.length) return;
+      const first = items[0];
+      const last = items.at(-1)!;
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    dialog.addEventListener("keydown", handleKeyDown);
+    return () => {
+      dialog.removeEventListener("keydown", handleKeyDown);
+      previousFocus?.focus();
+    };
+  }, []);
+  return dialogRef;
 }
 
 function Fact({ term, value }: { term: string; value: string | number }) {

@@ -17,5 +17,8 @@ M6 将 M3 的代表性 Graph Workspace 扩展为可承载完整 Catalog、资源
   以及活动队列的 fail-closed 暂停。
 - `M6_CONFIGURATION_REVIEW_CHECKPOINT.md`：Aggregation preset、Strategy、Defense 的显式 Draft
   配置、兼容性 blocker、精确分支编译与完整 Review。
+- `M6_PERFORMANCE_ACCESSIBILITY_CHECKPOINT.md`：有界 Catalog 首屏、路由拆包、对话框焦点约束
+  与键盘验收。
+- `M6_GATE.md`：M6 的统一 Gate 结论、fail-closed 边界、回归证据与 M7 入口。
 
-后续仍需大列表性能、路由拆包、无障碍和 M6 最终 production gate 验收。
+M6 Gate 已通过。后续从 M7 Experiment/Product 身份与连续运行继续。

@@ -5,7 +5,7 @@
 - 冻结契约：`bird-migration-v0.22.0`
 - 状态：`frozen`
 - 冻结时间：`2026-08-10T16:29:50+08:00`
-- 当前里程碑：M4 Gate 已通过；下一阶段进入 M5（86 Model + Strategy/Defense parity）。
+- 当前里程碑：M6 Gate 已通过；下一阶段进入 M7（Experiment/Product 身份与连续运行）。
 
 ## 规范性文件
 
@@ -35,7 +35,7 @@
 
 ## 开发入口
 
-按实施基线第 13 节执行；M0—M4 已通过：
+按实施基线第 13 节执行；M0—M6 已通过：
 
 ```text
 M0 frozen contract + v0.21 oracle + budgets/gates

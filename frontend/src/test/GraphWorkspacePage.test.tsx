@@ -286,10 +286,17 @@ test("final signal selection is persisted as a draft event and pinned", async ()
   expect(await screen.findByText("已选择")).toBeInTheDocument();
   expect(screen.getByRole("heading", { name: /已选择与自动需要/ })).toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole("button", { name: "查看血缘" }));
-  expect(screen.getByRole("dialog", { name: "血缘检查器" })).toHaveTextContent(
+  const lineageButton = screen.getByRole("button", { name: "查看血缘" });
+  lineageButton.focus();
+  fireEvent.click(lineageButton);
+  const dialog = screen.getByRole("dialog", { name: "血缘检查器" });
+  expect(dialog).toHaveTextContent(
     "return_continuation_node__w120",
   );
+  expect(screen.getByRole("button", { name: "关闭血缘" })).toHaveFocus();
+  fireEvent.keyDown(dialog, { key: "Escape" });
+  expect(screen.queryByRole("dialog", { name: "血缘检查器" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "查看血缘" })).toHaveFocus();
 
   fireEvent.change(screen.getByRole("searchbox", { name: "搜索目录" }), {
     target: { value: "不存在的目录" },
