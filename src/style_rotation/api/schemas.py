@@ -354,6 +354,36 @@ class GraphWorkspaceSummary(ApiModel):
     stage3_input_count: int
     aggregation_instance_count: int
     strategy_branch_count: int
+    backtest_cell_count: int
+
+
+class GraphResourceEstimate(ApiModel):
+    explicit_stage3_inputs: int
+    feature_occurrences: int
+    ancestor_occurrences: int
+    graph_edges: int
+    aggregation_candidates: int
+    aggregation_instances: int
+    strategy_candidates: int
+    defense_candidates: int
+    strategy_branches: int
+    backtest_cells: int
+    work_items: int
+
+
+class GraphAdmissionCheck(ApiModel):
+    resource_key: str
+    estimated: int
+    limit: int
+    status: Literal["accepted", "rejected"]
+
+
+class GraphResourceAdmission(ApiModel):
+    policy_id: str
+    state: Literal["accepted", "rejected"]
+    estimates: GraphResourceEstimate
+    checks: list[GraphAdmissionCheck]
+    reason_codes: list[str]
 
 
 class GraphFeatureProducer(ApiModel):
@@ -417,6 +447,7 @@ class GraphAggregationOption(ApiModel):
     minimum_inputs: int
     maximum_inputs: int
     parameter_presets: list[str]
+    selected_parameter_presets: list[str]
     accepted_input_count: int
 
 
@@ -440,6 +471,7 @@ class GraphWorkspacePreviewResponse(ApiModel):
     stages: list[GraphWorkspaceStage]
     blockers: list[GraphWorkspaceBlocker]
     warnings: list[str]
+    resources: GraphResourceAdmission
 
 
 class GraphStageFamilyPageResponse(ApiModel):

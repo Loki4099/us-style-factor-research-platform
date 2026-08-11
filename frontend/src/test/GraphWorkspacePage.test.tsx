@@ -37,6 +37,7 @@ function derivedView(selected: boolean): GraphWorkspacePreviewResponse {
       stage3_input_count: selected ? 1 : 0,
       aggregation_instance_count: selected ? 1 : 0,
       strategy_branch_count: selected ? 1 : 0,
+      backtest_cell_count: selected ? 7 : 0,
     },
     aggregation_inputs: selected ? ["return_continuation__w120"] : [],
     aggregations: [{
@@ -46,6 +47,7 @@ function derivedView(selected: boolean): GraphWorkspacePreviewResponse {
       minimum_inputs: 1,
       maximum_inputs: 128,
       parameter_presets: ["signal_equal_v1"],
+      selected_parameter_presets: [],
       accepted_input_count: selected ? 1 : 0,
     }],
     stages: [
@@ -100,6 +102,25 @@ function derivedView(selected: boolean): GraphWorkspacePreviewResponse {
       feature_keys: [],
     }],
     warnings: [],
+    resources: {
+      policy_id: "v022-m0-policy-v0.22.0",
+      state: "accepted",
+      estimates: {
+        explicit_stage3_inputs: selected ? 1 : 0,
+        feature_occurrences: selected ? 4 : 0,
+        ancestor_occurrences: selected ? 3 : 0,
+        graph_edges: selected ? 3 : 0,
+        aggregation_candidates: 1,
+        aggregation_instances: selected ? 1 : 0,
+        strategy_candidates: 1,
+        defense_candidates: 1,
+        strategy_branches: selected ? 1 : 0,
+        backtest_cells: selected ? 7 : 0,
+        work_items: selected ? 7 : 0,
+      },
+      checks: [],
+      reason_codes: [],
+    },
   };
 }
 
@@ -195,4 +216,23 @@ test("final signal selection is persisted as a draft event and pinned", async ()
     expect.objectContaining({ search: "不存在的目录", stageNo: 3 }),
   ));
   expect(screen.getByRole("heading", { name: /已选择与自动需要/ })).toBeInTheDocument();
+});
+
+test("review exposes structural resource admission before compile", async () => {
+  vi.mocked(api.createGraphDraft).mockResolvedValue(snapshot(true));
+  selectedState = true;
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <GraphDraftProvider><GraphWorkspacePage /></GraphDraftProvider>
+    </QueryClientProvider>,
+  );
+
+  await waitFor(() => expect(
+    screen.getByRole("button", { name: "Clone current revision" }),
+  ).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", { name: /Review/ }));
+  expect(screen.getByText("v022-m0-policy-v0.22.0")).toBeInTheDocument();
+  expect(screen.getByText("4 occurrences · 3 edges · 7 work items")).toBeInTheDocument();
+  expect(screen.getByText("1 / 7")).toBeInTheDocument();
 });

@@ -9,6 +9,8 @@ M6 将 M3 的代表性 Graph Workspace 扩展为可承载完整 Catalog、资源
   Pinned 独立区，以及前端一致分页接入。
 - `M6_CHECKPOINT_REBASE_CHECKPOINT.md`：不可变 revision checkpoint、固定来源 clone、
   Catalog rebase 影响预览与 fail-closed 确认。
+- `M6_RESOURCE_ADMISSION_CHECKPOINT.md`：冻结结构资源预估、准入 blocker、分支轴指纹，
+  以及 Review 资源摘要。
 
-后续仍需资源预估与准入、批量命令队列、多标签页并发、
+后续仍需批量命令队列、多标签页并发、
 Aggregation/Strategy/Defense 完整 Review 和大列表性能验收。

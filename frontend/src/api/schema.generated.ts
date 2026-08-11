@@ -2022,6 +2022,20 @@ export interface components {
              */
             universe_artifact_id: string;
         };
+        /** GraphAdmissionCheck */
+        GraphAdmissionCheck: {
+            /** Estimated */
+            estimated: number;
+            /** Limit */
+            limit: number;
+            /** Resource Key */
+            resource_key: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "accepted" | "rejected";
+        };
         /** GraphAggregationOption */
         GraphAggregationOption: {
             /** Accepted Input Count */
@@ -2038,6 +2052,8 @@ export interface components {
             parameter_presets: string[];
             /** Selected */
             selected: boolean;
+            /** Selected Parameter Presets */
+            selected_parameter_presets: string[];
         };
         /** GraphCatalogRebasePreviewRequest */
         GraphCatalogRebasePreviewRequest: {
@@ -2363,6 +2379,46 @@ export interface components {
              */
             stage_no: 0 | 1 | 2 | 3;
         };
+        /** GraphResourceAdmission */
+        GraphResourceAdmission: {
+            /** Checks */
+            checks: components["schemas"]["GraphAdmissionCheck"][];
+            estimates: components["schemas"]["GraphResourceEstimate"];
+            /** Policy Id */
+            policy_id: string;
+            /** Reason Codes */
+            reason_codes: string[];
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "accepted" | "rejected";
+        };
+        /** GraphResourceEstimate */
+        GraphResourceEstimate: {
+            /** Aggregation Candidates */
+            aggregation_candidates: number;
+            /** Aggregation Instances */
+            aggregation_instances: number;
+            /** Ancestor Occurrences */
+            ancestor_occurrences: number;
+            /** Backtest Cells */
+            backtest_cells: number;
+            /** Defense Candidates */
+            defense_candidates: number;
+            /** Explicit Stage3 Inputs */
+            explicit_stage3_inputs: number;
+            /** Feature Occurrences */
+            feature_occurrences: number;
+            /** Graph Edges */
+            graph_edges: number;
+            /** Strategy Branches */
+            strategy_branches: number;
+            /** Strategy Candidates */
+            strategy_candidates: number;
+            /** Work Items */
+            work_items: number;
+        };
         /** GraphSelectEffect */
         GraphSelectEffect: {
             /** Ancestor Count */
@@ -2439,6 +2495,7 @@ export interface components {
              */
             frequency: "weekly" | "monthly";
             quality: components["schemas"]["QualitySummary"];
+            resources: components["schemas"]["GraphResourceAdmission"];
             /** Selection Fingerprint */
             selection_fingerprint: string;
             /** Stages */
@@ -2465,6 +2522,8 @@ export interface components {
         GraphWorkspaceSummary: {
             /** Aggregation Instance Count */
             aggregation_instance_count: number;
+            /** Backtest Cell Count */
+            backtest_cell_count: number;
             /** Explicit Count */
             explicit_count: number;
             /** Required Count */

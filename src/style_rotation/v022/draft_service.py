@@ -1102,6 +1102,10 @@ class GraphDraftService:
         return intent
 
     def _derive(self, intent: dict[str, Any]) -> dict[str, Any]:
+        preset_selections = cast(
+            dict[str, list[str]],
+            intent.get("aggregation_parameter_preset_keys", {}),
+        )
         return self._workspace.preview(
             WorkspacePreviewIntent(
                 tuple(
@@ -1110,6 +1114,9 @@ class GraphDraftService:
                 ),
                 tuple(intent["aggregation_family_keys"]),
                 intent["frequency"],
+                tuple((key, tuple(values)) for key, values in sorted(preset_selections.items())),
+                tuple(intent["strategy_keys"]),
+                tuple(intent["defense_keys"]),
             )
         )
 

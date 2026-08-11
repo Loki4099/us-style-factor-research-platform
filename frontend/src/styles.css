@@ -887,7 +887,7 @@ main:focus { outline: none; }
 .aggregation-card h3 { margin: 0; }
 .aggregation-card code { font-size: 8px; overflow-wrap: anywhere; }
 .aggregation-card button { justify-self: start; }
-.review-grid { background: var(--line); border: 1px solid var(--line); display: grid; gap: 1px; grid-template-columns: repeat(3, 1fr); }
+.review-grid { background: var(--line); border: 1px solid var(--line); display: grid; gap: 1px; grid-template-columns: repeat(4, 1fr); }
 .review-grid article { background: var(--paper); display: grid; gap: 9px; min-height: 180px; padding: 18px; }
 .review-grid span, .review-grid small { color: var(--muted); font-size: 9px; text-transform: uppercase; }
 .review-grid strong { color: var(--green); font: 700 24px Consolas, monospace; }

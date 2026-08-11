@@ -44,7 +44,9 @@ def test_reverse_stage3_selection_lights_ancestors_and_multi_outputs() -> None:
         "stage3_input_count": 1,
         "aggregation_instance_count": 1,
         "strategy_branch_count": 1,
+        "backtest_cell_count": 7,
     }
+    assert view["resources"]["state"] == "accepted"
     adjusted = _variant(view, 0, "adjusted_close")
     assert adjusted["is_required"] is True
     assert adjusted["lock_state"] == "locked"
@@ -54,9 +56,7 @@ def test_reverse_stage3_selection_lights_ancestors_and_multi_outputs() -> None:
 
 
 def test_upstream_selection_makes_reachable_downstream_ready_without_selecting_it() -> None:
-    empty = _service().preview(
-        WorkspacePreviewIntent((), ("flat_equal_weight_mean",), "weekly")
-    )
+    empty = _service().preview(WorkspacePreviewIntent((), ("flat_equal_weight_mean",), "weekly"))
     selected = _service().preview(
         WorkspacePreviewIntent(
             (ExplicitFeature("adjusted_close", 0),),
@@ -73,16 +73,12 @@ def test_upstream_selection_makes_reachable_downstream_ready_without_selecting_i
 
 
 def test_aggregation_compatibility_disables_non_numeric_final_inputs() -> None:
-    view = _service().preview(
-        WorkspacePreviewIntent((), ("flat_equal_weight_mean",), "weekly")
-    )
+    view = _service().preview(WorkspacePreviewIntent((), ("flat_equal_weight_mean",), "weekly"))
     raw_at_stage3 = _variant(view, 3, "adjusted_close")
     final_signal = _variant(view, 3, "return_continuation__w120")
 
     assert raw_at_stage3["availability"] == "hard_incompatible"
-    assert raw_at_stage3["reason_codes"] == [
-        "aggregation_rejected:flat_equal_weight_mean"
-    ]
+    assert raw_at_stage3["reason_codes"] == ["aggregation_rejected:flat_equal_weight_mean"]
     assert final_signal["availability"] == "requires_ancestors"
 
 
@@ -118,3 +114,27 @@ def test_shared_ancestor_lists_every_explicit_downstream_consumer() -> None:
         "price_cross_above_ma__s1_l200@3",
         "return_continuation__w120@3",
     ]
+
+
+def test_branch_axes_change_derived_identity_and_exact_resource_estimate() -> None:
+    base = WorkspacePreviewIntent(
+        (ExplicitFeature("return_continuation__w120", 3),),
+        ("flat_equal_weight_mean",),
+        "weekly",
+    )
+    expanded = WorkspacePreviewIntent(
+        base.explicit_features,
+        base.aggregation_family_keys,
+        base.frequency,
+        (("flat_equal_weight_mean", ("signal_equal_v1",)),),
+        ("cross_section_rank_top_k_parity",),
+        ("none", "fixed20_defense"),
+    )
+
+    base_view = _service().preview(base)
+    expanded_view = _service().preview(expanded)
+
+    assert base_view["derived_state_fingerprint"] != expanded_view["derived_state_fingerprint"]
+    assert expanded_view["summary"]["strategy_branch_count"] == 2
+    assert expanded_view["summary"]["backtest_cell_count"] == 13
+    assert expanded_view["resources"]["estimates"]["work_items"] == 13

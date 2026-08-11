@@ -2950,6 +2950,39 @@
         "title": "FactorOverviewResponse",
         "type": "object"
       },
+      "GraphAdmissionCheck": {
+        "additionalProperties": false,
+        "properties": {
+          "estimated": {
+            "title": "Estimated",
+            "type": "integer"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "resource_key": {
+            "title": "Resource Key",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "accepted",
+              "rejected"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "resource_key",
+          "estimated",
+          "limit",
+          "status"
+        ],
+        "title": "GraphAdmissionCheck",
+        "type": "object"
+      },
       "GraphAggregationOption": {
         "additionalProperties": false,
         "properties": {
@@ -2983,6 +3016,13 @@
           "selected": {
             "title": "Selected",
             "type": "boolean"
+          },
+          "selected_parameter_presets": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Selected Parameter Presets",
+            "type": "array"
           }
         },
         "required": [
@@ -2992,6 +3032,7 @@
           "minimum_inputs",
           "maximum_inputs",
           "parameter_presets",
+          "selected_parameter_presets",
           "accepted_input_count"
         ],
         "title": "GraphAggregationOption",
@@ -3757,6 +3798,113 @@
         "title": "GraphFeatureSelection",
         "type": "object"
       },
+      "GraphResourceAdmission": {
+        "additionalProperties": false,
+        "properties": {
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/GraphAdmissionCheck"
+            },
+            "title": "Checks",
+            "type": "array"
+          },
+          "estimates": {
+            "$ref": "#/components/schemas/GraphResourceEstimate"
+          },
+          "policy_id": {
+            "title": "Policy Id",
+            "type": "string"
+          },
+          "reason_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reason Codes",
+            "type": "array"
+          },
+          "state": {
+            "enum": [
+              "accepted",
+              "rejected"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "policy_id",
+          "state",
+          "estimates",
+          "checks",
+          "reason_codes"
+        ],
+        "title": "GraphResourceAdmission",
+        "type": "object"
+      },
+      "GraphResourceEstimate": {
+        "additionalProperties": false,
+        "properties": {
+          "aggregation_candidates": {
+            "title": "Aggregation Candidates",
+            "type": "integer"
+          },
+          "aggregation_instances": {
+            "title": "Aggregation Instances",
+            "type": "integer"
+          },
+          "ancestor_occurrences": {
+            "title": "Ancestor Occurrences",
+            "type": "integer"
+          },
+          "backtest_cells": {
+            "title": "Backtest Cells",
+            "type": "integer"
+          },
+          "defense_candidates": {
+            "title": "Defense Candidates",
+            "type": "integer"
+          },
+          "explicit_stage3_inputs": {
+            "title": "Explicit Stage3 Inputs",
+            "type": "integer"
+          },
+          "feature_occurrences": {
+            "title": "Feature Occurrences",
+            "type": "integer"
+          },
+          "graph_edges": {
+            "title": "Graph Edges",
+            "type": "integer"
+          },
+          "strategy_branches": {
+            "title": "Strategy Branches",
+            "type": "integer"
+          },
+          "strategy_candidates": {
+            "title": "Strategy Candidates",
+            "type": "integer"
+          },
+          "work_items": {
+            "title": "Work Items",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "explicit_stage3_inputs",
+          "feature_occurrences",
+          "ancestor_occurrences",
+          "graph_edges",
+          "aggregation_candidates",
+          "aggregation_instances",
+          "strategy_candidates",
+          "defense_candidates",
+          "strategy_branches",
+          "backtest_cells",
+          "work_items"
+        ],
+        "title": "GraphResourceEstimate",
+        "type": "object"
+      },
       "GraphSelectEffect": {
         "additionalProperties": false,
         "properties": {
@@ -3962,6 +4110,9 @@
           "quality": {
             "$ref": "#/components/schemas/QualitySummary"
           },
+          "resources": {
+            "$ref": "#/components/schemas/GraphResourceAdmission"
+          },
           "selection_fingerprint": {
             "title": "Selection Fingerprint",
             "type": "string"
@@ -3996,7 +4147,8 @@
           "aggregations",
           "stages",
           "blockers",
-          "warnings"
+          "warnings",
+          "resources"
         ],
         "title": "GraphWorkspacePreviewResponse",
         "type": "object"
@@ -4046,6 +4198,10 @@
             "title": "Aggregation Instance Count",
             "type": "integer"
           },
+          "backtest_cell_count": {
+            "title": "Backtest Cell Count",
+            "type": "integer"
+          },
           "explicit_count": {
             "title": "Explicit Count",
             "type": "integer"
@@ -4068,7 +4224,8 @@
           "required_count",
           "stage3_input_count",
           "aggregation_instance_count",
-          "strategy_branch_count"
+          "strategy_branch_count",
+          "backtest_cell_count"
         ],
         "title": "GraphWorkspaceSummary",
         "type": "object"

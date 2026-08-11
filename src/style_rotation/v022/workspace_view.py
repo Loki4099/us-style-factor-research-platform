@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from style_rotation.core.canonical import sha256_hexdigest
+from style_rotation.v022.admission import StructuralEstimate, structural_admission
 from style_rotation.v022.catalog import LoadedCatalogRelease, load_catalog_release
 
 Stage = Literal[0, 1, 2, 3]
@@ -23,6 +24,9 @@ class WorkspacePreviewIntent:
     explicit_features: tuple[ExplicitFeature, ...]
     aggregation_family_keys: tuple[str, ...]
     frequency: Literal["weekly", "monthly"]
+    aggregation_parameter_preset_keys: tuple[tuple[str, tuple[str, ...]], ...] = ()
+    strategy_keys: tuple[str, ...] = ("cross_section_rank_top_k_parity",)
+    defense_keys: tuple[str, ...] = ("none",)
 
 
 @dataclass(frozen=True, slots=True)
@@ -195,6 +199,19 @@ class GraphWorkspacePreviewService:
                 raise ValueError(f"Unknown Aggregation Family: {family_key}")
         if len(set(intent.aggregation_family_keys)) != len(intent.aggregation_family_keys):
             raise ValueError("Duplicate Aggregation Family")
+        if len(set(intent.strategy_keys)) != len(intent.strategy_keys):
+            raise ValueError("Duplicate Strategy")
+        if len(set(intent.defense_keys)) != len(intent.defense_keys):
+            raise ValueError("Duplicate Defense")
+        unknown_strategies = set(intent.strategy_keys) - self._strategy_keys
+        unknown_defenses = set(intent.defense_keys) - self._defense_keys
+        if unknown_strategies:
+            raise ValueError(f"Unknown Strategy: {sorted(unknown_strategies)[0]}")
+        if unknown_defenses:
+            raise ValueError(f"Unknown Defense: {sorted(unknown_defenses)[0]}")
+        preset_selections = dict(intent.aggregation_parameter_preset_keys)
+        if set(preset_selections) - set(intent.aggregation_family_keys):
+            raise ValueError("Aggregation preset selected for an unselected Family")
 
         present: set[OccurrenceKey] = set()
         required_by: dict[OccurrenceKey, set[str]] = defaultdict(set)
@@ -210,6 +227,60 @@ class GraphWorkspacePreviewService:
 
         aggregation_inputs = tuple(sorted(key[0] for key in explicit if key[1] == 3))
         blockers = self._aggregation_blockers(aggregation_inputs, intent.aggregation_family_keys)
+        aggregation_instances = 0
+        for family_key in intent.aggregation_family_keys:
+            available = self._aggregations[family_key].parameter_presets
+            selected = preset_selections.get(family_key, ())
+            if len(set(selected)) != len(selected) or not set(selected) <= set(available):
+                raise ValueError(f"Invalid Aggregation preset selection: {family_key}")
+            if not selected and len(available) > 1:
+                blockers.append(
+                    {
+                        "layer": "aggregation",
+                        "object_key": family_key,
+                        "reason_codes": ["aggregation_parameter_preset_required"],
+                    }
+                )
+            aggregation_instances += len(selected) if selected else 1
+        strategy_branches = (
+            aggregation_instances * len(intent.strategy_keys) * len(intent.defense_keys)
+        )
+        projection_count = sum(stage > self._features[key].origin_stage for key, stage in present)
+        active_nodes = {
+            self._features[key].producer_node_key
+            for key, stage in present
+            if stage == self._features[key].origin_stage
+            and self._features[key].producer_node_key is not None
+        }
+        graph_edges = projection_count + sum(
+            len(self._nodes[node_key].inputs) for node_key in active_nodes if node_key is not None
+        )
+        resources = structural_admission(
+            StructuralEstimate(
+                explicit_stage3_inputs=len(aggregation_inputs),
+                feature_occurrences=len(present),
+                ancestor_occurrences=len(present - explicit),
+                graph_edges=graph_edges,
+                aggregation_candidates=len(intent.aggregation_family_keys),
+                aggregation_instances=aggregation_instances,
+                strategy_candidates=len(intent.strategy_keys),
+                defense_candidates=len(intent.defense_keys),
+                strategy_branches=strategy_branches,
+                backtest_cells=aggregation_instances + strategy_branches * 6,
+                work_items=aggregation_instances + strategy_branches * 6,
+            )
+        )
+        resource_estimates = resources["estimates"]
+        if not isinstance(resource_estimates, dict):
+            raise TypeError("Structural admission estimates must be a mapping")
+        if resources["state"] == "rejected":
+            blockers.append(
+                {
+                    "layer": "admission",
+                    "object_key": resources["policy_id"],
+                    "reason_codes": resources["reason_codes"],
+                }
+            )
         stages = [
             self._stage_view(
                 _stage(stage),
@@ -227,6 +298,11 @@ class GraphWorkspacePreviewService:
                 for key, stage in sorted(explicit, key=lambda item: (item[1], item[0]))
             ],
             "aggregation_family_keys": list(intent.aggregation_family_keys),
+            "aggregation_parameter_preset_keys": {
+                key: list(values) for key, values in intent.aggregation_parameter_preset_keys
+            },
+            "strategy_keys": list(intent.strategy_keys),
+            "defense_keys": list(intent.defense_keys),
             "frequency": intent.frequency,
         }
         derived_document = {
@@ -238,7 +314,6 @@ class GraphWorkspacePreviewService:
             },
             "blockers": blockers,
         }
-        branch_count = 0 if blockers else max(1, len(intent.aggregation_family_keys))
         return {
             "catalog_release": {
                 "release_key": self._release.release_key,
@@ -253,8 +328,9 @@ class GraphWorkspacePreviewService:
                 "explicit_count": len(explicit),
                 "required_count": len(present - explicit),
                 "stage3_input_count": len(aggregation_inputs),
-                "aggregation_instance_count": branch_count,
-                "strategy_branch_count": branch_count,
+                "aggregation_instance_count": aggregation_instances,
+                "strategy_branch_count": strategy_branches,
+                "backtest_cell_count": resource_estimates["backtest_cells"],
             },
             "aggregation_inputs": list(aggregation_inputs),
             "aggregations": [
@@ -265,6 +341,7 @@ class GraphWorkspacePreviewService:
                     "minimum_inputs": item.minimum_inputs,
                     "maximum_inputs": item.maximum_inputs,
                     "parameter_presets": list(item.parameter_presets),
+                    "selected_parameter_presets": list(preset_selections.get(item.family_key, ())),
                     "accepted_input_count": sum(
                         self._features[key].payload_contract_key == item.input_payload_contract_key
                         for key in aggregation_inputs
@@ -275,6 +352,7 @@ class GraphWorkspacePreviewService:
             "stages": stages,
             "blockers": blockers,
             "warnings": [],
+            "resources": resources,
         }
 
     def _stage_view(

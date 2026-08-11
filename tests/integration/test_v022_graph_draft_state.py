@@ -378,12 +378,16 @@ def test_graph_draft_revision_idempotency_and_locked_cascade() -> None:
             text(
                 """
                 SELECT b.graph_draft_revision,i.revision,i.intent_document,
-                       d.last_compiled_research_graph_id
+                       d.last_compiled_research_graph_id,g.occurrence_count,
+                       g.edge_count,g.projection_count,g.aggregation_instance_count,
+                       g.strategy_branch_count
                 FROM workspace.v022_graph_draft_compile_binding b
                 JOIN workspace.v022_draft_intent i
                   ON i.draft_intent_id=b.draft_intent_id
                 JOIN workspace.v022_graph_draft d
                   ON d.graph_draft_id=b.graph_draft_id
+                JOIN workspace.compiled_research_graph g
+                  ON g.compiled_research_graph_id=d.last_compiled_research_graph_id
                 WHERE b.graph_draft_id=:draft
                 """
             ),
@@ -399,6 +403,14 @@ def test_graph_draft_revision_idempotency_and_locked_cascade() -> None:
     assert str(bridge["last_compiled_research_graph_id"]) == compiled_payload[
         "compiled_research_graph_id"
     ]
+    estimates = selected.snapshot.derived_view["resources"]["estimates"]
+    assert estimates["feature_occurrences"] == bridge["occurrence_count"]
+    assert estimates["graph_edges"] == bridge["edge_count"] + bridge["projection_count"]
+    assert estimates["aggregation_instances"] == bridge["aggregation_instance_count"]
+    assert estimates["strategy_branches"] == bridge["strategy_branch_count"]
+    assert estimates["backtest_cells"] == (
+        bridge["aggregation_instance_count"] + bridge["strategy_branch_count"] * 6
+    )
 
 
 @pytest.mark.skipif(not DATABASE_URL, reason="STYLE_ROTATION_TEST_DATABASE_URL is not set")
