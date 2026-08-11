@@ -11,6 +11,8 @@ M7 实现 DB-8，并把 M6 编译结果推进为不可漂移的 Experiment、Com
   有序 direct inputs、Artifact lineage 与语义幂等性。
 - `M7_PANEL_EVIDENCE_PUBLICATION_CHECKPOINT.md`：发布精确有序 Common Evaluation Panel，并将
   Result、Configuration、Panel、runtime dependencies 与质量结果冻结为 Result Evidence。
+- `M7_COMPARISON_BASELINE_CHECKPOINT.md`：按 scope、protected context 与固定 Treatment
+  Dimensions 自动分类比较，并发布有方向、可缺失、带版本的 matched baseline assessment。
 
-后续仍需 Comparison/matched baseline、Product 三类版本、Enrollment/Decision、OOS/monitoring、
+后续仍需 Product 三类版本、Enrollment/Decision、OOS/monitoring、
 API 与第一屏。

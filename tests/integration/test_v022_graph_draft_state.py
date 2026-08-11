@@ -22,6 +22,10 @@ from style_rotation.data.service import SnapshotInput, SourceSnapshotService, pu
 from style_rotation.lineage.service import ArtifactService
 from style_rotation.persistence.database import reset_database
 from style_rotation.persistence.session import create_postgres_engine
+from style_rotation.v022.comparison_identity import (
+    MatchedBaselineService,
+    ResultComparisonService,
+)
 from style_rotation.v022.draft_service import (
     CascadeConfirmationRequired,
     ChangePreviewExpired,
@@ -60,7 +64,7 @@ CONTEXT = CatalogPublicationContext(
 
 class _Reader:
     def database_revision(self) -> str:
-        return "20260811_62_v022_exp_identity"
+        return "20260811_63_v022_comparison"
 
 
 def _publish_workspace_context(engine: Engine) -> None:
@@ -656,15 +660,24 @@ def test_explicit_configuration_axes_compile_exact_instances_and_branches() -> N
             row["parameter_preset_key"].removeprefix(f'{row["family_key"]}__')
             for row in preset_rows
         )
-        branch_id = connection.scalar(
+        branch_pair = connection.execute(
             text(
-                "SELECT compiled_strategy_branch_id "
-                "FROM strategy.v022_compiled_strategy_branch "
-                "WHERE compiled_research_graph_id=:graph ORDER BY branch_key LIMIT 1"
+                "SELECT no_defense.compiled_strategy_branch_id AS baseline_branch_id,"
+                "with_defense.compiled_strategy_branch_id AS subject_branch_id "
+                "FROM strategy.v022_compiled_strategy_branch no_defense "
+                "JOIN strategy.v022_compiled_strategy_branch with_defense "
+                "ON with_defense.compiled_aggregation_instance_id="
+                "no_defense.compiled_aggregation_instance_id "
+                "AND with_defense.strategy_version_id=no_defense.strategy_version_id "
+                "WHERE no_defense.compiled_research_graph_id=:graph "
+                "AND no_defense.defense_version_id IS NULL "
+                "AND with_defense.defense_version_id IS NOT NULL "
+                "ORDER BY no_defense.branch_key LIMIT 1"
             ),
             {"graph": compiled.compiled_research_graph_id},
-        )
-    assert branch_id is not None
+        ).mappings().one()
+    branch_id = branch_pair["subject_branch_id"]
+    baseline_branch_id = branch_pair["baseline_branch_id"]
     identities = ConfigurationSnapshotService(engine)
     configuration = identities.publish(
         compiled_strategy_branch_id=branch_id,
@@ -684,6 +697,11 @@ def test_explicit_configuration_axes_compile_exact_instances_and_branches() -> N
         compiled_strategy_branch_id=branch_id,
         execution_policy_document={"cost_policy": "linear_20bps_v1"},
         provenance_document={"source": "new_semantic_configuration"},
+    )
+    baseline_configuration = identities.publish(
+        compiled_strategy_branch_id=baseline_branch_id,
+        execution_policy_document={"cost_policy": "linear_10bps_v1"},
+        provenance_document={"source": "matched_none_branch"},
     )
     panel_service = CommonEvaluationPanelService(engine)
     observations = (
@@ -713,7 +731,12 @@ def test_explicit_configuration_axes_compile_exact_instances_and_branches() -> N
         configuration_snapshot_id=configuration.configuration_snapshot_id,
         common_evaluation_panel_id=panel.common_evaluation_panel_id,
         evidence_class="walk_forward_backtest",
-        evidence_document={"interval": ["2026-07-29", "2026-07-29"]},
+        evidence_document={
+            "interval": ["2026-07-29", "2026-07-29"],
+            "comparison_contexts": {
+                "portfolio": {"benchmark": "SPY", "cost": "linear_10bps_v1"}
+            },
+        },
         quality_document={"state": "accepted", "reason_codes": []},
     )
     evidence_replay = evidence_service.publish(
@@ -721,7 +744,12 @@ def test_explicit_configuration_axes_compile_exact_instances_and_branches() -> N
         configuration_snapshot_id=configuration.configuration_snapshot_id,
         common_evaluation_panel_id=panel.common_evaluation_panel_id,
         evidence_class="walk_forward_backtest",
-        evidence_document={"interval": ["2026-07-29", "2026-07-29"]},
+        evidence_document={
+            "interval": ["2026-07-29", "2026-07-29"],
+            "comparison_contexts": {
+                "portfolio": {"benchmark": "SPY", "cost": "linear_10bps_v1"}
+            },
+        },
         quality_document={"state": "accepted", "reason_codes": []},
     )
     with pytest.raises(ValueError, match="already bound to different Evidence"):
@@ -730,8 +758,64 @@ def test_explicit_configuration_axes_compile_exact_instances_and_branches() -> N
             configuration_snapshot_id=configuration.configuration_snapshot_id,
             common_evaluation_panel_id=panel.common_evaluation_panel_id,
             evidence_class="walk_forward_backtest",
-            evidence_document={"interval": ["2026-07-29", "2026-07-29"]},
+            evidence_document={
+                "interval": ["2026-07-29", "2026-07-29"],
+                "comparison_contexts": {
+                    "portfolio": {"benchmark": "SPY", "cost": "linear_10bps_v1"}
+                },
+            },
             quality_document={"state": "rejected", "reason_codes": ["late_data"]},
+        )
+    baseline_result = ArtifactService(engine).publish(
+        artifact_type="v022_test_result",
+        artifact_key="configuration_axes_none_baseline",
+        version_number=1,
+        semantic_payload={"result": "configuration_axes_none_baseline"},
+        content_payload={"metric": "0.09"},
+    )
+    baseline_evidence = evidence_service.publish(
+        result_artifact_id=baseline_result.artifact_id,
+        configuration_snapshot_id=baseline_configuration.configuration_snapshot_id,
+        common_evaluation_panel_id=panel.common_evaluation_panel_id,
+        evidence_class="walk_forward_backtest",
+        evidence_document={
+            "interval": ["2026-07-29", "2026-07-29"],
+            "comparison_contexts": {
+                "portfolio": {"benchmark": "SPY", "cost": "linear_10bps_v1"}
+            },
+        },
+        quality_document={"state": "accepted", "reason_codes": []},
+    )
+    comparison = ResultComparisonService(engine).publish(
+        left_result_evidence_snapshot_id=evidence.result_evidence_snapshot_id,
+        right_result_evidence_snapshot_id=baseline_evidence.result_evidence_snapshot_id,
+        comparison_scope="portfolio",
+    )
+    baseline_service = MatchedBaselineService(engine)
+    matched_baseline = baseline_service.publish(
+        subject_result_evidence_snapshot_id=evidence.result_evidence_snapshot_id,
+        baseline_kind="defense_none",
+        assessment_version=1,
+        result_comparison_id=comparison.result_comparison_id,
+    )
+    matched_baseline_replay = baseline_service.publish(
+        subject_result_evidence_snapshot_id=evidence.result_evidence_snapshot_id,
+        baseline_kind="defense_none",
+        assessment_version=1,
+        result_comparison_id=comparison.result_comparison_id,
+    )
+    missing_baseline = baseline_service.publish(
+        subject_result_evidence_snapshot_id=evidence.result_evidence_snapshot_id,
+        baseline_kind="deterministic_aggregation",
+        assessment_version=1,
+        reason_codes=("matched_baseline_missing",),
+    )
+    with pytest.raises(ValueError, match="must point from Defense to none"):
+        baseline_service.publish(
+            subject_result_evidence_snapshot_id=baseline_evidence.result_evidence_snapshot_id,
+            baseline_kind="defense_none",
+            assessment_version=1,
+            result_comparison_id=comparison.result_comparison_id,
         )
     with engine.connect() as connection:
         direct_inputs = connection.scalar(
@@ -769,6 +853,15 @@ def test_explicit_configuration_axes_compile_exact_instances_and_branches() -> N
     assert panel_replay.reused is True
     assert evidence_replay.reused is True
     assert evidence_replay.result_evidence_snapshot_id == evidence.result_evidence_snapshot_id
+    assert comparison.classification == "controlled"
+    assert comparison.changed_dimensions == ("defense_package",)
+    assert matched_baseline.status == "matched"
+    assert matched_baseline.baseline_result_evidence_snapshot_id == (
+        baseline_evidence.result_evidence_snapshot_id
+    )
+    assert matched_baseline_replay.reused is True
+    assert missing_baseline.status == "missing"
+    assert missing_baseline.baseline_result_evidence_snapshot_id is None
 
 
 @pytest.mark.skipif(not DATABASE_URL, reason="STYLE_ROTATION_TEST_DATABASE_URL is not set")
