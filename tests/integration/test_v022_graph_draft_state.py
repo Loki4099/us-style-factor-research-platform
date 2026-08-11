@@ -42,6 +42,13 @@ from style_rotation.v022.experiment_identity import (
     ResultEvidenceService,
 )
 from style_rotation.v022.product_identity import ProductIdentityService
+from style_rotation.v022.product_runtime import (
+    DecisionScheduleService,
+    DecisionSessionInput,
+    ProductDecisionService,
+    ProductEnrollmentService,
+    RuntimeArtifactSet,
+)
 from style_rotation.v022.publication import (
     CatalogPublicationContext,
     publish_catalog_release,
@@ -65,7 +72,7 @@ CONTEXT = CatalogPublicationContext(
 
 class _Reader:
     def database_revision(self) -> str:
-        return "20260811_64_v022_product"
+        return "20260811_65_v022_product_run"
 
 
 def _publish_workspace_context(engine: Engine) -> None:
@@ -873,6 +880,118 @@ def test_explicit_configuration_axes_compile_exact_instances_and_branches() -> N
             version_number=1,
             monitoring_policy_document={"coverage_floor": "0.50"},
         )
+    schedule = DecisionScheduleService(engine).publish(
+        schedule_key="weekly_monday_close_v1",
+        version_number=1,
+        frequency="weekly",
+        sessions=(
+            DecisionSessionInput(date(2026, 8, 3), datetime(2026, 8, 3, 20, tzinfo=UTC)),
+            DecisionSessionInput(date(2026, 8, 10), datetime(2026, 8, 10, 20, tzinfo=UTC)),
+            DecisionSessionInput(date(2026, 8, 17), datetime(2026, 8, 17, 20, tzinfo=UTC)),
+        ),
+    )
+    enrollment_service = ProductEnrollmentService(engine)
+    enrollment = enrollment_service.publish(
+        execution_version_id=execution_version.version_id,
+        qualification_version_id=qualification_version.version_id,
+        monitoring_policy_version_id=monitoring_v1.version_id,
+        decision_schedule_version_id=schedule.decision_schedule_version_id,
+        oos_anchor_cutoff_at=datetime(2026, 8, 4, 20, tzinfo=UTC),
+        activation_effective_at=datetime(2026, 8, 5, 12, tzinfo=UTC),
+    )
+    enrollment_replay = enrollment_service.publish(
+        execution_version_id=execution_version.version_id,
+        qualification_version_id=qualification_version.version_id,
+        monitoring_policy_version_id=monitoring_v1.version_id,
+        decision_schedule_version_id=schedule.decision_schedule_version_id,
+        oos_anchor_cutoff_at=datetime(2026, 8, 4, 20, tzinfo=UTC),
+        activation_effective_at=datetime(2026, 8, 5, 12, tzinfo=UTC),
+    )
+    runtime_ids = tuple(
+        ArtifactService(engine)
+        .publish(
+            artifact_type=f"v022_test_{role}",
+            artifact_key=f"product_decision_{role}",
+            version_number=1,
+            semantic_payload={"role": role},
+            content_payload={"role": role},
+        )
+        .artifact_id
+        for role in ("input", "aggregation", "strategy", "defense", "merged")
+    )
+    decision_service = ProductDecisionService(engine)
+    bridge_gap = decision_service.publish(
+        product_enrollment_id=enrollment.product_enrollment_id,
+        decision_session_id=schedule.session_ids[0],
+        evidence_class="qualification_bridge",
+        decision_status="missing",
+        decision_document={"planned_execution_date": "2026-08-04"},
+        quality_document={"state": "not_run"},
+        reason_codes=("pre_activation_session",),
+    )
+    completed_decision = decision_service.publish(
+        product_enrollment_id=enrollment.product_enrollment_id,
+        decision_session_id=schedule.session_ids[1],
+        evidence_class="prospective_oos",
+        decision_status="completed",
+        decision_document={"recommended_execution_date": "2026-08-11"},
+        quality_document={"state": "accepted"},
+        runtime_artifacts=RuntimeArtifactSet(
+            input_manifest_artifact_id=runtime_ids[0],
+            aggregation_run_artifact_id=runtime_ids[1],
+            strategy_target_artifact_id=runtime_ids[2],
+            defense_decision_artifact_id=runtime_ids[3],
+            merged_target_artifact_id=runtime_ids[4],
+        ),
+    )
+    completed_replay = decision_service.publish(
+        product_enrollment_id=enrollment.product_enrollment_id,
+        decision_session_id=schedule.session_ids[1],
+        evidence_class="prospective_oos",
+        decision_status="completed",
+        decision_document={"recommended_execution_date": "2026-08-11"},
+        quality_document={"state": "accepted"},
+        runtime_artifacts=RuntimeArtifactSet(
+            input_manifest_artifact_id=runtime_ids[0],
+            aggregation_run_artifact_id=runtime_ids[1],
+            strategy_target_artifact_id=runtime_ids[2],
+            defense_decision_artifact_id=runtime_ids[3],
+            merged_target_artifact_id=runtime_ids[4],
+        ),
+    )
+    model_state = ArtifactService(engine).publish(
+        artifact_type="v022_test_model_state",
+        artifact_key="deterministic_decision_illegal_model_state",
+        version_number=1,
+        semantic_payload={"model_state": "illegal_for_deterministic"},
+        content_payload={"model_state": "illegal_for_deterministic"},
+    )
+    with pytest.raises(ValueError, match="NULL active Model State"):
+        decision_service.publish(
+            product_enrollment_id=enrollment.product_enrollment_id,
+            decision_session_id=schedule.session_ids[2],
+            evidence_class="prospective_oos",
+            decision_status="completed",
+            decision_document={"recommended_execution_date": "2026-08-18"},
+            quality_document={"state": "accepted"},
+            runtime_artifacts=RuntimeArtifactSet(
+                input_manifest_artifact_id=runtime_ids[0],
+                aggregation_run_artifact_id=runtime_ids[1],
+                strategy_target_artifact_id=runtime_ids[2],
+                defense_decision_artifact_id=runtime_ids[3],
+                merged_target_artifact_id=runtime_ids[4],
+                active_model_state_artifact_id=model_state.artifact_id,
+            ),
+        )
+    missing_decision = decision_service.publish(
+        product_enrollment_id=enrollment.product_enrollment_id,
+        decision_session_id=schedule.session_ids[2],
+        evidence_class="prospective_oos",
+        decision_status="missing",
+        decision_document={"planned_execution_date": "2026-08-18"},
+        quality_document={"state": "not_run"},
+        reason_codes=("input_snapshot_unavailable",),
+    )
     with engine.connect() as connection:
         direct_inputs = connection.scalar(
             text(
@@ -925,6 +1044,13 @@ def test_explicit_configuration_axes_compile_exact_instances_and_branches() -> N
     assert monitoring_v2.version_number == 2
     assert monitoring_v1.fingerprint != monitoring_v2.fingerprint
     assert execution_version.version_id == execution_replay.version_id
+    assert enrollment.first_eligible_decision_session_id == schedule.session_ids[1]
+    assert enrollment_replay.reused is True
+    assert bridge_gap.oos_eligible is False
+    assert completed_decision.oos_eligible is True
+    assert completed_replay.reused is True
+    assert missing_decision.decision_status == "missing"
+    assert missing_decision.oos_eligible is True
 
 
 @pytest.mark.skipif(not DATABASE_URL, reason="STYLE_ROTATION_TEST_DATABASE_URL is not set")

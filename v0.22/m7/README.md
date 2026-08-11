@@ -15,6 +15,8 @@ M7 实现 DB-8，并把 M6 编译结果推进为不可漂移的 Experiment、Com
   Dimensions 自动分类比较，并发布有方向、可缺失、带版本的 matched baseline assessment。
 - `M7_PRODUCT_VERSION_IDENTITY_CHECKPOINT.md`：建立稳定 Product Definition，并将 Execution、
   Qualification、Monitoring Policy 三类版本分离为不可变、可独立演进的身份。
+- `M7_PRODUCT_RUNTIME_CHECKPOINT.md`：冻结 Decision Schedule 与 Enrollment OOS 锚点，并发布
+  exact runtime lineage、可显式缺失且不可跨 Execution 拼接的 Product Decision。
 
-后续仍需 Enrollment/Decision、OOS/monitoring、
+后续仍需 lifecycle、OOS monitoring、
 API 与第一屏。
