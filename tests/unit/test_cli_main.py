@@ -1,7 +1,7 @@
 import json
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
-from datetime import date
+from datetime import UTC, date, datetime
 from io import StringIO
 from unittest.mock import patch
 
@@ -63,6 +63,33 @@ class UnifiedCliTests(unittest.TestCase):
                 ]
             )
         service.assert_not_called()
+
+    def test_restore_evidence_command_requires_explicit_store_and_interval(self) -> None:
+        backup_id = "00000000-0000-0000-0000-000000000001"
+        with patch(
+            "style_rotation.cli.main._recovery_publish_restore_evidence", return_value=0
+        ) as command:
+            result = main(
+                [
+                    "recovery",
+                    "publish-restore-evidence",
+                    "--backup-record-id",
+                    backup_id,
+                    "--restored-object-root",
+                    "artifacts/restored-payloads",
+                    "--started-at",
+                    "2026-08-11T10:00:00+00:00",
+                    "--completed-at",
+                    "2026-08-11T10:15:00+00:00",
+                ]
+            )
+        self.assertEqual(result, 0)
+        command.assert_called_once_with(
+            backup_id,
+            "artifacts/restored-payloads",
+            datetime(2026, 8, 11, 10, tzinfo=UTC),
+            datetime(2026, 8, 11, 10, 15, tzinfo=UTC),
+        )
 
     def test_storage_retention_dry_run_is_explicitly_read_only(self) -> None:
         suite_id = "00000000-0000-0000-0000-000000000001"

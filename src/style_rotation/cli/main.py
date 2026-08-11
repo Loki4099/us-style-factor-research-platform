@@ -136,6 +136,8 @@ from style_rotation.strategy.grid import publish_strategy_target_grid
 from style_rotation.strategy.product_service import publish_strategy_product
 from style_rotation.strategy.service import publish_strategy_catalog
 from style_rotation.strategy.target_publication import StrategyTargetPublicationService
+from style_rotation.v022.payload_runtime import LocalPayloadObjectStore
+from style_rotation.v022.recovery_drill import RestoreDrillService
 from style_rotation.workspace.catalog import publish_component_catalog
 from style_rotation.workspace.release_gates import ReleaseGateEvidenceService
 
@@ -240,6 +242,25 @@ def _backup_restore_test(backup_record_id: str, docker_service: str) -> int:
         create_postgres_engine(settings.database_url), settings.database_url
     ).restore_test(uuid.UUID(backup_record_id), docker_service=docker_service)
     print(json.dumps(result.to_dict(), indent=2, ensure_ascii=False))
+    return 0
+
+
+def _recovery_publish_restore_evidence(
+    backup_record_id: str,
+    restored_object_root: str,
+    started_at: datetime,
+    completed_at: datetime,
+) -> int:
+    _require_cli_operator()
+    result = RestoreDrillService(
+        create_postgres_engine(get_settings().database_url)
+    ).publish_restored_store(
+        backup_record_id=uuid.UUID(backup_record_id),
+        restored_object_store=LocalPayloadObjectStore(Path(restored_object_root)),
+        started_at=started_at,
+        completed_at=completed_at,
+    )
+    print(json.dumps(asdict(result), indent=2, ensure_ascii=False, default=str))
     return 0
 
 
@@ -1522,6 +1543,29 @@ def build_parser() -> argparse.ArgumentParser:
     backup_restore_parser.add_argument("--docker-service", required=True)
     backup_restore_parser.set_defaults(
         handler=lambda args: _backup_restore_test(args.backup_record_id, args.docker_service)
+    )
+
+    recovery_parser = subparsers.add_parser(
+        "recovery", help="Publish operator-verified v0.22 recovery evidence"
+    )
+    recovery_subparsers = recovery_parser.add_subparsers(
+        dest="recovery_command", required=True
+    )
+    restore_evidence_parser = recovery_subparsers.add_parser(
+        "publish-restore-evidence",
+        help="Read every restored strong-root Payload Object and publish restore evidence",
+    )
+    restore_evidence_parser.add_argument("--backup-record-id", required=True)
+    restore_evidence_parser.add_argument("--restored-object-root", required=True)
+    restore_evidence_parser.add_argument("--started-at", required=True, type=_parse_datetime)
+    restore_evidence_parser.add_argument("--completed-at", required=True, type=_parse_datetime)
+    restore_evidence_parser.set_defaults(
+        handler=lambda args: _recovery_publish_restore_evidence(
+            args.backup_record_id,
+            args.restored_object_root,
+            args.started_at,
+            args.completed_at,
+        )
     )
 
     storage_parser = subparsers.add_parser(

@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import io
 import os
+import re
 import tempfile
 import uuid
 from collections.abc import Callable, Mapping
@@ -133,6 +134,21 @@ class LocalPayloadObjectStore:
             storage_uri=f"payload-object://sha256/{content_hash}.{file_extension}",
             byte_size=len(content),
         )
+
+    def observe(self, storage_uri: str) -> tuple[str, int]:
+        """Read an object from this restored root and return its actual hash and size."""
+
+        match = re.fullmatch(
+            r"payload-object://sha256/([0-9a-f]{64})\.([a-z0-9][a-z0-9._-]{0,19})",
+            storage_uri,
+        )
+        if match is None:
+            raise ValueError("storage_uri is not a canonical Payload Object URI")
+        target = (self._root / "sha256" / f"{match.group(1)}.{match.group(2)}").resolve()
+        if target.parent != (self._root / "sha256").resolve():
+            raise ValueError("storage_uri escapes the Payload Object root")
+        content = target.read_bytes()
+        return hashlib.sha256(content).hexdigest(), len(content)
 
 
 def publish_node_output(

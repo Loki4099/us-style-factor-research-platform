@@ -48,5 +48,10 @@ scope 控制。后台 Worker 继续使用独立的受限 service principal，不
 ## 后续 M8
 
 CLI 的数据库 upgrade/reset、backup create/restore-test、幂等响应修复和 Artifact invalidate 已要求服务端配置
-授予 `operator` role；研究者身份会在接触数据库或文件写入前 fail closed。下一切片继续接入 Object Store
-恢复回读、Restore Evidence publication、rollback probe 与最终 release runbook。
+授予 `operator` role；研究者身份会在接触数据库或文件写入前 fail closed。
+
+`recovery publish-restore-evidence` 现在接收恢复后的 Object Store 根目录，并以数据库强 root inventory 中的
+canonical `payload-object://` URI 逐对象读取真实字节、重算 SHA-256 与 byte size。缺失、hash 不同、大小不同
+均发布为不可通过 Gate 的 blocker，路径逃逸和非 canonical URI 直接拒绝；客户端不能手填“观测 hash”冒充回读。
+
+下一切片继续接入 rollback probe publication 与最终 release runbook。

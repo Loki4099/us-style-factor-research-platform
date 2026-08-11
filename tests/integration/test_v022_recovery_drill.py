@@ -19,7 +19,6 @@ from style_rotation.v022.incremental_runtime import (
 from style_rotation.v022.payload_runtime import LocalPayloadObjectStore, publish_node_output
 from style_rotation.v022.publication import publish_catalog_release
 from style_rotation.v022.recovery_drill import (
-    RestoredObjectObservation,
     RestoreDrillService,
     RollbackDrillService,
     RollbackProbe,
@@ -80,7 +79,7 @@ def test_recovery_drills_fail_closed_and_publish_typed_rollback_evidence(
     node_run_id = _publish_node_run(engine, node_version_id, node_artifact_id)
     record_partition_plan(engine, node_run_id=node_run_id, plan=plan)
     source_store = LocalPayloadObjectStore(tmp_path / "source_payloads")
-    published_output = publish_node_output(
+    publish_node_output(
         engine,
         object_store=source_store,
         node_run_id=node_run_id,
@@ -89,28 +88,23 @@ def test_recovery_drills_fail_closed_and_publish_typed_rollback_evidence(
         executed_payloads=(_payload(plan.partitions[0], 0),),
         retention_class="product",
     )
+    missing_restore = RestoreDrillService(engine).publish_restored_store(
+        backup_record_id=backup_id,
+        restored_object_store=LocalPayloadObjectStore(tmp_path / "missing_restored_payloads"),
+        started_at=now - timedelta(minutes=1),
+        completed_at=now + timedelta(minutes=1),
+    )
+    assert missing_restore.ready_for_gate is False
+    assert len(missing_restore.blocker_codes) == 1
+    assert missing_restore.blocker_codes[0].startswith("missing_object:")
+
     source_object = next((tmp_path / "source_payloads" / "sha256").iterdir())
-    restored_object = LocalPayloadObjectStore(tmp_path / "restored_payloads").publish(
+    LocalPayloadObjectStore(tmp_path / "restored_payloads").publish(
         source_object.read_bytes(), file_extension="parquet"
     )
-    with engine.connect() as connection:
-        payload_object_id = connection.scalar(text("""
-            SELECT partition.payload_object_id
-            FROM data.payload_manifest_partition link
-            JOIN data.payload_partition partition
-              ON partition.payload_partition_id=link.payload_partition_id
-            WHERE link.payload_manifest_id=:manifest
-        """), {"manifest": published_output.payload_manifest_id})
-    assert payload_object_id is not None
-    verified_restore = RestoreDrillService(engine).publish(
+    verified_restore = RestoreDrillService(engine).publish_restored_store(
         backup_record_id=backup_id,
-        observations=(
-            RestoredObjectObservation(
-                payload_object_id,
-                restored_object.content_hash,
-                restored_object.byte_size,
-            ),
-        ),
+        restored_object_store=LocalPayloadObjectStore(tmp_path / "restored_payloads"),
         started_at=now - timedelta(minutes=1),
         completed_at=now + timedelta(minutes=1),
     )

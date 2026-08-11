@@ -11,6 +11,7 @@ from sqlalchemy.engine import Connection, RowMapping
 
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.lineage.service import ArtifactService, DependencyInput
+from style_rotation.v022.payload_runtime import LocalPayloadObjectStore
 
 
 @dataclass(frozen=True, slots=True)
@@ -184,6 +185,35 @@ class RestoreDrillService:
             publication.reused,
         )
 
+    def publish_restored_store(
+        self,
+        *,
+        backup_record_id: uuid.UUID,
+        restored_object_store: LocalPayloadObjectStore,
+        started_at: datetime,
+        completed_at: datetime | None = None,
+    ) -> RestoreDrillPublication:
+        """Read every DB-declared strong root from the restored Object Store."""
+
+        observations: list[RestoredObjectObservation] = []
+        observed_ids: set[uuid.UUID] = set()
+        for row in self._strong_object_inventory():
+            object_id = row["payload_object_id"]
+            if object_id in observed_ids:
+                continue
+            try:
+                content_hash, byte_size = restored_object_store.observe(row["storage_uri"])
+            except FileNotFoundError:
+                continue
+            observations.append(RestoredObjectObservation(object_id, content_hash, byte_size))
+            observed_ids.add(object_id)
+        return self.publish(
+            backup_record_id=backup_record_id,
+            observations=tuple(observations),
+            started_at=started_at,
+            completed_at=completed_at,
+        )
+
     def _backup(self, backup_id: uuid.UUID) -> RowMapping:
         with self._engine.connect() as connection:
             row = connection.execute(
@@ -200,7 +230,8 @@ class RestoreDrillService:
                 SELECT DISTINCT manifest.payload_manifest_id,
                        manifest.artifact_id AS manifest_artifact_id,
                        object.payload_object_id,object.object_content_hash,
-                       object.byte_size,object.object_state,object.verification_status
+                       object.storage_uri,object.byte_size,object.object_state,
+                       object.verification_status
                   FROM data.payload_manifest manifest
                   JOIN lineage.artifact artifact ON artifact.artifact_id=manifest.artifact_id
                   JOIN data.payload_manifest_partition link

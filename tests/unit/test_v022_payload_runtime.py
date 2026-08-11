@@ -31,3 +31,31 @@ def test_local_object_store_rejects_corrupt_existing_content(tmp_path: Path) -> 
 
     with pytest.raises(ValueError, match="corrupt"):
         store.publish(content, file_extension="parquet")
+
+
+def test_local_object_store_observes_actual_restored_bytes(tmp_path: Path) -> None:
+    store = LocalPayloadObjectStore(tmp_path)
+    published = store.publish(b"restored bytes", file_extension="parquet")
+
+    assert store.observe(published.storage_uri) == (published.content_hash, 14)
+
+    path = tmp_path / "sha256" / f"{published.content_hash}.parquet"
+    path.write_bytes(b"corrupt restored bytes")
+    actual_hash, actual_size = store.observe(published.storage_uri)
+    assert actual_hash == hashlib.sha256(b"corrupt restored bytes").hexdigest()
+    assert actual_size == 22
+
+
+@pytest.mark.parametrize(
+    "storage_uri",
+    (
+        "payload-object://sha256/../../secret.parquet",
+        f"payload-object://sha256/{'a' * 64}.PARQUET",
+        f"file:///{'a' * 64}.parquet",
+    ),
+)
+def test_local_object_store_rejects_noncanonical_observation_uri(
+    tmp_path: Path, storage_uri: str
+) -> None:
+    with pytest.raises(ValueError, match="canonical"):
+        LocalPayloadObjectStore(tmp_path).observe(storage_uri)
