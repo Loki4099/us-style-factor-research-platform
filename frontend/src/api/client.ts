@@ -2,6 +2,7 @@ import type { components } from "./schema.generated";
 
 export type HealthResponse = components["schemas"]["HealthResponse"];
 export type CapabilitiesResponse = components["schemas"]["CapabilitiesResponse"];
+export type SessionContextResponse = components["schemas"]["SessionContextResponse"];
 export type ArtifactListResponse = components["schemas"]["ArtifactListResponse"];
 export type ArtifactDetailResponse = components["schemas"]["ArtifactDetailResponse"];
 export type LineageManifestResponse = components["schemas"]["LineageManifestResponse"];
@@ -100,6 +101,20 @@ async function putJson<T>(path: string, body: unknown): Promise<T> {
   return await response.json() as T;
 }
 
+let sessionPromise: Promise<SessionContextResponse> | undefined;
+
+function authenticatedSession(): Promise<SessionContextResponse> {
+  sessionPromise ??= getJson<SessionContextResponse>("/api/v2/session").catch((error: unknown) => {
+    sessionPromise = undefined;
+    throw error;
+  });
+  return sessionPromise;
+}
+
+async function authenticatedActorKey(): Promise<string> {
+  return (await authenticatedSession()).actor_key;
+}
+
 interface AssetCatalogFilters {
   search?: string;
   category?: string;
@@ -120,6 +135,7 @@ function assetCatalogPage(filters: AssetCatalogFilters = {}) {
 
 export const api = {
   health: () => getJson<HealthResponse>("/api/v2/health"),
+  session: authenticatedSession,
   capabilities: () => getJson<CapabilitiesResponse>("/api/v2/capabilities"),
   assets: assetCatalogPage,
   allAssets: async (filters: Omit<AssetCatalogFilters, "limit" | "offset"> = {}) => {
@@ -191,12 +207,12 @@ export const api = {
     })),
     aggregation_family_keys: input.aggregationFamilyKeys,
   }),
-  createGraphDraft: (input: {
+  createGraphDraft: async (input: {
     idempotencyKey: string;
     frequency?: "weekly" | "monthly";
     assetContextKey?: string;
   }) => postJson<GraphDraftSnapshotResponse>("/api/v2/workspace/graph-drafts", {
-    researcher_key: "local",
+    researcher_key: await authenticatedActorKey(),
     draft_key: "browser_default_v1",
     name: "v0.22 Graph Workspace",
     idempotency_key: input.idempotencyKey,
@@ -208,7 +224,7 @@ export const api = {
     getJson<GraphDraftSnapshotResponse>(
       `/api/v2/workspace/graph-drafts/${encodeURIComponent(graphDraftId)}`,
     ),
-  cloneGraphDraftRevision: (graphDraftId: string, input: {
+  cloneGraphDraftRevision: async (graphDraftId: string, input: {
     sourceRevision: number;
     draftKey: string;
     name: string;
@@ -216,7 +232,7 @@ export const api = {
     `/api/v2/workspace/graph-drafts/${encodeURIComponent(graphDraftId)}/clones`,
     {
       source_revision: input.sourceRevision,
-      researcher_key: "local",
+      researcher_key: await authenticatedActorKey(),
       draft_key: input.draftKey,
       name: input.name,
       idempotency_key: crypto.randomUUID(),
@@ -241,7 +257,7 @@ export const api = {
       + `/stages/${input.stageNo}/families?${search.toString()}`,
     );
   },
-  applyGraphDraftEvent: (graphDraftId: string, input: {
+  applyGraphDraftEvent: async (graphDraftId: string, input: {
     expectedRevision: number;
     eventType: string;
     event: Record<string, unknown>;
@@ -249,13 +265,13 @@ export const api = {
     `/api/v2/workspace/graph-drafts/${encodeURIComponent(graphDraftId)}/events`,
     {
       expected_revision: input.expectedRevision,
-      actor_key: "local",
+      actor_key: await authenticatedActorKey(),
       idempotency_key: crypto.randomUUID(),
       event_type: input.eventType,
       event: input.event,
     },
   ),
-  previewGraphDraftChange: (graphDraftId: string, input: {
+  previewGraphDraftChange: async (graphDraftId: string, input: {
     expectedRevision: number;
     featureKey: string;
     stageNo: 0 | 1 | 2 | 3;
@@ -263,40 +279,41 @@ export const api = {
     `/api/v2/workspace/graph-drafts/${encodeURIComponent(graphDraftId)}/change-previews`,
     {
       expected_revision: input.expectedRevision,
-      actor_key: "local",
+      actor_key: await authenticatedActorKey(),
       feature_key: input.featureKey,
       stage_no: input.stageNo,
     },
   ),
-  previewGraphCatalogRebase: (graphDraftId: string, expectedRevision: number) =>
+  previewGraphCatalogRebase: async (graphDraftId: string, expectedRevision: number) =>
     postJson<GraphChangePreviewResponse>(
       `/api/v2/workspace/graph-drafts/${encodeURIComponent(graphDraftId)}/rebase-previews`,
-      { expected_revision: expectedRevision, actor_key: "local" },
+      { expected_revision: expectedRevision, actor_key: await authenticatedActorKey() },
     ),
-  confirmGraphDraftChange: (graphDraftId: string, impactToken: string, expectedRevision: number) =>
+  confirmGraphDraftChange: async (graphDraftId: string, impactToken: string, expectedRevision: number) =>
     postJson<GraphDraftSnapshotResponse>(
       `/api/v2/workspace/graph-drafts/${encodeURIComponent(graphDraftId)}/change-previews/${encodeURIComponent(impactToken)}/confirm`,
       {
         expected_revision: expectedRevision,
-        actor_key: "local",
+        actor_key: await authenticatedActorKey(),
         idempotency_key: crypto.randomUUID(),
       },
     ),
-  compileGraphDraft: (graphDraftId: string, expectedRevision: number) =>
+  compileGraphDraft: async (graphDraftId: string, expectedRevision: number) =>
     postJson<GraphDraftCompileResponse>(
       `/api/v2/workspace/graph-drafts/${encodeURIComponent(graphDraftId)}/compile`,
       {
         expected_revision: expectedRevision,
-        actor_key: "local",
+        actor_key: await authenticatedActorKey(),
         idempotency_key: crypto.randomUUID(),
       },
     ),
-  workspaceDraft: (researcherId = "local", draftKey = "default") =>
-    getJson<WorkspaceDraftResponse>(
+  workspaceDraft: async (draftKey = "default") => {
+    const researcherId = await authenticatedActorKey();
+    return getJson<WorkspaceDraftResponse>(
       `/api/v2/workspace/drafts/${encodeURIComponent(researcherId)}/${encodeURIComponent(draftKey)}`,
-    ),
+    );
+  },
   saveWorkspaceDraft: (input: {
-    researcherId?: string;
     draftKey?: string;
     name: string;
     expectedRevision: number | null;
@@ -310,8 +327,7 @@ export const api = {
       modelTargetKeys: string[];
       strategyPresetKeys: string[];
     };
-  }) => {
-    const researcherId = input.researcherId ?? "local";
+  }) => authenticatedActorKey().then((researcherId) => {
     const draftKey = input.draftKey ?? "default";
     return putJson<WorkspaceDraftResponse>(
       `/api/v2/workspace/drafts/${encodeURIComponent(researcherId)}/${encodeURIComponent(draftKey)}`,
@@ -333,15 +349,15 @@ export const api = {
         },
       },
     );
-  },
+  }),
   releaseGates: () => getJson<ReleaseGateResponse>("/api/v2/release-gates"),
-  submitWorkspaceSuite: (
+  submitWorkspaceSuite: async (
     expectedRevision: number,
     suiteMode: "formal" | "exploratory" = "exploratory",
   ) =>
     postJson<WorkspaceSuiteSubmitResponse>("/api/v2/workspace/suites", {
       idempotency_key: crypto.randomUUID(),
-      researcher_id: "local",
+      researcher_id: await authenticatedActorKey(),
       draft_key: "default",
       expected_revision: expectedRevision,
       suite_mode: suiteMode,
@@ -382,7 +398,7 @@ export const api = {
     getJson<ProductDetailResponse>(`/api/v2/products/${enrollmentId}`),
   productRecommendation: (enrollmentId: string) =>
     getJson<ProductRecommendationResponse>(`/api/v2/products/${enrollmentId}/recommendation`),
-  changeProductLifecycle: (enrollmentId: string, input: {
+  changeProductLifecycle: async (enrollmentId: string, input: {
     target: "active" | "suspended" | "retired" | "invalidated";
     expectedRevision: number;
     reason: string;
@@ -395,12 +411,12 @@ export const api = {
       expected_revision: input.expectedRevision,
       reason_code: `manual_${input.target}`,
       reason: input.reason,
-      researcher_id: "local",
+      researcher_id: await authenticatedActorKey(),
       requested_at: new Date().toISOString(),
       effective_at: input.effectiveAt,
     },
   ),
-  changeProductAlert: (
+  changeProductAlert: async (
     alertId: string,
     target: "acknowledged" | "resolved" | "superseded",
   ) => postJson<ProductAlertChangeResponse>(
@@ -408,12 +424,12 @@ export const api = {
     {
       idempotency_key: crypto.randomUUID(),
       target,
-      researcher_id: "local",
+      researcher_id: await authenticatedActorKey(),
       note: null,
       occurred_at: new Date().toISOString(),
     },
   ),
-  recordProductReview: (
+  recordProductReview: async (
     enrollmentId: string,
     input: { decision: "continue" | "suspend" | "retire" | "replace"; reason: string },
   ) => postJson<ProductReviewResponse>(
@@ -421,7 +437,7 @@ export const api = {
     {
       idempotency_key: crypto.randomUUID(),
       decision: input.decision,
-      researcher_id: "local",
+      researcher_id: await authenticatedActorKey(),
       reason: input.reason,
       evidence: {},
       reviewed_at: new Date().toISOString(),
@@ -467,7 +483,7 @@ export const api = {
     getJson<PromotionQualificationResponse>(
       `/api/v2/experiments/results/${artifactId}/qualification`,
     ),
-  promoteResult: (artifactId: string, input: {
+  promoteResult: async (artifactId: string, input: {
     name: string;
     selectionReason: string;
     note?: string;
@@ -476,7 +492,7 @@ export const api = {
     {
       idempotency_key: crypto.randomUUID(),
       name: input.name,
-      researcher_id: "local",
+      researcher_id: await authenticatedActorKey(),
       selection_reason: input.selectionReason,
       note: input.note || null,
     },

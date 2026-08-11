@@ -16,6 +16,13 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from style_rotation import __version__
+from style_rotation.api.actor_context import (
+    ActorClaimMismatch,
+    ActorContext,
+    ActorRoleDenied,
+    TrustedLocalActorContext,
+    require_actor_claim,
+)
 from style_rotation.api.commands import ApplicationCommandService
 from style_rotation.api.query import ArtifactQueryService
 from style_rotation.api.schemas import (
@@ -72,6 +79,7 @@ from style_rotation.api.schemas import (
     QualityState,
     QualitySummary,
     ReleaseGateResponse,
+    SessionContextResponse,
     SignalDiagnosticItem,
     SignalOverviewResponse,
     SignalResearchExportJobResponse,
@@ -327,6 +335,7 @@ def create_app(
     graph_drafts: GraphDraftService | None = None,
     mutation_admission: MutationAdmissionService | None = None,
     release_control: ReleaseControlService | None = None,
+    actor_context: ActorContext | None = None,
 ) -> FastAPI:
     application_engine = None
     if reader is None:
@@ -346,6 +355,12 @@ def create_app(
         release_control = ReleaseControlService(application_engine)
     if mutation_admission is None and application_engine is not None:
         mutation_admission = MutationAdmissionService(application_engine)
+    if actor_context is None and application_engine is not None:
+        settings = get_settings()
+        actor_context = TrustedLocalActorContext(
+            actor_key=settings.api_actor_key,
+            operator_enabled=settings.api_operator_enabled,
+        )
     product_recommendations = (
         ProductRecommendationService(application_engine) if application_engine is not None else None
     )
@@ -427,6 +442,30 @@ def create_app(
             ).model_dump(),
         )
 
+    @app.exception_handler(ActorClaimMismatch)
+    async def actor_claim_mismatch(
+        _request: Request, error: ActorClaimMismatch
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=403,
+            content=ApiError(
+                code="actor_claim_mismatch",
+                message=str(error),
+                details={"authenticated_actor": error.authenticated_actor},
+            ).model_dump(),
+        )
+
+    @app.exception_handler(ActorRoleDenied)
+    async def actor_role_denied(_request: Request, error: ActorRoleDenied) -> JSONResponse:
+        return JSONResponse(
+            status_code=403,
+            content=ApiError(
+                code="actor_role_denied",
+                message=str(error),
+                details={"required_role": error.required_role},
+            ).model_dump(),
+        )
+
     def require_mutation(scope: MutationScope) -> None:
         if mutation_admission is not None:
             mutation_admission.require(scope)
@@ -436,6 +475,9 @@ def create_app(
     ) -> dict[str, Any]:
         require_mutation(scope)
         return operation()
+
+    def authenticated_actor(claimed_actor: str) -> str:
+        return require_actor_claim(actor_context, claimed_actor)
 
     @app.exception_handler(ProductRevisionConflict)
     async def product_revision_conflict(
@@ -576,6 +618,19 @@ def create_app(
             v022_explicit_creation_allowed=status.v022_explicit_creation_allowed,
         )
 
+    @app.get("/api/v2/session", response_model=SessionContextResponse, tags=["system"])
+    def session_context() -> SessionContextResponse:
+        if actor_context is None:
+            raise HTTPException(status_code=503, detail="Authenticated Actor unavailable")
+        actor = actor_context.current()
+        return SessionContextResponse(
+            context=_context(),
+            quality=QualitySummary(state="ok"),
+            actor_key=actor.actor_key,
+            roles=sorted(actor.roles),
+            authentication_source=actor.authentication_source,
+        )
+
     @app.get("/api/v2/capabilities", response_model=CapabilitiesResponse, tags=["system"])
     def capabilities() -> CapabilitiesResponse:
         available = {
@@ -606,6 +661,7 @@ def create_app(
                 "health",
                 "capabilities",
                 "release_control",
+                "session",
                 "assets",
                 "data_requirements",
                 "data_overview",
@@ -755,6 +811,7 @@ def create_app(
     ) -> ProductPromotionResponse:
         if commands is None:
             raise HTTPException(status_code=503, detail="Product commands unavailable")
+        actor_key = authenticated_actor(request.researcher_id)
         return ProductPromotionResponse(
             context=_context(),
             quality=QualitySummary(state="ok"),
@@ -767,7 +824,7 @@ def create_app(
                     lambda: commands.promote_result(
                         artifact_id,
                         name=request.name,
-                        researcher_id=request.researcher_id,
+                        researcher_id=actor_key,
                         selection_reason=request.selection_reason,
                         note=request.note,
                     ),
@@ -1335,9 +1392,10 @@ def create_app(
     def create_graph_draft(request: GraphDraftCreateRequest) -> GraphDraftSnapshotResponse:
         if graph_drafts is None:
             raise HTTPException(status_code=503, detail="Graph Draft commands unavailable")
+        actor_key = authenticated_actor(request.researcher_key)
         require_mutation("v022_research")
         snapshot = graph_drafts.create(
-            researcher_key=request.researcher_key,
+            researcher_key=actor_key,
             draft_key=request.draft_key,
             name=request.name,
             idempotency_key=request.idempotency_key,
@@ -1367,12 +1425,13 @@ def create_app(
     ) -> GraphDraftSnapshotResponse:
         if graph_drafts is None:
             raise HTTPException(status_code=503, detail="Graph Draft commands unavailable")
+        actor_key = authenticated_actor(request.researcher_key)
         require_mutation("v022_research")
         return graph_draft_response(
             graph_drafts.clone_revision(
                 graph_draft_id,
                 source_revision=request.source_revision,
-                researcher_key=request.researcher_key,
+                researcher_key=actor_key,
                 draft_key=request.draft_key,
                 name=request.name,
                 idempotency_key=request.idempotency_key,
@@ -1420,11 +1479,12 @@ def create_app(
     ) -> GraphDraftSnapshotResponse:
         if graph_drafts is None:
             raise HTTPException(status_code=503, detail="Graph Draft commands unavailable")
+        actor_key = authenticated_actor(request.actor_key)
         require_mutation("v022_research")
         result = graph_drafts.apply_event(
             graph_draft_id,
             expected_revision=request.expected_revision,
-            actor_key=request.actor_key,
+            actor_key=actor_key,
             idempotency_key=request.idempotency_key,
             event_type=request.event_type,
             event=request.event,
@@ -1441,11 +1501,12 @@ def create_app(
     ) -> GraphChangePreviewResponse:
         if graph_drafts is None:
             raise HTTPException(status_code=503, detail="Graph Draft commands unavailable")
+        actor_key = authenticated_actor(request.actor_key)
         require_mutation("v022_research")
         preview = graph_drafts.preview_cascade_deselect(
             graph_draft_id,
             expected_revision=request.expected_revision,
-            actor_key=request.actor_key,
+            actor_key=actor_key,
             feature_key=request.feature_key,
             stage_no=request.stage_no,
         )
@@ -1463,11 +1524,12 @@ def create_app(
     ) -> GraphChangePreviewResponse:
         if graph_drafts is None:
             raise HTTPException(status_code=503, detail="Graph Draft commands unavailable")
+        actor_key = authenticated_actor(request.actor_key)
         require_mutation("v022_research")
         preview = graph_drafts.preview_catalog_rebase(
             graph_draft_id,
             expected_revision=request.expected_revision,
-            actor_key=request.actor_key,
+            actor_key=actor_key,
         )
         return GraphChangePreviewResponse(
             context=_context(), quality=QualitySummary(state="warning"), **preview.to_dict()
@@ -1485,12 +1547,13 @@ def create_app(
     ) -> GraphDraftSnapshotResponse:
         if graph_drafts is None:
             raise HTTPException(status_code=503, detail="Graph Draft commands unavailable")
+        actor_key = authenticated_actor(request.actor_key)
         require_mutation("v022_research")
         snapshot = graph_drafts.confirm_change_preview(
             graph_draft_id,
             impact_token,
             expected_revision=request.expected_revision,
-            actor_key=request.actor_key,
+            actor_key=actor_key,
             idempotency_key=request.idempotency_key,
         )
         return graph_draft_response(snapshot, applied=True)
@@ -1505,11 +1568,12 @@ def create_app(
     ) -> GraphDraftCompileResponse:
         if graph_drafts is None:
             raise HTTPException(status_code=503, detail="Graph Draft commands unavailable")
+        actor_key = authenticated_actor(request.actor_key)
         require_mutation("v022_research")
         outcome = graph_drafts.compile(
             graph_draft_id,
             expected_revision=request.expected_revision,
-            actor_key=request.actor_key,
+            actor_key=actor_key,
             idempotency_key=request.idempotency_key,
         )
         return GraphDraftCompileResponse(
@@ -1542,6 +1606,7 @@ def create_app(
             raise HTTPException(status_code=422, detail="Draft path and body identity differ")
         if commands is None:
             raise HTTPException(status_code=503, detail="Workspace commands unavailable")
+        actor_key = authenticated_actor(researcher_id)
         return WorkspaceDraftResponse(
             context=_context(),
             quality=QualitySummary(state="ok"),
@@ -1552,7 +1617,7 @@ def create_app(
                 operation=lambda: admitted_operation(
                     "v021_research",
                     lambda: commands.save_workspace_draft(
-                        researcher_id=researcher_id,
+                        researcher_id=actor_key,
                         draft_key=draft_key,
                         name=request.name,
                         selection=request.selection.model_dump(mode="json"),
@@ -1572,6 +1637,7 @@ def create_app(
     ) -> WorkspaceSuiteSubmitResponse:
         if commands is None:
             raise HTTPException(status_code=503, detail="Workspace commands unavailable")
+        actor_key = authenticated_actor(request.researcher_id)
         payload = WorkspaceSuiteSubmitResponse(
             context=_context(),
             quality=QualitySummary(state="ok"),
@@ -1582,7 +1648,7 @@ def create_app(
                 operation=lambda: admitted_operation(
                     "v021_research",
                     lambda: commands.submit_workspace_draft(
-                        researcher_id=request.researcher_id,
+                        researcher_id=actor_key,
                         draft_key=request.draft_key,
                         expected_revision=request.expected_revision,
                         suite_mode=request.suite_mode,
@@ -1726,6 +1792,7 @@ def create_app(
     ) -> ProductLifecycleChangeResponse:
         if commands is None:
             raise HTTPException(status_code=503, detail="Product commands unavailable")
+        actor_key = authenticated_actor(request.researcher_id)
         return ProductLifecycleChangeResponse(
             context=_context(),
             quality=QualitySummary(state="ok"),
@@ -1741,7 +1808,7 @@ def create_app(
                         expected_revision=request.expected_revision,
                         reason_code=request.reason_code,
                         reason=request.reason,
-                        researcher_id=request.researcher_id,
+                        researcher_id=actor_key,
                         requested_at=request.requested_at,
                         effective_at=request.effective_at,
                     ),
@@ -1760,6 +1827,7 @@ def create_app(
     ) -> ProductAlertChangeResponse:
         if commands is None:
             raise HTTPException(status_code=503, detail="Product commands unavailable")
+        actor_key = authenticated_actor(request.researcher_id)
         return ProductAlertChangeResponse(
             context=_context(),
             quality=QualitySummary(state="ok"),
@@ -1772,7 +1840,7 @@ def create_app(
                     lambda: commands.change_product_alert(
                         alert_id,
                         target=request.target,
-                        researcher_id=request.researcher_id,
+                        researcher_id=actor_key,
                         note=request.note,
                         occurred_at=request.occurred_at,
                     ),
@@ -1790,6 +1858,7 @@ def create_app(
     ) -> ProductReviewResponse:
         if commands is None:
             raise HTTPException(status_code=503, detail="Product commands unavailable")
+        actor_key = authenticated_actor(request.researcher_id)
         return ProductReviewResponse(
             context=_context(),
             quality=QualitySummary(state="ok"),
@@ -1802,7 +1871,7 @@ def create_app(
                     lambda: commands.record_product_review(
                         enrollment_id,
                         decision=request.decision,
-                        researcher_id=request.researcher_id,
+                        researcher_id=actor_key,
                         reason=request.reason,
                         evidence=request.evidence,
                         reviewed_at=request.reviewed_at,

@@ -6,6 +6,7 @@ from typing import Any
 
 from fastapi.testclient import TestClient
 
+from style_rotation.api.actor_context import TrustedLocalActorContext
 from style_rotation.api.app import create_app
 from style_rotation.v022.mutation_admission import (
     MutationAdmissionDecision,
@@ -176,3 +177,37 @@ def test_maintenance_blocks_persistent_graph_preview_but_allows_pure_preview() -
 
     pure = client.post("/api/v2/workspace/graph-preview", json={})
     assert pure.status_code == 200
+
+
+def test_api_actor_comes_from_server_context_and_rejects_spoofed_claim() -> None:
+    admission = _Admission("explicit_eligible")
+    actor_context = TrustedLocalActorContext(actor_key="local", operator_enabled=False)
+    client = TestClient(
+        create_app(
+            _Reader(),
+            graph_drafts=object(),  # type: ignore[arg-type]
+            mutation_admission=admission,  # type: ignore[arg-type]
+            actor_context=actor_context,
+        )
+    )
+    session = client.get("/api/v2/session")
+    assert session.status_code == 200
+    assert session.json()["actor_key"] == "local"
+    assert session.json()["roles"] == ["researcher"]
+    assert session.json()["authentication_source"] == (
+        "trusted_local_server_configuration"
+    )
+
+    spoofed = client.post(
+        "/api/v2/workspace/graph-drafts",
+        json={
+            "researcher_key": "another-user",
+            "draft_key": "spoofed",
+            "name": "must not reach service",
+            "idempotency_key": str(uuid.uuid4()),
+        },
+    )
+    assert spoofed.status_code == 403
+    assert spoofed.json()["code"] == "actor_claim_mismatch"
+    assert spoofed.json()["details"] == {"authenticated_actor": "local"}
+    assert admission.calls == []

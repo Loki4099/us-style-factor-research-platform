@@ -46,6 +46,14 @@ class V022ReleaseControlResponse(ApiModel):
     v022_explicit_creation_allowed: bool
 
 
+class SessionContextResponse(ApiModel):
+    context: ApiContext
+    quality: QualitySummary
+    actor_key: str
+    roles: list[Literal["researcher", "operator"]]
+    authentication_source: str
+
+
 class V022ExperimentIdentityItem(ApiModel):
     result_evidence_snapshot_id: UUID
     evidence_artifact_id: UUID

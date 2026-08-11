@@ -21,6 +21,8 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     system_version: str = "0.21.0"
     catalog_publisher_actor: str = "local_researcher"
+    api_actor_key: str = "local"
+    api_operator_enabled: bool = True
     cell_result_directory: str = "artifacts/cell_result_payloads"
     signal_export_directory: str = "artifacts/signal_research_exports"
     api_host: str = "127.0.0.1"

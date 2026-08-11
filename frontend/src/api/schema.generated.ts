@@ -446,6 +446,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/release-control": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Release Control Status */
+        get: operations["release_control_status_api_v2_release_control_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/release-gates": {
         parameters: {
             query?: never;
@@ -455,6 +472,23 @@ export interface paths {
         };
         /** Release Gates */
         get: operations["release_gates_api_v2_release_gates_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Session Context */
+        get: operations["session_context_api_v2_session_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3691,6 +3725,17 @@ export interface components {
             /** Reason Codes */
             reason_codes: string[];
         };
+        /** SessionContextResponse */
+        SessionContextResponse: {
+            /** Actor Key */
+            actor_key: string;
+            /** Authentication Source */
+            authentication_source: string;
+            context: components["schemas"]["ApiContext"];
+            quality: components["schemas"]["QualitySummary"];
+            /** Roles */
+            roles: ("researcher" | "operator")[];
+        };
         /** SignalDiagnosticIssueItem */
         SignalDiagnosticIssueItem: {
             /** Details */
@@ -4483,6 +4528,33 @@ export interface components {
             product_enrollment_id: string;
             /** Product Key */
             product_key: string;
+        };
+        /** V022ReleaseControlResponse */
+        V022ReleaseControlResponse: {
+            context: components["schemas"]["ApiContext"];
+            /**
+             * Default Contract
+             * @enum {string}
+             */
+            default_contract: "v0.21" | "v0.22";
+            /** Maintenance Read Only */
+            maintenance_read_only: boolean;
+            quality: components["schemas"]["QualitySummary"];
+            /** Shadow Runtime Allowed */
+            shadow_runtime_allowed: boolean;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "hidden" | "shadow" | "explicit_eligible" | "default" | "maintenance_read_only";
+            /** Transition Artifact Id */
+            transition_artifact_id: string | null;
+            /** Transition Sequence */
+            transition_sequence: number;
+            /** V021 Research Creation Allowed */
+            v021_research_creation_allowed: boolean;
+            /** V022 Explicit Creation Allowed */
+            v022_explicit_creation_allowed: boolean;
         };
         /** ValidationError */
         ValidationError: {
@@ -5906,6 +5978,26 @@ export interface operations {
             };
         };
     };
+    release_control_status_api_v2_release_control_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["V022ReleaseControlResponse"];
+                };
+            };
+        };
+    };
     release_gates_api_v2_release_gates_get: {
         parameters: {
             query?: never;
@@ -5922,6 +6014,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReleaseGateResponse"];
+                };
+            };
+        };
+    };
+    session_context_api_v2_session_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionContextResponse"];
                 };
             };
         };

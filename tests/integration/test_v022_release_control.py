@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
+from style_rotation.api.actor_context import TrustedLocalActorContext
 from style_rotation.api.app import create_app
 from style_rotation.lineage.service import ArtifactService
 from style_rotation.persistence.database import create_postgres_engine, reset_database
@@ -181,6 +182,9 @@ def test_api_mutation_guard_and_release_status_follow_database_state() -> None:
             graph_drafts=object(),  # type: ignore[arg-type]
             mutation_admission=MutationAdmissionService(engine),
             release_control=release,
+            actor_context=TrustedLocalActorContext(
+                actor_key="local", operator_enabled=True
+            ),
         )
     )
     initial = client.get("/api/v2/release-control")

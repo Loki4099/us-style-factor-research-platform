@@ -455,6 +455,15 @@ beforeEach(async () => {
   await i18n.changeLanguage("zh-CN");
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = String(input);
+    if (url.endsWith("/api/v2/session")) {
+      return new Response(JSON.stringify({
+        context: health.context,
+        quality: health.quality,
+        actor_key: "local",
+        roles: ["researcher", "operator"],
+        authentication_source: "trusted_local_config",
+      }), { status: 200, headers: { "Content-Type": "application/json" } });
+    }
     if (url.includes("/workspace/drafts/")) {
       if (init?.method === "PUT") {
         const body = JSON.parse(String(init.body));

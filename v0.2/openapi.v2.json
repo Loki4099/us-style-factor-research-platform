@@ -7079,6 +7079,45 @@
         "title": "ReleaseGateResponse",
         "type": "object"
       },
+      "SessionContextResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "actor_key": {
+            "title": "Actor Key",
+            "type": "string"
+          },
+          "authentication_source": {
+            "title": "Authentication Source",
+            "type": "string"
+          },
+          "context": {
+            "$ref": "#/components/schemas/ApiContext"
+          },
+          "quality": {
+            "$ref": "#/components/schemas/QualitySummary"
+          },
+          "roles": {
+            "items": {
+              "enum": [
+                "researcher",
+                "operator"
+              ],
+              "type": "string"
+            },
+            "title": "Roles",
+            "type": "array"
+          }
+        },
+        "required": [
+          "context",
+          "quality",
+          "actor_key",
+          "roles",
+          "authentication_source"
+        ],
+        "title": "SessionContextResponse",
+        "type": "object"
+      },
       "SignalDiagnosticIssueItem": {
         "additionalProperties": false,
         "properties": {
@@ -11984,6 +12023,27 @@
           }
         },
         "summary": "Release Gates",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/api/v2/session": {
+      "get": {
+        "operationId": "session_context_api_v2_session_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionContextResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Session Context",
         "tags": [
           "system"
         ]
