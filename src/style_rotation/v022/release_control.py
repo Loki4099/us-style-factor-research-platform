@@ -50,6 +50,7 @@ _RECOVERY_EVIDENCE = frozenset(
 _EXPECTED_EVIDENCE_TYPES = {
     "shadow_plan_artifact_id": "v022_shadow_plan",
     "shadow_coverage_artifact_id": "v022_shadow_coverage_evidence",
+    "operations_readiness_artifact_id": "v022_operations_readiness_evidence",
 }
 
 
@@ -244,6 +245,17 @@ class ReleaseControlService:
                     )
                     if ready is not True:
                         raise ValueError("Shadow Coverage evidence is not ready for default")
+                if key == "operations_readiness_artifact_id":
+                    ready = connection.scalar(
+                        text(
+                            "SELECT ready_for_default "
+                            "FROM ops.v022_operations_readiness_snapshot "
+                            "WHERE artifact_id=:artifact"
+                        ),
+                        {"artifact": artifact_id},
+                    )
+                    if ready is not True:
+                        raise ValueError("Operations Readiness evidence is not ready for default")
                 rows[key] = row
         return rows
 

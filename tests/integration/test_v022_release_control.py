@@ -22,6 +22,8 @@ def _evidence(engine: object, key: str) -> uuid.UUID:
         if key == "shadow_plan_artifact_id"
         else "v022_shadow_coverage_evidence"
         if key == "shadow_coverage_artifact_id"
+        else "v022_operations_readiness_evidence"
+        if key == "operations_readiness_artifact_id"
         else "v022_release_gate_test_evidence"
     )
     return service.publish(

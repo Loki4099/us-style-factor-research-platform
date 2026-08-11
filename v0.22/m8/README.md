@@ -15,5 +15,7 @@ Shadow Enrollment、SLO/告警、restore/rollback drill 和最终 cutover。所�
   并以 exact N/N-1 Worker Capability、TTL 与 fencing 执行。
 - `M8_COMPARATOR_AUTOMATION_CHECKPOINT.md`：正式冻结 Comparator Policy 与 v0.21 Reference
   Decision，并自动汇合双腿发布 fail-closed Comparison。
+- `M8_OPERATIONS_SLO_CHECKPOINT.md`：冻结六域 SLO Policy/Measurement，发布 Readiness，并为每个
+  缺测、样本不足或阈值 breach 原子创建告警。
 
-后续仍需 SLO/告警、运维/恢复演练、API mutation guard 和 cutover Gate。
+后续仍需运维/恢复演练、API mutation guard 和 cutover Gate。
