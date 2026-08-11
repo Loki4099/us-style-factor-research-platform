@@ -5,7 +5,11 @@ from datetime import date
 from io import StringIO
 from unittest.mock import patch
 
+import pytest
+
+from style_rotation.api.actor_context import ActorRoleDenied
 from style_rotation.cli.main import main, run
+from style_rotation.config.settings import Settings
 
 
 class UnifiedCliTests(unittest.TestCase):
@@ -36,6 +40,29 @@ class UnifiedCliTests(unittest.TestCase):
             )
         self.assertEqual(result, 0)
         command.assert_called_once_with("artifacts/v02.dump", "abcdef0", "postgres-test")
+
+    def test_backup_command_fails_closed_without_operator_role(self) -> None:
+        settings = Settings(
+            _env_file=None,
+            api_actor_key="researcher-only",
+            api_operator_enabled=False,
+        )
+        with (
+            patch("style_rotation.cli.main.get_settings", return_value=settings),
+            patch("style_rotation.cli.main.BackupService") as service,
+            pytest.raises(ActorRoleDenied, match="operator"),
+        ):
+            main(
+                [
+                    "backup",
+                    "create",
+                    "--output",
+                    "artifacts/v02.dump",
+                    "--git-commit",
+                    "abcdef0",
+                ]
+            )
+        service.assert_not_called()
 
     def test_storage_retention_dry_run_is_explicitly_read_only(self) -> None:
         suite_id = "00000000-0000-0000-0000-000000000001"

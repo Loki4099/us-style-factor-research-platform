@@ -47,5 +47,6 @@ scope 控制。后台 Worker 继续使用独立的受限 service principal，不
 
 ## 后续 M8
 
-下一切片将 operator-only 的 release/recovery 操作串入 CLI：backup create、真实 DB restore test、
-Object Store 恢复回读、Restore Evidence publication、rollback probe 与最终 release runbook。
+CLI 的数据库 upgrade/reset、backup create/restore-test、幂等响应修复和 Artifact invalidate 已要求服务端配置
+授予 `operator` role；研究者身份会在接触数据库或文件写入前 fail closed。下一切片继续接入 Object Store
+恢复回读、Restore Evidence publication、rollback probe 与最终 release runbook。

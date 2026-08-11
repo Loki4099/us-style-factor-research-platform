@@ -67,6 +67,17 @@ def require_actor_claim(
         raise ActorClaimMismatch(
             claimed_actor=claimed_actor, authenticated_actor=actor.actor_key
         )
+    return require_actor_role(context, required_role=required_role)
+
+
+def require_actor_role(
+    context: ActorContext,
+    *,
+    required_role: ActorRole,
+) -> str:
+    """Require a role when the caller has no legacy actor assertion field."""
+
+    actor = context.current()
     if required_role not in actor.roles:
         raise ActorRoleDenied(actor_key=actor.actor_key, required_role=required_role)
     return actor.actor_key

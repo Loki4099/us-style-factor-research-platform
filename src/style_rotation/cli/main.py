@@ -16,6 +16,7 @@ from typing import NoReturn
 from sqlalchemy import Engine, text
 
 from style_rotation import __version__
+from style_rotation.api.actor_context import TrustedLocalActorContext, require_actor_role
 from style_rotation.architecture import DOMAIN_BOUNDARIES
 from style_rotation.catalog.asset_registry import publish_asset_identities, publish_asset_registry
 from style_rotation.catalog.bootstrap import publish_catalogs
@@ -197,19 +198,33 @@ def _db_status(as_json: bool) -> int:
     return 0
 
 
+def _require_cli_operator() -> str:
+    settings = get_settings()
+    return require_actor_role(
+        TrustedLocalActorContext(
+            actor_key=settings.api_actor_key,
+            operator_enabled=settings.api_operator_enabled,
+        ),
+        required_role="operator",
+    )
+
+
 def _db_upgrade() -> int:
+    _require_cli_operator()
     settings = get_settings()
     upgrade_database(settings.database_url)
     return _db_status(as_json=False)
 
 
 def _db_reset(confirmation: str) -> int:
+    _require_cli_operator()
     settings = get_settings()
     reset_database(settings.database_url, confirmation, settings.environment)
     return _db_status(as_json=False)
 
 
 def _backup_create(output: str, git_commit: str, docker_service: str | None) -> int:
+    _require_cli_operator()
     settings = get_settings()
     result = BackupService(
         create_postgres_engine(settings.database_url), settings.database_url
@@ -219,6 +234,7 @@ def _backup_create(output: str, git_commit: str, docker_service: str | None) -> 
 
 
 def _backup_restore_test(backup_record_id: str, docker_service: str) -> int:
+    _require_cli_operator()
     settings = get_settings()
     result = BackupService(
         create_postgres_engine(settings.database_url), settings.database_url
@@ -274,6 +290,7 @@ def _idempotency_repair_response(
     response_file: str,
     confirmation: str,
 ) -> int:
+    _require_cli_operator()
     if confirmation != "OUTCOME_AUDITED":
         raise ValueError("Repair requires --confirm-outcome-audited OUTCOME_AUDITED")
     payload = json.loads(Path(response_file).read_text(encoding="utf-8"))
@@ -1440,6 +1457,7 @@ def _artifact_show(artifact_id: str) -> int:
 
 
 def _artifact_invalidate(artifact_id: str, reason: str, replacement_artifact_id: str | None) -> int:
+    _require_cli_operator()
     tainted = _artifact_service().invalidate(
         uuid.UUID(artifact_id),
         reason,

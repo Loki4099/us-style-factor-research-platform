@@ -7,6 +7,7 @@ from style_rotation.api.actor_context import (
     ActorRoleDenied,
     TrustedLocalActorContext,
     require_actor_claim,
+    require_actor_role,
 )
 
 
@@ -20,6 +21,7 @@ def test_trusted_local_actor_has_server_configured_roles() -> None:
         require_actor_claim(context, "local_researcher", required_role="operator")
         == "local_researcher"
     )
+    assert require_actor_role(context, required_role="operator") == "local_researcher"
 
 
 def test_actor_claim_and_role_checks_fail_before_business_operation() -> None:
@@ -28,3 +30,5 @@ def test_actor_claim_and_role_checks_fail_before_business_operation() -> None:
         require_actor_claim(context, "spoofed")
     with pytest.raises(ActorRoleDenied):
         require_actor_claim(context, "local", required_role="operator")
+    with pytest.raises(ActorRoleDenied):
+        require_actor_role(context, required_role="operator")
