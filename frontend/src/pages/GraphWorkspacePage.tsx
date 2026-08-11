@@ -109,6 +109,12 @@ export function GraphWorkspacePage() {
     </header>
 
     <section className="graph-context-strip">
+      <button type="button" disabled={graph.busy || !graph.snapshot} onClick={() => void graph.cloneRevision()}>
+        Clone current revision
+      </button>
+      <button type="button" disabled={graph.busy || !graph.snapshot} onClick={() => void graph.previewCatalogRebase()}>
+        Check Catalog update
+      </button>
       <label>{chinese ? "频率" : "Frequency"}
         <select
           value={frequency ?? "weekly"}
@@ -226,6 +232,9 @@ function ReviewPanel({ data, chinese, onNavigate, onCompile, busy, compiledFinge
 
 function CascadeDialog({ preview, chinese, busy, onCancel, onConfirm }: { preview: GraphChangePreviewResponse; chinese: boolean; busy: boolean; onCancel: () => void; onConfirm: () => void }) {
   const removed = preview.impact.removed_explicit_occurrences as string[] | undefined;
+  if (preview.impact.change_type === "rebase_catalog") {
+    return <div className="graph-drawer-backdrop"><aside className="graph-lineage-drawer" role="dialog" aria-modal="true" aria-label="Confirm Catalog rebase"><header><div><p className="eyebrow">CATALOG REBASE PREVIEW</p><h2>Catalog rebase preview</h2></div></header><p><code>{String(preview.impact.from_catalog_release_id)}</code> → <code>{String(preview.impact.to_catalog_release_id)}</code></p>{removed?.map((item) => <code key={item}>{item}</code>)}<div className="graph-variant-actions"><button type="button" disabled={busy} onClick={onCancel}>Keep current Catalog</button><button type="button" disabled={busy} onClick={onConfirm}>Confirm rebase</button></div></aside></div>;
+  }
   return <div className="graph-drawer-backdrop"><aside className="graph-lineage-drawer" role="dialog" aria-modal="true" aria-label={chinese ? "级联取消确认" : "Confirm cascade deselection"}><header><div><p className="eyebrow">CASCADE CHANGE PREVIEW</p><h2>{chinese ? "该上游仍被下游使用" : "This ancestor is still in use"}</h2></div></header><p>{chinese ? "确认后，下列显式下游选择也会一并取消：" : "Confirming also removes these explicit downstream selections:"}</p>{removed?.map((item) => <code key={item}>{item}</code>)}<div className="graph-variant-actions"><button type="button" disabled={busy} onClick={onCancel}>{chinese ? "保留当前血缘" : "Keep current lineage"}</button><button type="button" disabled={busy} onClick={onConfirm}>{chinese ? "确认级联取消" : "Confirm cascade"}</button></div></aside></div>;
 }
 

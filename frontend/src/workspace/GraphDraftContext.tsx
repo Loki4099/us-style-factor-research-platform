@@ -33,6 +33,8 @@ interface GraphDraftContextValue {
   toggleAggregation: (familyKey: string, selected: boolean) => Promise<void>;
   setFrequency: (frequency: "weekly" | "monthly") => Promise<void>;
   loadRepresentative: () => Promise<void>;
+  cloneRevision: () => Promise<void>;
+  previewCatalogRebase: () => Promise<void>;
   confirmImpact: () => Promise<void>;
   cancelImpact: () => void;
   compile: () => Promise<void>;
@@ -160,6 +162,30 @@ export function GraphDraftProvider({ children }: { children: ReactNode }) {
           });
         }
       }
+    }),
+    cloneRevision: () => run(async () => {
+      const snapshot = current();
+      if (!snapshot) return;
+      const clone = await api.cloneGraphDraftRevision(snapshot.graph_draft_id, {
+        sourceRevision: snapshot.revision,
+        draftKey: `browser_clone_${crypto.randomUUID()}`,
+        name: `${snapshot.name} / revision ${snapshot.revision} clone`,
+      });
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        graphDraftId: clone.graph_draft_id,
+        createIdempotencyKey: crypto.randomUUID(),
+      }));
+      storeSnapshot(clone);
+      setPendingImpact(null);
+      setLastCompile(null);
+    }),
+    previewCatalogRebase: () => run(async () => {
+      const snapshot = current();
+      if (!snapshot) return;
+      setPendingImpact(await api.previewGraphCatalogRebase(
+        snapshot.graph_draft_id,
+        snapshot.revision,
+      ));
     }),
     confirmImpact: () => run(async () => {
       const snapshot = current();

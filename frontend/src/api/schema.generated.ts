@@ -685,6 +685,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/workspace/graph-drafts/{graph_draft_id}/clones": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Clone Graph Draft Revision */
+        post: operations["clone_graph_draft_revision_api_v2_workspace_graph_drafts__graph_draft_id__clones_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/workspace/graph-drafts/{graph_draft_id}/compile": {
         parameters: {
             query?: never;
@@ -713,6 +730,23 @@ export interface paths {
         put?: never;
         /** Apply Graph Draft Event */
         post: operations["apply_graph_draft_event_api_v2_workspace_graph_drafts__graph_draft_id__events_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/workspace/graph-drafts/{graph_draft_id}/rebase-previews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Graph Catalog Rebase */
+        post: operations["preview_graph_catalog_rebase_api_v2_workspace_graph_drafts__graph_draft_id__rebase_previews_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2005,6 +2039,13 @@ export interface components {
             /** Selected */
             selected: boolean;
         };
+        /** GraphCatalogRebasePreviewRequest */
+        GraphCatalogRebasePreviewRequest: {
+            /** Actor Key */
+            actor_key: string;
+            /** Expected Revision */
+            expected_revision: number;
+        };
         /** GraphCatalogRelease */
         GraphCatalogRelease: {
             /** Catalog Version */
@@ -2064,6 +2105,22 @@ export interface components {
             /** Impact Token */
             impact_token: string;
             quality: components["schemas"]["QualitySummary"];
+        };
+        /** GraphDraftCloneRequest */
+        GraphDraftCloneRequest: {
+            /** Draft Key */
+            draft_key: string;
+            /**
+             * Idempotency Key
+             * Format: uuid
+             */
+            idempotency_key: string;
+            /** Name */
+            name: string;
+            /** Researcher Key */
+            researcher_key: string;
+            /** Source Revision */
+            source_revision: number;
         };
         /** GraphDraftCompileRequest */
         GraphDraftCompileRequest: {
@@ -2169,6 +2226,15 @@ export interface components {
             asset_context: {
                 [key: string]: unknown;
             };
+            /**
+             * Catalog Release Id
+             * Format: uuid
+             */
+            catalog_release_id: string;
+            /** Cloned From Graph Draft Id */
+            cloned_from_graph_draft_id?: string | null;
+            /** Cloned From Revision */
+            cloned_from_revision?: number | null;
             context: components["schemas"]["ApiContext"];
             /** Derived View */
             derived_view: {
@@ -5917,6 +5983,41 @@ export interface operations {
             };
         };
     };
+    clone_graph_draft_revision_api_v2_workspace_graph_drafts__graph_draft_id__clones_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                graph_draft_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GraphDraftCloneRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphDraftSnapshotResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     compile_graph_draft_api_v2_workspace_graph_drafts__graph_draft_id__compile_post: {
         parameters: {
             query?: never;
@@ -5974,6 +6075,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GraphDraftSnapshotResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_graph_catalog_rebase_api_v2_workspace_graph_drafts__graph_draft_id__rebase_previews_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                graph_draft_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GraphCatalogRebasePreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphChangePreviewResponse"];
                 };
             };
             /** @description Validation Error */

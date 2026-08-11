@@ -109,6 +109,7 @@ function snapshot(selected: boolean): GraphDraftSnapshotResponse {
     context: { api_version: "v2", system_version: "0.22.0", read_only: false },
     quality: { state: selected ? "ok" : "warning", codes: [] },
     graph_draft_id: "11111111-1111-4111-8111-111111111111",
+    catalog_release_id: "22222222-2222-4222-8222-222222222222",
     draft_key: "browser_default_v1",
     name: "v0.22 Graph Workspace",
     status: "draft",

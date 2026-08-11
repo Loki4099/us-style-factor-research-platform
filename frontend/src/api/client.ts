@@ -204,6 +204,20 @@ export const api = {
     getJson<GraphDraftSnapshotResponse>(
       `/api/v2/workspace/graph-drafts/${encodeURIComponent(graphDraftId)}`,
     ),
+  cloneGraphDraftRevision: (graphDraftId: string, input: {
+    sourceRevision: number;
+    draftKey: string;
+    name: string;
+  }) => postJson<GraphDraftSnapshotResponse>(
+    `/api/v2/workspace/graph-drafts/${encodeURIComponent(graphDraftId)}/clones`,
+    {
+      source_revision: input.sourceRevision,
+      researcher_key: "local",
+      draft_key: input.draftKey,
+      name: input.name,
+      idempotency_key: crypto.randomUUID(),
+    },
+  ),
   graphStageFamilies: (graphDraftId: string, input: {
     stageNo: 0 | 1 | 2 | 3;
     search?: string;
@@ -250,6 +264,11 @@ export const api = {
       stage_no: input.stageNo,
     },
   ),
+  previewGraphCatalogRebase: (graphDraftId: string, expectedRevision: number) =>
+    postJson<GraphChangePreviewResponse>(
+      `/api/v2/workspace/graph-drafts/${encodeURIComponent(graphDraftId)}/rebase-previews`,
+      { expected_revision: expectedRevision, actor_key: "local" },
+    ),
   confirmGraphDraftChange: (graphDraftId: string, impactToken: string, expectedRevision: number) =>
     postJson<GraphDraftSnapshotResponse>(
       `/api/v2/workspace/graph-drafts/${encodeURIComponent(graphDraftId)}/change-previews/${encodeURIComponent(impactToken)}/confirm`,

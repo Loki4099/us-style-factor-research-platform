@@ -38,9 +38,11 @@ from style_rotation.api.schemas import (
     ExperimentResultResponse,
     FactorDatasetDiagnosticItem,
     FactorOverviewResponse,
+    GraphCatalogRebasePreviewRequest,
     GraphChangeConfirmRequest,
     GraphChangePreviewRequest,
     GraphChangePreviewResponse,
+    GraphDraftCloneRequest,
     GraphDraftCompileRequest,
     GraphDraftCompileResponse,
     GraphDraftCreateRequest,
@@ -98,6 +100,7 @@ from style_rotation.signal.export_jobs import SignalExportJob, SignalResearchExp
 from style_rotation.v022.draft_service import (
     CascadeConfirmationRequired,
     ChangePreviewExpired,
+    GraphCatalogRebaseRequired,
     GraphDraftCompilationBlocked,
     GraphDraftIdempotencyConflict,
     GraphDraftRevisionConflict,
@@ -263,9 +266,7 @@ def _signal_export_job_response(job: SignalExportJob) -> SignalResearchExportJob
         quality=QualitySummary(
             state=quality_state,
             codes=(
-                [f"signal.export_{job.status}"]
-                if job.status in {"failed", "cancelled"}
-                else []
+                [f"signal.export_{job.status}"] if job.status in {"failed", "cancelled"} else []
             ),
         ),
         export_job_id=job.export_job_id,
@@ -409,6 +410,19 @@ def create_app(
             ).model_dump(),
         )
 
+    @app.exception_handler(GraphCatalogRebaseRequired)
+    async def graph_catalog_rebase_required(
+        _request: Request, error: GraphCatalogRebaseRequired
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=409,
+            content=ApiError(
+                code="catalog_rebase_required",
+                message=str(error),
+                details={"current_catalog_release_id": str(error.current_catalog_release_id)},
+            ).model_dump(),
+        )
+
     @app.exception_handler(GraphViewTokenConflict)
     async def graph_view_token_conflict(
         _request: Request, error: GraphViewTokenConflict
@@ -431,9 +445,7 @@ def create_app(
     ) -> JSONResponse:
         return JSONResponse(
             status_code=409,
-            content=ApiError(
-                code="idempotency_payload_conflict", message=str(error)
-            ).model_dump(),
+            content=ApiError(code="idempotency_payload_conflict", message=str(error)).model_dump(),
         )
 
     @app.exception_handler(GraphDraftCompilationBlocked)
@@ -468,9 +480,7 @@ def create_app(
     ) -> JSONResponse:
         return JSONResponse(
             status_code=410,
-            content=ApiError(
-                code="impact_preview_expired", message=str(error)
-            ).model_dump(),
+            content=ApiError(code="impact_preview_expired", message=str(error)).model_dump(),
         )
 
     @app.exception_handler(ValueError)
@@ -1177,9 +1187,7 @@ def create_app(
             quality=QualitySummary(
                 state="warning" if payload["blockers"] else "ok",
                 codes=[
-                    reason
-                    for blocker in payload["blockers"]
-                    for reason in blocker["reason_codes"]
+                    reason for blocker in payload["blockers"] for reason in blocker["reason_codes"]
                 ],
             ),
             **payload,
@@ -1199,11 +1207,7 @@ def create_app(
             context=_context(),
             quality=QualitySummary(
                 state="warning" if blockers else "ok",
-                codes=[
-                    reason
-                    for blocker in blockers
-                    for reason in blocker["reason_codes"]
-                ],
+                codes=[reason for blocker in blockers for reason in blocker["reason_codes"]],
             ),
             **payload,
             applied=applied,
@@ -1237,6 +1241,27 @@ def create_app(
         if graph_drafts is None:
             raise HTTPException(status_code=503, detail="Graph Draft commands unavailable")
         return graph_draft_response(graph_drafts.get(graph_draft_id))
+
+    @app.post(
+        "/api/v2/workspace/graph-drafts/{graph_draft_id}/clones",
+        response_model=GraphDraftSnapshotResponse,
+        tags=["workspace-v022"],
+    )
+    def clone_graph_draft_revision(
+        graph_draft_id: uuid.UUID, request: GraphDraftCloneRequest
+    ) -> GraphDraftSnapshotResponse:
+        if graph_drafts is None:
+            raise HTTPException(status_code=503, detail="Graph Draft commands unavailable")
+        return graph_draft_response(
+            graph_drafts.clone_revision(
+                graph_draft_id,
+                source_revision=request.source_revision,
+                researcher_key=request.researcher_key,
+                draft_key=request.draft_key,
+                name=request.name,
+                idempotency_key=request.idempotency_key,
+            )
+        )
 
     @app.get(
         "/api/v2/workspace/graph-drafts/{graph_draft_id}/stages/{stage_no}/families",
@@ -1311,8 +1336,26 @@ def create_app(
         )
 
     @app.post(
-        "/api/v2/workspace/graph-drafts/{graph_draft_id}/change-previews/"
-        "{impact_token}/confirm",
+        "/api/v2/workspace/graph-drafts/{graph_draft_id}/rebase-previews",
+        response_model=GraphChangePreviewResponse,
+        tags=["workspace-v022"],
+    )
+    def preview_graph_catalog_rebase(
+        graph_draft_id: uuid.UUID, request: GraphCatalogRebasePreviewRequest
+    ) -> GraphChangePreviewResponse:
+        if graph_drafts is None:
+            raise HTTPException(status_code=503, detail="Graph Draft commands unavailable")
+        preview = graph_drafts.preview_catalog_rebase(
+            graph_draft_id,
+            expected_revision=request.expected_revision,
+            actor_key=request.actor_key,
+        )
+        return GraphChangePreviewResponse(
+            context=_context(), quality=QualitySummary(state="warning"), **preview.to_dict()
+        )
+
+    @app.post(
+        "/api/v2/workspace/graph-drafts/{graph_draft_id}/change-previews/{impact_token}/confirm",
         response_model=GraphDraftSnapshotResponse,
         tags=["workspace-v022"],
     )
@@ -1691,16 +1734,14 @@ def create_app(
                 for security_id, input_keys in request.asset_data_inputs.items()
             },
         )
-        if input_options["asset_data_input_blockers"] or input_options[
-            "usable_asset_count"
-        ] != len(request.asset_security_ids):
+        if input_options["asset_data_input_blockers"] or input_options["usable_asset_count"] != len(
+            request.asset_security_ids
+        ):
             raise HTTPException(
                 status_code=422,
                 detail={
                     "code": "signal_export_asset_input_unavailable",
-                    "asset_data_input_blockers": input_options[
-                        "asset_data_input_blockers"
-                    ],
+                    "asset_data_input_blockers": input_options["asset_data_input_blockers"],
                     "selected_asset_count": len(request.asset_security_ids),
                     "usable_asset_count": input_options["usable_asset_count"],
                 },

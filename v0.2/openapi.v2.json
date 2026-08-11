@@ -2997,6 +2997,26 @@
         "title": "GraphAggregationOption",
         "type": "object"
       },
+      "GraphCatalogRebasePreviewRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "actor_key": {
+            "title": "Actor Key",
+            "type": "string"
+          },
+          "expected_revision": {
+            "minimum": 1.0,
+            "title": "Expected Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "expected_revision",
+          "actor_key"
+        ],
+        "title": "GraphCatalogRebasePreviewRequest",
+        "type": "object"
+      },
       "GraphCatalogRelease": {
         "additionalProperties": false,
         "properties": {
@@ -3131,6 +3151,42 @@
           "impact"
         ],
         "title": "GraphChangePreviewResponse",
+        "type": "object"
+      },
+      "GraphDraftCloneRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "draft_key": {
+            "title": "Draft Key",
+            "type": "string"
+          },
+          "idempotency_key": {
+            "format": "uuid",
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "researcher_key": {
+            "title": "Researcher Key",
+            "type": "string"
+          },
+          "source_revision": {
+            "minimum": 1.0,
+            "title": "Source Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "source_revision",
+          "researcher_key",
+          "draft_key",
+          "name",
+          "idempotency_key"
+        ],
+        "title": "GraphDraftCloneRequest",
         "type": "object"
       },
       "GraphDraftCompileRequest": {
@@ -3335,6 +3391,34 @@
             "title": "Asset Context",
             "type": "object"
           },
+          "catalog_release_id": {
+            "format": "uuid",
+            "title": "Catalog Release Id",
+            "type": "string"
+          },
+          "cloned_from_graph_draft_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cloned From Graph Draft Id"
+          },
+          "cloned_from_revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cloned From Revision"
+          },
           "context": {
             "$ref": "#/components/schemas/ApiContext"
           },
@@ -3382,6 +3466,7 @@
           "context",
           "quality",
           "graph_draft_id",
+          "catalog_release_id",
           "draft_key",
           "name",
           "revision",
@@ -11748,6 +11833,59 @@
         ]
       }
     },
+    "/api/v2/workspace/graph-drafts/{graph_draft_id}/clones": {
+      "post": {
+        "operationId": "clone_graph_draft_revision_api_v2_workspace_graph_drafts__graph_draft_id__clones_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "graph_draft_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Graph Draft Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GraphDraftCloneRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphDraftSnapshotResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Clone Graph Draft Revision",
+        "tags": [
+          "workspace-v022"
+        ]
+      }
+    },
     "/api/v2/workspace/graph-drafts/{graph_draft_id}/compile": {
       "post": {
         "operationId": "compile_graph_draft_api_v2_workspace_graph_drafts__graph_draft_id__compile_post",
@@ -11849,6 +11987,59 @@
           }
         },
         "summary": "Apply Graph Draft Event",
+        "tags": [
+          "workspace-v022"
+        ]
+      }
+    },
+    "/api/v2/workspace/graph-drafts/{graph_draft_id}/rebase-previews": {
+      "post": {
+        "operationId": "preview_graph_catalog_rebase_api_v2_workspace_graph_drafts__graph_draft_id__rebase_previews_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "graph_draft_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Graph Draft Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GraphCatalogRebasePreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphChangePreviewResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview Graph Catalog Rebase",
         "tags": [
           "workspace-v022"
         ]

@@ -338,9 +338,7 @@ class GraphFeatureSelection(ApiModel):
 class GraphWorkspacePreviewRequest(ApiModel):
     frequency: Literal["weekly", "monthly"] = "weekly"
     explicit_features: list[GraphFeatureSelection] = Field(default_factory=list)
-    aggregation_family_keys: list[str] = Field(
-        default_factory=lambda: ["flat_equal_weight_mean"]
-    )
+    aggregation_family_keys: list[str] = Field(default_factory=lambda: ["flat_equal_weight_mean"])
 
 
 class GraphCatalogRelease(ApiModel):
@@ -464,9 +462,15 @@ class GraphDraftCreateRequest(ApiModel):
     idempotency_key: UUID
     frequency: Literal["weekly", "monthly"] = "weekly"
     asset_context_key: str = "us_style_rotation_4_etf_sample_v1"
-    data_input_keys: list[str] = Field(
-        default_factory=lambda: ["canonical_market_bars"]
-    )
+    data_input_keys: list[str] = Field(default_factory=lambda: ["canonical_market_bars"])
+
+
+class GraphDraftCloneRequest(ApiModel):
+    source_revision: int = Field(ge=1)
+    researcher_key: str
+    draft_key: str
+    name: str
+    idempotency_key: UUID
 
 
 class GraphDraftEventRequest(ApiModel):
@@ -487,6 +491,7 @@ class GraphDraftSnapshotResponse(ApiModel):
     context: ApiContext
     quality: QualitySummary
     graph_draft_id: UUID
+    catalog_release_id: UUID
     draft_key: str
     name: str
     revision: int
@@ -495,6 +500,8 @@ class GraphDraftSnapshotResponse(ApiModel):
     resolved_data_binding: dict[str, Any]
     intent: dict[str, Any]
     derived_view: dict[str, Any]
+    cloned_from_graph_draft_id: UUID | None = None
+    cloned_from_revision: int | None = None
     applied: bool | None = None
 
 
@@ -503,6 +510,11 @@ class GraphChangePreviewRequest(ApiModel):
     actor_key: str
     feature_key: str
     stage_no: Literal[0, 1, 2, 3]
+
+
+class GraphCatalogRebasePreviewRequest(ApiModel):
+    expected_revision: int = Field(ge=1)
+    actor_key: str
 
 
 class GraphChangePreviewResponse(ApiModel):

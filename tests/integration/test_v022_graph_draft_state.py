@@ -24,6 +24,7 @@ from style_rotation.persistence.session import create_postgres_engine
 from style_rotation.v022.draft_service import (
     CascadeConfirmationRequired,
     ChangePreviewExpired,
+    GraphCatalogRebaseRequired,
     GraphDraftEventResult,
     GraphDraftIdempotencyConflict,
     GraphDraftRevisionConflict,
@@ -44,6 +45,13 @@ MANIFEST = (
     / "releases"
     / "catalog_release.v0.22.1.json"
 )
+CURRENT_MANIFEST = (
+    Path(__file__).parents[2]
+    / "v0.22"
+    / "catalogs"
+    / "releases"
+    / "catalog_release.v0.22.3.json"
+)
 CONTEXT = CatalogPublicationContext(
     actor_key="local_researcher",
     reviewer_actor="local_researcher",
@@ -53,7 +61,7 @@ CONTEXT = CatalogPublicationContext(
 
 class _Reader:
     def database_revision(self) -> str:
-        return "20260811_60_v022_bundle"
+        return "20260811_61_v022_checkpoint"
 
 
 def _publish_workspace_context(engine: Engine) -> None:
@@ -249,6 +257,36 @@ def test_graph_draft_revision_idempotency_and_locked_cascade() -> None:
     )
     assert reused_compile.reused is True
 
+    clone_key = uuid.uuid4()
+    clone_response = client.post(
+        f"/api/v2/workspace/graph-drafts/{draft.graph_draft_id}/clones",
+        json={
+            "source_revision": 2,
+            "researcher_key": "m3_researcher",
+            "draft_key": "persistent_vertical_slice_clone",
+            "name": "Persistent vertical slice clone",
+            "idempotency_key": str(clone_key),
+        },
+    )
+    replayed_clone = client.post(
+        f"/api/v2/workspace/graph-drafts/{draft.graph_draft_id}/clones",
+        json={
+            "source_revision": 2,
+            "researcher_key": "m3_researcher",
+            "draft_key": "persistent_vertical_slice_clone",
+            "name": "Persistent vertical slice clone",
+            "idempotency_key": str(clone_key),
+        },
+    )
+    assert clone_response.status_code == replayed_clone.status_code == 200
+    clone_payload = clone_response.json()
+    assert clone_payload["graph_draft_id"] == replayed_clone.json()["graph_draft_id"]
+    assert clone_payload["revision"] == 1
+    assert clone_payload["intent"] == selected.snapshot.intent
+    assert clone_payload["catalog_release_id"] == str(draft.catalog_release_id)
+    assert clone_payload["cloned_from_graph_draft_id"] == str(draft.graph_draft_id)
+    assert clone_payload["cloned_from_revision"] == 2
+
     with pytest.raises(GraphDraftRevisionConflict):
         service.apply_event(
             draft.graph_draft_id,
@@ -295,6 +333,9 @@ def test_graph_draft_revision_idempotency_and_locked_cascade() -> None:
     )
     assert confirmed.revision == 3
     assert confirmed.intent["explicit_features"] == []
+    assert service.get(uuid.UUID(clone_payload["graph_draft_id"])).intent == (
+        selected.snapshot.intent
+    )
 
     no_op = service.apply_event(
         draft.graph_draft_id,
@@ -358,6 +399,99 @@ def test_graph_draft_revision_idempotency_and_locked_cascade() -> None:
     assert str(bridge["last_compiled_research_graph_id"]) == compiled_payload[
         "compiled_research_graph_id"
     ]
+
+
+@pytest.mark.skipif(not DATABASE_URL, reason="STYLE_ROTATION_TEST_DATABASE_URL is not set")
+def test_catalog_rebase_requires_preview_and_preserves_revision_identity() -> None:
+    assert DATABASE_URL is not None
+    reset_database(DATABASE_URL, "style_rotation_test", "test")
+    engine = create_postgres_engine(DATABASE_URL)
+    _publish_workspace_context(engine)
+    old_release = publish_catalog_release(engine, MANIFEST, context=CONTEXT)
+    old_service = GraphDraftService(
+        engine, GraphWorkspacePreviewService.from_manifest(MANIFEST)
+    )
+    draft = old_service.create(
+        researcher_key="rebase_researcher",
+        draft_key="rebase_source",
+        name="Rebase source",
+        idempotency_key=uuid.uuid4(),
+    )
+    selected = old_service.apply_event(
+        draft.graph_draft_id,
+        expected_revision=1,
+        actor_key="rebase_researcher",
+        idempotency_key=uuid.uuid4(),
+        event_type="select_feature_occurrence",
+        event={"feature_key": "return_continuation__w120", "stage_no": 3},
+    ).snapshot
+
+    current_release = publish_catalog_release(engine, CURRENT_MANIFEST, context=CONTEXT)
+    current_service = GraphDraftService(
+        engine, GraphWorkspacePreviewService.from_manifest(CURRENT_MANIFEST)
+    )
+    client = TestClient(create_app(_Reader(), graph_drafts=current_service))  # type: ignore[arg-type]
+    blocked = client.post(
+        f"/api/v2/workspace/graph-drafts/{draft.graph_draft_id}/events",
+        json={
+            "expected_revision": 2,
+            "actor_key": "rebase_researcher",
+            "idempotency_key": str(uuid.uuid4()),
+            "event_type": "set_frequency",
+            "event": {"frequency": "monthly"},
+        },
+    )
+    assert blocked.status_code == 409
+    assert blocked.json()["code"] == "catalog_rebase_required"
+    with pytest.raises(GraphCatalogRebaseRequired):
+        current_service.compile(
+            draft.graph_draft_id,
+            expected_revision=2,
+            actor_key="rebase_researcher",
+            idempotency_key=uuid.uuid4(),
+        )
+
+    preview = client.post(
+        f"/api/v2/workspace/graph-drafts/{draft.graph_draft_id}/rebase-previews",
+        json={"expected_revision": 2, "actor_key": "rebase_researcher"},
+    )
+    assert preview.status_code == 200, preview.text
+    impact = preview.json()["impact"]
+    assert impact["change_type"] == "rebase_catalog"
+    assert impact["from_catalog_release_id"] == str(old_release.catalog_release_id)
+    assert impact["to_catalog_release_id"] == str(current_release.catalog_release_id)
+    assert impact["removed_explicit_occurrences"] == []
+    confirmed = client.post(
+        f"/api/v2/workspace/graph-drafts/{draft.graph_draft_id}/change-previews/"
+        f"{preview.json()['impact_token']}/confirm",
+        json={
+            "expected_revision": 2,
+            "actor_key": "rebase_researcher",
+            "idempotency_key": str(uuid.uuid4()),
+        },
+    )
+    assert confirmed.status_code == 200, confirmed.text
+    assert confirmed.json()["revision"] == 3
+    assert confirmed.json()["catalog_release_id"] == str(
+        current_release.catalog_release_id
+    )
+    assert confirmed.json()["intent"] == selected.intent
+    with engine.connect() as connection:
+        release_ids = tuple(
+            connection.execute(
+                text(
+                    "SELECT catalog_release_id FROM workspace.v022_graph_draft_revision "
+                    "WHERE graph_draft_id=:draft ORDER BY revision"
+                ),
+                {"draft": draft.graph_draft_id},
+            ).scalars()
+        )
+    engine.dispose()
+    assert release_ids == (
+        old_release.catalog_release_id,
+        old_release.catalog_release_id,
+        current_release.catalog_release_id,
+    )
 
 
 @pytest.mark.skipif(not DATABASE_URL, reason="STYLE_ROTATION_TEST_DATABASE_URL is not set")

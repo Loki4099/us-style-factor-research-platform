@@ -115,6 +115,11 @@ class GraphWorkspacePreviewService:
             )
             for item in loaded.bundle.aggregation.families
         }
+        self._strategy_keys = {item.variant_key for item in loaded.bundle.strategy.strategies}
+        self._defense_keys = {
+            "none",
+            *(item.variant_key for item in loaded.bundle.defense.defenses),
+        }
 
     @classmethod
     def from_manifest(cls, manifest: Path) -> GraphWorkspacePreviewService:
@@ -127,6 +132,54 @@ class GraphWorkspacePreviewService:
             "catalog_version": self._release.catalog_version,
             "contract_version": self._release.contract_version,
             "source_manifest_hash": self._source_manifest_hash,
+        }
+
+    def rebase_intent(self, intent: dict[str, Any]) -> tuple[dict[str, Any], dict[str, list[str]]]:
+        """Project a frozen Draft Intent onto this Catalog without guessing replacements."""
+
+        next_intent = dict(intent)
+        retained_features: list[dict[str, Any]] = []
+        removed_features: list[str] = []
+        for item in intent.get("explicit_features", []):
+            occurrence = (str(item["feature_key"]), int(item["stage_no"]))
+            try:
+                self._validate_occurrence(occurrence)
+            except ValueError:
+                removed_features.append(_occurrence_label(occurrence))
+            else:
+                retained_features.append({"feature_key": occurrence[0], "stage_no": occurrence[1]})
+        aggregation_keys = [str(key) for key in intent.get("aggregation_family_keys", [])]
+        retained_aggregations = [key for key in aggregation_keys if key in self._aggregations]
+        strategy_keys = [str(key) for key in intent.get("strategy_keys", [])]
+        defense_keys = [str(key) for key in intent.get("defense_keys", [])]
+        retained_strategies = [key for key in strategy_keys if key in self._strategy_keys]
+        retained_defenses = [key for key in defense_keys if key in self._defense_keys]
+        preset_selections = {
+            str(family_key): [
+                str(preset)
+                for preset in presets
+                if str(preset) in self._aggregations[str(family_key)].parameter_presets
+            ]
+            for family_key, presets in intent.get("aggregation_parameter_preset_keys", {}).items()
+            if str(family_key) in retained_aggregations
+        }
+        next_intent.update(
+            {
+                "explicit_features": retained_features,
+                "aggregation_family_keys": retained_aggregations,
+                "strategy_keys": retained_strategies,
+                "defense_keys": retained_defenses,
+            }
+        )
+        if "aggregation_parameter_preset_keys" in next_intent:
+            next_intent["aggregation_parameter_preset_keys"] = preset_selections
+        return next_intent, {
+            "removed_explicit_occurrences": sorted(removed_features),
+            "removed_aggregation_families": sorted(
+                set(aggregation_keys) - set(retained_aggregations)
+            ),
+            "removed_strategies": sorted(set(strategy_keys) - set(retained_strategies)),
+            "removed_defenses": sorted(set(defense_keys) - set(retained_defenses)),
         }
 
     def preview(self, intent: WorkspacePreviewIntent) -> dict[str, Any]:
@@ -156,9 +209,7 @@ class GraphWorkspacePreviewService:
             )
 
         aggregation_inputs = tuple(sorted(key[0] for key in explicit if key[1] == 3))
-        blockers = self._aggregation_blockers(
-            aggregation_inputs, intent.aggregation_family_keys
-        )
+        blockers = self._aggregation_blockers(aggregation_inputs, intent.aggregation_family_keys)
         stages = [
             self._stage_view(
                 _stage(stage),
@@ -215,8 +266,7 @@ class GraphWorkspacePreviewService:
                     "maximum_inputs": item.maximum_inputs,
                     "parameter_presets": list(item.parameter_presets),
                     "accepted_input_count": sum(
-                        self._features[key].payload_contract_key
-                        == item.input_payload_contract_key
+                        self._features[key].payload_contract_key == item.input_payload_contract_key
                         for key in aggregation_inputs
                     ),
                 }
@@ -251,9 +301,7 @@ class GraphWorkspacePreviewService:
                 reason_codes=defaultdict(set),
             )
             new_occurrences = candidate_present - present - {key}
-            incompatible = self._incompatible_aggregations(
-                feature, stage, aggregation_family_keys
-            )
+            incompatible = self._incompatible_aggregations(feature, stage, aggregation_family_keys)
             availability = (
                 "hard_incompatible"
                 if incompatible
@@ -309,12 +357,10 @@ class GraphWorkspacePreviewService:
                     "pinned": any(item["pinned"] for item in family_variants),
                     "explicit_count": sum(item["is_explicit"] for item in family_variants),
                     "required_count": sum(
-                        item["is_required"] and not item["is_explicit"]
-                        for item in family_variants
+                        item["is_required"] and not item["is_explicit"] for item in family_variants
                     ),
                     "available_count": sum(
-                        item["availability"] != "hard_incompatible"
-                        for item in family_variants
+                        item["availability"] != "hard_incompatible" for item in family_variants
                     ),
                     "variants": family_variants,
                 }
@@ -410,9 +456,7 @@ class GraphWorkspacePreviewService:
         for family_key in aggregation_family_keys:
             aggregation = self._aggregations[family_key]
             if not (
-                aggregation.minimum_inputs
-                <= len(aggregation_inputs)
-                <= aggregation.maximum_inputs
+                aggregation.minimum_inputs <= len(aggregation_inputs) <= aggregation.maximum_inputs
             ):
                 blockers.append(
                     {
@@ -458,9 +502,7 @@ class GraphWorkspacePreviewService:
         if feature is None:
             raise ValueError(f"Unknown Feature Variant: {occurrence[0]}")
         if occurrence[1] < feature.origin_stage or occurrence[1] not in {0, 1, 2, 3}:
-            raise ValueError(
-                f"Feature {occurrence[0]} does not exist at stage {occurrence[1]}"
-            )
+            raise ValueError(f"Feature {occurrence[0]} does not exist at stage {occurrence[1]}")
 
 
 def _variant_sort_key(item: dict[str, Any]) -> tuple[object, ...]:
@@ -469,9 +511,7 @@ def _variant_sort_key(item: dict[str, Any]) -> tuple[object, ...]:
         not (item["is_explicit"] and item["is_required"]),
         not item["is_explicit"],
         not item["is_required"],
-        {"ready": 0, "requires_ancestors": 1, "hard_incompatible": 2}[
-            item["availability"]
-        ],
+        {"ready": 0, "requires_ancestors": 1, "hard_incompatible": 2}[item["availability"]],
         item["feature_key"],
     )
 
@@ -492,6 +532,6 @@ def representative_workspace_service() -> GraphWorkspacePreviewService:
         / "v0.22"
         / "catalogs"
         / "releases"
-        / "catalog_release.v0.22.1.json"
+        / "catalog_release.v0.22.3.json"
     )
     return GraphWorkspacePreviewService.from_manifest(manifest)
