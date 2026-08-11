@@ -13,6 +13,8 @@ M7 实现 DB-8，并把 M6 编译结果推进为不可漂移的 Experiment、Com
   Result、Configuration、Panel、runtime dependencies 与质量结果冻结为 Result Evidence。
 - `M7_COMPARISON_BASELINE_CHECKPOINT.md`：按 scope、protected context 与固定 Treatment
   Dimensions 自动分类比较，并发布有方向、可缺失、带版本的 matched baseline assessment。
+- `M7_PRODUCT_VERSION_IDENTITY_CHECKPOINT.md`：建立稳定 Product Definition，并将 Execution、
+  Qualification、Monitoring Policy 三类版本分离为不可变、可独立演进的身份。
 
-后续仍需 Product 三类版本、Enrollment/Decision、OOS/monitoring、
+后续仍需 Enrollment/Decision、OOS/monitoring、
 API 与第一屏。

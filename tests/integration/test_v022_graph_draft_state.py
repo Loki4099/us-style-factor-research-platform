@@ -41,6 +41,7 @@ from style_rotation.v022.experiment_identity import (
     PanelObservation,
     ResultEvidenceService,
 )
+from style_rotation.v022.product_identity import ProductIdentityService
 from style_rotation.v022.publication import (
     CatalogPublicationContext,
     publish_catalog_release,
@@ -64,7 +65,7 @@ CONTEXT = CatalogPublicationContext(
 
 class _Reader:
     def database_revision(self) -> str:
-        return "20260811_63_v022_comparison"
+        return "20260811_64_v022_product"
 
 
 def _publish_workspace_context(engine: Engine) -> None:
@@ -632,14 +633,18 @@ def test_explicit_configuration_axes_compile_exact_instances_and_branches() -> N
         idempotency_key=uuid.uuid4(),
     )
     with engine.connect() as connection:
-        graph = connection.execute(
-            text(
-                "SELECT aggregation_instance_count,strategy_branch_count "
-                "FROM workspace.compiled_research_graph "
-                "WHERE compiled_research_graph_id=:graph"
-            ),
-            {"graph": compiled.compiled_research_graph_id},
-        ).mappings().one()
+        graph = (
+            connection.execute(
+                text(
+                    "SELECT aggregation_instance_count,strategy_branch_count "
+                    "FROM workspace.compiled_research_graph "
+                    "WHERE compiled_research_graph_id=:graph"
+                ),
+                {"graph": compiled.compiled_research_graph_id},
+            )
+            .mappings()
+            .one()
+        )
         preset_rows = tuple(
             connection.execute(
                 text(
@@ -657,25 +662,29 @@ def test_explicit_configuration_axes_compile_exact_instances_and_branches() -> N
             ).mappings()
         )
         presets = tuple(
-            row["parameter_preset_key"].removeprefix(f'{row["family_key"]}__')
+            row["parameter_preset_key"].removeprefix(f"{row['family_key']}__")
             for row in preset_rows
         )
-        branch_pair = connection.execute(
-            text(
-                "SELECT no_defense.compiled_strategy_branch_id AS baseline_branch_id,"
-                "with_defense.compiled_strategy_branch_id AS subject_branch_id "
-                "FROM strategy.v022_compiled_strategy_branch no_defense "
-                "JOIN strategy.v022_compiled_strategy_branch with_defense "
-                "ON with_defense.compiled_aggregation_instance_id="
-                "no_defense.compiled_aggregation_instance_id "
-                "AND with_defense.strategy_version_id=no_defense.strategy_version_id "
-                "WHERE no_defense.compiled_research_graph_id=:graph "
-                "AND no_defense.defense_version_id IS NULL "
-                "AND with_defense.defense_version_id IS NOT NULL "
-                "ORDER BY no_defense.branch_key LIMIT 1"
-            ),
-            {"graph": compiled.compiled_research_graph_id},
-        ).mappings().one()
+        branch_pair = (
+            connection.execute(
+                text(
+                    "SELECT no_defense.compiled_strategy_branch_id AS baseline_branch_id,"
+                    "with_defense.compiled_strategy_branch_id AS subject_branch_id "
+                    "FROM strategy.v022_compiled_strategy_branch no_defense "
+                    "JOIN strategy.v022_compiled_strategy_branch with_defense "
+                    "ON with_defense.compiled_aggregation_instance_id="
+                    "no_defense.compiled_aggregation_instance_id "
+                    "AND with_defense.strategy_version_id=no_defense.strategy_version_id "
+                    "WHERE no_defense.compiled_research_graph_id=:graph "
+                    "AND no_defense.defense_version_id IS NULL "
+                    "AND with_defense.defense_version_id IS NOT NULL "
+                    "ORDER BY no_defense.branch_key LIMIT 1"
+                ),
+                {"graph": compiled.compiled_research_graph_id},
+            )
+            .mappings()
+            .one()
+        )
     branch_id = branch_pair["subject_branch_id"]
     baseline_branch_id = branch_pair["baseline_branch_id"]
     identities = ConfigurationSnapshotService(engine)
@@ -733,9 +742,7 @@ def test_explicit_configuration_axes_compile_exact_instances_and_branches() -> N
         evidence_class="walk_forward_backtest",
         evidence_document={
             "interval": ["2026-07-29", "2026-07-29"],
-            "comparison_contexts": {
-                "portfolio": {"benchmark": "SPY", "cost": "linear_10bps_v1"}
-            },
+            "comparison_contexts": {"portfolio": {"benchmark": "SPY", "cost": "linear_10bps_v1"}},
         },
         quality_document={"state": "accepted", "reason_codes": []},
     )
@@ -746,9 +753,7 @@ def test_explicit_configuration_axes_compile_exact_instances_and_branches() -> N
         evidence_class="walk_forward_backtest",
         evidence_document={
             "interval": ["2026-07-29", "2026-07-29"],
-            "comparison_contexts": {
-                "portfolio": {"benchmark": "SPY", "cost": "linear_10bps_v1"}
-            },
+            "comparison_contexts": {"portfolio": {"benchmark": "SPY", "cost": "linear_10bps_v1"}},
         },
         quality_document={"state": "accepted", "reason_codes": []},
     )
@@ -780,9 +785,7 @@ def test_explicit_configuration_axes_compile_exact_instances_and_branches() -> N
         evidence_class="walk_forward_backtest",
         evidence_document={
             "interval": ["2026-07-29", "2026-07-29"],
-            "comparison_contexts": {
-                "portfolio": {"benchmark": "SPY", "cost": "linear_10bps_v1"}
-            },
+            "comparison_contexts": {"portfolio": {"benchmark": "SPY", "cost": "linear_10bps_v1"}},
         },
         quality_document={"state": "accepted", "reason_codes": []},
     )
@@ -816,6 +819,59 @@ def test_explicit_configuration_axes_compile_exact_instances_and_branches() -> N
             baseline_kind="defense_none",
             assessment_version=1,
             result_comparison_id=comparison.result_comparison_id,
+        )
+    product_service = ProductIdentityService(engine)
+    product = product_service.publish_definition(
+        product_key="v022_return_continuation_defended",
+        name="Return continuation defended",
+        description="M7 deterministic Product identity fixture",
+    )
+    execution_version = product_service.publish_execution_version(
+        product_definition_id=product.product_definition_id,
+        version_number=1,
+        configuration_snapshot_id=configuration.configuration_snapshot_id,
+        promotion_result_evidence_snapshot_id=evidence.result_evidence_snapshot_id,
+        runtime_policy_document={
+            "model_state_policy": "deterministic_null",
+            "decision_failure_policy": "suspend",
+        },
+    )
+    execution_replay = product_service.publish_execution_version(
+        product_definition_id=product.product_definition_id,
+        version_number=1,
+        configuration_snapshot_id=configuration.configuration_snapshot_id,
+        promotion_result_evidence_snapshot_id=evidence.result_evidence_snapshot_id,
+        runtime_policy_document={
+            "model_state_policy": "deterministic_null",
+            "decision_failure_policy": "suspend",
+        },
+    )
+    qualification_version = product_service.publish_qualification_version(
+        product_definition_id=product.product_definition_id,
+        version_number=1,
+        execution_version_id=execution_version.version_id,
+        result_evidence_snapshot_id=evidence.result_evidence_snapshot_id,
+        qualification_document={
+            "state": "qualified",
+            "comparison_id": str(comparison.result_comparison_id),
+        },
+        evidence_artifact_ids=(comparison.artifact_id, matched_baseline.artifact_id),
+    )
+    monitoring_v1 = product_service.publish_monitoring_policy_version(
+        product_definition_id=product.product_definition_id,
+        version_number=1,
+        monitoring_policy_document={"coverage_floor": "0.95", "alert_after_sessions": 1},
+    )
+    monitoring_v2 = product_service.publish_monitoring_policy_version(
+        product_definition_id=product.product_definition_id,
+        version_number=2,
+        monitoring_policy_document={"coverage_floor": "0.97", "alert_after_sessions": 1},
+    )
+    with pytest.raises(ValueError, match="already bound to different semantics"):
+        product_service.publish_monitoring_policy_version(
+            product_definition_id=product.product_definition_id,
+            version_number=1,
+            monitoring_policy_document={"coverage_floor": "0.50"},
         )
     with engine.connect() as connection:
         direct_inputs = connection.scalar(
@@ -862,6 +918,13 @@ def test_explicit_configuration_axes_compile_exact_instances_and_branches() -> N
     assert matched_baseline_replay.reused is True
     assert missing_baseline.status == "missing"
     assert missing_baseline.baseline_result_evidence_snapshot_id is None
+    assert execution_version.version_kind == "execution"
+    assert execution_replay.reused is True
+    assert qualification_version.version_kind == "qualification"
+    assert monitoring_v1.version_kind == "monitoring_policy"
+    assert monitoring_v2.version_number == 2
+    assert monitoring_v1.fingerprint != monitoring_v2.fingerprint
+    assert execution_version.version_id == execution_replay.version_id
 
 
 @pytest.mark.skipif(not DATABASE_URL, reason="STYLE_ROTATION_TEST_DATABASE_URL is not set")

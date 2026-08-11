@@ -46,4 +46,5 @@
 - 验证反向 none → Defense 不能被登记为 `defense_none` baseline；
 - Ruff 与 strict mypy 通过。
 
-下一检查点实现 Product Definition / Deployment / Evaluation 三类版本身份及其运行边界。
+下一检查点实现稳定 Product Definition，以及相互独立的 Product Execution Version、
+Qualification Version、Monitoring Policy Version 三类冻结身份。
