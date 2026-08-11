@@ -17,6 +17,7 @@ M7 实现 DB-8，并把 M6 编译结果推进为不可漂移的 Experiment、Com
   Qualification、Monitoring Policy 三类版本分离为不可变、可独立演进的身份。
 - `M7_PRODUCT_RUNTIME_CHECKPOINT.md`：冻结 Decision Schedule 与 Enrollment OOS 锚点，并发布
   exact runtime lineage、可显式缺失且不可跨 Execution 拼接的 Product Decision。
+- `M7_LIFECYCLE_MONITORING_CHECKPOINT.md`：以 append-only events 推导 Enrollment 生命周期，
+  并从 exact prospective Decision membership 发布版本化 OOS health Snapshot。
 
-后续仍需 lifecycle、OOS monitoring、
-API 与第一屏。
+后续仍需 API 与第一屏。

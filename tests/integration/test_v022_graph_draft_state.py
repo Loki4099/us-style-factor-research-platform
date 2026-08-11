@@ -42,6 +42,10 @@ from style_rotation.v022.experiment_identity import (
     ResultEvidenceService,
 )
 from style_rotation.v022.product_identity import ProductIdentityService
+from style_rotation.v022.product_monitoring import (
+    EnrollmentLifecycleService,
+    OOSMonitoringService,
+)
 from style_rotation.v022.product_runtime import (
     DecisionScheduleService,
     DecisionSessionInput,
@@ -72,7 +76,7 @@ CONTEXT = CatalogPublicationContext(
 
 class _Reader:
     def database_revision(self) -> str:
-        return "20260811_65_v022_product_run"
+        return "20260811_66_v022_monitoring"
 
 
 def _publish_workspace_context(engine: Engine) -> None:
@@ -867,12 +871,22 @@ def test_explicit_configuration_axes_compile_exact_instances_and_branches() -> N
     monitoring_v1 = product_service.publish_monitoring_policy_version(
         product_definition_id=product.product_definition_id,
         version_number=1,
-        monitoring_policy_document={"coverage_floor": "0.95", "alert_after_sessions": 1},
+        monitoring_policy_document={
+            "minimum_completed_decisions": 1,
+            "maximum_missing_fraction": "0.50",
+            "coverage_warning_floor": "0.80",
+            "coverage_watch_floor": "0.90",
+        },
     )
     monitoring_v2 = product_service.publish_monitoring_policy_version(
         product_definition_id=product.product_definition_id,
         version_number=2,
-        monitoring_policy_document={"coverage_floor": "0.97", "alert_after_sessions": 1},
+        monitoring_policy_document={
+            "minimum_completed_decisions": 1,
+            "maximum_missing_fraction": "0.50",
+            "coverage_warning_floor": "0.80",
+            "coverage_watch_floor": "0.95",
+        },
     )
     with pytest.raises(ValueError, match="already bound to different semantics"):
         product_service.publish_monitoring_policy_version(
@@ -992,6 +1006,69 @@ def test_explicit_configuration_axes_compile_exact_instances_and_branches() -> N
         quality_document={"state": "not_run"},
         reason_codes=("input_snapshot_unavailable",),
     )
+    lifecycle_service = EnrollmentLifecycleService(engine)
+    suspended = lifecycle_service.publish(
+        product_enrollment_id=enrollment.product_enrollment_id,
+        expected_sequence=1,
+        target="suspended",
+        reason_code="operator_review",
+        reason="Pause decisions for an explicit operator review.",
+        requested_by="integration-test",
+        requested_at=datetime(2026, 8, 18, 20, tzinfo=UTC),
+        effective_at=datetime(2026, 8, 18, 21, tzinfo=UTC),
+    )
+    suspended_replay = lifecycle_service.publish(
+        product_enrollment_id=enrollment.product_enrollment_id,
+        expected_sequence=1,
+        target="suspended",
+        reason_code="operator_review",
+        reason="Pause decisions for an explicit operator review.",
+        requested_by="integration-test",
+        requested_at=datetime(2026, 8, 18, 20, tzinfo=UTC),
+        effective_at=datetime(2026, 8, 18, 21, tzinfo=UTC),
+    )
+    resumed = lifecycle_service.publish(
+        product_enrollment_id=enrollment.product_enrollment_id,
+        expected_sequence=2,
+        target="active",
+        reason_code="review_cleared",
+        reason="Resume after the operator review cleared.",
+        requested_by="integration-test",
+        requested_at=datetime(2026, 8, 19, 20, tzinfo=UTC),
+        effective_at=datetime(2026, 8, 19, 21, tzinfo=UTC),
+    )
+    monitoring_service = OOSMonitoringService(engine)
+    monitoring_engine = ArtifactService(engine).publish(
+        artifact_type="v022_monitoring_engine_version",
+        artifact_key="v022_basic_oos_health_v1",
+        version_number=1,
+        semantic_payload={"implementation": "basic_oos_health", "version": 1},
+        content_payload={"implementation": "basic_oos_health", "version": 1},
+    )
+    monitoring_snapshot_v1 = monitoring_service.publish(
+        product_enrollment_id=enrollment.product_enrollment_id,
+        monitoring_policy_version_id=monitoring_v1.version_id,
+        monitoring_engine_artifact_id=monitoring_engine.artifact_id,
+        as_of_decision_session_id=schedule.session_ids[2],
+        known_at=datetime(2026, 8, 17, 21, tzinfo=UTC),
+        metrics_document={"signal_coverage": "0.94"},
+    )
+    monitoring_snapshot_v2 = monitoring_service.publish(
+        product_enrollment_id=enrollment.product_enrollment_id,
+        monitoring_policy_version_id=monitoring_v2.version_id,
+        monitoring_engine_artifact_id=monitoring_engine.artifact_id,
+        as_of_decision_session_id=schedule.session_ids[2],
+        known_at=datetime(2026, 8, 17, 21, tzinfo=UTC),
+        metrics_document={"signal_coverage": "0.94"},
+    )
+    monitoring_replay = monitoring_service.publish(
+        product_enrollment_id=enrollment.product_enrollment_id,
+        monitoring_policy_version_id=monitoring_v2.version_id,
+        monitoring_engine_artifact_id=monitoring_engine.artifact_id,
+        as_of_decision_session_id=schedule.session_ids[2],
+        known_at=datetime(2026, 8, 17, 21, tzinfo=UTC),
+        metrics_document={"signal_coverage": "0.94"},
+    )
     with engine.connect() as connection:
         direct_inputs = connection.scalar(
             text(
@@ -1051,6 +1128,29 @@ def test_explicit_configuration_axes_compile_exact_instances_and_branches() -> N
     assert completed_replay.reused is True
     assert missing_decision.decision_status == "missing"
     assert missing_decision.oos_eligible is True
+    assert suspended.from_lifecycle == "active"
+    assert suspended_replay.reused is True
+    assert resumed.from_lifecycle == "suspended"
+    assert (
+        lifecycle_service.current(
+            enrollment.product_enrollment_id,
+            as_of=datetime(2026, 8, 18, 22, tzinfo=UTC),
+        )
+        == "suspended"
+    )
+    assert (
+        lifecycle_service.current(
+            enrollment.product_enrollment_id,
+            as_of=datetime(2026, 8, 20, 0, tzinfo=UTC),
+        )
+        == "active"
+    )
+    assert monitoring_snapshot_v1.health == "healthy"
+    assert monitoring_snapshot_v2.health == "watch"
+    assert monitoring_snapshot_v2.eligible_decision_count == 2
+    assert monitoring_snapshot_v2.completed_decision_count == 1
+    assert monitoring_snapshot_v2.missing_decision_count == 1
+    assert monitoring_replay.reused is True
 
 
 @pytest.mark.skipif(not DATABASE_URL, reason="STYLE_ROTATION_TEST_DATABASE_URL is not set")
