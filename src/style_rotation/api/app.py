@@ -3,7 +3,7 @@ from __future__ import annotations
 import csv
 import io
 import uuid
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Annotated, Any, Literal, Protocol, cast
@@ -82,6 +82,7 @@ from style_rotation.api.schemas import (
     V022ExperimentIdentityDetailResponse,
     V022ProductIdentityCatalogResponse,
     V022ProductIdentityDetailResponse,
+    V022ReleaseControlResponse,
     WorkspaceCompilePreviewResponse,
     WorkspaceCompileRequest,
     WorkspaceDraftResponse,
@@ -112,6 +113,12 @@ from style_rotation.v022.draft_service import (
     GraphDraftSnapshot,
     GraphViewTokenConflict,
 )
+from style_rotation.v022.mutation_admission import (
+    MutationAdmissionDenied,
+    MutationAdmissionService,
+    MutationScope,
+)
+from style_rotation.v022.release_control import ReleaseControlService
 from style_rotation.v022.workspace_view import (
     ExplicitFeature,
     GraphWorkspacePreviewService,
@@ -318,6 +325,8 @@ def create_app(
     signal_export_jobs: SignalResearchExportJobService | None = None,
     graph_workspace: GraphWorkspacePreviewService | None = None,
     graph_drafts: GraphDraftService | None = None,
+    mutation_admission: MutationAdmissionService | None = None,
+    release_control: ReleaseControlService | None = None,
 ) -> FastAPI:
     application_engine = None
     if reader is None:
@@ -333,6 +342,10 @@ def create_app(
         graph_workspace = representative_workspace_service()
     if graph_drafts is None and application_engine is not None:
         graph_drafts = GraphDraftService(application_engine, graph_workspace)
+    if release_control is None and application_engine is not None:
+        release_control = ReleaseControlService(application_engine)
+    if mutation_admission is None and application_engine is not None:
+        mutation_admission = MutationAdmissionService(application_engine)
     product_recommendations = (
         ProductRecommendationService(application_engine) if application_engine is not None else None
     )
@@ -395,6 +408,34 @@ def create_app(
                 details={"reason_codes": list(error.reason_codes)},
             ).model_dump(),
         )
+
+    @app.exception_handler(MutationAdmissionDenied)
+    async def mutation_admission_denied(
+        _request: Request, error: MutationAdmissionDenied
+    ) -> JSONResponse:
+        decision = error.decision
+        return JSONResponse(
+            status_code=423 if decision.release_state == "maintenance_read_only" else 409,
+            content=ApiError(
+                code="mutation_admission_blocked",
+                message=str(error),
+                details={
+                    "scope": decision.scope,
+                    "release_state": decision.release_state,
+                    "reason_code": decision.reason_code,
+                },
+            ).model_dump(),
+        )
+
+    def require_mutation(scope: MutationScope) -> None:
+        if mutation_admission is not None:
+            mutation_admission.require(scope)
+
+    def admitted_operation(
+        scope: MutationScope, operation: Callable[[], dict[str, Any]]
+    ) -> dict[str, Any]:
+        require_mutation(scope)
+        return operation()
 
     @app.exception_handler(ProductRevisionConflict)
     async def product_revision_conflict(
@@ -500,10 +541,39 @@ def create_app(
 
     @app.get("/api/v2/health", response_model=HealthResponse, tags=["system"])
     def health() -> HealthResponse:
+        read_only = (
+            release_control.current().maintenance_read_only
+            if release_control is not None
+            else False
+        )
         return HealthResponse(
-            context=_context(),
+            context=ApiContext(system_version=__version__, read_only=read_only),
             quality=QualitySummary(state="ok"),
             database_revision=reader.database_revision(),
+        )
+
+    @app.get(
+        "/api/v2/release-control",
+        response_model=V022ReleaseControlResponse,
+        tags=["system", "v0.22"],
+    )
+    def release_control_status() -> V022ReleaseControlResponse:
+        if release_control is None:
+            raise HTTPException(status_code=503, detail="Release Control unavailable")
+        status = release_control.current()
+        return V022ReleaseControlResponse(
+            context=ApiContext(
+                system_version=__version__, read_only=status.maintenance_read_only
+            ),
+            quality=QualitySummary(state="warning" if status.maintenance_read_only else "ok"),
+            state=status.state,
+            transition_sequence=status.transition_sequence,
+            transition_artifact_id=status.transition_artifact_id,
+            default_contract=status.default_contract,
+            maintenance_read_only=status.maintenance_read_only,
+            shadow_runtime_allowed=status.shadow_runtime_allowed,
+            v021_research_creation_allowed=status.v021_research_creation_allowed,
+            v022_explicit_creation_allowed=status.v022_explicit_creation_allowed,
         )
 
     @app.get("/api/v2/capabilities", response_model=CapabilitiesResponse, tags=["system"])
@@ -535,6 +605,7 @@ def create_app(
             endpoints=[
                 "health",
                 "capabilities",
+                "release_control",
                 "assets",
                 "data_requirements",
                 "data_overview",
@@ -691,12 +762,15 @@ def create_app(
                 command_name="promote_experiment_result",
                 idempotency_key=request.idempotency_key,
                 request={"artifact_id": str(artifact_id), **request.model_dump(mode="json")},
-                operation=lambda: commands.promote_result(
-                    artifact_id,
-                    name=request.name,
-                    researcher_id=request.researcher_id,
-                    selection_reason=request.selection_reason,
-                    note=request.note,
+                operation=lambda: admitted_operation(
+                    "v021_research",
+                    lambda: commands.promote_result(
+                        artifact_id,
+                        name=request.name,
+                        researcher_id=request.researcher_id,
+                        selection_reason=request.selection_reason,
+                        note=request.note,
+                    ),
                 ),
             ),
         )
@@ -1261,6 +1335,7 @@ def create_app(
     def create_graph_draft(request: GraphDraftCreateRequest) -> GraphDraftSnapshotResponse:
         if graph_drafts is None:
             raise HTTPException(status_code=503, detail="Graph Draft commands unavailable")
+        require_mutation("v022_research")
         snapshot = graph_drafts.create(
             researcher_key=request.researcher_key,
             draft_key=request.draft_key,
@@ -1292,6 +1367,7 @@ def create_app(
     ) -> GraphDraftSnapshotResponse:
         if graph_drafts is None:
             raise HTTPException(status_code=503, detail="Graph Draft commands unavailable")
+        require_mutation("v022_research")
         return graph_draft_response(
             graph_drafts.clone_revision(
                 graph_draft_id,
@@ -1344,6 +1420,7 @@ def create_app(
     ) -> GraphDraftSnapshotResponse:
         if graph_drafts is None:
             raise HTTPException(status_code=503, detail="Graph Draft commands unavailable")
+        require_mutation("v022_research")
         result = graph_drafts.apply_event(
             graph_draft_id,
             expected_revision=request.expected_revision,
@@ -1364,6 +1441,7 @@ def create_app(
     ) -> GraphChangePreviewResponse:
         if graph_drafts is None:
             raise HTTPException(status_code=503, detail="Graph Draft commands unavailable")
+        require_mutation("v022_research")
         preview = graph_drafts.preview_cascade_deselect(
             graph_draft_id,
             expected_revision=request.expected_revision,
@@ -1385,6 +1463,7 @@ def create_app(
     ) -> GraphChangePreviewResponse:
         if graph_drafts is None:
             raise HTTPException(status_code=503, detail="Graph Draft commands unavailable")
+        require_mutation("v022_research")
         preview = graph_drafts.preview_catalog_rebase(
             graph_draft_id,
             expected_revision=request.expected_revision,
@@ -1406,6 +1485,7 @@ def create_app(
     ) -> GraphDraftSnapshotResponse:
         if graph_drafts is None:
             raise HTTPException(status_code=503, detail="Graph Draft commands unavailable")
+        require_mutation("v022_research")
         snapshot = graph_drafts.confirm_change_preview(
             graph_draft_id,
             impact_token,
@@ -1425,6 +1505,7 @@ def create_app(
     ) -> GraphDraftCompileResponse:
         if graph_drafts is None:
             raise HTTPException(status_code=503, detail="Graph Draft commands unavailable")
+        require_mutation("v022_research")
         outcome = graph_drafts.compile(
             graph_draft_id,
             expected_revision=request.expected_revision,
@@ -1468,12 +1549,15 @@ def create_app(
                 command_name="save_workspace_draft",
                 idempotency_key=request.idempotency_key,
                 request=request.model_dump(mode="json"),
-                operation=lambda: commands.save_workspace_draft(
-                    researcher_id=researcher_id,
-                    draft_key=draft_key,
-                    name=request.name,
-                    selection=request.selection.model_dump(mode="json"),
-                    expected_revision=request.expected_revision,
+                operation=lambda: admitted_operation(
+                    "v021_research",
+                    lambda: commands.save_workspace_draft(
+                        researcher_id=researcher_id,
+                        draft_key=draft_key,
+                        name=request.name,
+                        selection=request.selection.model_dump(mode="json"),
+                        expected_revision=request.expected_revision,
+                    ),
                 ),
             ),
         )
@@ -1495,11 +1579,14 @@ def create_app(
                 command_name="submit_workspace_suite",
                 idempotency_key=request.idempotency_key,
                 request=request.model_dump(mode="json"),
-                operation=lambda: commands.submit_workspace_draft(
-                    researcher_id=request.researcher_id,
-                    draft_key=request.draft_key,
-                    expected_revision=request.expected_revision,
-                    suite_mode=request.suite_mode,
+                operation=lambda: admitted_operation(
+                    "v021_research",
+                    lambda: commands.submit_workspace_draft(
+                        researcher_id=request.researcher_id,
+                        draft_key=request.draft_key,
+                        expected_revision=request.expected_revision,
+                        suite_mode=request.suite_mode,
+                    ),
                 ),
             ),
         )
@@ -1539,7 +1626,10 @@ def create_app(
                 command_name="cancel_workspace_suite",
                 idempotency_key=request.idempotency_key,
                 request={"research_suite_id": str(research_suite_id)},
-                operation=lambda: commands.cancel_suite(research_suite_id),
+                operation=lambda: admitted_operation(
+                    "suite_cancellation",
+                    lambda: commands.cancel_suite(research_suite_id),
+                ),
             ),
         )
 
@@ -1643,15 +1733,18 @@ def create_app(
                 command_name="change_product_lifecycle",
                 idempotency_key=request.idempotency_key,
                 request={"enrollment_id": str(enrollment_id), **request.model_dump(mode="json")},
-                operation=lambda: commands.change_product_lifecycle(
-                    enrollment_id,
-                    target=request.target,
-                    expected_revision=request.expected_revision,
-                    reason_code=request.reason_code,
-                    reason=request.reason,
-                    researcher_id=request.researcher_id,
-                    requested_at=request.requested_at,
-                    effective_at=request.effective_at,
+                operation=lambda: admitted_operation(
+                    "product_operations",
+                    lambda: commands.change_product_lifecycle(
+                        enrollment_id,
+                        target=request.target,
+                        expected_revision=request.expected_revision,
+                        reason_code=request.reason_code,
+                        reason=request.reason,
+                        researcher_id=request.researcher_id,
+                        requested_at=request.requested_at,
+                        effective_at=request.effective_at,
+                    ),
                 ),
             ),
         )
@@ -1674,12 +1767,15 @@ def create_app(
                 command_name="change_product_alert",
                 idempotency_key=request.idempotency_key,
                 request={"alert_id": str(alert_id), **request.model_dump(mode="json")},
-                operation=lambda: commands.change_product_alert(
-                    alert_id,
-                    target=request.target,
-                    researcher_id=request.researcher_id,
-                    note=request.note,
-                    occurred_at=request.occurred_at,
+                operation=lambda: admitted_operation(
+                    "product_operations",
+                    lambda: commands.change_product_alert(
+                        alert_id,
+                        target=request.target,
+                        researcher_id=request.researcher_id,
+                        note=request.note,
+                        occurred_at=request.occurred_at,
+                    ),
                 ),
             ),
         )
@@ -1701,13 +1797,16 @@ def create_app(
                 command_name="record_product_review",
                 idempotency_key=request.idempotency_key,
                 request={"enrollment_id": str(enrollment_id), **request.model_dump(mode="json")},
-                operation=lambda: commands.record_product_review(
-                    enrollment_id,
-                    decision=request.decision,
-                    researcher_id=request.researcher_id,
-                    reason=request.reason,
-                    evidence=request.evidence,
-                    reviewed_at=request.reviewed_at,
+                operation=lambda: admitted_operation(
+                    "product_operations",
+                    lambda: commands.record_product_review(
+                        enrollment_id,
+                        decision=request.decision,
+                        researcher_id=request.researcher_id,
+                        reason=request.reason,
+                        evidence=request.evidence,
+                        reviewed_at=request.reviewed_at,
+                    ),
                 ),
             ),
         )
@@ -1768,6 +1867,7 @@ def create_app(
     ) -> SignalResearchExportJobResponse:
         if signal_export_jobs is None:
             raise HTTPException(status_code=503, detail="Signal export service unavailable")
+        require_mutation("historical_export")
         unsupported_inputs = sorted(
             {
                 input_key

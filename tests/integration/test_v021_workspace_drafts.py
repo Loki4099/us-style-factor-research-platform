@@ -11,6 +11,7 @@ from style_rotation.api.commands import ApplicationCommandService
 from style_rotation.api.query import ArtifactQueryService
 from style_rotation.persistence.database import reset_database
 from style_rotation.persistence.session import create_postgres_engine
+from style_rotation.v022.mutation_admission import MutationAdmissionService
 
 pytestmark = pytest.mark.integration
 DATABASE_URL = os.getenv("STYLE_ROTATION_TEST_DATABASE_URL")
@@ -22,7 +23,11 @@ def test_workspace_draft_is_persistent_and_revision_guarded() -> None:
     reset_database(DATABASE_URL, "style_rotation_test", "test")
     engine = create_postgres_engine(DATABASE_URL)
     client = TestClient(
-        create_app(ArtifactQueryService(engine), commands=ApplicationCommandService(engine))
+        create_app(
+            ArtifactQueryService(engine),
+            commands=ApplicationCommandService(engine),
+            mutation_admission=MutationAdmissionService(engine),
+        )
     )
     selection = {
         "frequency": "weekly",

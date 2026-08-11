@@ -5,14 +5,22 @@ import uuid
 from datetime import UTC, datetime
 
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
+from style_rotation.api.app import create_app
 from style_rotation.lineage.service import ArtifactService
 from style_rotation.persistence.database import create_postgres_engine, reset_database
+from style_rotation.v022.mutation_admission import MutationAdmissionService
 from style_rotation.v022.release_control import ReleaseControlService
 
 DATABASE_URL = os.getenv("STYLE_ROTATION_TEST_DATABASE_URL")
+
+
+class _ApiReader:
+    def database_revision(self) -> str:
+        return "20260812_73_v022_recovery"
 
 
 def _evidence(engine: object, key: str) -> uuid.UUID:
@@ -158,4 +166,76 @@ def test_release_control_requires_exact_evidence_and_recovery_drills() -> None:
             ),
             {"transition": rollback.release_transition_id},
         )
+    engine.dispose()
+
+
+@pytest.mark.skipif(not DATABASE_URL, reason="STYLE_ROTATION_TEST_DATABASE_URL is not set")
+def test_api_mutation_guard_and_release_status_follow_database_state() -> None:
+    assert DATABASE_URL is not None
+    reset_database(DATABASE_URL, "style_rotation_test", "test")
+    engine = create_postgres_engine(DATABASE_URL)
+    release = ReleaseControlService(engine)
+    client = TestClient(
+        create_app(
+            _ApiReader(),
+            graph_drafts=object(),  # type: ignore[arg-type]
+            mutation_admission=MutationAdmissionService(engine),
+            release_control=release,
+        )
+    )
+    initial = client.get("/api/v2/release-control")
+    assert initial.status_code == 200
+    assert initial.json()["state"] == "hidden"
+    assert initial.json()["v021_research_creation_allowed"] is True
+    assert initial.json()["v022_explicit_creation_allowed"] is False
+    hidden_write = client.post(
+        "/api/v2/workspace/graph-drafts",
+        json={
+            "researcher_key": "local",
+            "draft_key": "blocked-hidden",
+            "name": "blocked",
+            "idempotency_key": str(uuid.uuid4()),
+        },
+    )
+    assert hidden_write.status_code == 409
+    assert hidden_write.json()["details"]["release_state"] == "hidden"
+    assert client.post("/api/v2/workspace/graph-preview", json={}).status_code == 200
+
+    shadow_plan = ArtifactService(engine).publish(
+        artifact_type="v022_shadow_plan",
+        artifact_key="api_guard_shadow_plan",
+        version_number=1,
+        semantic_payload={"scope": "api guard integration"},
+        content_payload={"scope": "api guard integration"},
+    )
+    release.transition(
+        target="shadow",
+        reason_code="api_guard_shadow",
+        reason="exercise the database-authoritative API guard",
+        requested_by="integration_test",
+        gate_evidence={"shadow_plan_artifact_id": shadow_plan.artifact_id},
+    )
+    release.transition(
+        target="maintenance_read_only",
+        reason_code="api_guard_maintenance",
+        reason="verify maintenance mode is visible and write-locked",
+        requested_by="integration_test",
+        incident={"incident_id": "DRILL-API-022", "impact_summary": "controlled"},
+    )
+    maintenance = client.get("/api/v2/release-control")
+    assert maintenance.status_code == 200
+    assert maintenance.json()["state"] == "maintenance_read_only"
+    assert maintenance.json()["context"]["read_only"] is True
+    assert client.get("/api/v2/health").json()["context"]["read_only"] is True
+    locked = client.post(
+        "/api/v2/workspace/graph-drafts",
+        json={
+            "researcher_key": "local",
+            "draft_key": "blocked-maintenance",
+            "name": "blocked",
+            "idempotency_key": str(uuid.uuid4()),
+        },
+    )
+    assert locked.status_code == 423
+    assert locked.json()["details"]["reason_code"] == "release_maintenance_read_only"
     engine.dispose()

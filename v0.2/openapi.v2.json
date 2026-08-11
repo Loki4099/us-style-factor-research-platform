@@ -8860,6 +8860,82 @@
         "title": "V022ProductIdentityItem",
         "type": "object"
       },
+      "V022ReleaseControlResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "context": {
+            "$ref": "#/components/schemas/ApiContext"
+          },
+          "default_contract": {
+            "enum": [
+              "v0.21",
+              "v0.22"
+            ],
+            "title": "Default Contract",
+            "type": "string"
+          },
+          "maintenance_read_only": {
+            "title": "Maintenance Read Only",
+            "type": "boolean"
+          },
+          "quality": {
+            "$ref": "#/components/schemas/QualitySummary"
+          },
+          "shadow_runtime_allowed": {
+            "title": "Shadow Runtime Allowed",
+            "type": "boolean"
+          },
+          "state": {
+            "enum": [
+              "hidden",
+              "shadow",
+              "explicit_eligible",
+              "default",
+              "maintenance_read_only"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "transition_artifact_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transition Artifact Id"
+          },
+          "transition_sequence": {
+            "title": "Transition Sequence",
+            "type": "integer"
+          },
+          "v021_research_creation_allowed": {
+            "title": "V021 Research Creation Allowed",
+            "type": "boolean"
+          },
+          "v022_explicit_creation_allowed": {
+            "title": "V022 Explicit Creation Allowed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "context",
+          "quality",
+          "state",
+          "transition_sequence",
+          "transition_artifact_id",
+          "default_contract",
+          "maintenance_read_only",
+          "shadow_runtime_allowed",
+          "v021_research_creation_allowed",
+          "v022_explicit_creation_allowed"
+        ],
+        "title": "V022ReleaseControlResponse",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -11867,6 +11943,28 @@
         "summary": "Product Ranking",
         "tags": [
           "experiment"
+        ]
+      }
+    },
+    "/api/v2/release-control": {
+      "get": {
+        "operationId": "release_control_status_api_v2_release_control_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V022ReleaseControlResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Release Control Status",
+        "tags": [
+          "system",
+          "v0.22"
         ]
       }
     },

@@ -31,6 +31,21 @@ class HealthResponse(ApiModel):
     database_revision: str | None
 
 
+class V022ReleaseControlResponse(ApiModel):
+    context: ApiContext
+    quality: QualitySummary
+    state: Literal[
+        "hidden", "shadow", "explicit_eligible", "default", "maintenance_read_only"
+    ]
+    transition_sequence: int
+    transition_artifact_id: UUID | None
+    default_contract: Literal["v0.21", "v0.22"]
+    maintenance_read_only: bool
+    shadow_runtime_allowed: bool
+    v021_research_creation_allowed: bool
+    v022_explicit_creation_allowed: bool
+
+
 class V022ExperimentIdentityItem(ApiModel):
     result_evidence_snapshot_id: UUID
     evidence_artifact_id: UUID
