@@ -2225,7 +2225,7 @@ export interface components {
              * Event Type
              * @enum {string}
              */
-            event_type: "select_feature_occurrence" | "deselect_feature_occurrence" | "select_aggregation_family" | "deselect_aggregation_family" | "set_frequency";
+            event_type: "select_feature_occurrence" | "deselect_feature_occurrence" | "batch_select_feature_occurrences" | "batch_deselect_feature_occurrences" | "select_aggregation_family" | "deselect_aggregation_family" | "set_frequency";
             /** Expected Revision */
             expected_revision: number;
             /**

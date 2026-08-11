@@ -1066,22 +1066,55 @@ class GraphDraftService:
         self, current: GraphDraftSnapshot, event_type: str, event: dict[str, Any]
     ) -> dict[str, Any]:
         intent = deepcopy(current.intent)
-        if event_type in {"select_feature_occurrence", "deselect_feature_occurrence"}:
-            feature_key = str(event["feature_key"])
-            stage_no = int(event["stage_no"])
-            candidate = {"feature_key": feature_key, "stage_no": stage_no}
+        feature_event_types = {
+            "select_feature_occurrence",
+            "deselect_feature_occurrence",
+            "batch_select_feature_occurrences",
+            "batch_deselect_feature_occurrences",
+        }
+        if event_type in feature_event_types:
+            batch = event_type.startswith("batch_")
+            raw_occurrences = event.get("occurrences") if batch else [event]
+            if not isinstance(raw_occurrences, list) or not raw_occurrences:
+                raise ValueError("Feature batch must contain at least one occurrence")
+            if len(raw_occurrences) > 500:
+                raise ValueError("Feature batch cannot exceed 500 occurrences")
+            occurrences = [
+                (str(item["feature_key"]), int(item["stage_no"]))
+                for item in raw_occurrences
+                if isinstance(item, dict)
+            ]
+            if len(occurrences) != len(raw_occurrences):
+                raise ValueError("Every Feature batch item must be an occurrence object")
+            if len(set(occurrences)) != len(occurrences):
+                raise ValueError("Feature batch contains duplicate occurrences")
+            candidates = [
+                {"feature_key": feature_key, "stage_no": stage_no}
+                for feature_key, stage_no in occurrences
+            ]
             selected = intent["explicit_features"]
-            if event_type == "select_feature_occurrence":
-                self._occurrence(current.derived_view, feature_key, stage_no)
-                if candidate not in selected:
-                    selected.append(candidate)
-                    selected.sort(key=lambda item: (item["stage_no"], item["feature_key"]))
+            selecting = event_type in {
+                "select_feature_occurrence",
+                "batch_select_feature_occurrences",
+            }
+            if selecting:
+                for feature_key, stage_no in occurrences:
+                    self._occurrence(current.derived_view, feature_key, stage_no)
+                selected.extend(candidate for candidate in candidates if candidate not in selected)
+                selected.sort(key=lambda item: (item["stage_no"], item["feature_key"]))
             else:
-                occurrence = self._occurrence(current.derived_view, feature_key, stage_no)
-                locked_by = tuple(cast(list[str], occurrence["locked_by"]))
-                if locked_by:
-                    raise CascadeConfirmationRequired(locked_by)
-                intent["explicit_features"] = [item for item in selected if item != candidate]
+                removal_labels = {
+                    f"{feature_key}@{stage_no}" for feature_key, stage_no in occurrences
+                }
+                unresolved_locks: set[str] = set()
+                for feature_key, stage_no in occurrences:
+                    occurrence = self._occurrence(current.derived_view, feature_key, stage_no)
+                    unresolved_locks.update(
+                        set(cast(list[str], occurrence["locked_by"])) - removal_labels
+                    )
+                if unresolved_locks:
+                    raise CascadeConfirmationRequired(tuple(sorted(unresolved_locks)))
+                intent["explicit_features"] = [item for item in selected if item not in candidates]
         elif event_type in {"select_aggregation_family", "deselect_aggregation_family"}:
             family_key = str(event["family_key"])
             selected_families = intent["aggregation_family_keys"]

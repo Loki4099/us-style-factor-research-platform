@@ -11,6 +11,8 @@ M6 将 M3 的代表性 Graph Workspace 扩展为可承载完整 Catalog、资源
   Catalog rebase 影响预览与 fail-closed 确认。
 - `M6_RESOURCE_ADMISSION_CHECKPOINT.md`：冻结结构资源预估、准入 blocker、分支轴指纹，
   以及 Review 资源摘要。
+- `M6_BATCH_MUTATION_QUEUE_CHECKPOINT.md`：原子 Feature batch、FIFO revision 队列、pending
+  行状态和 409 暂停/恢复。
 
-后续仍需批量命令队列、多标签页并发、
+后续仍需多标签页并发、
 Aggregation/Strategy/Defense 完整 Review 和大列表性能验收。

@@ -1,5 +1,12 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { createContext, type ReactNode, useContext, useMemo, useState } from "react";
+import {
+  createContext,
+  type ReactNode,
+  useContext,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import {
   api,
@@ -28,8 +35,14 @@ interface GraphDraftContextValue {
   lastCompile: GraphDraftCompileResponse | null;
   loading: boolean;
   busy: boolean;
+  pendingCommandCount: number;
+  pendingOccurrences: string[];
+  queuePaused: boolean;
   error: string | null;
   toggleFeature: (featureKey: string, stageNo: StageNo, selected: boolean) => Promise<void>;
+  selectFeatureBatch: (
+    occurrences: Array<{ featureKey: string; stageNo: StageNo }>,
+  ) => Promise<void>;
   toggleAggregation: (familyKey: string, selected: boolean) => Promise<void>;
   setFrequency: (frequency: "weekly" | "monthly") => Promise<void>;
   loadRepresentative: () => Promise<void>;
@@ -41,6 +54,13 @@ interface GraphDraftContextValue {
   reload: () => Promise<void>;
 }
 
+interface QueuedGraphCommand {
+  eventType: string;
+  event: Record<string, unknown>;
+  occurrenceLabels: string[];
+  resolve: () => void;
+}
+
 const Context = createContext<GraphDraftContextValue | null>(null);
 
 export function GraphDraftProvider({ children }: { children: ReactNode }) {
@@ -49,6 +69,13 @@ export function GraphDraftProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [pendingImpact, setPendingImpact] = useState<GraphChangePreviewResponse | null>(null);
   const [lastCompile, setLastCompile] = useState<GraphDraftCompileResponse | null>(null);
+  const [pendingCommandCount, setPendingCommandCount] = useState(0);
+  const [pendingOccurrences, setPendingOccurrences] = useState<string[]>([]);
+  const [queuePaused, setQueuePaused] = useState(false);
+  const commandQueue = useRef<QueuedGraphCommand[]>([]);
+  const processingQueue = useRef(false);
+  const pausedQueue = useRef(false);
+  const exclusiveChange = useRef(false);
   const query = useQuery({
     queryKey: QUERY_KEY,
     queryFn: restoreOrCreate,
@@ -84,6 +111,8 @@ export function GraphDraftProvider({ children }: { children: ReactNode }) {
     }
   };
   const run = async (action: () => Promise<void>) => {
+    if (exclusiveChange.current) return;
+    exclusiveChange.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -92,7 +121,92 @@ export function GraphDraftProvider({ children }: { children: ReactNode }) {
       setError(caught instanceof Error ? caught.message : String(caught));
     } finally {
       setBusy(false);
+      exclusiveChange.current = false;
     }
+  };
+  const runExclusive = async (action: () => Promise<void>) => {
+    if (processingQueue.current || commandQueue.current.length) {
+      setError("Wait for queued Workspace commands before this operation");
+      return;
+    }
+    await run(action);
+  };
+  const refreshPendingOccurrences = () => {
+    setPendingOccurrences([
+      ...new Set(commandQueue.current.flatMap((item) => item.occurrenceLabels)),
+    ]);
+  };
+  const processCommandQueue = async () => {
+    if (processingQueue.current || pausedQueue.current) return;
+    processingQueue.current = true;
+    try {
+      while (commandQueue.current.length && !pausedQueue.current) {
+        const command = commandQueue.current[0];
+        const snapshot = current();
+        if (!snapshot) break;
+        try {
+          const next = await api.applyGraphDraftEvent(snapshot.graph_draft_id, {
+            expectedRevision: snapshot.revision,
+            eventType: command.eventType,
+            event: command.event,
+          });
+          storeSnapshot(next);
+          command.resolve();
+        } catch (caught) {
+          command.resolve();
+          if (caught instanceof ApiClientError && caught.code === "draft_revision_conflict") {
+            pausedQueue.current = true;
+            setQueuePaused(true);
+            setError(caught.message);
+          } else if (
+            caught instanceof ApiClientError
+            && caught.code === "cascade_confirmation_required"
+            && command.eventType === "deselect_feature_occurrence"
+          ) {
+            const featureKey = String(command.event.feature_key);
+            const stageNo = Number(command.event.stage_no) as StageNo;
+            setPendingImpact(await api.previewGraphDraftChange(snapshot.graph_draft_id, {
+              expectedRevision: snapshot.revision,
+              featureKey,
+              stageNo,
+            }));
+            pausedQueue.current = true;
+            setQueuePaused(true);
+          } else {
+            setError(caught instanceof Error ? caught.message : String(caught));
+          }
+        } finally {
+          commandQueue.current.shift();
+          setPendingCommandCount((count) => Math.max(0, count - 1));
+          refreshPendingOccurrences();
+        }
+      }
+    } finally {
+      processingQueue.current = false;
+    }
+  };
+  const enqueueEvent = (
+    eventType: string,
+    event: Record<string, unknown>,
+    occurrenceLabels: string[] = [],
+  ) => new Promise<void>((resolve) => {
+    if (exclusiveChange.current || pendingImpact || pausedQueue.current) {
+      setError("Workspace mutation queue is paused by an exclusive change");
+      resolve();
+      return;
+    }
+    setError(null);
+    commandQueue.current.push({ eventType, event, occurrenceLabels, resolve });
+    setPendingCommandCount((count) => count + 1);
+    refreshPendingOccurrences();
+    void processCommandQueue();
+  });
+  const resumeQueue = async () => {
+    await reloadAfterConflict();
+    pausedQueue.current = false;
+    setQueuePaused(false);
+    setError(null);
+    void processCommandQueue();
   };
 
   const value = useMemo<GraphDraftContextValue>(() => ({
@@ -102,47 +216,35 @@ export function GraphDraftProvider({ children }: { children: ReactNode }) {
     lastCompile,
     loading: query.isLoading,
     busy,
+    pendingCommandCount,
+    pendingOccurrences,
+    queuePaused,
     error: error ?? (query.error instanceof Error ? query.error.message : null),
-    toggleFeature: (featureKey, stageNo, selected) => run(async () => {
-      const snapshot = current();
-      if (!snapshot) return;
-      try {
-        await applyDirect(
-          snapshot,
-          selected ? "deselect_feature_occurrence" : "select_feature_occurrence",
-          { feature_key: featureKey, stage_no: stageNo },
-        );
-      } catch (caught) {
-        if (
-          caught instanceof ApiClientError
-          && caught.code === "cascade_confirmation_required"
-        ) {
-          const impact = await api.previewGraphDraftChange(snapshot.graph_draft_id, {
-            expectedRevision: snapshot.revision,
-            featureKey,
-            stageNo,
-          });
-          setPendingImpact(impact);
-          return;
-        }
-        throw caught;
-      }
-    }),
-    toggleAggregation: (familyKey, selected) => run(async () => {
-      const snapshot = current();
-      if (!snapshot) return;
-      await applyDirect(
-        snapshot,
+    toggleFeature: (featureKey, stageNo, selected) => enqueueEvent(
+      selected ? "deselect_feature_occurrence" : "select_feature_occurrence",
+      { feature_key: featureKey, stage_no: stageNo },
+      [`${featureKey}@${stageNo}`],
+    ),
+    selectFeatureBatch: (occurrences) => enqueueEvent(
+      "batch_select_feature_occurrences",
+      {
+        occurrences: occurrences.map((item) => ({
+          feature_key: item.featureKey,
+          stage_no: item.stageNo,
+        })),
+      },
+      occurrences.map((item) => `${item.featureKey}@${item.stageNo}`),
+    ),
+    toggleAggregation: (familyKey, selected) => enqueueEvent(
         selected ? "deselect_aggregation_family" : "select_aggregation_family",
         { family_key: familyKey },
-      );
-    }),
-    setFrequency: (frequency) => run(async () => {
+    ),
+    setFrequency: async (frequency) => {
       const snapshot = current();
       if (!snapshot || snapshot.intent.frequency === frequency) return;
-      await applyDirect(snapshot, "set_frequency", { frequency });
-    }),
-    loadRepresentative: () => run(async () => {
+      await enqueueEvent("set_frequency", { frequency });
+    },
+    loadRepresentative: () => runExclusive(async () => {
       let snapshot = current();
       if (!snapshot) return;
       const representative = [
@@ -163,7 +265,7 @@ export function GraphDraftProvider({ children }: { children: ReactNode }) {
         }
       }
     }),
-    cloneRevision: () => run(async () => {
+    cloneRevision: () => runExclusive(async () => {
       const snapshot = current();
       if (!snapshot) return;
       const clone = await api.cloneGraphDraftRevision(snapshot.graph_draft_id, {
@@ -179,7 +281,7 @@ export function GraphDraftProvider({ children }: { children: ReactNode }) {
       setPendingImpact(null);
       setLastCompile(null);
     }),
-    previewCatalogRebase: () => run(async () => {
+    previewCatalogRebase: () => runExclusive(async () => {
       const snapshot = current();
       if (!snapshot) return;
       setPendingImpact(await api.previewGraphCatalogRebase(
@@ -197,17 +299,25 @@ export function GraphDraftProvider({ children }: { children: ReactNode }) {
       );
       storeSnapshot(next);
       setPendingImpact(null);
+      pausedQueue.current = false;
+      setQueuePaused(false);
+      void processCommandQueue();
     }),
-    cancelImpact: () => setPendingImpact(null),
-    compile: () => run(async () => {
+    cancelImpact: () => {
+      setPendingImpact(null);
+      pausedQueue.current = false;
+      setQueuePaused(false);
+      void processCommandQueue();
+    },
+    compile: () => runExclusive(async () => {
       const snapshot = current();
       if (!snapshot) return;
       setLastCompile(await api.compileGraphDraft(snapshot.graph_draft_id, snapshot.revision));
     }),
-    reload: () => run(reloadAfterConflict),
+    reload: () => run(queuePaused ? resumeQueue : reloadAfterConflict),
   // Functions intentionally close over the current query-cache helpers.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [query.data, query.error, query.isLoading, pendingImpact, lastCompile, busy, error]);
+  }), [query.data, query.error, query.isLoading, pendingImpact, lastCompile, busy, error, pendingCommandCount, pendingOccurrences, queuePaused]);
 
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

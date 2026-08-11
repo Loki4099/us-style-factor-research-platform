@@ -101,18 +101,22 @@ export function GraphWorkspacePage() {
           ? "从上游向下探索，或直接选择最终信号，由后端解析并保存完整人工血缘。"
           : "Explore forward, or select final signals and let the backend resolve and persist their human-designed lineage."}</p>
       </div>
-      <span className={`graph-api-state ${graph.loading || graph.busy ? "pending" : "ready"}`}>
-        {graph.loading || graph.busy
+      <span className={`graph-api-state ${graph.loading || graph.busy || graph.pendingCommandCount ? "pending" : "ready"}`}>
+        {graph.queuePaused
+          ? (chinese ? "队列已暂停" : "Queue paused")
+          : graph.pendingCommandCount
+          ? `${chinese ? "等待服务器确认" : "Pending commands"}: ${graph.pendingCommandCount}`
+          : graph.loading || graph.busy
           ? (chinese ? "保存中" : "Saving")
           : `${chinese ? "已保存" : "Saved"} · revision ${graph.snapshot?.revision ?? "—"}`}
       </span>
     </header>
 
     <section className="graph-context-strip">
-      <button type="button" disabled={graph.busy || !graph.snapshot} onClick={() => void graph.cloneRevision()}>
+      <button type="button" disabled={graph.busy || graph.pendingCommandCount > 0 || !graph.snapshot} onClick={() => void graph.cloneRevision()}>
         Clone current revision
       </button>
-      <button type="button" disabled={graph.busy || !graph.snapshot} onClick={() => void graph.previewCatalogRebase()}>
+      <button type="button" disabled={graph.busy || graph.pendingCommandCount > 0 || !graph.snapshot} onClick={() => void graph.previewCatalogRebase()}>
         Check Catalog update
       </button>
       <label>{chinese ? "频率" : "Frequency"}
@@ -137,7 +141,7 @@ export function GraphWorkspacePage() {
       />
       <button
         type="button"
-        disabled={graph.busy || !data}
+        disabled={graph.busy || graph.pendingCommandCount > 0 || !data}
         onClick={() => { void graph.loadRepresentative(); setTab(3); }}
       >{chinese ? "载入三条代表链" : "Load representative chains"}</button>
     </section>
@@ -158,6 +162,7 @@ export function GraphWorkspacePage() {
     {graph.error ? <section className="graph-message error">
       <strong>{chinese ? "Graph Draft 命令失败" : "Graph Draft command failed"}</strong>
       <span>{graph.error}</span>
+      {graph.queuePaused ? <button type="button" onClick={() => void graph.reload()}>{chinese ? "重新加载并继续队列" : "Reload and resume queue"}</button> : null}
     </section> : null}
     {graph.loading ? <section className="graph-message"><strong>{chinese ? "正在恢复草稿" : "Restoring Graph Draft"}</strong></section> : null}
     {typeof tab === "number" && data ? <StagePanel
@@ -171,12 +176,14 @@ export function GraphWorkspacePage() {
       loadingMore={familyQuery.isFetchingNextPage}
       hasMore={familyQuery.hasNextPage}
       error={familyQuery.error instanceof Error ? familyQuery.error.message : null}
+      pendingLabels={new Set(graph.pendingOccurrences)}
       chinese={chinese}
       onSearch={setSearch}
       onAvailability={setAvailability}
       onLoadMore={() => void familyQuery.fetchNextPage()}
       onRetry={() => void familyQuery.refetch()}
       onToggle={toggle}
+      onBatchSelect={(items) => void graph.selectFeatureBatch(items.map((item) => ({ featureKey: item.feature_key, stageNo: item.stage_no })))}
       onInspect={setInspected}
     /> : null}
     {tab === "aggregation" && data ? <AggregationPanel data={data} selected={aggregations} onChange={changeAggregation} chinese={chinese} /> : null}
@@ -185,7 +192,7 @@ export function GraphWorkspacePage() {
       chinese={chinese}
       onNavigate={setTab}
       onCompile={() => void graph.compile()}
-      busy={graph.busy}
+      busy={graph.busy || graph.pendingCommandCount > 0}
       compiledFingerprint={graph.lastCompile?.graph_fingerprint ?? null}
     /> : null}
     {inspected ? <LineageDrawer item={inspected} chinese={chinese} onClose={() => setInspected(null)} /> : null}
@@ -207,19 +214,19 @@ function StageButton({ active, index, name, count, onClick }: { active: boolean;
   return <button type="button" className={active ? "active" : ""} aria-pressed={active} onClick={onClick}><span>{index}</span><strong>{name}</strong><small>{count}</small></button>;
 }
 
-function StagePanel({ stage, pinned, catalog, totalCatalog, search, availability, loading, loadingMore, hasMore, error, chinese, onSearch, onAvailability, onLoadMore, onRetry, onToggle, onInspect }: { stage: StageView; pinned: Family[]; catalog: Family[]; totalCatalog: number; search: string; availability: "all" | "ready" | "requires_ancestors" | "hard_incompatible"; loading: boolean; loadingMore: boolean; hasMore: boolean; error: string | null; chinese: boolean; onSearch: (value: string) => void; onAvailability: (value: "all" | "ready" | "requires_ancestors" | "hard_incompatible") => void; onLoadMore: () => void; onRetry: () => void; onToggle: (item: Occurrence) => void; onInspect: (item: Occurrence) => void }) {
-  return <section className="graph-stage-panel"><header><div><p className="eyebrow">STAGE {stage.stage_no} / CONSISTENT CATALOG VIEW</p><h2>{stageNames[stage.stage_no]}</h2></div><button type="button" onClick={() => downloadStageManifest({ ...stage, families: pinned })}>{chinese ? "导出本层血缘清单" : "Export lineage manifest"}</button></header>{pinned.length ? <FamilySection title={chinese ? "已选择与自动需要" : "Selected and required"} families={pinned} chinese={chinese} onToggle={onToggle} onInspect={onInspect} /> : null}<div className="graph-catalog-toolbar"><label><span>{chinese ? "搜索目录" : "Search catalog"}</span><input type="search" value={search} placeholder={chinese ? "名称、Key 或经济含义" : "Name, key or research meaning"} onChange={(event) => onSearch(event.target.value)} /></label><label><span>{chinese ? "合法性" : "Availability"}</span><select value={availability} onChange={(event) => onAvailability(event.target.value as typeof availability)}><option value="all">{chinese ? "全部" : "All"}</option><option value="ready">Ready</option><option value="requires_ancestors">{chinese ? "需补齐祖先" : "Requires ancestors"}</option><option value="hard_incompatible">{chinese ? "不兼容" : "Incompatible"}</option></select></label><output aria-live="polite">{loading ? (chinese ? "正在加载…" : "Loading…") : `${catalog.length} / ${totalCatalog}`}</output></div>{error ? <div className="graph-message error" role="alert"><span>{error}</span><button type="button" onClick={onRetry}>{chinese ? "重新载入" : "Retry"}</button></div> : null}{!loading && !error ? <FamilySection title={chinese ? "可选目录" : "Available catalog"} families={catalog} chinese={chinese} onToggle={onToggle} onInspect={onInspect} /> : null}{hasMore ? <button type="button" className="graph-load-more" disabled={loadingMore} onClick={onLoadMore}>{loadingMore ? (chinese ? "加载中…" : "Loading…") : (chinese ? "加载更多 Family" : "Load more families")}</button> : null}</section>;
+function StagePanel({ stage, pinned, catalog, totalCatalog, search, availability, loading, loadingMore, hasMore, error, pendingLabels, chinese, onSearch, onAvailability, onLoadMore, onRetry, onToggle, onBatchSelect, onInspect }: { stage: StageView; pinned: Family[]; catalog: Family[]; totalCatalog: number; search: string; availability: "all" | "ready" | "requires_ancestors" | "hard_incompatible"; loading: boolean; loadingMore: boolean; hasMore: boolean; error: string | null; pendingLabels: Set<string>; chinese: boolean; onSearch: (value: string) => void; onAvailability: (value: "all" | "ready" | "requires_ancestors" | "hard_incompatible") => void; onLoadMore: () => void; onRetry: () => void; onToggle: (item: Occurrence) => void; onBatchSelect: (items: Occurrence[]) => void; onInspect: (item: Occurrence) => void }) {
+  return <section className="graph-stage-panel"><header><div><p className="eyebrow">STAGE {stage.stage_no} / CONSISTENT CATALOG VIEW</p><h2>{stageNames[stage.stage_no]}</h2></div><button type="button" onClick={() => downloadStageManifest({ ...stage, families: pinned })}>{chinese ? "导出本层血缘清单" : "Export lineage manifest"}</button></header>{pinned.length ? <FamilySection title={chinese ? "已选择与自动需要" : "Selected and required"} families={pinned} pendingLabels={pendingLabels} chinese={chinese} onToggle={onToggle} onBatchSelect={onBatchSelect} onInspect={onInspect} /> : null}<div className="graph-catalog-toolbar"><label><span>{chinese ? "搜索目录" : "Search catalog"}</span><input type="search" value={search} placeholder={chinese ? "名称、Key 或经济含义" : "Name, key or research meaning"} onChange={(event) => onSearch(event.target.value)} /></label><label><span>{chinese ? "合法性" : "Availability"}</span><select value={availability} onChange={(event) => onAvailability(event.target.value as typeof availability)}><option value="all">{chinese ? "全部" : "All"}</option><option value="ready">Ready</option><option value="requires_ancestors">{chinese ? "需补齐祖先" : "Requires ancestors"}</option><option value="hard_incompatible">{chinese ? "不兼容" : "Incompatible"}</option></select></label><output aria-live="polite">{loading ? (chinese ? "正在加载…" : "Loading…") : `${catalog.length} / ${totalCatalog}`}</output></div>{error ? <div className="graph-message error" role="alert"><span>{error}</span><button type="button" onClick={onRetry}>{chinese ? "重新载入" : "Retry"}</button></div> : null}{!loading && !error ? <FamilySection title={chinese ? "可选目录" : "Available catalog"} families={catalog} pendingLabels={pendingLabels} chinese={chinese} onToggle={onToggle} onBatchSelect={onBatchSelect} onInspect={onInspect} /> : null}{hasMore ? <button type="button" className="graph-load-more" disabled={loadingMore} onClick={onLoadMore}>{loadingMore ? (chinese ? "加载中…" : "Loading…") : (chinese ? "加载更多 Family" : "Load more families")}</button> : null}</section>;
 }
 
-function FamilySection({ title, families, chinese, onToggle, onInspect }: { title: string; families: Family[]; chinese: boolean; onToggle: (item: Occurrence) => void; onInspect: (item: Occurrence) => void }) {
-  return <div className="graph-family-section"><h3>{title}<span>{families.length}</span></h3><div className="graph-family-grid">{families.map((family) => <details className={`graph-family-card${family.pinned ? " pinned" : ""}`} key={family.family_key} open={family.pinned}><summary><div><small>FEATURE FAMILY</small><strong>{family.name}</strong><code>{family.family_key}</code></div><span>{family.explicit_count ? `${family.explicit_count} ${chinese ? "已选" : "selected"}` : family.required_count ? `${family.required_count} ${chinese ? "需要" : "required"}` : `${family.available_count} ${chinese ? "可用" : "available"}`}</span></summary><div className="graph-variant-list">{family.variants.map((item) => <VariantRow key={`${item.feature_key}@${item.stage_no}`} item={item} chinese={chinese} onToggle={onToggle} onInspect={onInspect} />)}</div></details>)}</div></div>;
+function FamilySection({ title, families, pendingLabels, chinese, onToggle, onBatchSelect, onInspect }: { title: string; families: Family[]; pendingLabels: Set<string>; chinese: boolean; onToggle: (item: Occurrence) => void; onBatchSelect: (items: Occurrence[]) => void; onInspect: (item: Occurrence) => void }) {
+  return <div className="graph-family-section"><h3>{title}<span>{families.length}</span></h3><div className="graph-family-grid">{families.map((family) => { const selectable = family.variants.filter((item) => !item.is_explicit && item.availability !== "hard_incompatible"); return <details className={`graph-family-card${family.pinned ? " pinned" : ""}`} key={family.family_key} open={family.pinned}><summary><div><small>FEATURE FAMILY</small><strong>{family.name}</strong><code>{family.family_key}</code></div><span>{family.explicit_count ? `${family.explicit_count} ${chinese ? "已选" : "selected"}` : family.required_count ? `${family.required_count} ${chinese ? "需要" : "required"}` : `${family.available_count} ${chinese ? "可用" : "available"}`}</span></summary><div className="graph-variant-list">{selectable.length > 1 ? <button type="button" className="graph-family-batch" onClick={() => onBatchSelect(selectable)}>{chinese ? `原子选择 ${selectable.length} 个 Variant` : `Select ${selectable.length} variants atomically`}</button> : null}{family.variants.map((item) => <VariantRow key={`${item.feature_key}@${item.stage_no}`} item={item} pending={pendingLabels.has(`${item.feature_key}@${item.stage_no}`)} chinese={chinese} onToggle={onToggle} onInspect={onInspect} />)}</div></details>; })}</div></div>;
 }
 
-function VariantRow({ item, chinese, onToggle, onInspect }: { item: Occurrence; chinese: boolean; onToggle: (item: Occurrence) => void; onInspect: (item: Occurrence) => void }) {
+function VariantRow({ item, pending, chinese, onToggle, onInspect }: { item: Occurrence; pending: boolean; chinese: boolean; onToggle: (item: Occurrence) => void; onInspect: (item: Occurrence) => void }) {
   const state = item.is_explicit && item.is_required ? "explicit-required" : item.is_explicit ? "explicit" : item.is_required ? "required" : item.availability;
   const status = item.is_explicit && item.is_required ? (chinese ? "已选择 · 被下游锁定" : "Selected · locked") : item.is_explicit ? (chinese ? "已选择" : "Selected") : item.is_required ? (chinese ? "下游需要" : "Required") : item.availability === "ready" ? (chinese ? "可直接选择" : "Ready") : item.availability === "requires_ancestors" ? (chinese ? `选择后补齐 ${item.select_effect.ancestor_count} 项` : `Adds ${item.select_effect.ancestor_count} ancestors`) : (chinese ? "当前聚合器不接受" : "Rejected by aggregator");
   const action = item.is_explicit ? (chinese ? "取消选择" : "Deselect") : item.is_required ? (chinese ? "保留为主动选择" : "Keep explicit") : item.stage_no === 3 ? (chinese ? "加入聚合输入" : "Add to aggregation") : (chinese ? "选择" : "Select");
-  return <article className={`graph-variant-row ${state}`}><div className="graph-variant-main"><span className="graph-state-badge">{status}</span><strong>{item.name}</strong><code>{item.feature_key}</code><p>{item.research_hypothesis}</p><small>{item.payload_contract_key} · {item.direction}</small>{item.locked_by.length ? <small className="lock-note">🔒 {chinese ? "依赖于" : "Required by"}: {item.locked_by.join(" · ")}</small> : null}</div><div className="graph-variant-actions"><button type="button" className="lineage-action" onClick={() => onInspect(item)}>{chinese ? "查看血缘" : "Lineage"}</button><button type="button" aria-pressed={item.is_explicit} disabled={item.availability === "hard_incompatible" && !item.is_explicit} onClick={() => onToggle(item)}>{action}</button></div></article>;
+  return <article className={`graph-variant-row ${state}${pending ? " pending" : ""}`} aria-busy={pending}><div className="graph-variant-main"><span className="graph-state-badge">{pending ? (chinese ? "等待服务器确认" : "Pending") : status}</span><strong>{item.name}</strong><code>{item.feature_key}</code><p>{item.research_hypothesis}</p><small>{item.payload_contract_key} · {item.direction}</small>{item.locked_by.length ? <small className="lock-note">🔒 {chinese ? "依赖于" : "Required by"}: {item.locked_by.join(" · ")}</small> : null}</div><div className="graph-variant-actions"><button type="button" className="lineage-action" onClick={() => onInspect(item)}>{chinese ? "查看血缘" : "Lineage"}</button><button type="button" aria-pressed={item.is_explicit} disabled={pending || (item.availability === "hard_incompatible" && !item.is_explicit)} onClick={() => onToggle(item)}>{pending ? "…" : action}</button></div></article>;
 }
 
 function AggregationPanel({ data, selected, onChange, chinese }: { data: GraphDerivedView; selected: string[]; onChange: (next: string[]) => void; chinese: boolean }) {

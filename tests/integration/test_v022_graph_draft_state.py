@@ -39,18 +39,10 @@ from style_rotation.v022.workspace_view import GraphWorkspacePreviewService
 pytestmark = pytest.mark.integration
 DATABASE_URL = os.getenv("STYLE_ROTATION_TEST_DATABASE_URL")
 MANIFEST = (
-    Path(__file__).parents[2]
-    / "v0.22"
-    / "catalogs"
-    / "releases"
-    / "catalog_release.v0.22.1.json"
+    Path(__file__).parents[2] / "v0.22" / "catalogs" / "releases" / "catalog_release.v0.22.1.json"
 )
 CURRENT_MANIFEST = (
-    Path(__file__).parents[2]
-    / "v0.22"
-    / "catalogs"
-    / "releases"
-    / "catalog_release.v0.22.3.json"
+    Path(__file__).parents[2] / "v0.22" / "catalogs" / "releases" / "catalog_release.v0.22.3.json"
 )
 CONTEXT = CatalogPublicationContext(
     actor_key="local_researcher",
@@ -87,10 +79,7 @@ def _publish_workspace_context(engine: Engine) -> None:
                 media_type="text/csv",
                 request_parameters={"tickers": symbol},
                 response_metadata={"fixture": True},
-                raw_payload=(
-                    header
-                    + "2026-07-30,100,102,99,101,101,1000,0,0\n"
-                ).encode(),
+                raw_payload=(header + "2026-07-30,100,102,99,101,101,1000,0,0\n").encode(),
             )
         )
         snapshot_ids.append(snapshot.artifact_id)
@@ -122,10 +111,7 @@ def test_graph_draft_revision_idempotency_and_locked_cascade() -> None:
     assert api_create.status_code == 200
     assert api_create.json()["revision"] == 1
     assert api_create.json()["quality"]["state"] == "warning"
-    assert all(
-        stage["families"] == []
-        for stage in api_create.json()["derived_view"]["stages"]
-    )
+    assert all(stage["families"] == [] for stage in api_create.json()["derived_view"]["stages"])
 
     create_key = uuid.uuid4()
     draft = service.create(
@@ -151,11 +137,12 @@ def test_graph_draft_revision_idempotency_and_locked_cascade() -> None:
     assert draft.revision == 1
     assert draft.asset_context["asset_context_key"] == "us_style_rotation_4_etf_sample_v1"
     assert [item["security_key"] for item in draft.asset_context["members"]] == [
-        "iwf", "iwd", "iwo", "iwn"
+        "iwf",
+        "iwd",
+        "iwo",
+        "iwn",
     ]
-    assert draft.resolved_data_binding["bindings"][0]["input_key"] == (
-        "canonical_market_bars"
-    )
+    assert draft.resolved_data_binding["bindings"][0]["input_key"] == ("canonical_market_bars")
 
     first_page = client.get(
         f"/api/v2/workspace/graph-drafts/{draft.graph_draft_id}/stages/3/families",
@@ -185,6 +172,7 @@ def test_graph_draft_revision_idempotency_and_locked_cascade() -> None:
     assert wrong_query.json()["code"] == "invalid_request"
 
     event_key = uuid.uuid4()
+
     def select_once() -> GraphDraftEventResult:
         return service.apply_event(
             draft.graph_draft_id,
@@ -213,9 +201,9 @@ def test_graph_draft_revision_idempotency_and_locked_cascade() -> None:
     )
     assert searched.status_code == 200
     assert searched.json()["catalog_families"] == []
-    assert [
-        family["family_key"] for family in searched.json()["pinned_families"]
-    ] == ["return_continuation"]
+    assert [family["family_key"] for family in searched.json()["pinned_families"]] == [
+        "return_continuation"
+    ]
 
     compile_key = uuid.uuid4()
     compiled = client.post(
@@ -238,9 +226,7 @@ def test_graph_draft_revision_idempotency_and_locked_cascade() -> None:
     assert replayed_compile.status_code == 200
     compiled_payload = compiled.json()
     assert compiled_payload["graph_draft_revision"] == 2
-    assert compiled_payload["compile_attempt_id"] == replayed_compile.json()[
-        "compile_attempt_id"
-    ]
+    assert compiled_payload["compile_attempt_id"] == replayed_compile.json()["compile_attempt_id"]
     assert service.get(draft.graph_draft_id).revision == 2
 
     reused_compile = service.compile(
@@ -249,12 +235,11 @@ def test_graph_draft_revision_idempotency_and_locked_cascade() -> None:
         actor_key="m3_researcher",
         idempotency_key=uuid.uuid4(),
     )
-    assert str(reused_compile.compiled_research_graph_id) == compiled_payload[
-        "compiled_research_graph_id"
-    ]
-    assert reused_compile.compile_attempt_id != uuid.UUID(
-        compiled_payload["compile_attempt_id"]
+    assert (
+        str(reused_compile.compiled_research_graph_id)
+        == compiled_payload["compiled_research_graph_id"]
     )
+    assert reused_compile.compile_attempt_id != uuid.UUID(compiled_payload["compile_attempt_id"])
     assert reused_compile.reused is True
 
     clone_key = uuid.uuid4()
@@ -369,14 +354,14 @@ def test_graph_draft_revision_idempotency_and_locked_cascade() -> None:
         )
         event_count = connection.scalar(
             text(
-                "SELECT count(*) FROM workspace.v022_graph_draft_event "
-                "WHERE graph_draft_id=:draft"
+                "SELECT count(*) FROM workspace.v022_graph_draft_event WHERE graph_draft_id=:draft"
             ),
             {"draft": draft.graph_draft_id},
         )
-        bridge = connection.execute(
-            text(
-                """
+        bridge = (
+            connection.execute(
+                text(
+                    """
                 SELECT b.graph_draft_revision,i.revision,i.intent_document,
                        d.last_compiled_research_graph_id,g.occurrence_count,
                        g.edge_count,g.projection_count,g.aggregation_instance_count,
@@ -390,19 +375,21 @@ def test_graph_draft_revision_idempotency_and_locked_cascade() -> None:
                   ON g.compiled_research_graph_id=d.last_compiled_research_graph_id
                 WHERE b.graph_draft_id=:draft
                 """
-            ),
-            {"draft": draft.graph_draft_id},
-        ).mappings().one()
+                ),
+                {"draft": draft.graph_draft_id},
+            )
+            .mappings()
+            .one()
+        )
     engine.dispose()
     assert revision_count == 3
     assert event_count == 3
     assert bridge["graph_draft_revision"] == bridge["revision"] == 2
-    assert bridge["intent_document"]["aggregation_inputs"] == [
-        "return_continuation__w120"
-    ]
-    assert str(bridge["last_compiled_research_graph_id"]) == compiled_payload[
-        "compiled_research_graph_id"
-    ]
+    assert bridge["intent_document"]["aggregation_inputs"] == ["return_continuation__w120"]
+    assert (
+        str(bridge["last_compiled_research_graph_id"])
+        == compiled_payload["compiled_research_graph_id"]
+    )
     estimates = selected.snapshot.derived_view["resources"]["estimates"]
     assert estimates["feature_occurrences"] == bridge["occurrence_count"]
     assert estimates["graph_edges"] == bridge["edge_count"] + bridge["projection_count"]
@@ -420,9 +407,7 @@ def test_catalog_rebase_requires_preview_and_preserves_revision_identity() -> No
     engine = create_postgres_engine(DATABASE_URL)
     _publish_workspace_context(engine)
     old_release = publish_catalog_release(engine, MANIFEST, context=CONTEXT)
-    old_service = GraphDraftService(
-        engine, GraphWorkspacePreviewService.from_manifest(MANIFEST)
-    )
+    old_service = GraphDraftService(engine, GraphWorkspacePreviewService.from_manifest(MANIFEST))
     draft = old_service.create(
         researcher_key="rebase_researcher",
         draft_key="rebase_source",
@@ -484,9 +469,7 @@ def test_catalog_rebase_requires_preview_and_preserves_revision_identity() -> No
     )
     assert confirmed.status_code == 200, confirmed.text
     assert confirmed.json()["revision"] == 3
-    assert confirmed.json()["catalog_release_id"] == str(
-        current_release.catalog_release_id
-    )
+    assert confirmed.json()["catalog_release_id"] == str(current_release.catalog_release_id)
     assert confirmed.json()["intent"] == selected.intent
     with engine.connect() as connection:
         release_ids = tuple(
@@ -504,6 +487,77 @@ def test_catalog_rebase_requires_preview_and_preserves_revision_identity() -> No
         old_release.catalog_release_id,
         current_release.catalog_release_id,
     )
+
+
+@pytest.mark.skipif(not DATABASE_URL, reason="STYLE_ROTATION_TEST_DATABASE_URL is not set")
+def test_feature_batch_event_is_atomic_and_uses_one_revision() -> None:
+    assert DATABASE_URL is not None
+    reset_database(DATABASE_URL, "style_rotation_test", "test")
+    engine = create_postgres_engine(DATABASE_URL)
+    _publish_workspace_context(engine)
+    publish_catalog_release(engine, CURRENT_MANIFEST, context=CONTEXT)
+    service = GraphDraftService(
+        engine, GraphWorkspacePreviewService.from_manifest(CURRENT_MANIFEST)
+    )
+    draft = service.create(
+        researcher_key="batch_researcher",
+        draft_key="batch_atomicity",
+        name="Batch atomicity",
+        idempotency_key=uuid.uuid4(),
+    )
+    client = TestClient(create_app(_Reader(), graph_drafts=service))  # type: ignore[arg-type]
+
+    invalid = client.post(
+        f"/api/v2/workspace/graph-drafts/{draft.graph_draft_id}/events",
+        json={
+            "expected_revision": 1,
+            "actor_key": "batch_researcher",
+            "idempotency_key": str(uuid.uuid4()),
+            "event_type": "batch_select_feature_occurrences",
+            "event": {
+                "occurrences": [
+                    {"feature_key": "return_continuation__w120", "stage_no": 3},
+                    {"feature_key": "unknown_feature", "stage_no": 3},
+                ]
+            },
+        },
+    )
+    assert invalid.status_code == 422
+    assert service.get(draft.graph_draft_id).revision == 1
+    assert service.get(draft.graph_draft_id).intent["explicit_features"] == []
+
+    event_key = uuid.uuid4()
+    payload = {
+        "expected_revision": 1,
+        "actor_key": "batch_researcher",
+        "idempotency_key": str(event_key),
+        "event_type": "batch_select_feature_occurrences",
+        "event": {
+            "occurrences": [
+                {"feature_key": "return_continuation__w120", "stage_no": 3},
+                {"feature_key": "price_cross_above_ma__s1_l200", "stage_no": 3},
+                {"feature_key": "low_illiquidity_quality__w20", "stage_no": 3},
+            ]
+        },
+    }
+    selected = client.post(
+        f"/api/v2/workspace/graph-drafts/{draft.graph_draft_id}/events", json=payload
+    )
+    replayed = client.post(
+        f"/api/v2/workspace/graph-drafts/{draft.graph_draft_id}/events", json=payload
+    )
+    assert selected.status_code == replayed.status_code == 200
+    assert selected.json()["revision"] == replayed.json()["revision"] == 2
+    assert len(selected.json()["intent"]["explicit_features"]) == 3
+    with engine.connect() as connection:
+        event_count = connection.scalar(
+            text(
+                "SELECT count(*) FROM workspace.v022_graph_draft_event WHERE graph_draft_id=:draft"
+            ),
+            {"draft": draft.graph_draft_id},
+        )
+    engine.dispose()
+    assert event_count == 1
 
 
 @pytest.mark.skipif(not DATABASE_URL, reason="STYLE_ROTATION_TEST_DATABASE_URL is not set")

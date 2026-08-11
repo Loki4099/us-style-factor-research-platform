@@ -4,13 +4,25 @@ import { beforeEach, expect, test, vi } from "vitest";
 
 import {
   api,
+  ApiClientError,
   type GraphDraftSnapshotResponse,
   type GraphStageFamilyPageResponse,
   type GraphWorkspacePreviewResponse,
 } from "../api/client";
 import i18n from "../i18n";
 import { GraphWorkspacePage } from "../pages/GraphWorkspacePage";
-import { GraphDraftProvider } from "../workspace/GraphDraftContext";
+import { GraphDraftProvider, useGraphDraft } from "../workspace/GraphDraftContext";
+
+function QueueHarness() {
+  const graph = useGraphDraft();
+  return <div>
+    <button type="button" disabled={!graph.snapshot} onClick={() => void graph.toggleFeature("queue_first", 3, false)}>Queue first</button>
+    <button type="button" disabled={!graph.snapshot} onClick={() => void graph.toggleFeature("queue_second", 3, false)}>Queue second</button>
+    <output aria-label="pending commands">{graph.pendingCommandCount}</output>
+    <output aria-label="queue state">{graph.queuePaused ? "paused" : "running"}</output>
+    <button type="button" onClick={() => void graph.reload()}>Resume</button>
+  </div>;
+}
 
 function derivedView(selected: boolean): GraphWorkspacePreviewResponse {
   const emptyStage = (stage_no: 0 | 1 | 2) => ({
@@ -235,4 +247,53 @@ test("review exposes structural resource admission before compile", async () => 
   expect(screen.getByText("v022-m0-policy-v0.22.0")).toBeInTheDocument();
   expect(screen.getByText("4 occurrences · 3 edges · 7 work items")).toBeInTheDocument();
   expect(screen.getByText("1 / 7")).toBeInTheDocument();
+});
+
+test("rapid commands use each server-confirmed revision in order", async () => {
+  vi.mocked(api.applyGraphDraftEvent).mockImplementation(async (_draftId, input) => ({
+    ...snapshot(true),
+    revision: input.expectedRevision + 1,
+  }));
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <GraphDraftProvider><QueueHarness /></GraphDraftProvider>
+    </QueryClientProvider>,
+  );
+  const first = await screen.findByRole("button", { name: "Queue first" });
+  await waitFor(() => expect(first).toBeEnabled());
+  fireEvent.click(first);
+  fireEvent.click(screen.getByRole("button", { name: "Queue second" }));
+
+  await waitFor(() => expect(api.applyGraphDraftEvent).toHaveBeenCalledTimes(2));
+  expect(vi.mocked(api.applyGraphDraftEvent).mock.calls[0][1].expectedRevision).toBe(1);
+  expect(vi.mocked(api.applyGraphDraftEvent).mock.calls[1][1].expectedRevision).toBe(2);
+  await waitFor(() => expect(screen.getByLabelText("pending commands")).toHaveTextContent("0"));
+});
+
+test("revision conflict pauses remaining commands until reload", async () => {
+  vi.mocked(api.applyGraphDraftEvent)
+    .mockRejectedValueOnce(new ApiClientError("stale revision", 409, "draft_revision_conflict"))
+    .mockImplementationOnce(async (_draftId, input) => ({
+      ...snapshot(true),
+      revision: input.expectedRevision + 1,
+    }));
+  vi.spyOn(api, "graphDraft").mockResolvedValue({ ...snapshot(true), revision: 5 });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <GraphDraftProvider><QueueHarness /></GraphDraftProvider>
+    </QueryClientProvider>,
+  );
+  const first = await screen.findByRole("button", { name: "Queue first" });
+  await waitFor(() => expect(first).toBeEnabled());
+  fireEvent.click(first);
+  fireEvent.click(screen.getByRole("button", { name: "Queue second" }));
+
+  await waitFor(() => expect(screen.getByLabelText("queue state")).toHaveTextContent("paused"));
+  expect(api.applyGraphDraftEvent).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole("button", { name: "Resume" }));
+  await waitFor(() => expect(api.applyGraphDraftEvent).toHaveBeenCalledTimes(2));
+  expect(vi.mocked(api.applyGraphDraftEvent).mock.calls[1][1].expectedRevision).toBe(5);
+  expect(screen.getByLabelText("queue state")).toHaveTextContent("running");
 });

@@ -866,6 +866,8 @@ main:focus { outline: none; }
 .graph-variant-row.required { background: #e8f2f0; border-left: 3px solid #3d8b80; }
 .graph-variant-row.requires_ancestors { border-left: 3px dashed var(--amber); }
 .graph-variant-row.hard_incompatible { background: #ecece8; color: #626b67; }
+.graph-variant-row.pending { opacity: .72; }
+.graph-family-batch { margin: 8px; justify-self: start; }
 .graph-variant-main { display: grid; gap: 5px; min-width: 0; }
 .graph-variant-main > strong { font-size: 11px; }
 .graph-variant-main code, .graph-variant-main small { color: var(--muted); font-size: 8px; overflow-wrap: anywhere; }

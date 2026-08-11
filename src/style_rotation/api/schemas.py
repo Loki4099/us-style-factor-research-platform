@@ -512,6 +512,8 @@ class GraphDraftEventRequest(ApiModel):
     event_type: Literal[
         "select_feature_occurrence",
         "deselect_feature_occurrence",
+        "batch_select_feature_occurrences",
+        "batch_deselect_feature_occurrences",
         "select_aggregation_family",
         "deselect_aggregation_family",
         "set_frequency",
