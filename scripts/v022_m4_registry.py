@@ -12,7 +12,7 @@ PROJECT_ROOT = Path(__file__).parents[1]
 FACTOR_CATALOG = PROJECT_ROOT / "v0.2/catalogs/factors.v0.2.0.json"
 SIGNAL_CATALOG = PROJECT_ROOT / "v0.2/catalogs/signals.v0.2.0.json"
 ORACLE_MANIFEST = PROJECT_ROOT / "v0.22/m0/v021-baseline-manifest.v0.22.0.json"
-DEFAULT_OUTPUT = PROJECT_ROOT / "v0.22/m4/migration-registry.v0.22.2.json"
+DEFAULT_OUTPUT = PROJECT_ROOT / "v0.22/m4/migration-registry.v0.22.3.json"
 EXECUTABLE_FACTORS = {
     "total_return__w120": 1,
     "moving_average_ratio__s1_l200": 1,
@@ -124,6 +124,7 @@ def build_registry() -> dict[str, Any]:
                     "legacy_family_key": template["key"],
                     "legacy_recipe": {
                         "factor_variant_key": factor_variant,
+                        "input_asset_role": "candidate",
                         "form": template["form"],
                         "direction": template["direction"],
                         "rule": template.get("rule"),
@@ -151,7 +152,7 @@ def build_registry() -> dict[str, Any]:
             )
     return {
         "catalog_type": "v022_migration_registry",
-        "registry_version": "0.22.2",
+        "registry_version": "0.22.3",
         "contract_version": "v0.22.0",
         "oracle_baseline_id": oracle["baseline_id"],
         "factor_catalog_fingerprint": sha256_hexdigest(factors),

@@ -112,10 +112,14 @@ class LegacyCompatibilityRuntime:
         self,
         legacy_key: str,
         factor: MappedFactorCalculation,
+        *,
+        candidate_asset_ids: frozenset[uuid.UUID],
     ) -> MappedSignalCalculation:
         record = self._record("signal_version", legacy_key)
         recipe = record.legacy_recipe
         expected_factor = _required_string(recipe, "factor_variant_key")
+        if _required_string(recipe, "input_asset_role") != "candidate":
+            raise ValueError(f"Unsupported Signal input asset role: {legacy_key}")
         if factor.legacy_key != expected_factor:
             raise ValueError(
                 f"Signal {legacy_key} requires {expected_factor}, received {factor.legacy_key}"
@@ -136,7 +140,11 @@ class LegacyCompatibilityRuntime:
             output_type=_required_string(recipe, "form"),
             rule=rule,
         )
-        factor_points = tuple(_as_signal_input(point) for point in factor.calculation.points)
+        factor_points = tuple(
+            _as_signal_input(point)
+            for point in factor.calculation.points
+            if point.asset_id in candidate_asset_ids
+        )
         calculation = calculate_signal(version, factor_points)
         return MappedSignalCalculation(
             legacy_key=record.legacy_key,
@@ -149,6 +157,7 @@ class LegacyCompatibilityRuntime:
         self,
         bars_by_asset: dict[uuid.UUID, tuple[FactorBar, ...]],
         *,
+        candidate_asset_ids: frozenset[uuid.UUID],
         coverage_start: date,
         coverage_end: date,
     ) -> LegacyCompatibilityRun:
@@ -169,6 +178,7 @@ class LegacyCompatibilityRuntime:
                 factors_by_legacy_key[
                     _required_string(record.legacy_recipe, "factor_variant_key")
                 ],
+                candidate_asset_ids=candidate_asset_ids,
             )
             for record in self._registry.records
             if record.component_kind == "signal_version"

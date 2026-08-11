@@ -22,8 +22,9 @@ runtime 接入发现 `migration-registry.v0.22.1.json` 的 recipe 不足以独�
    `tie_policy=not_applicable`；
 2. Factor recipe 未记录 `required_price_observations`。
 
-当前有效 Registry 为 `migration-registry.v0.22.2.json`，fingerprint：
-`3da4379a2c249fec3c46db4e10d70715d09445415012b87e91fdb418b7b88afe`。
+当时有效 Registry 为 `migration-registry.v0.22.2.json`，fingerprint：
+`3da4379a2c249fec3c46db4e10d70715d09445415012b87e91fdb418b7b88afe`；后续逐点比较发现
+Signal candidate-only 输入边界，已由 `0.22.3` 取代。
 修订不改变任何 family/variant identity、stage、Oracle binding 或 Catalog 节点。
 
 ## 验证

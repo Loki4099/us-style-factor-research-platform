@@ -13,10 +13,14 @@ M4 负责 28 个 Factor Variant、51 个具体 Signal Version 的等价迁移与
 Registry 中的 `mapped` 只表示身份和旧 recipe 已建立映射，不表示节点已部署或 parity 已通过；
 `parity_passed` 必须绑定独立 Evidence Artifact，blocked/waiver 不计入完成数。
 
-当前有效 Registry 为 `migration-registry.v0.22.2.json`。已提交的 `v0.22.0` 在全量 Catalog
+当前有效 Registry 为 `migration-registry.v0.22.3.json`。已提交的 `v0.22.0` 在全量 Catalog
 相邻层和 Node Family 固定 stage 校验中发现 8 条 stage 错误后被取代。未发布的中间候选
 不保存为完整重复 Registry；错误与修正规则记录在 M4 Catalog checkpoint。
 
 `v0.22.1` 随后在兼容 runtime 接入时发现 recipe 不完整：离散信号错误继承连续信号的
 tie policy，Factor 也未冻结 required price observations。`v0.22.2` 补齐实际执行策略；
 身份映射、stage、Oracle binding 与既有 80 节点 Catalog 均未改变。
+
+独立逐点比较随后发现 Signal recipe 还缺少候选资产作用域；Factor 包含 benchmark，Signal
+只允许 `universe_member.role=candidate` 进入横截面排名。`v0.22.3` 冻结此边界，同样不改变
+任何 Feature identity 或 stage。

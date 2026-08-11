@@ -10,7 +10,7 @@ import pytest
 from style_rotation.factor.calculator import FactorBar
 from style_rotation.v022.legacy_compat_runtime import LegacyCompatibilityRuntime
 
-REGISTRY = Path("v0.22/m4/migration-registry.v0.22.2.json")
+REGISTRY = Path("v0.22/m4/migration-registry.v0.22.3.json")
 
 
 def test_full_legacy_catalog_executes_deterministically_through_v022_identities() -> None:
@@ -20,13 +20,19 @@ def test_full_legacy_catalog_executes_deterministically_through_v022_identities(
     coverage_start = coverage_end - timedelta(days=9)
 
     first = runtime.execute_all(
-        bars, coverage_start=coverage_start, coverage_end=coverage_end
+        bars,
+        candidate_asset_ids=frozenset(bars),
+        coverage_start=coverage_start,
+        coverage_end=coverage_end,
     )
     second = runtime.execute_all(
-        bars, coverage_start=coverage_start, coverage_end=coverage_end
+        bars,
+        candidate_asset_ids=frozenset(bars),
+        coverage_start=coverage_start,
+        coverage_end=coverage_end,
     )
 
-    assert first.registry_version == "0.22.2"
+    assert first.registry_version == "0.22.3"
     assert len(first.factors) == 28
     assert len(first.signals) == 51
     assert all(len(item.calculation.points) == 40 for item in first.factors)
@@ -58,6 +64,7 @@ def test_signal_execution_rejects_a_factor_from_an_unpublished_lineage() -> None
         runtime.execute_signal(
             "price_cross_above_ma__moving_average_ratio__s1_l200",
             wrong_factor,
+            candidate_asset_ids=frozenset(bars),
         )
 
 

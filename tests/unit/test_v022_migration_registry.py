@@ -10,7 +10,7 @@ from style_rotation.v022.migration import (
     migration_registry_summary,
 )
 
-REGISTRY = Path("v0.22/m4/migration-registry.v0.22.2.json")
+REGISTRY = Path("v0.22/m4/migration-registry.v0.22.3.json")
 
 
 def test_m4_registry_covers_every_concrete_factor_and_signal_with_frozen_oracles() -> None:
@@ -52,6 +52,7 @@ def test_registry_freezes_complete_legacy_execution_policies() -> None:
     assert recipes["total_return__w120"]["required_price_observations"] == 121
     assert recipes["return_continuation__total_return__w120"] == {
         "factor_variant_key": "total_return__w120",
+        "input_asset_role": "candidate",
         "form": "continuous",
         "direction": "higher_is_better",
         "rule": None,
