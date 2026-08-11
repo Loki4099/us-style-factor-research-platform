@@ -47,6 +47,10 @@ _RECOVERY_EVIDENCE = frozenset(
         "rollback_drill_artifact_id",
     }
 )
+_EXPECTED_EVIDENCE_TYPES = {
+    "shadow_plan_artifact_id": "v022_shadow_plan",
+    "shadow_coverage_artifact_id": "v022_shadow_coverage_evidence",
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -216,13 +220,30 @@ class ReleaseControlService:
             for key, artifact_id in evidence.items():
                 row = connection.execute(
                     text(
-                        "SELECT artifact_id,semantic_fingerprint FROM lineage.artifact "
+                        "SELECT artifact_id,artifact_type,semantic_fingerprint "
+                        "FROM lineage.artifact "
                         "WHERE artifact_id=:artifact AND status='published'"
                     ),
                     {"artifact": artifact_id},
                 ).mappings().one_or_none()
                 if row is None:
                     raise ValueError(f"Release transition evidence is not published: {key}")
+                expected_type = _EXPECTED_EVIDENCE_TYPES.get(key)
+                if expected_type is not None and row["artifact_type"] != expected_type:
+                    raise ValueError(
+                        f"Release transition evidence has the wrong Artifact type: {key}"
+                    )
+                if key == "shadow_coverage_artifact_id":
+                    ready = connection.scalar(
+                        text(
+                            "SELECT ready_for_default "
+                            "FROM workspace.v022_shadow_coverage_snapshot "
+                            "WHERE artifact_id=:artifact"
+                        ),
+                        {"artifact": artifact_id},
+                    )
+                    if ready is not True:
+                        raise ValueError("Shadow Coverage evidence is not ready for default")
                 rows[key] = row
         return rows
 

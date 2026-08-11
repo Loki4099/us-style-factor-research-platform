@@ -9,6 +9,8 @@ Shadow Enrollment、SLO/告警、restore/rollback drill 和最终 cutover。所�
   `maintenance_read_only` 恢复边界。
 - `M8_SHADOW_PLAN_CHECKPOINT.md`：冻结每个 Context/Frequency 的代表性 Enrollment 与
   Execution Version，禁止跨身份合并观察期。
+- `M8_SHADOW_COVERAGE_CHECKPOINT.md`：发布逐 Session v0.21/v0.22 Comparison，并按每个
+  Representative 独立签发 fail-closed Coverage Snapshot。
 
-后续仍需逐 session 双跑差异与 coverage evidence、worker capability、运维/恢复演练、API mutation guard 和
+后续仍需双跑调度、worker capability、运维/恢复演练、API mutation guard 和
 cutover Gate。

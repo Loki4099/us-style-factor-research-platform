@@ -29,6 +29,9 @@ hidden → shadow → explicit_eligible → default
 所有证据进入 Transition Artifact lineage。应用层验证 Artifact 已发布，数据库触发器再次验证精确前态、
 序号和合法转换；Transition 发布后禁止 UPDATE/DELETE。
 
+`shadow_plan_artifact_id` 和 `shadow_coverage_artifact_id` 还会验证精确 Artifact Type；Coverage 必须存在
+对应 Snapshot 且 `ready_for_default=true`。仅伪造同名普通 Artifact 或失败 Snapshot 无法进入 default。
+
 ## 3. 路由语义
 
 状态对象显式返回 default contract、shadow runtime、v0.21 research creation、v0.22 explicit creation

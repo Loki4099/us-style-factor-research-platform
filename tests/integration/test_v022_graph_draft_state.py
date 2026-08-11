@@ -58,6 +58,10 @@ from style_rotation.v022.publication import (
     CatalogPublicationContext,
     publish_catalog_release,
 )
+from style_rotation.v022.shadow_coverage import (
+    ShadowComparisonService,
+    ShadowCoverageService,
+)
 from style_rotation.v022.shadow_plan import (
     ShadowContext,
     ShadowPlanService,
@@ -82,7 +86,7 @@ CONTEXT = CatalogPublicationContext(
 
 class _Reader:
     def database_revision(self) -> str:
-        return "20260811_68_v022_shadow"
+        return "20260811_69_v022_coverage"
 
 
 def _publish_workspace_context(engine: Engine) -> None:
@@ -1053,6 +1057,64 @@ def test_explicit_configuration_axes_compile_exact_instances_and_branches() -> N
         quality_document={"state": "not_run"},
         reason_codes=("input_snapshot_unavailable",),
     )
+    with engine.connect() as connection:
+        shadow_representative_id = connection.scalar(
+            text(
+                "SELECT shadow_representative_id "
+                "FROM workspace.v022_shadow_representative WHERE shadow_plan_id=:plan"
+            ),
+            {"plan": shadow_plan.shadow_plan_id},
+        )
+    assert shadow_representative_id is not None
+    comparator = ArtifactService(engine).publish(
+        artifact_type="v022_shadow_comparator_version",
+        artifact_key="strict_decision_comparator_v1",
+        version_number=1,
+        semantic_payload={"algorithm": "strict_decision_comparison", "version": 1},
+        content_payload={"algorithm": "strict_decision_comparison", "version": 1},
+    )
+    legacy_references = tuple(
+        ArtifactService(engine)
+        .publish(
+            artifact_type="v021_shadow_reference_decision",
+            artifact_key=f"legacy_reference_{ordinal}",
+            version_number=1,
+            semantic_payload={"ordinal": ordinal},
+            content_payload={"ordinal": ordinal},
+        )
+        .artifact_id
+        for ordinal in (1, 2)
+    )
+    shadow_comparisons = ShadowComparisonService(engine)
+    matched_shadow = shadow_comparisons.publish(
+        shadow_representative_id=shadow_representative_id,
+        v022_product_decision_id=completed_decision.product_decision_id,
+        comparator_artifact_id=comparator.artifact_id,
+        v021_reference_artifact_id=legacy_references[0],
+        outcome="matched",
+        comparison_document={"target_weights_equal": True},
+        known_at=datetime(2026, 8, 10, 21, tzinfo=UTC),
+    )
+    unmatched_shadow = shadow_comparisons.publish(
+        shadow_representative_id=shadow_representative_id,
+        v022_product_decision_id=missing_decision.product_decision_id,
+        comparator_artifact_id=comparator.artifact_id,
+        v021_reference_artifact_id=legacy_references[1],
+        outcome="different",
+        comparison_document={"v022_decision_status": "missing"},
+        known_at=datetime(2026, 8, 17, 21, tzinfo=UTC),
+    )
+    shadow_coverage_service = ShadowCoverageService(engine)
+    shadow_coverage = shadow_coverage_service.publish(
+        shadow_plan_id=shadow_plan.shadow_plan_id,
+        comparator_artifact_id=comparator.artifact_id,
+        known_at=datetime(2026, 8, 18, 0, tzinfo=UTC),
+    )
+    shadow_coverage_replay = shadow_coverage_service.publish(
+        shadow_plan_id=shadow_plan.shadow_plan_id,
+        comparator_artifact_id=comparator.artifact_id,
+        known_at=datetime(2026, 8, 18, 0, tzinfo=UTC),
+    )
     lifecycle_service = EnrollmentLifecycleService(engine)
     suspended = lifecycle_service.publish(
         product_enrollment_id=enrollment.product_enrollment_id,
@@ -1190,6 +1252,15 @@ def test_explicit_configuration_axes_compile_exact_instances_and_branches() -> N
     assert completed_replay.reused is True
     assert missing_decision.decision_status == "missing"
     assert missing_decision.oos_eligible is True
+    assert matched_shadow.outcome == "matched"
+    assert unmatched_shadow.outcome == "different"
+    assert shadow_coverage.ready_for_default is False
+    assert shadow_coverage.member_stats[0].eligible_session_count == 2
+    assert shadow_coverage.member_stats[0].comparison_count == 2
+    assert shadow_coverage.member_stats[0].missing_v022_count == 1
+    assert "shadow_plan_missing_large_cap" in shadow_coverage.blocker_codes
+    assert "shadow_plan_missing_monthly" in shadow_coverage.blocker_codes
+    assert shadow_coverage_replay.reused is True
     assert suspended.from_lifecycle == "active"
     assert suspended_replay.reused is True
     assert resumed.from_lifecycle == "suspended"

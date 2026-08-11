@@ -17,3 +17,7 @@ def test_release_control_status_exposes_non_ambiguous_routing_flags() -> None:
     assert maintenance.maintenance_read_only is True
     assert maintenance.v021_research_creation_allowed is False
     assert maintenance.v022_explicit_creation_allowed is False
+    default = ReleaseControlStatus("default", 3, None)
+    assert default.default_contract == "v0.22"
+    assert default.v021_research_creation_allowed is False
+    assert default.v022_explicit_creation_allowed is True
