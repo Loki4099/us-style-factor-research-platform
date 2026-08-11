@@ -91,6 +91,41 @@ class UnifiedCliTests(unittest.TestCase):
             datetime(2026, 8, 11, 10, 15, tzinfo=UTC),
         )
 
+    def test_rollback_evidence_command_requires_pinned_probe_identity(self) -> None:
+        transition_id = "00000000-0000-0000-0000-000000000001"
+        artifact_id = "00000000-0000-0000-0000-000000000002"
+        idempotency_key = "00000000-0000-0000-0000-000000000003"
+        with patch(
+            "style_rotation.cli.main._recovery_publish_rollback_evidence", return_value=0
+        ) as command:
+            result = main(
+                [
+                    "recovery",
+                    "publish-rollback-evidence",
+                    "--rollback-transition-artifact-id",
+                    transition_id,
+                    "--v021-artifact-id",
+                    artifact_id,
+                    "--replay-command-name",
+                    "save_workspace_draft",
+                    "--replay-idempotency-key",
+                    idempotency_key,
+                    "--replay-request-file",
+                    "artifacts/pinned-request.json",
+                    "--completed-at",
+                    "2026-08-12T08:30:00+00:00",
+                ]
+            )
+        self.assertEqual(result, 0)
+        command.assert_called_once_with(
+            transition_id,
+            artifact_id,
+            "save_workspace_draft",
+            idempotency_key,
+            "artifacts/pinned-request.json",
+            datetime(2026, 8, 12, 8, 30, tzinfo=UTC),
+        )
+
     def test_storage_retention_dry_run_is_explicitly_read_only(self) -> None:
         suite_id = "00000000-0000-0000-0000-000000000001"
         with patch(

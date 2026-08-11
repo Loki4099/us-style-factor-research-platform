@@ -23,6 +23,9 @@
   - exact pinned replay 探针。
 - PostgreSQL trigger 会重新计算 Product Decision 计数，并验证 Restore Object
   确实来自对应强根 Manifest、源对象状态为 published/verified。
+- Rollback 探针输入不再允许 operator 手工填写通过/失败。系统会验证历史 Artifact 与 pinned
+  idempotency response 均早于 rollback transition，实际读取 Artifact identity、调用 mutation
+  admission，并通过带“禁止执行 operation”回调的幂等层验证 exact replay 只返回冻结响应。
 - Restore/rollback Snapshot 与成员均 append-only；Release Gate 只接受精确
   `v022_restore_drill_evidence` / `v022_rollback_drill_evidence` 类型且 ready 的 Artifact。
 - Gate 使用 Restore Evidence 时重新盘点当前强根：演练后新增、发布或遗漏的强根
@@ -49,6 +52,5 @@
 
 ## 后续 M8
 
-下一切片进入 API mutation guard 与运维命令编排：将 backup create / restore test、
-Object Store 复制回读、Restore Evidence publication 和 rollback probe 串成一个受控 CLI
-流程，并补齐最终 release runbook。
+API mutation guard、可信 actor、operator-only backup/restore、Object Store 回读、Restore Evidence
+和 rollback probe CLI 均已落地。下一切片补齐最终 release runbook 与一键预检编排。

@@ -11,6 +11,8 @@ from sqlalchemy.engine import Connection, RowMapping
 
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.lineage.service import ArtifactService, DependencyInput
+from style_rotation.ops.idempotency import CommandIdempotencyService
+from style_rotation.v022.mutation_admission import MutationAdmissionService
 from style_rotation.v022.payload_runtime import LocalPayloadObjectStore
 
 
@@ -62,6 +64,139 @@ class RollbackDrillPublication:
     ready_for_gate: bool
     blocker_codes: tuple[str, ...]
     reused: bool
+
+
+class RollbackProbeService:
+    """Run rollback assertions from persisted facts without trusting boolean input."""
+
+    def __init__(self, engine: Engine) -> None:
+        self._engine = engine
+
+    def run(
+        self,
+        *,
+        rollback_transition_artifact_id: uuid.UUID,
+        v021_artifact_id: uuid.UUID,
+        replay_command_name: str,
+        replay_idempotency_key: uuid.UUID,
+        replay_request: dict[str, object],
+    ) -> RollbackProbe:
+        request_fingerprint = sha256_hexdigest(replay_request)
+        with self._engine.connect() as connection:
+            transition = connection.execute(text("""
+                SELECT transition.artifact_id,transition.to_state,transition.requested_at
+                FROM workspace.v022_release_transition transition
+                JOIN lineage.artifact artifact ON artifact.artifact_id=transition.artifact_id
+                WHERE transition.artifact_id=:artifact AND artifact.status='published'
+            """), {"artifact": rollback_transition_artifact_id}).mappings().one_or_none()
+            artifact = connection.execute(text("""
+                SELECT artifact_id,artifact_type,artifact_key,version_number,status,
+                       semantic_fingerprint,content_hash,published_at
+                FROM lineage.artifact WHERE artifact_id=:artifact
+            """), {"artifact": v021_artifact_id}).mappings().one_or_none()
+            replay_row = connection.execute(text("""
+                SELECT request_fingerprint,response,created_at
+                FROM ops.command_result
+                WHERE command_name=:name AND idempotency_key=:key
+            """), {
+                "name": replay_command_name,
+                "key": replay_idempotency_key,
+            }).mappings().one_or_none()
+
+        rollback_at = transition["requested_at"] if transition is not None else None
+        transition_valid = bool(
+            transition is not None and transition["to_state"] == "maintenance_read_only"
+        )
+        v021_read_passed = bool(
+            transition_valid
+            and rollback_at is not None
+            and artifact is not None
+            and artifact["status"] == "published"
+            and not str(artifact["artifact_type"]).startswith("v022_")
+            and artifact["semantic_fingerprint"]
+            and artifact["content_hash"]
+            and artifact["published_at"] <= rollback_at
+        )
+        admission = MutationAdmissionService(self._engine).decide("v022_research")
+        v022_rejected = (
+            not admission.allowed
+            and admission.release_state == "maintenance_read_only"
+            and admission.reason_code == "release_maintenance_read_only"
+        )
+
+        exact_record = bool(
+            transition_valid
+            and rollback_at is not None
+            and replay_row is not None
+            and replay_row["request_fingerprint"] == request_fingerprint
+            and replay_row["response"] is not None
+            and replay_row["created_at"] <= rollback_at
+        )
+        replay_passed = False
+        replay_response_hash: str | None = None
+        if exact_record:
+            assert replay_row is not None
+            operation_executed = False
+
+            def forbidden_operation() -> dict[str, object]:
+                nonlocal operation_executed
+                operation_executed = True
+                raise RuntimeError("Pinned replay attempted to execute its business operation")
+
+            replayed = CommandIdempotencyService(self._engine).execute(
+                command_name=replay_command_name,
+                idempotency_key=replay_idempotency_key,
+                request=replay_request,
+                operation=forbidden_operation,
+            )
+            replay_response_hash = sha256_hexdigest(replayed)
+            replay_passed = not operation_executed and replayed == dict(replay_row["response"])
+
+        return RollbackProbe(
+            v021_read_probe_passed=v021_read_passed,
+            v022_submission_rejected=v022_rejected,
+            exact_pinned_replay_passed=replay_passed,
+            probe_document={
+                "rollback_transition": (
+                    {
+                        "artifact_id": str(transition["artifact_id"]),
+                        "to_state": transition["to_state"],
+                        "requested_at": transition["requested_at"],
+                    }
+                    if transition is not None
+                    else {
+                        "artifact_id": str(rollback_transition_artifact_id),
+                        "missing": True,
+                    }
+                ),
+                "v021_artifact": (
+                    {
+                        "artifact_id": str(artifact["artifact_id"]),
+                        "artifact_type": artifact["artifact_type"],
+                        "artifact_key": artifact["artifact_key"],
+                        "version_number": artifact["version_number"],
+                        "semantic_fingerprint": artifact["semantic_fingerprint"],
+                        "content_hash": artifact["content_hash"],
+                    }
+                    if artifact is not None
+                    else {"artifact_id": str(v021_artifact_id), "missing": True}
+                ),
+                "v022_mutation_admission": {
+                    "scope": admission.scope,
+                    "release_state": admission.release_state,
+                    "allowed": admission.allowed,
+                    "reason_code": admission.reason_code,
+                },
+                "exact_pinned_replay": {
+                    "command_name": replay_command_name,
+                    "idempotency_key": str(replay_idempotency_key),
+                    "request_fingerprint": request_fingerprint,
+                    "record_found": replay_row is not None,
+                    "record_exact": exact_record,
+                    "response_hash": replay_response_hash,
+                },
+            },
+        )
 
 
 def evaluate_restored_objects(
@@ -367,6 +502,29 @@ class RollbackDrillService:
         return RollbackDrillPublication(
             snapshot_id, publication.artifact_id, fingerprint, not blockers,
             tuple(blockers), publication.reused,
+        )
+
+    def publish_verified(
+        self,
+        *,
+        rollback_transition_artifact_id: uuid.UUID,
+        v021_artifact_id: uuid.UUID,
+        replay_command_name: str,
+        replay_idempotency_key: uuid.UUID,
+        replay_request: dict[str, object],
+        completed_at: datetime | None = None,
+    ) -> RollbackDrillPublication:
+        probe = RollbackProbeService(self._engine).run(
+            rollback_transition_artifact_id=rollback_transition_artifact_id,
+            v021_artifact_id=v021_artifact_id,
+            replay_command_name=replay_command_name,
+            replay_idempotency_key=replay_idempotency_key,
+            replay_request=replay_request,
+        )
+        return self.publish(
+            rollback_transition_artifact_id=rollback_transition_artifact_id,
+            probe=probe,
+            completed_at=completed_at,
         )
 
     def _facts(self, artifact_id: uuid.UUID) -> tuple[RowMapping, int, int]:

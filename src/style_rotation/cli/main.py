@@ -137,7 +137,7 @@ from style_rotation.strategy.product_service import publish_strategy_product
 from style_rotation.strategy.service import publish_strategy_catalog
 from style_rotation.strategy.target_publication import StrategyTargetPublicationService
 from style_rotation.v022.payload_runtime import LocalPayloadObjectStore
-from style_rotation.v022.recovery_drill import RestoreDrillService
+from style_rotation.v022.recovery_drill import RestoreDrillService, RollbackDrillService
 from style_rotation.workspace.catalog import publish_component_catalog
 from style_rotation.workspace.release_gates import ReleaseGateEvidenceService
 
@@ -258,6 +258,32 @@ def _recovery_publish_restore_evidence(
         backup_record_id=uuid.UUID(backup_record_id),
         restored_object_store=LocalPayloadObjectStore(Path(restored_object_root)),
         started_at=started_at,
+        completed_at=completed_at,
+    )
+    print(json.dumps(asdict(result), indent=2, ensure_ascii=False, default=str))
+    return 0
+
+
+def _recovery_publish_rollback_evidence(
+    rollback_transition_artifact_id: str,
+    v021_artifact_id: str,
+    replay_command_name: str,
+    replay_idempotency_key: str,
+    replay_request_file: str,
+    completed_at: datetime,
+) -> int:
+    _require_cli_operator()
+    replay_request = json.loads(Path(replay_request_file).read_text(encoding="utf-8"))
+    if not isinstance(replay_request, dict):
+        raise ValueError("Pinned replay request must be a JSON object")
+    result = RollbackDrillService(
+        create_postgres_engine(get_settings().database_url)
+    ).publish_verified(
+        rollback_transition_artifact_id=uuid.UUID(rollback_transition_artifact_id),
+        v021_artifact_id=uuid.UUID(v021_artifact_id),
+        replay_command_name=replay_command_name,
+        replay_idempotency_key=uuid.UUID(replay_idempotency_key),
+        replay_request=replay_request,
         completed_at=completed_at,
     )
     print(json.dumps(asdict(result), indent=2, ensure_ascii=False, default=str))
@@ -1564,6 +1590,28 @@ def build_parser() -> argparse.ArgumentParser:
             args.backup_record_id,
             args.restored_object_root,
             args.started_at,
+            args.completed_at,
+        )
+    )
+    rollback_evidence_parser = recovery_subparsers.add_parser(
+        "publish-rollback-evidence",
+        help="Run maintenance, historical-read and exact-replay probes and publish evidence",
+    )
+    rollback_evidence_parser.add_argument(
+        "--rollback-transition-artifact-id", required=True
+    )
+    rollback_evidence_parser.add_argument("--v021-artifact-id", required=True)
+    rollback_evidence_parser.add_argument("--replay-command-name", required=True)
+    rollback_evidence_parser.add_argument("--replay-idempotency-key", required=True)
+    rollback_evidence_parser.add_argument("--replay-request-file", required=True)
+    rollback_evidence_parser.add_argument("--completed-at", required=True, type=_parse_datetime)
+    rollback_evidence_parser.set_defaults(
+        handler=lambda args: _recovery_publish_rollback_evidence(
+            args.rollback_transition_artifact_id,
+            args.v021_artifact_id,
+            args.replay_command_name,
+            args.replay_idempotency_key,
+            args.replay_request_file,
             args.completed_at,
         )
     )

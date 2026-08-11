@@ -10,6 +10,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
 from style_rotation.lineage.service import ArtifactService
+from style_rotation.ops.idempotency import CommandIdempotencyService
 from style_rotation.persistence.database import create_postgres_engine, reset_database
 from style_rotation.v022.incremental_runtime import (
     IncrementalExecutionContract,
@@ -21,7 +22,7 @@ from style_rotation.v022.publication import publish_catalog_release
 from style_rotation.v022.recovery_drill import (
     RestoreDrillService,
     RollbackDrillService,
-    RollbackProbe,
+    RollbackProbeService,
 )
 from style_rotation.v022.release_control import ReleaseControlService
 from tests.integration.test_v022_payload_runtime import (
@@ -123,6 +124,23 @@ def test_recovery_drills_fail_closed_and_publish_typed_rollback_evidence(
         semantic_payload={"plan": "controlled recovery drill"},
         content_payload={"plan": "controlled recovery drill"},
     )
+    legacy_probe = ArtifactService(engine).publish(
+        artifact_type="v021_workspace_probe",
+        artifact_key="rollback_read_probe",
+        version_number=1,
+        semantic_payload={"version": "0.21", "identity": "frozen"},
+        content_payload={"version": "0.21", "identity": "frozen"},
+    )
+    replay_command_name = "rollback_exact_replay_probe"
+    replay_idempotency_key = uuid.uuid4()
+    replay_request = {"artifact_id": str(legacy_probe.artifact_id), "mode": "exact"}
+    replay_response = {"artifact_id": str(legacy_probe.artifact_id), "reused": True}
+    CommandIdempotencyService(engine).execute(
+        command_name=replay_command_name,
+        idempotency_key=replay_idempotency_key,
+        request=replay_request,
+        operation=lambda: replay_response,
+    )
     release = ReleaseControlService(engine)
     release.transition(
         target="shadow",
@@ -138,18 +156,23 @@ def test_recovery_drills_fail_closed_and_publish_typed_rollback_evidence(
         requested_by="integration_test",
         incident={"incident_id": "DRILL-022", "impact_summary": "controlled drill"},
     )
-    rollback = RollbackDrillService(engine).publish(
+    failed_probe = RollbackProbeService(engine).run(
         rollback_transition_artifact_id=transition.artifact_id,
-        probe=RollbackProbe(
-            v021_read_probe_passed=True,
-            v022_submission_rejected=True,
-            exact_pinned_replay_passed=True,
-            probe_document={
-                "v021_probe": "published workspace query returned exact pinned identity",
-                "v022_probe": "mutation admission returned maintenance_read_only",
-                "replay_probe": "same execution/session identity was idempotent",
-            },
-        ),
+        v021_artifact_id=legacy_probe.artifact_id,
+        replay_command_name=replay_command_name,
+        replay_idempotency_key=replay_idempotency_key,
+        replay_request={**replay_request, "mode": "changed"},
+    )
+    assert failed_probe.v021_read_probe_passed is True
+    assert failed_probe.v022_submission_rejected is True
+    assert failed_probe.exact_pinned_replay_passed is False
+
+    rollback = RollbackDrillService(engine).publish_verified(
+        rollback_transition_artifact_id=transition.artifact_id,
+        v021_artifact_id=legacy_probe.artifact_id,
+        replay_command_name=replay_command_name,
+        replay_idempotency_key=replay_idempotency_key,
+        replay_request=replay_request,
     )
     assert rollback.ready_for_gate is True
     validated = release._published_evidence(  # noqa: SLF001

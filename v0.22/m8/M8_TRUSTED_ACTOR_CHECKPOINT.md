@@ -54,4 +54,9 @@ CLI 的数据库 upgrade/reset、backup create/restore-test、幂等响应修复
 canonical `payload-object://` URI 逐对象读取真实字节、重算 SHA-256 与 byte size。缺失、hash 不同、大小不同
 均发布为不可通过 Gate 的 blocker，路径逃逸和非 canonical URI 直接拒绝；客户端不能手填“观测 hash”冒充回读。
 
-下一切片继续接入 rollback probe publication 与最终 release runbook。
+`recovery publish-rollback-evidence` 已将 rollback probe publication 接入 operator-only CLI。
+探针不接受人工布尔结果，而是读取 rollback 前已发布的 v0.21 Artifact、验证当前 release admission
+精确拒绝 v0.22 research mutation，并以 rollback 前冻结的 command name、idempotency key 和 request
+fingerprint 实际调用幂等层；只允许返回既有响应，若触发业务 operation 则立即失败。
+
+下一切片进入最终 release runbook 与一键预检编排。
