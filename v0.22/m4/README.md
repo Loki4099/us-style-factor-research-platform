@@ -10,6 +10,10 @@ M4 负责 28 个 Factor Variant、51 个具体 Signal Version 的等价迁移与
 4. 对每个具体 Variant/Version 发布独立 parity Evidence；
 5. 28/28、51/51 全部通过后生成 `M4_GATE.md`。
 
+当前进度：增量规划、分片复用判定、历史修订及 downstream 失效传播已经完成，详见
+`M4_INCREMENTAL_PLANNING_CHECKPOINT.md`；真实 Payload Partition/新 Manifest 发布闭环仍待完成，
+因此尚未生成 M4 Gate。
+
 Registry 中的 `mapped` 只表示身份和旧 recipe 已建立映射，不表示节点已部署或 parity 已通过；
 `parity_passed` 必须绑定独立 Evidence Artifact，blocked/waiver 不计入完成数。
 
