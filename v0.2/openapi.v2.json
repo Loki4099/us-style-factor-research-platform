@@ -3194,6 +3194,49 @@
         "title": "GraphChangePreviewResponse",
         "type": "object"
       },
+      "GraphDefenseOption": {
+        "additionalProperties": false,
+        "properties": {
+          "family_key": {
+            "title": "Family Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "parameters": {
+            "additionalProperties": true,
+            "title": "Parameters",
+            "type": "object"
+          },
+          "selected": {
+            "title": "Selected",
+            "type": "boolean"
+          },
+          "supported_asset_context_keys": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Supported Asset Context Keys",
+            "type": "array"
+          },
+          "variant_key": {
+            "title": "Variant Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "family_key",
+          "variant_key",
+          "name",
+          "parameters",
+          "supported_asset_context_keys",
+          "selected"
+        ],
+        "title": "GraphDefenseOption",
+        "type": "object"
+      },
       "GraphDraftCloneRequest": {
         "additionalProperties": false,
         "properties": {
@@ -3389,6 +3432,11 @@
               "batch_deselect_feature_occurrences",
               "select_aggregation_family",
               "deselect_aggregation_family",
+              "set_aggregation_parameter_presets",
+              "select_strategy",
+              "deselect_strategy",
+              "select_defense",
+              "deselect_defense",
               "set_frequency"
             ],
             "title": "Event Type",
@@ -4003,6 +4051,62 @@
         "title": "GraphStageFamilyPageResponse",
         "type": "object"
       },
+      "GraphStrategyOption": {
+        "additionalProperties": false,
+        "properties": {
+          "compatible": {
+            "title": "Compatible",
+            "type": "boolean"
+          },
+          "family_key": {
+            "title": "Family Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "parameters": {
+            "additionalProperties": true,
+            "title": "Parameters",
+            "type": "object"
+          },
+          "reason_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reason Codes",
+            "type": "array"
+          },
+          "selected": {
+            "title": "Selected",
+            "type": "boolean"
+          },
+          "supported_frequencies": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Supported Frequencies",
+            "type": "array"
+          },
+          "variant_key": {
+            "title": "Variant Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "family_key",
+          "variant_key",
+          "name",
+          "parameters",
+          "supported_frequencies",
+          "selected",
+          "compatible",
+          "reason_codes"
+        ],
+        "title": "GraphStrategyOption",
+        "type": "object"
+      },
       "GraphWorkspaceBlocker": {
         "additionalProperties": false,
         "properties": {
@@ -4047,6 +4151,23 @@
             "title": "Aggregation Family Keys",
             "type": "array"
           },
+          "aggregation_parameter_preset_keys": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Aggregation Parameter Preset Keys",
+            "type": "object"
+          },
+          "defense_keys": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Defense Keys",
+            "type": "array"
+          },
           "explicit_features": {
             "items": {
               "$ref": "#/components/schemas/GraphFeatureSelection"
@@ -4062,6 +4183,13 @@
             ],
             "title": "Frequency",
             "type": "string"
+          },
+          "strategy_keys": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Strategy Keys",
+            "type": "array"
           }
         },
         "title": "GraphWorkspacePreviewRequest",
@@ -4097,6 +4225,13 @@
           "context": {
             "$ref": "#/components/schemas/ApiContext"
           },
+          "defenses": {
+            "items": {
+              "$ref": "#/components/schemas/GraphDefenseOption"
+            },
+            "title": "Defenses",
+            "type": "array"
+          },
           "derived_state_fingerprint": {
             "title": "Derived State Fingerprint",
             "type": "string"
@@ -4126,6 +4261,13 @@
             "title": "Stages",
             "type": "array"
           },
+          "strategies": {
+            "items": {
+              "$ref": "#/components/schemas/GraphStrategyOption"
+            },
+            "title": "Strategies",
+            "type": "array"
+          },
           "summary": {
             "$ref": "#/components/schemas/GraphWorkspaceSummary"
           },
@@ -4147,6 +4289,8 @@
           "summary",
           "aggregation_inputs",
           "aggregations",
+          "strategies",
+          "defenses",
           "stages",
           "blockers",
           "warnings",

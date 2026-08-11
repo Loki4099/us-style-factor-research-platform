@@ -339,6 +339,11 @@ class GraphWorkspacePreviewRequest(ApiModel):
     frequency: Literal["weekly", "monthly"] = "weekly"
     explicit_features: list[GraphFeatureSelection] = Field(default_factory=list)
     aggregation_family_keys: list[str] = Field(default_factory=lambda: ["flat_equal_weight_mean"])
+    aggregation_parameter_preset_keys: dict[str, list[str]] = Field(
+        default_factory=lambda: {"flat_equal_weight_mean": ["signal_equal_v1"]}
+    )
+    strategy_keys: list[str] = Field(default_factory=lambda: ["cross_section_rank_top_k_parity"])
+    defense_keys: list[str] = Field(default_factory=lambda: ["none"])
 
 
 class GraphCatalogRelease(ApiModel):
@@ -451,6 +456,26 @@ class GraphAggregationOption(ApiModel):
     accepted_input_count: int
 
 
+class GraphStrategyOption(ApiModel):
+    family_key: str
+    variant_key: str
+    name: str
+    parameters: dict[str, Any]
+    supported_frequencies: list[str]
+    selected: bool
+    compatible: bool
+    reason_codes: list[str]
+
+
+class GraphDefenseOption(ApiModel):
+    family_key: str
+    variant_key: str
+    name: str
+    parameters: dict[str, Any]
+    supported_asset_context_keys: list[str]
+    selected: bool
+
+
 class GraphWorkspaceBlocker(ApiModel):
     layer: str
     object_key: str
@@ -468,6 +493,8 @@ class GraphWorkspacePreviewResponse(ApiModel):
     summary: GraphWorkspaceSummary
     aggregation_inputs: list[str]
     aggregations: list[GraphAggregationOption]
+    strategies: list[GraphStrategyOption]
+    defenses: list[GraphDefenseOption]
     stages: list[GraphWorkspaceStage]
     blockers: list[GraphWorkspaceBlocker]
     warnings: list[str]
@@ -516,6 +543,11 @@ class GraphDraftEventRequest(ApiModel):
         "batch_deselect_feature_occurrences",
         "select_aggregation_family",
         "deselect_aggregation_family",
+        "set_aggregation_parameter_presets",
+        "select_strategy",
+        "deselect_strategy",
+        "select_defense",
+        "deselect_defense",
         "set_frequency",
     ]
     event: dict[str, Any]

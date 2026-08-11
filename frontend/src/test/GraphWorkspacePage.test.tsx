@@ -81,8 +81,49 @@ function derivedView(selected: boolean): GraphWorkspacePreviewResponse {
       minimum_inputs: 1,
       maximum_inputs: 128,
       parameter_presets: ["signal_equal_v1"],
-      selected_parameter_presets: [],
+      selected_parameter_presets: ["signal_equal_v1"],
       accepted_input_count: selected ? 1 : 0,
+    }],
+    strategies: [{
+      family_key: "cross_section_rank_top_k",
+      variant_key: "cross_section_rank_top_k_parity",
+      name: "Cross-section rank Top-K",
+      parameters: { allowed_k: [1, 2, 3] },
+      supported_frequencies: ["weekly", "monthly"],
+      selected: true,
+      compatible: true,
+      reason_codes: [],
+    }, {
+      family_key: "cross_section_rank_top_k",
+      variant_key: "cross_section_rank_top_k_large_cap_parity",
+      name: "Cross-section rank Top-K",
+      parameters: { allowed_k: [10, 20] },
+      supported_frequencies: ["weekly"],
+      selected: false,
+      compatible: true,
+      reason_codes: [],
+    }],
+    defenses: [{
+      family_key: "none",
+      variant_key: "none",
+      name: "No defense",
+      parameters: {},
+      supported_asset_context_keys: [],
+      selected: true,
+    }, {
+      family_key: "fixed_defensive_allocation",
+      variant_key: "fixed20_defense",
+      name: "Fixed 20% defense",
+      parameters: { defense_budget: 0.2 },
+      supported_asset_context_keys: ["us_style_etf"],
+      selected: false,
+    }, {
+      family_key: "ma200_tiered_regime_defense",
+      variant_key: "ma200_tiered_defense",
+      name: "SPY MA200 tiered regime defense",
+      parameters: { window: 200 },
+      supported_asset_context_keys: ["us_style_etf"],
+      selected: false,
     }],
     stages: [
       emptyStage(0),
@@ -171,6 +212,12 @@ function snapshot(selected: boolean): GraphDraftSnapshotResponse {
     revision: selected ? 2 : 1,
     intent: {
       frequency: "weekly",
+      aggregation_family_keys: ["flat_equal_weight_mean"],
+      aggregation_parameter_preset_keys: {
+        flat_equal_weight_mean: ["signal_equal_v1"],
+      },
+      strategy_keys: ["cross_section_rank_top_k_parity"],
+      defense_keys: ["none"],
       explicit_features: selected
         ? [{ feature_key: "return_continuation__w120", stage_no: 3 }]
         : [],
@@ -347,4 +394,38 @@ test("a confirmed revision is broadcast and reloaded by another tab", async () =
 
   await waitFor(() => expect(screen.getByLabelText("Second revision")).toHaveTextContent("2"));
   expect(api.graphDraft).toHaveBeenCalled();
+});
+
+test("aggregation presets and defense variants are persisted as explicit events", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <GraphDraftProvider><GraphWorkspacePage /></GraphDraftProvider>
+    </QueryClientProvider>,
+  );
+  await waitFor(() => expect(
+    screen.getByRole("button", { name: "Clone current revision" }),
+  ).toBeEnabled());
+
+  fireEvent.click(screen.getByRole("button", { name: /聚合层/ }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "signal_equal_v1" }));
+  await waitFor(() => expect(api.applyGraphDraftEvent).toHaveBeenCalledWith(
+    "11111111-1111-4111-8111-111111111111",
+    expect.objectContaining({
+      expectedRevision: 1,
+      eventType: "set_aggregation_parameter_presets",
+      event: { family_key: "flat_equal_weight_mean", preset_keys: [] },
+    }),
+  ));
+
+  fireEvent.click(screen.getByRole("button", { name: /策略 \/ 防御/ }));
+  fireEvent.click(screen.getAllByRole("button", { name: "加入防御分支" })[0]);
+  await waitFor(() => expect(api.applyGraphDraftEvent).toHaveBeenCalledWith(
+    "11111111-1111-4111-8111-111111111111",
+    expect.objectContaining({
+      expectedRevision: 2,
+      eventType: "select_defense",
+      event: { defense_key: "fixed20_defense" },
+    }),
+  ));
 });

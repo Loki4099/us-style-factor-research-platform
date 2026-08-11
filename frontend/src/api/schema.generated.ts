@@ -2122,6 +2122,23 @@ export interface components {
             impact_token: string;
             quality: components["schemas"]["QualitySummary"];
         };
+        /** GraphDefenseOption */
+        GraphDefenseOption: {
+            /** Family Key */
+            family_key: string;
+            /** Name */
+            name: string;
+            /** Parameters */
+            parameters: {
+                [key: string]: unknown;
+            };
+            /** Selected */
+            selected: boolean;
+            /** Supported Asset Context Keys */
+            supported_asset_context_keys: string[];
+            /** Variant Key */
+            variant_key: string;
+        };
         /** GraphDraftCloneRequest */
         GraphDraftCloneRequest: {
             /** Draft Key */
@@ -2225,7 +2242,7 @@ export interface components {
              * Event Type
              * @enum {string}
              */
-            event_type: "select_feature_occurrence" | "deselect_feature_occurrence" | "batch_select_feature_occurrences" | "batch_deselect_feature_occurrences" | "select_aggregation_family" | "deselect_aggregation_family" | "set_frequency";
+            event_type: "select_feature_occurrence" | "deselect_feature_occurrence" | "batch_select_feature_occurrences" | "batch_deselect_feature_occurrences" | "select_aggregation_family" | "deselect_aggregation_family" | "set_aggregation_parameter_presets" | "select_strategy" | "deselect_strategy" | "select_defense" | "deselect_defense" | "set_frequency";
             /** Expected Revision */
             expected_revision: number;
             /**
@@ -2453,6 +2470,27 @@ export interface components {
             /** View Token */
             view_token: string;
         };
+        /** GraphStrategyOption */
+        GraphStrategyOption: {
+            /** Compatible */
+            compatible: boolean;
+            /** Family Key */
+            family_key: string;
+            /** Name */
+            name: string;
+            /** Parameters */
+            parameters: {
+                [key: string]: unknown;
+            };
+            /** Reason Codes */
+            reason_codes: string[];
+            /** Selected */
+            selected: boolean;
+            /** Supported Frequencies */
+            supported_frequencies: string[];
+            /** Variant Key */
+            variant_key: string;
+        };
         /** GraphWorkspaceBlocker */
         GraphWorkspaceBlocker: {
             /** Feature Keys */
@@ -2468,6 +2506,12 @@ export interface components {
         GraphWorkspacePreviewRequest: {
             /** Aggregation Family Keys */
             aggregation_family_keys?: string[];
+            /** Aggregation Parameter Preset Keys */
+            aggregation_parameter_preset_keys?: {
+                [key: string]: string[];
+            };
+            /** Defense Keys */
+            defense_keys?: string[];
             /** Explicit Features */
             explicit_features?: components["schemas"]["GraphFeatureSelection"][];
             /**
@@ -2476,6 +2520,8 @@ export interface components {
              * @enum {string}
              */
             frequency: "weekly" | "monthly";
+            /** Strategy Keys */
+            strategy_keys?: string[];
         };
         /** GraphWorkspacePreviewResponse */
         GraphWorkspacePreviewResponse: {
@@ -2487,6 +2533,8 @@ export interface components {
             blockers: components["schemas"]["GraphWorkspaceBlocker"][];
             catalog_release: components["schemas"]["GraphCatalogRelease"];
             context: components["schemas"]["ApiContext"];
+            /** Defenses */
+            defenses: components["schemas"]["GraphDefenseOption"][];
             /** Derived State Fingerprint */
             derived_state_fingerprint: string;
             /**
@@ -2500,6 +2548,8 @@ export interface components {
             selection_fingerprint: string;
             /** Stages */
             stages: components["schemas"]["GraphWorkspaceStage"][];
+            /** Strategies */
+            strategies: components["schemas"]["GraphStrategyOption"][];
             summary: components["schemas"]["GraphWorkspaceSummary"];
             /** Warnings */
             warnings: string[];

@@ -277,6 +277,9 @@ class GraphDraftService:
             intent = {
                 "explicit_features": [],
                 "aggregation_family_keys": ["flat_equal_weight_mean"],
+                "aggregation_parameter_preset_keys": {
+                    "flat_equal_weight_mean": ["signal_equal_v1"]
+                },
                 "frequency": frequency,
                 "strategy_keys": ["cross_section_rank_top_k_parity"],
                 "defense_keys": ["none"],
@@ -1016,9 +1019,7 @@ class GraphDraftService:
                 continue
             available = tuple(cast(list[str], option["parameter_presets"]))
             selected = tuple(preset_selections.get(option["family_key"], []))
-            if not selected and len(available) == 1:
-                selected = available
-            if not selected and len(available) > 1:
+            if not selected and available:
                 raise GraphDraftCompilationBlocked(
                     (
                         {
@@ -1125,6 +1126,35 @@ class GraphDraftService:
                 intent["aggregation_family_keys"] = [
                     item for item in selected_families if item != family_key
                 ]
+                intent.setdefault("aggregation_parameter_preset_keys", {}).pop(family_key, None)
+        elif event_type == "set_aggregation_parameter_presets":
+            family_key = str(event["family_key"])
+            if family_key not in intent["aggregation_family_keys"]:
+                raise ValueError("Cannot configure an unselected Aggregation Family")
+            preset_keys = [str(item) for item in event["preset_keys"]]
+            if len(set(preset_keys)) != len(preset_keys):
+                raise ValueError("Duplicate Aggregation parameter preset")
+            intent.setdefault("aggregation_parameter_preset_keys", {})[family_key] = sorted(
+                preset_keys
+            )
+        elif event_type in {"select_strategy", "deselect_strategy"}:
+            strategy_key = str(event["strategy_key"])
+            selected_strategies = intent["strategy_keys"]
+            if event_type == "select_strategy" and strategy_key not in selected_strategies:
+                selected_strategies.append(strategy_key)
+                selected_strategies.sort()
+            elif event_type == "deselect_strategy":
+                intent["strategy_keys"] = [
+                    item for item in selected_strategies if item != strategy_key
+                ]
+        elif event_type in {"select_defense", "deselect_defense"}:
+            defense_key = str(event["defense_key"])
+            selected_defenses = intent["defense_keys"]
+            if event_type == "select_defense" and defense_key not in selected_defenses:
+                selected_defenses.append(defense_key)
+                selected_defenses.sort()
+            elif event_type == "deselect_defense":
+                intent["defense_keys"] = [item for item in selected_defenses if item != defense_key]
         elif event_type == "set_frequency":
             frequency = str(event["frequency"])
             if frequency not in {"weekly", "monthly"}:

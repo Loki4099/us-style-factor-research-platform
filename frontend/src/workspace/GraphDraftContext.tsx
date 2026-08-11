@@ -46,6 +46,9 @@ interface GraphDraftContextValue {
     occurrences: Array<{ featureKey: string; stageNo: StageNo }>,
   ) => Promise<void>;
   toggleAggregation: (familyKey: string, selected: boolean) => Promise<void>;
+  setAggregationPresets: (familyKey: string, presetKeys: string[]) => Promise<void>;
+  toggleStrategy: (strategyKey: string, selected: boolean) => Promise<void>;
+  toggleDefense: (defenseKey: string, selected: boolean) => Promise<void>;
   setFrequency: (frequency: "weekly" | "monthly") => Promise<void>;
   loadRepresentative: () => Promise<void>;
   cloneRevision: () => Promise<void>;
@@ -283,6 +286,18 @@ export function GraphDraftProvider({ children }: { children: ReactNode }) {
     toggleAggregation: (familyKey, selected) => enqueueEvent(
         selected ? "deselect_aggregation_family" : "select_aggregation_family",
         { family_key: familyKey },
+    ),
+    setAggregationPresets: (familyKey, presetKeys) => enqueueEvent(
+      "set_aggregation_parameter_presets",
+      { family_key: familyKey, preset_keys: presetKeys },
+    ),
+    toggleStrategy: (strategyKey, selected) => enqueueEvent(
+      selected ? "deselect_strategy" : "select_strategy",
+      { strategy_key: strategyKey },
+    ),
+    toggleDefense: (defenseKey, selected) => enqueueEvent(
+      selected ? "deselect_defense" : "select_defense",
+      { defense_key: defenseKey },
     ),
     setFrequency: async (frequency) => {
       const snapshot = current();

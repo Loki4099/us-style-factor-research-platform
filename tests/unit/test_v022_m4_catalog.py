@@ -28,16 +28,21 @@ def test_m4_catalog_contains_every_registry_mapping_and_preserves_m3_nodes() -> 
     assert len(outputs) == 82
     assert len(catalog_component_plan(loaded.bundle)) == 475
     assert all(
-        outputs[item.mapping.variant_key]
-        == (item.mapping.origin_stage, item.mapping.family_key)
+        outputs[item.mapping.variant_key] == (item.mapping.origin_stage, item.mapping.family_key)
         for item in registry.records
     )
-    assert next(
-        node for node in nodes if node.variant_key == "return_continuation_node__w120"
-    ).stage_no == 3
-    assert next(
-        node for node in nodes if node.variant_key == "price_cross_above_ma_node__s1_l200"
-    ).stage_no == 2
+    assert (
+        next(
+            node for node in nodes if node.variant_key == "return_continuation_node__w120"
+        ).stage_no
+        == 3
+    )
+    assert (
+        next(
+            node for node in nodes if node.variant_key == "price_cross_above_ma_node__s1_l200"
+        ).stage_no
+        == 2
+    )
 
 
 def test_all_51_legacy_signals_are_aggregation_ready_at_stage_three() -> None:
@@ -53,6 +58,7 @@ def test_all_51_legacy_signals_are_aggregation_ready_at_stage_three() -> None:
             explicit_features=tuple(ExplicitFeature(key, 3) for key in signal_keys),
             aggregation_family_keys=("flat_equal_weight_mean",),
             frequency="weekly",
+            aggregation_parameter_preset_keys=(("flat_equal_weight_mean", ("signal_equal_v1",)),),
         )
     )
 

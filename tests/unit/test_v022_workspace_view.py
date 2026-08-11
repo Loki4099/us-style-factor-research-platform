@@ -33,6 +33,7 @@ def test_reverse_stage3_selection_lights_ancestors_and_multi_outputs() -> None:
             explicit_features=(ExplicitFeature("low_illiquidity_quality__w20", 3),),
             aggregation_family_keys=("flat_equal_weight_mean",),
             frequency="weekly",
+            aggregation_parameter_preset_keys=(("flat_equal_weight_mean", ("signal_equal_v1",)),),
         )
     )
 
@@ -56,12 +57,20 @@ def test_reverse_stage3_selection_lights_ancestors_and_multi_outputs() -> None:
 
 
 def test_upstream_selection_makes_reachable_downstream_ready_without_selecting_it() -> None:
-    empty = _service().preview(WorkspacePreviewIntent((), ("flat_equal_weight_mean",), "weekly"))
+    empty = _service().preview(
+        WorkspacePreviewIntent(
+            (),
+            ("flat_equal_weight_mean",),
+            "weekly",
+            (("flat_equal_weight_mean", ("signal_equal_v1",)),),
+        )
+    )
     selected = _service().preview(
         WorkspacePreviewIntent(
             (ExplicitFeature("adjusted_close", 0),),
             ("flat_equal_weight_mean",),
             "weekly",
+            (("flat_equal_weight_mean", ("signal_equal_v1",)),),
         )
     )
 
@@ -73,7 +82,14 @@ def test_upstream_selection_makes_reachable_downstream_ready_without_selecting_i
 
 
 def test_aggregation_compatibility_disables_non_numeric_final_inputs() -> None:
-    view = _service().preview(WorkspacePreviewIntent((), ("flat_equal_weight_mean",), "weekly"))
+    view = _service().preview(
+        WorkspacePreviewIntent(
+            (),
+            ("flat_equal_weight_mean",),
+            "weekly",
+            (("flat_equal_weight_mean", ("signal_equal_v1",)),),
+        )
+    )
     raw_at_stage3 = _variant(view, 3, "adjusted_close")
     final_signal = _variant(view, 3, "return_continuation__w120")
 
@@ -88,6 +104,7 @@ def test_selected_families_and_variants_are_sorted_first() -> None:
             (ExplicitFeature("volume_raw", 0),),
             ("flat_equal_weight_mean",),
             "weekly",
+            (("flat_equal_weight_mean", ("signal_equal_v1",)),),
         )
     )
     stage = view["stages"][0]
@@ -105,6 +122,7 @@ def test_shared_ancestor_lists_every_explicit_downstream_consumer() -> None:
             ),
             ("flat_equal_weight_mean",),
             "weekly",
+            (("flat_equal_weight_mean", ("signal_equal_v1",)),),
         )
     )
     adjusted = _variant(view, 0, "adjusted_close")
@@ -121,6 +139,7 @@ def test_branch_axes_change_derived_identity_and_exact_resource_estimate() -> No
         (ExplicitFeature("return_continuation__w120", 3),),
         ("flat_equal_weight_mean",),
         "weekly",
+        (("flat_equal_weight_mean", ("signal_equal_v1",)),),
     )
     expanded = WorkspacePreviewIntent(
         base.explicit_features,
@@ -138,3 +157,41 @@ def test_branch_axes_change_derived_identity_and_exact_resource_estimate() -> No
     assert expanded_view["summary"]["strategy_branch_count"] == 2
     assert expanded_view["summary"]["backtest_cell_count"] == 13
     assert expanded_view["resources"]["estimates"]["work_items"] == 13
+
+
+def test_single_available_aggregation_preset_still_requires_explicit_selection() -> None:
+    view = _service().preview(
+        WorkspacePreviewIntent(
+            (ExplicitFeature("return_continuation__w120", 3),),
+            ("flat_equal_weight_mean",),
+            "weekly",
+        )
+    )
+
+    assert view["blockers"] == [
+        {
+            "layer": "aggregation",
+            "object_key": "flat_equal_weight_mean",
+            "reason_codes": ["aggregation_parameter_preset_required"],
+        }
+    ]
+
+
+def test_selected_strategy_reports_frequency_incompatibility() -> None:
+    view = _service().preview(
+        WorkspacePreviewIntent(
+            (ExplicitFeature("return_continuation__w120", 3),),
+            ("flat_equal_weight_mean",),
+            "daily",
+            (("flat_equal_weight_mean", ("signal_equal_v1",)),),
+        )
+    )
+
+    assert view["blockers"] == [
+        {
+            "layer": "strategy",
+            "object_key": "cross_section_rank_top_k_parity",
+            "reason_codes": ["frequency_unsupported"],
+        }
+    ]
+    assert view["strategies"][0]["compatible"] is False

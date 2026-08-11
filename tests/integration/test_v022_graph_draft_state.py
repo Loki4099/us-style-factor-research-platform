@@ -561,6 +561,105 @@ def test_feature_batch_event_is_atomic_and_uses_one_revision() -> None:
 
 
 @pytest.mark.skipif(not DATABASE_URL, reason="STYLE_ROTATION_TEST_DATABASE_URL is not set")
+def test_explicit_configuration_axes_compile_exact_instances_and_branches() -> None:
+    assert DATABASE_URL is not None
+    reset_database(DATABASE_URL, "style_rotation_test", "test")
+    engine = create_postgres_engine(DATABASE_URL)
+    _publish_workspace_context(engine)
+    publish_catalog_release(engine, CURRENT_MANIFEST, context=CONTEXT)
+    service = GraphDraftService(
+        engine, GraphWorkspacePreviewService.from_manifest(CURRENT_MANIFEST)
+    )
+    draft = service.create(
+        researcher_key="configuration_researcher",
+        draft_key="configuration_axes",
+        name="Configuration axes",
+        idempotency_key=uuid.uuid4(),
+    )
+
+    commands = (
+        (
+            "select_feature_occurrence",
+            {"feature_key": "return_continuation__w120", "stage_no": 3},
+        ),
+        (
+            "select_aggregation_family",
+            {"family_key": "directional_weighted_vote"},
+        ),
+        (
+            "set_aggregation_parameter_presets",
+            {
+                "family_key": "directional_weighted_vote",
+                "preset_keys": [
+                    "legacy_equal_vote_v1",
+                    "legacy_weighted_vote_v1",
+                ],
+            },
+        ),
+        ("select_defense", {"defense_key": "fixed20_defense"}),
+    )
+    snapshot = draft
+    for event_type, event in commands:
+        snapshot = service.apply_event(
+            draft.graph_draft_id,
+            expected_revision=snapshot.revision,
+            actor_key="configuration_researcher",
+            idempotency_key=uuid.uuid4(),
+            event_type=event_type,
+            event=event,
+        ).snapshot
+
+    assert snapshot.revision == 5
+    assert snapshot.derived_view["summary"]["aggregation_instance_count"] == 3
+    assert snapshot.derived_view["summary"]["strategy_branch_count"] == 6
+    assert snapshot.derived_view["summary"]["backtest_cell_count"] == 39
+    assert snapshot.derived_view["blockers"] == []
+    compiled = service.compile(
+        draft.graph_draft_id,
+        expected_revision=5,
+        actor_key="configuration_researcher",
+        idempotency_key=uuid.uuid4(),
+    )
+    with engine.connect() as connection:
+        graph = connection.execute(
+            text(
+                "SELECT aggregation_instance_count,strategy_branch_count "
+                "FROM workspace.compiled_research_graph "
+                "WHERE compiled_research_graph_id=:graph"
+            ),
+            {"graph": compiled.compiled_research_graph_id},
+        ).mappings().one()
+        preset_rows = tuple(
+            connection.execute(
+                text(
+                    "SELECT f.family_key,d.parameter_preset_key "
+                    "FROM workspace.compiled_aggregation_instance i "
+                    "JOIN aggregation.parameter_preset_version v "
+                    "ON v.parameter_preset_version_id=i.parameter_preset_version_id "
+                    "JOIN aggregation.parameter_preset_definition d "
+                    "ON d.parameter_preset_definition_id=v.parameter_preset_definition_id "
+                    "JOIN aggregation.aggregation_family f "
+                    "ON f.aggregation_family_id=d.aggregation_family_id "
+                    "WHERE i.compiled_research_graph_id=:graph ORDER BY i.instance_key"
+                ),
+                {"graph": compiled.compiled_research_graph_id},
+            ).mappings()
+        )
+        presets = tuple(
+            row["parameter_preset_key"].removeprefix(f'{row["family_key"]}__')
+            for row in preset_rows
+        )
+    engine.dispose()
+    assert graph["aggregation_instance_count"] == 3
+    assert graph["strategy_branch_count"] == 6
+    assert presets == (
+        "legacy_equal_vote_v1",
+        "legacy_weighted_vote_v1",
+        "signal_equal_v1",
+    )
+
+
+@pytest.mark.skipif(not DATABASE_URL, reason="STYLE_ROTATION_TEST_DATABASE_URL is not set")
 def test_expired_change_preview_cannot_be_confirmed() -> None:
     assert DATABASE_URL is not None
     reset_database(DATABASE_URL, "style_rotation_test", "test")

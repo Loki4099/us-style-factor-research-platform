@@ -1180,6 +1180,12 @@ def create_app(
                 ),
                 aggregation_family_keys=tuple(request.aggregation_family_keys),
                 frequency=request.frequency,
+                aggregation_parameter_preset_keys=tuple(
+                    (key, tuple(values))
+                    for key, values in sorted(request.aggregation_parameter_preset_keys.items())
+                ),
+                strategy_keys=tuple(request.strategy_keys),
+                defense_keys=tuple(request.defense_keys),
             )
         )
         return GraphWorkspacePreviewResponse(

@@ -62,6 +62,24 @@ class _Aggregation:
     parameter_presets: tuple[str, ...]
 
 
+@dataclass(frozen=True, slots=True)
+class _Strategy:
+    family_key: str
+    variant_key: str
+    name: str
+    parameters: dict[str, object]
+    supported_frequencies: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class _Defense:
+    family_key: str
+    variant_key: str
+    name: str
+    parameters: dict[str, object]
+    supported_asset_context_keys: tuple[str, ...]
+
+
 class GraphWorkspacePreviewService:
     """M3 graph-aware derived view over one immutable source Catalog Release."""
 
@@ -119,11 +137,28 @@ class GraphWorkspacePreviewService:
             )
             for item in loaded.bundle.aggregation.families
         }
-        self._strategy_keys = {item.variant_key for item in loaded.bundle.strategy.strategies}
-        self._defense_keys = {
-            "none",
-            *(item.variant_key for item in loaded.bundle.defense.defenses),
+        self._strategies = {
+            item.variant_key: _Strategy(
+                item.family_key,
+                item.variant_key,
+                item.name,
+                item.parameters,
+                _string_tuple(item.schedule_policy.get("frequencies")),
+            )
+            for item in loaded.bundle.strategy.strategies
         }
+        self._defenses = {
+            item.variant_key: _Defense(
+                item.family_key,
+                item.variant_key,
+                item.name,
+                item.parameters,
+                tuple(item.supported_asset_context_keys),
+            )
+            for item in loaded.bundle.defense.defenses
+        }
+        self._strategy_keys = set(self._strategies)
+        self._defense_keys = {"none", *self._defenses}
 
     @classmethod
     def from_manifest(cls, manifest: Path) -> GraphWorkspacePreviewService:
@@ -233,7 +268,7 @@ class GraphWorkspacePreviewService:
             selected = preset_selections.get(family_key, ())
             if len(set(selected)) != len(selected) or not set(selected) <= set(available):
                 raise ValueError(f"Invalid Aggregation preset selection: {family_key}")
-            if not selected and len(available) > 1:
+            if not selected and available:
                 blockers.append(
                     {
                         "layer": "aggregation",
@@ -242,6 +277,31 @@ class GraphWorkspacePreviewService:
                     }
                 )
             aggregation_instances += len(selected) if selected else 1
+        if not intent.strategy_keys:
+            blockers.append(
+                {
+                    "layer": "strategy",
+                    "object_key": "strategy_variant",
+                    "reason_codes": ["strategy_required"],
+                }
+            )
+        if not intent.defense_keys:
+            blockers.append(
+                {
+                    "layer": "defense",
+                    "object_key": "defense_variant",
+                    "reason_codes": ["defense_selection_required"],
+                }
+            )
+        for strategy_key in intent.strategy_keys:
+            if intent.frequency not in self._strategies[strategy_key].supported_frequencies:
+                blockers.append(
+                    {
+                        "layer": "strategy",
+                        "object_key": strategy_key,
+                        "reason_codes": ["frequency_unsupported"],
+                    }
+                )
         strategy_branches = (
             aggregation_instances * len(intent.strategy_keys) * len(intent.defense_keys)
         )
@@ -348,6 +408,44 @@ class GraphWorkspacePreviewService:
                     ),
                 }
                 for item in self._aggregations.values()
+            ],
+            "strategies": [
+                {
+                    "family_key": item.family_key,
+                    "variant_key": item.variant_key,
+                    "name": item.name,
+                    "parameters": item.parameters,
+                    "supported_frequencies": list(item.supported_frequencies),
+                    "selected": item.variant_key in intent.strategy_keys,
+                    "compatible": intent.frequency in item.supported_frequencies,
+                    "reason_codes": (
+                        []
+                        if intent.frequency in item.supported_frequencies
+                        else ["frequency_unsupported"]
+                    ),
+                }
+                for item in self._strategies.values()
+            ],
+            "defenses": [
+                {
+                    "family_key": "none",
+                    "variant_key": "none",
+                    "name": "No defense",
+                    "parameters": {},
+                    "supported_asset_context_keys": [],
+                    "selected": "none" in intent.defense_keys,
+                },
+                *[
+                    {
+                        "family_key": item.family_key,
+                        "variant_key": item.variant_key,
+                        "name": item.name,
+                        "parameters": item.parameters,
+                        "supported_asset_context_keys": list(item.supported_asset_context_keys),
+                        "selected": item.variant_key in intent.defense_keys,
+                    }
+                    for item in self._defenses.values()
+                ],
             ],
             "stages": stages,
             "blockers": blockers,
@@ -592,6 +690,12 @@ def _variant_sort_key(item: dict[str, Any]) -> tuple[object, ...]:
         {"ready": 0, "requires_ancestors": 1, "hard_incompatible": 2}[item["availability"]],
         item["feature_key"],
     )
+
+
+def _string_tuple(value: object) -> tuple[str, ...]:
+    if not isinstance(value, list):
+        raise ValueError("Catalog frequency list is required")
+    return tuple(str(item) for item in value)
 
 
 def _occurrence_label(key: OccurrenceKey) -> str:
