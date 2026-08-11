@@ -52,6 +52,10 @@ def test_model_registry_preserves_exact_special_recipes() -> None:
 
     trend = records["trend_tilt_v1"]
     assert trend["mapping"]["parameter_preset_key"] == "legacy_trend_tilt_v1"
+    assert trend["legacy_recipe"]["method"] == "weighted_mean"
+    assert {
+        item["method"] for item in trend["legacy_recipe"]["dimensions"]
+    } == {"weighted_mean"}
     assert [item["weight"] for item in trend["legacy_recipe"]["dimensions"]] == [
         "0.400000000000000000",
         "0.100000000000000000",
@@ -63,6 +67,7 @@ def test_model_registry_preserves_exact_special_recipes() -> None:
     vote = records["five_dimension_weighted_vote_v1"]
     assert vote["mapping"]["family_key"] == "directional_weighted_vote"
     assert vote["mapping"]["parameter_preset_key"] == "legacy_weighted_vote_v1"
+    assert vote["legacy_recipe"]["method"] == "weighted_vote"
     assert {item["input_transform"] for item in vote["legacy_recipe"]["dimensions"]} == {
         "sign"
     }

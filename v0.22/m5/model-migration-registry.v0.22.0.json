@@ -50,6 +50,7 @@
             ],
             "dimension_key": "momentum_trend",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "0.150000000000000000"
           },
@@ -79,6 +80,7 @@
             ],
             "dimension_key": "reversal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 1,
             "weight": "0.100000000000000000"
           },
@@ -101,6 +103,7 @@
             ],
             "dimension_key": "tail_distribution",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 2,
             "weight": "0.200000000000000000"
           },
@@ -130,6 +133,7 @@
             ],
             "dimension_key": "volatility_risk",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 3,
             "weight": "0.400000000000000000"
           },
@@ -152,10 +156,12 @@
             ],
             "dimension_key": "volume_liquidity",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 4,
             "weight": "0.150000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "fixed_weight",
@@ -261,10 +267,12 @@
             ],
             "dimension_key": "momentum_trend",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "1.000000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "dimension_subset_equal_weight",
@@ -360,6 +368,7 @@
             ],
             "dimension_key": "momentum_trend",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "0.500000000000000000"
           },
@@ -389,10 +398,12 @@
             ],
             "dimension_key": "reversal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 1,
             "weight": "0.500000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "dimension_subset_equal_weight",
@@ -491,6 +502,7 @@
             ],
             "dimension_key": "momentum_trend",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "0.333333333333333300"
           },
@@ -520,6 +532,7 @@
             ],
             "dimension_key": "reversal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 1,
             "weight": "0.333333333333333300"
           },
@@ -542,10 +555,12 @@
             ],
             "dimension_key": "tail_distribution",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 2,
             "weight": "0.333333333333333300"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "dimension_subset_equal_weight",
@@ -646,6 +661,7 @@
             ],
             "dimension_key": "momentum_trend",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "0.250000000000000000"
           },
@@ -675,6 +691,7 @@
             ],
             "dimension_key": "reversal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 1,
             "weight": "0.250000000000000000"
           },
@@ -697,6 +714,7 @@
             ],
             "dimension_key": "tail_distribution",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 2,
             "weight": "0.250000000000000000"
           },
@@ -726,10 +744,12 @@
             ],
             "dimension_key": "volatility_risk",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 3,
             "weight": "0.250000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "dimension_subset_equal_weight",
@@ -833,6 +853,7 @@
             ],
             "dimension_key": "momentum_trend",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "0.200000000000000000"
           },
@@ -862,6 +883,7 @@
             ],
             "dimension_key": "reversal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 1,
             "weight": "0.200000000000000000"
           },
@@ -884,6 +906,7 @@
             ],
             "dimension_key": "tail_distribution",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 2,
             "weight": "0.200000000000000000"
           },
@@ -913,6 +936,7 @@
             ],
             "dimension_key": "volatility_risk",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 3,
             "weight": "0.200000000000000000"
           },
@@ -935,10 +959,12 @@
             ],
             "dimension_key": "volume_liquidity",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 4,
             "weight": "0.200000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "dimension_subset_equal_weight",
@@ -1044,6 +1070,7 @@
             ],
             "dimension_key": "momentum_trend",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "0.250000000000000000"
           },
@@ -1073,6 +1100,7 @@
             ],
             "dimension_key": "reversal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 1,
             "weight": "0.250000000000000000"
           },
@@ -1095,6 +1123,7 @@
             ],
             "dimension_key": "tail_distribution",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 2,
             "weight": "0.250000000000000000"
           },
@@ -1117,10 +1146,12 @@
             ],
             "dimension_key": "volume_liquidity",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 3,
             "weight": "0.250000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "dimension_subset_equal_weight",
@@ -1223,6 +1254,7 @@
             ],
             "dimension_key": "momentum_trend",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "0.333333333333333300"
           },
@@ -1252,6 +1284,7 @@
             ],
             "dimension_key": "reversal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 1,
             "weight": "0.333333333333333300"
           },
@@ -1281,10 +1314,12 @@
             ],
             "dimension_key": "volatility_risk",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 2,
             "weight": "0.333333333333333300"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "dimension_subset_equal_weight",
@@ -1386,6 +1421,7 @@
             ],
             "dimension_key": "momentum_trend",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "0.250000000000000000"
           },
@@ -1415,6 +1451,7 @@
             ],
             "dimension_key": "reversal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 1,
             "weight": "0.250000000000000000"
           },
@@ -1444,6 +1481,7 @@
             ],
             "dimension_key": "volatility_risk",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 2,
             "weight": "0.250000000000000000"
           },
@@ -1466,10 +1504,12 @@
             ],
             "dimension_key": "volume_liquidity",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 3,
             "weight": "0.250000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "dimension_subset_equal_weight",
@@ -1573,6 +1613,7 @@
             ],
             "dimension_key": "momentum_trend",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "0.333333333333333300"
           },
@@ -1602,6 +1643,7 @@
             ],
             "dimension_key": "reversal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 1,
             "weight": "0.333333333333333300"
           },
@@ -1624,10 +1666,12 @@
             ],
             "dimension_key": "volume_liquidity",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 2,
             "weight": "0.333333333333333300"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "dimension_subset_equal_weight",
@@ -1728,6 +1772,7 @@
             ],
             "dimension_key": "momentum_trend",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "0.500000000000000000"
           },
@@ -1750,10 +1795,12 @@
             ],
             "dimension_key": "tail_distribution",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 1,
             "weight": "0.500000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "dimension_subset_equal_weight",
@@ -1851,6 +1898,7 @@
             ],
             "dimension_key": "momentum_trend",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "0.333333333333333300"
           },
@@ -1873,6 +1921,7 @@
             ],
             "dimension_key": "tail_distribution",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 1,
             "weight": "0.333333333333333300"
           },
@@ -1902,10 +1951,12 @@
             ],
             "dimension_key": "volatility_risk",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 2,
             "weight": "0.333333333333333300"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "dimension_subset_equal_weight",
@@ -2006,6 +2057,7 @@
             ],
             "dimension_key": "momentum_trend",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "0.250000000000000000"
           },
@@ -2028,6 +2080,7 @@
             ],
             "dimension_key": "tail_distribution",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 1,
             "weight": "0.250000000000000000"
           },
@@ -2057,6 +2110,7 @@
             ],
             "dimension_key": "volatility_risk",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 2,
             "weight": "0.250000000000000000"
           },
@@ -2079,10 +2133,12 @@
             ],
             "dimension_key": "volume_liquidity",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 3,
             "weight": "0.250000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "dimension_subset_equal_weight",
@@ -2185,6 +2241,7 @@
             ],
             "dimension_key": "momentum_trend",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "0.333333333333333300"
           },
@@ -2207,6 +2264,7 @@
             ],
             "dimension_key": "tail_distribution",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 1,
             "weight": "0.333333333333333300"
           },
@@ -2229,10 +2287,12 @@
             ],
             "dimension_key": "volume_liquidity",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 2,
             "weight": "0.333333333333333300"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "dimension_subset_equal_weight",
@@ -2332,6 +2392,7 @@
             ],
             "dimension_key": "momentum_trend",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "0.500000000000000000"
           },
@@ -2361,10 +2422,12 @@
             ],
             "dimension_key": "volatility_risk",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 1,
             "weight": "0.500000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "dimension_subset_equal_weight",
@@ -2463,6 +2526,7 @@
             ],
             "dimension_key": "momentum_trend",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "0.333333333333333300"
           },
@@ -2492,6 +2556,7 @@
             ],
             "dimension_key": "volatility_risk",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 1,
             "weight": "0.333333333333333300"
           },
@@ -2514,10 +2579,12 @@
             ],
             "dimension_key": "volume_liquidity",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 2,
             "weight": "0.333333333333333300"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "dimension_subset_equal_weight",
@@ -2618,6 +2685,7 @@
             ],
             "dimension_key": "momentum_trend",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "0.500000000000000000"
           },
@@ -2640,10 +2708,12 @@
             ],
             "dimension_key": "volume_liquidity",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 1,
             "weight": "0.500000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "dimension_subset_equal_weight",
@@ -2734,10 +2804,12 @@
             ],
             "dimension_key": "reversal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "1.000000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "dimension_subset_equal_weight",
@@ -2825,6 +2897,7 @@
             ],
             "dimension_key": "reversal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "0.500000000000000000"
           },
@@ -2847,10 +2920,12 @@
             ],
             "dimension_key": "tail_distribution",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 1,
             "weight": "0.500000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "dimension_subset_equal_weight",
@@ -2940,6 +3015,7 @@
             ],
             "dimension_key": "reversal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "0.333333333333333300"
           },
@@ -2962,6 +3038,7 @@
             ],
             "dimension_key": "tail_distribution",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 1,
             "weight": "0.333333333333333300"
           },
@@ -2991,10 +3068,12 @@
             ],
             "dimension_key": "volatility_risk",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 2,
             "weight": "0.333333333333333300"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "dimension_subset_equal_weight",
@@ -3087,6 +3166,7 @@
             ],
             "dimension_key": "reversal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "0.250000000000000000"
           },
@@ -3109,6 +3189,7 @@
             ],
             "dimension_key": "tail_distribution",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 1,
             "weight": "0.250000000000000000"
           },
@@ -3138,6 +3219,7 @@
             ],
             "dimension_key": "volatility_risk",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 2,
             "weight": "0.250000000000000000"
           },
@@ -3160,10 +3242,12 @@
             ],
             "dimension_key": "volume_liquidity",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 3,
             "weight": "0.250000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "dimension_subset_equal_weight",
@@ -3258,6 +3342,7 @@
             ],
             "dimension_key": "reversal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "0.333333333333333300"
           },
@@ -3280,6 +3365,7 @@
             ],
             "dimension_key": "tail_distribution",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 1,
             "weight": "0.333333333333333300"
           },
@@ -3302,10 +3388,12 @@
             ],
             "dimension_key": "volume_liquidity",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 2,
             "weight": "0.333333333333333300"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "dimension_subset_equal_weight",
@@ -3397,6 +3485,7 @@
             ],
             "dimension_key": "reversal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "0.500000000000000000"
           },
@@ -3426,10 +3515,12 @@
             ],
             "dimension_key": "volatility_risk",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 1,
             "weight": "0.500000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "dimension_subset_equal_weight",
@@ -3520,6 +3611,7 @@
             ],
             "dimension_key": "reversal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "0.333333333333333300"
           },
@@ -3549,6 +3641,7 @@
             ],
             "dimension_key": "volatility_risk",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 1,
             "weight": "0.333333333333333300"
           },
@@ -3571,10 +3664,12 @@
             ],
             "dimension_key": "volume_liquidity",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 2,
             "weight": "0.333333333333333300"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "dimension_subset_equal_weight",
@@ -3667,6 +3762,7 @@
             ],
             "dimension_key": "reversal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "0.500000000000000000"
           },
@@ -3689,10 +3785,12 @@
             ],
             "dimension_key": "volume_liquidity",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 1,
             "weight": "0.500000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "dimension_subset_equal_weight",
@@ -3775,10 +3873,12 @@
             ],
             "dimension_key": "tail_distribution",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "1.000000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "dimension_subset_equal_weight",
@@ -3858,6 +3958,7 @@
             ],
             "dimension_key": "tail_distribution",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "0.500000000000000000"
           },
@@ -3887,10 +3988,12 @@
             ],
             "dimension_key": "volatility_risk",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 1,
             "weight": "0.500000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "dimension_subset_equal_weight",
@@ -3973,6 +4076,7 @@
             ],
             "dimension_key": "tail_distribution",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "0.333333333333333300"
           },
@@ -4002,6 +4106,7 @@
             ],
             "dimension_key": "volatility_risk",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 1,
             "weight": "0.333333333333333300"
           },
@@ -4024,10 +4129,12 @@
             ],
             "dimension_key": "volume_liquidity",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 2,
             "weight": "0.333333333333333300"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "dimension_subset_equal_weight",
@@ -4112,6 +4219,7 @@
             ],
             "dimension_key": "tail_distribution",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "0.500000000000000000"
           },
@@ -4134,10 +4242,12 @@
             ],
             "dimension_key": "volume_liquidity",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 1,
             "weight": "0.500000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "dimension_subset_equal_weight",
@@ -4226,10 +4336,12 @@
             ],
             "dimension_key": "volatility_risk",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "1.000000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "dimension_subset_equal_weight",
@@ -4317,6 +4429,7 @@
             ],
             "dimension_key": "volatility_risk",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "0.500000000000000000"
           },
@@ -4339,10 +4452,12 @@
             ],
             "dimension_key": "volume_liquidity",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 1,
             "weight": "0.500000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "dimension_subset_equal_weight",
@@ -4425,10 +4540,12 @@
             ],
             "dimension_key": "volume_liquidity",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "1.000000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "dimension_subset_equal_weight",
@@ -4522,6 +4639,7 @@
             ],
             "dimension_key": "momentum_trend",
             "input_transform": "sign",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "0.200000000000000000"
           },
@@ -4551,6 +4669,7 @@
             ],
             "dimension_key": "reversal",
             "input_transform": "sign",
+            "method": "weighted_mean",
             "ordinal": 1,
             "weight": "0.200000000000000000"
           },
@@ -4573,6 +4692,7 @@
             ],
             "dimension_key": "tail_distribution",
             "input_transform": "sign",
+            "method": "weighted_mean",
             "ordinal": 2,
             "weight": "0.200000000000000000"
           },
@@ -4602,6 +4722,7 @@
             ],
             "dimension_key": "volatility_risk",
             "input_transform": "sign",
+            "method": "weighted_mean",
             "ordinal": 3,
             "weight": "0.200000000000000000"
           },
@@ -4624,10 +4745,12 @@
             ],
             "dimension_key": "volume_liquidity",
             "input_transform": "sign",
+            "method": "weighted_mean",
             "ordinal": 4,
             "weight": "0.200000000000000000"
           }
         ],
+        "method": "majority_vote",
         "output_type": "directional_score",
         "research_tier": "canonical",
         "specification_type": "directional_vote",
@@ -4733,6 +4856,7 @@
             ],
             "dimension_key": "momentum_trend",
             "input_transform": "sign",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "0.300000000000000000"
           },
@@ -4762,6 +4886,7 @@
             ],
             "dimension_key": "reversal",
             "input_transform": "sign",
+            "method": "weighted_mean",
             "ordinal": 1,
             "weight": "0.150000000000000000"
           },
@@ -4784,6 +4909,7 @@
             ],
             "dimension_key": "tail_distribution",
             "input_transform": "sign",
+            "method": "weighted_mean",
             "ordinal": 2,
             "weight": "0.150000000000000000"
           },
@@ -4813,6 +4939,7 @@
             ],
             "dimension_key": "volatility_risk",
             "input_transform": "sign",
+            "method": "weighted_mean",
             "ordinal": 3,
             "weight": "0.250000000000000000"
           },
@@ -4835,10 +4962,12 @@
             ],
             "dimension_key": "volume_liquidity",
             "input_transform": "sign",
+            "method": "weighted_mean",
             "ordinal": 4,
             "weight": "0.150000000000000000"
           }
         ],
+        "method": "weighted_vote",
         "output_type": "directional_score",
         "research_tier": "canonical",
         "specification_type": "directional_vote",
@@ -4923,10 +5052,12 @@
             ],
             "dimension_key": "single_signal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "1.000000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "single_signal",
@@ -4998,10 +5129,12 @@
             ],
             "dimension_key": "single_signal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "1.000000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "single_signal",
@@ -5073,10 +5206,12 @@
             ],
             "dimension_key": "single_signal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "1.000000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "single_signal",
@@ -5148,10 +5283,12 @@
             ],
             "dimension_key": "single_signal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "1.000000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "single_signal",
@@ -5223,10 +5360,12 @@
             ],
             "dimension_key": "single_signal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "1.000000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "single_signal",
@@ -5298,10 +5437,12 @@
             ],
             "dimension_key": "single_signal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "1.000000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "single_signal",
@@ -5373,10 +5514,12 @@
             ],
             "dimension_key": "single_signal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "1.000000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "single_signal",
@@ -5448,10 +5591,12 @@
             ],
             "dimension_key": "single_signal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "1.000000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "single_signal",
@@ -5523,10 +5668,12 @@
             ],
             "dimension_key": "single_signal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "1.000000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "single_signal",
@@ -5598,10 +5745,12 @@
             ],
             "dimension_key": "single_signal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "1.000000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "single_signal",
@@ -5673,10 +5822,12 @@
             ],
             "dimension_key": "single_signal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "1.000000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "single_signal",
@@ -5748,10 +5899,12 @@
             ],
             "dimension_key": "single_signal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "1.000000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "single_signal",
@@ -5823,10 +5976,12 @@
             ],
             "dimension_key": "single_signal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "1.000000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "single_signal",
@@ -5898,10 +6053,12 @@
             ],
             "dimension_key": "single_signal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "1.000000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "single_signal",
@@ -5973,10 +6130,12 @@
             ],
             "dimension_key": "single_signal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "1.000000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "single_signal",
@@ -6048,10 +6207,12 @@
             ],
             "dimension_key": "single_signal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "1.000000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "single_signal",
@@ -6123,10 +6284,12 @@
             ],
             "dimension_key": "single_signal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "1.000000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "single_signal",
@@ -6198,10 +6361,12 @@
             ],
             "dimension_key": "single_signal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "1.000000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "single_signal",
@@ -6273,10 +6438,12 @@
             ],
             "dimension_key": "single_signal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "1.000000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "single_signal",
@@ -6348,10 +6515,12 @@
             ],
             "dimension_key": "single_signal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "1.000000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "single_signal",
@@ -6423,10 +6592,12 @@
             ],
             "dimension_key": "single_signal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "1.000000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "single_signal",
@@ -6498,10 +6669,12 @@
             ],
             "dimension_key": "single_signal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "1.000000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "single_signal",
@@ -6573,10 +6746,12 @@
             ],
             "dimension_key": "single_signal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "1.000000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "single_signal",
@@ -6648,10 +6823,12 @@
             ],
             "dimension_key": "single_signal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "1.000000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "single_signal",
@@ -6723,10 +6900,12 @@
             ],
             "dimension_key": "single_signal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "1.000000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "single_signal",
@@ -6798,10 +6977,12 @@
             ],
             "dimension_key": "single_signal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "1.000000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "single_signal",
@@ -6873,10 +7054,12 @@
             ],
             "dimension_key": "single_signal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "1.000000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "single_signal",
@@ -6948,10 +7131,12 @@
             ],
             "dimension_key": "single_signal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "1.000000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "single_signal",
@@ -7023,10 +7208,12 @@
             ],
             "dimension_key": "single_signal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "1.000000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "single_signal",
@@ -7098,10 +7285,12 @@
             ],
             "dimension_key": "single_signal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "1.000000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "single_signal",
@@ -7173,10 +7362,12 @@
             ],
             "dimension_key": "single_signal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "1.000000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "single_signal",
@@ -7248,10 +7439,12 @@
             ],
             "dimension_key": "single_signal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "1.000000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "single_signal",
@@ -7323,10 +7516,12 @@
             ],
             "dimension_key": "single_signal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "1.000000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "single_signal",
@@ -7398,10 +7593,12 @@
             ],
             "dimension_key": "single_signal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "1.000000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "single_signal",
@@ -7473,10 +7670,12 @@
             ],
             "dimension_key": "single_signal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "1.000000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "single_signal",
@@ -7548,10 +7747,12 @@
             ],
             "dimension_key": "single_signal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "1.000000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "single_signal",
@@ -7623,10 +7824,12 @@
             ],
             "dimension_key": "single_signal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "1.000000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "single_signal",
@@ -7698,10 +7901,12 @@
             ],
             "dimension_key": "single_signal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "1.000000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "single_signal",
@@ -7773,10 +7978,12 @@
             ],
             "dimension_key": "single_signal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "1.000000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "single_signal",
@@ -7848,10 +8055,12 @@
             ],
             "dimension_key": "single_signal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "1.000000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "single_signal",
@@ -7923,10 +8132,12 @@
             ],
             "dimension_key": "single_signal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "1.000000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "single_signal",
@@ -7998,10 +8209,12 @@
             ],
             "dimension_key": "single_signal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "1.000000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "single_signal",
@@ -8073,10 +8286,12 @@
             ],
             "dimension_key": "single_signal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "1.000000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "single_signal",
@@ -8148,10 +8363,12 @@
             ],
             "dimension_key": "single_signal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "1.000000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "single_signal",
@@ -8223,10 +8440,12 @@
             ],
             "dimension_key": "single_signal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "1.000000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "single_signal",
@@ -8298,10 +8517,12 @@
             ],
             "dimension_key": "single_signal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "1.000000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "single_signal",
@@ -8373,10 +8594,12 @@
             ],
             "dimension_key": "single_signal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "1.000000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "single_signal",
@@ -8448,10 +8671,12 @@
             ],
             "dimension_key": "single_signal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "1.000000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "single_signal",
@@ -8523,10 +8748,12 @@
             ],
             "dimension_key": "single_signal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "1.000000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "single_signal",
@@ -8598,10 +8825,12 @@
             ],
             "dimension_key": "single_signal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "1.000000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "single_signal",
@@ -8673,10 +8902,12 @@
             ],
             "dimension_key": "single_signal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "1.000000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "single_signal",
@@ -8769,6 +9000,7 @@
             ],
             "dimension_key": "momentum_trend",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 0,
             "weight": "0.400000000000000000"
           },
@@ -8798,6 +9030,7 @@
             ],
             "dimension_key": "reversal",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 1,
             "weight": "0.100000000000000000"
           },
@@ -8820,6 +9053,7 @@
             ],
             "dimension_key": "tail_distribution",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 2,
             "weight": "0.100000000000000000"
           },
@@ -8849,6 +9083,7 @@
             ],
             "dimension_key": "volatility_risk",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 3,
             "weight": "0.200000000000000000"
           },
@@ -8871,10 +9106,12 @@
             ],
             "dimension_key": "volume_liquidity",
             "input_transform": "identity",
+            "method": "weighted_mean",
             "ordinal": 4,
             "weight": "0.200000000000000000"
           }
         ],
+        "method": "weighted_mean",
         "output_type": "continuous_score",
         "research_tier": "canonical",
         "specification_type": "fixed_weight",
@@ -8936,7 +9173,7 @@
       "status": "oracle_bound"
     }
   ],
-  "registry_fingerprint": "94762c3a4001bd18ae273814a9f1bafaf8fe074a31b5c22ce1821165fddb280e",
+  "registry_fingerprint": "8ca8e816c7084eddb9b6d48883ed720a87e5e9f97c03fe47823a821943081003",
   "registry_version": "0.22.0",
   "signal_registry_fingerprint": "456668c42247d47fbbce38c22b7b485ead2f35566a398a3a9766fe5b0d827ef1",
   "source_database": {

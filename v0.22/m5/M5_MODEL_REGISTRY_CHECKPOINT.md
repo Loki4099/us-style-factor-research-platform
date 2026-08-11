@@ -17,8 +17,9 @@ Model Specification 的实际维度、组件、转换和权重。事务在读取
 | `fixed_weight` | 2 | `hierarchical_weighted_mean` |
 | `directional_vote` | 2 | `directional_weighted_vote` |
 
-合计 86 个记录、172 个冻结 Model Dataset Oracle 引用；台账指纹为
-`94762c3a4001bd18ae273814a9f1bafaf8fe074a31b5c22ce1821165fddb280e`。
+合计 86 个记录、172 个冻结 Model Dataset Oracle 引用。运行器实现前的复核发现首版台账
+未显式保存 overall/dimension method，因此已从 method definition 关联表补齐原始字段；最终
+台账指纹为 `8ca8e816c7084eddb9b6d48883ed720a87e5e9f97c03fe47823a821943081003`。
 
 ## 已冻结边界
 
@@ -45,6 +46,5 @@ Model Specification 的实际维度、组件、转换和权重。事务在读取
 
 ## 下一步
 
-实现确定性 Aggregation runtime，按 Registry 原生执行 86 个配方，并与 172 个冻结 Oracle
-输出形成逐行 parity evidence。完成这一项之前，不发布 M5 Gate，也不启用 Strategy/Defense
-运行约束。
+确定性 Aggregation Runtime 与 172 次 Oracle parity 已在后续检查点完成。下一项迁移
+Strategy、Defense 与 Product 引用链；这些完成之前不发布 M5 Gate。

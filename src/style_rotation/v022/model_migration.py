@@ -20,6 +20,33 @@ EXPECTED_DISTRIBUTION = {
 LEGACY_DIMENSION_WEIGHT_TOLERANCE = Decimal("1e-16")
 
 
+def load_model_migration_registry(
+    path: Path,
+    *,
+    oracle_manifest_path: Path = Path(
+        "v0.22/m0/v021-baseline-manifest.v0.22.0.json"
+    ),
+    aggregation_catalog_path: Path = Path(
+        "v0.22/catalogs/aggregation/deterministic.v0.22.0.json"
+    ),
+    signal_registry_path: Path = Path(
+        "v0.22/m4/migration-registry.v0.22.3.json"
+    ),
+) -> dict[str, Any]:
+    registry = _read_json(path)
+    fingerprint = registry.pop("registry_fingerprint", None)
+    validate_model_migration_registry(
+        registry,
+        oracle_manifest=_read_json(oracle_manifest_path),
+        aggregation_catalog=_read_json(aggregation_catalog_path),
+        signal_registry=_read_json(signal_registry_path),
+    )
+    if fingerprint != sha256_hexdigest(registry):
+        raise ValueError("Model Registry fingerprint drift")
+    registry["registry_fingerprint"] = fingerprint
+    return registry
+
+
 def extract_model_migration_registry(
     engine: Engine,
     *,
@@ -56,12 +83,19 @@ def extract_model_migration_registry(
                     SELECT specification.model_specification_id,
                            specification.specification_key,
                            specification.specification_type,
+                           overall_method.method_key AS method,
                            specification.tie_output,specification.output_type,
                            specification.active_dimension_count,
                            specification.component_count,specification.research_tier,
                            artifact.artifact_id,artifact.status AS artifact_status,
                            artifact.semantic_fingerprint,artifact.content_hash
                     FROM model.model_specification specification
+                    JOIN model.model_method_version overall_method_version
+                      ON overall_method_version.model_method_version_id=
+                         specification.overall_method_version_id
+                    JOIN model.model_method_definition overall_method
+                      ON overall_method.model_method_definition_id=
+                         overall_method_version.model_method_definition_id
                     JOIN lineage.artifact artifact
                       ON artifact.artifact_id=specification.artifact_id
                     ORDER BY specification.specification_key
@@ -72,8 +106,14 @@ def extract_model_migration_registry(
                 text(
                     """
                     SELECT dimension.model_specification_id,dimension.dimension_key,
-                           dimension.ordinal,dimension.input_transform,dimension.weight
+                           dimension.ordinal,method.method_key AS method,
+                           dimension.input_transform,dimension.weight
                     FROM model.model_dimension dimension
+                    JOIN model.model_method_version method_version
+                      ON method_version.model_method_version_id=dimension.method_version_id
+                    JOIN model.model_method_definition method
+                      ON method.model_method_definition_id=
+                         method_version.model_method_definition_id
                     ORDER BY dimension.model_specification_id,dimension.ordinal
                     """
                 )
@@ -104,6 +144,7 @@ def extract_model_migration_registry(
             {
                 "dimension_key": row["dimension_key"],
                 "ordinal": row["ordinal"],
+                "method": row["method"],
                 "input_transform": row["input_transform"],
                 "weight": _decimal(row["weight"]),
                 "components": [],
@@ -153,6 +194,7 @@ def extract_model_migration_registry(
                 },
                 "legacy_recipe": {
                     "specification_type": row["specification_type"],
+                    "method": row["method"],
                     "tie_output": row["tie_output"],
                     "output_type": row["output_type"],
                     "research_tier": row["research_tier"],
@@ -303,6 +345,10 @@ def _validate_model_record(
     if abs(dimension_weight_sum - Decimal(1)) > LEGACY_DIMENSION_WEIGHT_TOLERANCE:
         raise ValueError(f"Model dimension weights do not sum to one: {record['legacy_key']}")
     for dimension in dimensions:
+        if dimension["method"] != "weighted_mean":
+            raise ValueError(
+                f"Unsupported legacy Model dimension method: {record['legacy_key']}"
+            )
         if sum(
             (Decimal(item["weight"]) for item in dimension["components"]), Decimal()
         ) != Decimal(1):
@@ -318,6 +364,33 @@ def _validate_model_record(
     preset = mapping["parameter_preset_key"]
     if preset is not None and preset not in presets:
         raise ValueError(f"Unknown Aggregation preset: {preset}")
+    expected_method = {
+        "single_signal_identity": "weighted_mean",
+        "hierarchical_weighted_mean": "weighted_mean",
+        "directional_weighted_vote": (
+            "weighted_vote"
+            if preset == "legacy_weighted_vote_v1"
+            else "majority_vote"
+        ),
+    }[mapping["family_key"]]
+    if recipe["method"] != expected_method:
+        raise ValueError(f"Model method disagrees with Aggregation mapping: {record['legacy_key']}")
+    if mapping["family_key"] == "single_signal_identity":
+        if len(dimensions) != 1 or len(components) != 1:
+            raise ValueError(
+                f"Single Signal identity recipe is not structurally exact: {record['legacy_key']}"
+            )
+        dimension = dimensions[0]
+        component = components[0]
+        if (
+            Decimal(dimension["weight"]) != Decimal(1)
+            or Decimal(component["weight"]) != Decimal(1)
+            or dimension["input_transform"] != "identity"
+            or component["input_transform"] != "identity"
+        ):
+            raise ValueError(
+                f"Single Signal identity recipe is not structurally exact: {record['legacy_key']}"
+            )
     inputs = mapping["input_signal_variant_keys"]
     if len(inputs) != len(components) or len(inputs) != len(set(inputs)):
         raise ValueError(f"Model inputs are incomplete or duplicated: {record['legacy_key']}")
