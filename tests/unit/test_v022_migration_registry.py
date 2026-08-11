@@ -10,7 +10,7 @@ from style_rotation.v022.migration import (
     migration_registry_summary,
 )
 
-REGISTRY = Path("v0.22/m4/migration-registry.v0.22.1.json")
+REGISTRY = Path("v0.22/m4/migration-registry.v0.22.2.json")
 
 
 def test_m4_registry_covers_every_concrete_factor_and_signal_with_frozen_oracles() -> None:
@@ -43,6 +43,26 @@ def test_m3_executable_mappings_keep_their_frozen_feature_identities() -> None:
     ].origin_stage == 3
     assert mappings["return_continuation__total_return__w5"].origin_stage == 3
     assert mappings["amihud_illiquidity__w60"].origin_stage == 2
+
+
+def test_registry_freezes_complete_legacy_execution_policies() -> None:
+    registry = load_migration_registry(REGISTRY)
+    recipes = {item.legacy_key: item.legacy_recipe for item in registry.records}
+
+    assert recipes["total_return__w120"]["required_price_observations"] == 121
+    assert recipes["return_continuation__total_return__w120"] == {
+        "factor_variant_key": "total_return__w120",
+        "form": "continuous",
+        "direction": "higher_is_better",
+        "rule": None,
+        "normalization": "cross_sectional_centered_rank_-1_1",
+        "extreme_policy": "none",
+        "missing_policy": "error_after_common_warmup",
+        "tie_policy": "average_rank",
+    }
+    discrete = recipes["price_cross_above_ma__moving_average_ratio__s1_l200"]
+    assert discrete["normalization"] == "none"
+    assert discrete["tie_policy"] == "not_applicable"
 
 
 def test_registry_rejects_missing_concrete_version_and_oracle_drift(tmp_path: Path) -> None:

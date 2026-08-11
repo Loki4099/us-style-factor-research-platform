@@ -26,8 +26,10 @@
 3. M3 已冻结的 Amihud Factor Family 位于 Stage 2，w60 不能漂移回 Stage 1。
 
 已提交的错误 Registry `0.22.0` 保留审计；未发布的中间候选只记录错误、不保存完整重复
-文件。有效映射为 `0.22.1`，fingerprint：
-`6d1699d7d239e5b26f7320e5e2032ee9c9e87f171c22956b5c2a1f0c8da70378`。
+文件。stage 修正后的映射版本为 `0.22.1`；执行 recipe 补全后，当前有效 Registry 为
+`0.22.2`，fingerprint：
+`3da4379a2c249fec3c46db4e10d70715d09445415012b87e91fdb418b7b88afe`。
+本次补全不改变任何 v0.22 identity、stage、Oracle binding 或 Catalog 节点。
 
 ## 验证
 

@@ -12,7 +12,7 @@ PROJECT_ROOT = Path(__file__).parents[1]
 FACTOR_CATALOG = PROJECT_ROOT / "v0.2/catalogs/factors.v0.2.0.json"
 SIGNAL_CATALOG = PROJECT_ROOT / "v0.2/catalogs/signals.v0.2.0.json"
 ORACLE_MANIFEST = PROJECT_ROOT / "v0.22/m0/v021-baseline-manifest.v0.22.0.json"
-DEFAULT_OUTPUT = PROJECT_ROOT / "v0.22/m4/migration-registry.v0.22.1.json"
+DEFAULT_OUTPUT = PROJECT_ROOT / "v0.22/m4/migration-registry.v0.22.2.json"
 EXECUTABLE_FACTORS = {
     "total_return__w120": 1,
     "moving_average_ratio__s1_l200": 1,
@@ -86,6 +86,9 @@ def build_registry() -> dict[str, Any]:
                         "implementation_key": definition["implementation_key"],
                         "inputs": definition["inputs"],
                         "parameters": variant["parameters"],
+                        "required_price_observations": variant[
+                            "required_price_observations"
+                        ],
                     },
                     "mapping": {
                         "family_key": definition["key"],
@@ -124,8 +127,18 @@ def build_registry() -> dict[str, Any]:
                         "form": template["form"],
                         "direction": template["direction"],
                         "rule": template.get("rule"),
+                        "normalization": (
+                            signals["defaults"]["continuous_normalization"]
+                            if template["form"] == "continuous"
+                            else "none"
+                        ),
+                        "extreme_policy": "none",
                         "missing_policy": signals["defaults"]["missing_policy"],
-                        "tie_policy": signals["defaults"]["tie_policy"],
+                        "tie_policy": (
+                            signals["defaults"]["tie_policy"]
+                            if template["form"] == "continuous"
+                            else "not_applicable"
+                        ),
                     },
                     "mapping": {
                         "family_key": template["key"],
@@ -138,7 +151,7 @@ def build_registry() -> dict[str, Any]:
             )
     return {
         "catalog_type": "v022_migration_registry",
-        "registry_version": "0.22.1",
+        "registry_version": "0.22.2",
         "contract_version": "v0.22.0",
         "oracle_baseline_id": oracle["baseline_id"],
         "factor_catalog_fingerprint": sha256_hexdigest(factors),

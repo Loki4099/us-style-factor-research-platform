@@ -12,7 +12,7 @@ from style_rotation.v022.migration import load_migration_registry
 PROJECT_ROOT = Path(__file__).parents[1]
 FACTOR_CATALOG = PROJECT_ROOT / "v0.2/catalogs/factors.v0.2.0.json"
 SIGNAL_CATALOG = PROJECT_ROOT / "v0.2/catalogs/signals.v0.2.0.json"
-REGISTRY = PROJECT_ROOT / "v0.22/m4/migration-registry.v0.22.1.json"
+REGISTRY = PROJECT_ROOT / "v0.22/m4/migration-registry.v0.22.2.json"
 M3_PROCESSING = PROJECT_ROOT / "v0.22/catalogs/processing/representative.v0.22.1.json"
 OUTPUT = PROJECT_ROOT / "v0.22/catalogs/processing/legacy_parity.v0.22.2.json"
 RELEASE = PROJECT_ROOT / "v0.22/catalogs/releases/catalog_release.v0.22.2.json"

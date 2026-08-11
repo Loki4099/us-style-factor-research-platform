@@ -3,7 +3,8 @@
 日期：2026-08-11
 
 > 更新：Registry `0.22.0` 在后续 Catalog 相邻层与 Node Family 固定 stage 校验中
-> 发现 8 条 stage 错误，当前由 `0.22.1` 取代。未发布中间候选不保存为完整重复文件；
+> 发现 8 条 stage 错误，先由 `0.22.1` 取代；兼容 runtime 接入时又发现 recipe 未冻结
+> 离散信号策略及 Factor warm-up 观测数，当前有效版本为 `0.22.2`。旧版本保留审计；
 > 错误与修正规则记录在 `M4_CATALOG_CHECKPOINT.md`。
 
 ## 已完成
@@ -26,7 +27,8 @@
 - Signal Version：51/51 已映射；其中 M3 已部署 3 条为 `executable`。
 - Oracle binding：158/158。
 - 状态分布：`mapped=73`、`executable=6`、`parity_passed=0`。
-- 有效 Registry fingerprint 以 `migration-registry.v0.22.1.json` 的验证输出为准。
+- 有效 Registry fingerprint 为
+  `3da4379a2c249fec3c46db4e10d70715d09445415012b87e91fdb418b7b88afe`。
 
 ## 验证
 

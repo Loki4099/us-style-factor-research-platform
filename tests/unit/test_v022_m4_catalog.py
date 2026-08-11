@@ -11,7 +11,7 @@ from style_rotation.v022.workspace_view import (
 )
 
 MANIFEST = Path("v0.22/catalogs/releases/catalog_release.v0.22.2.json")
-REGISTRY = Path("v0.22/m4/migration-registry.v0.22.1.json")
+REGISTRY = Path("v0.22/m4/migration-registry.v0.22.2.json")
 
 
 def test_m4_catalog_contains_every_registry_mapping_and_preserves_m3_nodes() -> None:
