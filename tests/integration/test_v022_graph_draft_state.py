@@ -30,6 +30,7 @@ from style_rotation.v022.draft_service import (
     GraphDraftRevisionConflict,
     GraphDraftService,
 )
+from style_rotation.v022.experiment_identity import ConfigurationSnapshotService
 from style_rotation.v022.publication import (
     CatalogPublicationContext,
     publish_catalog_release,
@@ -649,6 +650,43 @@ def test_explicit_configuration_axes_compile_exact_instances_and_branches() -> N
             row["parameter_preset_key"].removeprefix(f'{row["family_key"]}__')
             for row in preset_rows
         )
+        branch_id = connection.scalar(
+            text(
+                "SELECT compiled_strategy_branch_id "
+                "FROM strategy.v022_compiled_strategy_branch "
+                "WHERE compiled_research_graph_id=:graph ORDER BY branch_key LIMIT 1"
+            ),
+            {"graph": compiled.compiled_research_graph_id},
+        )
+    assert branch_id is not None
+    identities = ConfigurationSnapshotService(engine)
+    configuration = identities.publish(
+        compiled_strategy_branch_id=branch_id,
+        execution_policy_document={"cost_policy": "linear_10bps_v1"},
+        provenance_document={
+            "graph_draft_id": str(draft.graph_draft_id),
+            "graph_draft_revision": 5,
+            "source": "first_publication",
+        },
+    )
+    replay = identities.publish(
+        compiled_strategy_branch_id=branch_id,
+        execution_policy_document={"cost_policy": "linear_10bps_v1"},
+        provenance_document={"source": "must_not_replace_frozen_provenance"},
+    )
+    changed_policy = identities.publish(
+        compiled_strategy_branch_id=branch_id,
+        execution_policy_document={"cost_policy": "linear_20bps_v1"},
+        provenance_document={"source": "new_semantic_configuration"},
+    )
+    with engine.connect() as connection:
+        direct_inputs = connection.scalar(
+            text(
+                "SELECT count(*) FROM experiment.v022_configuration_direct_input "
+                "WHERE configuration_snapshot_id=:snapshot"
+            ),
+            {"snapshot": configuration.configuration_snapshot_id},
+        )
     engine.dispose()
     assert graph["aggregation_instance_count"] == 3
     assert graph["strategy_branch_count"] == 6
@@ -657,6 +695,15 @@ def test_explicit_configuration_axes_compile_exact_instances_and_branches() -> N
         "legacy_weighted_vote_v1",
         "signal_equal_v1",
     )
+    assert direct_inputs == 1
+    assert configuration.semantic_identity_document["direct_inputs"][0]["variant_key"] == (
+        "return_continuation__w120"
+    )
+    assert configuration.display_document["direct_inputs"][0]["name"] == "Return continuation"
+    assert replay.reused is True
+    assert replay.configuration_snapshot_id == configuration.configuration_snapshot_id
+    assert replay.provenance_document["source"] == "first_publication"
+    assert changed_policy.configuration_fingerprint != configuration.configuration_fingerprint
 
 
 @pytest.mark.skipif(not DATABASE_URL, reason="STYLE_ROTATION_TEST_DATABASE_URL is not set")
