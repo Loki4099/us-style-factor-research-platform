@@ -5,7 +5,7 @@
 - 冻结契约：`bird-migration-v0.22.0`
 - 状态：`frozen`
 - 冻结时间：`2026-08-10T16:29:50+08:00`
-- 当前里程碑：M6 Gate 已通过；下一阶段进入 M7（Experiment/Product 身份与连续运行）。
+- 当前里程碑：M7 Gate 已通过；下一阶段进入 M8（兼容、shadow、cutover 与回滚演练）。
 
 ## 规范性文件
 

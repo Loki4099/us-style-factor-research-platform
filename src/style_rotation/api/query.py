@@ -199,6 +199,87 @@ _STRATEGY_TARGET_SUMMARY_SQL = """
     WHERE true
 """
 
+_V022_PRODUCT_IDENTITY_SQL = """
+    SELECT enrollment.product_enrollment_id,enrollment.artifact_id AS enrollment_artifact_id,
+           enrollment.first_eligible_decision_session_id,enrollment.oos_anchor_cutoff_at,
+           enrollment.activation_effective_at,definition.product_key,definition.name,
+           execution.version_number AS execution_version_number,execution.execution_fingerprint,
+           execution.configuration_snapshot_id,configuration.configuration_fingerprint,
+           configuration.semantic_identity_document,configuration.display_document,
+           qualification.qualification_document,policy.monitoring_policy_document,
+           COALESCE(lifecycle.to_lifecycle,'active') AS lifecycle,
+           COALESCE(monitoring.health,'observing') AS health
+      FROM product.v022_product_enrollment enrollment
+      JOIN lineage.artifact enrollment_artifact
+        ON enrollment_artifact.artifact_id=enrollment.artifact_id
+       AND enrollment_artifact.status='published'
+      JOIN product.v022_execution_version execution
+        ON execution.execution_version_id=enrollment.execution_version_id
+      JOIN product.v022_product_definition definition
+        ON definition.product_definition_id=execution.product_definition_id
+      JOIN experiment.v022_research_configuration_snapshot configuration
+        ON configuration.configuration_snapshot_id=execution.configuration_snapshot_id
+      JOIN product.v022_qualification_version qualification
+        ON qualification.qualification_version_id=enrollment.qualification_version_id
+      JOIN product.v022_monitoring_policy_version policy
+        ON policy.monitoring_policy_version_id=enrollment.monitoring_policy_version_id
+      LEFT JOIN LATERAL (
+        SELECT event.to_lifecycle FROM product.v022_enrollment_lifecycle_event event
+         WHERE event.product_enrollment_id=enrollment.product_enrollment_id
+           AND event.effective_at<=now()
+         ORDER BY event.effective_at DESC,event.sequence_number DESC LIMIT 1
+      ) lifecycle ON true
+      LEFT JOIN LATERAL (
+        SELECT snapshot.health FROM product.v022_oos_monitoring_snapshot snapshot
+         WHERE snapshot.product_enrollment_id=enrollment.product_enrollment_id
+         ORDER BY snapshot.known_at DESC,snapshot.created_at DESC LIMIT 1
+      ) monitoring ON true
+     WHERE true
+"""
+
+
+def _v022_configuration_summary(row: RowMapping) -> tuple[dict[str, Any], dict[str, Any]]:
+    semantic = dict(row["semantic_identity_document"])
+    display = dict(row["display_document"])
+    return semantic, display
+
+
+def _v022_experiment_item(row: RowMapping) -> dict[str, Any]:
+    configuration, display = _v022_configuration_summary(row)
+    return {
+        "result_evidence_snapshot_id": row["result_evidence_snapshot_id"],
+        "evidence_artifact_id": row["evidence_artifact_id"],
+        "result_artifact_id": row["result_artifact_id"],
+        "evidence_class": row["evidence_class"],
+        "configuration_snapshot_id": row["configuration_snapshot_id"],
+        "configuration_fingerprint": row["configuration_fingerprint"],
+        "configuration": configuration,
+        "display": display,
+        "created_at": row["created_at"],
+    }
+
+
+def _v022_product_item(row: RowMapping) -> dict[str, Any]:
+    configuration, display = _v022_configuration_summary(row)
+    return {
+        "product_enrollment_id": row["product_enrollment_id"],
+        "enrollment_artifact_id": row["enrollment_artifact_id"],
+        "product_key": row["product_key"],
+        "name": row["name"],
+        "execution_version_number": row["execution_version_number"],
+        "execution_fingerprint": row["execution_fingerprint"],
+        "configuration_snapshot_id": row["configuration_snapshot_id"],
+        "configuration_fingerprint": row["configuration_fingerprint"],
+        "configuration": configuration,
+        "display": display,
+        "lifecycle": row["lifecycle"],
+        "health": row["health"],
+        "first_eligible_decision_session_id": row["first_eligible_decision_session_id"],
+        "oos_anchor_cutoff_at": row["oos_anchor_cutoff_at"],
+        "activation_effective_at": row["activation_effective_at"],
+    }
+
+
 _WORKSPACE_ASSET_SELECTION_SQL = """
     SELECT security.security_id, profile.instrument_type, profile.tradability,
            profile.maturity,
@@ -574,8 +655,13 @@ class ArtifactQueryService:
                         "selectable": bool(item["canonical_data_available"]),
                         "point_in_time": True,
                         "downstream_factor_keys": [
-                            "open_raw", "high_raw", "low_raw", "close_raw",
-                            "volume_raw", "open_adj", "close_adj",
+                            "open_raw",
+                            "high_raw",
+                            "low_raw",
+                            "close_raw",
+                            "volume_raw",
+                            "open_adj",
+                            "close_adj",
                         ],
                         "status_note": "published canonical history"
                         if item["canonical_data_available"]
@@ -945,6 +1031,168 @@ class ArtifactQueryService:
             )
             return {"items": [dict(row) for row in rows.mappings().all()]}
 
+    def v022_experiment_identity_catalog(self) -> dict[str, Any]:
+        with self._engine.connect() as connection:
+            connection.execute(text("SET TRANSACTION READ ONLY"))
+            rows = tuple(
+                connection.execute(
+                    text(
+                        "SELECT evidence.result_evidence_snapshot_id,evidence.artifact_id AS "
+                        "evidence_artifact_id,evidence.result_artifact_id,evidence.evidence_class,"
+                        "evidence.configuration_snapshot_id,evidence.created_at,"
+                        "configuration.configuration_fingerprint,"
+                        "configuration.semantic_identity_document,configuration.display_document "
+                        "FROM experiment.v022_result_evidence_snapshot evidence "
+                        "JOIN lineage.artifact artifact ON "
+                        "artifact.artifact_id=evidence.artifact_id "
+                        "AND artifact.status='published' "
+                        "JOIN experiment.v022_research_configuration_snapshot configuration "
+                        "ON configuration.configuration_snapshot_id="
+                        "evidence.configuration_snapshot_id "
+                        "ORDER BY evidence.created_at DESC LIMIT 200"
+                    )
+                ).mappings()
+            )
+        return {"items": [_v022_experiment_item(row) for row in rows]}
+
+    def v022_experiment_identity_detail(self, evidence_id: uuid.UUID) -> dict[str, Any]:
+        with self._engine.connect() as connection:
+            connection.execute(text("SET TRANSACTION READ ONLY"))
+            row = (
+                connection.execute(
+                    text(
+                        "SELECT evidence.*,evidence.artifact_id AS evidence_artifact_id,"
+                        "configuration.configuration_fingerprint,"
+                        "configuration.semantic_identity_document,configuration.display_document "
+                        "FROM experiment.v022_result_evidence_snapshot evidence "
+                        "JOIN lineage.artifact artifact ON "
+                        "artifact.artifact_id=evidence.artifact_id "
+                        "AND artifact.status='published' "
+                        "JOIN experiment.v022_research_configuration_snapshot configuration "
+                        "ON configuration.configuration_snapshot_id="
+                        "evidence.configuration_snapshot_id "
+                        "WHERE evidence.result_evidence_snapshot_id=:evidence"
+                    ),
+                    {"evidence": evidence_id},
+                )
+                .mappings()
+                .one_or_none()
+            )
+            if row is None:
+                raise LookupError(f"v0.22 Result Evidence not found: {evidence_id}")
+            comparisons = [
+                dict(item)
+                for item in connection.execute(
+                    text(
+                        "SELECT result_comparison_id,comparison_scope,classification,"
+                        "changed_dimensions,comparison_fingerprint,comparison_document "
+                        "FROM experiment.v022_result_comparison WHERE "
+                        "left_result_evidence_snapshot_id=:evidence OR "
+                        "right_result_evidence_snapshot_id=:evidence ORDER BY created_at DESC"
+                    ),
+                    {"evidence": evidence_id},
+                ).mappings()
+            ]
+            baselines = [
+                dict(item)
+                for item in connection.execute(
+                    text(
+                        "SELECT matched_baseline_assessment_id,baseline_kind,assessment_version,"
+                        "status,baseline_result_evidence_snapshot_id,result_comparison_id,reason_codes,"
+                        "assessment_fingerprint FROM experiment.v022_matched_baseline_assessment "
+                        "WHERE subject_result_evidence_snapshot_id=:evidence "
+                        "ORDER BY baseline_kind,assessment_version DESC"
+                    ),
+                    {"evidence": evidence_id},
+                ).mappings()
+            ]
+        return {
+            **_v022_experiment_item(row),
+            "evidence": dict(row["evidence_document"]),
+            "evidence_quality": dict(row["quality_document"]),
+            "comparisons": comparisons,
+            "matched_baselines": baselines,
+        }
+
+    def v022_product_identity_catalog(self) -> dict[str, Any]:
+        with self._engine.connect() as connection:
+            connection.execute(text("SET TRANSACTION READ ONLY"))
+            rows = tuple(
+                connection.execute(
+                    text(_V022_PRODUCT_IDENTITY_SQL + " ORDER BY enrollment.created_at DESC")
+                ).mappings()
+            )
+        return {"items": [_v022_product_item(row) for row in rows]}
+
+    def v022_product_identity_detail(self, enrollment_id: uuid.UUID) -> dict[str, Any]:
+        with self._engine.connect() as connection:
+            connection.execute(text("SET TRANSACTION READ ONLY"))
+            row = (
+                connection.execute(
+                    text(
+                        _V022_PRODUCT_IDENTITY_SQL
+                        + " AND enrollment.product_enrollment_id=:enrollment"
+                    ),
+                    {"enrollment": enrollment_id},
+                )
+                .mappings()
+                .one_or_none()
+            )
+            if row is None:
+                raise LookupError(f"v0.22 Product Enrollment not found: {enrollment_id}")
+            lifecycle_events = [
+                dict(item)
+                for item in connection.execute(
+                    text(
+                        "SELECT sequence_number,from_lifecycle,to_lifecycle,reason_code,reason,"
+                        "requested_by,requested_at,effective_at,event_fingerprint "
+                        "FROM product.v022_enrollment_lifecycle_event "
+                        "WHERE product_enrollment_id=:enrollment ORDER BY sequence_number"
+                    ),
+                    {"enrollment": enrollment_id},
+                ).mappings()
+            ]
+            snapshots = [
+                dict(item)
+                for item in connection.execute(
+                    text(
+                        "SELECT snapshot.oos_monitoring_snapshot_id,snapshot.artifact_id,"
+                        "snapshot.monitoring_policy_version_id,snapshot.monitoring_engine_artifact_id,"
+                        "snapshot.as_of_decision_session_id,snapshot.known_at,snapshot.health,"
+                        "snapshot.eligible_decision_count,snapshot.completed_decision_count,"
+                        "snapshot.missing_decision_count,snapshot.metrics_document,"
+                        "snapshot.health_document,snapshot.snapshot_fingerprint "
+                        "FROM product.v022_oos_monitoring_snapshot snapshot "
+                        "WHERE snapshot.product_enrollment_id=:enrollment "
+                        "ORDER BY snapshot.known_at DESC,snapshot.created_at DESC"
+                    ),
+                    {"enrollment": enrollment_id},
+                ).mappings()
+            ]
+            latest_decision_row = (
+                connection.execute(
+                    text(
+                        "SELECT decision.*,session.ordinal,session.session_date,"
+                        "session.decision_cutoff_at FROM product.v022_product_decision decision "
+                        "JOIN product.v022_decision_schedule_session session "
+                        "ON session.decision_session_id=decision.decision_session_id "
+                        "WHERE decision.product_enrollment_id=:enrollment "
+                        "ORDER BY session.ordinal DESC LIMIT 1"
+                    ),
+                    {"enrollment": enrollment_id},
+                )
+                .mappings()
+                .one_or_none()
+            )
+        return {
+            **_v022_product_item(row),
+            "qualification": dict(row["qualification_document"]),
+            "monitoring_policy": dict(row["monitoring_policy_document"]),
+            "lifecycle_events": lifecycle_events,
+            "monitoring_snapshots": snapshots,
+            "latest_decision": dict(latest_decision_row) if latest_decision_row else None,
+        }
+
     def product_detail(self, enrollment_id: uuid.UUID) -> dict[str, Any]:
         with self._engine.connect() as connection:
             connection.execute(text("SET TRANSACTION READ ONLY"))
@@ -1097,9 +1345,7 @@ class ArtifactQueryService:
                 else frozen_anchor_value
             )
             legacy_asset_ids = tuple(
-                row["legacy_asset_id"]
-                for row in asset_rows
-                if row["legacy_asset_id"] is not None
+                row["legacy_asset_id"] for row in asset_rows if row["legacy_asset_id"] is not None
             )
             latest_bundle = None
             if legacy_asset_ids and len(legacy_asset_ids) == len(selected_asset_ids):
@@ -1141,8 +1387,9 @@ class ArtifactQueryService:
             post_freeze_session_count = 0
             prospective_oos_session_count = 0
             if frozen_anchor_session is not None and latest_bundle is not None:
-                counts = connection.execute(
-                    text("""
+                counts = (
+                    connection.execute(
+                        text("""
                         SELECT
                             count(*) FILTER (
                                 WHERE session_date > :frozen_anchor
@@ -1155,13 +1402,16 @@ class ArtifactQueryService:
                         FROM catalog.calendar_session
                         WHERE calendar_version_id = :calendar_version_id
                     """),
-                    {
-                        "frozen_anchor": frozen_anchor_session,
-                        "activation_session": candidate["activated_at"].date(),
-                        "latest_data": latest_published_data_session,
-                        "calendar_version_id": latest_bundle["calendar_version_id"],
-                    },
-                ).mappings().one()
+                        {
+                            "frozen_anchor": frozen_anchor_session,
+                            "activation_session": candidate["activated_at"].date(),
+                            "latest_data": latest_published_data_session,
+                            "calendar_version_id": latest_bundle["calendar_version_id"],
+                        },
+                    )
+                    .mappings()
+                    .one()
+                )
                 post_freeze_session_count = int(counts["post_freeze_count"] or 0)
                 prospective_oos_session_count = int(counts["prospective_count"] or 0)
             if frozen_anchor_session is None:
@@ -1210,9 +1460,7 @@ class ArtifactQueryService:
                 "latest_published_data_known_at": (
                     latest_bundle["known_at"] if latest_bundle is not None else None
                 ),
-                "latest_snapshot_session": (
-                    snapshots[0]["as_of_session"] if snapshots else None
-                ),
+                "latest_snapshot_session": (snapshots[0]["as_of_session"] if snapshots else None),
                 "post_freeze_session_count": post_freeze_session_count,
                 "prospective_oos_session_count": prospective_oos_session_count,
                 "status": oos_status,
@@ -2442,8 +2690,9 @@ class ArtifactQueryService:
         with self._engine.connect() as connection:
             connection.execute(text("SET TRANSACTION READ ONLY"))
             v021_suite_count = int(
-                connection.execute(text("SELECT count(*) FROM experiment.research_suite"))
-                .scalar_one()
+                connection.execute(
+                    text("SELECT count(*) FROM experiment.research_suite")
+                ).scalar_one()
             )
             visible_suite_id = research_suite_id
             if visible_suite_id is not None:
@@ -3566,9 +3815,7 @@ class ArtifactQueryService:
                         "factor_variant_key": factor["variant_key"],
                         # Ad-hoc Workspace Factor values are computed on demand rather
                         # than published as a canonical Factor Dataset snapshot.
-                        "factor_dataset_artifact_id": source[
-                            "factor_variant_artifact_id"
-                        ],
+                        "factor_dataset_artifact_id": source["factor_variant_artifact_id"],
                         "factor_value": None,
                         "data_bundle_artifact_id": row["data_bundle_artifact_id"],
                     }
@@ -3608,9 +3855,7 @@ class ArtifactQueryService:
         }
 
     @staticmethod
-    def _v021_experiment_specifications(
-        connection: Any, research_suite_id: uuid.UUID
-    ) -> list[Any]:
+    def _v021_experiment_specifications(connection: Any, research_suite_id: uuid.UUID) -> list[Any]:
         return list(
             connection.execute(
                 text("""

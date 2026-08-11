@@ -19,5 +19,8 @@ M7 实现 DB-8，并把 M6 编译结果推进为不可漂移的 Experiment、Com
   exact runtime lineage、可显式缺失且不可跨 Execution 拼接的 Product Decision。
 - `M7_LIFECYCLE_MONITORING_CHECKPOINT.md`：以 append-only events 推导 Enrollment 生命周期，
   并从 exact prospective Decision membership 发布版本化 OOS health Snapshot。
+- `M7_IDENTITY_API_FRONTEND_CHECKPOINT.md`：提供 Experiment/Product 冻结身份只读 API，并在两个
+  旧页面第一屏展示最终 Aggregator、有序 direct signals、Strategy、Defense 与连续运行状态。
+- `M7_GATE.md`：冻结 M7 的实现边界、fail-closed 约束和完整验证证据。
 
-后续仍需 API 与第一屏。
+M7 Gate 已通过，允许进入 M8；默认入口仍保持不变。

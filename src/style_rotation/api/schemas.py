@@ -31,6 +31,67 @@ class HealthResponse(ApiModel):
     database_revision: str | None
 
 
+class V022ExperimentIdentityItem(ApiModel):
+    result_evidence_snapshot_id: UUID
+    evidence_artifact_id: UUID
+    result_artifact_id: UUID
+    evidence_class: str
+    configuration_snapshot_id: UUID
+    configuration_fingerprint: str
+    configuration: dict[str, Any]
+    display: dict[str, Any]
+    created_at: datetime
+
+
+class V022ExperimentIdentityCatalogResponse(ApiModel):
+    context: ApiContext
+    quality: QualitySummary
+    items: list[V022ExperimentIdentityItem]
+
+
+class V022ExperimentIdentityDetailResponse(V022ExperimentIdentityItem):
+    context: ApiContext
+    quality: QualitySummary
+    evidence: dict[str, Any]
+    evidence_quality: dict[str, Any]
+    comparisons: list[dict[str, Any]]
+    matched_baselines: list[dict[str, Any]]
+
+
+class V022ProductIdentityItem(ApiModel):
+    product_enrollment_id: UUID
+    enrollment_artifact_id: UUID
+    product_key: str
+    name: str
+    execution_version_number: int
+    execution_fingerprint: str
+    configuration_snapshot_id: UUID
+    configuration_fingerprint: str
+    configuration: dict[str, Any]
+    display: dict[str, Any]
+    lifecycle: str
+    health: str
+    first_eligible_decision_session_id: UUID
+    oos_anchor_cutoff_at: datetime
+    activation_effective_at: datetime
+
+
+class V022ProductIdentityCatalogResponse(ApiModel):
+    context: ApiContext
+    quality: QualitySummary
+    items: list[V022ProductIdentityItem]
+
+
+class V022ProductIdentityDetailResponse(V022ProductIdentityItem):
+    context: ApiContext
+    quality: QualitySummary
+    qualification: dict[str, Any]
+    monitoring_policy: dict[str, Any]
+    lifecycle_events: list[dict[str, Any]]
+    monitoring_snapshots: list[dict[str, Any]]
+    latest_decision: dict[str, Any] | None
+
+
 class DomainCapability(ApiModel):
     key: str
     purpose: str

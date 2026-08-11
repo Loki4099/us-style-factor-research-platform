@@ -78,6 +78,10 @@ from style_rotation.api.schemas import (
     SignalResearchExportRequest,
     StrategyOverviewResponse,
     StrategyTargetPathResponse,
+    V022ExperimentIdentityCatalogResponse,
+    V022ExperimentIdentityDetailResponse,
+    V022ProductIdentityCatalogResponse,
+    V022ProductIdentityDetailResponse,
     WorkspaceCompilePreviewResponse,
     WorkspaceCompileRequest,
     WorkspaceDraftResponse,
@@ -203,6 +207,10 @@ class ArtifactReader(Protocol):
         offset: int,
     ) -> dict[str, Any]: ...
     def experiment_result(self, artifact_id: uuid.UUID) -> dict[str, Any]: ...
+    def v022_experiment_identity_catalog(self) -> dict[str, Any]: ...
+    def v022_experiment_identity_detail(self, evidence_id: uuid.UUID) -> dict[str, Any]: ...
+    def v022_product_identity_catalog(self) -> dict[str, Any]: ...
+    def v022_product_identity_detail(self, enrollment_id: uuid.UUID) -> dict[str, Any]: ...
     def product_ranking(
         self, *, cohort_artifact_id: uuid.UUID | None, metric_key: str
     ) -> dict[str, Any]: ...
@@ -637,6 +645,32 @@ def create_app(
             context=_context(),
             quality=QualitySummary(state="ok" if result["eligible"] else "warning"),
             **result,
+        )
+
+    @app.get(
+        "/api/v2/v022/experiments",
+        response_model=V022ExperimentIdentityCatalogResponse,
+        tags=["experiment", "v0.22"],
+    )
+    def v022_experiment_identities() -> V022ExperimentIdentityCatalogResponse:
+        return V022ExperimentIdentityCatalogResponse(
+            context=_context(),
+            quality=QualitySummary(state="ok"),
+            **reader.v022_experiment_identity_catalog(),
+        )
+
+    @app.get(
+        "/api/v2/v022/experiments/{evidence_id}",
+        response_model=V022ExperimentIdentityDetailResponse,
+        tags=["experiment", "v0.22"],
+    )
+    def v022_experiment_identity(
+        evidence_id: uuid.UUID,
+    ) -> V022ExperimentIdentityDetailResponse:
+        return V022ExperimentIdentityDetailResponse(
+            context=_context(),
+            quality=QualitySummary(state="ok"),
+            **reader.v022_experiment_identity_detail(evidence_id),
         )
 
     @app.post(
@@ -1548,6 +1582,32 @@ def create_app(
             context=_context(),
             quality=QualitySummary(state="ok"),
             **reader.product_detail(enrollment_id),
+        )
+
+    @app.get(
+        "/api/v2/v022/products",
+        response_model=V022ProductIdentityCatalogResponse,
+        tags=["product", "v0.22"],
+    )
+    def v022_product_identities() -> V022ProductIdentityCatalogResponse:
+        return V022ProductIdentityCatalogResponse(
+            context=_context(),
+            quality=QualitySummary(state="ok"),
+            **reader.v022_product_identity_catalog(),
+        )
+
+    @app.get(
+        "/api/v2/v022/products/{enrollment_id}",
+        response_model=V022ProductIdentityDetailResponse,
+        tags=["product", "v0.22"],
+    )
+    def v022_product_identity(
+        enrollment_id: uuid.UUID,
+    ) -> V022ProductIdentityDetailResponse:
+        return V022ProductIdentityDetailResponse(
+            context=_context(),
+            quality=QualitySummary(state="ok"),
+            **reader.v022_product_identity_detail(enrollment_id),
         )
 
     @app.get(

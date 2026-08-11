@@ -8415,6 +8415,451 @@
         "title": "StrategyVariantItem",
         "type": "object"
       },
+      "V022ExperimentIdentityCatalogResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "context": {
+            "$ref": "#/components/schemas/ApiContext"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/V022ExperimentIdentityItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "quality": {
+            "$ref": "#/components/schemas/QualitySummary"
+          }
+        },
+        "required": [
+          "context",
+          "quality",
+          "items"
+        ],
+        "title": "V022ExperimentIdentityCatalogResponse",
+        "type": "object"
+      },
+      "V022ExperimentIdentityDetailResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "comparisons": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Comparisons",
+            "type": "array"
+          },
+          "configuration": {
+            "additionalProperties": true,
+            "title": "Configuration",
+            "type": "object"
+          },
+          "configuration_fingerprint": {
+            "title": "Configuration Fingerprint",
+            "type": "string"
+          },
+          "configuration_snapshot_id": {
+            "format": "uuid",
+            "title": "Configuration Snapshot Id",
+            "type": "string"
+          },
+          "context": {
+            "$ref": "#/components/schemas/ApiContext"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "display": {
+            "additionalProperties": true,
+            "title": "Display",
+            "type": "object"
+          },
+          "evidence": {
+            "additionalProperties": true,
+            "title": "Evidence",
+            "type": "object"
+          },
+          "evidence_artifact_id": {
+            "format": "uuid",
+            "title": "Evidence Artifact Id",
+            "type": "string"
+          },
+          "evidence_class": {
+            "title": "Evidence Class",
+            "type": "string"
+          },
+          "evidence_quality": {
+            "additionalProperties": true,
+            "title": "Evidence Quality",
+            "type": "object"
+          },
+          "matched_baselines": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Matched Baselines",
+            "type": "array"
+          },
+          "quality": {
+            "$ref": "#/components/schemas/QualitySummary"
+          },
+          "result_artifact_id": {
+            "format": "uuid",
+            "title": "Result Artifact Id",
+            "type": "string"
+          },
+          "result_evidence_snapshot_id": {
+            "format": "uuid",
+            "title": "Result Evidence Snapshot Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "result_evidence_snapshot_id",
+          "evidence_artifact_id",
+          "result_artifact_id",
+          "evidence_class",
+          "configuration_snapshot_id",
+          "configuration_fingerprint",
+          "configuration",
+          "display",
+          "created_at",
+          "context",
+          "quality",
+          "evidence",
+          "evidence_quality",
+          "comparisons",
+          "matched_baselines"
+        ],
+        "title": "V022ExperimentIdentityDetailResponse",
+        "type": "object"
+      },
+      "V022ExperimentIdentityItem": {
+        "additionalProperties": false,
+        "properties": {
+          "configuration": {
+            "additionalProperties": true,
+            "title": "Configuration",
+            "type": "object"
+          },
+          "configuration_fingerprint": {
+            "title": "Configuration Fingerprint",
+            "type": "string"
+          },
+          "configuration_snapshot_id": {
+            "format": "uuid",
+            "title": "Configuration Snapshot Id",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "display": {
+            "additionalProperties": true,
+            "title": "Display",
+            "type": "object"
+          },
+          "evidence_artifact_id": {
+            "format": "uuid",
+            "title": "Evidence Artifact Id",
+            "type": "string"
+          },
+          "evidence_class": {
+            "title": "Evidence Class",
+            "type": "string"
+          },
+          "result_artifact_id": {
+            "format": "uuid",
+            "title": "Result Artifact Id",
+            "type": "string"
+          },
+          "result_evidence_snapshot_id": {
+            "format": "uuid",
+            "title": "Result Evidence Snapshot Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "result_evidence_snapshot_id",
+          "evidence_artifact_id",
+          "result_artifact_id",
+          "evidence_class",
+          "configuration_snapshot_id",
+          "configuration_fingerprint",
+          "configuration",
+          "display",
+          "created_at"
+        ],
+        "title": "V022ExperimentIdentityItem",
+        "type": "object"
+      },
+      "V022ProductIdentityCatalogResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "context": {
+            "$ref": "#/components/schemas/ApiContext"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/V022ProductIdentityItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "quality": {
+            "$ref": "#/components/schemas/QualitySummary"
+          }
+        },
+        "required": [
+          "context",
+          "quality",
+          "items"
+        ],
+        "title": "V022ProductIdentityCatalogResponse",
+        "type": "object"
+      },
+      "V022ProductIdentityDetailResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "activation_effective_at": {
+            "format": "date-time",
+            "title": "Activation Effective At",
+            "type": "string"
+          },
+          "configuration": {
+            "additionalProperties": true,
+            "title": "Configuration",
+            "type": "object"
+          },
+          "configuration_fingerprint": {
+            "title": "Configuration Fingerprint",
+            "type": "string"
+          },
+          "configuration_snapshot_id": {
+            "format": "uuid",
+            "title": "Configuration Snapshot Id",
+            "type": "string"
+          },
+          "context": {
+            "$ref": "#/components/schemas/ApiContext"
+          },
+          "display": {
+            "additionalProperties": true,
+            "title": "Display",
+            "type": "object"
+          },
+          "enrollment_artifact_id": {
+            "format": "uuid",
+            "title": "Enrollment Artifact Id",
+            "type": "string"
+          },
+          "execution_fingerprint": {
+            "title": "Execution Fingerprint",
+            "type": "string"
+          },
+          "execution_version_number": {
+            "title": "Execution Version Number",
+            "type": "integer"
+          },
+          "first_eligible_decision_session_id": {
+            "format": "uuid",
+            "title": "First Eligible Decision Session Id",
+            "type": "string"
+          },
+          "health": {
+            "title": "Health",
+            "type": "string"
+          },
+          "latest_decision": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Decision"
+          },
+          "lifecycle": {
+            "title": "Lifecycle",
+            "type": "string"
+          },
+          "lifecycle_events": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Lifecycle Events",
+            "type": "array"
+          },
+          "monitoring_policy": {
+            "additionalProperties": true,
+            "title": "Monitoring Policy",
+            "type": "object"
+          },
+          "monitoring_snapshots": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Monitoring Snapshots",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "oos_anchor_cutoff_at": {
+            "format": "date-time",
+            "title": "Oos Anchor Cutoff At",
+            "type": "string"
+          },
+          "product_enrollment_id": {
+            "format": "uuid",
+            "title": "Product Enrollment Id",
+            "type": "string"
+          },
+          "product_key": {
+            "title": "Product Key",
+            "type": "string"
+          },
+          "qualification": {
+            "additionalProperties": true,
+            "title": "Qualification",
+            "type": "object"
+          },
+          "quality": {
+            "$ref": "#/components/schemas/QualitySummary"
+          }
+        },
+        "required": [
+          "product_enrollment_id",
+          "enrollment_artifact_id",
+          "product_key",
+          "name",
+          "execution_version_number",
+          "execution_fingerprint",
+          "configuration_snapshot_id",
+          "configuration_fingerprint",
+          "configuration",
+          "display",
+          "lifecycle",
+          "health",
+          "first_eligible_decision_session_id",
+          "oos_anchor_cutoff_at",
+          "activation_effective_at",
+          "context",
+          "quality",
+          "qualification",
+          "monitoring_policy",
+          "lifecycle_events",
+          "monitoring_snapshots",
+          "latest_decision"
+        ],
+        "title": "V022ProductIdentityDetailResponse",
+        "type": "object"
+      },
+      "V022ProductIdentityItem": {
+        "additionalProperties": false,
+        "properties": {
+          "activation_effective_at": {
+            "format": "date-time",
+            "title": "Activation Effective At",
+            "type": "string"
+          },
+          "configuration": {
+            "additionalProperties": true,
+            "title": "Configuration",
+            "type": "object"
+          },
+          "configuration_fingerprint": {
+            "title": "Configuration Fingerprint",
+            "type": "string"
+          },
+          "configuration_snapshot_id": {
+            "format": "uuid",
+            "title": "Configuration Snapshot Id",
+            "type": "string"
+          },
+          "display": {
+            "additionalProperties": true,
+            "title": "Display",
+            "type": "object"
+          },
+          "enrollment_artifact_id": {
+            "format": "uuid",
+            "title": "Enrollment Artifact Id",
+            "type": "string"
+          },
+          "execution_fingerprint": {
+            "title": "Execution Fingerprint",
+            "type": "string"
+          },
+          "execution_version_number": {
+            "title": "Execution Version Number",
+            "type": "integer"
+          },
+          "first_eligible_decision_session_id": {
+            "format": "uuid",
+            "title": "First Eligible Decision Session Id",
+            "type": "string"
+          },
+          "health": {
+            "title": "Health",
+            "type": "string"
+          },
+          "lifecycle": {
+            "title": "Lifecycle",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "oos_anchor_cutoff_at": {
+            "format": "date-time",
+            "title": "Oos Anchor Cutoff At",
+            "type": "string"
+          },
+          "product_enrollment_id": {
+            "format": "uuid",
+            "title": "Product Enrollment Id",
+            "type": "string"
+          },
+          "product_key": {
+            "title": "Product Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "product_enrollment_id",
+          "enrollment_artifact_id",
+          "product_key",
+          "name",
+          "execution_version_number",
+          "execution_fingerprint",
+          "configuration_snapshot_id",
+          "configuration_fingerprint",
+          "configuration",
+          "display",
+          "lifecycle",
+          "health",
+          "first_eligible_decision_session_id",
+          "oos_anchor_cutoff_at",
+          "activation_effective_at"
+        ],
+        "title": "V022ProductIdentityItem",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -11783,6 +12228,138 @@
         "summary": "Strategy Target Path",
         "tags": [
           "strategy"
+        ]
+      }
+    },
+    "/api/v2/v022/experiments": {
+      "get": {
+        "operationId": "v022_experiment_identities_api_v2_v022_experiments_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V022ExperimentIdentityCatalogResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "V022 Experiment Identities",
+        "tags": [
+          "experiment",
+          "v0.22"
+        ]
+      }
+    },
+    "/api/v2/v022/experiments/{evidence_id}": {
+      "get": {
+        "operationId": "v022_experiment_identity_api_v2_v022_experiments__evidence_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "evidence_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Evidence Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V022ExperimentIdentityDetailResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "V022 Experiment Identity",
+        "tags": [
+          "experiment",
+          "v0.22"
+        ]
+      }
+    },
+    "/api/v2/v022/products": {
+      "get": {
+        "operationId": "v022_product_identities_api_v2_v022_products_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V022ProductIdentityCatalogResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "V022 Product Identities",
+        "tags": [
+          "product",
+          "v0.22"
+        ]
+      }
+    },
+    "/api/v2/v022/products/{enrollment_id}": {
+      "get": {
+        "operationId": "v022_product_identity_api_v2_v022_products__enrollment_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "enrollment_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Enrollment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V022ProductIdentityDetailResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "V022 Product Identity",
+        "tags": [
+          "product",
+          "v0.22"
         ]
       }
     },

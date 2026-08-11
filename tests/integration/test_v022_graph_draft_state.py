@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
 
 from style_rotation.api.app import create_app
+from style_rotation.api.query import ArtifactQueryService
 from style_rotation.catalog.asset_registry import (
     publish_asset_identities,
     publish_asset_registry,
@@ -1069,6 +1070,15 @@ def test_explicit_configuration_axes_compile_exact_instances_and_branches() -> N
         known_at=datetime(2026, 8, 17, 21, tzinfo=UTC),
         metrics_document={"signal_coverage": "0.94"},
     )
+    identity_client = TestClient(create_app(ArtifactQueryService(engine)))
+    experiment_catalog_response = identity_client.get("/api/v2/v022/experiments")
+    experiment_detail_response = identity_client.get(
+        f"/api/v2/v022/experiments/{evidence.result_evidence_snapshot_id}"
+    )
+    product_catalog_response = identity_client.get("/api/v2/v022/products")
+    product_detail_response = identity_client.get(
+        f"/api/v2/v022/products/{enrollment.product_enrollment_id}"
+    )
     with engine.connect() as connection:
         direct_inputs = connection.scalar(
             text(
@@ -1151,6 +1161,22 @@ def test_explicit_configuration_axes_compile_exact_instances_and_branches() -> N
     assert monitoring_snapshot_v2.completed_decision_count == 1
     assert monitoring_snapshot_v2.missing_decision_count == 1
     assert monitoring_replay.reused is True
+    assert experiment_catalog_response.status_code == 200
+    assert len(experiment_catalog_response.json()["items"]) == 2
+    assert experiment_detail_response.status_code == 200
+    assert (
+        experiment_detail_response.json()["configuration"]["aggregation"]["execution_mode"]
+        == "deterministic"
+    )
+    assert (
+        experiment_detail_response.json()["configuration"]["direct_inputs"][0]["variant_key"]
+        == "return_continuation__w120"
+    )
+    assert product_catalog_response.status_code == 200
+    assert product_catalog_response.json()["items"][0]["health"] == "watch"
+    assert product_detail_response.status_code == 200
+    assert product_detail_response.json()["latest_decision"]["decision_status"] == "missing"
+    assert len(product_detail_response.json()["monitoring_snapshots"]) == 2
 
 
 @pytest.mark.skipif(not DATABASE_URL, reason="STYLE_ROTATION_TEST_DATABASE_URL is not set")

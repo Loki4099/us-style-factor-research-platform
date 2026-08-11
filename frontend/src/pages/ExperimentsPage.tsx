@@ -7,6 +7,7 @@ import { api } from "../api/client";
 import { EmptyState, ErrorState, LoadingState, QualityBadge } from "../components/QueryState";
 import { DecisionExplorer } from "../components/DecisionExplorer";
 import { ResearchKey, researchLabel } from "../components/ResearchText";
+import { V022IdentityPanel } from "../components/V022IdentityPanel";
 
 const ratio = (value: number | null | undefined) => value == null ? "—" :
   new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 2 }).format(value);
@@ -189,6 +190,7 @@ export function ExperimentsPage() {
       <div><span>{t("experiment.accepted")}</span><strong>{accepted}</strong></div>
       <div><span>{t("experiment.failed")}</span><strong>{failed}</strong></div>
     </section>
+    <V022IdentityPanel kind="experiment" />
     {submittedSuiteId && <section className="workspace-release-gate experiment-progress" role="status">
       {submittedSuite.isLoading && <><strong>{chinese ? "实验已提交，正在读取队列状态" : "Experiment submitted; loading queue status"}</strong><span>{submittedSuiteId}</span></>}
       {submittedSuite.error && <><strong>{chinese ? "实验已提交，但暂时无法读取进度" : "Experiment submitted, but progress is temporarily unavailable"}</strong><span>{submittedSuiteId}</span></>}

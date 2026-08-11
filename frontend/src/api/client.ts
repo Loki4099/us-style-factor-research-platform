@@ -40,6 +40,10 @@ export type ExperimentResultResponse = components["schemas"]["ExperimentResultRe
 export type ProductRankingResponse = components["schemas"]["ProductRankingResponse"];
 export type ProductCompareResponse = components["schemas"]["ProductCompareResponse"];
 export type DecisionExplorerResponse = components["schemas"]["DecisionExplorerResponse"];
+export type V022ExperimentIdentityCatalogResponse = components["schemas"]["V022ExperimentIdentityCatalogResponse"];
+export type V022ExperimentIdentityDetailResponse = components["schemas"]["V022ExperimentIdentityDetailResponse"];
+export type V022ProductIdentityCatalogResponse = components["schemas"]["V022ProductIdentityCatalogResponse"];
+export type V022ProductIdentityDetailResponse = components["schemas"]["V022ProductIdentityDetailResponse"];
 
 export class ApiClientError extends Error {
   constructor(
@@ -366,6 +370,14 @@ export const api = {
       idempotency_key: crypto.randomUUID(),
     }),
   products: () => getJson<ProductCatalogResponse>("/api/v2/products"),
+  v022Experiments: () =>
+    getJson<V022ExperimentIdentityCatalogResponse>("/api/v2/v022/experiments"),
+  v022Experiment: (evidenceId: string) =>
+    getJson<V022ExperimentIdentityDetailResponse>(`/api/v2/v022/experiments/${evidenceId}`),
+  v022Products: () =>
+    getJson<V022ProductIdentityCatalogResponse>("/api/v2/v022/products"),
+  v022Product: (enrollmentId: string) =>
+    getJson<V022ProductIdentityDetailResponse>(`/api/v2/v022/products/${enrollmentId}`),
   productDetail: (enrollmentId: string) =>
     getJson<ProductDetailResponse>(`/api/v2/products/${enrollmentId}`),
   productRecommendation: (enrollmentId: string) =>
