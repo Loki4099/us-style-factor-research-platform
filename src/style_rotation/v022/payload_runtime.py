@@ -5,18 +5,18 @@ import io
 import os
 import tempfile
 import uuid
-from collections.abc import Mapping
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
 
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
 from sqlalchemy import Engine, text
-from sqlalchemy.engine import Connection
+from sqlalchemy.engine import Connection, RowMapping
 
-from style_rotation.core.canonical import sha256_hexdigest
-from style_rotation.lineage.service import ArtifactService, DependencyInput
+from style_rotation.core.canonical import CANONICAL_SERIALIZATION_VERSION, sha256_hexdigest
+from style_rotation.lineage.service import DependencyInput
 from style_rotation.v022.incremental_runtime import IncrementalRunPlan, PartitionWork
 
 
@@ -36,6 +36,35 @@ class PublishedNodeOutput:
     executed_partition_count: int
     reused_partition_count: int
     reused_publication: bool
+
+
+@dataclass(frozen=True, slots=True)
+class NodeOutputPayload:
+    output_port_key: str
+    executed_payloads: tuple[ExecutedPartitionPayload, ...]
+    retention_class: str = "cache"
+    reused_partition_ids: Mapping[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True, slots=True)
+class PublishedNodeOutputBundle:
+    node_run_id: uuid.UUID
+    node_output_bundle_id: uuid.UUID
+    bundle_artifact_id: uuid.UUID
+    outputs: tuple[PublishedNodeOutput, ...]
+    reused_publication: bool
+
+
+@dataclass(frozen=True, slots=True)
+class _PreparedOutput:
+    context: _PublicationContext
+    prepared: tuple[_PreparedPartition, ...]
+    dependencies: tuple[DependencyInput, ...]
+    logical_fingerprint: str
+    manifest_hash: str
+    semantic_payload: Mapping[str, object]
+    content_payload: Mapping[str, object]
+    retention_class: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -118,102 +147,67 @@ def publish_node_output(
     encoding_version: int = 1,
     retention_class: str = "cache",
 ) -> PublishedNodeOutput:
-    """Publish one atomic Node Run output as a new immutable Payload Manifest."""
+    """Convenience wrapper over the atomic bundle publisher for one-output Nodes."""
 
-    if retention_class not in {"cache", "research", "product", "evidence", "export"}:
-        raise ValueError("unsupported retention_class for Node output")
-    payload_by_hash = _index_executed_payloads(executed_payloads)
-    expected_execution = {
-        item.partition_key_hash for item in plan.partitions if item.disposition == "execute"
-    }
-    if set(payload_by_hash) != expected_execution:
-        raise ValueError("executed payloads must exactly match planned execute partitions")
-    context = _load_publication_context(
+    bundle = publish_node_output_bundle(
         engine,
+        object_store=object_store,
         node_run_id=node_run_id,
-        output_port_key=output_port_key,
+        plan=plan,
+        outputs=(NodeOutputPayload(output_port_key, executed_payloads, retention_class),),
         encoding_key=encoding_key,
         encoding_version=encoding_version,
     )
-    prepared = _prepare_partitions(
+    return bundle.outputs[0]
+
+
+def publish_node_output_bundle(
+    engine: Engine,
+    *,
+    object_store: LocalPayloadObjectStore,
+    node_run_id: uuid.UUID,
+    plan: IncrementalRunPlan,
+    outputs: tuple[NodeOutputPayload, ...],
+    encoding_key: str = "canonical_parquet",
+    encoding_version: int = 1,
+) -> PublishedNodeOutputBundle:
+    """Publish every declared output port in one all-or-nothing transaction."""
+
+    if not outputs:
+        raise ValueError("an output bundle must contain at least one output")
+    output_keys = tuple(item.output_port_key for item in outputs)
+    if len(set(output_keys)) != len(output_keys):
+        raise ValueError("output bundle port keys must be unique")
+    contexts = _load_bundle_contexts(
         engine,
-        object_store=object_store,
-        context=context,
-        plan=plan,
-        payload_by_hash=payload_by_hash,
-    )
-    dependencies = _publication_dependencies(engine, context, prepared)
-    partition_identity = tuple(
-        {
-            "ordinal": ordinal,
-            "partition_key_hash": item.work.partition_key_hash,
-            "descriptor_hash": item.descriptor_hash,
-            "payload_partition_id": item.payload_partition_id,
-        }
-        for ordinal, item in enumerate(prepared)
-    )
-    logical_fingerprint = sha256_hexdigest(
-        {
-            "payload_contract_version_id": context.payload_contract_version_id,
-            "partitions": tuple(item.descriptor_hash for item in prepared),
-        }
-    )
-    manifest_hash = sha256_hexdigest(
-        {
-            "node_run_id": node_run_id,
-            "output_port_key": output_port_key,
-            "physical_encoding_version_id": context.physical_encoding_version_id,
-            "logical_payload_fingerprint": logical_fingerprint,
-            "partitions": partition_identity,
-        }
-    )
-    semantic_payload = {
-        "node_run_id": node_run_id,
-        "output_port_key": output_port_key,
-        "payload_contract_version_id": context.payload_contract_version_id,
-        "logical_payload_fingerprint": logical_fingerprint,
-        "partition_descriptors": tuple(item.descriptor_hash for item in prepared),
-    }
-    content_payload = {
-        **semantic_payload,
-        "physical_encoding_version_id": context.physical_encoding_version_id,
-        "manifest_hash": manifest_hash,
-        "partitions": partition_identity,
-    }
-    publication = ArtifactService(engine).publish(
-        artifact_type="v022_payload_manifest",
-        artifact_key=f"node-output:{node_run_id}:{output_port_key}",
-        version_number=1,
-        semantic_payload=semantic_payload,
-        content_payload=content_payload,
-        dependencies=dependencies,
-        reason=f"publish Node Run output {node_run_id}:{output_port_key}",
-        draft_writer=partial(
-            _write_manifest,
-            context=context,
-            prepared=prepared,
-            logical_fingerprint=logical_fingerprint,
-            manifest_hash=manifest_hash,
-            retention_class=retention_class,
-        ),
-    )
-    with engine.connect() as connection:
-        manifest_id = connection.execute(
-            text(
-                "SELECT payload_manifest_id FROM data.payload_manifest "
-                "WHERE artifact_id=:artifact_id"
-            ),
-            {"artifact_id": publication.artifact_id},
-        ).scalar_one()
-    return PublishedNodeOutput(
         node_run_id=node_run_id,
-        payload_manifest_id=manifest_id,
-        manifest_artifact_id=publication.artifact_id,
-        payload_partition_ids=tuple(item.payload_partition_id for item in prepared),
-        executed_partition_count=sum(item.work.disposition == "execute" for item in prepared),
-        reused_partition_count=sum(item.work.disposition == "reuse" for item in prepared),
-        reused_publication=publication.reused,
+        output_port_keys=output_keys,
+        encoding_key=encoding_key,
+        encoding_version=encoding_version,
     )
+    if len(outputs) > 1 and plan.reuse_count and any(
+        set(item.reused_partition_ids)
+        != {
+            work.partition_key_hash
+            for work in plan.partitions
+            if work.disposition == "reuse"
+        }
+        for item in outputs
+    ):
+        raise ValueError(
+            "multi-output reuse requires a prior Payload Partition id per port and partition"
+        )
+    prepared_outputs = tuple(
+        _prepare_output(
+            engine,
+            object_store=object_store,
+            context=contexts[item.output_port_key],
+            plan=plan,
+            payload=item,
+        )
+        for item in sorted(outputs, key=lambda candidate: candidate.output_port_key)
+    )
+    return _publish_prepared_bundle(engine, node_run_id, prepared_outputs)
 
 
 def _load_publication_context(
@@ -231,10 +225,7 @@ def _load_publication_context(
                     """
                     SELECT run.status,run.artifact_id,artifact.status AS artifact_status,
                            port.payload_contract_version_id,
-                           encoding.physical_encoding_version_id,encoding.file_extension,
-                           (SELECT count(*) FROM processing.node_port candidate
-                             WHERE candidate.node_version_id=run.node_version_id
-                               AND candidate.direction='output') AS output_port_count
+                           encoding.physical_encoding_version_id,encoding.file_extension
                     FROM processing.node_run run
                     JOIN lineage.artifact artifact ON artifact.artifact_id=run.artifact_id
                     JOIN processing.node_port port
@@ -262,8 +253,6 @@ def _load_publication_context(
         raise ValueError("Node Run artifact must be published before its output")
     if row["status"] not in {"running", "completed"}:
         raise ValueError("Node Run output cannot be published from its current status")
-    if row["output_port_count"] != 1:
-        raise ValueError("multi-output Node publication requires an atomic output bundle")
     return _PublicationContext(
         node_run_id=node_run_id,
         producer_artifact_id=row["artifact_id"],
@@ -274,6 +263,46 @@ def _load_publication_context(
     )
 
 
+def _load_bundle_contexts(
+    engine: Engine,
+    *,
+    node_run_id: uuid.UUID,
+    output_port_keys: tuple[str, ...],
+    encoding_key: str,
+    encoding_version: int,
+) -> dict[str, _PublicationContext]:
+    with engine.connect() as connection:
+        declared = tuple(
+            connection.execute(
+                text(
+                    """
+                    SELECT port.port_key
+                    FROM processing.node_run run
+                    JOIN processing.node_port port
+                      ON port.node_version_id=run.node_version_id
+                    WHERE run.node_run_id=:node_run_id AND port.direction='output'
+                    ORDER BY port.port_key
+                    """
+                ),
+                {"node_run_id": node_run_id},
+            ).scalars()
+        )
+    if not declared:
+        raise ValueError("unknown Node Run or Node Version has no output ports")
+    if tuple(sorted(output_port_keys)) != declared:
+        raise ValueError("atomic output bundle must contain every declared output port")
+    return {
+        port_key: _load_publication_context(
+            engine,
+            node_run_id=node_run_id,
+            output_port_key=port_key,
+            encoding_key=encoding_key,
+            encoding_version=encoding_version,
+        )
+        for port_key in declared
+    }
+
+
 def _prepare_partitions(
     engine: Engine,
     *,
@@ -281,14 +310,17 @@ def _prepare_partitions(
     context: _PublicationContext,
     plan: IncrementalRunPlan,
     payload_by_hash: Mapping[str, ExecutedPartitionPayload],
+    reused_partition_ids: Mapping[str, str] | None = None,
 ) -> tuple[_PreparedPartition, ...]:
     result: list[_PreparedPartition] = []
     with engine.connect() as connection:
         for work in plan.partitions:
             if work.disposition == "reuse":
-                if work.reused_payload_partition_id is None:
+                override = (reused_partition_ids or {}).get(work.partition_key_hash)
+                reused_partition_id = override or work.reused_payload_partition_id
+                if reused_partition_id is None:
                     raise ValueError("reused work is missing payload_partition_id")
-                partition_id = uuid.UUID(work.reused_payload_partition_id)
+                partition_id = uuid.UUID(reused_partition_id)
                 row = (
                     connection.execute(
                         text(
@@ -393,6 +425,507 @@ def _publication_dependencies(
     return tuple(dependencies)
 
 
+def _prepare_output(
+    engine: Engine,
+    *,
+    object_store: LocalPayloadObjectStore,
+    context: _PublicationContext,
+    plan: IncrementalRunPlan,
+    payload: NodeOutputPayload,
+) -> _PreparedOutput:
+    if payload.retention_class not in {
+        "cache",
+        "research",
+        "product",
+        "evidence",
+        "export",
+    }:
+        raise ValueError("unsupported retention_class for Node output")
+    payload_by_hash = _index_executed_payloads(payload.executed_payloads)
+    expected_execution = {
+        item.partition_key_hash for item in plan.partitions if item.disposition == "execute"
+    }
+    if set(payload_by_hash) != expected_execution:
+        raise ValueError("executed payloads must exactly match planned execute partitions")
+    prepared = _prepare_partitions(
+        engine,
+        object_store=object_store,
+        context=context,
+        plan=plan,
+        payload_by_hash=payload_by_hash,
+        reused_partition_ids=payload.reused_partition_ids,
+    )
+    dependencies = _publication_dependencies(engine, context, prepared)
+    partition_identity = tuple(
+        {
+            "ordinal": ordinal,
+            "partition_key_hash": item.work.partition_key_hash,
+            "descriptor_hash": item.descriptor_hash,
+            "payload_partition_id": item.payload_partition_id,
+        }
+        for ordinal, item in enumerate(prepared)
+    )
+    logical_fingerprint = sha256_hexdigest(
+        {
+            "payload_contract_version_id": context.payload_contract_version_id,
+            "partitions": tuple(item.descriptor_hash for item in prepared),
+        }
+    )
+    manifest_hash = sha256_hexdigest(
+        {
+            "node_run_id": context.node_run_id,
+            "output_port_key": context.output_port_key,
+            "physical_encoding_version_id": context.physical_encoding_version_id,
+            "logical_payload_fingerprint": logical_fingerprint,
+            "partitions": partition_identity,
+        }
+    )
+    semantic_payload: Mapping[str, object] = {
+        "node_run_id": context.node_run_id,
+        "output_port_key": context.output_port_key,
+        "payload_contract_version_id": context.payload_contract_version_id,
+        "logical_payload_fingerprint": logical_fingerprint,
+        "partition_descriptors": tuple(item.descriptor_hash for item in prepared),
+    }
+    content_payload: Mapping[str, object] = {
+        **semantic_payload,
+        "physical_encoding_version_id": context.physical_encoding_version_id,
+        "manifest_hash": manifest_hash,
+        "partitions": partition_identity,
+    }
+    return _PreparedOutput(
+        context=context,
+        prepared=prepared,
+        dependencies=dependencies,
+        logical_fingerprint=logical_fingerprint,
+        manifest_hash=manifest_hash,
+        semantic_payload=semantic_payload,
+        content_payload=content_payload,
+        retention_class=payload.retention_class,
+    )
+
+
+def _publish_prepared_bundle(
+    engine: Engine,
+    node_run_id: uuid.UUID,
+    outputs: tuple[_PreparedOutput, ...],
+) -> PublishedNodeOutputBundle:
+    bundle_fingerprint = sha256_hexdigest(
+        tuple(
+            (item.context.output_port_key, item.manifest_hash)
+            for item in sorted(outputs, key=lambda candidate: candidate.context.output_port_key)
+        )
+    )
+    with engine.begin() as connection:
+        connection.execute(
+            text("SELECT pg_advisory_xact_lock(hashtextextended(:key,0))"),
+            {"key": f"v022-node-output-bundle:{node_run_id}"},
+        )
+        published_outputs: list[PublishedNodeOutput] = []
+        output_dependencies: list[DependencyInput] = []
+        output_members: list[tuple[str, uuid.UUID]] = []
+        for item in outputs:
+            artifact_id, artifact_reused, manifest_id = _publish_artifact_in_connection(
+                connection,
+                artifact_type="v022_payload_manifest",
+                artifact_key=(
+                    f"node-output:{node_run_id}:{item.context.output_port_key}"
+                ),
+                version_number=1,
+                semantic_payload=item.semantic_payload,
+                content_payload=item.content_payload,
+                dependencies=item.dependencies,
+                reason=(
+                    f"publish Node Run output {node_run_id}:"
+                    f"{item.context.output_port_key}"
+                ),
+                draft_writer=partial(_write_prepared_manifest, output=item),
+            )
+            if manifest_id is None:
+                manifest_id = connection.execute(
+                    text(
+                        "SELECT payload_manifest_id FROM data.payload_manifest "
+                        "WHERE artifact_id=:artifact_id"
+                    ),
+                    {"artifact_id": artifact_id},
+                ).scalar_one()
+            output_members.append((item.context.output_port_key, manifest_id))
+            output_dependencies.append(
+                DependencyInput(
+                    artifact_id,
+                    "output_manifest",
+                    len(output_dependencies) + 1,
+                )
+            )
+            published_outputs.append(
+                PublishedNodeOutput(
+                    node_run_id=node_run_id,
+                    payload_manifest_id=manifest_id,
+                    manifest_artifact_id=artifact_id,
+                    payload_partition_ids=tuple(
+                        partition.payload_partition_id for partition in item.prepared
+                    ),
+                    executed_partition_count=sum(
+                        partition.work.disposition == "execute"
+                        for partition in item.prepared
+                    ),
+                    reused_partition_count=sum(
+                        partition.work.disposition == "reuse"
+                        for partition in item.prepared
+                    ),
+                    reused_publication=artifact_reused,
+                )
+            )
+        producer_artifact_id = outputs[0].context.producer_artifact_id
+        _finalize_node_run(connection, node_run_id)
+        bundle_semantic: Mapping[str, object] = {
+            "node_run_id": node_run_id,
+            "bundle_fingerprint": bundle_fingerprint,
+            "outputs": tuple(
+                (item.context.output_port_key, item.logical_fingerprint)
+                for item in outputs
+            ),
+        }
+        bundle_content: Mapping[str, object] = {
+            **bundle_semantic,
+            "manifests": tuple(output_members),
+        }
+        bundle_id = uuid.uuid5(
+            uuid.NAMESPACE_URL, f"bird-v022:node-output-bundle:{bundle_fingerprint}"
+        )
+        bundle_artifact_id, bundle_reused, _ = _publish_artifact_in_connection(
+            connection,
+            artifact_type="v022_node_output_bundle",
+            artifact_key=str(node_run_id),
+            version_number=1,
+            semantic_payload=bundle_semantic,
+            content_payload=bundle_content,
+            dependencies=(
+                DependencyInput(producer_artifact_id, "producer_node_run", 0),
+                *output_dependencies,
+            ),
+            reason=f"publish atomic Node Run output bundle {node_run_id}",
+            draft_writer=partial(
+                _write_output_bundle,
+                bundle_id=bundle_id,
+                node_run_id=node_run_id,
+                bundle_fingerprint=bundle_fingerprint,
+                members=tuple(output_members),
+            ),
+        )
+    return PublishedNodeOutputBundle(
+        node_run_id=node_run_id,
+        node_output_bundle_id=bundle_id,
+        bundle_artifact_id=bundle_artifact_id,
+        outputs=tuple(published_outputs),
+        reused_publication=bundle_reused,
+    )
+
+
+def _finalize_node_run(connection: Connection, node_run_id: uuid.UUID) -> None:
+    connection.execute(
+        text(
+            """
+            UPDATE processing.node_run_partition SET status='completed'
+            WHERE node_run_id=:node_run_id AND status='planned'
+            """
+        ),
+        {"node_run_id": node_run_id},
+    )
+    connection.execute(
+        text(
+            """
+            UPDATE processing.node_run SET status='completed',completed_at=:completed_at
+            WHERE node_run_id=:node_run_id AND status='running'
+            """
+        ),
+        {"node_run_id": node_run_id, "completed_at": datetime.now(UTC)},
+    )
+
+
+def _write_prepared_manifest(
+    connection: Connection, artifact_id: uuid.UUID, *, output: _PreparedOutput
+) -> uuid.UUID:
+    return _write_manifest(
+        connection,
+        artifact_id,
+        context=output.context,
+        prepared=output.prepared,
+        logical_fingerprint=output.logical_fingerprint,
+        manifest_hash=output.manifest_hash,
+        retention_class=output.retention_class,
+        finalize_run=False,
+    )
+
+
+def _write_output_bundle(
+    connection: Connection,
+    artifact_id: uuid.UUID,
+    *,
+    bundle_id: uuid.UUID,
+    node_run_id: uuid.UUID,
+    bundle_fingerprint: str,
+    members: tuple[tuple[str, uuid.UUID], ...],
+) -> None:
+    connection.execute(
+        text(
+            """
+            INSERT INTO processing.node_output_bundle (
+              node_output_bundle_id,node_run_id,artifact_id,bundle_fingerprint,output_count
+            ) VALUES (:bundle_id,:node_run_id,:artifact_id,:fingerprint,:output_count)
+            """
+        ),
+        {
+            "bundle_id": bundle_id,
+            "node_run_id": node_run_id,
+            "artifact_id": artifact_id,
+            "fingerprint": bundle_fingerprint,
+            "output_count": len(members),
+        },
+    )
+    for ordinal, (port_key, manifest_id) in enumerate(members):
+        connection.execute(
+            text(
+                """
+                INSERT INTO processing.node_output_bundle_member (
+                  node_output_bundle_id,output_port_key,payload_manifest_id,ordinal
+                ) VALUES (:bundle_id,:port_key,:manifest_id,:ordinal)
+                """
+            ),
+            {
+                "bundle_id": bundle_id,
+                "port_key": port_key,
+                "manifest_id": manifest_id,
+                "ordinal": ordinal,
+            },
+        )
+
+
+def _publish_artifact_in_connection(
+    connection: Connection,
+    *,
+    artifact_type: str,
+    artifact_key: str,
+    version_number: int,
+    semantic_payload: Mapping[str, object],
+    content_payload: Mapping[str, object],
+    dependencies: tuple[DependencyInput, ...],
+    reason: str,
+    draft_writer: Callable[[Connection, uuid.UUID], uuid.UUID | None],
+) -> tuple[uuid.UUID, bool, uuid.UUID | None]:
+    dependency_rows = []
+    for dependency in dependencies:
+        row = connection.execute(
+            text(
+                "SELECT artifact_id,status,semantic_fingerprint,content_hash "
+                "FROM lineage.artifact WHERE artifact_id=:artifact_id"
+            ),
+            {"artifact_id": dependency.artifact_id},
+        ).mappings().one_or_none()
+        if row is None or row["status"] != "published":
+            raise ValueError("atomic bundle dependency is not published")
+        dependency_rows.append(row)
+    semantic_fingerprint = sha256_hexdigest(
+        {
+            "artifact_identity": {
+                "artifact_type": artifact_type,
+                "artifact_key": artifact_key,
+                "version_number": version_number,
+            },
+            "semantic_payload": semantic_payload,
+            "dependencies": [
+                {
+                    "role": dependency.role,
+                    "ordinal": dependency.ordinal,
+                    "semantic_fingerprint": row["semantic_fingerprint"],
+                }
+                for dependency, row in zip(dependencies, dependency_rows, strict=True)
+            ],
+        }
+    )
+    content_hash = sha256_hexdigest(
+        {
+            "semantic_fingerprint": semantic_fingerprint,
+            "content_payload": content_payload,
+            "dependencies": [
+                {
+                    "role": dependency.role,
+                    "ordinal": dependency.ordinal,
+                    "content_hash": row["content_hash"],
+                }
+                for dependency, row in zip(dependencies, dependency_rows, strict=True)
+            ],
+        }
+    )
+    artifact = connection.execute(
+        text(
+            """
+            SELECT artifact_id,status,semantic_fingerprint,content_hash
+            FROM lineage.artifact
+            WHERE artifact_type=:artifact_type AND artifact_key=:artifact_key
+              AND version_number=:version_number
+            FOR UPDATE
+            """
+        ),
+        {
+            "artifact_type": artifact_type,
+            "artifact_key": artifact_key,
+            "version_number": version_number,
+        },
+    ).mappings().one_or_none()
+    if artifact is not None and artifact["status"] != "draft":
+        if artifact["status"] != "published":
+            raise ValueError("atomic bundle artifact is not reusable")
+        if (
+            artifact["semantic_fingerprint"] != semantic_fingerprint
+            or artifact["content_hash"] != content_hash
+        ):
+            raise ValueError("atomic bundle artifact identity conflicts with existing content")
+        return artifact["artifact_id"], True, None
+    artifact_id = artifact["artifact_id"] if artifact is not None else uuid.uuid4()
+    if artifact is None:
+        connection.execute(
+            text(
+                """
+                INSERT INTO lineage.artifact (
+                  artifact_id,artifact_type,artifact_key,version_number,status
+                ) VALUES (:artifact_id,:artifact_type,:artifact_key,:version_number,'draft')
+                """
+            ),
+            {
+                "artifact_id": artifact_id,
+                "artifact_type": artifact_type,
+                "artifact_key": artifact_key,
+                "version_number": version_number,
+            },
+        )
+    connection.execute(
+        text("DELETE FROM lineage.artifact_dependency WHERE artifact_id=:artifact_id"),
+        {"artifact_id": artifact_id},
+    )
+    for dependency in dependencies:
+        connection.execute(
+            text(
+                """
+                INSERT INTO lineage.artifact_dependency (
+                  artifact_dependency_id,artifact_id,depends_on_artifact_id,role,ordinal
+                ) VALUES (:id,:artifact_id,:depends_on,:role,:ordinal)
+                """
+            ),
+            {
+                "id": uuid.uuid4(),
+                "artifact_id": artifact_id,
+                "depends_on": dependency.artifact_id,
+                "role": dependency.role,
+                "ordinal": dependency.ordinal,
+            },
+        )
+    writer_result = draft_writer(connection, artifact_id)
+    _set_status_context(connection, reason)
+    connection.execute(
+        text(
+            """
+            UPDATE lineage.artifact
+            SET semantic_fingerprint=:semantic_fingerprint,content_hash=:content_hash,
+                published_at=:published_at,status='published'
+            WHERE artifact_id=:artifact_id
+            """
+        ),
+        {
+            "artifact_id": artifact_id,
+            "semantic_fingerprint": semantic_fingerprint,
+            "content_hash": content_hash,
+            "published_at": datetime.now(UTC),
+        },
+    )
+    manifest, lineage_hash = _build_lineage_manifest(connection, artifact_id)
+    connection.execute(
+        text(
+            """
+            INSERT INTO lineage.lineage_manifest (
+              lineage_manifest_id,root_artifact_id,root_content_hash,manifest_hash,
+              canonical_version,manifest
+            ) VALUES (
+              :id,:artifact_id,:content_hash,:manifest_hash,:canonical_version,
+              CAST(:manifest AS jsonb)
+            )
+            """
+        ),
+        {
+            "id": uuid.uuid4(),
+            "artifact_id": artifact_id,
+            "content_hash": content_hash,
+            "manifest_hash": lineage_hash,
+            "canonical_version": CANONICAL_SERIALIZATION_VERSION,
+            "manifest": _json(manifest),
+        },
+    )
+    return artifact_id, False, writer_result
+
+
+def _set_status_context(connection: Connection, reason: str) -> None:
+    connection.execute(
+        text(
+            "SELECT set_config('style_rotation.status_event_id',:event_id,true),"
+            "set_config('style_rotation.status_reason',:reason,true)"
+        ),
+        {"event_id": str(uuid.uuid4()), "reason": reason},
+    )
+
+
+def _build_lineage_manifest(
+    connection: Connection, root_artifact_id: uuid.UUID
+) -> tuple[dict[str, object], str]:
+    artifacts = connection.execute(
+        text(
+            """
+            WITH RECURSIVE tree(artifact_id) AS (
+              SELECT :root_artifact_id
+              UNION
+              SELECT dependency.depends_on_artifact_id
+              FROM lineage.artifact_dependency dependency
+              JOIN tree ON dependency.artifact_id=tree.artifact_id
+            )
+            SELECT artifact_id,artifact_type,artifact_key,version_number,
+                   semantic_fingerprint,content_hash
+            FROM lineage.artifact WHERE artifact_id IN (SELECT artifact_id FROM tree)
+            ORDER BY artifact_type,artifact_key,version_number,artifact_id
+            """
+        ),
+        {"root_artifact_id": root_artifact_id},
+    ).mappings().all()
+    artifact_ids = [row["artifact_id"] for row in artifacts]
+    dependencies = connection.execute(
+        text(
+            """
+            SELECT artifact_id,depends_on_artifact_id,role,ordinal
+            FROM lineage.artifact_dependency
+            WHERE artifact_id = ANY(:artifact_ids)
+            ORDER BY artifact_id,role,ordinal,depends_on_artifact_id
+            """
+        ),
+        {"artifact_ids": artifact_ids},
+    ).mappings().all()
+    manifest: dict[str, object] = {
+        "root_artifact_id": str(root_artifact_id),
+        "artifacts": [_json_row(row) for row in artifacts],
+        "dependencies": [_json_row(row) for row in dependencies],
+    }
+    return manifest, sha256_hexdigest(manifest)
+
+
+def _json_row(row: RowMapping) -> dict[str, object]:
+    result: dict[str, object] = {}
+    for key, value in row.items():
+        if isinstance(value, uuid.UUID):
+            result[key] = str(value)
+        elif isinstance(value, datetime):
+            result[key] = value.isoformat()
+        else:
+            result[key] = value
+    return result
+
+
 def _write_manifest(
     connection: Connection,
     artifact_id: uuid.UUID,
@@ -402,7 +935,8 @@ def _write_manifest(
     logical_fingerprint: str,
     manifest_hash: str,
     retention_class: str,
-) -> None:
+    finalize_run: bool = True,
+) -> uuid.UUID:
     persisted = (
         connection.execute(
             text(
@@ -592,7 +1126,7 @@ def _write_manifest(
                 "ordinal": ordinal,
             },
         )
-        if item.work.disposition == "execute":
+        if finalize_run and item.work.disposition == "execute":
             connection.execute(
                 text(
                     """
@@ -620,16 +1154,18 @@ def _write_manifest(
             "manifest_id": manifest_id,
         },
     )
-    connection.execute(
-        text(
-            """
-            UPDATE processing.node_run
-            SET status='completed',completed_at=:completed_at
-            WHERE node_run_id=:node_run_id AND status='running'
-            """
-        ),
-        {"node_run_id": context.node_run_id, "completed_at": datetime.now(UTC)},
-    )
+    if finalize_run:
+        connection.execute(
+            text(
+                """
+                UPDATE processing.node_run
+                SET status='completed',completed_at=:completed_at
+                WHERE node_run_id=:node_run_id AND status='running'
+                """
+            ),
+            {"node_run_id": context.node_run_id, "completed_at": datetime.now(UTC)},
+        )
+    return manifest_id
 
 
 def _index_executed_payloads(

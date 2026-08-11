@@ -19,6 +19,7 @@ from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.lineage.service import ArtifactService, DependencyInput
 from style_rotation.persistence.database import reset_database
 from style_rotation.persistence.session import create_postgres_engine
+from style_rotation.v022 import payload_runtime
 from style_rotation.v022.incremental_runtime import (
     IncrementalExecutionContract,
     OutputPartition,
@@ -29,7 +30,9 @@ from style_rotation.v022.incremental_runtime import (
 from style_rotation.v022.payload_runtime import (
     ExecutedPartitionPayload,
     LocalPayloadObjectStore,
+    NodeOutputPayload,
     publish_node_output,
+    publish_node_output_bundle,
 )
 from style_rotation.v022.publication import (
     CatalogPublicationContext,
@@ -50,6 +53,7 @@ CONTEXT = CatalogPublicationContext(
 @pytest.mark.skipif(not DATABASE_URL, reason="STYLE_ROTATION_TEST_DATABASE_URL is not set")
 def test_append_publishes_new_manifest_reusing_immutable_old_partitions(
     tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     assert DATABASE_URL is not None
     reset_database(DATABASE_URL, "style_rotation_test", "test")
@@ -170,9 +174,10 @@ def test_append_publishes_new_manifest_reusing_immutable_old_partitions(
         )
 
     with engine.connect() as connection:
-        multi = connection.execute(
-            text(
-                """
+        multi_rows = (
+            connection.execute(
+                text(
+                    """
                 SELECT version.node_version_id,version.artifact_id,
                        version.execution_contract,port.port_key
                 FROM processing.node_version version
@@ -181,10 +186,14 @@ def test_append_publishes_new_manifest_reusing_immutable_old_partitions(
                 JOIN processing.node_port port ON port.node_version_id=version.node_version_id
                 WHERE variant.variant_key='amihud_daily_primitives__canonical'
                   AND port.direction='output'
-                ORDER BY port.ordinal LIMIT 1
+                ORDER BY port.ordinal
                 """
+                )
             )
-        ).mappings().one()
+            .mappings()
+            .all()
+        )
+    multi = multi_rows[0]
     multi_document = multi["execution_contract"]
     multi_contract = IncrementalExecutionContract(
         execution_mode=multi_document["execution_mode"],
@@ -209,6 +218,147 @@ def test_append_publishes_new_manifest_reusing_immutable_old_partitions(
             plan=multi_plan,
             executed_payloads=(_payload(multi_plan.partitions[0], 0),),
         )
+    multi_outputs = tuple(
+        NodeOutputPayload(
+            row["port_key"],
+            (_payload(multi_plan.partitions[0], ordinal + 10),),
+        )
+        for ordinal, row in enumerate(multi_rows)
+    )
+    multi_bundle = publish_node_output_bundle(
+        engine,
+        object_store=store,
+        node_run_id=multi_run,
+        plan=multi_plan,
+        outputs=multi_outputs,
+    )
+    multi_retry = publish_node_output_bundle(
+        engine,
+        object_store=store,
+        node_run_id=multi_run,
+        plan=multi_plan,
+        outputs=multi_outputs,
+    )
+    assert len(multi_bundle.outputs) == 3
+    assert multi_retry.reused_publication is True
+    assert multi_retry.node_output_bundle_id == multi_bundle.node_output_bundle_id
+    with engine.connect() as connection:
+        atomic_counts = connection.execute(
+            text(
+                """
+                SELECT
+                  (SELECT count(*) FROM processing.node_output_bundle_member
+                    WHERE node_output_bundle_id=:bundle_id),
+                  (SELECT count(*) FROM processing.node_run_output
+                    WHERE node_run_id=:node_run_id),
+                  (SELECT status FROM processing.node_run WHERE node_run_id=:node_run_id)
+                """
+            ),
+            {"bundle_id": multi_bundle.node_output_bundle_id, "node_run_id": multi_run},
+        ).one()
+    assert atomic_counts == (3, 3, "completed")
+    with pytest.raises(DBAPIError, match="append-only"), engine.begin() as connection:
+        connection.execute(
+            text(
+                "UPDATE processing.node_output_bundle SET output_count=2 "
+                "WHERE node_output_bundle_id=:bundle_id"
+            ),
+            {"bundle_id": multi_bundle.node_output_bundle_id},
+        )
+
+    failed_run = _publish_node_run(engine, multi["node_version_id"], multi["artifact_id"])
+    record_partition_plan(engine, node_run_id=failed_run, plan=multi_plan)
+    invalid_outputs = tuple(
+        NodeOutputPayload(
+            row["port_key"],
+            (
+                ExecutedPartitionPayload(
+                    multi_plan.partitions[0].partition_key_hash,
+                    b"not-parquet"
+                    if ordinal == 1
+                    else _payload(multi_plan.partitions[0], ordinal + 20).content,
+                    {},
+                ),
+            ),
+        )
+        for ordinal, row in enumerate(multi_rows)
+    )
+    with pytest.raises(ValueError, match="not valid Parquet"):
+        publish_node_output_bundle(
+            engine,
+            object_store=store,
+            node_run_id=failed_run,
+            plan=multi_plan,
+            outputs=invalid_outputs,
+        )
+    with engine.connect() as connection:
+        failed_counts = connection.execute(
+            text(
+                """
+                SELECT
+                  (SELECT count(*) FROM processing.node_run_output
+                    WHERE node_run_id=:node_run_id),
+                  (SELECT count(*) FROM processing.node_output_bundle
+                    WHERE node_run_id=:node_run_id),
+                  (SELECT status FROM processing.node_run WHERE node_run_id=:node_run_id)
+                """
+            ),
+            {"node_run_id": failed_run},
+        ).one()
+    assert failed_counts == (0, 0, "running")
+
+    rollback_run = _publish_node_run(engine, multi["node_version_id"], multi["artifact_id"])
+    record_partition_plan(engine, node_run_id=rollback_run, plan=multi_plan)
+    valid_outputs = tuple(
+        NodeOutputPayload(
+            row["port_key"],
+            (_payload(multi_plan.partitions[0], ordinal + 30),),
+        )
+        for ordinal, row in enumerate(multi_rows)
+    )
+    original_writer = payload_runtime._write_prepared_manifest
+    write_count = 0
+
+    def fail_second_manifest(
+        connection: Connection,
+        artifact_id: uuid.UUID,
+        *,
+        output: object,
+    ) -> uuid.UUID:
+        nonlocal write_count
+        write_count += 1
+        if write_count == 2:
+            raise RuntimeError("injected second-output failure")
+        return original_writer(connection, artifact_id, output=output)
+
+    monkeypatch.setattr(payload_runtime, "_write_prepared_manifest", fail_second_manifest)
+    with pytest.raises(RuntimeError, match="second-output"):
+        publish_node_output_bundle(
+            engine,
+            object_store=store,
+            node_run_id=rollback_run,
+            plan=multi_plan,
+            outputs=valid_outputs,
+        )
+    with engine.connect() as connection:
+        rollback_counts = connection.execute(
+            text(
+                """
+                SELECT
+                  (SELECT count(*) FROM processing.node_run_output
+                    WHERE node_run_id=:node_run_id),
+                  (SELECT count(*) FROM processing.node_output_bundle
+                    WHERE node_run_id=:node_run_id),
+                  (SELECT count(*) FROM data.payload_manifest manifest
+                    JOIN processing.node_run run
+                      ON run.artifact_id=manifest.producer_artifact_id
+                    WHERE run.node_run_id=:node_run_id),
+                  (SELECT status FROM processing.node_run WHERE node_run_id=:node_run_id)
+                """
+            ),
+            {"node_run_id": rollback_run},
+        ).one()
+    assert rollback_counts == (0, 0, 0, "running")
     engine.dispose()
 
 

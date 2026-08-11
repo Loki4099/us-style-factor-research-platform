@@ -53,7 +53,7 @@ CONTEXT = CatalogPublicationContext(
 
 class _Reader:
     def database_revision(self) -> str:
-        return "20260811_59_v022_parity"
+        return "20260811_60_v022_bundle"
 
 
 def _publish_workspace_context(engine: Engine) -> None:
