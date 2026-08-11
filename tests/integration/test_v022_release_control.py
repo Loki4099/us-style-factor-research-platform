@@ -132,23 +132,23 @@ def test_release_control_requires_exact_evidence_and_recovery_drills() -> None:
             gate_evidence={"parity_gate_artifact_id": evidence["parity_gate_artifact_id"]},
         )
 
-    recovery = service.transition(
-        target="explicit_eligible",
-        reason_code="controlled_recovery",
-        reason="impact analysis and recovery drills passed",
-        requested_by="incident_commander",
-        gate_evidence={
-            key: evidence[key]
-            for key in (
-                "incident_impact_analysis_artifact_id",
-                "parity_gate_artifact_id",
-                "restore_drill_artifact_id",
-                "rollback_drill_artifact_id",
-            )
-        },
-    )
-    assert recovery.from_state == "maintenance_read_only"
-    assert service.current().state == "explicit_eligible"
+    with pytest.raises(ValueError, match="wrong Artifact type"):
+        service.transition(
+            target="explicit_eligible",
+            reason_code="controlled_recovery",
+            reason="generic labels cannot impersonate formal recovery drills",
+            requested_by="incident_commander",
+            gate_evidence={
+                key: evidence[key]
+                for key in (
+                    "incident_impact_analysis_artifact_id",
+                    "parity_gate_artifact_id",
+                    "restore_drill_artifact_id",
+                    "rollback_drill_artifact_id",
+                )
+            },
+        )
+    assert service.current().state == "maintenance_read_only"
 
     with engine.begin() as connection, pytest.raises(DBAPIError, match="append-only"):
         connection.execute(
@@ -156,6 +156,6 @@ def test_release_control_requires_exact_evidence_and_recovery_drills() -> None:
                 "UPDATE workspace.v022_release_transition SET reason='rewrite' "
                 "WHERE release_transition_id=:transition"
             ),
-            {"transition": recovery.release_transition_id},
+            {"transition": rollback.release_transition_id},
         )
     engine.dispose()

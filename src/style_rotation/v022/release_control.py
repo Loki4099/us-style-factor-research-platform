@@ -51,6 +51,8 @@ _EXPECTED_EVIDENCE_TYPES = {
     "shadow_plan_artifact_id": "v022_shadow_plan",
     "shadow_coverage_artifact_id": "v022_shadow_coverage_evidence",
     "operations_readiness_artifact_id": "v022_operations_readiness_evidence",
+    "restore_drill_artifact_id": "v022_restore_drill_evidence",
+    "rollback_drill_artifact_id": "v022_rollback_drill_evidence",
 }
 
 
@@ -256,6 +258,85 @@ class ReleaseControlService:
                     )
                     if ready is not True:
                         raise ValueError("Operations Readiness evidence is not ready for default")
+                if key == "restore_drill_artifact_id":
+                    restore_row = connection.execute(
+                        text(
+                            "SELECT restore_drill_snapshot_id,ready_for_gate,"
+                            "expected_object_count FROM ops.v022_restore_drill_snapshot "
+                            "WHERE artifact_id=:artifact"
+                        ),
+                        {"artifact": artifact_id},
+                    ).mappings().one_or_none()
+                    if restore_row is None or restore_row["ready_for_gate"] is not True:
+                        raise ValueError("Restore Drill evidence is not ready for release")
+                    uncovered = connection.scalar(
+                        text(
+                            """
+                            SELECT count(*) FROM (
+                              SELECT DISTINCT manifest.payload_manifest_id,
+                                     object.payload_object_id
+                              FROM data.payload_manifest manifest
+                              JOIN lineage.artifact artifact
+                                ON artifact.artifact_id=manifest.artifact_id
+                              JOIN data.payload_manifest_partition link
+                                ON link.payload_manifest_id=manifest.payload_manifest_id
+                              JOIN data.payload_partition partition
+                                ON partition.payload_partition_id=link.payload_partition_id
+                              JOIN data.payload_object object
+                                ON object.payload_object_id=partition.payload_object_id
+                              WHERE manifest.retention_class IN
+                                    ('product','evidence','export','legal_hold')
+                                AND manifest.materialization_state='materialized'
+                                AND artifact.status='published'
+                            ) current_object
+                            WHERE NOT EXISTS (
+                              SELECT 1 FROM ops.v022_restore_drill_object evidence
+                              WHERE evidence.restore_drill_snapshot_id=:snapshot
+                                AND evidence.payload_manifest_id=current_object.payload_manifest_id
+                                AND evidence.payload_object_id=current_object.payload_object_id
+                                AND evidence.passed
+                            )
+                            """
+                        ),
+                        {"snapshot": restore_row["restore_drill_snapshot_id"]},
+                    )
+                    current_count = connection.scalar(
+                        text(
+                            """
+                            SELECT count(*) FROM (
+                              SELECT DISTINCT manifest.payload_manifest_id,
+                                     object.payload_object_id
+                              FROM data.payload_manifest manifest
+                              JOIN lineage.artifact artifact
+                                ON artifact.artifact_id=manifest.artifact_id
+                              JOIN data.payload_manifest_partition link
+                                ON link.payload_manifest_id=manifest.payload_manifest_id
+                              JOIN data.payload_partition partition
+                                ON partition.payload_partition_id=link.payload_partition_id
+                              JOIN data.payload_object object
+                                ON object.payload_object_id=partition.payload_object_id
+                              WHERE manifest.retention_class IN
+                                    ('product','evidence','export','legal_hold')
+                                AND manifest.materialization_state='materialized'
+                                AND artifact.status='published'
+                            ) current_object
+                            """
+                        )
+                    )
+                    if uncovered or current_count != restore_row["expected_object_count"]:
+                        raise ValueError(
+                            "Restore Drill evidence does not cover the current strong roots"
+                        )
+                if key == "rollback_drill_artifact_id":
+                    ready = connection.scalar(
+                        text(
+                            "SELECT ready_for_gate FROM ops.v022_rollback_drill_snapshot "
+                            "WHERE artifact_id=:artifact"
+                        ),
+                        {"artifact": artifact_id},
+                    )
+                    if ready is not True:
+                        raise ValueError("Rollback Drill evidence is not ready for release")
                 rows[key] = row
         return rows
 
