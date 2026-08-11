@@ -1,0 +1,19 @@
+from style_rotation.v022.release_control import ReleaseControlStatus
+
+
+def test_release_control_status_exposes_non_ambiguous_routing_flags() -> None:
+    hidden = ReleaseControlStatus("hidden", 0, None)
+    assert hidden.to_dict() == {
+        "state": "hidden",
+        "transition_sequence": 0,
+        "transition_artifact_id": None,
+        "default_contract": "v0.21",
+        "maintenance_read_only": False,
+        "shadow_runtime_allowed": False,
+        "v021_research_creation_allowed": True,
+        "v022_explicit_creation_allowed": False,
+    }
+    maintenance = ReleaseControlStatus("maintenance_read_only", 5, None)
+    assert maintenance.maintenance_read_only is True
+    assert maintenance.v021_research_creation_allowed is False
+    assert maintenance.v022_explicit_creation_allowed is False

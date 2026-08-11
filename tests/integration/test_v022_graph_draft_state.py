@@ -77,7 +77,7 @@ CONTEXT = CatalogPublicationContext(
 
 class _Reader:
     def database_revision(self) -> str:
-        return "20260811_66_v022_monitoring"
+        return "20260811_67_v022_release"
 
 
 def _publish_workspace_context(engine: Engine) -> None:
