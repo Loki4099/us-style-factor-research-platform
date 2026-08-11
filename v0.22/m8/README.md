@@ -11,6 +11,7 @@ Shadow Enrollment、SLO/告警、restore/rollback drill 和最终 cutover。所�
   Execution Version，禁止跨身份合并观察期。
 - `M8_SHADOW_COVERAGE_CHECKPOINT.md`：发布逐 Session v0.21/v0.22 Comparison，并按每个
   Representative 独立签发 fail-closed Coverage Snapshot。
+- `M8_DUAL_RUN_SCHEDULER_CHECKPOINT.md`：冻结双腿 Runtime Binding，自动创建逐 Session Intent，
+  并以 exact N/N-1 Worker Capability、TTL 与 fencing 执行。
 
-后续仍需双跑调度、worker capability、运维/恢复演练、API mutation guard 和
-cutover Gate。
+后续仍需 Comparator 自动发布、运维/恢复演练、API mutation guard 和 cutover Gate。

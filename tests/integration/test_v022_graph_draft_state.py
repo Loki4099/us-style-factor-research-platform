@@ -58,9 +58,16 @@ from style_rotation.v022.publication import (
     CatalogPublicationContext,
     publish_catalog_release,
 )
+from style_rotation.v022.release_control import ReleaseControlService
 from style_rotation.v022.shadow_coverage import (
     ShadowComparisonService,
     ShadowCoverageService,
+)
+from style_rotation.v022.shadow_dual_run import (
+    RuntimeCapability,
+    ShadowDualRunScheduler,
+    ShadowRuntimeBindingService,
+    ShadowWorkerService,
 )
 from style_rotation.v022.shadow_plan import (
     ShadowContext,
@@ -86,7 +93,7 @@ CONTEXT = CatalogPublicationContext(
 
 class _Reader:
     def database_revision(self) -> str:
-        return "20260811_69_v022_coverage"
+        return "20260811_70_v022_dual_run"
 
 
 def _publish_workspace_context(engine: Engine) -> None:
@@ -958,6 +965,19 @@ def test_explicit_configuration_axes_compile_exact_instances_and_branches() -> N
             ),
         ),
     )
+    scheduler_shadow_plan = shadow_service.publish(
+        plan_key="representative_shadow_scheduler_fixture",
+        version_number=1,
+        representatives=(
+            ShadowRepresentative(
+                context=ShadowContext(
+                    "us_style_rotation_4_etf_sample_v1", "etf", "weekly"
+                ),
+                product_enrollment_id=enrollment.product_enrollment_id,
+                representative_role="shadow_only",
+            ),
+        ),
+    )
     with pytest.raises(ValueError, match="frequency does not match"):
         shadow_service.publish(
             plan_key="invalid_monthly_shadow",
@@ -1084,6 +1104,104 @@ def test_explicit_configuration_axes_compile_exact_instances_and_branches() -> N
         )
         .artifact_id
         for ordinal in (1, 2)
+    )
+    with engine.connect() as connection:
+        scheduler_representative_id = connection.scalar(
+            text(
+                "SELECT shadow_representative_id "
+                "FROM workspace.v022_shadow_representative WHERE shadow_plan_id=:plan"
+            ),
+            {"plan": scheduler_shadow_plan.shadow_plan_id},
+        )
+    assert scheduler_representative_id is not None
+    v021_execution_spec = ArtifactService(engine).publish(
+        artifact_type="v021_shadow_execution_spec",
+        artifact_key="legacy_deterministic_product_runtime_v1",
+        version_number=1,
+        semantic_payload={"runtime_contract": "v0.21", "mode": "shadow_only"},
+        content_payload={"runtime_contract": "v0.21", "mode": "shadow_only"},
+    )
+    v021_capability = RuntimeCapability(
+        "v0.21", "compiler-21.9", "executor-21.9", "1" * 64, "legacy-product"
+    )
+    v022_capability = RuntimeCapability(
+        "v0.22", "compiler-22.0", "executor-22.0", "2" * 64, "v022-product"
+    )
+    runtime_binding = ShadowRuntimeBindingService(engine).publish(
+        shadow_representative_id=scheduler_representative_id,
+        v021_product_enrollment_id=None,
+        v021_execution_spec_artifact_id=v021_execution_spec.artifact_id,
+        comparator_artifact_id=comparator.artifact_id,
+        v021_capability=v021_capability,
+        v022_capability=v022_capability,
+    )
+    runtime_binding_replay = ShadowRuntimeBindingService(engine).publish(
+        shadow_representative_id=scheduler_representative_id,
+        v021_product_enrollment_id=None,
+        v021_execution_spec_artifact_id=v021_execution_spec.artifact_id,
+        comparator_artifact_id=comparator.artifact_id,
+        v021_capability=v021_capability,
+        v022_capability=v022_capability,
+    )
+    ReleaseControlService(engine).transition(
+        target="shadow",
+        reason_code="begin_scheduler_fixture",
+        reason="Enable exact-capability Shadow dual-run scheduling.",
+        requested_by="integration-test",
+        gate_evidence={"shadow_plan_artifact_id": scheduler_shadow_plan.artifact_id},
+        requested_at=datetime(2026, 8, 17, 23, tzinfo=UTC),
+    )
+    scheduler = ShadowDualRunScheduler(engine)
+    scheduled_shadow = scheduler.schedule_due(
+        shadow_runtime_binding_id=runtime_binding.shadow_runtime_binding_id,
+        scheduled_at=datetime(2026, 8, 18, 0, tzinfo=UTC),
+    )
+    scheduled_shadow_replay = scheduler.schedule_due(
+        shadow_runtime_binding_id=runtime_binding.shadow_runtime_binding_id,
+        scheduled_at=datetime(2026, 8, 18, 0, tzinfo=UTC),
+    )
+    expired_worker = ShadowWorkerService(engine, service_principal="shadow-runtime")
+    expired_worker.register(
+        worker_id="expired-n-n1-worker",
+        capabilities=(v021_capability, v022_capability),
+        ttl_seconds=30,
+        registered_at=datetime(2026, 8, 17, 23, 58, tzinfo=UTC),
+    )
+    assert (
+        expired_worker.claim(
+            worker_id="expired-n-n1-worker",
+            claimed_at=datetime(2026, 8, 18, 0, tzinfo=UTC),
+        )
+        is None
+    )
+    exact_worker = ShadowWorkerService(engine, service_principal="shadow-runtime")
+    exact_worker.register(
+        worker_id="exact-n-n1-worker",
+        capabilities=(v021_capability, v022_capability),
+        ttl_seconds=600,
+        registered_at=datetime(2026, 8, 18, 0, tzinfo=UTC),
+    )
+    v021_claim = exact_worker.claim(
+        worker_id="exact-n-n1-worker",
+        claimed_at=datetime(2026, 8, 18, 0, 1, tzinfo=UTC),
+    )
+    assert v021_claim is not None and v021_claim.runtime_contract == "v0.21"
+    exact_worker.complete(
+        v021_claim,
+        worker_id="exact-n-n1-worker",
+        v021_reference_artifact_id=legacy_references[0],
+        completed_at=datetime(2026, 8, 18, 0, 2, tzinfo=UTC),
+    )
+    v022_claim = exact_worker.claim(
+        worker_id="exact-n-n1-worker",
+        claimed_at=datetime(2026, 8, 18, 0, 2, tzinfo=UTC),
+    )
+    assert v022_claim is not None and v022_claim.runtime_contract == "v0.22"
+    exact_worker.complete(
+        v022_claim,
+        worker_id="exact-n-n1-worker",
+        v022_product_decision_id=completed_decision.product_decision_id,
+        completed_at=datetime(2026, 8, 18, 0, 3, tzinfo=UTC),
     )
     shadow_comparisons = ShadowComparisonService(engine)
     matched_shadow = shadow_comparisons.publish(
@@ -1247,6 +1365,12 @@ def test_explicit_configuration_axes_compile_exact_instances_and_branches() -> N
     assert shadow_plan.covers_etf is True
     assert shadow_plan.covers_large_cap is False
     assert shadow_plan_replay.reused is True
+    assert runtime_binding_replay.reused is True
+    assert scheduled_shadow.eligible_session_count == 2
+    assert scheduled_shadow.created_intent_count == 2
+    assert scheduled_shadow.created_work_item_count == 4
+    assert scheduled_shadow_replay.created_intent_count == 0
+    assert scheduled_shadow_replay.created_work_item_count == 0
     assert bridge_gap.oos_eligible is False
     assert completed_decision.oos_eligible is True
     assert completed_replay.reused is True
