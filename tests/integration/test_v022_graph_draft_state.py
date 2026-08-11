@@ -19,6 +19,7 @@ from style_rotation.catalog.scope import publish_research_scope
 from style_rotation.data.calendar import CalendarPublicationService, XNYSCalendarGenerator
 from style_rotation.data.publication import CanonicalDataPublicationService
 from style_rotation.data.service import SnapshotInput, SourceSnapshotService, publish_data_contracts
+from style_rotation.lineage.service import ArtifactService
 from style_rotation.persistence.database import reset_database
 from style_rotation.persistence.session import create_postgres_engine
 from style_rotation.v022.draft_service import (
@@ -30,7 +31,12 @@ from style_rotation.v022.draft_service import (
     GraphDraftRevisionConflict,
     GraphDraftService,
 )
-from style_rotation.v022.experiment_identity import ConfigurationSnapshotService
+from style_rotation.v022.experiment_identity import (
+    CommonEvaluationPanelService,
+    ConfigurationSnapshotService,
+    PanelObservation,
+    ResultEvidenceService,
+)
 from style_rotation.v022.publication import (
     CatalogPublicationContext,
     publish_catalog_release,
@@ -679,6 +685,54 @@ def test_explicit_configuration_axes_compile_exact_instances_and_branches() -> N
         execution_policy_document={"cost_policy": "linear_20bps_v1"},
         provenance_document={"source": "new_semantic_configuration"},
     )
+    panel_service = CommonEvaluationPanelService(engine)
+    observations = (
+        PanelObservation(date(2026, 7, 29), "IWD"),
+        PanelObservation(date(2026, 7, 29), "IWF"),
+    )
+    panel = panel_service.publish(
+        evidence_class="walk_forward_backtest",
+        observations=observations,
+        panel_document={"calendar": "XNYS", "mask_policy": "exact_intersection_v1"},
+    )
+    panel_replay = panel_service.publish(
+        evidence_class="walk_forward_backtest",
+        observations=observations,
+        panel_document={"calendar": "XNYS", "mask_policy": "exact_intersection_v1"},
+    )
+    result_artifact = ArtifactService(engine).publish(
+        artifact_type="v022_test_result",
+        artifact_key="configuration_axes_result",
+        version_number=1,
+        semantic_payload={"result": "configuration_axes"},
+        content_payload={"metric": "0.1"},
+    )
+    evidence_service = ResultEvidenceService(engine)
+    evidence = evidence_service.publish(
+        result_artifact_id=result_artifact.artifact_id,
+        configuration_snapshot_id=configuration.configuration_snapshot_id,
+        common_evaluation_panel_id=panel.common_evaluation_panel_id,
+        evidence_class="walk_forward_backtest",
+        evidence_document={"interval": ["2026-07-29", "2026-07-29"]},
+        quality_document={"state": "accepted", "reason_codes": []},
+    )
+    evidence_replay = evidence_service.publish(
+        result_artifact_id=result_artifact.artifact_id,
+        configuration_snapshot_id=configuration.configuration_snapshot_id,
+        common_evaluation_panel_id=panel.common_evaluation_panel_id,
+        evidence_class="walk_forward_backtest",
+        evidence_document={"interval": ["2026-07-29", "2026-07-29"]},
+        quality_document={"state": "accepted", "reason_codes": []},
+    )
+    with pytest.raises(ValueError, match="already bound to different Evidence"):
+        evidence_service.publish(
+            result_artifact_id=result_artifact.artifact_id,
+            configuration_snapshot_id=configuration.configuration_snapshot_id,
+            common_evaluation_panel_id=panel.common_evaluation_panel_id,
+            evidence_class="walk_forward_backtest",
+            evidence_document={"interval": ["2026-07-29", "2026-07-29"]},
+            quality_document={"state": "rejected", "reason_codes": ["late_data"]},
+        )
     with engine.connect() as connection:
         direct_inputs = connection.scalar(
             text(
@@ -686,6 +740,13 @@ def test_explicit_configuration_axes_compile_exact_instances_and_branches() -> N
                 "WHERE configuration_snapshot_id=:snapshot"
             ),
             {"snapshot": configuration.configuration_snapshot_id},
+        )
+        panel_members = connection.scalar(
+            text(
+                "SELECT count(*) FROM experiment.v022_common_evaluation_panel_member "
+                "WHERE common_evaluation_panel_id=:panel"
+            ),
+            {"panel": panel.common_evaluation_panel_id},
         )
     engine.dispose()
     assert graph["aggregation_instance_count"] == 3
@@ -704,6 +765,10 @@ def test_explicit_configuration_axes_compile_exact_instances_and_branches() -> N
     assert replay.configuration_snapshot_id == configuration.configuration_snapshot_id
     assert replay.provenance_document["source"] == "first_publication"
     assert changed_policy.configuration_fingerprint != configuration.configuration_fingerprint
+    assert panel_members == 2
+    assert panel_replay.reused is True
+    assert evidence_replay.reused is True
+    assert evidence_replay.result_evidence_snapshot_id == evidence.result_evidence_snapshot_id
 
 
 @pytest.mark.skipif(not DATABASE_URL, reason="STYLE_ROTATION_TEST_DATABASE_URL is not set")

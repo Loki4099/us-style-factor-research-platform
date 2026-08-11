@@ -3,9 +3,11 @@ from __future__ import annotations
 
 import json
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import date
 from functools import partial
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 from sqlalchemy import Engine, text
 from sqlalchemy.engine import Connection, RowMapping
@@ -22,6 +24,44 @@ class ConfigurationSnapshotPublication:
     semantic_identity_document: dict[str, Any]
     provenance_document: dict[str, Any]
     display_document: dict[str, Any]
+    reused: bool
+
+
+EvidenceClass = Literal[
+    "walk_forward_backtest",
+    "locked_historical_test",
+    "prospective_oos",
+]
+
+
+@dataclass(frozen=True, slots=True, order=True)
+class PanelObservation:
+    decision_session: date
+    asset_key: str
+
+
+@dataclass(frozen=True, slots=True)
+class CommonPanelPublication:
+    common_evaluation_panel_id: uuid.UUID
+    artifact_id: uuid.UUID
+    panel_fingerprint: str
+    evidence_class: EvidenceClass
+    observations: tuple[PanelObservation, ...]
+    panel_document: dict[str, Any]
+    reused: bool
+
+
+@dataclass(frozen=True, slots=True)
+class ResultEvidencePublication:
+    result_evidence_snapshot_id: uuid.UUID
+    artifact_id: uuid.UUID
+    evidence_fingerprint: str
+    result_artifact_id: uuid.UUID
+    configuration_snapshot_id: uuid.UUID
+    common_evaluation_panel_id: uuid.UUID | None
+    evidence_class: EvidenceClass
+    evidence_document: dict[str, Any]
+    quality_document: dict[str, Any]
     reused: bool
 
 
@@ -172,6 +212,343 @@ class ConfigurationSnapshotService:
                     "display": _json(_input_display(item)),
                 },
             )
+
+
+class CommonEvaluationPanelService:
+    """Publish one exact ordered evaluation mask; never infer panel overlap at query time."""
+
+    def __init__(self, engine: Engine) -> None:
+        self._engine = engine
+
+    def publish(
+        self,
+        *,
+        evidence_class: EvidenceClass,
+        observations: Sequence[PanelObservation],
+        panel_document: dict[str, Any],
+        dependencies: tuple[DependencyInput, ...] = (),
+    ) -> CommonPanelPublication:
+        members = tuple(observations)
+        _validate_evidence_class(evidence_class)
+        if not members:
+            raise ValueError("Common Evaluation Panel cannot be empty")
+        if any(not item.asset_key.strip() for item in members):
+            raise ValueError("Common Evaluation Panel asset_key cannot be empty")
+        if members != tuple(sorted(members)):
+            raise ValueError("Common Evaluation Panel observations must use canonical order")
+        if len(members) != len(set(members)):
+            raise ValueError("Common Evaluation Panel observations must be unique")
+        semantic = {
+            "contract_version": "v0.22.0",
+            "evidence_class": evidence_class,
+            "panel_document": panel_document,
+            "observations": [
+                {
+                    "decision_session": item.decision_session.isoformat(),
+                    "asset_key": item.asset_key,
+                }
+                for item in members
+            ],
+        }
+        fingerprint = sha256_hexdigest(semantic)
+        existing = self._existing(fingerprint)
+        if existing is not None:
+            return existing
+        panel_id = uuid.uuid5(uuid.NAMESPACE_URL, f"bird:v0.22:common-panel:{fingerprint}")
+        publication = ArtifactService(self._engine).publish(
+            artifact_type="v022_common_evaluation_panel",
+            artifact_key=fingerprint,
+            version_number=1,
+            semantic_payload=semantic,
+            content_payload=semantic,
+            dependencies=dependencies,
+            reason="publish immutable v0.22 Common Evaluation Panel",
+            draft_writer=partial(
+                self._write,
+                panel_id=panel_id,
+                fingerprint=fingerprint,
+                evidence_class=evidence_class,
+                observations=members,
+                panel_document=panel_document,
+            ),
+        )
+        if publication.reused:
+            frozen = self._existing(fingerprint)
+            if frozen is None:
+                raise ValueError("Reused Common Panel Artifact has no Panel row")
+            return frozen
+        return CommonPanelPublication(
+            panel_id,
+            publication.artifact_id,
+            fingerprint,
+            evidence_class,
+            members,
+            panel_document,
+            False,
+        )
+
+    def _existing(self, fingerprint: str) -> CommonPanelPublication | None:
+        with self._engine.connect() as connection:
+            row = (
+                connection.execute(
+                    text(
+                        "SELECT panel.*,artifact.status FROM experiment.v022_common_evaluation_panel panel "
+                        "JOIN lineage.artifact artifact ON artifact.artifact_id=panel.artifact_id "
+                        "WHERE panel.panel_fingerprint=:fingerprint"
+                    ),
+                    {"fingerprint": fingerprint},
+                )
+                .mappings()
+                .one_or_none()
+            )
+            if row is None:
+                return None
+            observations = tuple(
+                PanelObservation(item["decision_session"], item["asset_key"])
+                for item in connection.execute(
+                    text(
+                        "SELECT decision_session,asset_key FROM "
+                        "experiment.v022_common_evaluation_panel_member "
+                        "WHERE common_evaluation_panel_id=:panel ORDER BY ordinal"
+                    ),
+                    {"panel": row["common_evaluation_panel_id"]},
+                ).mappings()
+            )
+        if row["status"] != "published":
+            raise ValueError("Common Evaluation Panel Artifact is not published")
+        return CommonPanelPublication(
+            row["common_evaluation_panel_id"],
+            row["artifact_id"],
+            row["panel_fingerprint"],
+            cast(EvidenceClass, row["evidence_class"]),
+            observations,
+            cast(dict[str, Any], row["panel_document"]),
+            True,
+        )
+
+    @staticmethod
+    def _write(
+        connection: Connection,
+        artifact_id: uuid.UUID,
+        *,
+        panel_id: uuid.UUID,
+        fingerprint: str,
+        evidence_class: EvidenceClass,
+        observations: tuple[PanelObservation, ...],
+        panel_document: dict[str, Any],
+    ) -> None:
+        connection.execute(
+            text(
+                """
+                INSERT INTO experiment.v022_common_evaluation_panel (
+                  common_evaluation_panel_id,artifact_id,panel_fingerprint,evidence_class,
+                  observation_count,panel_document
+                ) VALUES (:id,:artifact,:fingerprint,:evidence_class,:count,CAST(:document AS jsonb))
+                """
+            ),
+            {
+                "id": panel_id,
+                "artifact": artifact_id,
+                "fingerprint": fingerprint,
+                "evidence_class": evidence_class,
+                "count": len(observations),
+                "document": _json(panel_document),
+            },
+        )
+        for ordinal, item in enumerate(observations):
+            connection.execute(
+                text(
+                    "INSERT INTO experiment.v022_common_evaluation_panel_member "
+                    "(common_evaluation_panel_id,ordinal,decision_session,asset_key) "
+                    "VALUES (:panel,:ordinal,:session,:asset)"
+                ),
+                {
+                    "panel": panel_id,
+                    "ordinal": ordinal,
+                    "session": item.decision_session,
+                    "asset": item.asset_key,
+                },
+            )
+
+
+class ResultEvidenceService:
+    """Bind selected configuration identity to exact resolved runtime evidence."""
+
+    def __init__(self, engine: Engine) -> None:
+        self._engine = engine
+
+    def publish(
+        self,
+        *,
+        result_artifact_id: uuid.UUID,
+        configuration_snapshot_id: uuid.UUID,
+        evidence_class: EvidenceClass,
+        evidence_document: dict[str, Any],
+        quality_document: dict[str, Any],
+        common_evaluation_panel_id: uuid.UUID | None = None,
+        runtime_dependencies: tuple[DependencyInput, ...] = (),
+    ) -> ResultEvidencePublication:
+        _validate_evidence_class(evidence_class)
+        with self._engine.connect() as connection:
+            result = _published_artifact(connection, result_artifact_id, "Result")
+            configuration = _configuration_identity(connection, configuration_snapshot_id)
+            panel = (
+                _panel_identity(connection, common_evaluation_panel_id)
+                if common_evaluation_panel_id is not None
+                else None
+            )
+            runtime = tuple(
+                (
+                    item,
+                    _published_artifact(connection, item.artifact_id, "Runtime dependency"),
+                )
+                for item in runtime_dependencies
+            )
+        if panel is not None and panel["evidence_class"] != evidence_class:
+            raise ValueError("Result Evidence and Common Panel evidence classes differ")
+        semantic = {
+            "contract_version": "v0.22.0",
+            "result_semantic_fingerprint": result["semantic_fingerprint"],
+            "configuration_fingerprint": configuration["configuration_fingerprint"],
+            "common_evaluation_panel_fingerprint": (
+                panel["panel_fingerprint"] if panel is not None else None
+            ),
+            "evidence_class": evidence_class,
+            "evidence_document": evidence_document,
+            "quality_document": quality_document,
+            "runtime_dependencies": [
+                {
+                    "role": item.role,
+                    "ordinal": item.ordinal,
+                    "semantic_fingerprint": artifact["semantic_fingerprint"],
+                }
+                for item, artifact in runtime
+            ],
+        }
+        fingerprint = sha256_hexdigest(semantic)
+        existing = self._existing(result_artifact_id)
+        if existing is not None:
+            if existing.evidence_fingerprint != fingerprint:
+                raise ValueError("Result Artifact is already bound to different Evidence")
+            return existing
+        evidence_id = uuid.uuid5(uuid.NAMESPACE_URL, f"bird:v0.22:result-evidence:{fingerprint}")
+        dependencies = (
+            DependencyInput(result_artifact_id, "result", 0),
+            DependencyInput(configuration["artifact_id"], "configuration", 0),
+            *(
+                (DependencyInput(panel["artifact_id"], "common_panel", 0),)
+                if panel is not None
+                else ()
+            ),
+            *runtime_dependencies,
+        )
+        publication = ArtifactService(self._engine).publish(
+            artifact_type="v022_result_evidence_snapshot",
+            artifact_key=fingerprint,
+            version_number=1,
+            semantic_payload=semantic,
+            content_payload=semantic,
+            dependencies=dependencies,
+            reason="publish immutable v0.22 Result Evidence Snapshot",
+            draft_writer=partial(
+                self._write,
+                evidence_id=evidence_id,
+                result_artifact_id=result_artifact_id,
+                configuration_snapshot_id=configuration_snapshot_id,
+                common_evaluation_panel_id=common_evaluation_panel_id,
+                evidence_class=evidence_class,
+                fingerprint=fingerprint,
+                evidence_document=evidence_document,
+                quality_document=quality_document,
+            ),
+        )
+        if publication.reused:
+            frozen = self._existing(result_artifact_id)
+            if frozen is None:
+                raise ValueError("Reused Result Evidence Artifact has no Evidence row")
+            return frozen
+        return ResultEvidencePublication(
+            evidence_id,
+            publication.artifact_id,
+            fingerprint,
+            result_artifact_id,
+            configuration_snapshot_id,
+            common_evaluation_panel_id,
+            evidence_class,
+            evidence_document,
+            quality_document,
+            False,
+        )
+
+    def _existing(self, result_artifact_id: uuid.UUID) -> ResultEvidencePublication | None:
+        with self._engine.connect() as connection:
+            row = (
+                connection.execute(
+                    text(
+                        "SELECT evidence.*,artifact.status FROM "
+                        "experiment.v022_result_evidence_snapshot evidence "
+                        "JOIN lineage.artifact artifact ON artifact.artifact_id=evidence.artifact_id "
+                        "WHERE evidence.result_artifact_id=:result"
+                    ),
+                    {"result": result_artifact_id},
+                )
+                .mappings()
+                .one_or_none()
+            )
+        if row is None:
+            return None
+        if row["status"] != "published":
+            raise ValueError("Result Evidence Snapshot Artifact is not published")
+        return ResultEvidencePublication(
+            row["result_evidence_snapshot_id"],
+            row["artifact_id"],
+            row["evidence_fingerprint"],
+            row["result_artifact_id"],
+            row["configuration_snapshot_id"],
+            row["common_evaluation_panel_id"],
+            cast(EvidenceClass, row["evidence_class"]),
+            cast(dict[str, Any], row["evidence_document"]),
+            cast(dict[str, Any], row["quality_document"]),
+            True,
+        )
+
+    @staticmethod
+    def _write(
+        connection: Connection,
+        artifact_id: uuid.UUID,
+        *,
+        evidence_id: uuid.UUID,
+        result_artifact_id: uuid.UUID,
+        configuration_snapshot_id: uuid.UUID,
+        common_evaluation_panel_id: uuid.UUID | None,
+        evidence_class: EvidenceClass,
+        fingerprint: str,
+        evidence_document: dict[str, Any],
+        quality_document: dict[str, Any],
+    ) -> None:
+        connection.execute(
+            text(
+                """
+                INSERT INTO experiment.v022_result_evidence_snapshot (
+                  result_evidence_snapshot_id,artifact_id,result_artifact_id,
+                  configuration_snapshot_id,common_evaluation_panel_id,evidence_class,
+                  evidence_fingerprint,evidence_document,quality_document
+                ) VALUES (:id,:artifact,:result,:configuration,:panel,:evidence_class,
+                          :fingerprint,CAST(:evidence AS jsonb),CAST(:quality AS jsonb))
+                """
+            ),
+            {
+                "id": evidence_id,
+                "artifact": artifact_id,
+                "result": result_artifact_id,
+                "configuration": configuration_snapshot_id,
+                "panel": common_evaluation_panel_id,
+                "evidence_class": evidence_class,
+                "fingerprint": fingerprint,
+                "evidence": _json(evidence_document),
+                "quality": _json(quality_document),
+            },
+        )
 
 
 def _branch(connection: Connection, branch_id: uuid.UUID) -> RowMapping:
@@ -369,6 +746,82 @@ def _input_display(item: RowMapping) -> dict[str, Any]:
         "payload_contract_key": item["contract_key"],
         "payload_contract_version": item["contract_version_number"],
     }
+
+
+def _published_artifact(
+    connection: Connection,
+    artifact_id: uuid.UUID,
+    label: str,
+) -> RowMapping:
+    row = (
+        connection.execute(
+            text(
+                "SELECT artifact_id,status,semantic_fingerprint,content_hash "
+                "FROM lineage.artifact WHERE artifact_id=:artifact"
+            ),
+            {"artifact": artifact_id},
+        )
+        .mappings()
+        .one_or_none()
+    )
+    if row is None:
+        raise LookupError(f"{label} Artifact not found: {artifact_id}")
+    if row["status"] != "published":
+        raise ValueError(f"{label} Artifact must be published")
+    return row
+
+
+def _configuration_identity(connection: Connection, snapshot_id: uuid.UUID) -> RowMapping:
+    row = (
+        connection.execute(
+            text(
+                "SELECT snapshot.configuration_snapshot_id,snapshot.artifact_id,"
+                "snapshot.configuration_fingerprint,artifact.status "
+                "FROM experiment.v022_research_configuration_snapshot snapshot "
+                "JOIN lineage.artifact artifact ON artifact.artifact_id=snapshot.artifact_id "
+                "WHERE snapshot.configuration_snapshot_id=:snapshot"
+            ),
+            {"snapshot": snapshot_id},
+        )
+        .mappings()
+        .one_or_none()
+    )
+    if row is None:
+        raise LookupError(f"Research Configuration Snapshot not found: {snapshot_id}")
+    if row["status"] != "published":
+        raise ValueError("Research Configuration Snapshot must be published")
+    return row
+
+
+def _panel_identity(connection: Connection, panel_id: uuid.UUID) -> RowMapping:
+    row = (
+        connection.execute(
+            text(
+                "SELECT panel.common_evaluation_panel_id,panel.artifact_id,"
+                "panel.panel_fingerprint,panel.evidence_class,artifact.status "
+                "FROM experiment.v022_common_evaluation_panel panel "
+                "JOIN lineage.artifact artifact ON artifact.artifact_id=panel.artifact_id "
+                "WHERE panel.common_evaluation_panel_id=:panel"
+            ),
+            {"panel": panel_id},
+        )
+        .mappings()
+        .one_or_none()
+    )
+    if row is None:
+        raise LookupError(f"Common Evaluation Panel not found: {panel_id}")
+    if row["status"] != "published":
+        raise ValueError("Common Evaluation Panel must be published")
+    return row
+
+
+def _validate_evidence_class(value: str) -> None:
+    if value not in {
+        "walk_forward_backtest",
+        "locked_historical_test",
+        "prospective_oos",
+    }:
+        raise ValueError(f"Unsupported Evidence Class: {value}")
 
 
 def _uuid(value: object) -> str | None:
