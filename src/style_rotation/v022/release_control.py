@@ -107,6 +107,30 @@ class ReleaseTransitionPublication:
     reused: bool
 
 
+@dataclass(frozen=True, slots=True)
+class ReleasePreflightReport:
+    current_state: ReleaseState
+    target_state: TransitionTarget
+    required_evidence_keys: tuple[str, ...]
+    provided_evidence: dict[str, uuid.UUID]
+    ready: bool
+    blocker_codes: tuple[str, ...]
+    blocker_details: tuple[str, ...]
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "current_state": self.current_state,
+            "target_state": self.target_state,
+            "required_evidence_keys": list(self.required_evidence_keys),
+            "provided_evidence": {
+                key: str(value) for key, value in sorted(self.provided_evidence.items())
+            },
+            "ready": self.ready,
+            "blocker_codes": list(self.blocker_codes),
+            "blocker_details": list(self.blocker_details),
+        }
+
+
 class ReleaseControlService:
     """Database-authoritative v0.22 release, cutover, and rollback state."""
 
@@ -121,6 +145,48 @@ class ReleaseControlService:
             return ReleaseControlStatus("hidden", 0, None)
         return ReleaseControlStatus(
             row["to_state"], row["sequence_number"], row["artifact_id"]
+        )
+
+    def preflight(
+        self,
+        *,
+        target: TransitionTarget,
+        gate_evidence: dict[str, uuid.UUID] | None = None,
+        incident: dict[str, object] | None = None,
+    ) -> ReleasePreflightReport:
+        """Validate a proposed transition without publishing or mutating release state."""
+
+        current = self.current()
+        evidence = dict(gate_evidence or {})
+        required = set(_TARGET_EVIDENCE[target])
+        if current.state == "maintenance_read_only":
+            required.update(_RECOVERY_EVIDENCE)
+        blockers: list[str] = []
+        details: list[str] = []
+        if target not in _ALLOWED[current.state]:
+            blockers.append("illegal_release_transition")
+            details.append(f"{current.state} -> {target} is not allowed")
+        missing = sorted(required - set(evidence))
+        if missing:
+            blockers.append("release_evidence_incomplete")
+            details.append(f"missing evidence: {', '.join(missing)}")
+        if target == "maintenance_read_only" and not incident:
+            blockers.append("rollback_incident_document_missing")
+            details.append("maintenance rollback requires a nonempty incident document")
+        if not missing:
+            try:
+                self._published_evidence(evidence)
+            except ValueError as error:
+                blockers.append("release_evidence_invalid")
+                details.append(str(error))
+        return ReleasePreflightReport(
+            current.state,
+            target,
+            tuple(sorted(required)),
+            evidence,
+            not blockers,
+            tuple(blockers),
+            tuple(details),
         )
 
     def transition(

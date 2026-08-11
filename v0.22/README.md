@@ -5,7 +5,7 @@
 - 冻结契约：`bird-migration-v0.22.0`
 - 状态：`frozen`
 - 冻结时间：`2026-08-10T16:29:50+08:00`
-- 当前里程碑：M7 Gate 已通过；下一阶段进入 M8（兼容、shadow、cutover 与回滚演练）。
+- 当前里程碑：M8 工程实现与运维闭环已完成；尚未用真实生产 Gate Evidence 授权进入 `default`。
 
 ## 规范性文件
 
@@ -35,7 +35,7 @@
 
 ## 开发入口
 
-按实施基线第 13 节执行；M0—M6 已通过：
+按实施基线第 13 节执行；M0—M8 工程实现已完成：
 
 ```text
 M0 frozen contract + v0.21 oracle + budgets/gates
@@ -50,3 +50,10 @@ M0 frozen contract + v0.21 oracle + budgets/gates
 → M9 v0.22.1 LightGBM
 → M10 v0.22.2 RV20
 ```
+
+## M8 发布边界
+
+可信 actor、operator-only 运维、backup/restore、Object Store 强根回读、自动 rollback probe、
+只读 release preflight 与显式 transition CLI 已落地，执行顺序见
+[`m8/M8_RELEASE_RUNBOOK.md`](m8/M8_RELEASE_RUNBOOK.md)。工程完成不等于 Gate Evidence 已通过；
+真实 evidence 未齐全前保持当前 Release Control 状态，不得为了展示而切换 `default`。

@@ -56,6 +56,14 @@ def test_release_control_requires_exact_evidence_and_recovery_drills() -> None:
     assert initial.v021_research_creation_allowed is True
     assert initial.v022_explicit_creation_allowed is False
 
+    initial_preflight = service.preflight(target="default")
+    assert initial_preflight.ready is False
+    assert initial_preflight.blocker_codes == (
+        "illegal_release_transition",
+        "release_evidence_incomplete",
+    )
+    assert service.current() == initial
+
     with pytest.raises(ValueError, match="Illegal v0.22 release transition"):
         service.transition(
             target="default",
@@ -114,6 +122,12 @@ def test_release_control_requires_exact_evidence_and_recovery_drills() -> None:
             "rollback_drill_artifact_id",
         )
     }
+    default_preflight = service.preflight(
+        target="default", gate_evidence=default_evidence
+    )
+    assert default_preflight.ready is False
+    assert default_preflight.blocker_codes == ("release_evidence_invalid",)
+    assert service.current().state == "explicit_eligible"
     with pytest.raises(ValueError, match="not ready for default"):
         service.transition(
             target="default",

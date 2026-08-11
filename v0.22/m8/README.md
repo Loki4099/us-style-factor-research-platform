@@ -17,5 +17,7 @@ Shadow Enrollment、SLO/告警、restore/rollback drill 和最终 cutover。所�
   Decision，并自动汇合双腿发布 fail-closed Comparison。
 - `M8_OPERATIONS_SLO_CHECKPOINT.md`：冻结六域 SLO Policy/Measurement，发布 Readiness，并为每个
   缺测、样本不足或阈值 breach 原子创建告警。
+- `M8_RELEASE_RUNBOOK.md`：operator-only backup、restore/rollback evidence、只读 preflight、显式
+  transition 与事故恢复操作顺序。
 
-后续仍需运维/恢复演练、API mutation guard 和 cutover Gate。
+M8 工程能力已闭环；进入 `default` 仍必须由真实 Gate Evidence 通过 runbook 预检，不能以开发完成替代证据。

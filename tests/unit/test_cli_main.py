@@ -3,12 +3,13 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from datetime import UTC, date, datetime
 from io import StringIO
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
 
 from style_rotation.api.actor_context import ActorRoleDenied
-from style_rotation.cli.main import main, run
+from style_rotation.cli.main import _recovery_release_transition, main, run
 from style_rotation.config.settings import Settings
 
 
@@ -125,6 +126,77 @@ class UnifiedCliTests(unittest.TestCase):
             "artifacts/pinned-request.json",
             datetime(2026, 8, 12, 8, 30, tzinfo=UTC),
         )
+
+    def test_release_preflight_collects_evidence_without_transitioning(self) -> None:
+        artifact_id = "00000000-0000-0000-0000-000000000001"
+        with patch(
+            "style_rotation.cli.main._recovery_release_preflight", return_value=2
+        ) as command:
+            result = main(
+                [
+                    "recovery",
+                    "release-preflight",
+                    "--target",
+                    "default",
+                    "--evidence",
+                    f"parity_gate_artifact_id={artifact_id}",
+                ]
+            )
+        self.assertEqual(result, 2)
+        command.assert_called_once_with(
+            "default",
+            (f"parity_gate_artifact_id={artifact_id}",),
+            None,
+        )
+
+    def test_release_transition_requires_explicit_reason_and_evidence(self) -> None:
+        artifact_id = "00000000-0000-0000-0000-000000000001"
+        with patch(
+            "style_rotation.cli.main._recovery_release_transition", return_value=0
+        ) as command:
+            result = main(
+                [
+                    "recovery",
+                    "release-transition",
+                    "--target",
+                    "shadow",
+                    "--reason-code",
+                    "begin_shadow",
+                    "--reason",
+                    "start controlled dual run",
+                    "--evidence",
+                    f"shadow_plan_artifact_id={artifact_id}",
+                ]
+            )
+        self.assertEqual(result, 0)
+        command.assert_called_once_with(
+            "shadow",
+            "begin_shadow",
+            "start controlled dual run",
+            (f"shadow_plan_artifact_id={artifact_id}",),
+            None,
+        )
+
+    def test_release_transition_does_not_mutate_when_preflight_is_blocked(self) -> None:
+        settings = Settings(_env_file=None, api_actor_key="operator", api_operator_enabled=True)
+        with (
+            patch("style_rotation.cli.main.get_settings", return_value=settings),
+            patch("style_rotation.cli.main.create_postgres_engine", return_value=object()),
+            patch("style_rotation.cli.main.ReleaseControlService") as service_type,
+            pytest.raises(ValueError, match="preflight blocked"),
+        ):
+            service_type.return_value.preflight.return_value = SimpleNamespace(
+                ready=False,
+                blocker_details=("missing default evidence",),
+            )
+            _recovery_release_transition(
+                "default",
+                "cutover",
+                "must not publish",
+                (),
+                None,
+            )
+        service_type.return_value.transition.assert_not_called()
 
     def test_storage_retention_dry_run_is_explicitly_read_only(self) -> None:
         suite_id = "00000000-0000-0000-0000-000000000001"

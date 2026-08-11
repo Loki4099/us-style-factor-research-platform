@@ -138,6 +138,7 @@ from style_rotation.strategy.service import publish_strategy_catalog
 from style_rotation.strategy.target_publication import StrategyTargetPublicationService
 from style_rotation.v022.payload_runtime import LocalPayloadObjectStore
 from style_rotation.v022.recovery_drill import RestoreDrillService, RollbackDrillService
+from style_rotation.v022.release_control import ReleaseControlService, TransitionTarget
 from style_rotation.workspace.catalog import publish_component_catalog
 from style_rotation.workspace.release_gates import ReleaseGateEvidenceService
 
@@ -285,6 +286,74 @@ def _recovery_publish_rollback_evidence(
         replay_idempotency_key=uuid.UUID(replay_idempotency_key),
         replay_request=replay_request,
         completed_at=completed_at,
+    )
+    print(json.dumps(asdict(result), indent=2, ensure_ascii=False, default=str))
+    return 0
+
+
+def _recovery_release_preflight(
+    target: TransitionTarget,
+    evidence_items: tuple[str, ...],
+    incident_file: str | None,
+) -> int:
+    _require_cli_operator()
+    evidence = _parse_release_evidence(evidence_items)
+    incident = _load_incident_document(incident_file)
+    report = ReleaseControlService(
+        create_postgres_engine(get_settings().database_url)
+    ).preflight(target=target, gate_evidence=evidence, incident=incident)
+    print(json.dumps(report.to_dict(), indent=2, ensure_ascii=False))
+    return 0 if report.ready else 2
+
+
+def _parse_release_evidence(evidence_items: tuple[str, ...]) -> dict[str, uuid.UUID]:
+    evidence: dict[str, uuid.UUID] = {}
+    for item in evidence_items:
+        key, separator, value = item.partition("=")
+        if not separator or not key or key in evidence:
+            raise ValueError("Evidence must use unique KEY=ARTIFACT_UUID entries")
+        evidence[key] = uuid.UUID(value)
+    return evidence
+
+
+def _load_incident_document(incident_file: str | None) -> dict[str, object]:
+    incident: dict[str, object] = {}
+    if incident_file:
+        loaded = json.loads(Path(incident_file).read_text(encoding="utf-8"))
+        if not isinstance(loaded, dict):
+            raise ValueError("Release incident document must be a JSON object")
+        incident = loaded
+    return incident
+
+
+def _recovery_release_transition(
+    target: TransitionTarget,
+    reason_code: str,
+    reason: str,
+    evidence_items: tuple[str, ...],
+    incident_file: str | None,
+) -> int:
+    actor_key = _require_cli_operator()
+    evidence = _parse_release_evidence(evidence_items)
+    incident = _load_incident_document(incident_file)
+    service = ReleaseControlService(create_postgres_engine(get_settings().database_url))
+    preflight = service.preflight(
+        target=target,
+        gate_evidence=evidence,
+        incident=incident,
+    )
+    if not preflight.ready:
+        raise ValueError(
+            "Release preflight blocked transition: "
+            + "; ".join(preflight.blocker_details)
+        )
+    result = service.transition(
+        target=target,
+        reason_code=reason_code,
+        reason=reason,
+        requested_by=actor_key,
+        gate_evidence=evidence,
+        incident=incident,
     )
     print(json.dumps(asdict(result), indent=2, ensure_ascii=False, default=str))
     return 0
@@ -1613,6 +1682,56 @@ def build_parser() -> argparse.ArgumentParser:
             args.replay_idempotency_key,
             args.replay_request_file,
             args.completed_at,
+        )
+    )
+    release_preflight_parser = recovery_subparsers.add_parser(
+        "release-preflight",
+        help="Read-only validation of a proposed v0.22 release transition",
+    )
+    release_preflight_parser.add_argument(
+        "--target",
+        required=True,
+        choices=("shadow", "explicit_eligible", "default", "maintenance_read_only"),
+    )
+    release_preflight_parser.add_argument(
+        "--evidence",
+        action="append",
+        default=[],
+        metavar="KEY=ARTIFACT_UUID",
+    )
+    release_preflight_parser.add_argument("--incident-file")
+    release_preflight_parser.set_defaults(
+        handler=lambda args: _recovery_release_preflight(
+            args.target,
+            tuple(args.evidence),
+            args.incident_file,
+        )
+    )
+    release_transition_parser = recovery_subparsers.add_parser(
+        "release-transition",
+        help="Preflight and explicitly publish one operator-authorized release transition",
+    )
+    release_transition_parser.add_argument(
+        "--target",
+        required=True,
+        choices=("shadow", "explicit_eligible", "default", "maintenance_read_only"),
+    )
+    release_transition_parser.add_argument("--reason-code", required=True)
+    release_transition_parser.add_argument("--reason", required=True)
+    release_transition_parser.add_argument(
+        "--evidence",
+        action="append",
+        default=[],
+        metavar="KEY=ARTIFACT_UUID",
+    )
+    release_transition_parser.add_argument("--incident-file")
+    release_transition_parser.set_defaults(
+        handler=lambda args: _recovery_release_transition(
+            args.target,
+            args.reason_code,
+            args.reason,
+            tuple(args.evidence),
+            args.incident_file,
         )
     )
 
