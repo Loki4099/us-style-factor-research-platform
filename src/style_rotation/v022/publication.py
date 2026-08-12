@@ -76,15 +76,9 @@ def publish_catalog_release(
     with engine.begin() as connection:
         service = ArtifactService(cast(Engine, _BoundConnection(connection)))
         components, contract_versions = _publish_payload(service, connection, loaded)
-        components.extend(
-            _publish_raw_inputs(service, connection, loaded, contract_versions)
-        )
-        components.extend(
-            _publish_processing(service, connection, loaded, contract_versions)
-        )
-        components.extend(
-            _publish_aggregation(service, connection, loaded, contract_versions)
-        )
+        components.extend(_publish_raw_inputs(service, connection, loaded, contract_versions))
+        components.extend(_publish_processing(service, connection, loaded, contract_versions))
+        components.extend(_publish_aggregation(service, connection, loaded, contract_versions))
         components.extend(_publish_strategies(service, connection, loaded, contract_versions))
         components.extend(_publish_defenses(service, connection, loaded))
         ordered = tuple(
@@ -165,9 +159,7 @@ def publish_catalog_release(
                 "source_manifest_hash": loaded.bundle.source_manifest_hash,
                 "component_count": len(ordered),
             },
-            dependencies=(
-                DependencyInput(release_result.artifact_id, "catalog_release", 0),
-            ),
+            dependencies=(DependencyInput(release_result.artifact_id, "catalog_release", 0),),
             reason=f"verify v0.22 Catalog Release {loaded.bundle.release.catalog_version}",
             draft_writer=partial(
                 _write_evidence,
@@ -230,19 +222,22 @@ def verify_published_catalog(engine: Engine, release_artifact_id: uuid.UUID) -> 
             }
         )
         invalid_members = [item for item in members if item["artifact_status"] != "published"]
-        evidence = connection.execute(
-            text(
-                "SELECT passed, checks FROM workspace.v022_catalog_validation_evidence "
-                "WHERE catalog_release_id = :release_id AND evidence_kind = 'rebuild_verify'"
-            ),
-            {"release_id": release["catalog_release_id"]},
-        ).mappings().one_or_none()
+        evidence = (
+            connection.execute(
+                text(
+                    "SELECT passed, checks FROM workspace.v022_catalog_validation_evidence "
+                    "WHERE catalog_release_id = :release_id AND evidence_kind = 'rebuild_verify'"
+                ),
+                {"release_id": release["catalog_release_id"]},
+            )
+            .mappings()
+            .one_or_none()
+        )
         checks = {
             "release_artifact_published": release["artifact_status"] == "published",
             "component_membership_nonempty": bool(members),
             "all_components_published": not invalid_members,
-            "release_fingerprint_rebuilt": rebuilt_fingerprint
-            == release["release_fingerprint"],
+            "release_fingerprint_rebuilt": rebuilt_fingerprint == release["release_fingerprint"],
             "validation_evidence_passed": evidence is not None and evidence["passed"],
         }
         return {
@@ -323,8 +318,7 @@ def _publish_payload(
             semantic_payload=payload,
             content_payload=payload,
             reason=(
-                f"publish Physical Encoding {encoding.encoding_key} "
-                f"v{encoding.version_number}"
+                f"publish Physical Encoding {encoding.encoding_key} v{encoding.version_number}"
             ),
             draft_writer=partial(_write_encoding, seed=encoding),
         )
@@ -547,13 +541,9 @@ def _publish_processing(
             "node_key": seed.node_key,
             "name": seed.name,
             "algorithm_identity": seed.algorithm_identity,
-            "description": (
-                f"Published v0.22 Processing Node for stage {seed.stage_no}."
-            ),
+            "description": (f"Published v0.22 Processing Node for stage {seed.stage_no}."),
         }
-        previous_definition = definition_payloads.setdefault(
-            seed.node_key, definition_payload
-        )
+        previous_definition = definition_payloads.setdefault(seed.node_key, definition_payload)
         if previous_definition != definition_payload:
             raise ValueError(f"Node Definition drift: {seed.node_key}")
         definition = service.publish(
@@ -615,9 +605,7 @@ def _publish_processing(
         version_dependencies = [DependencyInput(variant.artifact_id, "node_variant", 0)]
         version_dependencies.extend(
             DependencyInput(artifact_id, f"input:{port_key}", ordinal + 1)
-            for ordinal, (port_key, (_, artifact_id)) in enumerate(
-                sorted(source_bindings.items())
-            )
+            for ordinal, (port_key, (_, artifact_id)) in enumerate(sorted(source_bindings.items()))
         )
         node_version = service.publish(
             artifact_type="v022_processing_node_version",
@@ -952,12 +940,8 @@ def _publish_strategies(
             _component("strategy_version", seed.variant_key, seed.version_number, version)
         )
     for strategy_preset in loaded.bundle.strategy.parameter_presets:
-        variant_id, variant = published_variants[
-            strategy_preset.strategy_variant_key
-        ]
-        key = (
-            f"{strategy_preset.strategy_variant_key}__{strategy_preset.preset_key}"
-        )
+        variant_id, variant = published_variants[strategy_preset.strategy_variant_key]
+        key = f"{strategy_preset.strategy_variant_key}__{strategy_preset.preset_key}"
         definition_payload = {
             "strategy_variant_key": strategy_preset.strategy_variant_key,
             "preset_key": strategy_preset.preset_key,
@@ -978,9 +962,7 @@ def _publish_strategies(
                 payload=definition_payload,
             ),
         )
-        components.append(
-            _component("strategy_parameter_preset_definition", key, 1, definition)
-        )
+        components.append(_component("strategy_parameter_preset_definition", key, 1, definition))
         definition_id = _id_for_artifact(
             connection,
             "strategy.v022_strategy_parameter_preset_definition",
@@ -998,8 +980,7 @@ def _publish_strategies(
                 DependencyInput(definition.artifact_id, "strategy_parameter_preset_definition", 0),
             ),
             reason=(
-                "publish Strategy parameter preset version "
-                f"{key} v{strategy_preset.version_number}"
+                f"publish Strategy parameter preset version {key} v{strategy_preset.version_number}"
             ),
             draft_writer=partial(
                 _write_strategy_parameter_preset_version,
@@ -1025,7 +1006,11 @@ def _publish_defenses(
     connection: Connection,
     loaded: LoadedCatalogRelease,
 ) -> list[PublishedCatalogComponent]:
-    components: list[PublishedCatalogComponent] = []
+    components, timing_versions, allocation_versions = _publish_defense_policies(
+        service,
+        connection,
+        loaded,
+    )
     for seed in loaded.bundle.defense.defenses:
         family_payload = {
             "family_key": seed.family_key,
@@ -1071,26 +1056,420 @@ def _publish_defenses(
             "defense_variant_id",
             variant.artifact_id,
         )
-        payload = seed.model_dump(mode="json")
+        payload = seed.model_dump(mode="json", exclude_none=True)
+        dependencies = [DependencyInput(variant.artifact_id, "defense_variant", 0)]
+        binding: dict[str, Any] | None = None
+        if seed.timing_policy_ref is not None:
+            timing_key = (
+                seed.timing_policy_ref.variant_key,
+                seed.timing_policy_ref.version_number,
+            )
+            allocation_ref = seed.defensive_allocation_policy_ref
+            if allocation_ref is None or seed.research_status is None:
+                raise ValueError("Composed Defense Package lacks exact policy identity")
+            allocation_key = (allocation_ref.variant_key, allocation_ref.version_number)
+            try:
+                timing = timing_versions[timing_key]
+                allocation = allocation_versions[allocation_key]
+            except KeyError as error:
+                raise ValueError(
+                    "Composed Defense Package references unpublished policy"
+                ) from error
+            supported_sets = _resolve_supported_asset_sets(
+                connection,
+                seed.supported_asset_context_keys,
+                allocation["asset_registry_release_id"],
+                allocation["asset_registry_artifact_id"],
+            )
+            dependencies.extend(
+                (
+                    DependencyInput(timing["artifact_id"], "defense_timing_policy_version", 1),
+                    DependencyInput(
+                        allocation["artifact_id"],
+                        "defense_allocation_policy_version",
+                        2,
+                    ),
+                    DependencyInput(
+                        allocation["asset_registry_artifact_id"],
+                        "asset_registry_release",
+                        3,
+                    ),
+                )
+            )
+            if allocation["reserve_return_model_artifact_id"] is not None:
+                dependencies.append(
+                    DependencyInput(
+                        allocation["reserve_return_model_artifact_id"],
+                        "reserve_return_model_version",
+                        4,
+                    )
+                )
+            binding = {
+                "timing": timing,
+                "allocation": allocation,
+                "supported_sets": supported_sets,
+                "research_status": seed.research_status,
+            }
         version = service.publish(
             artifact_type="v022_defense_version",
             artifact_key=seed.variant_key,
             version_number=seed.version_number,
             semantic_payload=payload,
             content_payload=payload,
-            dependencies=(DependencyInput(variant.artifact_id, "defense_variant", 0),),
+            dependencies=tuple(dependencies),
             reason=f"publish Defense Version {seed.variant_key} v{seed.version_number}",
             draft_writer=partial(
                 _write_defense_version,
                 variant_id=variant_id,
                 seed=seed,
                 payload=payload,
+                package_binding=binding,
             ),
         )
         components.append(
             _component("defense_version", seed.variant_key, seed.version_number, version)
         )
     return components
+
+
+def _publish_defense_policies(
+    service: ArtifactService,
+    connection: Connection,
+    loaded: LoadedCatalogRelease,
+) -> tuple[
+    list[PublishedCatalogComponent],
+    dict[tuple[str, int], dict[str, Any]],
+    dict[tuple[str, int], dict[str, Any]],
+]:
+    components: list[PublishedCatalogComponent] = []
+    timing_versions: dict[tuple[str, int], dict[str, Any]] = {}
+    allocation_versions: dict[tuple[str, int], dict[str, Any]] = {}
+    seed: Any
+    for seed in loaded.bundle.defense.timing_policies:
+        payload = seed.model_dump(mode="json")
+        family_payload = {
+            key: payload[key]
+            for key in ("family_key", "name", "formula_identity", "research_hypothesis")
+        }
+        family = service.publish(
+            artifact_type="v022_defense_timing_family",
+            artifact_key=seed.family_key,
+            version_number=1,
+            semantic_payload=family_payload,
+            content_payload=family_payload,
+            reason=f"publish Defense Timing Family {seed.family_key}",
+            draft_writer=partial(
+                _write_defense_timing_family,
+                payload=family_payload,
+            ),
+        )
+        components.append(_component("defense_timing_family", seed.family_key, 1, family))
+        family_id = _id_for_artifact(
+            connection,
+            "defense.v022_timing_policy_family",
+            "timing_policy_family_id",
+            family.artifact_id,
+        )
+        variant_payload = {"variant_key": seed.variant_key, "rule": payload["rule"]}
+        variant = service.publish(
+            artifact_type="v022_defense_timing_variant",
+            artifact_key=seed.variant_key,
+            version_number=1,
+            semantic_payload=variant_payload,
+            content_payload=variant_payload,
+            dependencies=(DependencyInput(family.artifact_id, "defense_timing_family", 0),),
+            reason=f"publish Defense Timing Variant {seed.variant_key}",
+            draft_writer=partial(
+                _write_defense_timing_variant,
+                family_id=family_id,
+                payload=variant_payload,
+            ),
+        )
+        components.append(_component("defense_timing_variant", seed.variant_key, 1, variant))
+        variant_id = _id_for_artifact(
+            connection,
+            "defense.v022_timing_policy_variant",
+            "timing_policy_variant_id",
+            variant.artifact_id,
+        )
+        version = service.publish(
+            artifact_type="v022_defense_timing_version",
+            artifact_key=seed.variant_key,
+            version_number=seed.version_number,
+            semantic_payload=payload,
+            content_payload=payload,
+            dependencies=(DependencyInput(variant.artifact_id, "defense_timing_variant", 0),),
+            reason=f"publish Defense Timing Version {seed.variant_key} v{seed.version_number}",
+            draft_writer=partial(
+                _write_defense_timing_version,
+                variant_id=variant_id,
+                seed=seed,
+                payload=payload,
+            ),
+        )
+        components.append(
+            _component("defense_timing_version", seed.variant_key, seed.version_number, version)
+        )
+        timing_versions[(seed.variant_key, seed.version_number)] = {
+            "version_id": _id_for_artifact(
+                connection,
+                "defense.v022_timing_policy_version",
+                "timing_policy_version_id",
+                version.artifact_id,
+            ),
+            "artifact_id": version.artifact_id,
+        }
+
+    for seed in loaded.bundle.defense.allocation_policies:
+        payload = seed.model_dump(mode="json")
+        resolved = _resolve_allocation_identities(connection, seed)
+        family_payload = {
+            key: payload[key]
+            for key in ("family_key", "name", "formula_identity", "research_hypothesis")
+        }
+        family = service.publish(
+            artifact_type="v022_defense_allocation_family",
+            artifact_key=seed.family_key,
+            version_number=1,
+            semantic_payload=family_payload,
+            content_payload=family_payload,
+            reason=f"publish Defense Allocation Family {seed.family_key}",
+            draft_writer=partial(
+                _write_defense_allocation_family,
+                payload=family_payload,
+            ),
+        )
+        components.append(_component("defense_allocation_family", seed.family_key, 1, family))
+        family_id = _id_for_artifact(
+            connection,
+            "defense.v022_allocation_policy_family",
+            "allocation_policy_family_id",
+            family.artifact_id,
+        )
+        variant_payload = {
+            key: payload[key]
+            for key in (
+                "variant_key",
+                "asset_registry_catalog_version",
+                "asset_set_key",
+                "reserve_return_model_ref",
+                "members",
+            )
+        }
+        variant = service.publish(
+            artifact_type="v022_defense_allocation_variant",
+            artifact_key=seed.variant_key,
+            version_number=1,
+            semantic_payload=variant_payload,
+            content_payload=variant_payload,
+            dependencies=(DependencyInput(family.artifact_id, "defense_allocation_family", 0),),
+            reason=f"publish Defense Allocation Variant {seed.variant_key}",
+            draft_writer=partial(
+                _write_defense_allocation_variant,
+                family_id=family_id,
+                payload=variant_payload,
+            ),
+        )
+        components.append(_component("defense_allocation_variant", seed.variant_key, 1, variant))
+        variant_id = _id_for_artifact(
+            connection,
+            "defense.v022_allocation_policy_variant",
+            "allocation_policy_variant_id",
+            variant.artifact_id,
+        )
+        dependencies = [
+            DependencyInput(variant.artifact_id, "defense_allocation_variant", 0),
+            DependencyInput(resolved["asset_registry_artifact_id"], "asset_registry_release", 1),
+        ]
+        if resolved["reserve_return_model_artifact_id"] is not None:
+            dependencies.append(
+                DependencyInput(
+                    resolved["reserve_return_model_artifact_id"],
+                    "reserve_return_model_version",
+                    2,
+                )
+            )
+        version = service.publish(
+            artifact_type="v022_defense_allocation_version",
+            artifact_key=seed.variant_key,
+            version_number=seed.version_number,
+            semantic_payload=payload,
+            content_payload=payload,
+            dependencies=tuple(dependencies),
+            reason=(
+                f"publish Defense Allocation Version {seed.variant_key} v{seed.version_number}"
+            ),
+            draft_writer=partial(
+                _write_defense_allocation_version,
+                variant_id=variant_id,
+                seed=seed,
+                payload=payload,
+                resolved=resolved,
+            ),
+        )
+        components.append(
+            _component(
+                "defense_allocation_version",
+                seed.variant_key,
+                seed.version_number,
+                version,
+            )
+        )
+        allocation_versions[(seed.variant_key, seed.version_number)] = {
+            **resolved,
+            "version_id": _id_for_artifact(
+                connection,
+                "defense.v022_allocation_policy_version",
+                "allocation_policy_version_id",
+                version.artifact_id,
+            ),
+            "artifact_id": version.artifact_id,
+        }
+    return components, timing_versions, allocation_versions
+
+
+def _resolve_allocation_identities(connection: Connection, seed: Any) -> dict[str, Any]:
+    rows = (
+        connection.execute(
+            text(
+                """
+            SELECT release.asset_registry_release_id,
+                   release.artifact_id AS asset_registry_artifact_id,
+                   definition.asset_set_definition_id,definition.set_type,
+                   member.ordinal,security.security_id,security.security_key,
+                   artifact.artifact_type,artifact.status
+              FROM catalog.asset_registry_release release
+              JOIN lineage.artifact artifact ON artifact.artifact_id=release.artifact_id
+              JOIN catalog.asset_set_definition definition
+                ON definition.asset_registry_release_id=release.asset_registry_release_id
+              JOIN catalog.asset_set_member member
+                ON member.asset_set_definition_id=definition.asset_set_definition_id
+              JOIN catalog.security security ON security.security_id=member.security_id
+             WHERE release.catalog_version=:catalog_version
+               AND definition.set_key=:asset_set_key
+             ORDER BY member.ordinal
+            """
+            ),
+            {
+                "catalog_version": seed.asset_registry_catalog_version,
+                "asset_set_key": seed.asset_set_key,
+            },
+        )
+        .mappings()
+        .all()
+    )
+    expected_members = [(item.ordinal, item.asset_key) for item in seed.members]
+    actual_members = [(row["ordinal"], row["security_key"]) for row in rows]
+    if (
+        not rows
+        or rows[0]["artifact_type"] != "asset_registry_release"
+        or rows[0]["status"] != "published"
+        or rows[0]["set_type"] != "defensive_basket"
+        or actual_members != expected_members
+        or len({row["asset_registry_release_id"] for row in rows}) != 1
+    ):
+        raise ValueError(
+            "defense_allocation_asset_set_unpublished: exact ordered Registry basket required"
+        )
+    reserve_model_version_id: uuid.UUID | None = None
+    reserve_model_artifact_id: uuid.UUID | None = None
+    if seed.reserve_return_model_ref is not None:
+        model = (
+            connection.execute(
+                text(
+                    """
+                SELECT version.reserve_return_model_version_id,version.artifact_id,
+                       artifact.artifact_type,artifact.status
+                  FROM experiment.reserve_return_model_version version
+                  JOIN experiment.reserve_return_model_definition definition
+                    ON definition.reserve_return_model_definition_id=
+                       version.reserve_return_model_definition_id
+                  JOIN lineage.artifact artifact ON artifact.artifact_id=version.artifact_id
+                 WHERE definition.model_key=:model_key
+                   AND version.version_number=:version_number
+                """
+                ),
+                {
+                    "model_key": seed.reserve_return_model_ref.model_key,
+                    "version_number": seed.reserve_return_model_ref.version_number,
+                },
+            )
+            .mappings()
+            .one_or_none()
+        )
+        if (
+            model is None
+            or model["artifact_type"] != "reserve_return_model_version"
+            or model["status"] != "published"
+        ):
+            raise ValueError(
+                "defense_allocation_reserve_model_unpublished: exact published Model required"
+            )
+        reserve_model_version_id = model["reserve_return_model_version_id"]
+        reserve_model_artifact_id = model["artifact_id"]
+    return {
+        "asset_registry_release_id": rows[0]["asset_registry_release_id"],
+        "asset_registry_artifact_id": rows[0]["asset_registry_artifact_id"],
+        "asset_set_definition_id": rows[0]["asset_set_definition_id"],
+        "members": tuple(
+            {
+                "ordinal": row["ordinal"],
+                "security_id": row["security_id"],
+                "asset_key": row["security_key"],
+            }
+            for row in rows
+        ),
+        "reserve_return_model_version_id": reserve_model_version_id,
+        "reserve_return_model_artifact_id": reserve_model_artifact_id,
+    }
+
+
+def _resolve_supported_asset_sets(
+    connection: Connection,
+    asset_context_keys: list[str],
+    registry_release_id: uuid.UUID,
+    registry_artifact_id: uuid.UUID,
+) -> tuple[dict[str, Any], ...]:
+    rows = (
+        connection.execute(
+            text(
+                """
+            SELECT definition.set_key,definition.asset_set_definition_id,
+                   release.asset_registry_release_id,release.artifact_id,
+                   artifact.artifact_type,artifact.status
+              FROM catalog.asset_set_definition definition
+              JOIN catalog.asset_registry_release release
+                ON release.asset_registry_release_id=definition.asset_registry_release_id
+              JOIN lineage.artifact artifact ON artifact.artifact_id=release.artifact_id
+             WHERE definition.asset_registry_release_id=:release
+               AND definition.set_key=ANY(:keys)
+            """
+            ),
+            {"release": registry_release_id, "keys": asset_context_keys},
+        )
+        .mappings()
+        .all()
+    )
+    by_key = {row["set_key"]: row for row in rows}
+    if set(by_key) != set(asset_context_keys) or any(
+        row["artifact_id"] != registry_artifact_id
+        or row["artifact_type"] != "asset_registry_release"
+        or row["status"] != "published"
+        for row in rows
+    ):
+        raise ValueError(
+            "defense_package_asset_context_unpublished: exact supported Asset Sets required"
+        )
+    return tuple(
+        {
+            "ordinal": ordinal,
+            "asset_context_key": key,
+            "asset_registry_release_id": registry_release_id,
+            "asset_registry_artifact_id": registry_artifact_id,
+            "asset_set_definition_id": by_key[key]["asset_set_definition_id"],
+        }
+        for ordinal, key in enumerate(asset_context_keys)
+    )
 
 
 def _component(
@@ -1304,9 +1683,7 @@ def _verification_checks(
             {"hash": loaded.bundle.source_manifest_hash, "release_id": release_id},
         ).scalar_one(),
         "component_membership_exact": actual == expected,
-        "all_components_published": all(
-            item["artifact_status"] == "published" for item in members
-        ),
+        "all_components_published": all(item["artifact_status"] == "published" for item in members),
         "processing_stage_count_is_three": loaded.bundle.release.processing_stage_count == 3,
         "raw_input_count_is_nine": len(loaded.bundle.raw_inputs.raw_inputs) == 9,
         "deterministic_family_count_is_four": len(
@@ -1434,10 +1811,19 @@ def _write_encoding(
         {
             "id": uuid.uuid4(),
             "artifact_id": artifact_id,
-            **{key: payload[key] for key in (
-                "encoding_key", "version_number", "media_type", "file_extension",
-                "compression", "writer_version", "reader_min_version", "reader_max_version"
-            )},
+            **{
+                key: payload[key]
+                for key in (
+                    "encoding_key",
+                    "version_number",
+                    "media_type",
+                    "file_extension",
+                    "compression",
+                    "writer_version",
+                    "reader_min_version",
+                    "reader_max_version",
+                )
+            },
             "canonicalization": _json(seed.canonicalization_policy),
             "partition": _json(seed.partition_policy),
             "encryption": _json(seed.encryption_policy),
@@ -2047,6 +2433,214 @@ def _write_defense_family(
     )
 
 
+def _write_defense_timing_family(
+    connection: Connection, artifact_id: uuid.UUID, payload: dict[str, Any]
+) -> None:
+    connection.execute(
+        text(
+            """
+            INSERT INTO defense.v022_timing_policy_family (
+              timing_policy_family_id,artifact_id,family_key,name,
+              formula_identity,research_hypothesis
+            ) VALUES (:id,:artifact,:family_key,:name,:formula,:hypothesis)
+            """
+        ),
+        {
+            "id": uuid.uuid4(),
+            "artifact": artifact_id,
+            "family_key": payload["family_key"],
+            "name": payload["name"],
+            "formula": payload["formula_identity"],
+            "hypothesis": payload["research_hypothesis"],
+        },
+    )
+
+
+def _write_defense_timing_variant(
+    connection: Connection,
+    artifact_id: uuid.UUID,
+    family_id: uuid.UUID,
+    payload: dict[str, Any],
+) -> None:
+    connection.execute(
+        text(
+            """
+            INSERT INTO defense.v022_timing_policy_variant (
+              timing_policy_variant_id,timing_policy_family_id,artifact_id,
+              variant_key,rule
+            ) VALUES (:id,:family,:artifact,:variant_key,CAST(:rule AS jsonb))
+            """
+        ),
+        {
+            "id": uuid.uuid4(),
+            "family": family_id,
+            "artifact": artifact_id,
+            "variant_key": payload["variant_key"],
+            "rule": _json(payload["rule"]),
+        },
+    )
+
+
+def _write_defense_timing_version(
+    connection: Connection,
+    artifact_id: uuid.UUID,
+    variant_id: uuid.UUID,
+    seed: Any,
+    payload: dict[str, Any],
+) -> None:
+    connection.execute(
+        text(
+            """
+            INSERT INTO defense.v022_timing_policy_version (
+              timing_policy_version_id,timing_policy_variant_id,artifact_id,
+              version_number,implementation_key,research_status,
+              supported_frequencies,input_policy,rule,version_fingerprint
+            ) VALUES (
+              :id,:variant,:artifact,:version,:implementation,:status,
+              CAST(:frequencies AS jsonb),CAST(:input_policy AS jsonb),
+              CAST(:rule AS jsonb),:fingerprint
+            )
+            """
+        ),
+        {
+            "id": uuid.uuid4(),
+            "variant": variant_id,
+            "artifact": artifact_id,
+            "version": seed.version_number,
+            "implementation": seed.implementation_key,
+            "status": seed.research_status,
+            "frequencies": _json(seed.supported_frequencies),
+            "input_policy": _json(seed.input_policy.model_dump(mode="json")),
+            "rule": _json(seed.rule.model_dump(mode="json")),
+            "fingerprint": sha256_hexdigest(payload),
+        },
+    )
+
+
+def _write_defense_allocation_family(
+    connection: Connection, artifact_id: uuid.UUID, payload: dict[str, Any]
+) -> None:
+    connection.execute(
+        text(
+            """
+            INSERT INTO defense.v022_allocation_policy_family (
+              allocation_policy_family_id,artifact_id,family_key,name,
+              formula_identity,research_hypothesis
+            ) VALUES (:id,:artifact,:family_key,:name,:formula,:hypothesis)
+            """
+        ),
+        {
+            "id": uuid.uuid4(),
+            "artifact": artifact_id,
+            "family_key": payload["family_key"],
+            "name": payload["name"],
+            "formula": payload["formula_identity"],
+            "hypothesis": payload["research_hypothesis"],
+        },
+    )
+
+
+def _write_defense_allocation_variant(
+    connection: Connection,
+    artifact_id: uuid.UUID,
+    family_id: uuid.UUID,
+    payload: dict[str, Any],
+) -> None:
+    connection.execute(
+        text(
+            """
+            INSERT INTO defense.v022_allocation_policy_variant (
+              allocation_policy_variant_id,allocation_policy_family_id,artifact_id,
+              variant_key,asset_registry_catalog_version,asset_set_key,members_document
+            ) VALUES (
+              :id,:family,:artifact,:variant_key,:catalog_version,:asset_set,
+              CAST(:members AS jsonb)
+            )
+            """
+        ),
+        {
+            "id": uuid.uuid4(),
+            "family": family_id,
+            "artifact": artifact_id,
+            "variant_key": payload["variant_key"],
+            "catalog_version": payload["asset_registry_catalog_version"],
+            "asset_set": payload["asset_set_key"],
+            "members": _json(payload["members"]),
+        },
+    )
+
+
+def _write_defense_allocation_version(
+    connection: Connection,
+    artifact_id: uuid.UUID,
+    variant_id: uuid.UUID,
+    seed: Any,
+    payload: dict[str, Any],
+    resolved: dict[str, Any],
+) -> None:
+    version_id = uuid.uuid4()
+    connection.execute(
+        text(
+            """
+            INSERT INTO defense.v022_allocation_policy_version (
+              allocation_policy_version_id,allocation_policy_variant_id,artifact_id,
+              version_number,implementation_key,research_status,formal_eligible,
+              missing_member_policy,reserve_fallback_policy,rebalance_policy,
+              asset_registry_release_id,asset_registry_artifact_id,
+              asset_set_definition_id,reserve_return_model_version_id,
+              reserve_return_model_artifact_id,member_count,version_fingerprint
+            ) VALUES (
+              :id,:variant,:artifact,:version,:implementation,:status,:formal,
+              :missing,:fallback,:rebalance,:registry_release,:registry_artifact,
+              :asset_set,:reserve_model_version,:reserve_model_artifact,
+              :member_count,:fingerprint
+            )
+            """
+        ),
+        {
+            "id": version_id,
+            "variant": variant_id,
+            "artifact": artifact_id,
+            "version": seed.version_number,
+            "implementation": seed.implementation_key,
+            "status": seed.research_status,
+            "formal": seed.formal_eligible,
+            "missing": seed.missing_member_policy,
+            "fallback": seed.reserve_fallback_policy,
+            "rebalance": seed.rebalance_policy,
+            "registry_release": resolved["asset_registry_release_id"],
+            "registry_artifact": resolved["asset_registry_artifact_id"],
+            "asset_set": resolved["asset_set_definition_id"],
+            "reserve_model_version": resolved["reserve_return_model_version_id"],
+            "reserve_model_artifact": resolved["reserve_return_model_artifact_id"],
+            "member_count": len(seed.members),
+            "fingerprint": sha256_hexdigest(payload),
+        },
+    )
+    security_by_key = {item["asset_key"]: item["security_id"] for item in resolved["members"]}
+    connection.execute(
+        text(
+            """
+            INSERT INTO defense.v022_allocation_policy_member (
+              allocation_policy_version_id,ordinal,security_id,asset_key,
+              component_role,sleeve_weight
+            ) VALUES (:version,:ordinal,:security,:asset_key,:role,:weight)
+            """
+        ),
+        [
+            {
+                "version": version_id,
+                "ordinal": item.ordinal,
+                "security": security_by_key[item.asset_key],
+                "asset_key": item.asset_key,
+                "role": item.component_role,
+                "weight": item.sleeve_weight,
+            }
+            for item in seed.members
+        ],
+    )
+
+
 def _write_defense_variant(
     connection: Connection,
     artifact_id: uuid.UUID,
@@ -2080,7 +2674,9 @@ def _write_defense_version(
     variant_id: uuid.UUID,
     seed: Any,
     payload: dict[str, Any],
+    package_binding: dict[str, Any] | None = None,
 ) -> None:
+    version_id = uuid.uuid4()
     connection.execute(
         text(
             """
@@ -2096,7 +2692,7 @@ def _write_defense_version(
             """
         ),
         {
-            "id": uuid.uuid4(),
+            "id": version_id,
             "variant_id": variant_id,
             "artifact_id": artifact_id,
             "version": seed.version_number,
@@ -2106,6 +2702,65 @@ def _write_defense_version(
             "contexts": _json(seed.supported_asset_context_keys),
             "fingerprint": sha256_hexdigest(payload),
         },
+    )
+    if package_binding is None:
+        return
+    timing = package_binding["timing"]
+    allocation = package_binding["allocation"]
+    supported_sets = package_binding["supported_sets"]
+    connection.execute(
+        text(
+            """
+            INSERT INTO defense.v022_defense_package_policy_binding (
+              defense_version_id,timing_policy_version_id,timing_policy_artifact_id,
+              allocation_policy_version_id,allocation_policy_artifact_id,
+              asset_registry_release_id,asset_registry_artifact_id,
+              allocation_asset_set_definition_id,reserve_return_model_version_id,
+              reserve_return_model_artifact_id,research_status,supported_asset_set_count
+            ) VALUES (
+              :defense,:timing_version,:timing_artifact,:allocation_version,
+              :allocation_artifact,:registry_release,:registry_artifact,:allocation_set,
+              :reserve_model_version,:reserve_model_artifact,:status,:set_count
+            )
+            """
+        ),
+        {
+            "defense": version_id,
+            "timing_version": timing["version_id"],
+            "timing_artifact": timing["artifact_id"],
+            "allocation_version": allocation["version_id"],
+            "allocation_artifact": allocation["artifact_id"],
+            "registry_release": allocation["asset_registry_release_id"],
+            "registry_artifact": allocation["asset_registry_artifact_id"],
+            "allocation_set": allocation["asset_set_definition_id"],
+            "reserve_model_version": allocation["reserve_return_model_version_id"],
+            "reserve_model_artifact": allocation["reserve_return_model_artifact_id"],
+            "status": package_binding["research_status"],
+            "set_count": len(supported_sets),
+        },
+    )
+    connection.execute(
+        text(
+            """
+            INSERT INTO defense.v022_defense_package_supported_asset_set (
+              defense_version_id,ordinal,asset_context_key,asset_registry_release_id,
+              asset_registry_artifact_id,asset_set_definition_id
+            ) VALUES (
+              :defense,:ordinal,:key,:registry_release,:registry_artifact,:asset_set
+            )
+            """
+        ),
+        [
+            {
+                "defense": version_id,
+                "ordinal": item["ordinal"],
+                "key": item["asset_context_key"],
+                "registry_release": item["asset_registry_release_id"],
+                "registry_artifact": item["asset_registry_artifact_id"],
+                "asset_set": item["asset_set_definition_id"],
+            }
+            for item in supported_sets
+        ],
     )
 
 

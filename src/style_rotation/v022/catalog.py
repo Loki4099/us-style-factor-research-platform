@@ -309,8 +309,48 @@ def catalog_component_plan(bundle: CatalogBundle) -> tuple[CatalogComponentPlan,
             strategy_preset.version_number,
             strategy_preset.model_dump(mode="json"),
         )
+    for timing in bundle.defense.timing_policies:
+        payload = timing.model_dump(mode="json")
+        add(
+            "defense_timing_family",
+            timing.family_key,
+            1,
+            _defense_policy_family_payload(payload),
+        )
+        add(
+            "defense_timing_variant",
+            timing.variant_key,
+            1,
+            _defense_timing_variant_payload(payload),
+        )
+        add(
+            "defense_timing_version",
+            timing.variant_key,
+            timing.version_number,
+            payload,
+        )
+    for allocation in bundle.defense.allocation_policies:
+        payload = allocation.model_dump(mode="json")
+        add(
+            "defense_allocation_family",
+            allocation.family_key,
+            1,
+            _defense_policy_family_payload(payload),
+        )
+        add(
+            "defense_allocation_variant",
+            allocation.variant_key,
+            1,
+            _defense_allocation_variant_payload(payload),
+        )
+        add(
+            "defense_allocation_version",
+            allocation.variant_key,
+            allocation.version_number,
+            payload,
+        )
     for defense in bundle.defense.defenses:
-        payload = defense.model_dump(mode="json")
+        payload = defense.model_dump(mode="json", exclude_none=True)
         add("defense_family", defense.family_key, 1, _defense_family_payload(payload))
         add("defense_variant", defense.variant_key, 1, _defense_variant_payload(payload))
         add("defense_version", defense.variant_key, defense.version_number, payload)
@@ -428,6 +468,35 @@ def _strategy_family_payload(payload: dict[str, Any]) -> dict[str, Any]:
 
 def _strategy_variant_payload(payload: dict[str, Any]) -> dict[str, Any]:
     return {"variant_key": payload["variant_key"], "parameters": payload["parameters"]}
+
+
+def _defense_policy_family_payload(payload: dict[str, Any]) -> dict[str, Any]:
+    return {
+        key: payload[key]
+        for key in (
+            "family_key",
+            "name",
+            "formula_identity",
+            "research_hypothesis",
+        )
+    }
+
+
+def _defense_timing_variant_payload(payload: dict[str, Any]) -> dict[str, Any]:
+    return {"variant_key": payload["variant_key"], "rule": payload["rule"]}
+
+
+def _defense_allocation_variant_payload(payload: dict[str, Any]) -> dict[str, Any]:
+    return {
+        key: payload[key]
+        for key in (
+            "variant_key",
+            "asset_registry_catalog_version",
+            "asset_set_key",
+            "reserve_return_model_ref",
+            "members",
+        )
+    }
 
 
 def _defense_family_payload(payload: dict[str, Any]) -> dict[str, Any]:

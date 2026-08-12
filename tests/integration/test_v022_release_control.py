@@ -21,7 +21,7 @@ DATABASE_URL = os.getenv("STYLE_ROTATION_TEST_DATABASE_URL")
 
 class _ApiReader:
     def database_revision(self) -> str:
-        return "20260812_76_v022_exec_context"
+        return "20260812_77_v022_defense_package"
 
 
 def _evidence(engine: object, key: str) -> uuid.UUID:

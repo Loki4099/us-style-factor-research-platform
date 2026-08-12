@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from decimal import Decimal
 from pathlib import PurePosixPath
 from typing import Annotated, Literal
 
@@ -11,6 +12,10 @@ from style_rotation.core.canonical import sha256_hexdigest
 Key = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]{1,159}$")]
 Fingerprint = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
 SemVer = Annotated[str, StringConstraints(pattern=r"^\d+\.\d+\.\d+$")]
+CanonicalDecimal = Annotated[
+    str,
+    StringConstraints(pattern=r"^-?(?:0|[1-9]\d*)\.\d{18}$"),
+]
 PayloadKind = Literal[
     "numeric_scalar",
     "tabular",
@@ -451,6 +456,11 @@ class StrategyCatalog(StrictModel):
         return self
 
 
+class DefensePolicyRef(StrictModel):
+    variant_key: Key
+    version_number: int = Field(ge=1)
+
+
 class DefenseSeed(StrictModel):
     family_key: Key
     variant_key: Key
@@ -463,18 +473,264 @@ class DefenseSeed(StrictModel):
     input_policy: dict[str, object]
     allocation_policy: dict[str, object]
     supported_asset_context_keys: list[Key] = Field(min_length=1)
+    timing_policy_ref: DefensePolicyRef | None = None
+    defensive_allocation_policy_ref: DefensePolicyRef | None = None
+    research_status: Literal["exploratory", "parity", "formal"] | None = None
+
+
+class DefenseBudgetPairSeed(StrictModel):
+    risk_budget: CanonicalDecimal
+    defense_budget: CanonicalDecimal
+
+    @model_validator(mode="after")
+    def validate_budget_pair(self) -> DefenseBudgetPairSeed:
+        risk = Decimal(self.risk_budget)
+        defense = Decimal(self.defense_budget)
+        if not Decimal(0) <= risk <= Decimal(1):
+            raise ValueError("Defense risk budget must be inside [0, 1]")
+        if not Decimal(0) <= defense <= Decimal(1):
+            raise ValueError("Defense budget must be inside [0, 1]")
+        if risk + defense != Decimal(1):
+            raise ValueError("Defense risk and defense budgets must sum exactly to one")
+        return self
+
+
+class FixedDefenseBudgetRuleSeed(StrictModel):
+    rule_type: Literal["fixed_budget"]
+    budget: DefenseBudgetPairSeed
+
+
+class MovingAverageTieredBudgetRuleSeed(StrictModel):
+    rule_type: Literal["moving_average_tiered_budget"]
+    reference_asset_key: Key
+    price_field: Literal["adjusted_close"]
+    moving_average_window_sessions: int = Field(ge=2)
+    indicator_key: Literal["spy_close_div_sma200_minus_one"]
+    upper_threshold: CanonicalDecimal
+    lower_threshold: CanonicalDecimal
+    above_upper: DefenseBudgetPairSeed
+    middle: DefenseBudgetPairSeed
+    below_lower: DefenseBudgetPairSeed
+    boundary_policy: Literal["strict_outer_inclusive_middle"]
+
+    @model_validator(mode="after")
+    def validate_tiers(self) -> MovingAverageTieredBudgetRuleSeed:
+        upper = Decimal(self.upper_threshold)
+        lower = Decimal(self.lower_threshold)
+        if not Decimal(-1) <= lower < upper <= Decimal(1):
+            raise ValueError("Defense timing thresholds must be ordered inside [-1, 1]")
+        defense_budgets = tuple(
+            Decimal(item.defense_budget)
+            for item in (self.above_upper, self.middle, self.below_lower)
+        )
+        if tuple(sorted(defense_budgets)) != defense_budgets:
+            raise ValueError("Defense budget tiers must not decrease as the regime weakens")
+        return self
+
+
+DefenseTimingRuleSeed = Annotated[
+    FixedDefenseBudgetRuleSeed | MovingAverageTieredBudgetRuleSeed,
+    Field(discriminator="rule_type"),
+]
+
+
+class DefenseTimingInputPolicySeed(StrictModel):
+    market_timing_signal_required: bool
+    known_at_required: bool
+    missing_input_policy: Literal["fail"]
+    stale_input_policy: Literal["fail"]
+    decision_cutoff: Literal["scheduled_session_close"]
+    execution_policy: Literal["next_common_session_raw_open"]
+
+
+class DefenseTimingPolicySeed(StrictModel):
+    family_key: Key
+    variant_key: Key
+    name: str = Field(min_length=1, max_length=240)
+    formula_identity: str = Field(min_length=1)
+    research_hypothesis: str = Field(min_length=1)
+    version_number: int = Field(ge=1)
+    implementation_key: str = Field(min_length=1, max_length=240)
+    research_status: Literal["exploratory", "parity", "formal"]
+    supported_frequencies: list[Literal["weekly", "monthly"]] = Field(min_length=1)
+    input_policy: DefenseTimingInputPolicySeed
+    rule: DefenseTimingRuleSeed
+
+    @model_validator(mode="after")
+    def validate_policy(self) -> DefenseTimingPolicySeed:
+        _unique("Defense Timing frequency", self.supported_frequencies)
+        if isinstance(self.rule, FixedDefenseBudgetRuleSeed):
+            if (
+                self.input_policy.market_timing_signal_required
+                or self.input_policy.known_at_required
+            ):
+                raise ValueError(
+                    "Fixed Defense Timing cannot require a market signal or known-at input"
+                )
+        elif (
+            not self.input_policy.market_timing_signal_required
+            or not self.input_policy.known_at_required
+        ):
+            raise ValueError("MA-tiered Defense Timing requires a known-at market signal")
+        return self
+
+
+class DefenseAllocationMemberSeed(StrictModel):
+    ordinal: int = Field(ge=0)
+    asset_key: Key
+    component_role: Literal["defensive_asset", "reserve"]
+    sleeve_weight: CanonicalDecimal
+
+    @model_validator(mode="after")
+    def validate_weight(self) -> DefenseAllocationMemberSeed:
+        weight = Decimal(self.sleeve_weight)
+        if not Decimal(0) < weight <= Decimal(1):
+            raise ValueError("Defensive Allocation member weight must be inside (0, 1]")
+        return self
+
+
+class ReserveReturnModelRefSeed(StrictModel):
+    model_key: Literal["dgs3mo_cash_accrual_proxy"]
+    version_number: Literal[1]
+
+
+class DefenseAllocationPolicySeed(StrictModel):
+    family_key: Key
+    variant_key: Key
+    name: str = Field(min_length=1, max_length=240)
+    formula_identity: str = Field(min_length=1)
+    research_hypothesis: str = Field(min_length=1)
+    version_number: int = Field(ge=1)
+    implementation_key: str = Field(min_length=1, max_length=240)
+    asset_registry_catalog_version: SemVer
+    asset_set_key: Key
+    research_status: Literal["exploratory", "parity", "formal"]
+    formal_eligible: bool
+    missing_member_policy: Literal["fail"]
+    reserve_fallback_policy: Literal["forbidden"]
+    rebalance_policy: Literal["with_strategy"]
+    reserve_return_model_ref: ReserveReturnModelRefSeed | None = None
+    members: list[DefenseAllocationMemberSeed] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def validate_policy(self) -> DefenseAllocationPolicySeed:
+        _unique("Defensive Allocation member ordinal", [item.ordinal for item in self.members])
+        _unique("Defensive Allocation member asset", [item.asset_key for item in self.members])
+        if [item.ordinal for item in self.members] != list(range(len(self.members))):
+            raise ValueError("Defensive Allocation member ordinals must be contiguous and ordered")
+        if sum((Decimal(item.sleeve_weight) for item in self.members), Decimal()) != Decimal(1):
+            raise ValueError("Defensive Allocation member weights must sum exactly to one")
+        reserve_member_count = sum(
+            item.component_role == "reserve" for item in self.members
+        )
+        if reserve_member_count > 1:
+            raise ValueError("Defensive Allocation can declare at most one reserve member")
+        if (reserve_member_count == 1) != (self.reserve_return_model_ref is not None):
+            raise ValueError(
+                "Defensive Allocation requires a Reserve Return Model exactly when it "
+                "contains a reserve member"
+            )
+        if self.research_status == "formal" and not self.formal_eligible:
+            raise ValueError("A formal Defensive Allocation must be formal eligible")
+        return self
 
 
 class DefenseCatalog(StrictModel):
     catalog_type: Literal["v022_defense"]
     catalog_version: SemVer
+    timing_policies: list[DefenseTimingPolicySeed] = Field(default_factory=list)
+    allocation_policies: list[DefenseAllocationPolicySeed] = Field(default_factory=list)
     defenses: list[DefenseSeed] = Field(min_length=1)
 
     @model_validator(mode="after")
     def validate_catalog(self) -> DefenseCatalog:
-        _unique("defense family", [item.family_key for item in self.defenses])
         _unique("defense variant", [item.variant_key for item in self.defenses])
+        _unique(
+            "Defense Timing variant", [item.variant_key for item in self.timing_policies]
+        )
+        _unique(
+            "Defensive Allocation variant",
+            [item.variant_key for item in self.allocation_policies],
+        )
+        if "none" in {item.variant_key for item in self.defenses}:
+            raise ValueError("none is a null Defense Package and cannot be published")
+        _validate_defense_family_semantics(self.defenses)
+        _validate_policy_family_semantics("Defense Timing", self.timing_policies)
+        _validate_policy_family_semantics(
+            "Defensive Allocation", self.allocation_policies
+        )
+        if _semver_tuple(self.catalog_version) >= (0, 22, 2):
+            self._validate_composed_packages()
         return self
+
+    def _validate_composed_packages(self) -> None:
+        if not self.timing_policies or not self.allocation_policies:
+            raise ValueError("Composed Defense Catalog requires Timing and Allocation policies")
+        timing = {
+            (item.variant_key, item.version_number): item
+            for item in self.timing_policies
+        }
+        allocations = {
+            (item.variant_key, item.version_number): item
+            for item in self.allocation_policies
+        }
+        referenced_timing: set[tuple[str, int]] = set()
+        referenced_allocations: set[tuple[str, int]] = set()
+        for package in self.defenses:
+            if (
+                package.timing_policy_ref is None
+                or package.defensive_allocation_policy_ref is None
+                or package.research_status is None
+            ):
+                raise ValueError(
+                    "Every composed Defense Package requires exact Timing, Allocation, "
+                    "and research-status identity"
+                )
+            if not package.implementation_key.startswith(
+                "style_rotation.v022.defense_package."
+            ):
+                raise ValueError(
+                    "A composed Defense Package must use a v0.22-owned implementation"
+                )
+            _unique(
+                "Defense Package supported Asset Context",
+                package.supported_asset_context_keys,
+            )
+            if any(
+                key in {"us_style_etf", "us_large_cap_equity"}
+                for key in package.supported_asset_context_keys
+            ):
+                raise ValueError(
+                    "A composed Defense Package requires exact Asset Registry set keys"
+                )
+            timing_identity = (
+                package.timing_policy_ref.variant_key,
+                package.timing_policy_ref.version_number,
+            )
+            allocation_identity = (
+                package.defensive_allocation_policy_ref.variant_key,
+                package.defensive_allocation_policy_ref.version_number,
+            )
+            if timing_identity not in timing:
+                raise ValueError(
+                    f"Defense Package references unknown Timing Policy: {timing_identity}"
+                )
+            if allocation_identity not in allocations:
+                raise ValueError(
+                    "Defense Package references unknown Allocation Policy: "
+                    f"{allocation_identity}"
+                )
+            allocation = allocations[allocation_identity]
+            if package.research_status == "formal" and not allocation.formal_eligible:
+                raise ValueError(
+                    "A formal Defense Package cannot use an ineligible Allocation Policy"
+                )
+            referenced_timing.add(timing_identity)
+            referenced_allocations.add(allocation_identity)
+        if referenced_timing != set(timing):
+            raise ValueError("Defense Catalog contains an unreferenced Timing Policy")
+        if referenced_allocations != set(allocations):
+            raise ValueError("Defense Catalog contains an unreferenced Allocation Policy")
 
 
 class ReleaseFileSeed(StrictModel):
@@ -500,6 +756,8 @@ class ExpectedReleaseCounts(StrictModel):
     aggregation_families: int = Field(ge=1)
     strategies: int = Field(ge=1)
     strategy_parameter_presets: int = Field(default=0, ge=0)
+    defense_timing_policies: int = Field(default=0, ge=0)
+    defense_allocation_policies: int = Field(default=0, ge=0)
     defenses: int = Field(ge=1)
 
 
@@ -568,6 +826,8 @@ class CatalogBundle(StrictModel):
             len(self.aggregation.families),
             len(self.strategy.strategies),
             len(self.strategy.parameter_presets),
+            len(self.defense.timing_policies),
+            len(self.defense.allocation_policies),
             len(self.defense.defenses),
         )
         declared = (
@@ -579,6 +839,8 @@ class CatalogBundle(StrictModel):
             expected.aggregation_families,
             expected.strategies,
             expected.strategy_parameter_presets,
+            expected.defense_timing_policies,
+            expected.defense_allocation_policies,
             expected.defenses,
         )
         if actual != declared:
@@ -634,6 +896,38 @@ class CatalogBundle(StrictModel):
                         f"Duplicate produced feature identity: {output.variant_key}"
                     )
                 stages[output.variant_key] = node.stage_no
+
+
+def _semver_tuple(value: str) -> tuple[int, int, int]:
+    major, minor, patch = value.split(".")
+    return int(major), int(minor), int(patch)
+
+
+def _validate_defense_family_semantics(items: Sequence[DefenseSeed]) -> None:
+    contracts: dict[str, tuple[object, ...]] = {}
+    for item in items:
+        contract = (
+            item.name,
+            item.allocation_semantics,
+            item.research_hypothesis,
+        )
+        previous = contracts.setdefault(item.family_key, contract)
+        if previous != contract:
+            raise ValueError(
+                f"Defense Package Family semantics drift across variants: {item.family_key}"
+            )
+
+
+def _validate_policy_family_semantics(
+    label: str,
+    items: Sequence[DefenseTimingPolicySeed | DefenseAllocationPolicySeed],
+) -> None:
+    contracts: dict[str, tuple[object, ...]] = {}
+    for item in items:
+        contract = (item.name, item.formula_identity, item.research_hypothesis)
+        previous = contracts.setdefault(item.family_key, contract)
+        if previous != contract:
+            raise ValueError(f"{label} Family semantics drift across variants: {item.family_key}")
 
 
 def _unique(label: str, values: Sequence[object]) -> None:

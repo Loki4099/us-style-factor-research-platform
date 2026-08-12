@@ -62,8 +62,8 @@ def test_empty_database_migrates_to_one_clean_v022_m1_head() -> None:
     psycopg_url = _reset()
     assert DATABASE_URL is not None
     status = database_status(DATABASE_URL)
-    assert status.current_revision == "20260812_76_v022_exec_context"
-    assert status.head_revisions == ("20260812_76_v022_exec_context",)
+    assert status.current_revision == "20260812_77_v022_defense_package"
+    assert status.head_revisions == ("20260812_77_v022_defense_package",)
     assert status.present_schemas == SCHEMA_NAMES
     assert status.missing_schemas == ()
 
@@ -113,6 +113,19 @@ def test_empty_database_migrates_to_one_clean_v022_m1_head() -> None:
             "'v022_compiled_execution_data_input')"
         ).fetchone()
         assert execution_context_tables == (2,)
+        defense_package_tables = connection.execute(
+            "SELECT count(*) FROM information_schema.tables "
+            "WHERE table_schema='defense' AND table_name IN ("
+            "'v022_timing_policy_family','v022_timing_policy_variant',"
+            "'v022_timing_policy_version','v022_allocation_policy_family',"
+            "'v022_allocation_policy_variant','v022_allocation_policy_version',"
+            "'v022_allocation_policy_member',"
+            "'v022_defense_package_policy_binding',"
+            "'v022_defense_package_supported_asset_set',"
+            "'v022_compiled_defense_execution_context',"
+            "'v022_compiled_defense_execution_data_input')"
+        ).fetchone()
+        assert defense_package_tables == (11,)
 
 
 @pytest.mark.integration
@@ -297,5 +310,5 @@ def test_migration_can_downgrade_to_base_and_upgrade_again() -> None:
 
     upgrade_database(DATABASE_URL)
     upgraded = database_status(DATABASE_URL)
-    assert upgraded.current_revision == "20260812_76_v022_exec_context"
+    assert upgraded.current_revision == "20260812_77_v022_defense_package"
     assert upgraded.missing_schemas == ()
