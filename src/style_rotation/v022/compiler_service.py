@@ -12,6 +12,10 @@ from sqlalchemy.engine import Connection
 
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.lineage.service import ArtifactService, DependencyInput
+from style_rotation.v022.defense_context import (
+    DefenseExecutionContextPublication,
+    DefenseExecutionContextService,
+)
 from style_rotation.v022.execution_context import (
     ExecutionDataContextPublication,
     ExecutionDataContextService,
@@ -21,6 +25,8 @@ from style_rotation.v022.graph import (
     AggregationSpec,
     AssetContextSnapshot,
     CompilationResult,
+    DefenseAssetContextSpec,
+    DefenseSpec,
     DraftIntent,
     FeatureSpec,
     GraphCatalog,
@@ -53,6 +59,7 @@ class CompileOutcome:
     execution_data_context_artifact_id: uuid.UUID | None = None
     execution_data_context_fingerprint: str | None = None
     execution_data_context_reused: bool | None = None
+    defense_execution_contexts: tuple[DefenseExecutionContextPublication, ...] = ()
 
 
 class GraphCompilerService:
@@ -231,6 +238,10 @@ class GraphCompilerService:
                     ),
                     {"release": row["catalog_release_id"]},
                 )
+            ) or any(
+                defense_key != "none"
+                and isinstance(catalog.defense_versions.get(defense_key), DefenseSpec)
+                for defense_key in intent.defense_keys
             )
             execution_context_requested = (
                 asset_context_snapshot is not None
@@ -368,14 +379,91 @@ class GraphCompilerService:
                 {"artifact": publication.artifact_id},
             )
         execution_context: ExecutionDataContextPublication | None = None
-        if execution_context_requested:
-            if asset_context_snapshot is None or resolved_data_binding_snapshot is None:
-                raise AssertionError("Execution context preflight did not reject partial identity")
-            execution_context = ExecutionDataContextService(self._engine).publish(
-                cast(uuid.UUID, graph_id),
-                asset_context_snapshot.model_dump(mode="json"),
-                resolved_data_binding_snapshot.model_dump(mode="json"),
+        defense_contexts: list[DefenseExecutionContextPublication] = []
+        composed_defense_version_ids = _composed_defense_version_ids(compiled)
+        try:
+            if execution_context_requested:
+                if asset_context_snapshot is None or resolved_data_binding_snapshot is None:
+                    raise AssertionError(
+                        "Execution context preflight did not reject partial identity"
+                    )
+                execution_context = ExecutionDataContextService(self._engine).publish(
+                    cast(uuid.UUID, graph_id),
+                    asset_context_snapshot.model_dump(mode="json"),
+                    resolved_data_binding_snapshot.model_dump(mode="json"),
+                )
+            if composed_defense_version_ids and execution_context is None:
+                raise ValueError(
+                    "exact_execution_data_context_required: composed Defense requires "
+                    "the immutable risk execution context"
+                )
+            if execution_context is not None:
+                defense_context_service = DefenseExecutionContextService(self._engine)
+                for defense_version_id in composed_defense_version_ids:
+                    defense_context = defense_context_service.publish(
+                        execution_context.context_id,
+                        defense_version_id,
+                    )
+                    if defense_context is None:
+                        raise AssertionError(
+                            "A non-null Defense Package did not publish its Context"
+                        )
+                    defense_contexts.append(defense_context)
+        except Exception as error:
+            request_fingerprint = sha256_hexdigest(
+                {
+                    "draft_intent_id": draft_intent_id,
+                    "draft_revision": row["revision"],
+                    "compiler_version": self._compiler_version,
+                    "graph_fingerprint": compiled.graph_fingerprint,
+                    "execution_context_state": "rejected",
+                }
             )
+            with self._engine.begin() as connection:
+                connection.execute(
+                    text(
+                        """
+                        INSERT INTO workspace.v022_compile_attempt (
+                          compile_attempt_id,draft_intent_id,draft_revision,
+                          catalog_release_id,compiler_version,context_document,
+                          request_fingerprint,status,diagnostics,
+                          compiled_research_graph_id
+                        ) VALUES (
+                          :id,:draft,:revision,:release,:compiler,
+                          CAST(:context AS jsonb),:request,'rejected',
+                          CAST(:diagnostics AS jsonb),NULL
+                        )
+                        """
+                    ),
+                    {
+                        "id": uuid.uuid4(),
+                        "draft": draft_intent_id,
+                        "revision": row["revision"],
+                        "release": row["catalog_release_id"],
+                        "compiler": self._compiler_version,
+                        "context": json.dumps(
+                            _compile_context_document(
+                                intent,
+                                asset_context_snapshot,
+                                resolved_data_binding_snapshot,
+                                include_fingerprints=True,
+                                execution_context=execution_context,
+                                defense_contexts=tuple(defense_contexts),
+                            ),
+                            sort_keys=True,
+                        ),
+                        "request": request_fingerprint,
+                        "diagnostics": json.dumps(
+                            [
+                                {
+                                    "reason_code": "contract_rejected",
+                                    "message": str(error),
+                                }
+                            ]
+                        ),
+                    },
+                )
+            raise
         with self._engine.begin() as connection:
             attempt_id = uuid.uuid4()
             request_identity = {
@@ -391,6 +479,10 @@ class GraphCompilerService:
                 request_identity["execution_data_context_fingerprint"] = (
                     execution_context.context_fingerprint
                 )
+            if defense_contexts:
+                request_identity["defense_execution_context_fingerprints"] = [
+                    item.context_fingerprint for item in defense_contexts
+                ]
             request_fingerprint = sha256_hexdigest(request_identity)
             connection.execute(
                 text(
@@ -416,6 +508,7 @@ class GraphCompilerService:
                             resolved_data_binding_snapshot,
                             include_fingerprints=True,
                             execution_context=execution_context,
+                            defense_contexts=tuple(defense_contexts),
                         ),
                         sort_keys=True,
                     ),
@@ -441,6 +534,7 @@ class GraphCompilerService:
                 else None
             ),
             execution_context.reused if execution_context is not None else None,
+            tuple(defense_contexts),
         )
 
     def _write_graph(
@@ -778,22 +872,244 @@ def load_graph_catalog(connection: Connection, release_id: uuid.UUID) -> GraphCa
         )
         for row in strategy_rows
     }
-    defenses = {
-        key: value
-        for key, value in connection.execute(
-            text(
-                "SELECT v.variant_key,ver.defense_version_id FROM defense.defense_version ver "
-                "JOIN defense.defense_variant v ON v.defense_variant_id=ver.defense_variant_id "
-                "WHERE ver.artifact_id IN (SELECT component_artifact_id FROM workspace.v022_catalog_release_component WHERE catalog_release_id=:release)"
-            ),
-            {"release": release_id},
-        ).tuples()
-    }
+    defenses = _load_defenses(connection, release_id)
     return GraphCatalog(
         features, nodes, aggregations,
         strategies,
-        {key: str(value) for key, value in defenses.items()},
+        defenses,
     )
+
+
+def _load_defenses(
+    connection: Connection,
+    release_id: uuid.UUID,
+) -> dict[str, str | DefenseSpec]:
+    base_rows = connection.execute(
+        text(
+            """
+            SELECT variant.variant_key,version.defense_version_id,
+                   version.version_fingerprint
+              FROM defense.defense_version version
+              JOIN defense.defense_variant variant
+                ON variant.defense_variant_id=version.defense_variant_id
+             WHERE version.artifact_id IN (
+               SELECT component_artifact_id
+                 FROM workspace.v022_catalog_release_component
+                WHERE catalog_release_id=:release
+                  AND component_kind='defense_version'
+             )
+             ORDER BY variant.variant_key
+            """
+        ),
+        {"release": release_id},
+    ).mappings().all()
+    composed = bool(
+        connection.scalar(
+            text(
+                """
+                SELECT EXISTS (
+                  SELECT 1
+                    FROM workspace.v022_catalog_release_component
+                   WHERE catalog_release_id=:release
+                     AND component_kind IN (
+                       'defense_timing_family','defense_timing_variant',
+                       'defense_timing_version','defense_allocation_family',
+                       'defense_allocation_variant','defense_allocation_version'
+                     )
+                )
+                """
+            ),
+            {"release": release_id},
+        )
+    )
+    if not composed:
+        return {
+            row["variant_key"]: str(row["defense_version_id"])
+            for row in base_rows
+        }
+
+    rows = connection.execute(
+        text(
+            """
+            SELECT variant.variant_key,version.defense_version_id,
+                   version.version_fingerprint,
+                   package.supported_asset_set_count,
+                   timing.timing_policy_version_id,
+                   timing.version_fingerprint AS timing_version_fingerprint,
+                   timing.supported_frequencies,
+                   allocation.allocation_policy_version_id,
+                   allocation.version_fingerprint AS allocation_version_fingerprint,
+                   supported.ordinal AS supported_ordinal,
+                   supported.asset_context_key,
+                   supported.asset_registry_release_id,
+                   supported.asset_registry_artifact_id,
+                   supported.asset_set_definition_id,
+                   EXISTS (
+                     SELECT 1 FROM workspace.v022_catalog_release_component component
+                      WHERE component.catalog_release_id=:release
+                        AND component.component_kind='defense_timing_family'
+                        AND component.component_artifact_id=timing_family.artifact_id
+                   ) AS timing_family_pinned,
+                   EXISTS (
+                     SELECT 1 FROM workspace.v022_catalog_release_component component
+                      WHERE component.catalog_release_id=:release
+                        AND component.component_kind='defense_timing_variant'
+                        AND component.component_artifact_id=timing_variant.artifact_id
+                   ) AS timing_variant_pinned,
+                   EXISTS (
+                     SELECT 1 FROM workspace.v022_catalog_release_component component
+                      WHERE component.catalog_release_id=:release
+                        AND component.component_kind='defense_timing_version'
+                        AND component.component_artifact_id=timing.artifact_id
+                   ) AS timing_version_pinned,
+                   EXISTS (
+                     SELECT 1 FROM workspace.v022_catalog_release_component component
+                      WHERE component.catalog_release_id=:release
+                        AND component.component_kind='defense_allocation_family'
+                        AND component.component_artifact_id=allocation_family.artifact_id
+                   ) AS allocation_family_pinned,
+                   EXISTS (
+                     SELECT 1 FROM workspace.v022_catalog_release_component component
+                      WHERE component.catalog_release_id=:release
+                        AND component.component_kind='defense_allocation_variant'
+                        AND component.component_artifact_id=allocation_variant.artifact_id
+                   ) AS allocation_variant_pinned,
+                   EXISTS (
+                     SELECT 1 FROM workspace.v022_catalog_release_component component
+                      WHERE component.catalog_release_id=:release
+                        AND component.component_kind='defense_allocation_version'
+                        AND component.component_artifact_id=allocation.artifact_id
+                   ) AS allocation_version_pinned
+              FROM defense.defense_version version
+              JOIN defense.defense_variant variant
+                ON variant.defense_variant_id=version.defense_variant_id
+              LEFT JOIN defense.v022_defense_package_policy_binding package
+                ON package.defense_version_id=version.defense_version_id
+              LEFT JOIN defense.v022_timing_policy_version timing
+                ON timing.timing_policy_version_id=package.timing_policy_version_id
+               AND timing.artifact_id=package.timing_policy_artifact_id
+              LEFT JOIN defense.v022_timing_policy_variant timing_variant
+                ON timing_variant.timing_policy_variant_id=
+                   timing.timing_policy_variant_id
+              LEFT JOIN defense.v022_timing_policy_family timing_family
+                ON timing_family.timing_policy_family_id=
+                   timing_variant.timing_policy_family_id
+              LEFT JOIN defense.v022_allocation_policy_version allocation
+                ON allocation.allocation_policy_version_id=
+                   package.allocation_policy_version_id
+               AND allocation.artifact_id=package.allocation_policy_artifact_id
+              LEFT JOIN defense.v022_allocation_policy_variant allocation_variant
+                ON allocation_variant.allocation_policy_variant_id=
+                   allocation.allocation_policy_variant_id
+              LEFT JOIN defense.v022_allocation_policy_family allocation_family
+                ON allocation_family.allocation_policy_family_id=
+                   allocation_variant.allocation_policy_family_id
+              LEFT JOIN defense.v022_defense_package_supported_asset_set supported
+                ON supported.defense_version_id=version.defense_version_id
+             WHERE version.artifact_id IN (
+               SELECT component_artifact_id
+                 FROM workspace.v022_catalog_release_component
+                WHERE catalog_release_id=:release
+                  AND component_kind='defense_version'
+             )
+             ORDER BY variant.variant_key,supported.ordinal
+            """
+        ),
+        {"release": release_id},
+    ).mappings().all()
+    grouped: dict[str, list[dict[str, object]]] = {}
+    for row in rows:
+        grouped.setdefault(cast(str, row["variant_key"]), []).append(dict(row))
+    if set(grouped) != {cast(str, row["variant_key"]) for row in base_rows}:
+        raise ValueError(
+            "defense_package_incomplete: every Defense in a composed Catalog "
+            "Release requires a Package binding"
+        )
+    result: dict[str, str | DefenseSpec] = {}
+    pinned_columns = (
+        "timing_family_pinned",
+        "timing_variant_pinned",
+        "timing_version_pinned",
+        "allocation_family_pinned",
+        "allocation_variant_pinned",
+        "allocation_version_pinned",
+    )
+    for key, package_rows in grouped.items():
+        first = package_rows[0]
+        required_values = (
+            first["defense_version_id"],
+            first["version_fingerprint"],
+            first["timing_policy_version_id"],
+            first["timing_version_fingerprint"],
+            first["allocation_policy_version_id"],
+            first["allocation_version_fingerprint"],
+            first["supported_asset_set_count"],
+        )
+        if any(value is None for value in required_values) or not all(
+            bool(first[column]) for column in pinned_columns
+        ):
+            raise ValueError(
+                f"defense_package_incomplete: {key} requires exact Package, Timing "
+                "and Allocation components from the pinned Catalog Release"
+            )
+        supported_contexts: list[DefenseAssetContextSpec] = []
+        for ordinal, package_row in enumerate(package_rows):
+            if package_row["supported_ordinal"] != ordinal or any(
+                package_row[column] != first[column]
+                for column in (
+                    "defense_version_id",
+                    "version_fingerprint",
+                    "timing_policy_version_id",
+                    "timing_version_fingerprint",
+                    "supported_frequencies",
+                    "allocation_policy_version_id",
+                    "allocation_version_fingerprint",
+                    "supported_asset_set_count",
+                )
+            ):
+                raise ValueError(
+                    f"defense_package_incomplete: {key} has a non-canonical Package "
+                    "projection"
+                )
+            supported_values = (
+                package_row["asset_context_key"],
+                package_row["asset_registry_release_id"],
+                package_row["asset_registry_artifact_id"],
+                package_row["asset_set_definition_id"],
+            )
+            if any(value is None for value in supported_values):
+                raise ValueError(
+                    f"defense_package_incomplete: {key} has no exact supported "
+                    "Asset Context"
+                )
+            supported_contexts.append(
+                DefenseAssetContextSpec(
+                    cast(str, package_row["asset_context_key"]),
+                    str(package_row["asset_registry_release_id"]),
+                    str(package_row["asset_registry_artifact_id"]),
+                    str(package_row["asset_set_definition_id"]),
+                )
+            )
+        if len(supported_contexts) != first["supported_asset_set_count"]:
+            raise ValueError(
+                f"defense_package_incomplete: {key} supported Asset Context count drifted"
+            )
+        frequencies = tuple(cast(list[str], first["supported_frequencies"]))
+        if not frequencies or len(frequencies) != len(set(frequencies)):
+            raise ValueError(
+                f"defense_package_incomplete: {key} has invalid supported frequencies"
+            )
+        result[key] = DefenseSpec(
+            str(first["defense_version_id"]),
+            cast(str, first["version_fingerprint"]),
+            str(first["timing_policy_version_id"]),
+            cast(str, first["timing_version_fingerprint"]),
+            str(first["allocation_policy_version_id"]),
+            cast(str, first["allocation_version_fingerprint"]),
+            frequencies,
+            tuple(supported_contexts),
+        )
+    return result
 
 
 def _validated_asset_context_artifact(
@@ -887,10 +1203,32 @@ def _requires_asset_context_snapshot(
     catalog: GraphCatalog,
 ) -> bool:
     selections = dict(intent.strategy_parameter_preset_keys)
-    return any(
+    strategy_requires_context = any(
         bool(selections.get(strategy_key))
         and bool(catalog.strategy_versions[strategy_key].parameter_presets)
         for strategy_key in intent.strategy_keys
+    )
+    defense_requires_context = any(
+        defense_key != "none"
+        and isinstance(catalog.defense_versions.get(defense_key), DefenseSpec)
+        for defense_key in intent.defense_keys
+    )
+    return strategy_requires_context or defense_requires_context
+
+
+def _composed_defense_version_ids(
+    compiled: CompilationResult,
+) -> tuple[uuid.UUID, ...]:
+    return tuple(
+        sorted(
+            {
+                uuid.UUID(branch.defense_version_id)
+                for branch in compiled.branches
+                if branch.defense_version_id is not None
+                and branch.defense_timing_policy_version_id is not None
+            },
+            key=str,
+        )
     )
 
 
@@ -901,6 +1239,7 @@ def _compile_context_document(
     *,
     include_fingerprints: bool,
     execution_context: ExecutionDataContextPublication | None = None,
+    defense_contexts: tuple[DefenseExecutionContextPublication, ...] = (),
 ) -> dict[str, object]:
     document: dict[str, object] = {}
     if include_fingerprints:
@@ -923,6 +1262,15 @@ def _compile_context_document(
         document["execution_data_context_fingerprint"] = (
             execution_context.context_fingerprint
         )
+    if defense_contexts:
+        document["defense_execution_contexts"] = [
+            {
+                "compiled_defense_execution_context_id": str(item.context_id),
+                "defense_version_id": str(item.defense_version_id),
+                "defense_execution_context_fingerprint": item.context_fingerprint,
+            }
+            for item in defense_contexts
+        ]
     return document
 
 

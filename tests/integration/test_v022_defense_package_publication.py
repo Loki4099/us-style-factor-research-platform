@@ -10,6 +10,8 @@ from style_rotation.catalog.asset_registry import publish_asset_registry
 from style_rotation.data.bundle import publish_reserve_model
 from style_rotation.persistence.database import reset_database
 from style_rotation.persistence.session import create_postgres_engine
+from style_rotation.v022.compiler_service import load_graph_catalog
+from style_rotation.v022.graph import DefenseSpec
 from style_rotation.v022.publication import (
     CatalogPublicationContext,
     publish_catalog_release,
@@ -44,6 +46,24 @@ def test_defense_package_publication_freezes_exact_policy_registry_and_model_lin
         assert replay.release_artifact_id == first.release_artifact_id
         assert replay.reused_component_count == 496
         with engine.connect() as connection:
+            compiler_catalog = load_graph_catalog(
+                connection,
+                first.catalog_release_id,
+            )
+            assert set(compiler_catalog.defense_versions) == {
+                "fixed20_defense",
+                "ma200_tiered_defense",
+            }
+            for specification in compiler_catalog.defense_versions.values():
+                assert isinstance(specification, DefenseSpec)
+                assert specification.supported_frequencies == ("weekly", "monthly")
+                assert tuple(
+                    item.asset_context_key
+                    for item in specification.supported_asset_contexts
+                ) == (
+                    "us_style_rotation_4_etf_sample_v1",
+                    "us_liquid_large_cap_300_pit_v1",
+                )
             assert (
                 connection.scalar(text("SELECT count(*) FROM defense.v022_timing_policy_version"))
                 == 2

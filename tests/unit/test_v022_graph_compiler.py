@@ -15,6 +15,8 @@ from style_rotation.v022.graph import (
     AggregationSelection,
     AggregationSpec,
     AssetContextSnapshot,
+    DefenseAssetContextSpec,
+    DefenseSpec,
     DraftIntent,
     FeatureSelection,
     FeatureSpec,
@@ -161,6 +163,60 @@ def test_three_processing_nodes_expand_to_a_stable_human_defined_graph() -> None
     assert "strategy_parameter_preset_version_id" not in normalized_branch
     assert "strategy_parameter_fingerprint" not in normalized_branch
     assert "resolved_strategy_parameters" not in normalized_branch
+    assert set(normalized_branch) == {
+        "branch_key",
+        "aggregation_instance_key",
+        "strategy_key",
+        "strategy_version_id",
+        "defense_key",
+        "defense_version_id",
+    }
+
+
+def test_legacy_defense_normalized_graph_fingerprint_is_frozen() -> None:
+    def fixed_uuid(ordinal: int) -> str:
+        return f"00000000-0000-4000-8000-{ordinal:012d}"
+
+    catalog = GraphCatalog(
+        {"close_raw": FeatureSpec("close_raw", fixed_uuid(1), 0, "numeric")},
+        {},
+        {
+            "identity": AggregationSpec(
+                "identity", fixed_uuid(2), "deterministic", "numeric", 1, 1
+            )
+        },
+        {"topk": StrategySpec(fixed_uuid(3), ("weekly",))},
+        {"fixed20": fixed_uuid(4)},
+    )
+    intent = DraftIntent(
+        catalog_release_fingerprint=HASH_A,
+        asset_context_fingerprint=HASH_B,
+        resolved_data_binding_fingerprint=HASH_C,
+        frequency="weekly",
+        aggregation_inputs=("close_raw",),
+        explicit_features=(
+            FeatureSelection(feature_key="close_raw", visible_stage=3),
+        ),
+        aggregations=(AggregationSelection(family_key="identity"),),
+        strategy_keys=("topk",),
+        defense_keys=("fixed20",),
+    )
+
+    result = compile_intent(intent, catalog)
+
+    assert result.normalized_graph["branches"] == [
+        {
+            "branch_key": "identity__topk__fixed20",
+            "aggregation_instance_key": "identity",
+            "strategy_key": "topk",
+            "strategy_version_id": fixed_uuid(3),
+            "defense_key": "fixed20",
+            "defense_version_id": fixed_uuid(4),
+        }
+    ]
+    assert result.graph_fingerprint == (
+        "c6420ed24379115376b4562f3f4fcdf103853b8ca411a298e5984207300ce885"
+    )
 
 
 def test_raw_feature_is_projected_through_every_layer_without_skipping() -> None:
@@ -258,6 +314,74 @@ def test_strategy_parameter_presets_expand_exact_branches_and_change_identity() 
         compile_intent(
             _intent(strategy_parameter_preset_keys=(("topk", ("k1",)),)),
             catalog,
+        )
+
+
+def test_composed_defense_freezes_policy_identity_and_exact_asset_context() -> None:
+    catalog = _catalog()
+    context = _asset_context()
+    context_fingerprint = sha256_hexdigest(context.model_dump(mode="json"))
+    package_id = str(uuid.uuid4())
+    timing_id = str(uuid.uuid4())
+    allocation_id = str(uuid.uuid4())
+    catalog.defense_versions["ma200"] = DefenseSpec(
+        package_id,
+        "4" * 64,
+        timing_id,
+        "5" * 64,
+        allocation_id,
+        "6" * 64,
+        ("daily",),
+        (
+            DefenseAssetContextSpec(
+                context.asset_context_key,
+                str(context.asset_registry_release_id),
+                str(context.asset_registry_artifact_id),
+                str(context.asset_set_definition_id),
+            ),
+        ),
+    )
+
+    result = compile_intent(
+        _intent(
+            asset_context_fingerprint=context_fingerprint,
+            defense_keys=("ma200",),
+        ),
+        catalog,
+        asset_context_snapshot=context,
+    )
+
+    branch = result.normalized_graph["branches"][0]
+    assert branch["defense_version_id"] == package_id
+    assert branch["defense_version_fingerprint"] == "4" * 64
+    assert branch["defense_timing_policy_version_id"] == timing_id
+    assert branch["defense_timing_policy_version_fingerprint"] == "5" * 64
+    assert branch["defense_allocation_policy_version_id"] == allocation_id
+    assert branch["defense_allocation_policy_version_fingerprint"] == "6" * 64
+
+    unsupported_context = context.model_copy(
+        update={"asset_set_definition_id": uuid.uuid4()}
+    )
+    with pytest.raises(ValueError, match="rejects the exact frozen Asset Context"):
+        compile_intent(
+            _intent(
+                asset_context_fingerprint=sha256_hexdigest(
+                    unsupported_context.model_dump(mode="json")
+                ),
+                defense_keys=("ma200",),
+            ),
+            catalog,
+            asset_context_snapshot=unsupported_context,
+        )
+    with pytest.raises(ValueError, match="does not support frequency weekly"):
+        compile_intent(
+            _intent(
+                asset_context_fingerprint=context_fingerprint,
+                frequency="weekly",
+                defense_keys=("ma200",),
+            ),
+            catalog,
+            asset_context_snapshot=context,
         )
 
 

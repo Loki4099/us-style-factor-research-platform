@@ -145,12 +145,35 @@ class StrategyParameterPresetSpec:
 
 
 @dataclass(frozen=True, slots=True)
+class DefenseAssetContextSpec:
+    asset_context_key: str
+    asset_registry_release_id: str
+    asset_registry_artifact_id: str
+    asset_set_definition_id: str
+
+
+@dataclass(frozen=True, slots=True)
+class DefenseSpec:
+    version_id: str
+    version_fingerprint: str
+    timing_policy_version_id: str
+    timing_policy_version_fingerprint: str
+    allocation_policy_version_id: str
+    allocation_policy_version_fingerprint: str
+    supported_frequencies: tuple[str, ...]
+    supported_asset_contexts: tuple[DefenseAssetContextSpec, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class GraphCatalog:
     features: Mapping[str, FeatureSpec]
     nodes: Mapping[str, NodeSpec]
     aggregations: Mapping[str, AggregationSpec]
     strategy_versions: Mapping[str, StrategySpec]
-    defense_versions: Mapping[str, str]
+    # A plain version id is the frozen v0.22.0-v0.22.4 compatibility shape.
+    # Composed Defense Packages are intentionally opt-in so legacy normalized
+    # Graph documents and fingerprints never acquire synthetic null fields.
+    defense_versions: Mapping[str, str | DefenseSpec]
 
 
 @dataclass(frozen=True, slots=True)
@@ -198,6 +221,11 @@ class StrategyBranch:
     resolved_strategy_parameters: Mapping[str, object] | None
     defense_key: str | None
     defense_version_id: str | None
+    defense_version_fingerprint: str | None = None
+    defense_timing_policy_version_id: str | None = None
+    defense_timing_policy_version_fingerprint: str | None = None
+    defense_allocation_policy_version_id: str | None = None
+    defense_allocation_policy_version_fingerprint: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -392,11 +420,33 @@ def compile_intent(
                         )
                 for defense_selection in sorted(intent.defense_keys):
                     defense_key = None if defense_selection == "none" else defense_selection
-                    defense_version = (
+                    defense = (
                         None
                         if defense_key is None
                         else _required(catalog.defense_versions, defense_key, "defense")
                     )
+                    defense_version = (
+                        defense.version_id if isinstance(defense, DefenseSpec) else defense
+                    )
+                    if isinstance(defense, DefenseSpec):
+                        if intent.frequency not in defense.supported_frequencies:
+                            raise ValueError(
+                                f"Defense {defense_key} does not support frequency "
+                                f"{intent.frequency}"
+                            )
+                        if asset_context_snapshot is None:
+                            raise ValueError(
+                                "asset_context_required: composed Defense requires "
+                                "a frozen Asset Context snapshot"
+                            )
+                        if not any(
+                            _defense_supports_asset_context(item, asset_context_snapshot)
+                            for item in defense.supported_asset_contexts
+                        ):
+                            raise ValueError(
+                                f"Defense {defense_key} rejects the exact frozen "
+                                "Asset Context"
+                            )
                     branch_key = "__".join(
                         value
                         for value in (
@@ -423,6 +473,31 @@ def compile_intent(
                             preset.resolved_parameters if preset is not None else None,
                             defense_key,
                             defense_version,
+                            (
+                                defense.version_fingerprint
+                                if isinstance(defense, DefenseSpec)
+                                else None
+                            ),
+                            (
+                                defense.timing_policy_version_id
+                                if isinstance(defense, DefenseSpec)
+                                else None
+                            ),
+                            (
+                                defense.timing_policy_version_fingerprint
+                                if isinstance(defense, DefenseSpec)
+                                else None
+                            ),
+                            (
+                                defense.allocation_policy_version_id
+                                if isinstance(defense, DefenseSpec)
+                                else None
+                            ),
+                            (
+                                defense.allocation_policy_version_fingerprint
+                                if isinstance(defense, DefenseSpec)
+                                else None
+                            ),
                         )
                     )
 
@@ -553,7 +628,37 @@ def strategy_branch_identity_document(branch: StrategyBranch) -> dict[str, objec
             "defense_version_id": branch.defense_version_id,
         }
     )
+    if branch.defense_version_fingerprint is not None:
+        identity.update(
+            {
+                "defense_version_fingerprint": branch.defense_version_fingerprint,
+                "defense_timing_policy_version_id": (
+                    branch.defense_timing_policy_version_id
+                ),
+                "defense_timing_policy_version_fingerprint": (
+                    branch.defense_timing_policy_version_fingerprint
+                ),
+                "defense_allocation_policy_version_id": (
+                    branch.defense_allocation_policy_version_id
+                ),
+                "defense_allocation_policy_version_fingerprint": (
+                    branch.defense_allocation_policy_version_fingerprint
+                ),
+            }
+        )
     return identity
+
+
+def _defense_supports_asset_context(
+    supported: DefenseAssetContextSpec,
+    snapshot: AssetContextSnapshot,
+) -> bool:
+    return (
+        supported.asset_context_key == snapshot.asset_context_key
+        and supported.asset_registry_release_id == str(snapshot.asset_registry_release_id)
+        and supported.asset_registry_artifact_id == str(snapshot.asset_registry_artifact_id)
+        and supported.asset_set_definition_id == str(snapshot.asset_set_definition_id)
+    )
 
 
 def strategy_asset_context_reason_codes(
