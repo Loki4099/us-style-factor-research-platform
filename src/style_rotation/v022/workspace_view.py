@@ -87,12 +87,49 @@ class _StrategyParameterPreset:
 
 
 @dataclass(frozen=True, slots=True)
+class _DefenseTimingPolicy:
+    family_key: str
+    variant_key: str
+    name: str
+    version_number: int
+    research_status: str
+    supported_frequencies: tuple[str, ...]
+    input_policy: dict[str, object]
+    rule: dict[str, object]
+
+
+@dataclass(frozen=True, slots=True)
+class _DefenseAllocationPolicy:
+    family_key: str
+    variant_key: str
+    name: str
+    version_number: int
+    asset_registry_catalog_version: str
+    asset_set_key: str
+    research_status: str
+    formal_eligible: bool
+    missing_member_policy: str
+    reserve_fallback_policy: str
+    rebalance_policy: str
+    reserve_return_model: dict[str, object] | None
+    members: tuple[dict[str, object], ...]
+
+
+@dataclass(frozen=True, slots=True)
 class _Defense:
     family_key: str
     variant_key: str
     name: str
     parameters: dict[str, object]
     supported_asset_context_keys: tuple[str, ...]
+    version_number: int
+    research_status: str | None
+    timing_policy: _DefenseTimingPolicy | None
+    allocation_policy: _DefenseAllocationPolicy | None
+
+    @property
+    def composed(self) -> bool:
+        return self.timing_policy is not None and self.allocation_policy is not None
 
 
 class GraphWorkspacePreviewService:
@@ -174,16 +211,72 @@ class GraphWorkspacePreviewService:
             )
             for item in loaded.bundle.strategy.strategies
         }
-        self._defenses = {
-            item.variant_key: _Defense(
+        timing_policies = {
+            (item.variant_key, item.version_number): _DefenseTimingPolicy(
+                item.family_key,
+                item.variant_key,
+                item.name,
+                item.version_number,
+                item.research_status,
+                tuple(item.supported_frequencies),
+                item.input_policy.model_dump(mode="json"),
+                item.rule.model_dump(mode="json"),
+            )
+            for item in loaded.bundle.defense.timing_policies
+        }
+        allocation_policies = {
+            (item.variant_key, item.version_number): _DefenseAllocationPolicy(
+                item.family_key,
+                item.variant_key,
+                item.name,
+                item.version_number,
+                item.asset_registry_catalog_version,
+                item.asset_set_key,
+                item.research_status,
+                item.formal_eligible,
+                item.missing_member_policy,
+                item.reserve_fallback_policy,
+                item.rebalance_policy,
+                (
+                    item.reserve_return_model_ref.model_dump(mode="json")
+                    if item.reserve_return_model_ref is not None
+                    else None
+                ),
+                tuple(member.model_dump(mode="json") for member in item.members),
+            )
+            for item in loaded.bundle.defense.allocation_policies
+        }
+        defenses: dict[str, _Defense] = {}
+        for item in loaded.bundle.defense.defenses:
+            timing = (
+                timing_policies[
+                    (item.timing_policy_ref.variant_key, item.timing_policy_ref.version_number)
+                ]
+                if item.timing_policy_ref is not None
+                else None
+            )
+            allocation = (
+                allocation_policies[
+                    (
+                        item.defensive_allocation_policy_ref.variant_key,
+                        item.defensive_allocation_policy_ref.version_number,
+                    )
+                ]
+                if item.defensive_allocation_policy_ref is not None
+                else None
+            )
+            defenses[item.variant_key] = _Defense(
                 item.family_key,
                 item.variant_key,
                 item.name,
                 item.parameters,
                 tuple(item.supported_asset_context_keys),
+                item.version_number,
+                item.research_status,
+                timing,
+                allocation,
             )
-            for item in loaded.bundle.defense.defenses
-        }
+        self._defenses = defenses
         self._strategy_keys = set(self._strategies)
         self._defense_keys = {"none", *self._defenses}
 
@@ -245,14 +338,10 @@ class GraphWorkspacePreviewService:
                 if str(preset)
                 in {
                     item.preset_key
-                    for item in self._strategies[
-                        str(strategy_key)
-                    ].parameter_presets
+                    for item in self._strategies[str(strategy_key)].parameter_presets
                 }
             ]
-            for strategy_key, presets in intent.get(
-                "strategy_parameter_preset_keys", {}
-            ).items()
+            for strategy_key, presets in intent.get("strategy_parameter_preset_keys", {}).items()
             if str(strategy_key) in retained_strategies
         }
         next_intent.update(
@@ -266,9 +355,7 @@ class GraphWorkspacePreviewService:
         if "aggregation_parameter_preset_keys" in next_intent:
             next_intent["aggregation_parameter_preset_keys"] = preset_selections
         if "strategy_parameter_preset_keys" in next_intent:
-            next_intent["strategy_parameter_preset_keys"] = (
-                strategy_preset_selections
-            )
+            next_intent["strategy_parameter_preset_keys"] = strategy_preset_selections
         return next_intent, {
             "removed_explicit_occurrences": sorted(removed_features),
             "removed_aggregation_families": sorted(
@@ -281,8 +368,7 @@ class GraphWorkspacePreviewService:
                     "strategy_parameter_preset_keys", {}
                 ).items()
                 for preset_key in preset_keys
-                if str(preset_key)
-                not in set(strategy_preset_selections.get(str(strategy_key), ()))
+                if str(preset_key) not in set(strategy_preset_selections.get(str(strategy_key), ()))
             ),
             "removed_defenses": sorted(set(defense_keys) - set(retained_defenses)),
         }
@@ -373,9 +459,7 @@ class GraphWorkspacePreviewService:
         for strategy_key in intent.strategy_keys:
             strategy = self._strategies[strategy_key]
             selected_strategy_presets = strategy_preset_selections.get(strategy_key, ())
-            available_strategy_presets = {
-                item.preset_key for item in strategy.parameter_presets
-            }
+            available_strategy_presets = {item.preset_key for item in strategy.parameter_presets}
             if (
                 len(set(selected_strategy_presets)) != len(selected_strategy_presets)
                 or not set(selected_strategy_presets) <= available_strategy_presets
@@ -417,6 +501,22 @@ class GraphWorkspacePreviewService:
             strategy_configuration_count += (
                 len(selected_strategy_presets) if selected_strategy_presets else 1
             )
+        for defense_key in intent.defense_keys:
+            if defense_key == "none":
+                continue
+            defense_reasons = self._defense_reason_codes(
+                self._defenses[defense_key],
+                intent.frequency,
+                asset_context,
+            )
+            if defense_reasons:
+                blockers.append(
+                    {
+                        "layer": "defense",
+                        "object_key": defense_key,
+                        "reason_codes": defense_reasons,
+                    }
+                )
         strategy_branches = (
             aggregation_instances * strategy_configuration_count * len(intent.defense_keys)
         )
@@ -562,9 +662,7 @@ class GraphWorkspacePreviewService:
                                 not in strategy_preset_selections.get(item.variant_key, ()),
                                 (
                                     value.parameters["target_k"]
-                                    if isinstance(
-                                        value.parameters.get("target_k"), int
-                                    )
+                                    if isinstance(value.parameters.get("target_k"), int)
                                     else 0
                                 ),
                                 value.preset_key,
@@ -589,27 +687,7 @@ class GraphWorkspacePreviewService:
                     ),
                 )
             ],
-            "defenses": [
-                {
-                    "family_key": "none",
-                    "variant_key": "none",
-                    "name": "No defense",
-                    "parameters": {},
-                    "supported_asset_context_keys": [],
-                    "selected": "none" in intent.defense_keys,
-                },
-                *[
-                    {
-                        "family_key": item.family_key,
-                        "variant_key": item.variant_key,
-                        "name": item.name,
-                        "parameters": item.parameters,
-                        "supported_asset_context_keys": list(item.supported_asset_context_keys),
-                        "selected": item.variant_key in intent.defense_keys,
-                    }
-                    for item in self._defenses.values()
-                ],
-            ],
+            "defenses": self._defense_options(intent, asset_context),
             "stages": stages,
             "blockers": blockers,
             "warnings": [],
@@ -640,13 +718,120 @@ class GraphWorkspacePreviewService:
                 strategy_asset_context_reason_codes(
                     required_types,
                     target_k,
-                    (
-                        str(item.get("instrument_type", ""))
-                        for item in members
-                    ),
+                    (str(item.get("instrument_type", "")) for item in members),
                 )
             )
         return sorted(set(reasons))
+
+    @staticmethod
+    def _defense_reason_codes(
+        defense: _Defense,
+        frequency: str,
+        asset_context: dict[str, Any] | None,
+    ) -> list[str]:
+        if not defense.composed:
+            return []
+        assert defense.timing_policy is not None
+        assert defense.allocation_policy is not None
+        reasons: list[str] = []
+        if frequency not in defense.timing_policy.supported_frequencies:
+            reasons.append("frequency_unsupported")
+        if asset_context is None or not asset_context.get("asset_context_key"):
+            reasons.append("asset_context_required")
+            return reasons
+        if asset_context["asset_context_key"] not in defense.supported_asset_context_keys:
+            reasons.append("asset_context_unsupported")
+        registry_version = asset_context.get("asset_registry_catalog_version")
+        if registry_version != defense.allocation_policy.asset_registry_catalog_version:
+            reasons.append("asset_registry_version_mismatch")
+        return sorted(set(reasons))
+
+    @staticmethod
+    def _defense_timing_document(defense: _Defense) -> dict[str, Any] | None:
+        policy = defense.timing_policy
+        if policy is None:
+            return None
+        return {
+            "family_key": policy.family_key,
+            "variant_key": policy.variant_key,
+            "name": policy.name,
+            "version_number": policy.version_number,
+            "research_status": policy.research_status,
+            "supported_frequencies": list(policy.supported_frequencies),
+            "input_policy": policy.input_policy,
+            "rule": policy.rule,
+        }
+
+    @staticmethod
+    def _defense_allocation_document(defense: _Defense) -> dict[str, Any] | None:
+        policy = defense.allocation_policy
+        if policy is None:
+            return None
+        return {
+            "family_key": policy.family_key,
+            "variant_key": policy.variant_key,
+            "name": policy.name,
+            "version_number": policy.version_number,
+            "asset_registry_catalog_version": policy.asset_registry_catalog_version,
+            "asset_set_key": policy.asset_set_key,
+            "research_status": policy.research_status,
+            "formal_eligible": policy.formal_eligible,
+            "missing_member_policy": policy.missing_member_policy,
+            "reserve_fallback_policy": policy.reserve_fallback_policy,
+            "rebalance_policy": policy.rebalance_policy,
+            "reserve_return_model": policy.reserve_return_model,
+            "members": list(policy.members),
+        }
+
+    def _defense_options(
+        self,
+        intent: WorkspacePreviewIntent,
+        asset_context: dict[str, Any] | None,
+    ) -> list[dict[str, Any]]:
+        options: list[dict[str, Any]] = [
+            {
+                "family_key": "none",
+                "variant_key": "none",
+                "name": "No defense",
+                "parameters": {},
+                "supported_asset_context_keys": [],
+                "version_number": None,
+                "composed": False,
+                "research_status": None,
+                "timing_policy": None,
+                "allocation_policy": None,
+                "selected": "none" in intent.defense_keys,
+                "compatible": True,
+                "reason_codes": [],
+            }
+        ]
+        for item in self._defenses.values():
+            reasons = self._defense_reason_codes(item, intent.frequency, asset_context)
+            options.append(
+                {
+                    "family_key": item.family_key,
+                    "variant_key": item.variant_key,
+                    "name": item.name,
+                    "parameters": item.parameters,
+                    "supported_asset_context_keys": list(item.supported_asset_context_keys),
+                    "version_number": item.version_number,
+                    "composed": item.composed,
+                    "research_status": item.research_status,
+                    "timing_policy": self._defense_timing_document(item),
+                    "allocation_policy": self._defense_allocation_document(item),
+                    "selected": item.variant_key in intent.defense_keys,
+                    "compatible": not reasons,
+                    "reason_codes": reasons,
+                }
+            )
+        return sorted(
+            options,
+            key=lambda value: (
+                not bool(value["selected"]),
+                str(value["family_key"]),
+                str(value["variant_key"]),
+            ),
+        )
 
     def _stage_view(
         self,

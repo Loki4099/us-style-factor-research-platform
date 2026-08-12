@@ -409,6 +409,12 @@ class GraphCompilerService:
                             "A non-null Defense Package did not publish its Context"
                         )
                     defense_contexts.append(defense_context)
+            if tuple(item.defense_version_id for item in defense_contexts) != (
+                composed_defense_version_ids
+            ):
+                raise AssertionError(
+                    "Compiled Defense Contexts do not reproduce the exact Defense set"
+                )
         except Exception as error:
             request_fingerprint = sha256_hexdigest(
                 {

@@ -45,7 +45,7 @@ def test_mutation_admission_matrix_matches_cutover_contract() -> None:
 
 class _Reader:
     def database_revision(self) -> str:
-        return "20260812_77_v022_defense_package"
+        return "20260812_78_v022_snapshot_ctx"
 
 
 class _Admission:

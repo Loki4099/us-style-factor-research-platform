@@ -5,6 +5,7 @@ import uuid
 
 import psycopg
 import pytest
+from sqlalchemy.engine import make_url
 
 from style_rotation.persistence.base import SCHEMA_NAMES
 from style_rotation.persistence.database import (
@@ -19,7 +20,9 @@ DATABASE_URL = os.getenv("STYLE_ROTATION_TEST_DATABASE_URL")
 
 def _reset() -> str:
     assert DATABASE_URL is not None
-    reset_database(DATABASE_URL, "style_rotation_test", "test")
+    database_name = make_url(DATABASE_URL).database
+    assert database_name is not None
+    reset_database(DATABASE_URL, database_name, "test")
     return DATABASE_URL.replace("postgresql+psycopg://", "postgresql://", 1)
 
 
@@ -62,8 +65,8 @@ def test_empty_database_migrates_to_one_clean_v022_m1_head() -> None:
     psycopg_url = _reset()
     assert DATABASE_URL is not None
     status = database_status(DATABASE_URL)
-    assert status.current_revision == "20260812_77_v022_defense_package"
-    assert status.head_revisions == ("20260812_77_v022_defense_package",)
+    assert status.current_revision == "20260812_78_v022_snapshot_ctx"
+    assert status.head_revisions == ("20260812_78_v022_snapshot_ctx",)
     assert status.present_schemas == SCHEMA_NAMES
     assert status.missing_schemas == ()
 
@@ -126,6 +129,12 @@ def test_empty_database_migrates_to_one_clean_v022_m1_head() -> None:
             "'v022_compiled_defense_execution_data_input')"
         ).fetchone()
         assert defense_package_tables == (11,)
+        snapshot_context_tables = connection.execute(
+            "SELECT count(*) FROM information_schema.tables "
+            "WHERE table_schema='experiment' AND table_name="
+            "'v022_configuration_execution_context_binding'"
+        ).fetchone()
+        assert snapshot_context_tables == (1,)
 
 
 @pytest.mark.integration
@@ -310,5 +319,116 @@ def test_migration_can_downgrade_to_base_and_upgrade_again() -> None:
 
     upgrade_database(DATABASE_URL)
     upgraded = database_status(DATABASE_URL)
-    assert upgraded.current_revision == "20260812_77_v022_defense_package"
+    assert upgraded.current_revision == "20260812_78_v022_snapshot_ctx"
     assert upgraded.missing_schemas == ()
+
+
+@pytest.mark.integration
+@pytest.mark.skipif(not DATABASE_URL, reason="STYLE_ROTATION_TEST_DATABASE_URL is not set")
+def test_snapshot_context_migration_rejects_preexisting_shallow_composed_snapshot() -> None:
+    psycopg_url = _reset()
+    assert DATABASE_URL is not None
+    downgrade_database(DATABASE_URL, "20260812_77_v022_defense_package")
+
+    release_artifact_id = uuid.uuid4()
+    component_artifact_id = uuid.uuid4()
+    graph_artifact_id = uuid.uuid4()
+    snapshot_artifact_id = uuid.uuid4()
+    release_id = uuid.uuid4()
+    graph_id = uuid.uuid4()
+    snapshot_id = uuid.uuid4()
+    branch_id = uuid.uuid4()
+    with psycopg.connect(psycopg_url) as connection:
+        connection.execute("SET session_replication_role=replica")
+        for ordinal, (artifact_id, artifact_type, artifact_key) in enumerate(
+            (
+                (release_artifact_id, "v022_catalog_release", "precondition-release"),
+                (
+                    component_artifact_id,
+                    "v022_defense_timing_version",
+                    "precondition-timing",
+                ),
+                (graph_artifact_id, "v022_compiled_research_graph", "precondition-graph"),
+                (
+                    snapshot_artifact_id,
+                    "v022_research_configuration_snapshot",
+                    "precondition-snapshot",
+                ),
+            )
+        ):
+            connection.execute(
+                """
+                INSERT INTO lineage.artifact (
+                  artifact_id,artifact_type,artifact_key,version_number,status,
+                  semantic_fingerprint,content_hash,published_at
+                ) VALUES (%s,%s,%s,1,'published',%s,%s,now())
+                """,
+                (
+                    artifact_id,
+                    artifact_type,
+                    artifact_key,
+                    format(ordinal + 1, "x") * 64,
+                    format(ordinal + 5, "x") * 64,
+                ),
+            )
+        connection.execute(
+            """
+            INSERT INTO workspace.v022_catalog_release (
+              catalog_release_id,artifact_id,publisher_authorization_id,
+              release_key,version_number,contract_version,processing_stage_count,
+              release_fingerprint,source_manifest_hash,publisher_actor,published_at
+            ) VALUES (%s,%s,%s,'precondition-release',1,'v0.22.0',3,%s,%s,'test',now())
+            """,
+            (release_id, release_artifact_id, uuid.uuid4(), "9" * 64, "a" * 64),
+        )
+        connection.execute(
+            """
+            INSERT INTO workspace.v022_catalog_release_component (
+              catalog_release_id,component_artifact_id,component_kind,
+              component_key,component_version,ordinal,component_fingerprint
+            ) VALUES (
+              %s,%s,'defense_timing_version','precondition-timing',1,0,%s
+            )
+            """,
+            (release_id, component_artifact_id, "2" * 64),
+        )
+        connection.execute(
+            """
+            INSERT INTO workspace.compiled_research_graph (
+              compiled_research_graph_id,artifact_id,graph_fingerprint,
+              contract_version,compiler_version,catalog_release_id,
+              asset_context_fingerprint,resolved_data_binding_fingerprint,
+              frequency,normalized_graph,node_count,occurrence_count,edge_count,
+              projection_count,aggregation_instance_count,strategy_branch_count
+            ) VALUES (
+              %s,%s,%s,'v0.22.0','precondition-test',%s,%s,%s,'weekly',
+              '{}'::jsonb,0,1,0,0,1,1
+            )
+            """,
+            (graph_id, graph_artifact_id, "b" * 64, release_id, "c" * 64, "d" * 64),
+        )
+        connection.execute(
+            """
+            INSERT INTO experiment.v022_research_configuration_snapshot (
+              configuration_snapshot_id,artifact_id,compiled_research_graph_id,
+              compiled_strategy_branch_id,configuration_fingerprint,
+              semantic_identity_document,provenance_document,display_document
+            ) VALUES (%s,%s,%s,%s,%s,'{}'::jsonb,'{}'::jsonb,'{}'::jsonb)
+            """,
+            (snapshot_id, snapshot_artifact_id, graph_id, branch_id, "e" * 64),
+        )
+        connection.execute("SET session_replication_role=origin")
+
+    with pytest.raises(
+        Exception,
+        match="Cannot grandfather a composed Configuration Snapshot",
+    ):
+        upgrade_database(DATABASE_URL)
+    assert database_status(DATABASE_URL).current_revision == (
+        "20260812_77_v022_defense_package"
+    )
+    with psycopg.connect(psycopg_url) as connection:
+        assert connection.execute(
+            "SELECT to_regclass("
+            "'experiment.v022_configuration_execution_context_binding')"
+        ).fetchone() == (None,)

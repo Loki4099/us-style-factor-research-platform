@@ -286,6 +286,11 @@ class GraphSuiteIdentityService:
                 )
             graph = _graph(connection, compiled_research_graph_id)
             branches = _branches(connection, compiled_research_graph_id)
+            risk_context_id, defense_context_ids = _suite_execution_contexts(
+                connection,
+                graph_id=compiled_research_graph_id,
+                branches=branches,
+            )
         if int(graph["strategy_branch_count"]) != len(branches) or not branches:
             raise ValueError("Compiled Graph branch projection is incomplete")
 
@@ -299,6 +304,10 @@ class GraphSuiteIdentityService:
                     "compiled_research_graph_id": str(compiled_research_graph_id),
                     "compiled_strategy_branch_id": str(branch["compiled_strategy_branch_id"]),
                 },
+                compiled_execution_data_context_id=risk_context_id,
+                compiled_defense_execution_context_id=defense_context_ids[
+                    cast(uuid.UUID, branch["compiled_strategy_branch_id"])
+                ],
             )
             for branch in branches
         )
@@ -599,7 +608,7 @@ def _branches(connection: Connection, graph_id: uuid.UUID) -> tuple[RowMapping, 
             text(
                 """
                 SELECT branch.compiled_strategy_branch_id,branch.branch_key,
-                       branch.branch_fingerprint
+                       branch.branch_fingerprint,branch.defense_version_id
                   FROM strategy.v022_compiled_strategy_branch branch
                   JOIN strategy.v022_compiled_strategy_branch_preset_binding preset
                     ON preset.compiled_strategy_branch_id=
@@ -611,6 +620,98 @@ def _branches(connection: Connection, graph_id: uuid.UUID) -> tuple[RowMapping, 
             {"graph": graph_id},
         ).mappings()
     )
+
+
+def _suite_execution_contexts(
+    connection: Connection,
+    *,
+    graph_id: uuid.UUID,
+    branches: tuple[RowMapping, ...],
+) -> tuple[uuid.UUID | None, dict[uuid.UUID, uuid.UUID | None]]:
+    composed = connection.scalar(
+        text("SELECT experiment.v022_graph_uses_composed_defense(:graph)"),
+        {"graph": graph_id},
+    )
+    if not bool(composed):
+        return None, {
+            cast(uuid.UUID, branch["compiled_strategy_branch_id"]): None
+            for branch in branches
+        }
+
+    risk_rows = (
+        connection.execute(
+            text(
+                """
+                SELECT context.compiled_execution_data_context_id,
+                       artifact.artifact_type,artifact.status AS artifact_status
+                  FROM workspace.v022_compiled_execution_data_context context
+                  JOIN lineage.artifact artifact
+                    ON artifact.artifact_id=context.artifact_id
+                 WHERE context.compiled_research_graph_id=:graph
+                """
+            ),
+            {"graph": graph_id},
+        )
+        .mappings()
+        .all()
+    )
+    if len(risk_rows) != 1:
+        raise ValueError(
+            "Composed Research Suite requires exactly one Graph Risk Execution Context"
+        )
+    risk = risk_rows[0]
+    if (
+        risk["artifact_type"] != "v022_compiled_execution_data_context"
+        or risk["artifact_status"] != "published"
+    ):
+        raise ValueError(
+            "Composed Research Suite requires its exact published Risk Execution Context"
+        )
+    risk_context_id = cast(uuid.UUID, risk["compiled_execution_data_context_id"])
+
+    result: dict[uuid.UUID, uuid.UUID | None] = {}
+    for branch in branches:
+        branch_id = cast(uuid.UUID, branch["compiled_strategy_branch_id"])
+        defense_version_id = cast(uuid.UUID | None, branch["defense_version_id"])
+        if defense_version_id is None:
+            result[branch_id] = None
+            continue
+        defense_rows = (
+            connection.execute(
+                text(
+                    """
+                    SELECT context.compiled_defense_execution_context_id,
+                           artifact.artifact_type,artifact.status AS artifact_status
+                      FROM defense.v022_compiled_defense_execution_context context
+                      JOIN lineage.artifact artifact
+                        ON artifact.artifact_id=context.artifact_id
+                     WHERE context.compiled_execution_data_context_id=:risk_context
+                       AND context.defense_version_id=:defense
+                    """
+                ),
+                {"risk_context": risk_context_id, "defense": defense_version_id},
+            )
+            .mappings()
+            .all()
+        )
+        if len(defense_rows) != 1:
+            raise ValueError(
+                "Defended Research Suite Branch requires exactly one Defense "
+                "Execution Context for its Risk Context and Defense Package"
+            )
+        defense = defense_rows[0]
+        if (
+            defense["artifact_type"] != "v022_compiled_defense_execution_context"
+            or defense["artifact_status"] != "published"
+        ):
+            raise ValueError(
+                "Defended Research Suite Branch requires its exact published "
+                "Defense Execution Context"
+            )
+        result[branch_id] = cast(
+            uuid.UUID, defense["compiled_defense_execution_context_id"]
+        )
+    return risk_context_id, result
 
 
 def _published_dependency(connection: Connection, artifact_id: uuid.UUID) -> RowMapping:

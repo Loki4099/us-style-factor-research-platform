@@ -14,6 +14,7 @@ from sqlalchemy.engine import Connection, RowMapping
 
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.v022.compiler_service import GraphCompilerService
+from style_rotation.v022.defense_context import DefenseExecutionContextPublication
 from style_rotation.v022.execution_context import ResolvedDataBindingSnapshot
 from style_rotation.v022.graph import (
     AggregationSelection,
@@ -133,6 +134,87 @@ class GraphChangePreview:
 
 
 @dataclass(frozen=True, slots=True)
+class GraphDraftDefenseExecutionContext:
+    compiled_defense_execution_context_id: uuid.UUID
+    defense_execution_context_artifact_id: uuid.UUID
+    compiled_execution_data_context_id: uuid.UUID
+    defense_version_id: uuid.UUID
+    defense_execution_context_fingerprint: str
+    resolved_input_binding_fingerprint: str
+    input_count: int
+    reused: bool
+
+    def __post_init__(self) -> None:
+        if self.input_count < 1:
+            raise ValueError("Defense Execution Context input_count must be positive")
+        for label, fingerprint in (
+            ("Defense Execution Context", self.defense_execution_context_fingerprint),
+            ("Defense Resolved Input Binding", self.resolved_input_binding_fingerprint),
+        ):
+            if len(fingerprint) != 64 or any(
+                character not in "0123456789abcdef" for character in fingerprint
+            ):
+                raise ValueError(f"{label} fingerprint must be lowercase sha256")
+
+    @classmethod
+    def from_publication(
+        cls,
+        publication: DefenseExecutionContextPublication,
+    ) -> GraphDraftDefenseExecutionContext:
+        return cls(
+            publication.context_id,
+            publication.artifact_id,
+            publication.compiled_execution_data_context_id,
+            publication.defense_version_id,
+            publication.context_fingerprint,
+            publication.resolved_input_binding_fingerprint,
+            publication.input_count,
+            publication.reused,
+        )
+
+    @classmethod
+    def from_dict(cls, document: dict[str, Any]) -> GraphDraftDefenseExecutionContext:
+        reused = document["reused"]
+        input_count = document["input_count"]
+        if not isinstance(reused, bool):
+            raise ValueError("Defense Execution Context reused must be boolean")
+        if isinstance(input_count, bool) or not isinstance(input_count, int):
+            raise ValueError("Defense Execution Context input_count must be an integer")
+        return cls(
+            uuid.UUID(document["compiled_defense_execution_context_id"]),
+            uuid.UUID(document["defense_execution_context_artifact_id"]),
+            uuid.UUID(document["compiled_execution_data_context_id"]),
+            uuid.UUID(document["defense_version_id"]),
+            document["defense_execution_context_fingerprint"],
+            document["resolved_input_binding_fingerprint"],
+            input_count,
+            reused,
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "compiled_defense_execution_context_id": str(
+                self.compiled_defense_execution_context_id
+            ),
+            "defense_execution_context_artifact_id": str(
+                self.defense_execution_context_artifact_id
+            ),
+            "compiled_execution_data_context_id": str(
+                self.compiled_execution_data_context_id
+            ),
+            "defense_version_id": str(self.defense_version_id),
+            "defense_execution_context_fingerprint": (
+                self.defense_execution_context_fingerprint
+            ),
+            "resolved_input_binding_fingerprint": (
+                self.resolved_input_binding_fingerprint
+            ),
+            "input_count": self.input_count,
+            "reused": self.reused,
+        }
+
+
+@dataclass(frozen=True, slots=True)
 class GraphDraftCompileResult:
     graph_draft_id: uuid.UUID
     graph_draft_revision: int
@@ -146,6 +228,8 @@ class GraphDraftCompileResult:
     execution_data_context_artifact_id: uuid.UUID | None = None
     execution_data_context_fingerprint: str | None = None
     execution_data_context_reused: bool | None = None
+    defense_execution_contexts: tuple[GraphDraftDefenseExecutionContext, ...] = ()
+    selection_fingerprint: str | None = None
 
     def __post_init__(self) -> None:
         context_identity = (
@@ -169,6 +253,51 @@ class GraphDraftCompileResult:
             raise ValueError(
                 "Compiled Execution Data Context fingerprint must be lowercase sha256"
             )
+        if self.selection_fingerprint is not None and (
+            len(self.selection_fingerprint) != 64
+            or any(
+                character not in "0123456789abcdef"
+                for character in self.selection_fingerprint
+            )
+        ):
+            raise ValueError("Graph selection fingerprint must be lowercase sha256")
+        defense_version_ids = tuple(
+            item.defense_version_id for item in self.defense_execution_contexts
+        )
+        if len(defense_version_ids) != len(set(defense_version_ids)):
+            raise ValueError("Defense Execution Contexts require unique Defense versions")
+        if defense_version_ids != tuple(sorted(defense_version_ids, key=str)):
+            raise ValueError("Defense Execution Contexts require canonical Defense order")
+        if self.defense_execution_contexts and self.compiled_execution_data_context_id is None:
+            raise ValueError(
+                "Defense Execution Contexts require the Compiled Execution Data Context"
+            )
+        if any(
+            item.compiled_execution_data_context_id
+            != self.compiled_execution_data_context_id
+            for item in self.defense_execution_contexts
+        ):
+            raise ValueError(
+                "Defense Execution Contexts must bind the response Execution Data Context"
+            )
+        for label, identities in (
+            (
+                "Defense Execution Context",
+                tuple(
+                    item.compiled_defense_execution_context_id
+                    for item in self.defense_execution_contexts
+                ),
+            ),
+            (
+                "Defense Execution Context Artifact",
+                tuple(
+                    item.defense_execution_context_artifact_id
+                    for item in self.defense_execution_contexts
+                ),
+            ),
+        ):
+            if len(identities) != len(set(identities)):
+                raise ValueError(f"{label} identities must be unique")
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -194,6 +323,10 @@ class GraphDraftCompileResult:
                 self.execution_data_context_fingerprint
             ),
             "execution_data_context_reused": self.execution_data_context_reused,
+            "defense_execution_contexts": [
+                item.to_dict() for item in self.defense_execution_contexts
+            ],
+            "selection_fingerprint": self.selection_fingerprint,
         }
 
 
@@ -1073,6 +1206,11 @@ class GraphDraftService:
                 outcome.execution_data_context_artifact_id,
                 outcome.execution_data_context_fingerprint,
                 outcome.execution_data_context_reused,
+                tuple(
+                    GraphDraftDefenseExecutionContext.from_publication(item)
+                    for item in outcome.defense_execution_contexts
+                ),
+                cast(str, snapshot.derived_view["selection_fingerprint"]),
             )
             connection.execute(
                 text(
@@ -1173,6 +1311,11 @@ class GraphDraftService:
             ),
             document.get("execution_data_context_fingerprint"),
             document.get("execution_data_context_reused"),
+            tuple(
+                GraphDraftDefenseExecutionContext.from_dict(item)
+                for item in document.get("defense_execution_contexts", [])
+            ),
+            document.get("selection_fingerprint"),
         )
 
     def _mutate(

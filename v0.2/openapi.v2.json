@@ -3194,9 +3194,155 @@
         "title": "GraphChangePreviewResponse",
         "type": "object"
       },
+      "GraphDefenseAllocationMemberOption": {
+        "additionalProperties": false,
+        "properties": {
+          "asset_key": {
+            "title": "Asset Key",
+            "type": "string"
+          },
+          "component_role": {
+            "enum": [
+              "defensive_asset",
+              "reserve"
+            ],
+            "title": "Component Role",
+            "type": "string"
+          },
+          "ordinal": {
+            "title": "Ordinal",
+            "type": "integer"
+          },
+          "sleeve_weight": {
+            "title": "Sleeve Weight",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ordinal",
+          "asset_key",
+          "component_role",
+          "sleeve_weight"
+        ],
+        "title": "GraphDefenseAllocationMemberOption",
+        "type": "object"
+      },
+      "GraphDefenseAllocationPolicyOption": {
+        "additionalProperties": false,
+        "properties": {
+          "asset_registry_catalog_version": {
+            "title": "Asset Registry Catalog Version",
+            "type": "string"
+          },
+          "asset_set_key": {
+            "title": "Asset Set Key",
+            "type": "string"
+          },
+          "family_key": {
+            "title": "Family Key",
+            "type": "string"
+          },
+          "formal_eligible": {
+            "title": "Formal Eligible",
+            "type": "boolean"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/GraphDefenseAllocationMemberOption"
+            },
+            "title": "Members",
+            "type": "array"
+          },
+          "missing_member_policy": {
+            "const": "fail",
+            "title": "Missing Member Policy",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "rebalance_policy": {
+            "const": "with_strategy",
+            "title": "Rebalance Policy",
+            "type": "string"
+          },
+          "research_status": {
+            "enum": [
+              "exploratory",
+              "parity",
+              "formal"
+            ],
+            "title": "Research Status",
+            "type": "string"
+          },
+          "reserve_fallback_policy": {
+            "const": "forbidden",
+            "title": "Reserve Fallback Policy",
+            "type": "string"
+          },
+          "reserve_return_model": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reserve Return Model"
+          },
+          "variant_key": {
+            "title": "Variant Key",
+            "type": "string"
+          },
+          "version_number": {
+            "title": "Version Number",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "family_key",
+          "variant_key",
+          "name",
+          "version_number",
+          "asset_registry_catalog_version",
+          "asset_set_key",
+          "research_status",
+          "formal_eligible",
+          "missing_member_policy",
+          "reserve_fallback_policy",
+          "rebalance_policy",
+          "reserve_return_model",
+          "members"
+        ],
+        "title": "GraphDefenseAllocationPolicyOption",
+        "type": "object"
+      },
       "GraphDefenseOption": {
         "additionalProperties": false,
         "properties": {
+          "allocation_policy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GraphDefenseAllocationPolicyOption"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "compatible": {
+            "default": true,
+            "title": "Compatible",
+            "type": "boolean"
+          },
+          "composed": {
+            "default": false,
+            "title": "Composed",
+            "type": "boolean"
+          },
           "family_key": {
             "title": "Family Key",
             "type": "string"
@@ -3210,6 +3356,29 @@
             "title": "Parameters",
             "type": "object"
           },
+          "reason_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reason Codes",
+            "type": "array"
+          },
+          "research_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "exploratory",
+                  "parity",
+                  "formal"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Research Status"
+          },
           "selected": {
             "title": "Selected",
             "type": "boolean"
@@ -3221,9 +3390,30 @@
             "title": "Supported Asset Context Keys",
             "type": "array"
           },
+          "timing_policy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GraphDefenseTimingPolicyOption"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "variant_key": {
             "title": "Variant Key",
             "type": "string"
+          },
+          "version_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version Number"
           }
         },
         "required": [
@@ -3235,6 +3425,69 @@
           "selected"
         ],
         "title": "GraphDefenseOption",
+        "type": "object"
+      },
+      "GraphDefenseTimingPolicyOption": {
+        "additionalProperties": false,
+        "properties": {
+          "family_key": {
+            "title": "Family Key",
+            "type": "string"
+          },
+          "input_policy": {
+            "additionalProperties": true,
+            "title": "Input Policy",
+            "type": "object"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "research_status": {
+            "enum": [
+              "exploratory",
+              "parity",
+              "formal"
+            ],
+            "title": "Research Status",
+            "type": "string"
+          },
+          "rule": {
+            "additionalProperties": true,
+            "title": "Rule",
+            "type": "object"
+          },
+          "supported_frequencies": {
+            "items": {
+              "enum": [
+                "weekly",
+                "monthly"
+              ],
+              "type": "string"
+            },
+            "title": "Supported Frequencies",
+            "type": "array"
+          },
+          "variant_key": {
+            "title": "Variant Key",
+            "type": "string"
+          },
+          "version_number": {
+            "title": "Version Number",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "family_key",
+          "variant_key",
+          "name",
+          "version_number",
+          "research_status",
+          "supported_frequencies",
+          "input_policy",
+          "rule"
+        ],
+        "title": "GraphDefenseTimingPolicyOption",
         "type": "object"
       },
       "GraphDraftCloneRequest": {
@@ -3327,6 +3580,13 @@
           "context": {
             "$ref": "#/components/schemas/ApiContext"
           },
+          "defense_execution_contexts": {
+            "items": {
+              "$ref": "#/components/schemas/GraphDraftDefenseExecutionContext"
+            },
+            "title": "Defense Execution Contexts",
+            "type": "array"
+          },
           "draft_intent_id": {
             "format": "uuid",
             "title": "Draft Intent Id",
@@ -3390,6 +3650,17 @@
           "reused": {
             "title": "Reused",
             "type": "boolean"
+          },
+          "selection_fingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selection Fingerprint"
           }
         },
         "required": [
@@ -3456,6 +3727,60 @@
           "idempotency_key"
         ],
         "title": "GraphDraftCreateRequest",
+        "type": "object"
+      },
+      "GraphDraftDefenseExecutionContext": {
+        "additionalProperties": false,
+        "properties": {
+          "compiled_defense_execution_context_id": {
+            "format": "uuid",
+            "title": "Compiled Defense Execution Context Id",
+            "type": "string"
+          },
+          "compiled_execution_data_context_id": {
+            "format": "uuid",
+            "title": "Compiled Execution Data Context Id",
+            "type": "string"
+          },
+          "defense_execution_context_artifact_id": {
+            "format": "uuid",
+            "title": "Defense Execution Context Artifact Id",
+            "type": "string"
+          },
+          "defense_execution_context_fingerprint": {
+            "title": "Defense Execution Context Fingerprint",
+            "type": "string"
+          },
+          "defense_version_id": {
+            "format": "uuid",
+            "title": "Defense Version Id",
+            "type": "string"
+          },
+          "input_count": {
+            "minimum": 1.0,
+            "title": "Input Count",
+            "type": "integer"
+          },
+          "resolved_input_binding_fingerprint": {
+            "title": "Resolved Input Binding Fingerprint",
+            "type": "string"
+          },
+          "reused": {
+            "title": "Reused",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "compiled_defense_execution_context_id",
+          "defense_execution_context_artifact_id",
+          "compiled_execution_data_context_id",
+          "defense_version_id",
+          "defense_execution_context_fingerprint",
+          "resolved_input_binding_fingerprint",
+          "input_count",
+          "reused"
+        ],
+        "title": "GraphDraftDefenseExecutionContext",
         "type": "object"
       },
       "GraphDraftEventRequest": {

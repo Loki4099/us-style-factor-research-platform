@@ -79,6 +79,7 @@ type GraphWorkspacePreviewFixture = Omit<GraphWorkspacePreviewResponse, "strateg
 function derivedView(
   selected: boolean,
   selectedInvalidStrategyPreset = false,
+  selectedDefense: "none" | "fixed20_defense" = "none",
 ): GraphWorkspacePreviewFixture {
   const emptyStage = (stage_no: 0 | 1 | 2) => ({
     stage_no,
@@ -110,7 +111,7 @@ function derivedView(
     aggregations: [{
       family_key: "flat_equal_weight_mean",
       name: "Flat equal-weight mean",
-      selected: true,
+      selected: selectedDefense === "none",
       minimum_inputs: 1,
       maximum_inputs: 128,
       parameter_presets: ["signal_equal_v1"],
@@ -190,20 +191,63 @@ function derivedView(
       parameters: {},
       supported_asset_context_keys: [],
       selected: true,
+      compatible: true,
+      composed: false,
     }, {
       family_key: "fixed_defensive_allocation",
       variant_key: "fixed20_defense",
       name: "Fixed 20% defense",
       parameters: { defense_budget: 0.2 },
-      supported_asset_context_keys: ["us_style_etf"],
-      selected: false,
+      supported_asset_context_keys: ["us_style_rotation_4_etf_sample_v1"],
+      selected: selectedDefense === "fixed20_defense",
+      compatible: true,
+      composed: true,
+      version_number: 3,
+      research_status: "parity",
+      timing_policy: {
+        family_key: "fixed_defense_budget",
+        variant_key: "fixed20_budget",
+        name: "Fixed defensive budget",
+        version_number: 1,
+        research_status: "parity",
+        supported_frequencies: ["weekly", "monthly"],
+        input_policy: { market_timing_signal_required: false },
+        rule: {
+          rule_type: "fixed_budget",
+          budget: { risk_budget: "0.800000000000000000", defense_budget: "0.200000000000000000" },
+        },
+      },
+      allocation_policy: {
+        family_key: "standard_fixed_defensive_basket",
+        variant_key: "standard_defensive_basket_long_history_v1",
+        name: "Standard fixed defensive basket",
+        version_number: 1,
+        asset_registry_catalog_version: "0.21.1",
+        asset_set_key: "standard_defensive_basket_long_history_v1",
+        research_status: "exploratory",
+        formal_eligible: false,
+        missing_member_policy: "fail",
+        reserve_fallback_policy: "forbidden",
+        rebalance_policy: "with_strategy",
+        reserve_return_model: { model_key: "dgs3mo_cash_accrual_proxy", version_number: 1 },
+        members: [
+          { ordinal: 0, asset_key: "synthetic_reserve", component_role: "reserve", sleeve_weight: "0.400000000000000000" },
+          { ordinal: 1, asset_key: "ief", component_role: "defensive_asset", sleeve_weight: "0.250000000000000000" },
+          { ordinal: 2, asset_key: "tlt", component_role: "defensive_asset", sleeve_weight: "0.100000000000000000" },
+          { ordinal: 3, asset_key: "tip", component_role: "defensive_asset", sleeve_weight: "0.150000000000000000" },
+          { ordinal: 4, asset_key: "iau", component_role: "defensive_asset", sleeve_weight: "0.100000000000000000" },
+        ],
+      },
     }, {
       family_key: "ma200_tiered_regime_defense",
       variant_key: "ma200_tiered_defense",
       name: "SPY MA200 tiered regime defense",
       parameters: { window: 200 },
-      supported_asset_context_keys: ["us_style_etf"],
+      supported_asset_context_keys: ["us_style_rotation_4_etf_sample_v1"],
       selected: false,
+      compatible: false,
+      composed: false,
+      reason_codes: ["frequency_unsupported"],
     }],
     stages: [
       emptyStage(0),
@@ -282,8 +326,9 @@ function derivedView(
 function snapshot(
   selected: boolean,
   selectedInvalidStrategyPreset = false,
+  selectedDefense: "none" | "fixed20_defense" = "none",
 ): GraphDraftSnapshotResponse {
-  const view = derivedView(selected, selectedInvalidStrategyPreset);
+  const view = derivedView(selected, selectedInvalidStrategyPreset, selectedDefense);
   return {
     context: { api_version: "v2", system_version: "0.22.0", read_only: false },
     quality: { state: selected ? "ok" : "warning", codes: [] },
@@ -306,7 +351,7 @@ function snapshot(
           ? { cross_section_rank_top_k_large_cap_parity: ["k10"] }
           : {}),
       },
-      defense_keys: ["none"],
+      defense_keys: [selectedDefense],
       explicit_features: selected
         ? [{ feature_key: "return_continuation__w120", stage_no: 3 }]
         : [],
@@ -455,6 +500,29 @@ test("strategy page embeds structural resource admission before compile", async 
   expect(screen.getByText("1 / 7")).toBeInTheDocument();
 });
 
+test("defense packages expose timing and allocation while illegal choices stay disabled", async () => {
+  vi.mocked(api.createGraphDraft).mockResolvedValue(snapshot(true));
+  selectedState = true;
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const result = render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter><GraphDraftProvider><GraphWorkspacePage view="strategy" /></GraphDraftProvider></MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+  expect(await screen.findByText("Fixed defensive budget")).toBeInTheDocument();
+  expect(screen.getByText("standard_defensive_basket_long_history_v1")).toBeInTheDocument();
+  expect(screen.getByText("synthetic_reserve · 0.400000000000000000")).toBeInTheDocument();
+  expect(screen.getByText("仅探索 / 对齐研究")).toBeInTheDocument();
+  const cards = result.container.querySelectorAll(".defense-package-card");
+  expect(cards[0]).toHaveTextContent("No defense");
+  const unavailable = Array.from(cards).find((card) => card.textContent?.includes(
+    "ma200_tiered_defense",
+  ));
+  expect(unavailable).toHaveTextContent("frequency_unsupported");
+  expect(unavailable?.querySelector("button")).toBeDisabled();
+});
+
 test("strategy families show selected presets first and persist one exact preset-set event", async () => {
   vi.mocked(api.createGraphDraft).mockResolvedValue(snapshot(true));
   selectedState = true;
@@ -593,6 +661,7 @@ test("strategy changes disable compile while queued and stale compile fingerprin
     graph_draft_id: "11111111-1111-4111-8111-111111111111",
     graph_draft_revision: 2,
     graph_fingerprint: "f".repeat(64),
+    selection_fingerprint: "b".repeat(64),
     reused: false,
   });
   let resolveMutation!: (snapshot: GraphDraftSnapshotResponse) => void;
@@ -633,7 +702,46 @@ test("a partial execution-context identity never marks a compile as current", as
     graph_draft_id: "11111111-1111-4111-8111-111111111111",
     graph_draft_revision: 2,
     graph_fingerprint: "f".repeat(64),
+    selection_fingerprint: "b".repeat(64),
     reused: false,
+  });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter><GraphDraftProvider><GraphWorkspacePage view="strategy" /></GraphDraftProvider></MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+  const compile = await screen.findByRole("button", {
+    name: "Compile the whole research graph",
+  });
+  await waitFor(() => expect(compile).toBeEnabled());
+  fireEvent.click(compile);
+  await waitFor(() => expect(api.compileGraphDraft).toHaveBeenCalledTimes(1));
+  expect(screen.queryByText("f".repeat(64))).not.toBeInTheDocument();
+});
+
+test("a composed defense compile is current only with its exact defense context", async () => {
+  await i18n.changeLanguage("en");
+  vi.mocked(api.createGraphDraft).mockResolvedValue(snapshot(true, false, "fixed20_defense"));
+  selectedState = true;
+  vi.spyOn(api, "compileGraphDraft").mockResolvedValue({
+    context: { api_version: "v2", system_version: "0.22.0", read_only: false },
+    quality: { state: "ok", codes: [] },
+    compile_attempt_id: "33333333-3333-4333-8333-333333333333",
+    compiled_execution_data_context_id: "77777777-7777-4777-8777-777777777777",
+    compiled_research_graph_id: "44444444-4444-4444-8444-444444444444",
+    draft_intent_id: "55555555-5555-4555-8555-555555555555",
+    execution_data_context_artifact_id: "88888888-8888-4888-8888-888888888888",
+    execution_data_context_fingerprint: "e".repeat(64),
+    execution_data_context_reused: false,
+    graph_artifact_id: "66666666-6666-4666-8666-666666666666",
+    graph_draft_id: "11111111-1111-4111-8111-111111111111",
+    graph_draft_revision: 2,
+    graph_fingerprint: "f".repeat(64),
+    selection_fingerprint: "b".repeat(64),
+    reused: false,
+    defense_execution_contexts: [],
   });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(

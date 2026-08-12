@@ -34,9 +34,7 @@ class HealthResponse(ApiModel):
 class V022ReleaseControlResponse(ApiModel):
     context: ApiContext
     quality: QualitySummary
-    state: Literal[
-        "hidden", "shadow", "explicit_eligible", "default", "maintenance_read_only"
-    ]
+    state: Literal["hidden", "shadow", "explicit_eligible", "default", "maintenance_read_only"]
     transition_sequence: int
     transition_artifact_id: UUID | None
     default_contract: Literal["v0.21", "v0.22"]
@@ -566,6 +564,40 @@ class GraphStrategyOption(ApiModel):
     reason_codes: list[str]
 
 
+class GraphDefenseTimingPolicyOption(ApiModel):
+    family_key: str
+    variant_key: str
+    name: str
+    version_number: int
+    research_status: Literal["exploratory", "parity", "formal"]
+    supported_frequencies: list[Literal["weekly", "monthly"]]
+    input_policy: dict[str, Any]
+    rule: dict[str, Any]
+
+
+class GraphDefenseAllocationMemberOption(ApiModel):
+    ordinal: int
+    asset_key: str
+    component_role: Literal["defensive_asset", "reserve"]
+    sleeve_weight: str
+
+
+class GraphDefenseAllocationPolicyOption(ApiModel):
+    family_key: str
+    variant_key: str
+    name: str
+    version_number: int
+    asset_registry_catalog_version: str
+    asset_set_key: str
+    research_status: Literal["exploratory", "parity", "formal"]
+    formal_eligible: bool
+    missing_member_policy: Literal["fail"]
+    reserve_fallback_policy: Literal["forbidden"]
+    rebalance_policy: Literal["with_strategy"]
+    reserve_return_model: dict[str, Any] | None
+    members: list[GraphDefenseAllocationMemberOption]
+
+
 class GraphDefenseOption(ApiModel):
     family_key: str
     variant_key: str
@@ -573,6 +605,13 @@ class GraphDefenseOption(ApiModel):
     parameters: dict[str, Any]
     supported_asset_context_keys: list[str]
     selected: bool
+    version_number: int | None = None
+    composed: bool = False
+    research_status: Literal["exploratory", "parity", "formal"] | None = None
+    timing_policy: GraphDefenseTimingPolicyOption | None = None
+    allocation_policy: GraphDefenseAllocationPolicyOption | None = None
+    compatible: bool = True
+    reason_codes: list[str] = Field(default_factory=list)
 
 
 class GraphWorkspaceBlocker(ApiModel):
@@ -705,6 +744,29 @@ class GraphDraftCompileRequest(ApiModel):
     idempotency_key: UUID
 
 
+class GraphDraftDefenseExecutionContext(ApiModel):
+    compiled_defense_execution_context_id: UUID
+    defense_execution_context_artifact_id: UUID
+    compiled_execution_data_context_id: UUID
+    defense_version_id: UUID
+    defense_execution_context_fingerprint: str
+    resolved_input_binding_fingerprint: str
+    input_count: int = Field(ge=1)
+    reused: bool
+
+    @model_validator(mode="after")
+    def validate_fingerprints(self) -> GraphDraftDefenseExecutionContext:
+        for label, fingerprint in (
+            ("Defense Execution Context", self.defense_execution_context_fingerprint),
+            ("Defense Resolved Input Binding", self.resolved_input_binding_fingerprint),
+        ):
+            if len(fingerprint) != 64 or any(
+                character not in "0123456789abcdef" for character in fingerprint
+            ):
+                raise ValueError(f"{label} fingerprint must be lowercase sha256")
+        return self
+
+
 class GraphDraftCompileResponse(ApiModel):
     context: ApiContext
     quality: QualitySummary
@@ -722,6 +784,12 @@ class GraphDraftCompileResponse(ApiModel):
     execution_data_context_artifact_id: UUID | None = None
     execution_data_context_fingerprint: str | None = None
     execution_data_context_reused: bool | None = None
+    # Legacy command replays omitted this key; Pydantic defaults them to no
+    # Defense Contexts without inventing an artifact for the `none` option.
+    defense_execution_contexts: list[GraphDraftDefenseExecutionContext] = Field(
+        default_factory=list
+    )
+    selection_fingerprint: str | None = None
 
     @model_validator(mode="after")
     def validate_execution_data_context_identity(self) -> GraphDraftCompileResponse:
@@ -741,9 +809,52 @@ class GraphDraftCompileResponse(ApiModel):
             len(fingerprint) != 64
             or any(character not in "0123456789abcdef" for character in fingerprint)
         ):
-            raise ValueError(
-                "Compiled Execution Data Context fingerprint must be lowercase sha256"
+            raise ValueError("Compiled Execution Data Context fingerprint must be lowercase sha256")
+        if self.selection_fingerprint is not None and (
+            len(self.selection_fingerprint) != 64
+            or any(
+                character not in "0123456789abcdef"
+                for character in self.selection_fingerprint
             )
+        ):
+            raise ValueError("Graph selection fingerprint must be lowercase sha256")
+        defense_version_ids = tuple(
+            item.defense_version_id for item in self.defense_execution_contexts
+        )
+        if len(defense_version_ids) != len(set(defense_version_ids)):
+            raise ValueError("Defense Execution Contexts require unique Defense versions")
+        if defense_version_ids != tuple(sorted(defense_version_ids, key=str)):
+            raise ValueError("Defense Execution Contexts require canonical Defense order")
+        if self.defense_execution_contexts and self.compiled_execution_data_context_id is None:
+            raise ValueError(
+                "Defense Execution Contexts require the Compiled Execution Data Context"
+            )
+        if any(
+            item.compiled_execution_data_context_id
+            != self.compiled_execution_data_context_id
+            for item in self.defense_execution_contexts
+        ):
+            raise ValueError(
+                "Defense Execution Contexts must bind the response Execution Data Context"
+            )
+        for label, identities in (
+            (
+                "Defense Execution Context",
+                tuple(
+                    item.compiled_defense_execution_context_id
+                    for item in self.defense_execution_contexts
+                ),
+            ),
+            (
+                "Defense Execution Context Artifact",
+                tuple(
+                    item.defense_execution_context_artifact_id
+                    for item in self.defense_execution_contexts
+                ),
+            ),
+        ):
+            if len(identities) != len(set(identities)):
+                raise ValueError(f"{label} identities must be unique")
         return self
 
 
@@ -768,8 +879,13 @@ class GraphSuiteSubmitResponse(ApiModel):
     strategy_branch_count: int = Field(ge=1)
     backtest_cell_count: int = Field(ge=1)
     status: Literal[
-        "materializing", "targeting", "merging", "evaluating",
-        "completed", "failed", "cancelled",
+        "materializing",
+        "targeting",
+        "merging",
+        "evaluating",
+        "completed",
+        "failed",
+        "cancelled",
     ]
     reused: bool
     suite_mode: Literal["exploratory"] = "exploratory"
@@ -782,8 +898,13 @@ class GraphSuiteStatusResponse(ApiModel):
     research_suite_id: UUID
     compiled_research_graph_id: UUID
     status: Literal[
-        "materializing", "targeting", "merging", "evaluating",
-        "completed", "failed", "cancelled",
+        "materializing",
+        "targeting",
+        "merging",
+        "evaluating",
+        "completed",
+        "failed",
+        "cancelled",
     ]
     total: int = Field(ge=1)
     terminal: int = Field(ge=0)

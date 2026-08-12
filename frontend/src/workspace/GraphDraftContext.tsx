@@ -319,6 +319,7 @@ export function GraphDraftProvider({ children }: { children: ReactNode }) {
     toggleDefense: (defenseKey, selected) => enqueueEvent(
       selected ? "deselect_defense" : "select_defense",
       { defense_key: defenseKey },
+      [`defense:${defenseKey}`],
     ),
     setFrequency: async (frequency) => {
       const snapshot = current();

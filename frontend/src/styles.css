@@ -917,6 +917,18 @@ main:focus { outline: none; }
 .aggregation-card h3 { margin: 0; }
 .aggregation-card code { font-size: 8px; overflow-wrap: anywhere; }
 .aggregation-card button { justify-self: start; }
+.defense-package-list { display: grid; gap: 10px; }
+.defense-package-card[aria-busy="true"] { opacity: .72; }
+.defense-package-card.unavailable { background: #ecece8; color: #626b67; }
+.defense-package-card.invalid-selected { border-color: var(--amber); box-shadow: inset 3px 0 var(--amber); }
+.defense-package-card > header { display: grid; gap: 5px; }
+.defense-status { color: var(--green); font: 700 8px Consolas, monospace; letter-spacing: .08em; text-transform: uppercase; }
+.defense-policy-card { background: var(--soft); border: 1px solid var(--line); display: grid; gap: 6px; padding: 11px; }
+.defense-policy-card strong { font-size: 10px; }
+.defense-policy-card span, .defense-policy-card small { color: var(--muted); font-size: 8px; }
+.defense-member-list { display: flex; flex-wrap: wrap; gap: 5px; }
+.defense-member-list code { background: var(--paper); border: 1px solid var(--line); padding: 4px; }
+.defense-reasons { color: #8a5d19 !important; }
 .review-grid { background: var(--line); border: 1px solid var(--line); display: grid; gap: 1px; grid-template-columns: repeat(4, 1fr); }
 .review-grid article { background: var(--paper); display: grid; gap: 9px; min-height: 180px; padding: 18px; }
 .review-grid span, .review-grid small { color: var(--muted); font-size: 9px; text-transform: uppercase; }

@@ -25,6 +25,56 @@ class ConfigurationSnapshotPublication:
     provenance_document: dict[str, Any]
     display_document: dict[str, Any]
     reused: bool
+    execution_context_binding: dict[str, Any] | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class _ConfigurationExecutionContextBinding:
+    compiled_research_graph_id: uuid.UUID
+    compiled_strategy_branch_id: uuid.UUID
+    compiled_execution_data_context_id: uuid.UUID
+    execution_data_context_artifact_id: uuid.UUID
+    execution_data_context_fingerprint: str
+    defense_version_id: uuid.UUID | None
+    defense_package_artifact_id: uuid.UUID | None
+    timing_policy_version_id: uuid.UUID | None
+    timing_policy_artifact_id: uuid.UUID | None
+    allocation_policy_version_id: uuid.UUID | None
+    allocation_policy_artifact_id: uuid.UUID | None
+    compiled_defense_execution_context_id: uuid.UUID | None
+    defense_execution_context_artifact_id: uuid.UUID | None
+    defense_execution_context_fingerprint: str | None
+    document: dict[str, Any]
+    fingerprint: str
+
+    def dependencies(self) -> tuple[DependencyInput, ...]:
+        result = [
+            DependencyInput(
+                self.execution_data_context_artifact_id,
+                "compiled_execution_data_context",
+                0,
+            )
+        ]
+        if self.defense_version_id is not None:
+            required = (
+                (self.defense_package_artifact_id, "defense_package"),
+                (self.timing_policy_artifact_id, "defense_timing_policy_version"),
+                (
+                    self.allocation_policy_artifact_id,
+                    "defense_allocation_policy_version",
+                ),
+                (
+                    self.defense_execution_context_artifact_id,
+                    "compiled_defense_execution_context",
+                ),
+            )
+            if any(artifact_id is None for artifact_id, _ in required):
+                raise ValueError("Defense Execution Context binding is incomplete")
+            result.extend(
+                DependencyInput(cast(uuid.UUID, artifact_id), role, 0)
+                for artifact_id, role in required
+            )
+        return tuple(result)
 
 
 EvidenceClass = Literal[
@@ -77,11 +127,27 @@ class ConfigurationSnapshotService:
         compiled_strategy_branch_id: uuid.UUID,
         execution_policy_document: dict[str, Any],
         provenance_document: dict[str, Any],
+        compiled_execution_data_context_id: uuid.UUID | None = None,
+        compiled_defense_execution_context_id: uuid.UUID | None = None,
     ) -> ConfigurationSnapshotPublication:
         with self._engine.connect() as connection:
             branch = _branch(connection, compiled_strategy_branch_id)
             direct_inputs = _direct_inputs(connection, compiled_strategy_branch_id)
+            composed = _graph_uses_composed_defense(
+                connection, cast(uuid.UUID, branch["compiled_research_graph_id"])
+            )
+            binding = _configuration_execution_context_binding(
+                connection,
+                branch=branch,
+                composed=composed,
+                compiled_execution_data_context_id=compiled_execution_data_context_id,
+                compiled_defense_execution_context_id=(
+                    compiled_defense_execution_context_id
+                ),
+            )
         semantic = _semantic_document(branch, direct_inputs, execution_policy_document)
+        if binding is not None:
+            semantic["execution_contexts"] = binding.document
         fingerprint = sha256_hexdigest(semantic)
         existing = self._existing(fingerprint)
         if existing is not None:
@@ -107,6 +173,8 @@ class ConfigurationSnapshotService:
                     0,
                 )
             )
+        if binding is not None:
+            dependencies.extend(binding.dependencies())
         publication = ArtifactService(self._engine).publish(
             artifact_type="v022_research_configuration_snapshot",
             artifact_key=fingerprint,
@@ -128,6 +196,7 @@ class ConfigurationSnapshotService:
                 semantic=semantic,
                 provenance=provenance_document,
                 display=display,
+                execution_context_binding=binding,
             ),
         )
         if publication.reused:
@@ -143,6 +212,7 @@ class ConfigurationSnapshotService:
             provenance_document,
             display,
             publication.reused,
+            None if binding is None else binding.document,
         )
 
     def _existing(self, fingerprint: str) -> ConfigurationSnapshotPublication | None:
@@ -150,9 +220,12 @@ class ConfigurationSnapshotService:
             row = (
                 connection.execute(
                     text(
-                        "SELECT snapshot.*,artifact.status FROM "
+                        "SELECT snapshot.*,artifact.status,"
+                        "binding.binding_document,binding.binding_fingerprint FROM "
                         "experiment.v022_research_configuration_snapshot snapshot "
                         "JOIN lineage.artifact artifact ON artifact.artifact_id=snapshot.artifact_id "
+                        "LEFT JOIN experiment.v022_configuration_execution_context_binding binding "
+                        "ON binding.configuration_snapshot_id=snapshot.configuration_snapshot_id "
                         "WHERE snapshot.configuration_fingerprint=:fingerprint"
                     ),
                     {"fingerprint": fingerprint},
@@ -164,14 +237,26 @@ class ConfigurationSnapshotService:
             return None
         if row["status"] != "published":
             raise ValueError("Research Configuration Snapshot Artifact is not published")
+        semantic = cast(dict[str, Any], row["semantic_identity_document"])
+        if row["configuration_fingerprint"] != sha256_hexdigest(semantic):
+            raise ValueError("Research Configuration Snapshot semantic identity drifted")
+        binding_document = cast(dict[str, Any] | None, row["binding_document"])
+        if (binding_document is None) != ("execution_contexts" not in semantic):
+            raise ValueError("Research Configuration Snapshot Context binding is incomplete")
+        if binding_document is not None and (
+            semantic["execution_contexts"] != binding_document
+            or row["binding_fingerprint"] != sha256_hexdigest(binding_document)
+        ):
+            raise ValueError("Research Configuration Snapshot Context binding drifted")
         return ConfigurationSnapshotPublication(
             row["configuration_snapshot_id"],
             row["artifact_id"],
             row["configuration_fingerprint"],
-            cast(dict[str, Any], row["semantic_identity_document"]),
+            semantic,
             cast(dict[str, Any], row["provenance_document"]),
             cast(dict[str, Any], row["display_document"]),
             True,
+            binding_document,
         )
 
     @staticmethod
@@ -186,6 +271,7 @@ class ConfigurationSnapshotService:
         semantic: dict[str, Any],
         provenance: dict[str, Any],
         display: dict[str, Any],
+        execution_context_binding: _ConfigurationExecutionContextBinding | None,
     ) -> None:
         connection.execute(
             text(
@@ -224,6 +310,56 @@ class ConfigurationSnapshotService:
                     "ordinal": item["ordinal"],
                     "occurrence": item["compiled_feature_occurrence_id"],
                     "display": _json(_input_display(item)),
+                },
+            )
+        if execution_context_binding is not None:
+            binding = execution_context_binding
+            connection.execute(
+                text(
+                    """
+                    INSERT INTO experiment.v022_configuration_execution_context_binding (
+                      configuration_snapshot_id,compiled_research_graph_id,
+                      compiled_strategy_branch_id,compiled_execution_data_context_id,
+                      execution_data_context_artifact_id,
+                      execution_data_context_fingerprint,defense_version_id,
+                      defense_package_artifact_id,timing_policy_version_id,
+                      timing_policy_artifact_id,allocation_policy_version_id,
+                      allocation_policy_artifact_id,
+                      compiled_defense_execution_context_id,
+                      defense_execution_context_artifact_id,
+                      defense_execution_context_fingerprint,binding_document,
+                      binding_fingerprint
+                    ) VALUES (
+                      :snapshot,:graph,:branch,:risk_context,:risk_artifact,
+                      :risk_fingerprint,:defense,:package_artifact,:timing_version,
+                      :timing_artifact,:allocation_version,:allocation_artifact,
+                      :defense_context,:defense_context_artifact,
+                      :defense_context_fingerprint,CAST(:document AS jsonb),:fingerprint
+                    )
+                    """
+                ),
+                {
+                    "snapshot": snapshot_id,
+                    "graph": binding.compiled_research_graph_id,
+                    "branch": binding.compiled_strategy_branch_id,
+                    "risk_context": binding.compiled_execution_data_context_id,
+                    "risk_artifact": binding.execution_data_context_artifact_id,
+                    "risk_fingerprint": binding.execution_data_context_fingerprint,
+                    "defense": binding.defense_version_id,
+                    "package_artifact": binding.defense_package_artifact_id,
+                    "timing_version": binding.timing_policy_version_id,
+                    "timing_artifact": binding.timing_policy_artifact_id,
+                    "allocation_version": binding.allocation_policy_version_id,
+                    "allocation_artifact": binding.allocation_policy_artifact_id,
+                    "defense_context": binding.compiled_defense_execution_context_id,
+                    "defense_context_artifact": (
+                        binding.defense_execution_context_artifact_id
+                    ),
+                    "defense_context_fingerprint": (
+                        binding.defense_execution_context_fingerprint
+                    ),
+                    "document": _json(binding.document),
+                    "fingerprint": binding.fingerprint,
                 },
             )
 
@@ -563,6 +699,224 @@ class ResultEvidenceService:
                 "quality": _json(quality_document),
             },
         )
+
+
+def _graph_uses_composed_defense(
+    connection: Connection, graph_id: uuid.UUID
+) -> bool:
+    value = connection.scalar(
+        text("SELECT experiment.v022_graph_uses_composed_defense(:graph)"),
+        {"graph": graph_id},
+    )
+    if value is None:
+        raise LookupError(f"Compiled Research Graph not found: {graph_id}")
+    return bool(value)
+
+
+def _configuration_execution_context_binding(
+    connection: Connection,
+    *,
+    branch: RowMapping,
+    composed: bool,
+    compiled_execution_data_context_id: uuid.UUID | None,
+    compiled_defense_execution_context_id: uuid.UUID | None,
+) -> _ConfigurationExecutionContextBinding | None:
+    if not composed:
+        if (
+            compiled_execution_data_context_id is not None
+            or compiled_defense_execution_context_id is not None
+        ):
+            raise ValueError(
+                "Legacy Configuration Snapshots must remain Execution Context free"
+            )
+        return None
+    if compiled_execution_data_context_id is None:
+        raise ValueError(
+            "Composed Configuration Snapshot requires an exact Risk Execution Context"
+        )
+
+    graph_id = cast(uuid.UUID, branch["compiled_research_graph_id"])
+    branch_id = cast(uuid.UUID, branch["compiled_strategy_branch_id"])
+    risk = (
+        connection.execute(
+            text(
+                """
+                SELECT context.compiled_research_graph_id,context.artifact_id,
+                       context.context_fingerprint,artifact.artifact_type,
+                       artifact.status AS artifact_status
+                  FROM workspace.v022_compiled_execution_data_context context
+                  JOIN lineage.artifact artifact
+                    ON artifact.artifact_id=context.artifact_id
+                 WHERE context.compiled_execution_data_context_id=:context
+                """
+            ),
+            {"context": compiled_execution_data_context_id},
+        )
+        .mappings()
+        .one_or_none()
+    )
+    if risk is None:
+        raise LookupError(
+            "Risk Execution Context not found: "
+            f"{compiled_execution_data_context_id}"
+        )
+    if (
+        risk["compiled_research_graph_id"] != graph_id
+        or risk["artifact_type"] != "v022_compiled_execution_data_context"
+        or risk["artifact_status"] != "published"
+    ):
+        raise ValueError(
+            "Configuration Snapshot requires its exact published Risk Execution Context"
+        )
+
+    defense_version_id = cast(uuid.UUID | None, branch["defense_version_id"])
+    defense: RowMapping | None = None
+    if defense_version_id is None:
+        if compiled_defense_execution_context_id is not None:
+            raise ValueError(
+                "No-defense Configuration Snapshot forbids a Defense Execution Context"
+            )
+    else:
+        if compiled_defense_execution_context_id is None:
+            raise ValueError(
+                "Defended Configuration Snapshot requires an exact Defense Execution Context"
+            )
+        defense = (
+            connection.execute(
+                text(
+                    """
+                    SELECT context.compiled_execution_data_context_id,
+                           context.defense_version_id,
+                           context.defense_package_artifact_id,
+                           context.timing_policy_version_id,
+                           context.timing_policy_artifact_id,
+                           context.allocation_policy_version_id,
+                           context.allocation_policy_artifact_id,
+                           context.artifact_id AS defense_context_artifact_id,
+                           context.context_fingerprint,
+                           context_artifact.artifact_type AS context_artifact_type,
+                           context_artifact.status AS context_artifact_status,
+                           package_artifact.status AS package_artifact_status,
+                           timing_artifact.status AS timing_artifact_status,
+                           allocation_artifact.status AS allocation_artifact_status
+                      FROM defense.v022_compiled_defense_execution_context context
+                      JOIN lineage.artifact context_artifact
+                        ON context_artifact.artifact_id=context.artifact_id
+                      JOIN lineage.artifact package_artifact
+                        ON package_artifact.artifact_id=
+                           context.defense_package_artifact_id
+                      JOIN lineage.artifact timing_artifact
+                        ON timing_artifact.artifact_id=context.timing_policy_artifact_id
+                      JOIN lineage.artifact allocation_artifact
+                        ON allocation_artifact.artifact_id=
+                           context.allocation_policy_artifact_id
+                     WHERE context.compiled_defense_execution_context_id=:context
+                    """
+                ),
+                {"context": compiled_defense_execution_context_id},
+            )
+            .mappings()
+            .one_or_none()
+        )
+        if defense is None:
+            raise LookupError(
+                "Defense Execution Context not found: "
+                f"{compiled_defense_execution_context_id}"
+            )
+        if (
+            defense["compiled_execution_data_context_id"]
+            != compiled_execution_data_context_id
+            or defense["defense_version_id"] != defense_version_id
+            or defense["context_artifact_type"]
+            != "v022_compiled_defense_execution_context"
+            or defense["context_artifact_status"] != "published"
+            or defense["package_artifact_status"] != "published"
+            or defense["timing_artifact_status"] != "published"
+            or defense["allocation_artifact_status"] != "published"
+        ):
+            raise ValueError(
+                "Configuration Snapshot requires its exact published Defense Package "
+                "and Execution Context"
+            )
+
+    defense_document: dict[str, Any] | None = None
+    if defense is not None:
+        defense_document = {
+            "defense_version_id": str(defense_version_id),
+            "package_artifact_id": str(defense["defense_package_artifact_id"]),
+            "timing_policy_version_id": str(defense["timing_policy_version_id"]),
+            "timing_policy_artifact_id": str(defense["timing_policy_artifact_id"]),
+            "allocation_policy_version_id": str(
+                defense["allocation_policy_version_id"]
+            ),
+            "allocation_policy_artifact_id": str(
+                defense["allocation_policy_artifact_id"]
+            ),
+            "execution_context": {
+                "compiled_defense_execution_context_id": str(
+                    compiled_defense_execution_context_id
+                ),
+                "artifact_id": str(defense["defense_context_artifact_id"]),
+                "context_fingerprint": defense["context_fingerprint"],
+            },
+        }
+    document = {
+        "contract_version": "v0.22.0",
+        "compiled_research_graph_id": str(graph_id),
+        "compiled_strategy_branch_id": str(branch_id),
+        "risk_execution_context": {
+            "compiled_execution_data_context_id": str(
+                compiled_execution_data_context_id
+            ),
+            "artifact_id": str(risk["artifact_id"]),
+            "context_fingerprint": risk["context_fingerprint"],
+        },
+        "defense": defense_document,
+    }
+    return _ConfigurationExecutionContextBinding(
+        compiled_research_graph_id=graph_id,
+        compiled_strategy_branch_id=branch_id,
+        compiled_execution_data_context_id=compiled_execution_data_context_id,
+        execution_data_context_artifact_id=cast(uuid.UUID, risk["artifact_id"]),
+        execution_data_context_fingerprint=str(risk["context_fingerprint"]),
+        defense_version_id=defense_version_id,
+        defense_package_artifact_id=(
+            None
+            if defense is None
+            else cast(uuid.UUID, defense["defense_package_artifact_id"])
+        ),
+        timing_policy_version_id=(
+            None
+            if defense is None
+            else cast(uuid.UUID, defense["timing_policy_version_id"])
+        ),
+        timing_policy_artifact_id=(
+            None
+            if defense is None
+            else cast(uuid.UUID, defense["timing_policy_artifact_id"])
+        ),
+        allocation_policy_version_id=(
+            None
+            if defense is None
+            else cast(uuid.UUID, defense["allocation_policy_version_id"])
+        ),
+        allocation_policy_artifact_id=(
+            None
+            if defense is None
+            else cast(uuid.UUID, defense["allocation_policy_artifact_id"])
+        ),
+        compiled_defense_execution_context_id=compiled_defense_execution_context_id,
+        defense_execution_context_artifact_id=(
+            None
+            if defense is None
+            else cast(uuid.UUID, defense["defense_context_artifact_id"])
+        ),
+        defense_execution_context_fingerprint=(
+            None if defense is None else str(defense["context_fingerprint"])
+        ),
+        document=document,
+        fingerprint=sha256_hexdigest(document),
+    )
 
 
 def _branch(connection: Connection, branch_id: uuid.UUID) -> RowMapping:

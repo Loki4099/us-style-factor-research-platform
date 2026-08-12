@@ -11,6 +11,7 @@ from style_rotation.v022.workspace_view import (
 ROOT = Path(__file__).parents[2]
 MANIFEST = ROOT / "v0.22/catalogs/releases/catalog_release.v0.22.1.json"
 CURRENT_MANIFEST = ROOT / "v0.22/catalogs/releases/catalog_release.v0.22.4.json"
+DEFENSE_MANIFEST = ROOT / "v0.22/catalogs/releases/catalog_release.v0.22.5.json"
 
 
 def _service() -> GraphWorkspacePreviewService:
@@ -202,8 +203,7 @@ def test_strategy_presets_expand_branches_and_use_frozen_asset_context_legality(
     service = GraphWorkspacePreviewService.from_manifest(CURRENT_MANIFEST)
     asset_context = {
         "members": [
-            {"security_key": key, "instrument_type": "etf"}
-            for key in ("iwf", "iwd", "iwo", "iwn")
+            {"security_key": key, "instrument_type": "etf"} for key in ("iwf", "iwd", "iwo", "iwn")
         ]
     }
     view = service.preview(
@@ -222,9 +222,10 @@ def test_strategy_presets_expand_branches_and_use_frozen_asset_context_legality(
     assert view["blockers"] == []
     assert view["summary"]["strategy_branch_count"] == 2
     assert view["strategies"][0]["variant_key"] == "cross_section_rank_top_k_parity"
-    assert [
-        item["preset_key"] for item in view["strategies"][0]["parameter_presets"][:2]
-    ] == ["k1", "k2"]
+    assert [item["preset_key"] for item in view["strategies"][0]["parameter_presets"][:2]] == [
+        "k1",
+        "k2",
+    ]
     large_cap = next(
         item
         for item in view["strategies"]
@@ -272,3 +273,87 @@ def test_selected_strategy_preset_requires_the_frozen_asset_context() -> None:
         "object_key": "cross_section_rank_top_k_parity:k2",
         "reason_codes": ["asset_context_required"],
     } in view["blockers"]
+
+
+def test_composed_defense_exposes_exact_policies_and_selected_first() -> None:
+    service = GraphWorkspacePreviewService.from_manifest(DEFENSE_MANIFEST)
+    asset_context = {
+        "asset_context_key": "us_style_rotation_4_etf_sample_v1",
+        "asset_registry_catalog_version": "0.21.1",
+        "members": [
+            {"security_key": key, "instrument_type": "etf"} for key in ("iwf", "iwd", "iwo", "iwn")
+        ],
+    }
+    view = service.preview(
+        WorkspacePreviewIntent(
+            (ExplicitFeature("return_continuation__w120", 3),),
+            ("flat_equal_weight_mean",),
+            "weekly",
+            (("flat_equal_weight_mean", ("signal_equal_v1",)),),
+            ("cross_section_rank_top_k_parity",),
+            ("fixed20_defense",),
+            (("cross_section_rank_top_k_parity", ("k2",)),),
+        ),
+        asset_context=asset_context,
+    )
+
+    assert view["blockers"] == []
+    selected = view["defenses"][0]
+    assert selected["variant_key"] == "fixed20_defense"
+    assert selected["composed"] is True
+    assert selected["compatible"] is True
+    assert selected["research_status"] == "parity"
+    assert selected["timing_policy"]["variant_key"] == "fixed20_budget"
+    assert selected["timing_policy"]["rule"]["budget"] == {
+        "risk_budget": "0.800000000000000000",
+        "defense_budget": "0.200000000000000000",
+    }
+    allocation = selected["allocation_policy"]
+    assert allocation["asset_set_key"] == "standard_defensive_basket_long_history_v1"
+    assert allocation["formal_eligible"] is False
+    assert [item["asset_key"] for item in allocation["members"]] == [
+        "synthetic_reserve",
+        "ief",
+        "tlt",
+        "tip",
+        "iau",
+    ]
+
+
+def test_selected_composed_defense_is_blocked_by_exact_asset_context() -> None:
+    service = GraphWorkspacePreviewService.from_manifest(DEFENSE_MANIFEST)
+    view = service.preview(
+        WorkspacePreviewIntent(
+            (ExplicitFeature("return_continuation__w120", 3),),
+            ("flat_equal_weight_mean",),
+            "weekly",
+            (("flat_equal_weight_mean", ("signal_equal_v1",)),),
+            ("cross_section_rank_top_k_parity",),
+            ("ma200_tiered_defense",),
+            (("cross_section_rank_top_k_parity", ("k2",)),),
+        ),
+        asset_context={
+            "asset_context_key": "unsupported_asset_set",
+            "asset_registry_catalog_version": "0.21.0",
+            "members": [
+                {"security_key": key, "instrument_type": "etf"}
+                for key in ("iwf", "iwd", "iwo", "iwn")
+            ],
+        },
+    )
+
+    assert {
+        "layer": "defense",
+        "object_key": "ma200_tiered_defense",
+        "reason_codes": [
+            "asset_context_unsupported",
+            "asset_registry_version_mismatch",
+        ],
+    } in view["blockers"]
+    selected = view["defenses"][0]
+    assert selected["selected"] is True
+    assert selected["compatible"] is False
+    assert selected["reason_codes"] == [
+        "asset_context_unsupported",
+        "asset_registry_version_mismatch",
+    ]

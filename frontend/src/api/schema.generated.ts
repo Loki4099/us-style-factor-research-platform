@@ -2258,8 +2258,76 @@ export interface components {
             impact_token: string;
             quality: components["schemas"]["QualitySummary"];
         };
+        /** GraphDefenseAllocationMemberOption */
+        GraphDefenseAllocationMemberOption: {
+            /** Asset Key */
+            asset_key: string;
+            /**
+             * Component Role
+             * @enum {string}
+             */
+            component_role: "defensive_asset" | "reserve";
+            /** Ordinal */
+            ordinal: number;
+            /** Sleeve Weight */
+            sleeve_weight: string;
+        };
+        /** GraphDefenseAllocationPolicyOption */
+        GraphDefenseAllocationPolicyOption: {
+            /** Asset Registry Catalog Version */
+            asset_registry_catalog_version: string;
+            /** Asset Set Key */
+            asset_set_key: string;
+            /** Family Key */
+            family_key: string;
+            /** Formal Eligible */
+            formal_eligible: boolean;
+            /** Members */
+            members: components["schemas"]["GraphDefenseAllocationMemberOption"][];
+            /**
+             * Missing Member Policy
+             * @constant
+             */
+            missing_member_policy: "fail";
+            /** Name */
+            name: string;
+            /**
+             * Rebalance Policy
+             * @constant
+             */
+            rebalance_policy: "with_strategy";
+            /**
+             * Research Status
+             * @enum {string}
+             */
+            research_status: "exploratory" | "parity" | "formal";
+            /**
+             * Reserve Fallback Policy
+             * @constant
+             */
+            reserve_fallback_policy: "forbidden";
+            /** Reserve Return Model */
+            reserve_return_model: {
+                [key: string]: unknown;
+            } | null;
+            /** Variant Key */
+            variant_key: string;
+            /** Version Number */
+            version_number: number;
+        };
         /** GraphDefenseOption */
         GraphDefenseOption: {
+            allocation_policy?: components["schemas"]["GraphDefenseAllocationPolicyOption"] | null;
+            /**
+             * Compatible
+             * @default true
+             */
+            compatible: boolean;
+            /**
+             * Composed
+             * @default false
+             */
+            composed: boolean;
             /** Family Key */
             family_key: string;
             /** Name */
@@ -2268,12 +2336,45 @@ export interface components {
             parameters: {
                 [key: string]: unknown;
             };
+            /** Reason Codes */
+            reason_codes?: string[];
+            /** Research Status */
+            research_status?: ("exploratory" | "parity" | "formal") | null;
             /** Selected */
             selected: boolean;
             /** Supported Asset Context Keys */
             supported_asset_context_keys: string[];
+            timing_policy?: components["schemas"]["GraphDefenseTimingPolicyOption"] | null;
             /** Variant Key */
             variant_key: string;
+            /** Version Number */
+            version_number?: number | null;
+        };
+        /** GraphDefenseTimingPolicyOption */
+        GraphDefenseTimingPolicyOption: {
+            /** Family Key */
+            family_key: string;
+            /** Input Policy */
+            input_policy: {
+                [key: string]: unknown;
+            };
+            /** Name */
+            name: string;
+            /**
+             * Research Status
+             * @enum {string}
+             */
+            research_status: "exploratory" | "parity" | "formal";
+            /** Rule */
+            rule: {
+                [key: string]: unknown;
+            };
+            /** Supported Frequencies */
+            supported_frequencies: ("weekly" | "monthly")[];
+            /** Variant Key */
+            variant_key: string;
+            /** Version Number */
+            version_number: number;
         };
         /** GraphDraftCloneRequest */
         GraphDraftCloneRequest: {
@@ -2318,6 +2419,8 @@ export interface components {
              */
             compiled_research_graph_id: string;
             context: components["schemas"]["ApiContext"];
+            /** Defense Execution Contexts */
+            defense_execution_contexts?: components["schemas"]["GraphDraftDefenseExecutionContext"][];
             /**
              * Draft Intent Id
              * Format: uuid
@@ -2346,6 +2449,8 @@ export interface components {
             quality: components["schemas"]["QualitySummary"];
             /** Reused */
             reused: boolean;
+            /** Selection Fingerprint */
+            selection_fingerprint?: string | null;
         };
         /** GraphDraftCreateRequest */
         GraphDraftCreateRequest: {
@@ -2373,6 +2478,37 @@ export interface components {
             name: string;
             /** Researcher Key */
             researcher_key: string;
+        };
+        /** GraphDraftDefenseExecutionContext */
+        GraphDraftDefenseExecutionContext: {
+            /**
+             * Compiled Defense Execution Context Id
+             * Format: uuid
+             */
+            compiled_defense_execution_context_id: string;
+            /**
+             * Compiled Execution Data Context Id
+             * Format: uuid
+             */
+            compiled_execution_data_context_id: string;
+            /**
+             * Defense Execution Context Artifact Id
+             * Format: uuid
+             */
+            defense_execution_context_artifact_id: string;
+            /** Defense Execution Context Fingerprint */
+            defense_execution_context_fingerprint: string;
+            /**
+             * Defense Version Id
+             * Format: uuid
+             */
+            defense_version_id: string;
+            /** Input Count */
+            input_count: number;
+            /** Resolved Input Binding Fingerprint */
+            resolved_input_binding_fingerprint: string;
+            /** Reused */
+            reused: boolean;
         };
         /** GraphDraftEventRequest */
         GraphDraftEventRequest: {

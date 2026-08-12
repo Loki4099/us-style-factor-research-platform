@@ -66,6 +66,9 @@ export function GraphWorkspacePage({ view }: { view: GraphWorkspaceView }) {
   const aggregations = data?.aggregations
     .filter((item) => item.selected)
     .map((item) => item.family_key) ?? [];
+  const selectedComposedDefenseCount = data?.defenses.filter((item) => (
+    item.selected && item.variant_key !== "none" && item.composed
+  )).length ?? 0;
   const currentCompileFingerprint = graph.lastCompile
     && graph.lastCompile.graph_draft_id === graph.snapshot?.graph_draft_id
     && graph.lastCompile.graph_draft_revision === graph.snapshot?.revision
@@ -73,6 +76,9 @@ export function GraphWorkspacePage({ view }: { view: GraphWorkspaceView }) {
     && graph.lastCompile.execution_data_context_artifact_id
     && /^[0-9a-f]{64}$/.test(graph.lastCompile.execution_data_context_fingerprint ?? "")
     && typeof graph.lastCompile.execution_data_context_reused === "boolean"
+    && graph.lastCompile.selection_fingerprint === data?.selection_fingerprint
+    && (graph.lastCompile.defense_execution_contexts ?? []).length
+      === selectedComposedDefenseCount
     ? graph.lastCompile.graph_fingerprint
     : null;
   const stageNo: StageNo = view === "context" ? 0 : typeof view === "number" ? view : 3;
@@ -431,7 +437,63 @@ function StrategyDefensePanel({
       </div>
       <div>
         <h3>Defense</h3>
-        {data.defenses.map((item) => <article className={`aggregation-card${item.selected ? " selected" : ""}`} key={item.variant_key}><small>{item.family_key}</small><h3>{item.name}</h3><code>{item.variant_key}</code><pre>{JSON.stringify(item.parameters, null, 2)}</pre><button type="button" aria-pressed={item.selected} onClick={() => onDefense(item.variant_key, item.selected)}>{item.selected ? (chinese ? "取消防御分支" : "Deselect defense") : (chinese ? "加入防御分支" : "Select defense")}</button></article>)}
+        <div className="defense-package-list">
+          {data.defenses.map((item) => {
+            const reasons = item.reason_codes ?? [];
+            const unavailable = !item.compatible && !item.selected;
+            const invalidSelected = item.selected && !item.compatible;
+            const pending = pendingLabels.has(`defense:${item.variant_key}`);
+            const reasonsId = `defense-${item.variant_key}-reasons`;
+            return <article
+              aria-busy={pending}
+              className={`aggregation-card defense-package-card${item.selected ? " selected" : ""}${unavailable ? " unavailable" : ""}${invalidSelected ? " invalid-selected" : ""}`}
+              key={item.variant_key}
+            >
+              <header>
+                <small>{item.composed ? "DEFENSE PACKAGE" : "DEFENSE"} · {item.family_key}</small>
+                <h3>{item.name}</h3>
+                <code>{item.variant_key}{item.version_number ? `@v${item.version_number}` : ""}</code>
+                {item.research_status
+                  ? <span className="defense-status">{item.research_status}</span>
+                  : null}
+              </header>
+              <pre>{JSON.stringify(item.parameters, null, 2)}</pre>
+              {item.timing_policy ? <section className="defense-policy-card">
+                <small>{chinese ? "择时政策" : "Timing policy"}</small>
+                <strong>{item.timing_policy.name}</strong>
+                <code>{item.timing_policy.variant_key}@v{item.timing_policy.version_number}</code>
+                <span>{item.timing_policy.supported_frequencies.join(" · ")}</span>
+                <code>{JSON.stringify(item.timing_policy.rule)}</code>
+              </section> : null}
+              {item.allocation_policy ? <section className="defense-policy-card">
+                <small>{chinese ? "防守配置" : "Defensive allocation"}</small>
+                <strong>{item.allocation_policy.name}</strong>
+                <code>{item.allocation_policy.variant_key}@v{item.allocation_policy.version_number}</code>
+                <span>{item.allocation_policy.asset_set_key}</span>
+                <span>{item.allocation_policy.formal_eligible
+                  ? (chinese ? "可用于正式研究" : "Formal eligible")
+                  : (chinese ? "仅探索 / 对齐研究" : "Exploratory / parity only")}</span>
+                <div className="defense-member-list">
+                  {item.allocation_policy.members.map((member) => <code key={member.ordinal}>
+                    {member.asset_key} · {member.sleeve_weight}
+                  </code>)}
+                </div>
+              </section> : null}
+              {reasons.length ? <small className="defense-reasons" id={reasonsId}>
+                {reasons.join(" · ")}
+              </small> : null}
+              <button
+                type="button"
+                aria-describedby={reasons.length ? reasonsId : undefined}
+                aria-pressed={item.selected}
+                disabled={pending || unavailable}
+                onClick={() => onDefense(item.variant_key, item.selected)}
+              >{item.selected
+                  ? (chinese ? "取消防御分支" : "Deselect defense")
+                  : (chinese ? "加入防御分支" : "Select defense")}</button>
+            </article>;
+          })}
+        </div>
       </div>
     </div>
   </section>;
@@ -476,7 +538,11 @@ function ReviewPanel({ data, chinese, onNavigate, onCompile, disabled, compiledF
         >
           {strategy.family_key} → {strategy.variant_key} → {preset.preset_key}@v{preset.version_number}: {JSON.stringify(preset.parameters)}
         </code>)}
-        {data.defenses.filter((item) => item.selected).map((item) => <code key={item.variant_key}>{item.variant_key}</code>)}
+        {data.defenses.filter((item) => item.selected).map((item) => <code key={item.variant_key}>
+          {item.composed && item.timing_policy && item.allocation_policy
+            ? `${item.family_key} → ${item.variant_key}@v${item.version_number} → ${item.timing_policy.variant_key}@v${item.timing_policy.version_number} → ${item.allocation_policy.variant_key}@v${item.allocation_policy.version_number}`
+            : item.variant_key}
+        </code>)}
       </article>
       <article>
         <span>{chinese ? "预计实验分支 / Cell" : "Expected branches / cells"}</span>

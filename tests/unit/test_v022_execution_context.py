@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import uuid
 from copy import deepcopy
 from typing import Any
 
@@ -7,7 +8,11 @@ import pytest
 from pydantic import ValidationError
 
 from style_rotation.api.schemas import GraphDraftCompileResponse
-from style_rotation.v022.draft_service import GraphDraftCompileResult
+from style_rotation.v022.draft_service import (
+    GraphDraftCompileResult,
+    GraphDraftDefenseExecutionContext,
+    GraphDraftService,
+)
 from style_rotation.v022.execution_context import ResolvedDataBindingSnapshot
 
 
@@ -102,6 +107,8 @@ def test_compile_context_identity_is_all_present_or_all_absent() -> None:
     }
     legacy = GraphDraftCompileResult(**common)  # type: ignore[arg-type]
     assert legacy.compiled_execution_data_context_id is None
+    assert legacy.defense_execution_contexts == ()
+    assert legacy.to_dict()["defense_execution_contexts"] == []
 
     with pytest.raises(ValueError, match="wholly present or absent"):
         GraphDraftCompileResult(  # type: ignore[arg-type]
@@ -125,3 +132,105 @@ def test_compile_context_identity_is_all_present_or_all_absent() -> None:
     }
     with pytest.raises(ValidationError, match="wholly present or absent"):
         GraphDraftCompileResponse.model_validate(response)
+
+
+def test_compile_response_freezes_ordered_defense_contexts_and_legacy_replay() -> None:
+    risk_context_id = "10000000-0000-4000-8000-000000000010"
+    common = {
+        "graph_draft_id": uuid.UUID("10000000-0000-4000-8000-000000000001"),
+        "graph_draft_revision": 1,
+        "draft_intent_id": uuid.UUID("10000000-0000-4000-8000-000000000002"),
+        "compile_attempt_id": uuid.UUID("10000000-0000-4000-8000-000000000003"),
+        "compiled_research_graph_id": uuid.UUID(
+            "10000000-0000-4000-8000-000000000004"
+        ),
+        "graph_artifact_id": uuid.UUID("10000000-0000-4000-8000-000000000005"),
+        "graph_fingerprint": "a" * 64,
+        "reused": False,
+        "compiled_execution_data_context_id": uuid.UUID(risk_context_id),
+        "execution_data_context_artifact_id": uuid.UUID(
+            "10000000-0000-4000-8000-000000000011"
+        ),
+        "execution_data_context_fingerprint": "b" * 64,
+        "execution_data_context_reused": False,
+    }
+
+    def context(
+        ordinal: int,
+        defense_version_id: str,
+    ) -> GraphDraftDefenseExecutionContext:
+        return GraphDraftDefenseExecutionContext(
+            compiled_defense_execution_context_id=uuid.UUID(
+                f"20000000-0000-4000-8000-{ordinal:012d}"
+            ),
+            defense_execution_context_artifact_id=uuid.UUID(
+                f"30000000-0000-4000-8000-{ordinal:012d}"
+            ),
+            compiled_execution_data_context_id=uuid.UUID(risk_context_id),
+            defense_version_id=uuid.UUID(defense_version_id),
+            defense_execution_context_fingerprint=str(ordinal) * 64,
+            resolved_input_binding_fingerprint=str(ordinal + 2) * 64,
+            input_count=5,
+            reused=False,
+        )
+
+    lower = "10000000-0000-4000-8000-000000000020"
+    upper = "f0000000-0000-4000-8000-000000000021"
+    ordered = (context(1, lower), context(2, upper))
+    result = GraphDraftCompileResult(  # type: ignore[arg-type]
+        **common,
+        defense_execution_contexts=ordered,
+        selection_fingerprint="c" * 64,
+    )
+    response_document = {
+        "context": {
+            "api_version": "v2",
+            "system_version": "0.22.0",
+            "read_only": False,
+        },
+        "quality": {"state": "ok", "codes": []},
+        **result.to_dict(),
+    }
+    response = GraphDraftCompileResponse.model_validate(response_document)
+    assert [str(item.defense_version_id) for item in response.defense_execution_contexts] == [
+        lower,
+        upper,
+    ]
+    replayed = GraphDraftService._compile_result(result.to_dict())
+    assert replayed.defense_execution_contexts == ordered
+    assert replayed.selection_fingerprint == "c" * 64
+
+    legacy_document = dict(response_document)
+    legacy_document.pop("defense_execution_contexts")
+    legacy_document.pop("selection_fingerprint")
+    assert GraphDraftCompileResponse.model_validate(
+        legacy_document
+    ).defense_execution_contexts == []
+
+    with pytest.raises(ValueError, match="canonical Defense order"):
+        GraphDraftCompileResult(  # type: ignore[arg-type]
+            **common,
+            defense_execution_contexts=tuple(reversed(ordered)),
+        )
+    with pytest.raises(ValueError, match="unique Defense versions"):
+        GraphDraftCompileResult(  # type: ignore[arg-type]
+            **common,
+            defense_execution_contexts=(ordered[0], ordered[0]),
+        )
+
+
+def test_compile_command_result_legacy_document_defaults_defense_contexts_empty() -> None:
+    document = {
+        "graph_draft_id": "10000000-0000-4000-8000-000000000001",
+        "graph_draft_revision": 1,
+        "draft_intent_id": "10000000-0000-4000-8000-000000000002",
+        "compile_attempt_id": "10000000-0000-4000-8000-000000000003",
+        "compiled_research_graph_id": "10000000-0000-4000-8000-000000000004",
+        "graph_artifact_id": "10000000-0000-4000-8000-000000000005",
+        "graph_fingerprint": "a" * 64,
+        "reused": True,
+    }
+
+    replayed = GraphDraftService._compile_result(document)
+
+    assert replayed.defense_execution_contexts == ()
