@@ -45,7 +45,7 @@ def test_mutation_admission_matrix_matches_cutover_contract() -> None:
 
 class _Reader:
     def database_revision(self) -> str:
-        return "20260812_79_v022_suite_runtime"
+        return "20260812_80_v022_representative"
 
 
 class _Admission:

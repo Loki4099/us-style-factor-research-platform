@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     api_operator_enabled: bool = True
     cell_result_directory: str = "artifacts/cell_result_payloads"
     signal_export_directory: str = "artifacts/signal_research_exports"
+    v022_payload_directory: str = "artifacts/v022_payloads"
     api_host: str = "127.0.0.1"
     api_port: int = 8000
     yahoo_timeout_seconds: float = 30.0

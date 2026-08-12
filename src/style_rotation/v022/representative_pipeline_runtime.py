@@ -1,0 +1,1840 @@
+from __future__ import annotations
+
+import io
+import json
+import uuid
+from collections.abc import Mapping
+from contextlib import suppress
+from dataclasses import dataclass
+from datetime import UTC, date, datetime
+from decimal import Decimal
+from functools import partial
+from typing import Any, cast
+
+import pyarrow as pa  # type: ignore[import-untyped]
+import pyarrow.parquet as pq  # type: ignore[import-untyped]
+from sqlalchemy import Engine, bindparam, text
+from sqlalchemy.engine import Connection, RowMapping
+
+from style_rotation.core.canonical import sha256_hexdigest
+from style_rotation.lineage.service import ArtifactService, DependencyInput
+from style_rotation.v022.aggregation_work_runtime import (
+    AggregationOutputPoint,
+    encode_final_signal_numeric_parquet,
+)
+from style_rotation.v022.dag import (
+    ClaimedGraphWork,
+    GraphDagService,
+    WorkPlan,
+    execution_fingerprint,
+)
+from style_rotation.v022.incremental_runtime import (
+    IncrementalExecutionContract,
+    IncrementalRunPlan,
+    OutputPartition,
+    plan_incremental_run,
+    record_partition_plan,
+)
+from style_rotation.v022.payload_runtime import (
+    ExecutedPartitionPayload,
+    LocalPayloadObjectStore,
+    PublishedNodeOutput,
+    publish_node_output,
+)
+from style_rotation.v022.processing_runtime import Panel, execute_representative_graph
+from style_rotation.v022.runtime_contract import V022RuntimeContractError, V022RuntimeDataError
+
+RAW_FEATURE_KEYS = ("adjusted_close", "close_raw", "volume_raw")
+FINAL_FEATURE_KEYS = (
+    "return_continuation__w120",
+    "price_cross_above_ma__s1_l200",
+    "low_illiquidity_quality__w20",
+)
+CANONICAL_MARKET_INPUT = "canonical_market_bars"
+CANONICAL_ENCODING_KEY = "canonical_parquet"
+CANONICAL_ENCODING_VERSION = 1
+SNAPSHOT_SEMANTIC_MODE = "back_adjusted_historical_research"
+RAW_COLUMNS = (
+    "session_date",
+    "asset_id",
+    "value",
+    "known_at",
+    "vintage_id",
+    "missing_reason",
+    "unit",
+)
+
+
+@dataclass(frozen=True, slots=True)
+class RawSnapshotPoint:
+    asset_id: uuid.UUID
+    asset_key: str
+    session_date: date
+    value: Decimal
+    known_at: datetime
+    vintage_id: str
+    unit: str
+
+
+@dataclass(frozen=True, slots=True)
+class FrozenRawInputs:
+    adjusted_close: tuple[RawSnapshotPoint, ...]
+    close_raw: tuple[RawSnapshotPoint, ...]
+    volume_raw: tuple[RawSnapshotPoint, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class RepresentativeFeaturePoint:
+    asset_id: uuid.UUID
+    asset_key: str
+    session_date: date
+    value: Decimal | None
+    known_at: datetime
+    input_revision: str
+    missing_reason: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class RepresentativeSnapshotExecution:
+    features: Mapping[str, tuple[RepresentativeFeaturePoint, ...]]
+
+
+@dataclass(frozen=True, slots=True)
+class PublishedRawPayload:
+    feature_variant_key: str
+    feature_version_id: uuid.UUID
+    payload_manifest_id: uuid.UUID
+    manifest_artifact_id: uuid.UUID
+    manifest_hash: str
+    reused_publication: bool
+
+
+@dataclass(frozen=True, slots=True)
+class PublishedRawPayloadBundle:
+    compiled_execution_data_context_id: uuid.UUID
+    dataset_publication_id: uuid.UUID
+    snapshot_semantic_mode: str
+    outputs: tuple[PublishedRawPayload, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class RepresentativeNodePublicationTarget:
+    feature_variant_key: str
+    node_run_id: uuid.UUID
+    output_port_key: str
+    plan: IncrementalRunPlan
+
+
+@dataclass(frozen=True, slots=True)
+class PublishedRepresentativeNodeOutputs:
+    outputs: Mapping[str, PublishedNodeOutput]
+
+
+@dataclass(frozen=True, slots=True)
+class RepresentativeProcessingMaterialization:
+    graph_run_id: uuid.UUID
+    compiled_research_graph_id: uuid.UUID
+    compiled_execution_data_context_id: uuid.UUID
+    requested_range: Mapping[str, object]
+    raw_payloads: PublishedRawPayloadBundle
+    stage3_outputs: Mapping[str, PublishedNodeOutput]
+
+
+@dataclass(frozen=True, slots=True)
+class _CompiledTerminalNode:
+    feature_variant_key: str
+    compiled_graph_node_id: uuid.UUID
+    node_version_id: uuid.UUID
+    node_version_artifact_id: uuid.UUID
+    resolved_parameters: Mapping[str, object]
+    execution_contract: IncrementalExecutionContract
+    determinism_policy: str
+    cache_policy: str
+    output_port_key: str
+    execution_fingerprint: str
+
+
+@dataclass(frozen=True, slots=True)
+class _MaterializedNodeTarget:
+    compiled: _CompiledTerminalNode
+    graph_work_item_id: uuid.UUID
+    node_run_id: uuid.UUID
+    plan: IncrementalRunPlan
+    claim: ClaimedGraphWork | None
+
+
+@dataclass(frozen=True, slots=True)
+class _RawFeatureContext:
+    feature_variant_key: str
+    source_field: str
+    unit: str
+    feature_version_id: uuid.UUID
+    feature_artifact_id: uuid.UUID
+    payload_contract_version_id: uuid.UUID
+    payload_contract_artifact_id: uuid.UUID
+    output_port_key: str
+
+
+@dataclass(frozen=True, slots=True)
+class _DatasetSnapshotContext:
+    compiled_execution_data_context_id: uuid.UUID
+    dataset_publication_id: uuid.UUID
+    dataset_artifact_id: uuid.UUID
+    catalog_release_id: uuid.UUID
+    encoding_id: uuid.UUID
+    encoding_artifact_id: uuid.UUID
+    assets: Mapping[uuid.UUID, tuple[uuid.UUID, str]]
+    snapshots: Mapping[uuid.UUID, tuple[uuid.UUID, datetime, datetime]]
+    session_closes: Mapping[date, datetime]
+    features: tuple[_RawFeatureContext, ...]
+    coverage_start: date
+    coverage_end: date
+
+
+@dataclass(frozen=True, slots=True)
+class _PreparedRawPayload:
+    context: _RawFeatureContext
+    content: bytes
+    content_hash: str
+    storage_uri: str
+    byte_size: int
+    row_count: int
+    start: date
+    end: date
+    session_count: int
+    known_at_start: datetime
+    known_at_end: datetime
+    snapshot_semantics: Mapping[str, object]
+    payload_object_id: uuid.UUID
+    payload_partition_id: uuid.UUID
+    partition_descriptor_hash: str
+    payload_manifest_id: uuid.UUID
+    logical_payload_fingerprint: str
+    manifest_hash: str
+
+
+def execute_representative_snapshot(
+    raw: FrozenRawInputs,
+) -> RepresentativeSnapshotExecution:
+    """Execute the three representative Stage-3 chains from one frozen snapshot.
+
+    This is intentionally the narrow v0.22 vertical slice.  It accepts exactly the
+    three Raw inputs used by the representative graph and does not infer or generate
+    any additional research path.
+    """
+
+    indexed = {
+        "adjusted_close": _index_raw_points(raw.adjusted_close, "adjusted_close"),
+        "close_raw": _index_raw_points(raw.close_raw, "close_raw"),
+        "volume_raw": _index_raw_points(raw.volume_raw, "volume_raw"),
+    }
+    identities = set(indexed["adjusted_close"])
+    if not identities or any(set(points) != identities for points in indexed.values()):
+        raise V022RuntimeDataError(
+            "representative_raw_input_panel_incomplete",
+            "The representative pipeline requires one exact adjusted-close, "
+            "raw-close, and volume panel",
+        )
+    asset_keys = {
+        identity[0]: indexed["adjusted_close"][identity].asset_key
+        for identity in identities
+    }
+    for identity in identities:
+        expected_key = asset_keys[identity[0]]
+        if any(points[identity].asset_key != expected_key for points in indexed.values()):
+            raise V022RuntimeDataError(
+                "representative_raw_asset_identity_drift",
+                "Raw input panels disagree on an Asset identity",
+            )
+
+    def panel(key: str) -> Panel:
+        return {
+            (points.asset_key, identity[1]): points.value
+            for identity, points in indexed[key].items()
+        }
+
+    calculation = execute_representative_graph(
+        adjusted_close=panel("adjusted_close"),
+        close_raw=panel("close_raw"),
+        volume_raw=panel("volume_raw"),
+    )
+    known_at_by_identity = {
+        identity: max(
+            points[identity].known_at.astimezone(UTC) for points in indexed.values()
+        )
+        for identity in identities
+    }
+    input_revision = sha256_hexdigest(
+        tuple(
+            (
+                key,
+                str(identity[0]),
+                identity[1],
+                indexed[key][identity].vintage_id,
+            )
+            for key in RAW_FEATURE_KEYS
+            for identity in sorted(identities, key=lambda item: (item[1], str(item[0])))
+        )
+    )
+    asset_ids_by_key = {value: key for key, value in asset_keys.items()}
+    output: dict[str, tuple[RepresentativeFeaturePoint, ...]] = {}
+    for feature_key, values in calculation.features.items():
+        rows: list[RepresentativeFeaturePoint] = []
+        for (asset_key, session), value in sorted(
+            values.items(), key=lambda item: (item[0][1], item[0][0])
+        ):
+            asset_id = asset_ids_by_key[asset_key]
+            rows.append(
+                RepresentativeFeaturePoint(
+                    asset_id=asset_id,
+                    asset_key=asset_key,
+                    session_date=session,
+                    value=value,
+                    known_at=known_at_by_identity[(asset_id, session)],
+                    input_revision=input_revision,
+                    missing_reason="insufficient_history" if value is None else None,
+                )
+            )
+        output[feature_key] = tuple(
+            sorted(rows, key=lambda item: (item.session_date, str(item.asset_id)))
+        )
+    if not set(FINAL_FEATURE_KEYS).issubset(output):
+        raise V022RuntimeContractError(
+            "representative_final_signal_missing",
+            "Representative processing did not produce its three frozen Stage-3 signals",
+        )
+    return RepresentativeSnapshotExecution(output)
+
+
+def encode_raw_numeric_parquet(points: tuple[RawSnapshotPoint, ...]) -> bytes:
+    if not points:
+        raise V022RuntimeDataError(
+            "representative_raw_payload_empty", "Raw snapshot Payload cannot be empty"
+        )
+    ordered = tuple(sorted(points, key=lambda item: (item.session_date, str(item.asset_id))))
+    if ordered != points:
+        raise V022RuntimeContractError(
+            "representative_raw_payload_not_canonical",
+            "Raw snapshot points must use canonical session-date Asset order",
+        )
+    try:
+        table = pa.Table.from_pylist(
+            [
+                {
+                    "session_date": item.session_date,
+                    "asset_id": str(item.asset_id),
+                    "value": item.value,
+                    "known_at": item.known_at.astimezone(UTC),
+                    "vintage_id": item.vintage_id,
+                    "missing_reason": None,
+                    "unit": item.unit,
+                }
+                for item in ordered
+            ],
+            schema=_raw_arrow_schema(),
+        )
+    except (pa.ArrowInvalid, pa.ArrowTypeError) as error:
+        raise V022RuntimeDataError(
+            "representative_raw_payload_schema_invalid",
+            "Raw snapshot values cannot satisfy the canonical numeric payload",
+        ) from error
+    buffer = io.BytesIO()
+    pq.write_table(
+        table,
+        buffer,
+        compression="zstd",
+        use_dictionary=False,
+        version="2.6",
+        write_statistics=True,
+    )
+    return buffer.getvalue()
+
+
+def encode_representative_final_signal_parquet(
+    points: tuple[RepresentativeFeaturePoint, ...],
+) -> bytes:
+    return encode_final_signal_numeric_parquet(
+        tuple(
+            AggregationOutputPoint(
+                asset_id=item.asset_id,
+                asset_key=item.asset_key,
+                decision_date=item.session_date,
+                signal_value=item.value,
+                known_at=item.known_at,
+                input_revision=item.input_revision,
+                missing_reason=item.missing_reason,
+            )
+            for item in points
+        )
+    )
+
+
+def publish_frozen_market_raw_payloads(
+    engine: Engine,
+    *,
+    object_store: LocalPayloadObjectStore,
+    compiled_execution_data_context_id: uuid.UUID,
+    requested_start: date,
+    requested_end: date,
+) -> PublishedRawPayloadBundle:
+    """Publish the three exact Raw Manifests for one compiled exploratory context."""
+
+    if requested_start > requested_end:
+        raise ValueError("requested_start must not follow requested_end")
+    context = _load_dataset_snapshot_context(
+        engine,
+        compiled_execution_data_context_id=compiled_execution_data_context_id,
+        requested_start=requested_start,
+        requested_end=requested_end,
+    )
+    rows = _load_market_rows(
+        engine,
+        context=context,
+        requested_start=requested_start,
+        requested_end=requested_end,
+    )
+    prepared = tuple(
+        _prepare_raw_payload(object_store, context, feature, rows)
+        for feature in context.features
+    )
+    service = ArtifactService(engine)
+    outputs: list[PublishedRawPayload] = []
+    for item in prepared:
+        semantic = {
+            "dataset_publication_id": context.dataset_publication_id,
+            "feature_version_id": item.context.feature_version_id,
+            "feature_variant_key": item.context.feature_variant_key,
+            "snapshot_semantics": item.snapshot_semantics,
+            "coverage_start": item.start,
+            "coverage_end": item.end,
+        }
+        content = {
+            **semantic,
+            "manifest_hash": item.manifest_hash,
+            "logical_payload_fingerprint": item.logical_payload_fingerprint,
+            "object_content_hash": item.content_hash,
+            "row_count": item.row_count,
+        }
+        result = service.publish(
+            artifact_type="v022_payload_manifest",
+            artifact_key=(
+                f"dataset-output:{context.dataset_publication_id}:"
+                f"{item.context.feature_variant_key}"
+            ),
+            version_number=1,
+            semantic_payload=semantic,
+            content_payload=content,
+            dependencies=(
+                DependencyInput(context.dataset_artifact_id, "dataset_publication", 0),
+                DependencyInput(item.context.feature_artifact_id, "feature_version", 1),
+                DependencyInput(context.encoding_artifact_id, "physical_encoding", 2),
+            ),
+            reason=(
+                f"publish exploratory Dataset Raw Payload "
+                f"{context.dataset_publication_id}:{item.context.feature_variant_key}"
+            ),
+            draft_writer=partial(
+                _write_raw_payload,
+                context=context,
+                prepared=item,
+            ),
+        )
+        with engine.connect() as connection:
+            manifest_id = cast(
+                uuid.UUID,
+                connection.scalar(
+                    text(
+                        "SELECT payload_manifest_id FROM data.payload_manifest "
+                        "WHERE artifact_id=:artifact"
+                    ),
+                    {"artifact": result.artifact_id},
+                ),
+            )
+        outputs.append(
+            PublishedRawPayload(
+                feature_variant_key=item.context.feature_variant_key,
+                feature_version_id=item.context.feature_version_id,
+                payload_manifest_id=manifest_id,
+                manifest_artifact_id=result.artifact_id,
+                manifest_hash=item.manifest_hash,
+                reused_publication=result.reused,
+            )
+        )
+    return PublishedRawPayloadBundle(
+        compiled_execution_data_context_id=compiled_execution_data_context_id,
+        dataset_publication_id=context.dataset_publication_id,
+        snapshot_semantic_mode=SNAPSHOT_SEMANTIC_MODE,
+        outputs=tuple(sorted(outputs, key=lambda item: item.feature_variant_key)),
+    )
+
+
+def materialize_representative_processing(
+    engine: Engine,
+    *,
+    object_store: LocalPayloadObjectStore,
+    compiled_research_graph_id: uuid.UUID,
+    requested_start: date,
+    requested_end: date,
+    requested_by: str,
+    executor_version: str,
+    environment_fingerprint: str,
+) -> RepresentativeProcessingMaterialization:
+    """Materialize the three representative terminal Processing Nodes.
+
+    The entry point is deliberately limited to the first runnable v0.22 slice. It
+    creates real Graph Work and Node Run identities for the three final signals,
+    records one full-range partition plan per Node, and publishes exact Manifests
+    through the existing atomic Node output publisher.
+    """
+
+    if not requested_by.strip() or not executor_version.strip():
+        raise ValueError("requested_by and executor_version must be nonblank")
+    if requested_start > requested_end:
+        raise ValueError("requested_start must not follow requested_end")
+    if len(environment_fingerprint) != 64 or any(
+        item not in "0123456789abcdef" for item in environment_fingerprint
+    ):
+        raise ValueError("environment_fingerprint must be a lowercase SHA-256 hash")
+    requested_range: dict[str, object] = {
+        "start": requested_start.isoformat(),
+        "end": requested_end.isoformat(),
+    }
+    context_id, context_artifact_id = _execution_context_for_graph(
+        engine, compiled_research_graph_id
+    )
+    raw_payloads = publish_frozen_market_raw_payloads(
+        engine,
+        object_store=object_store,
+        compiled_execution_data_context_id=context_id,
+        requested_start=requested_start,
+        requested_end=requested_end,
+    )
+    raw_by_key = {item.feature_variant_key: item for item in raw_payloads.outputs}
+    if set(raw_by_key) != set(RAW_FEATURE_KEYS):
+        raise V022RuntimeDataError(
+            "representative_raw_manifest_set_incomplete",
+            "Representative Processing requires the exact three Raw Payload Manifests",
+        )
+    compiled = _load_compiled_terminal_nodes(
+        engine,
+        compiled_research_graph_id=compiled_research_graph_id,
+        context_artifact_id=context_artifact_id,
+        raw_payloads=raw_payloads.outputs,
+        requested_range=requested_range,
+        executor_version=executor_version,
+        environment_fingerprint=environment_fingerprint,
+    )
+    plans = tuple(
+        WorkPlan(
+            occurrence_kind="node",
+            occurrence_key=f"representative:{item.compiled_graph_node_id}",
+            execution_fingerprint=item.execution_fingerprint,
+            priority=10 + ordinal,
+        )
+        for ordinal, item in enumerate(compiled)
+    )
+    dag = GraphDagService(engine)
+    graph_run = dag.plan_run(
+        compiled_research_graph_id=compiled_research_graph_id,
+        requested_by=requested_by,
+        requested_range=requested_range,
+        environment_fingerprint=environment_fingerprint,
+        work=plans,
+    )
+    sessions = _requested_sessions(
+        engine,
+        dataset_publication_id=raw_payloads.dataset_publication_id,
+        requested_start=requested_start,
+        requested_end=requested_end,
+    )
+    source_revisions = {
+        session: sha256_hexdigest(
+            tuple(
+                (key, raw_by_key[key].manifest_hash)
+                for key in sorted(raw_by_key)
+            )
+            + (("session", session.isoformat()),)
+        )
+        for session in sessions
+    }
+    raw = _load_frozen_raw_inputs(
+        engine,
+        compiled_execution_data_context_id=context_id,
+        requested_start=requested_start,
+        requested_end=requested_end,
+    )
+    materialized: list[_MaterializedNodeTarget] = []
+    for item, work_item_id in zip(compiled, graph_run.work_item_ids, strict=True):
+        status = _graph_work_status(engine, work_item_id)
+        plan = plan_incremental_run(
+            contract=item.execution_contract,
+            partitions=(
+                OutputPartition(
+                    {
+                        item.execution_contract.partition_key[0]:
+                            f"{requested_start.isoformat()}:{requested_end.isoformat()}"
+                    },
+                    sessions,
+                ),
+            ),
+            source_revisions=source_revisions,
+        )
+        if status in {"completed", "reused"}:
+            node_run_id = _bind_reused_node_run(
+                engine,
+                graph_run_id=graph_run.graph_run_id,
+                graph_work_item_id=work_item_id,
+                compiled=item,
+            )
+            materialized.append(
+                _MaterializedNodeTarget(item, work_item_id, node_run_id, plan, None)
+            )
+            continue
+        claim = dag.claim(graph_run.graph_run_id, worker_key=executor_version)
+        if claim is None or claim.graph_work_item_id != work_item_id:
+            raise V022RuntimeContractError(
+                "representative_graph_work_claim_mismatch",
+                "Representative Processing could not claim its exact planned Node Work",
+            )
+        node_run_id = _publish_node_run(
+            engine,
+            graph_run_id=graph_run.graph_run_id,
+            graph_work_item_id=work_item_id,
+            compiled=item,
+            raw_payloads=raw_payloads.outputs,
+            context_artifact_id=context_artifact_id,
+            requested_range=requested_range,
+            executor_version=executor_version,
+            environment_fingerprint=environment_fingerprint,
+        )
+        record_partition_plan(engine, node_run_id=node_run_id, plan=plan)
+        materialized.append(
+            _MaterializedNodeTarget(item, work_item_id, node_run_id, plan, claim)
+        )
+    fresh = tuple(item for item in materialized if item.claim is not None)
+    published: dict[str, PublishedNodeOutput] = {}
+    try:
+        if fresh:
+            result = _publish_representative_node_targets(
+                engine,
+                object_store=object_store,
+                raw=raw,
+                targets=tuple(
+                    RepresentativeNodePublicationTarget(
+                        item.compiled.feature_variant_key,
+                        item.node_run_id,
+                        item.compiled.output_port_key,
+                        item.plan,
+                    )
+                    for item in fresh
+                ),
+            )
+            published.update(result.outputs)
+            for fresh_item in fresh:
+                assert fresh_item.claim is not None
+                dag.finish(
+                    fresh_item.claim,
+                    worker_key=executor_version,
+                    status="completed",
+                )
+    except Exception:
+        for fresh_item in fresh:
+            assert fresh_item.claim is not None
+            with suppress(Exception):
+                dag.finish(
+                    fresh_item.claim,
+                    worker_key=executor_version,
+                    status="failed",
+                    details={"reason": "representative_processing_failed"},
+                )
+        raise
+    for materialized_item in materialized:
+        if materialized_item.claim is None:
+            published[materialized_item.compiled.feature_variant_key] = (
+                _existing_node_output(
+                    engine,
+                    materialized_item.node_run_id,
+                    materialized_item.compiled.output_port_key,
+                )
+            )
+    if set(published) != set(FINAL_FEATURE_KEYS):
+        raise V022RuntimeDataError(
+            "representative_node_output_set_incomplete",
+            "Representative Processing did not materialize all three final signals",
+        )
+    return RepresentativeProcessingMaterialization(
+        graph_run_id=graph_run.graph_run_id,
+        compiled_research_graph_id=compiled_research_graph_id,
+        compiled_execution_data_context_id=context_id,
+        requested_range=requested_range,
+        raw_payloads=raw_payloads,
+        stage3_outputs=published,
+    )
+
+
+def publish_representative_stage3_node_outputs(
+    engine: Engine,
+    *,
+    object_store: LocalPayloadObjectStore,
+    raw: FrozenRawInputs,
+    targets: tuple[RepresentativeNodePublicationTarget, ...],
+) -> PublishedRepresentativeNodeOutputs:
+    """Publish the three Stage-3 outputs into pre-created exact Node Runs.
+
+    Production assembly remains responsible for creating and binding each Node Run
+    to its compiled Graph Work item.  This function owns only the deterministic
+    calculation and the existing atomic Payload publication path.
+    """
+
+    by_key = {item.feature_variant_key: item for item in targets}
+    if len(by_key) != len(targets) or set(by_key) != set(FINAL_FEATURE_KEYS):
+        raise V022RuntimeContractError(
+            "representative_stage3_targets_incomplete",
+            "Exactly one publication target is required for each representative Stage-3 signal",
+        )
+    return _publish_representative_node_targets(
+        engine, object_store=object_store, raw=raw, targets=targets
+    )
+
+
+def _publish_representative_node_targets(
+    engine: Engine,
+    *,
+    object_store: LocalPayloadObjectStore,
+    raw: FrozenRawInputs,
+    targets: tuple[RepresentativeNodePublicationTarget, ...],
+) -> PublishedRepresentativeNodeOutputs:
+    by_key = {item.feature_variant_key: item for item in targets}
+    if (
+        not by_key
+        or len(by_key) != len(targets)
+        or not set(by_key).issubset(FINAL_FEATURE_KEYS)
+    ):
+        raise V022RuntimeContractError(
+            "representative_stage3_targets_invalid",
+            "Node publication targets must be a unique subset of the representative signals",
+        )
+    execution = execute_representative_snapshot(raw)
+    published: dict[str, PublishedNodeOutput] = {}
+    for feature_key, target in sorted(by_key.items()):
+        points = execution.features[feature_key]
+        payloads: list[ExecutedPartitionPayload] = []
+        for work in target.plan.partitions:
+            if work.disposition != "execute":
+                raise V022RuntimeContractError(
+                    "representative_stage3_reuse_unsupported",
+                    "The initial representative vertical slice publishes fresh Node partitions",
+                )
+            selected = tuple(
+                item for item in points if item.session_date in work.output_sessions
+            )
+            if not selected:
+                raise V022RuntimeDataError(
+                    "representative_stage3_partition_empty",
+                    "A planned Stage-3 partition has no calculated signal rows",
+                )
+            payloads.append(
+                ExecutedPartitionPayload(
+                    partition_key_hash=work.partition_key_hash,
+                    content=encode_representative_final_signal_parquet(selected),
+                    statistics={
+                        "feature_variant_key": feature_key,
+                        "missing_count": sum(item.value is None for item in selected),
+                        "finite_count": sum(item.value is not None for item in selected),
+                    },
+                )
+            )
+        published[feature_key] = publish_node_output(
+            engine,
+            object_store=object_store,
+            node_run_id=target.node_run_id,
+            output_port_key=target.output_port_key,
+            plan=target.plan,
+            executed_payloads=tuple(payloads),
+            retention_class="research",
+        )
+    return PublishedRepresentativeNodeOutputs(published)
+
+
+def _execution_context_for_graph(
+    engine: Engine, compiled_research_graph_id: uuid.UUID
+) -> tuple[uuid.UUID, uuid.UUID]:
+    with engine.connect() as connection:
+        row = connection.execute(
+            text(
+                """
+                SELECT context.compiled_execution_data_context_id,context.artifact_id,
+                       artifact.status
+                  FROM workspace.v022_compiled_execution_data_context context
+                  JOIN lineage.artifact artifact
+                    ON artifact.artifact_id=context.artifact_id
+                 WHERE context.compiled_research_graph_id=:graph
+                """
+            ),
+            {"graph": compiled_research_graph_id},
+        ).mappings().one_or_none()
+    if row is None or row["status"] != "published":
+        raise V022RuntimeContractError(
+            "representative_execution_context_missing",
+            "Compiled Graph has no published Execution Data Context",
+        )
+    return row["compiled_execution_data_context_id"], row["artifact_id"]
+
+
+def _load_compiled_terminal_nodes(
+    engine: Engine,
+    *,
+    compiled_research_graph_id: uuid.UUID,
+    context_artifact_id: uuid.UUID,
+    raw_payloads: tuple[PublishedRawPayload, ...],
+    requested_range: Mapping[str, object],
+    executor_version: str,
+    environment_fingerprint: str,
+) -> tuple[_CompiledTerminalNode, ...]:
+    with engine.connect() as connection:
+        rows = connection.execute(
+            text(
+                """
+                SELECT occurrence.compiled_graph_node_id,occurrence.output_port_key,
+                       feature_variant.variant_key AS feature_variant_key,
+                       node.node_version_id,node_version.artifact_id,
+                       node_variant.parameters,node_version.execution_contract,
+                       node_version.determinism_policy,node_version.cache_policy,
+                       artifact.status
+                  FROM workspace.compiled_feature_occurrence occurrence
+                  JOIN processing.feature_version feature
+                    ON feature.feature_version_id=occurrence.feature_version_id
+                  JOIN processing.feature_variant feature_variant
+                    ON feature_variant.feature_variant_id=feature.feature_variant_id
+                  JOIN workspace.compiled_graph_node node
+                    ON node.compiled_graph_node_id=occurrence.compiled_graph_node_id
+                  JOIN processing.node_version node_version
+                    ON node_version.node_version_id=node.node_version_id
+                  JOIN processing.node_variant node_variant
+                    ON node_variant.node_variant_id=node_version.node_variant_id
+                  JOIN lineage.artifact artifact
+                    ON artifact.artifact_id=node_version.artifact_id
+                 WHERE occurrence.compiled_research_graph_id=:graph
+                   AND occurrence.production_kind='node_output'
+                   AND feature_variant.variant_key IN :keys
+                 ORDER BY feature_variant.variant_key
+                """
+            ).bindparams(bindparam("keys", expanding=True)),
+            {"graph": compiled_research_graph_id, "keys": FINAL_FEATURE_KEYS},
+        ).mappings().all()
+    if {row["feature_variant_key"] for row in rows} != set(FINAL_FEATURE_KEYS) or any(
+        row["status"] != "published" for row in rows
+    ):
+        raise V022RuntimeContractError(
+            "representative_compiled_node_set_incomplete",
+            "Compiled Graph lacks one of the three representative terminal producer Nodes",
+        )
+    ordered_inputs = tuple(
+        (
+            item.feature_variant_key,
+            ordinal,
+            item.payload_manifest_id,
+            item.manifest_hash,
+        )
+        for ordinal, item in enumerate(
+            sorted(raw_payloads, key=lambda candidate: candidate.feature_variant_key)
+        )
+    )
+    result: list[_CompiledTerminalNode] = []
+    for row in rows:
+        contract = _execution_contract(row["execution_contract"])
+        fingerprint = execution_fingerprint(
+            component_version_id=row["node_version_id"],
+            resolved_parameters=row["parameters"],
+            ordered_input_manifests=ordered_inputs,
+            resource_bindings=(("compiled_execution_data_context", context_artifact_id),),
+            requested_range=dict(requested_range),
+            executor_version=executor_version,
+            environment_fingerprint=environment_fingerprint,
+            determinism_policy=row["determinism_policy"],
+            cache_policy=row["cache_policy"],
+            payload_reader_contract="representative_frozen_snapshot_v1",
+            target_or_fold_identity=row["feature_variant_key"],
+        )
+        result.append(
+            _CompiledTerminalNode(
+                feature_variant_key=row["feature_variant_key"],
+                compiled_graph_node_id=row["compiled_graph_node_id"],
+                node_version_id=row["node_version_id"],
+                node_version_artifact_id=row["artifact_id"],
+                resolved_parameters=row["parameters"],
+                execution_contract=contract,
+                determinism_policy=row["determinism_policy"],
+                cache_policy=row["cache_policy"],
+                output_port_key=row["output_port_key"],
+                execution_fingerprint=fingerprint,
+            )
+        )
+    return tuple(result)
+
+
+def _execution_contract(value: object) -> IncrementalExecutionContract:
+    if not isinstance(value, dict):
+        raise V022RuntimeContractError(
+            "representative_node_execution_contract_invalid",
+            "Representative Node execution contract is not an object",
+        )
+    partition_key = value.get("partition_key")
+    if not isinstance(partition_key, list) or len(partition_key) != 1:
+        raise V022RuntimeContractError(
+            "representative_node_partition_contract_unsupported",
+            "Representative vertical slice requires one frozen partition-key field",
+        )
+    try:
+        return IncrementalExecutionContract(
+            execution_mode=cast(Any, value.get("execution_mode")),
+            partition_key=(str(partition_key[0]),),
+            lookback=int(value.get("lookback", 0)),
+            lookforward=int(value.get("lookforward", 0)),
+            revision_impact_policy=cast(
+                Any, value.get("revision_impact_policy", "windowed_forward")
+            ),
+        )
+    except (TypeError, ValueError) as error:
+        raise V022RuntimeContractError(
+            "representative_node_execution_contract_invalid",
+            "Representative Node has an unsupported execution contract",
+        ) from error
+
+
+def _requested_sessions(
+    engine: Engine,
+    *,
+    dataset_publication_id: uuid.UUID,
+    requested_start: date,
+    requested_end: date,
+) -> tuple[date, ...]:
+    with engine.connect() as connection:
+        sessions = tuple(
+            connection.scalars(
+                text(
+                    """
+                    SELECT DISTINCT session_date FROM data.daily_bar
+                     WHERE dataset_publication_id=:dataset
+                       AND session_date BETWEEN :start AND :end
+                     ORDER BY session_date
+                    """
+                ),
+                {
+                    "dataset": dataset_publication_id,
+                    "start": requested_start,
+                    "end": requested_end,
+                },
+            )
+        )
+    if not sessions:
+        raise V022RuntimeDataError(
+            "representative_requested_sessions_empty",
+            "Requested Dataset interval contains no completed sessions",
+        )
+    return sessions
+
+
+def _load_frozen_raw_inputs(
+    engine: Engine,
+    *,
+    compiled_execution_data_context_id: uuid.UUID,
+    requested_start: date,
+    requested_end: date,
+) -> FrozenRawInputs:
+    context = _load_dataset_snapshot_context(
+        engine,
+        compiled_execution_data_context_id=compiled_execution_data_context_id,
+        requested_start=requested_start,
+        requested_end=requested_end,
+    )
+    rows = _load_market_rows(
+        engine,
+        context=context,
+        requested_start=requested_start,
+        requested_end=requested_end,
+    )
+    security_by_legacy = {
+        legacy_id: (security_id, asset_key)
+        for security_id, (legacy_id, asset_key) in context.assets.items()
+    }
+    result: dict[str, tuple[RawSnapshotPoint, ...]] = {}
+    for feature in context.features:
+        points = tuple(
+            sorted(
+                (
+                    RawSnapshotPoint(
+                        asset_id=security_by_legacy[row["asset_id"]][0],
+                        asset_key=security_by_legacy[row["asset_id"]][1],
+                        session_date=row["session_date"],
+                        value=Decimal(row[feature.source_field]),
+                        known_at=context.session_closes[row["session_date"]],
+                        vintage_id=str(context.dataset_publication_id),
+                        unit=feature.unit,
+                    )
+                    for row in rows
+                ),
+                key=lambda item: (item.session_date, str(item.asset_id)),
+            )
+        )
+        result[feature.feature_variant_key] = points
+    return FrozenRawInputs(
+        adjusted_close=result["adjusted_close"],
+        close_raw=result["close_raw"],
+        volume_raw=result["volume_raw"],
+    )
+
+
+def _graph_work_status(engine: Engine, graph_work_item_id: uuid.UUID) -> str:
+    with engine.connect() as connection:
+        status = connection.scalar(
+            text(
+                "SELECT status FROM workspace.v022_graph_work_item "
+                "WHERE graph_work_item_id=:item"
+            ),
+            {"item": graph_work_item_id},
+        )
+    if not isinstance(status, str):
+        raise V022RuntimeContractError(
+            "representative_graph_work_missing", "Planned Node Work is unavailable"
+        )
+    return status
+
+
+def _publish_node_run(
+    engine: Engine,
+    *,
+    graph_run_id: uuid.UUID,
+    graph_work_item_id: uuid.UUID,
+    compiled: _CompiledTerminalNode,
+    raw_payloads: tuple[PublishedRawPayload, ...],
+    context_artifact_id: uuid.UUID,
+    requested_range: Mapping[str, object],
+    executor_version: str,
+    environment_fingerprint: str,
+) -> uuid.UUID:
+    node_run_id = uuid.uuid5(
+        uuid.NAMESPACE_URL,
+        f"bird-v022:representative-node-run:{compiled.execution_fingerprint}",
+    )
+    semantic = {
+        "node_run_id": node_run_id,
+        "node_version_id": compiled.node_version_id,
+        "execution_fingerprint": compiled.execution_fingerprint,
+        "requested_range": requested_range,
+        "executor_version": executor_version,
+        "environment_fingerprint": environment_fingerprint,
+    }
+    result = ArtifactService(engine).publish(
+        artifact_type="v022_node_run",
+        artifact_key=str(node_run_id),
+        version_number=1,
+        semantic_payload=semantic,
+        content_payload=semantic,
+        dependencies=(
+            DependencyInput(compiled.node_version_artifact_id, "node_version", 0),
+            *tuple(
+                DependencyInput(
+                    item.manifest_artifact_id,
+                    f"input:{item.feature_variant_key}",
+                    ordinal + 1,
+                )
+                for ordinal, item in enumerate(
+                    sorted(raw_payloads, key=lambda candidate: candidate.feature_variant_key)
+                )
+            ),
+            DependencyInput(context_artifact_id, "compiled_execution_data_context", 4),
+        ),
+        reason=f"publish representative Node Run {node_run_id}",
+        draft_writer=partial(
+            _write_node_run,
+            node_run_id=node_run_id,
+            graph_run_id=graph_run_id,
+            graph_work_item_id=graph_work_item_id,
+            compiled=compiled,
+            raw_payloads=raw_payloads,
+            requested_range=requested_range,
+            executor_version=executor_version,
+            environment_fingerprint=environment_fingerprint,
+        ),
+    )
+    if result.reused:
+        raise V022RuntimeContractError(
+            "representative_node_run_unexpected_reuse",
+            "Fresh Graph Work resolved to an already published Node Run",
+        )
+    return node_run_id
+
+
+def _write_node_run(
+    connection: Connection,
+    artifact_id: uuid.UUID,
+    *,
+    node_run_id: uuid.UUID,
+    graph_run_id: uuid.UUID,
+    graph_work_item_id: uuid.UUID,
+    compiled: _CompiledTerminalNode,
+    raw_payloads: tuple[PublishedRawPayload, ...],
+    requested_range: Mapping[str, object],
+    executor_version: str,
+    environment_fingerprint: str,
+) -> None:
+    connection.execute(
+        text(
+            """
+            INSERT INTO processing.node_run (
+              node_run_id,artifact_id,node_version_id,execution_fingerprint,
+              resolved_parameters,requested_range,executor_version,
+              environment_fingerprint,status,cache_eligible,started_at
+            ) VALUES (
+              :run,:artifact,:node,:fingerprint,CAST(:parameters AS jsonb),
+              CAST(:range AS jsonb),:executor,:environment,'running',true,:started_at
+            )
+            """
+        ),
+        {
+            "run": node_run_id,
+            "artifact": artifact_id,
+            "node": compiled.node_version_id,
+            "fingerprint": compiled.execution_fingerprint,
+            "parameters": _json(compiled.resolved_parameters),
+            "range": _json(requested_range),
+            "executor": executor_version,
+            "environment": environment_fingerprint,
+            "started_at": datetime.now(UTC),
+        },
+    )
+    for ordinal, item in enumerate(
+        sorted(raw_payloads, key=lambda candidate: candidate.feature_variant_key)
+    ):
+        connection.execute(
+            text(
+                """
+                INSERT INTO processing.node_run_input (
+                  node_run_id,input_port_key,payload_manifest_id,ordinal,manifest_hash
+                ) VALUES (:run,:port,:manifest,:ordinal,:hash)
+                """
+            ),
+            {
+                "run": node_run_id,
+                "port": "representative_raw",
+                "manifest": item.payload_manifest_id,
+                "ordinal": ordinal,
+                "hash": item.manifest_hash,
+            },
+        )
+    connection.execute(
+        text(
+            """
+            INSERT INTO processing.graph_run_node_binding (
+              graph_run_id,compiled_graph_node_id,graph_work_item_id,node_run_id,
+              binding_disposition
+            ) VALUES (:graph_run,:compiled_node,:work,:node_run,'executed')
+            """
+        ),
+        {
+            "graph_run": graph_run_id,
+            "compiled_node": compiled.compiled_graph_node_id,
+            "work": graph_work_item_id,
+            "node_run": node_run_id,
+        },
+    )
+
+
+def _bind_reused_node_run(
+    engine: Engine,
+    *,
+    graph_run_id: uuid.UUID,
+    graph_work_item_id: uuid.UUID,
+    compiled: _CompiledTerminalNode,
+) -> uuid.UUID:
+    with engine.begin() as connection:
+        node_run_id = connection.scalar(
+            text(
+                """
+                SELECT node_run_id FROM processing.node_run
+                 WHERE execution_fingerprint=:fingerprint AND status='completed'
+                """
+            ),
+            {"fingerprint": compiled.execution_fingerprint},
+        )
+        if not isinstance(node_run_id, uuid.UUID):
+            raise V022RuntimeDataError(
+                "representative_reused_node_output_missing",
+                "Reusable Graph Work has no completed Node Run",
+            )
+        connection.execute(
+            text(
+                """
+                INSERT INTO processing.graph_run_node_binding (
+                  graph_run_id,compiled_graph_node_id,graph_work_item_id,node_run_id,
+                  binding_disposition
+                ) VALUES (:graph_run,:compiled_node,:work,:node_run,'reused')
+                ON CONFLICT (graph_run_id,compiled_graph_node_id) DO NOTHING
+                """
+            ),
+            {
+                "graph_run": graph_run_id,
+                "compiled_node": compiled.compiled_graph_node_id,
+                "work": graph_work_item_id,
+                "node_run": node_run_id,
+            },
+        )
+    return node_run_id
+
+
+def _existing_node_output(
+    engine: Engine, node_run_id: uuid.UUID, output_port_key: str
+) -> PublishedNodeOutput:
+    with engine.connect() as connection:
+        row = connection.execute(
+            text(
+                """
+                SELECT output.payload_manifest_id,manifest.artifact_id
+                  FROM processing.node_run_output output
+                  JOIN data.payload_manifest manifest
+                    ON manifest.payload_manifest_id=output.payload_manifest_id
+                 WHERE output.node_run_id=:run AND output.output_port_key=:port
+                """
+            ),
+            {"run": node_run_id, "port": output_port_key},
+        ).mappings().one_or_none()
+        if row is None:
+            raise V022RuntimeDataError(
+                "representative_reused_manifest_missing",
+                "Completed representative Node Run has no exact output Manifest",
+            )
+        partitions = tuple(
+            connection.scalars(
+                text(
+                    """
+                    SELECT payload_partition_id FROM data.payload_manifest_partition
+                     WHERE payload_manifest_id=:manifest ORDER BY ordinal
+                    """
+                ),
+                {"manifest": row["payload_manifest_id"]},
+            )
+        )
+    return PublishedNodeOutput(
+        node_run_id=node_run_id,
+        payload_manifest_id=row["payload_manifest_id"],
+        manifest_artifact_id=row["artifact_id"],
+        payload_partition_ids=partitions,
+        executed_partition_count=0,
+        reused_partition_count=len(partitions),
+        reused_publication=True,
+    )
+
+
+def _index_raw_points(
+    points: tuple[RawSnapshotPoint, ...], label: str
+) -> dict[tuple[uuid.UUID, date], RawSnapshotPoint]:
+    if not points:
+        raise V022RuntimeDataError(
+            "representative_raw_input_missing", f"Required Raw input is missing: {label}"
+        )
+    indexed = {(item.asset_id, item.session_date): item for item in points}
+    if len(indexed) != len(points):
+        raise V022RuntimeDataError(
+            "representative_raw_input_duplicate",
+            f"Raw input contains duplicate Asset/session rows: {label}",
+        )
+    if any(item.known_at.utcoffset() is None or not item.vintage_id.strip() for item in points):
+        raise V022RuntimeDataError(
+            "representative_raw_input_pit_invalid",
+            f"Raw input lacks a proven known-at or vintage identity: {label}",
+        )
+    return indexed
+
+
+def _raw_arrow_schema() -> pa.Schema:
+    return pa.schema(
+        [
+            pa.field("session_date", pa.date32(), nullable=False),
+            pa.field("asset_id", pa.string(), nullable=False),
+            pa.field("value", pa.decimal128(38, 18), nullable=False),
+            pa.field("known_at", pa.timestamp("us", tz="UTC"), nullable=False),
+            pa.field("vintage_id", pa.string(), nullable=False),
+            pa.field("missing_reason", pa.string(), nullable=True),
+            pa.field("unit", pa.string(), nullable=False),
+        ]
+    )
+
+
+def _load_dataset_snapshot_context(
+    engine: Engine,
+    *,
+    compiled_execution_data_context_id: uuid.UUID,
+    requested_start: date,
+    requested_end: date,
+) -> _DatasetSnapshotContext:
+    with engine.connect() as connection:
+        header = connection.execute(
+            text(
+                """
+                SELECT context.compiled_research_graph_id,
+                       graph.catalog_release_id,input.dataset_publication_id,
+                       input.dataset_artifact_id,input.calendar_version_id,
+                       input.coverage_start,input.coverage_end,
+                       input.security_ids,dataset.value_kind,
+                       dataset_artifact.status AS dataset_status
+                  FROM workspace.v022_compiled_execution_data_context context
+                  JOIN workspace.compiled_research_graph graph
+                    ON graph.compiled_research_graph_id=context.compiled_research_graph_id
+                  JOIN workspace.v022_compiled_execution_data_input input
+                    ON input.compiled_execution_data_context_id=
+                       context.compiled_execution_data_context_id
+                   AND input.input_key=:input_key
+                  JOIN data.dataset_publication dataset
+                    ON dataset.dataset_publication_id=input.dataset_publication_id
+                   AND dataset.artifact_id=input.dataset_artifact_id
+                  JOIN lineage.artifact dataset_artifact
+                    ON dataset_artifact.artifact_id=dataset.artifact_id
+                 WHERE context.compiled_execution_data_context_id=:context
+                """
+            ),
+            {"context": compiled_execution_data_context_id, "input_key": CANONICAL_MARKET_INPUT},
+        ).mappings().one_or_none()
+        if (
+            header is None
+            or header["value_kind"] != "daily_bar"
+            or header["dataset_status"] != "published"
+            or header["coverage_start"] > requested_start
+            or header["coverage_end"] < requested_end
+        ):
+            raise V022RuntimeDataError(
+                "representative_market_dataset_unavailable",
+                "The compiled context has no exact published daily-bar Dataset for the request",
+            )
+        security_ids = _uuid_array(header["security_ids"])
+        if not isinstance(header["calendar_version_id"], uuid.UUID):
+            raise V022RuntimeDataError(
+                "representative_market_calendar_unavailable",
+                "The frozen daily-bar Dataset requires one exact exchange Calendar",
+            )
+        session_rows = connection.execute(
+            text(
+                """
+                SELECT session_date,close_at_utc
+                  FROM catalog.calendar_session
+                 WHERE calendar_version_id=:calendar
+                   AND session_date BETWEEN :start AND :end
+                 ORDER BY session_date
+                """
+            ),
+            {
+                "calendar": header["calendar_version_id"],
+                "start": requested_start,
+                "end": requested_end,
+            },
+        ).mappings().all()
+        if not session_rows or any(
+            row["close_at_utc"].utcoffset() is None for row in session_rows
+        ):
+            raise V022RuntimeDataError(
+                "representative_market_calendar_unavailable",
+                "The exact exchange Calendar has no timezone-aware session closes",
+            )
+        session_closes = {
+            row["session_date"]: row["close_at_utc"].astimezone(UTC)
+            for row in session_rows
+        }
+        asset_rows = connection.execute(
+            text(
+                """
+                SELECT security.security_id,security.legacy_asset_id,security.security_key
+                  FROM catalog.security security
+                 WHERE security.security_id IN :security_ids
+                 ORDER BY security.security_id
+                """
+            ).bindparams(bindparam("security_ids", expanding=True)),
+            {"security_ids": security_ids},
+        ).mappings().all()
+        if len(asset_rows) != len(security_ids) or any(
+            row["legacy_asset_id"] is None for row in asset_rows
+        ):
+            raise V022RuntimeDataError(
+                "representative_asset_mapping_unavailable",
+                "Every frozen Security requires one canonical daily-bar Asset identity",
+            )
+        assets = {
+            row["security_id"]: (row["legacy_asset_id"], row["security_key"])
+            for row in asset_rows
+        }
+        snapshot_rows = connection.execute(
+            text(
+                """
+                SELECT snapshot.artifact_id,snapshot.fetched_at,snapshot.as_of_at,
+                       lower(coalesce(snapshot.request_parameters->>'tickers',
+                                      snapshot.request_parameters->>'ticker')) AS asset_key,
+                       artifact.status
+                  FROM data.dataset_input input
+                  JOIN data.source_snapshot snapshot
+                    ON snapshot.source_snapshot_id=input.source_snapshot_id
+                  JOIN lineage.artifact artifact
+                    ON artifact.artifact_id=snapshot.artifact_id
+                 WHERE input.dataset_publication_id=:dataset
+                 ORDER BY input.ordinal
+                """
+            ),
+            {"dataset": header["dataset_publication_id"]},
+        ).mappings().all()
+        snapshots_by_key = {
+            row["asset_key"]: (row["artifact_id"], row["fetched_at"], row["as_of_at"])
+            for row in snapshot_rows
+            if row["status"] == "published" and isinstance(row["asset_key"], str)
+        }
+        if len(snapshots_by_key) != len(snapshot_rows):
+            raise V022RuntimeDataError(
+                "representative_snapshot_proof_ambiguous",
+                "Dataset source snapshots do not prove one unique fetched-at boundary per Asset",
+            )
+        snapshots: dict[uuid.UUID, tuple[uuid.UUID, datetime, datetime]] = {}
+        for security_id, (_, asset_key) in assets.items():
+            snapshot = snapshots_by_key.get(asset_key.lower())
+            if (
+                snapshot is None
+                or snapshot[1].utcoffset() is None
+                or snapshot[2].utcoffset() is None
+            ):
+                raise V022RuntimeDataError(
+                    "representative_snapshot_proof_missing",
+                    "A frozen Asset has no timezone-aware source snapshot availability proof",
+                )
+            snapshots[security_id] = snapshot
+        feature_rows = connection.execute(
+            text(
+                """
+                SELECT occurrence.feature_version_id,variant.variant_key,
+                       feature.artifact_id AS feature_artifact_id,
+                       feature.payload_contract_version_id,
+                       contract.artifact_id AS payload_contract_artifact_id,
+                       feature.output_port_key,feature.execution_semantics->>'source_field'
+                         AS source_field,
+                       feature.execution_semantics->>'unit' AS unit,
+                       component.component_artifact_id
+                  FROM workspace.compiled_feature_occurrence occurrence
+                  JOIN processing.feature_version feature
+                    ON feature.feature_version_id=occurrence.feature_version_id
+                  JOIN processing.feature_variant variant
+                    ON variant.feature_variant_id=feature.feature_variant_id
+                  JOIN data.payload_contract_version contract
+                    ON contract.payload_contract_version_id=
+                       feature.payload_contract_version_id
+                  LEFT JOIN workspace.v022_catalog_release_component component
+                    ON component.catalog_release_id=:release
+                   AND component.component_artifact_id=feature.artifact_id
+                   AND component.component_kind='feature_version'
+                 WHERE occurrence.compiled_research_graph_id=:graph
+                   AND occurrence.production_kind='raw_input'
+                   AND variant.variant_key IN :keys
+                 ORDER BY variant.variant_key
+                """
+            ).bindparams(bindparam("keys", expanding=True)),
+            {
+                "release": header["catalog_release_id"],
+                "graph": header["compiled_research_graph_id"],
+                "keys": RAW_FEATURE_KEYS,
+            },
+        ).mappings().all()
+        if {row["variant_key"] for row in feature_rows} != set(RAW_FEATURE_KEYS) or any(
+            row["component_artifact_id"] is None
+            or not row["source_field"]
+            or not row["unit"]
+            for row in feature_rows
+        ):
+            raise V022RuntimeContractError(
+                "representative_raw_catalog_incomplete",
+                "The compiled Graph must contain the exact three published Raw Feature Versions",
+            )
+        encoding = connection.execute(
+            text(
+                """
+                SELECT encoding.physical_encoding_version_id,encoding.artifact_id
+                  FROM data.physical_encoding_version encoding
+                  JOIN workspace.v022_catalog_release_component component
+                    ON component.catalog_release_id=:release
+                   AND component.component_artifact_id=encoding.artifact_id
+                   AND component.component_kind='physical_encoding_version'
+                 WHERE encoding.encoding_key=:key AND encoding.version_number=:version
+                """
+            ),
+            {
+                "release": header["catalog_release_id"],
+                "key": CANONICAL_ENCODING_KEY,
+                "version": CANONICAL_ENCODING_VERSION,
+            },
+        ).mappings().one()
+    return _DatasetSnapshotContext(
+        compiled_execution_data_context_id=compiled_execution_data_context_id,
+        dataset_publication_id=header["dataset_publication_id"],
+        dataset_artifact_id=header["dataset_artifact_id"],
+        catalog_release_id=header["catalog_release_id"],
+        encoding_id=encoding["physical_encoding_version_id"],
+        encoding_artifact_id=encoding["artifact_id"],
+        assets=assets,
+        snapshots=snapshots,
+        session_closes=session_closes,
+        features=tuple(
+            _RawFeatureContext(
+                feature_variant_key=row["variant_key"],
+                source_field=row["source_field"],
+                unit=row["unit"],
+                feature_version_id=row["feature_version_id"],
+                feature_artifact_id=row["feature_artifact_id"],
+                payload_contract_version_id=row["payload_contract_version_id"],
+                payload_contract_artifact_id=row["payload_contract_artifact_id"],
+                output_port_key=row["output_port_key"],
+            )
+            for row in feature_rows
+        ),
+        coverage_start=header["coverage_start"],
+        coverage_end=header["coverage_end"],
+    )
+
+
+def _load_market_rows(
+    engine: Engine,
+    *,
+    context: _DatasetSnapshotContext,
+    requested_start: date,
+    requested_end: date,
+) -> tuple[RowMapping, ...]:
+    legacy_ids = [item[0] for item in context.assets.values()]
+    with engine.connect() as connection:
+        rows = connection.execute(
+            text(
+                """
+                SELECT asset_id,session_date,adj_close,close_raw,volume_raw
+                  FROM data.daily_bar
+                 WHERE dataset_publication_id=:dataset
+                   AND asset_id IN :asset_ids
+                   AND session_date BETWEEN :start AND :end
+                 ORDER BY session_date,asset_id
+                """
+            ).bindparams(bindparam("asset_ids", expanding=True)),
+            {
+                "dataset": context.dataset_publication_id,
+                "asset_ids": legacy_ids,
+                "start": requested_start,
+                "end": requested_end,
+            },
+        ).mappings().all()
+    if (
+        not rows
+        or {row["asset_id"] for row in rows} != set(legacy_ids)
+        or any(row["session_date"] not in context.session_closes for row in rows)
+    ):
+        raise V022RuntimeDataError(
+            "representative_market_rows_incomplete",
+            "The frozen Dataset does not reproduce every requested Asset",
+        )
+    return tuple(rows)
+
+
+def _prepare_raw_payload(
+    object_store: LocalPayloadObjectStore,
+    context: _DatasetSnapshotContext,
+    feature: _RawFeatureContext,
+    rows: tuple[RowMapping, ...],
+) -> _PreparedRawPayload:
+    security_by_legacy = {
+        legacy_id: (security_id, asset_key)
+        for security_id, (legacy_id, asset_key) in context.assets.items()
+    }
+    points = tuple(
+        sorted(
+            (
+                RawSnapshotPoint(
+                    asset_id=security_by_legacy[row["asset_id"]][0],
+                    asset_key=security_by_legacy[row["asset_id"]][1],
+                    session_date=row["session_date"],
+                    value=Decimal(row[feature.source_field]),
+                    known_at=context.session_closes[row["session_date"]],
+                    vintage_id=str(context.dataset_publication_id),
+                    unit=feature.unit,
+                )
+                for row in rows
+            ),
+            key=lambda item: (item.session_date, str(item.asset_id)),
+        )
+    )
+    content = encode_raw_numeric_parquet(points)
+    stored = object_store.publish(content, file_extension="parquet")
+    sessions = tuple(sorted({item.session_date for item in points}))
+    known_at = tuple(item.known_at.astimezone(UTC) for item in points)
+    snapshot_semantics: dict[str, object] = {
+        "semantic_mode": SNAPSHOT_SEMANTIC_MODE,
+        "known_at_rule": "xnys_session_close_at_utc",
+        "input_revision_rule": "dataset_publication_id",
+        "price_basis": "back_adjusted",
+        "product_warning_required": True,
+        "dataset_publication_id": str(context.dataset_publication_id),
+        "source_snapshot_provenance": [
+            {
+                "security_id": str(security_id),
+                "source_snapshot_artifact_id": str(snapshot[0]),
+                "fetched_at": snapshot[1].astimezone(UTC).isoformat(),
+                "as_of_at": snapshot[2].astimezone(UTC).isoformat(),
+            }
+            for security_id, snapshot in sorted(
+                context.snapshots.items(), key=lambda item: str(item[0])
+            )
+        ],
+    }
+    coverage = {
+        "start": sessions[0].isoformat(),
+        "end": sessions[-1].isoformat(),
+        "session_count": len(sessions),
+    }
+    partition_key = {
+        "dataset_publication_id": str(context.dataset_publication_id),
+        "feature_variant_key": feature.feature_variant_key,
+    }
+    partition_key_hash = sha256_hexdigest(partition_key)
+    descriptor = sha256_hexdigest(
+        {
+            "object_content_hash": stored.content_hash,
+            "payload_contract_version_id": feature.payload_contract_version_id,
+            "physical_encoding_version_id": context.encoding_id,
+            "partition_key_hash": partition_key_hash,
+            "coverage": coverage,
+            "row_count": len(points),
+        }
+    )
+    logical = sha256_hexdigest(
+        {
+            "dataset_publication_id": context.dataset_publication_id,
+            "feature_version_id": feature.feature_version_id,
+            "payload_contract_version_id": feature.payload_contract_version_id,
+            "partition_descriptor_hash": descriptor,
+            "snapshot_semantics": snapshot_semantics,
+        }
+    )
+    manifest_hash = sha256_hexdigest(
+        {
+            "producer_artifact_id": context.dataset_artifact_id,
+            "producer_output_port_key": feature.output_port_key,
+            "physical_encoding_version_id": context.encoding_id,
+            "logical_payload_fingerprint": logical,
+            "partition_descriptor_hash": descriptor,
+        }
+    )
+    return _PreparedRawPayload(
+        context=feature,
+        content=content,
+        content_hash=stored.content_hash,
+        storage_uri=stored.storage_uri,
+        byte_size=stored.byte_size,
+        row_count=len(points),
+        start=sessions[0],
+        end=sessions[-1],
+        session_count=len(sessions),
+        known_at_start=min(known_at),
+        known_at_end=max(known_at),
+        snapshot_semantics=snapshot_semantics,
+        payload_object_id=uuid.uuid5(
+            uuid.NAMESPACE_URL, f"bird-v022:payload-object:{stored.content_hash}"
+        ),
+        payload_partition_id=uuid.uuid5(
+            uuid.NAMESPACE_URL, f"bird-v022:payload-partition:{descriptor}"
+        ),
+        partition_descriptor_hash=descriptor,
+        payload_manifest_id=uuid.uuid5(
+            uuid.NAMESPACE_URL, f"bird-v022:payload-manifest:{manifest_hash}"
+        ),
+        logical_payload_fingerprint=logical,
+        manifest_hash=manifest_hash,
+    )
+
+
+def _write_raw_payload(
+    connection: Connection,
+    artifact_id: uuid.UUID,
+    *,
+    context: _DatasetSnapshotContext,
+    prepared: _PreparedRawPayload,
+) -> None:
+    coverage = {
+        "start": prepared.start.isoformat(),
+        "end": prepared.end.isoformat(),
+        "session_count": prepared.session_count,
+    }
+    partition_key = {
+        "fields": {
+            "dataset_publication_id": str(context.dataset_publication_id),
+            "feature_variant_key": prepared.context.feature_variant_key,
+        },
+        "partition_key_hash": sha256_hexdigest(
+            {
+                "dataset_publication_id": str(context.dataset_publication_id),
+                "feature_variant_key": prepared.context.feature_variant_key,
+            }
+        ),
+    }
+    connection.execute(
+        text(
+            """
+            INSERT INTO data.payload_object (
+              payload_object_id,object_content_hash,storage_uri,byte_size,
+              object_state,verification_status,verified_at
+            ) VALUES (
+              :id,:hash,:uri,:bytes,'published','verified',:verified_at
+            ) ON CONFLICT (object_content_hash) DO NOTHING
+            """
+        ),
+        {
+            "id": prepared.payload_object_id,
+            "hash": prepared.content_hash,
+            "uri": prepared.storage_uri,
+            "bytes": prepared.byte_size,
+            "verified_at": datetime.now(UTC),
+        },
+    )
+    connection.execute(
+        text(
+            """
+            INSERT INTO data.payload_partition (
+              payload_partition_id,payload_object_id,partition_descriptor_hash,
+              byte_size,row_or_item_count,partition_key,coverage_document,statistics
+            ) VALUES (
+              :id,:object,:descriptor,:bytes,:rows,CAST(:key AS jsonb),
+              CAST(:coverage AS jsonb),CAST(:statistics AS jsonb)
+            ) ON CONFLICT (partition_descriptor_hash) DO NOTHING
+            """
+        ),
+        {
+            "id": prepared.payload_partition_id,
+            "object": prepared.payload_object_id,
+            "descriptor": prepared.partition_descriptor_hash,
+            "bytes": prepared.byte_size,
+            "rows": prepared.row_count,
+            "key": _json(partition_key),
+            "coverage": _json(coverage),
+            "statistics": _json(
+                {
+                    "missing_count": 0,
+                    "finite_count": prepared.row_count,
+                    "snapshot_semantic_mode": SNAPSHOT_SEMANTIC_MODE,
+                }
+            ),
+        },
+    )
+    connection.execute(
+        text(
+            """
+            INSERT INTO data.payload_manifest (
+              payload_manifest_id,artifact_id,payload_contract_version_id,
+              physical_encoding_version_id,producer_artifact_id,
+              producer_output_port_key,logical_payload_fingerprint,manifest_hash,
+              partition_count,byte_size,row_or_item_count,coverage_document,
+              retention_class,materialization_state
+            ) VALUES (
+              :id,:artifact,:contract,:encoding,:producer,:port,:logical,:hash,
+              1,:bytes,:rows,CAST(:coverage AS jsonb),'research','materialized'
+            )
+            """
+        ),
+        {
+            "id": prepared.payload_manifest_id,
+            "artifact": artifact_id,
+            "contract": prepared.context.payload_contract_version_id,
+            "encoding": context.encoding_id,
+            "producer": context.dataset_artifact_id,
+            "port": prepared.context.output_port_key,
+            "logical": prepared.logical_payload_fingerprint,
+            "hash": prepared.manifest_hash,
+            "bytes": prepared.byte_size,
+            "rows": prepared.row_count,
+            "coverage": _json(coverage),
+        },
+    )
+    connection.execute(
+        text(
+            """
+            INSERT INTO data.payload_manifest_partition (
+              payload_manifest_id,payload_partition_id,ordinal
+            ) VALUES (:manifest,:partition,0)
+            """
+        ),
+        {
+            "manifest": prepared.payload_manifest_id,
+            "partition": prepared.payload_partition_id,
+        },
+    )
+    connection.execute(
+        text(
+            """
+            INSERT INTO data.payload_quality_summary (
+              payload_quality_summary_id,payload_manifest_id,quality_status,
+              missing_count,invalid_count,coverage_ratio,quality_document
+            ) VALUES (
+              :id,:manifest,'passed',0,0,1,CAST(:document AS jsonb)
+            )
+            """
+        ),
+        {
+            "id": uuid.uuid5(
+                uuid.NAMESPACE_URL,
+                f"bird-v022:payload-quality:{prepared.manifest_hash}",
+            ),
+            "manifest": prepared.payload_manifest_id,
+            "document": _json(
+                {
+                    "policy": "back_adjusted_historical_research_v1",
+                    "row_count": prepared.row_count,
+                }
+            ),
+        },
+    )
+    connection.execute(
+        text(
+            """
+            INSERT INTO data.v022_dataset_payload_binding (
+              dataset_payload_binding_id,dataset_publication_id,feature_version_id,
+              payload_manifest_id,known_at_start,known_at_end,snapshot_semantics
+            ) VALUES (
+              :id,:dataset,:feature,:manifest,:known_start,:known_end,
+              CAST(:semantics AS jsonb)
+            )
+            """
+        ),
+        {
+            "id": uuid.uuid5(
+                uuid.NAMESPACE_URL,
+                f"bird-v022:dataset-payload:{context.dataset_publication_id}:"
+                f"{prepared.context.feature_version_id}",
+            ),
+            "dataset": context.dataset_publication_id,
+            "feature": prepared.context.feature_version_id,
+            "manifest": prepared.payload_manifest_id,
+            "known_start": prepared.known_at_start,
+            "known_end": prepared.known_at_end,
+            "semantics": _json(prepared.snapshot_semantics),
+        },
+    )
+
+
+def _uuid_array(value: object) -> tuple[uuid.UUID, ...]:
+    if not isinstance(value, list) or not value:
+        raise V022RuntimeContractError(
+            "representative_asset_context_invalid",
+            "Compiled execution input has no frozen Security identities",
+        )
+    try:
+        result = tuple(uuid.UUID(str(item)) for item in value)
+    except (TypeError, ValueError) as error:
+        raise V022RuntimeContractError(
+            "representative_asset_context_invalid",
+            "Compiled execution input contains an invalid Security identity",
+        ) from error
+    if len(result) != len(set(result)):
+        raise V022RuntimeContractError(
+            "representative_asset_context_invalid",
+            "Compiled execution input contains duplicate Security identities",
+        )
+    return result
+
+
+def _json(value: object) -> str:
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))

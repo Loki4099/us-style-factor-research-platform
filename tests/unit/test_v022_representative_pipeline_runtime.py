@@ -1,0 +1,241 @@
+from __future__ import annotations
+
+import io
+import uuid
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
+from types import SimpleNamespace
+from typing import Any, cast
+
+import pyarrow.parquet as pq  # type: ignore[import-untyped]
+import pytest
+
+from style_rotation.v022.dag import ClaimedGraphWork
+from style_rotation.v022.incremental_runtime import IncrementalExecutionContract
+from style_rotation.v022.payload_runtime import LocalPayloadObjectStore, PublishedNodeOutput
+from style_rotation.v022.representative_pipeline_runtime import (
+    FINAL_FEATURE_KEYS,
+    FrozenRawInputs,
+    PublishedRawPayload,
+    PublishedRawPayloadBundle,
+    PublishedRepresentativeNodeOutputs,
+    RawSnapshotPoint,
+    _CompiledTerminalNode,
+    encode_representative_final_signal_parquet,
+    execute_representative_snapshot,
+    materialize_representative_processing,
+)
+from style_rotation.v022.runtime_contract import V022RuntimeDataError
+
+
+def test_representative_snapshot_reaches_three_stage3_signal_payloads() -> None:
+    raw = _raw_inputs()
+
+    result = execute_representative_snapshot(raw)
+
+    assert set(FINAL_FEATURE_KEYS).issubset(result.features)
+    for key in FINAL_FEATURE_KEYS:
+        points = result.features[key]
+        assert len(points) == 4 * 205
+        assert {item.asset_key for item in points} == {"iwf", "iwd", "iwo", "iwn"}
+        assert all(item.known_at.date() == item.session_date for item in points)
+        table = pq.read_table(
+            io.BytesIO(encode_representative_final_signal_parquet(points))
+        )
+        assert table.num_rows == len(points)
+        assert table.column_names == [
+            "decision_date",
+            "asset_id",
+            "signal_value",
+            "known_at",
+            "input_revision",
+            "missing_reason",
+        ]
+
+
+def test_representative_snapshot_fails_closed_when_one_raw_input_is_missing() -> None:
+    complete = _raw_inputs()
+
+    with pytest.raises(
+        V022RuntimeDataError, match="representative_raw_input_missing"
+    ):
+        execute_representative_snapshot(
+            FrozenRawInputs(complete.adjusted_close, complete.close_raw, ())
+        )
+
+
+def test_materialize_representative_processing_builds_three_real_node_targets(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    from style_rotation.v022 import representative_pipeline_runtime as runtime
+
+    graph_id = uuid.uuid4()
+    context_id = uuid.uuid4()
+    context_artifact_id = uuid.uuid4()
+    work_ids = tuple(uuid.uuid4() for _ in FINAL_FEATURE_KEYS)
+    node_run_ids = {
+        key: uuid.uuid5(uuid.NAMESPACE_URL, f"test-node-run:{key}")
+        for key in FINAL_FEATURE_KEYS
+    }
+    raw_bundle = PublishedRawPayloadBundle(
+        compiled_execution_data_context_id=context_id,
+        dataset_publication_id=uuid.uuid4(),
+        snapshot_semantic_mode="back_adjusted_historical_research",
+        outputs=tuple(
+            PublishedRawPayload(
+                feature_variant_key=key,
+                feature_version_id=uuid.uuid4(),
+                payload_manifest_id=uuid.uuid4(),
+                manifest_artifact_id=uuid.uuid4(),
+                manifest_hash=character * 64,
+                reused_publication=False,
+            )
+            for key, character in zip(
+                ("adjusted_close", "close_raw", "volume_raw"),
+                ("a", "b", "c"),
+                strict=True,
+            )
+        ),
+    )
+    contract = IncrementalExecutionContract(
+        "full_recompute", ("session_date",), 0, 0, "same_cross_section"
+    )
+    compiled = tuple(
+        _CompiledTerminalNode(
+            feature_variant_key=key,
+            compiled_graph_node_id=uuid.uuid4(),
+            node_version_id=uuid.uuid4(),
+            node_version_artifact_id=uuid.uuid4(),
+            resolved_parameters={},
+            execution_contract=contract,
+            determinism_policy="deterministic",
+            cache_policy="content_addressed",
+            output_port_key="signal_score",
+            execution_fingerprint=character * 64,
+        )
+        for key, character in zip(FINAL_FEATURE_KEYS, ("d", "e", "f"), strict=True)
+    )
+    finished: list[uuid.UUID] = []
+    recorded: list[uuid.UUID] = []
+
+    class FakeDag:
+        def __init__(self, _engine: object) -> None:
+            self.next_claim = 0
+
+        def plan_run(self, **kwargs: object) -> SimpleNamespace:
+            assert len(kwargs["work"]) == 3  # type: ignore[arg-type]
+            return SimpleNamespace(graph_run_id=uuid.uuid4(), work_item_ids=work_ids)
+
+        def claim(self, _run: uuid.UUID, **_kwargs: object) -> ClaimedGraphWork:
+            work_id = work_ids[self.next_claim]
+            self.next_claim += 1
+            return ClaimedGraphWork(work_id, self.next_claim, "node")
+
+        def finish(self, claim: ClaimedGraphWork, **_kwargs: object) -> None:
+            finished.append(claim.graph_work_item_id)
+
+    monkeypatch.setattr(runtime, "GraphDagService", FakeDag)
+    monkeypatch.setattr(
+        runtime,
+        "_execution_context_for_graph",
+        lambda *_args: (context_id, context_artifact_id),
+    )
+    monkeypatch.setattr(
+        runtime,
+        "publish_frozen_market_raw_payloads",
+        lambda *_args, **_kwargs: raw_bundle,
+    )
+    monkeypatch.setattr(
+        runtime,
+        "_load_compiled_terminal_nodes",
+        lambda *_args, **_kwargs: compiled,
+    )
+    monkeypatch.setattr(runtime, "_graph_work_status", lambda *_args: "queued")
+    sessions = (date(2025, 1, 1), date(2025, 1, 2))
+    monkeypatch.setattr(runtime, "_requested_sessions", lambda *_args, **_kwargs: sessions)
+    monkeypatch.setattr(runtime, "_load_frozen_raw_inputs", lambda *_args, **_kwargs: _raw_inputs())
+    monkeypatch.setattr(
+        runtime,
+        "_publish_node_run",
+        lambda *_args, compiled, **_kwargs: node_run_ids[compiled.feature_variant_key],
+    )
+    monkeypatch.setattr(
+        runtime,
+        "record_partition_plan",
+        lambda _engine, *, node_run_id, plan: recorded.append(node_run_id),
+    )
+
+    def publish_targets(
+        _engine: object, *, targets: tuple[Any, ...], **_kwargs: object
+    ) -> PublishedRepresentativeNodeOutputs:
+        return PublishedRepresentativeNodeOutputs(
+            {
+                item.feature_variant_key: PublishedNodeOutput(
+                    node_run_id=item.node_run_id,
+                    payload_manifest_id=uuid.uuid4(),
+                    manifest_artifact_id=uuid.uuid4(),
+                    payload_partition_ids=(uuid.uuid4(),),
+                    executed_partition_count=1,
+                    reused_partition_count=0,
+                    reused_publication=False,
+                )
+                for item in targets
+            }
+        )
+
+    monkeypatch.setattr(runtime, "_publish_representative_node_targets", publish_targets)
+    result = materialize_representative_processing(
+        cast(Any, object()),
+        object_store=LocalPayloadObjectStore(tmp_path),
+        compiled_research_graph_id=graph_id,
+        requested_start=sessions[0],
+        requested_end=sessions[-1],
+        requested_by="test",
+        executor_version="v022-first-slice-runtime-1",
+        environment_fingerprint="1" * 64,
+    )
+
+    assert set(result.stage3_outputs) == set(FINAL_FEATURE_KEYS)
+    assert set(recorded) == set(node_run_ids.values())
+    assert set(finished) == set(work_ids)
+
+
+def _raw_inputs() -> FrozenRawInputs:
+    start = date(2025, 1, 1)
+    adjusted: list[RawSnapshotPoint] = []
+    close: list[RawSnapshotPoint] = []
+    volume: list[RawSnapshotPoint] = []
+    for offset in range(205):
+        session = start + timedelta(days=offset)
+        for _ordinal, (asset_key, slope, traded_volume) in enumerate(
+            (
+                ("iwf", Decimal("1.0"), Decimal("1000")),
+                ("iwd", Decimal("0.5"), Decimal("2000")),
+                ("iwo", Decimal("0.2"), Decimal("3000")),
+                ("iwn", Decimal("0.1"), Decimal("4000")),
+            )
+        ):
+            asset_id = uuid.uuid5(uuid.NAMESPACE_URL, f"test-security:{asset_key}")
+            value = Decimal("100") + slope * Decimal(offset)
+            common = {
+                "asset_id": asset_id,
+                "asset_key": asset_key,
+                "session_date": session,
+                "known_at": datetime(
+                    session.year, session.month, session.day, 21, tzinfo=UTC
+                ),
+                "vintage_id": "dataset-publication:test",
+            }
+            adjusted.append(RawSnapshotPoint(value=value, unit="price", **common))
+            close.append(RawSnapshotPoint(value=value, unit="price", **common))
+            volume.append(
+                RawSnapshotPoint(value=traded_volume, unit="shares", **common)
+            )
+    def sort_key(item: RawSnapshotPoint) -> tuple[date, str]:
+        return item.session_date, str(item.asset_id)
+
+    return FrozenRawInputs(
+        tuple(sorted(adjusted, key=sort_key)),
+        tuple(sorted(close, key=sort_key)),
+        tuple(sorted(volume, key=sort_key)),
+    )

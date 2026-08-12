@@ -45,6 +45,7 @@ class RuntimeOccurrence:
     source_occurrence_id: uuid.UUID | None = None
     compiled_graph_node_id: uuid.UUID | None = None
     output_port_key: str | None = None
+    feature_version_id: uuid.UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -983,6 +984,7 @@ def _load_runtime_occurrences(
             row["source_occurrence_id"],
             row["compiled_graph_node_id"],
             row["output_port_key"],
+            row["feature_version_id"],
         )
         for row in rows
     )
@@ -1419,8 +1421,135 @@ def _load_exact_source_materializations(
     for occurrence_id in required_terminal_ids:
         occurrence = indexed[occurrence_id]
         if occurrence.production_kind == "raw_input":
-            # M79 has no immutable Dataset Publication -> Payload Manifest projection
-            # yet.  Never infer one from producer/output keys or any latest Manifest.
+            if occurrence.feature_version_id is None:
+                _fail(
+                    "v022_raw_input_feature_identity_missing",
+                    "Raw occurrence has no exact Feature Version identity",
+                )
+            row = connection.execute(
+                text(
+                    """
+                    SELECT manifest.payload_manifest_id,
+                           manifest.artifact_id AS payload_manifest_artifact_id,
+                           manifest.manifest_hash,
+                           manifest.logical_payload_fingerprint,
+                           manifest.payload_contract_version_id,
+                           manifest.physical_encoding_version_id,
+                           manifest.producer_artifact_id,
+                           manifest.producer_output_port_key,
+                           manifest.materialization_state,
+                           manifest.coverage_document,
+                           manifest.partition_count,manifest.byte_size,
+                           manifest.row_or_item_count,
+                           manifest_artifact.status AS manifest_artifact_status,
+                           manifest_artifact.artifact_type AS manifest_artifact_type,
+                           manifest_artifact.artifact_key AS manifest_artifact_key,
+                           manifest_artifact.version_number AS manifest_artifact_version,
+                           quality.quality_status,
+                           count(link.payload_partition_id) OVER (
+                             PARTITION BY manifest.payload_manifest_id
+                           ) AS actual_partition_count,
+                           coalesce(sum(partition.byte_size) OVER (
+                             PARTITION BY manifest.payload_manifest_id
+                           ),0) AS actual_byte_size,
+                           coalesce(sum(partition.row_or_item_count) OVER (
+                             PARTITION BY manifest.payload_manifest_id
+                           ),0) AS actual_item_count,
+                           min(link.ordinal) OVER (
+                             PARTITION BY manifest.payload_manifest_id
+                           ) AS minimum_ordinal,
+                           max(link.ordinal) OVER (
+                             PARTITION BY manifest.payload_manifest_id
+                           ) AS maximum_ordinal,
+                           bool_and(object.object_state='published' AND
+                             object.verification_status='verified' AND
+                             object.verified_at IS NOT NULL AND
+                             partition.byte_size=object.byte_size) OVER (
+                             PARTITION BY manifest.payload_manifest_id
+                           ) AS objects_verified
+                      FROM workspace.v022_compiled_execution_data_input input
+                      JOIN data.v022_dataset_payload_binding binding
+                        ON binding.dataset_publication_id=input.dataset_publication_id
+                       AND binding.feature_version_id=:feature_version
+                      JOIN data.payload_manifest manifest
+                        ON manifest.payload_manifest_id=binding.payload_manifest_id
+                       AND manifest.producer_artifact_id=input.dataset_artifact_id
+                      JOIN lineage.artifact manifest_artifact
+                        ON manifest_artifact.artifact_id=manifest.artifact_id
+                      JOIN data.payload_contract_version manifest_contract
+                        ON manifest_contract.payload_contract_version_id=
+                           manifest.payload_contract_version_id
+                      JOIN workspace.v022_catalog_release_component contract_component
+                        ON contract_component.catalog_release_id=:release
+                       AND contract_component.component_artifact_id=
+                           manifest_contract.artifact_id
+                       AND contract_component.component_kind='payload_contract_version'
+                      JOIN data.physical_encoding_version manifest_encoding
+                        ON manifest_encoding.physical_encoding_version_id=
+                           manifest.physical_encoding_version_id
+                      JOIN workspace.v022_catalog_release_component encoding_component
+                        ON encoding_component.catalog_release_id=:release
+                       AND encoding_component.component_artifact_id=
+                           manifest_encoding.artifact_id
+                       AND encoding_component.component_kind='physical_encoding_version'
+                      JOIN data.payload_quality_summary quality
+                        ON quality.payload_manifest_id=manifest.payload_manifest_id
+                      LEFT JOIN data.payload_manifest_partition link
+                        ON link.payload_manifest_id=manifest.payload_manifest_id
+                      LEFT JOIN data.payload_partition partition
+                        ON partition.payload_partition_id=link.payload_partition_id
+                      LEFT JOIN data.payload_object object
+                        ON object.payload_object_id=partition.payload_object_id
+                     WHERE input.compiled_execution_data_context_id=:context
+                       AND input.input_key='canonical_market_bars'
+                       AND manifest.payload_contract_version_id=:contract
+                       AND manifest.physical_encoding_version_id=:encoding
+                       AND manifest.materialization_state='materialized'
+                       AND manifest_artifact.status='published'
+                       AND quality.quality_status IN ('passed','warning')
+                    """
+                ),
+                {
+                    "feature_version": occurrence.feature_version_id,
+                    "release": header["catalog_release_id"],
+                    "context": header["compiled_execution_data_context_id"],
+                    "contract": occurrence.payload_contract_version_id,
+                    "encoding": payload_pins.physical_encoding_version_id,
+                },
+            ).mappings().one_or_none()
+            if row is None:
+                continue
+            _validate_manifest_structure_row(row)
+            coverage_start, coverage_end = _manifest_coverage(
+                row["coverage_document"]
+            )
+            result.append(
+                ExactSourceMaterialization(
+                    terminal_occurrence_id=occurrence_id,
+                    source_kind="raw_input",
+                    payload_manifest_id=row["payload_manifest_id"],
+                    payload_manifest_artifact_id=row[
+                        "payload_manifest_artifact_id"
+                    ],
+                    manifest_hash=row["manifest_hash"],
+                    logical_payload_fingerprint=row[
+                        "logical_payload_fingerprint"
+                    ],
+                    payload_contract_version_id=row[
+                        "payload_contract_version_id"
+                    ],
+                    physical_encoding_version_id=row[
+                        "physical_encoding_version_id"
+                    ],
+                    producer_artifact_id=row["producer_artifact_id"],
+                    producer_output_port_key=row["producer_output_port_key"],
+                    manifest_artifact_status=row["manifest_artifact_status"],
+                    materialization_state=row["materialization_state"],
+                    quality_status=row["quality_status"],
+                    coverage_start=coverage_start,
+                    coverage_end=coverage_end,
+                )
+            )
             continue
         if occurrence.production_kind != "node_output":
             _fail(
