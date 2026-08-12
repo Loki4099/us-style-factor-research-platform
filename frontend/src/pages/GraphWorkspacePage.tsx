@@ -236,8 +236,16 @@ export function GraphWorkspacePage({ view }: { view: GraphWorkspaceView }) {
         chinese={chinese}
         onNavigate={navigateToView}
         onCompile={() => void graph.compile()}
+        onSubmit={() => void graph.submitSuite().then((suite) => {
+          if (!suite) return;
+          const params = new URLSearchParams(location.search);
+          params.set("graph_suite", suite.research_suite_id);
+          params.set("contract", "v0.22");
+          navigate(`/experiments?${params.toString()}`);
+        })}
         disabled={graph.busy || graph.pendingCommandCount > 0 || graph.queuePaused || Boolean(graph.pendingImpact)}
         compiledFingerprint={currentCompileFingerprint}
+        submittedSuiteId={graph.lastSuite?.research_suite_id ?? null}
       />
     </div> : null}
     {inspected ? <LineageDrawer item={inspected} chinese={chinese} onClose={() => setInspected(null)} /> : null}
@@ -499,7 +507,7 @@ function StrategyDefensePanel({
   </section>;
 }
 
-function ReviewPanel({ data, chinese, onNavigate, onCompile, disabled, compiledFingerprint }: { data: GraphDerivedView; chinese: boolean; onNavigate: (tab: StageTab) => void; onCompile: () => void; disabled: boolean; compiledFingerprint: string | null }) {
+function ReviewPanel({ data, chinese, onNavigate, onCompile, onSubmit, disabled, compiledFingerprint, submittedSuiteId }: { data: GraphDerivedView; chinese: boolean; onNavigate: (tab: StageTab) => void; onCompile: () => void; onSubmit: () => void; disabled: boolean; compiledFingerprint: string | null; submittedSuiteId: string | null }) {
   const selectedAggregations = data.aggregations.filter((item) => item.selected);
   const selectedStrategyPresets = normalizeStrategies(data).flatMap((strategy) => (
     strategy.parameter_presets
@@ -564,6 +572,10 @@ function ReviewPanel({ data, chinese, onNavigate, onCompile, disabled, compiledF
       <strong>{chinese ? "派生状态与资源准入合法" : "Derived state and resource admission are valid"}</strong>
       <button type="button" disabled={disabled} onClick={onCompile}>{chinese ? "编译整个研究图" : "Compile the whole research graph"}</button>
       {compiledFingerprint ? <code>{compiledFingerprint}</code> : null}
+      {compiledFingerprint ? <button type="button" disabled={disabled} onClick={onSubmit}>
+        {chinese ? "创建探索性实验" : "Create exploratory experiment"}
+      </button> : null}
+      {submittedSuiteId ? <code>{submittedSuiteId}</code> : null}
     </div>}
   </section>;
 }

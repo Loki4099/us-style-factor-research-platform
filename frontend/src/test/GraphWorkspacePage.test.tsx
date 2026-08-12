@@ -679,6 +679,7 @@ test("strategy changes disable compile while queued and stale compile fingerprin
   await waitFor(() => expect(compile).toBeEnabled());
   fireEvent.click(compile);
   expect(await screen.findByText("f".repeat(64))).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "创建探索性实验" })).toBeEnabled();
 
   fireEvent.click(screen.getAllByRole("button", { name: "加入防御分支" })[0]);
   await waitFor(() => expect(compile).toBeDisabled());

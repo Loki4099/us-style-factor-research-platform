@@ -15,6 +15,7 @@ import {
   type GraphChangePreviewResponse,
   type GraphDraftCompileResponse,
   type GraphDraftSnapshotResponse,
+  type GraphSuiteSubmitResponse,
   type GraphWorkspacePreviewResponse,
 } from "../api/client";
 import { V022_RELEASE_CONTROL_QUERY_KEY } from "../release/useV022ReleaseControl";
@@ -36,6 +37,7 @@ interface GraphDraftContextValue {
   derived: GraphDerivedView | undefined;
   pendingImpact: GraphChangePreviewResponse | null;
   lastCompile: GraphDraftCompileResponse | null;
+  lastSuite: GraphSuiteSubmitResponse | null;
   loading: boolean;
   busy: boolean;
   pendingCommandCount: number;
@@ -57,6 +59,7 @@ interface GraphDraftContextValue {
   confirmImpact: () => Promise<void>;
   cancelImpact: () => void;
   compile: () => Promise<void>;
+  submitSuite: () => Promise<GraphSuiteSubmitResponse | undefined>;
   reload: () => Promise<void>;
 }
 
@@ -81,6 +84,7 @@ export function GraphDraftProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [pendingImpact, setPendingImpact] = useState<GraphChangePreviewResponse | null>(null);
   const [lastCompile, setLastCompile] = useState<GraphDraftCompileResponse | null>(null);
+  const [lastSuite, setLastSuite] = useState<GraphSuiteSubmitResponse | null>(null);
   const [pendingCommandCount, setPendingCommandCount] = useState(0);
   const [pendingOccurrences, setPendingOccurrences] = useState<string[]>([]);
   const [queuePaused, setQueuePaused] = useState(false);
@@ -109,6 +113,7 @@ export function GraphDraftProvider({ children }: { children: ReactNode }) {
       && compiled.graph_draft_revision === snapshot.revision
       ? compiled
       : null);
+    setLastSuite(null);
     revisionChannel.current?.postMessage({
       sourceId: sourceId.current,
       graphDraftId: snapshot.graph_draft_id,
@@ -282,6 +287,7 @@ export function GraphDraftProvider({ children }: { children: ReactNode }) {
     derived: query.data?.derived_view as GraphDerivedView | undefined,
     pendingImpact,
     lastCompile,
+    lastSuite,
     loading: query.isLoading,
     busy,
     pendingCommandCount,
@@ -396,10 +402,48 @@ export function GraphDraftProvider({ children }: { children: ReactNode }) {
       if (!snapshot) return;
       setLastCompile(await api.compileGraphDraft(snapshot.graph_draft_id, snapshot.revision));
     }),
+    submitSuite: async () => {
+      const snapshot = current();
+      const compiled = lastCompile;
+      if (
+        !snapshot
+        || !compiled
+        || compiled.graph_draft_id !== snapshot.graph_draft_id
+        || compiled.graph_draft_revision !== snapshot.revision
+      ) {
+        setError("Compile the current Graph Draft before creating an experiment");
+        return undefined;
+      }
+      if (exclusiveChange.current || processingQueue.current || commandQueue.current.length) {
+        setError("Wait for pending Workspace commands before creating an experiment");
+        return undefined;
+      }
+      exclusiveChange.current = true;
+      setBusy(true);
+      setError(null);
+      try {
+        const storageKey = `v022-suite-command:${compiled.compiled_research_graph_id}`;
+        const idempotencyKey = window.sessionStorage.getItem(storageKey) ?? crypto.randomUUID();
+        window.sessionStorage.setItem(storageKey, idempotencyKey);
+        const submitted = await api.submitGraphSuite(
+          compiled.compiled_research_graph_id,
+          idempotencyKey,
+        );
+        setLastSuite(submitted);
+        return submitted;
+      } catch (caught) {
+        invalidateReleaseAdmission(caught);
+        setError(caught instanceof Error ? caught.message : String(caught));
+        return undefined;
+      } finally {
+        setBusy(false);
+        exclusiveChange.current = false;
+      }
+    },
     reload: () => run(queuePaused ? resumeQueue : reloadAfterConflict),
   // Functions intentionally close over the current query-cache helpers.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [query.data, query.error, query.isLoading, pendingImpact, lastCompile, busy, error, pendingCommandCount, pendingOccurrences, queuePaused]);
+  }), [query.data, query.error, query.isLoading, pendingImpact, lastCompile, lastSuite, busy, error, pendingCommandCount, pendingOccurrences, queuePaused]);
 
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

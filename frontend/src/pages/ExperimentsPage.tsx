@@ -25,8 +25,9 @@ const metricValue = (metric: { metric_key: string; value: number | null; value_s
     percentageMetrics.has(metric.metric_key) ? ratio(metric.value) : decimal(metric.value);
 
 type SuiteStatus = Awaited<ReturnType<typeof api.workspaceSuiteStatus>>;
+type GraphSuiteStatus = Awaited<ReturnType<typeof api.graphSuiteStatus>>;
 
-function SuiteProgress({ suite, chinese }: { suite: SuiteStatus; chinese: boolean }) {
+function SuiteProgress({ suite, chinese }: { suite: SuiteStatus | GraphSuiteStatus; chinese: boolean }) {
   const completed = suite.status_counts.completed ?? suite.status_counts.accepted ?? 0;
   const failed = suite.status_counts.failed ?? 0;
   const cancelled = suite.status_counts.cancelled ?? 0;
@@ -76,6 +77,7 @@ export function ExperimentsPage() {
   const detailDialogRef = useRef<HTMLElement>(null);
   const promotionDialogRef = useRef<HTMLElement>(null);
   const submittedSuiteId = searchParams.get("suite") ?? "";
+  const graphSuiteId = searchParams.get("graph_suite") ?? "";
   const pageSize = 50;
   const overview = useQuery({
     queryKey: ["experiments", "overview", submittedSuiteId, status, interval, frequency, cost, rankingMetric, page],
@@ -106,6 +108,12 @@ export function ExperimentsPage() {
     queryKey: ["workspace", "suite", submittedSuiteId],
     queryFn: () => api.workspaceSuiteStatus(submittedSuiteId),
     enabled: Boolean(submittedSuiteId),
+    refetchInterval: (query) => query.state.data?.complete ? false : 2_000,
+  });
+  const graphSuite = useQuery({
+    queryKey: ["v022", "graph-suite", graphSuiteId],
+    queryFn: () => api.graphSuiteStatus(graphSuiteId),
+    enabled: Boolean(graphSuiteId),
     refetchInterval: (query) => query.state.data?.complete ? false : 2_000,
   });
   useEffect(() => {
@@ -191,6 +199,11 @@ export function ExperimentsPage() {
       <div><span>{t("experiment.failed")}</span><strong>{failed}</strong></div>
     </section>
     <V022IdentityPanel kind="experiment" />
+    {graphSuiteId && <section className="workspace-release-gate experiment-progress" role="status">
+      {graphSuite.isLoading && <><strong>{chinese ? "v0.22 实验已提交，正在读取队列状态" : "v0.22 experiment submitted; loading queue status"}</strong><span>{graphSuiteId}</span></>}
+      {graphSuite.error && <><strong>{chinese ? "暂时无法读取 v0.22 实验进度" : "The v0.22 experiment status is temporarily unavailable"}</strong><span>{graphSuiteId}</span></>}
+      {graphSuite.data && <SuiteProgress suite={graphSuite.data} chinese={chinese} />}
+    </section>}
     {submittedSuiteId && <section className="workspace-release-gate experiment-progress" role="status">
       {submittedSuite.isLoading && <><strong>{chinese ? "实验已提交，正在读取队列状态" : "Experiment submitted; loading queue status"}</strong><span>{submittedSuiteId}</span></>}
       {submittedSuite.error && <><strong>{chinese ? "实验已提交，但暂时无法读取进度" : "Experiment submitted, but progress is temporarily unavailable"}</strong><span>{submittedSuiteId}</span></>}

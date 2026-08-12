@@ -35,12 +35,23 @@ test("mutation actor claims come from the trusted session and are cached", async
     event: { feature_key: "feature-1", stage_no: 3 },
   });
   await api.submitWorkspaceSuite(1);
+  await api.submitGraphSuite(
+    "44444444-4444-4444-8444-444444444444",
+    "99999999-9999-4999-8999-999999999999",
+  );
 
   expect(requests.filter(({ url }) => url.endsWith("/api/v2/session"))).toHaveLength(1);
   expect(requests.find(({ url }) => url.endsWith("/events"))?.body?.actor_key)
     .toBe("trusted-researcher");
   expect(requests.find(({ url }) => url.endsWith("/workspace/suites"))?.body?.researcher_id)
     .toBe("trusted-researcher");
+  expect(requests.find(({ url }) => url.endsWith("/workspace/graph-suites"))?.body)
+    .toMatchObject({
+      actor_key: "trusted-researcher",
+      compiled_research_graph_id: "44444444-4444-4444-8444-444444444444",
+      idempotency_key: "99999999-9999-4999-8999-999999999999",
+      suite_mode: "exploratory",
+    });
 });
 
 test("release control is read from the authoritative v0.22 endpoint", async () => {

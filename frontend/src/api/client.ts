@@ -20,6 +20,8 @@ export type GraphWorkspacePreviewResponse = components["schemas"]["GraphWorkspac
 export type GraphDraftSnapshotResponse = components["schemas"]["GraphDraftSnapshotResponse"];
 export type GraphChangePreviewResponse = components["schemas"]["GraphChangePreviewResponse"];
 export type GraphDraftCompileResponse = components["schemas"]["GraphDraftCompileResponse"];
+export type GraphSuiteSubmitResponse = components["schemas"]["GraphSuiteSubmitResponse"];
+export type GraphSuiteStatusResponse = components["schemas"]["GraphSuiteStatusResponse"];
 export type GraphStageFamilyPageResponse = components["schemas"]["GraphStageFamilyPageResponse"];
 export type PromotionQualificationResponse = components["schemas"]["PromotionQualificationResponse"];
 export type ProductPromotionResponse = components["schemas"]["ProductPromotionResponse"];
@@ -374,6 +376,17 @@ export const api = {
     }),
   workspaceSuiteStatus: (suiteId: string) =>
     getJson<WorkspaceSuiteStatusResponse>(`/api/v2/workspace/suites/${suiteId}`),
+  submitGraphSuite: async (
+    compiledResearchGraphId: string,
+    idempotencyKey: string,
+  ) => postJson<GraphSuiteSubmitResponse>("/api/v2/workspace/graph-suites", {
+    actor_key: await authenticatedActorKey(),
+    idempotency_key: idempotencyKey,
+    compiled_research_graph_id: compiledResearchGraphId,
+    suite_mode: "exploratory",
+  }),
+  graphSuiteStatus: (suiteId: string) =>
+    getJson<GraphSuiteStatusResponse>(`/api/v2/workspace/graph-suites/${suiteId}`),
   exportSelectedSignals: (input: {
     frequency: "weekly" | "monthly";
     assetSecurityIds: string[];
