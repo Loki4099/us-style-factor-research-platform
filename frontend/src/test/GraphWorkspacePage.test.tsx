@@ -583,8 +583,12 @@ test("strategy changes disable compile while queued and stale compile fingerprin
     context: { api_version: "v2", system_version: "0.22.0", read_only: false },
     quality: { state: "ok", codes: [] },
     compile_attempt_id: "33333333-3333-4333-8333-333333333333",
+    compiled_execution_data_context_id: "77777777-7777-4777-8777-777777777777",
     compiled_research_graph_id: "44444444-4444-4444-8444-444444444444",
     draft_intent_id: "55555555-5555-4555-8555-555555555555",
+    execution_data_context_artifact_id: "88888888-8888-4888-8888-888888888888",
+    execution_data_context_fingerprint: "e".repeat(64),
+    execution_data_context_reused: false,
     graph_artifact_id: "66666666-6666-4666-8666-666666666666",
     graph_draft_id: "11111111-1111-4111-8111-111111111111",
     graph_draft_revision: 2,
@@ -611,6 +615,39 @@ test("strategy changes disable compile while queued and stale compile fingerprin
   await waitFor(() => expect(compile).toBeDisabled());
   resolveMutation({ ...snapshot(true), revision: 3 });
   await waitFor(() => expect(compile).toBeEnabled());
+  expect(screen.queryByText("f".repeat(64))).not.toBeInTheDocument();
+});
+
+test("a partial execution-context identity never marks a compile as current", async () => {
+  await i18n.changeLanguage("en");
+  vi.mocked(api.createGraphDraft).mockResolvedValue(snapshot(true));
+  selectedState = true;
+  vi.spyOn(api, "compileGraphDraft").mockResolvedValue({
+    context: { api_version: "v2", system_version: "0.22.0", read_only: false },
+    quality: { state: "ok", codes: [] },
+    compile_attempt_id: "33333333-3333-4333-8333-333333333333",
+    compiled_execution_data_context_id: "77777777-7777-4777-8777-777777777777",
+    compiled_research_graph_id: "44444444-4444-4444-8444-444444444444",
+    draft_intent_id: "55555555-5555-4555-8555-555555555555",
+    graph_artifact_id: "66666666-6666-4666-8666-666666666666",
+    graph_draft_id: "11111111-1111-4111-8111-111111111111",
+    graph_draft_revision: 2,
+    graph_fingerprint: "f".repeat(64),
+    reused: false,
+  });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter><GraphDraftProvider><GraphWorkspacePage view="strategy" /></GraphDraftProvider></MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+  const compile = await screen.findByRole("button", {
+    name: "Compile the whole research graph",
+  });
+  await waitFor(() => expect(compile).toBeEnabled());
+  fireEvent.click(compile);
+  await waitFor(() => expect(api.compileGraphDraft).toHaveBeenCalledTimes(1));
   expect(screen.queryByText("f".repeat(64))).not.toBeInTheDocument();
 });
 

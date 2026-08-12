@@ -69,6 +69,10 @@ export function GraphWorkspacePage({ view }: { view: GraphWorkspaceView }) {
   const currentCompileFingerprint = graph.lastCompile
     && graph.lastCompile.graph_draft_id === graph.snapshot?.graph_draft_id
     && graph.lastCompile.graph_draft_revision === graph.snapshot?.revision
+    && graph.lastCompile.compiled_execution_data_context_id
+    && graph.lastCompile.execution_data_context_artifact_id
+    && /^[0-9a-f]{64}$/.test(graph.lastCompile.execution_data_context_fingerprint ?? "")
+    && typeof graph.lastCompile.execution_data_context_reused === "boolean"
     ? graph.lastCompile.graph_fingerprint
     : null;
   const stageNo: StageNo = view === "context" ? 0 : typeof view === "number" ? view : 3;

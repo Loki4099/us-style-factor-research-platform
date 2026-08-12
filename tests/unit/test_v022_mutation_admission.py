@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from style_rotation.api.actor_context import TrustedLocalActorContext
 from style_rotation.api.app import create_app
+from style_rotation.v022.draft_service import GraphDraftCompileResult
 from style_rotation.v022.mutation_admission import (
     MutationAdmissionDecision,
     MutationAdmissionDenied,
@@ -44,7 +45,7 @@ def test_mutation_admission_matrix_matches_cutover_contract() -> None:
 
 class _Reader:
     def database_revision(self) -> str:
-        return "20260812_75_v022_strategy_preset"
+        return "20260812_76_v022_exec_context"
 
 
 class _Admission:
@@ -132,6 +133,41 @@ class _GraphSuites:
             "status_counts": {"queued": 9},
             "suite_mode": "exploratory",
         }
+
+
+class _GraphDrafts:
+    def __init__(self, *, replay: bool) -> None:
+        self.should_replay = replay
+        self.compile_calls = 0
+        self.draft_id = uuid.uuid4()
+        self.result = GraphDraftCompileResult(
+            graph_draft_id=self.draft_id,
+            graph_draft_revision=3,
+            draft_intent_id=uuid.uuid4(),
+            compile_attempt_id=uuid.uuid4(),
+            compiled_research_graph_id=uuid.uuid4(),
+            graph_artifact_id=uuid.uuid4(),
+            graph_fingerprint="a" * 64,
+            reused=replay,
+            compiled_execution_data_context_id=uuid.uuid4(),
+            execution_data_context_artifact_id=uuid.uuid4(),
+            execution_data_context_fingerprint="b" * 64,
+            execution_data_context_reused=replay,
+        )
+
+    def replay_compile(
+        self, graph_draft_id: uuid.UUID, **kwargs: object
+    ) -> GraphDraftCompileResult | None:
+        assert graph_draft_id == self.draft_id
+        assert kwargs["expected_revision"] == 3
+        return self.result if self.should_replay else None
+
+    def compile(
+        self, graph_draft_id: uuid.UUID, **kwargs: object
+    ) -> GraphDraftCompileResult:
+        assert graph_draft_id == self.draft_id
+        self.compile_calls += 1
+        return self.result
 
 
 def _selection() -> dict[str, object]:
@@ -242,6 +278,51 @@ def test_graph_suite_uses_v022_admission_and_replays_before_current_release_gate
     assert replayed.json()["reused"] is True
     assert maintenance.calls == []
     assert replay_suites.submit_calls == 0
+
+
+def test_graph_compile_exact_replay_precedes_maintenance_admission() -> None:
+    request_key = uuid.uuid4()
+    blocked_admission = _Admission("maintenance_read_only")
+    blocked_drafts = _GraphDrafts(replay=False)
+    blocked_client = TestClient(
+        create_app(
+            _Reader(),
+            graph_drafts=blocked_drafts,  # type: ignore[arg-type]
+            mutation_admission=blocked_admission,  # type: ignore[arg-type]
+        )
+    )
+    request = {
+        "expected_revision": 3,
+        "actor_key": "local",
+        "idempotency_key": str(request_key),
+    }
+    blocked = blocked_client.post(
+        f"/api/v2/workspace/graph-drafts/{blocked_drafts.draft_id}/compile",
+        json=request,
+    )
+    assert blocked.status_code == 423
+    assert blocked_drafts.compile_calls == 0
+    assert blocked_admission.calls == ["v022_research"]
+
+    replay_admission = _Admission("maintenance_read_only")
+    replay_drafts = _GraphDrafts(replay=True)
+    replay_client = TestClient(
+        create_app(
+            _Reader(),
+            graph_drafts=replay_drafts,  # type: ignore[arg-type]
+            mutation_admission=replay_admission,  # type: ignore[arg-type]
+        )
+    )
+    replayed = replay_client.post(
+        f"/api/v2/workspace/graph-drafts/{replay_drafts.draft_id}/compile",
+        json=request,
+    )
+    assert replayed.status_code == 200
+    assert replayed.json()["compiled_research_graph_id"] == str(
+        replay_drafts.result.compiled_research_graph_id
+    )
+    assert replay_admission.calls == []
+    assert replay_drafts.compile_calls == 0
 
 
 def test_graph_suite_runtime_is_fail_closed_and_never_falls_back_to_v021() -> None:

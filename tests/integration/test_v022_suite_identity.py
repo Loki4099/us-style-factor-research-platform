@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import uuid
+from datetime import UTC, date, datetime, timedelta
 from itertools import product
 from pathlib import Path
 
@@ -9,11 +10,19 @@ import pytest
 from sqlalchemy import Engine, text
 from sqlalchemy.exc import DBAPIError
 
-from style_rotation.catalog.asset_registry import publish_asset_registry
+from style_rotation.catalog.asset_registry import (
+    publish_asset_identities,
+    publish_asset_registry,
+)
+from style_rotation.catalog.scope import publish_research_scope
 from style_rotation.core.canonical import sha256_hexdigest
+from style_rotation.data.calendar import CalendarPublicationService, XNYSCalendarGenerator
+from style_rotation.data.publication import CanonicalDataPublicationService
+from style_rotation.data.service import SnapshotInput, SourceSnapshotService, publish_data_contracts
 from style_rotation.persistence.database import reset_database
 from style_rotation.persistence.session import create_postgres_engine
 from style_rotation.v022.compiler_service import CompileOutcome, GraphCompilerService
+from style_rotation.v022.execution_context import ResolvedDataBindingSnapshot
 from style_rotation.v022.graph import (
     AggregationSelection,
     AssetContextSnapshot,
@@ -21,6 +30,11 @@ from style_rotation.v022.graph import (
 )
 from style_rotation.v022.publication import CatalogPublicationContext, publish_catalog_release
 from style_rotation.v022.suite_identity import GraphSuiteIdentityService
+from style_rotation.v022.workspace_context import (
+    CANONICAL_MARKET_INPUT,
+    DEFAULT_ASSET_CONTEXT_KEY,
+    GraphWorkspaceContextResolver,
+)
 
 pytestmark = pytest.mark.integration
 DATABASE_URL = os.getenv("STYLE_ROTATION_TEST_DATABASE_URL")
@@ -50,7 +64,7 @@ def test_compiled_graph_suite_identity_is_complete_idempotent_and_append_only() 
     reset_database(DATABASE_URL, "style_rotation_test", "test")
     engine = create_postgres_engine(DATABASE_URL)
     try:
-        asset_context = _publish_asset_context(engine)
+        asset_context, data_binding = _publish_execution_context(engine)
         release = publish_catalog_release(engine, MANIFEST, context=CONTEXT)
         assert release.component_count == 487
 
@@ -60,6 +74,7 @@ def test_compiled_graph_suite_identity_is_complete_idempotent_and_append_only() 
             catalog_release_fingerprint=release.release_fingerprint,
             draft_key="suite_identity_representative_graph",
             asset_context=asset_context,
+            resolved_data_binding=data_binding,
             strategy_parameter_preset_key="k2",
         )
         different_graph = _compile_graph(
@@ -68,6 +83,7 @@ def test_compiled_graph_suite_identity_is_complete_idempotent_and_append_only() 
             catalog_release_fingerprint=release.release_fingerprint,
             draft_key="suite_identity_different_semantics",
             asset_context=asset_context,
+            resolved_data_binding=data_binding,
             strategy_parameter_preset_key="k1",
         )
         assert first_graph.compiled_research_graph_id != different_graph.compiled_research_graph_id
@@ -327,6 +343,7 @@ def _compile_graph(
     catalog_release_fingerprint: str,
     draft_key: str,
     asset_context: AssetContextSnapshot,
+    resolved_data_binding: ResolvedDataBindingSnapshot,
     strategy_parameter_preset_key: str,
 ) -> CompileOutcome:
     intent = DraftIntent(
@@ -334,7 +351,9 @@ def _compile_graph(
         asset_context_fingerprint=sha256_hexdigest(
             asset_context.model_dump(mode="json")
         ),
-        resolved_data_binding_fingerprint="b" * 64,
+        resolved_data_binding_fingerprint=sha256_hexdigest(
+            resolved_data_binding.model_dump(mode="json")
+        ),
         frequency="weekly",
         aggregation_inputs=DIRECT_INPUTS,
         aggregations=(
@@ -369,57 +388,57 @@ def _compile_graph(
     return compiler.compile(
         draft.draft_intent_id,
         asset_context_snapshot=asset_context,
+        resolved_data_binding_snapshot=resolved_data_binding,
     )
 
 
-def _publish_asset_context(engine: Engine) -> AssetContextSnapshot:
-    publish_asset_registry(engine, PROJECT_ROOT / "v0.21/catalogs/assets.v0.21.1.json")
-    with engine.connect() as connection:
-        rows = connection.execute(
-            text(
-                """
-                SELECT release.asset_registry_release_id,release.artifact_id,
-                       release.catalog_version,definition.asset_set_definition_id,
-                       definition.set_key,member.ordinal,security.security_id,
-                       security.security_key,profile.instrument_type
-                  FROM catalog.asset_registry_release release
-                  JOIN catalog.asset_set_definition definition
-                    ON definition.asset_registry_release_id=
-                       release.asset_registry_release_id
-                  JOIN catalog.asset_set_member member
-                    ON member.asset_set_definition_id=
-                       definition.asset_set_definition_id
-                  JOIN catalog.security security
-                    ON security.security_id=member.security_id
-                  JOIN catalog.security_profile profile
-                    ON profile.asset_registry_release_id=
-                       release.asset_registry_release_id
-                   AND profile.security_id=security.security_id
-                 WHERE definition.set_key='us_style_rotation_4_etf_sample_v1'
-                 ORDER BY member.ordinal
-                """
+def _publish_execution_context(
+    engine: Engine,
+) -> tuple[AssetContextSnapshot, ResolvedDataBindingSnapshot]:
+    publish_research_scope(engine, PROJECT_ROOT / "v0.2/catalogs/research_scope.v0.2.0.json")
+    asset_catalog = PROJECT_ROOT / "v0.21/catalogs/assets.v0.21.1.json"
+    publish_asset_registry(engine, asset_catalog)
+    publish_asset_identities(engine, asset_catalog)
+    publish_data_contracts(engine, PROJECT_ROOT / "v0.2/catalogs/data_contracts.v0.2.0.json")
+    calendar = CalendarPublicationService(engine).publish(
+        XNYSCalendarGenerator().generate(date(2026, 7, 30), date(2026, 7, 30))
+    )
+    snapshots = SourceSnapshotService(engine)
+    fetched = datetime(2026, 8, 3, 1, 0, tzinfo=UTC)
+    header = "session_date,Open,High,Low,Close,Adj Close,Volume,Dividends,Stock Splits\n"
+    snapshot_ids = []
+    for ordinal, symbol in enumerate(("IWF", "IWD", "IWO", "IWN", "SPY")):
+        snapshot = snapshots.publish(
+            SnapshotInput(
+                series_key="us_etf_daily_market",
+                series_version=1,
+                snapshot_key=f"v022-suite-context-{symbol.lower()}",
+                requested_at=fetched - timedelta(seconds=1),
+                fetched_at=fetched + timedelta(microseconds=ordinal),
+                as_of_at=fetched + timedelta(microseconds=ordinal),
+                media_type="text/csv",
+                request_parameters={"tickers": symbol},
+                response_metadata={"fixture": True},
+                raw_payload=(
+                    header + "2026-07-30,100,102,99,101,101,1000,0,0\n"
+                ).encode(),
             )
-        ).mappings().all()
-    assert rows
-    return AssetContextSnapshot.model_validate(
-        {
-            "contract_version": "v0.22.0",
-            "selection_kind": "fixed_asset_set",
-            "asset_context_key": rows[0]["set_key"],
-            "asset_registry_release_id": str(rows[0]["asset_registry_release_id"]),
-            "asset_registry_artifact_id": str(rows[0]["artifact_id"]),
-            "asset_registry_catalog_version": rows[0]["catalog_version"],
-            "asset_set_definition_id": str(rows[0]["asset_set_definition_id"]),
-            "members": [
-                {
-                    "ordinal": row["ordinal"],
-                    "security_id": str(row["security_id"]),
-                    "security_key": row["security_key"],
-                    "instrument_type": row["instrument_type"],
-                }
-                for row in rows
-            ],
-        }
+        )
+        snapshot_ids.append(snapshot.artifact_id)
+    CanonicalDataPublicationService(engine).publish_market(
+        tuple(snapshot_ids), calendar.artifact_id, version_number=1
+    )
+    with engine.connect() as connection:
+        resolved = GraphWorkspaceContextResolver().resolve(
+            connection,
+            asset_context_key=DEFAULT_ASSET_CONTEXT_KEY,
+            data_input_keys=(CANONICAL_MARKET_INPUT,),
+        )
+    return (
+        AssetContextSnapshot.model_validate(resolved.asset_context_document),
+        ResolvedDataBindingSnapshot.model_validate(
+            resolved.resolved_data_binding_document
+        ),
     )
 
 

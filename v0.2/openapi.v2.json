@@ -3307,6 +3307,18 @@
             "title": "Compile Attempt Id",
             "type": "string"
           },
+          "compiled_execution_data_context_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Compiled Execution Data Context Id"
+          },
           "compiled_research_graph_id": {
             "format": "uuid",
             "title": "Compiled Research Graph Id",
@@ -3319,6 +3331,40 @@
             "format": "uuid",
             "title": "Draft Intent Id",
             "type": "string"
+          },
+          "execution_data_context_artifact_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Execution Data Context Artifact Id"
+          },
+          "execution_data_context_fingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Execution Data Context Fingerprint"
+          },
+          "execution_data_context_reused": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Execution Data Context Reused"
           },
           "graph_artifact_id": {
             "format": "uuid",

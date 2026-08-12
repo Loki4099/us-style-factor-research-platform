@@ -716,6 +716,35 @@ class GraphDraftCompileResponse(ApiModel):
     graph_artifact_id: UUID
     graph_fingerprint: str
     reused: bool
+    # Nullable only for exact replay of pre-execution-context compile responses.
+    # Every newly compiled Graph Draft publishes all four values.
+    compiled_execution_data_context_id: UUID | None = None
+    execution_data_context_artifact_id: UUID | None = None
+    execution_data_context_fingerprint: str | None = None
+    execution_data_context_reused: bool | None = None
+
+    @model_validator(mode="after")
+    def validate_execution_data_context_identity(self) -> GraphDraftCompileResponse:
+        context_identity = (
+            self.compiled_execution_data_context_id,
+            self.execution_data_context_artifact_id,
+            self.execution_data_context_fingerprint,
+            self.execution_data_context_reused,
+        )
+        present = tuple(value is not None for value in context_identity)
+        if any(present) and not all(present):
+            raise ValueError(
+                "Compiled Execution Data Context identity must be wholly present or absent"
+            )
+        fingerprint = self.execution_data_context_fingerprint
+        if fingerprint is not None and (
+            len(fingerprint) != 64
+            or any(character not in "0123456789abcdef" for character in fingerprint)
+        ):
+            raise ValueError(
+                "Compiled Execution Data Context fingerprint must be lowercase sha256"
+            )
+        return self
 
 
 class GraphSuiteSubmitRequest(ApiModel):

@@ -14,6 +14,7 @@ from sqlalchemy.engine import Connection, RowMapping
 
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.v022.compiler_service import GraphCompilerService
+from style_rotation.v022.execution_context import ResolvedDataBindingSnapshot
 from style_rotation.v022.graph import (
     AggregationSelection,
     AssetContextSnapshot,
@@ -141,6 +142,33 @@ class GraphDraftCompileResult:
     graph_artifact_id: uuid.UUID
     graph_fingerprint: str
     reused: bool
+    compiled_execution_data_context_id: uuid.UUID | None = None
+    execution_data_context_artifact_id: uuid.UUID | None = None
+    execution_data_context_fingerprint: str | None = None
+    execution_data_context_reused: bool | None = None
+
+    def __post_init__(self) -> None:
+        context_identity = (
+            self.compiled_execution_data_context_id,
+            self.execution_data_context_artifact_id,
+            self.execution_data_context_fingerprint,
+            self.execution_data_context_reused,
+        )
+        present = tuple(value is not None for value in context_identity)
+        if any(present) and not all(present):
+            raise ValueError(
+                "Compiled Execution Data Context identity must be wholly present or absent"
+            )
+        if self.execution_data_context_fingerprint is not None and (
+            len(self.execution_data_context_fingerprint) != 64
+            or any(
+                character not in "0123456789abcdef"
+                for character in self.execution_data_context_fingerprint
+            )
+        ):
+            raise ValueError(
+                "Compiled Execution Data Context fingerprint must be lowercase sha256"
+            )
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -152,6 +180,20 @@ class GraphDraftCompileResult:
             "graph_artifact_id": str(self.graph_artifact_id),
             "graph_fingerprint": self.graph_fingerprint,
             "reused": self.reused,
+            "compiled_execution_data_context_id": (
+                str(self.compiled_execution_data_context_id)
+                if self.compiled_execution_data_context_id is not None
+                else None
+            ),
+            "execution_data_context_artifact_id": (
+                str(self.execution_data_context_artifact_id)
+                if self.execution_data_context_artifact_id is not None
+                else None
+            ),
+            "execution_data_context_fingerprint": (
+                self.execution_data_context_fingerprint
+            ),
+            "execution_data_context_reused": self.execution_data_context_reused,
         }
 
 
@@ -908,6 +950,30 @@ class GraphDraftService:
             )
             return self._get(connection, graph_draft_id, lock=False)
 
+    def replay_compile(
+        self,
+        graph_draft_id: uuid.UUID,
+        *,
+        expected_revision: int,
+        actor_key: str,
+        idempotency_key: uuid.UUID,
+    ) -> GraphDraftCompileResult | None:
+        fingerprint = sha256_hexdigest(
+            {
+                "graph_draft_id": graph_draft_id,
+                "expected_revision": expected_revision,
+            }
+        )
+        with self._engine.connect() as connection:
+            replay = self._command_replay(
+                connection,
+                actor_key,
+                "compile_graph_draft",
+                idempotency_key,
+                fingerprint,
+            )
+        return self._compile_result(replay) if replay is not None else None
+
     def compile(
         self,
         graph_draft_id: uuid.UUID,
@@ -922,7 +988,9 @@ class GraphDraftService:
         }
         fingerprint = sha256_hexdigest(request)
         with self._engine.begin() as connection:
-            snapshot = self._get(connection, graph_draft_id, lock=True)
+            self._lock_command_key(
+                connection, actor_key, "compile_graph_draft", idempotency_key
+            )
             replay = self._command_replay(
                 connection,
                 actor_key,
@@ -932,6 +1000,7 @@ class GraphDraftService:
             )
             if replay is not None:
                 return self._compile_result(replay)
+            snapshot = self._get(connection, graph_draft_id, lock=True)
             if snapshot.revision != expected_revision:
                 raise GraphDraftRevisionConflict(snapshot.revision)
             self._require_current_catalog(connection, snapshot)
@@ -980,18 +1049,16 @@ class GraphDraftService:
                 intent=intent,
                 actor_key=actor_key,
             )
-            selected_strategy_presets = cast(
-                dict[str, list[str]],
-                snapshot.intent.get("strategy_parameter_preset_keys", {}),
+            asset_context_snapshot = AssetContextSnapshot.model_validate(
+                snapshot.asset_context
             )
-            asset_context_snapshot = (
-                AssetContextSnapshot.model_validate(snapshot.asset_context)
-                if any(selected_strategy_presets.values())
-                else None
+            resolved_data_binding_snapshot = ResolvedDataBindingSnapshot.model_validate(
+                snapshot.resolved_data_binding
             )
             outcome = self._compiler.compile(
                 bridge.draft_intent_id,
                 asset_context_snapshot=asset_context_snapshot,
+                resolved_data_binding_snapshot=resolved_data_binding_snapshot,
             )
             result = GraphDraftCompileResult(
                 graph_draft_id,
@@ -1002,6 +1069,10 @@ class GraphDraftService:
                 outcome.graph_artifact_id,
                 outcome.graph_fingerprint,
                 outcome.reused,
+                outcome.compiled_execution_data_context_id,
+                outcome.execution_data_context_artifact_id,
+                outcome.execution_data_context_fingerprint,
+                outcome.execution_data_context_reused,
             )
             connection.execute(
                 text(
@@ -1090,6 +1161,18 @@ class GraphDraftService:
             uuid.UUID(document["graph_artifact_id"]),
             document["graph_fingerprint"],
             bool(document["reused"]),
+            (
+                uuid.UUID(document["compiled_execution_data_context_id"])
+                if document.get("compiled_execution_data_context_id") is not None
+                else None
+            ),
+            (
+                uuid.UUID(document["execution_data_context_artifact_id"])
+                if document.get("execution_data_context_artifact_id") is not None
+                else None
+            ),
+            document.get("execution_data_context_fingerprint"),
+            document.get("execution_data_context_reused"),
         )
 
     def _mutate(

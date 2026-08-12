@@ -2310,6 +2310,8 @@ export interface components {
              * Format: uuid
              */
             compile_attempt_id: string;
+            /** Compiled Execution Data Context Id */
+            compiled_execution_data_context_id?: string | null;
             /**
              * Compiled Research Graph Id
              * Format: uuid
@@ -2321,6 +2323,12 @@ export interface components {
              * Format: uuid
              */
             draft_intent_id: string;
+            /** Execution Data Context Artifact Id */
+            execution_data_context_artifact_id?: string | null;
+            /** Execution Data Context Fingerprint */
+            execution_data_context_fingerprint?: string | null;
+            /** Execution Data Context Reused */
+            execution_data_context_reused?: boolean | null;
             /**
              * Graph Artifact Id
              * Format: uuid

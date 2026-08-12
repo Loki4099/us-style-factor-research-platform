@@ -52,7 +52,7 @@ def test_recovery_drills_fail_closed_and_publish_typed_rollback_evidence(
             INSERT INTO ops.backup_record (
               backup_record_id,system_version,schema_revision,git_commit,dump_sha256,
               storage_reference,byte_count,status,verified_at,restore_tested_at
-            ) VALUES (:id,'0.22.0','20260812_75_v022_strategy_preset','abcdef1',:hash,
+            ) VALUES (:id,'0.22.0','20260812_76_v022_exec_context','abcdef1',:hash,
                       'controlled-test.dump',100,'restore_tested',:now,:now)
         """), {"id": backup_id, "hash": "a" * 64, "now": now})
 

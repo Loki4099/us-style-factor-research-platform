@@ -31,6 +31,7 @@ from style_rotation.v022.draft_service import (
     CascadeConfirmationRequired,
     ChangePreviewExpired,
     GraphCatalogRebaseRequired,
+    GraphDraftCompileResult,
     GraphDraftEventResult,
     GraphDraftIdempotencyConflict,
     GraphDraftRevisionConflict,
@@ -99,7 +100,7 @@ CONTEXT = CatalogPublicationContext(
 
 class _Reader:
     def database_revision(self) -> str:
-        return "20260812_75_v022_strategy_preset"
+        return "20260812_76_v022_exec_context"
 
 
 def _publish_workspace_context(engine: Engine) -> None:
@@ -252,6 +253,29 @@ def test_graph_draft_revision_idempotency_and_locked_cascade() -> None:
     ]
 
     compile_key = uuid.uuid4()
+    def compile_once() -> GraphDraftCompileResult:
+        return service.compile(
+            draft.graph_draft_id,
+            expected_revision=2,
+            actor_key="m3_researcher",
+            idempotency_key=compile_key,
+        )
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        first_compile, concurrent_replay = tuple(
+            executor.map(lambda _index: compile_once(), range(2))
+        )
+    assert first_compile.compile_attempt_id == concurrent_replay.compile_attempt_id
+    with engine.connect() as connection:
+        attempt_count = connection.scalar(
+            text(
+                "SELECT count(*) FROM workspace.v022_compile_attempt "
+                "WHERE draft_intent_id=:draft"
+            ),
+            {"draft": first_compile.draft_intent_id},
+        )
+    assert attempt_count == 1
+
     compiled = client.post(
         f"/api/v2/workspace/graph-drafts/{draft.graph_draft_id}/compile",
         json={
@@ -260,19 +284,10 @@ def test_graph_draft_revision_idempotency_and_locked_cascade() -> None:
             "idempotency_key": str(compile_key),
         },
     )
-    replayed_compile = client.post(
-        f"/api/v2/workspace/graph-drafts/{draft.graph_draft_id}/compile",
-        json={
-            "expected_revision": 2,
-            "actor_key": "m3_researcher",
-            "idempotency_key": str(compile_key),
-        },
-    )
     assert compiled.status_code == 200
-    assert replayed_compile.status_code == 200
     compiled_payload = compiled.json()
     assert compiled_payload["graph_draft_revision"] == 2
-    assert compiled_payload["compile_attempt_id"] == replayed_compile.json()["compile_attempt_id"]
+    assert compiled_payload["compile_attempt_id"] == str(first_compile.compile_attempt_id)
     assert service.get(draft.graph_draft_id).revision == 2
 
     reused_compile = service.compile(

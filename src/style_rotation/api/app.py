@@ -1606,6 +1606,16 @@ def create_app(
         if graph_drafts is None:
             raise HTTPException(status_code=503, detail="Graph Draft commands unavailable")
         actor_key = authenticated_actor(request.actor_key)
+        replayed = graph_drafts.replay_compile(
+            graph_draft_id,
+            expected_revision=request.expected_revision,
+            actor_key=actor_key,
+            idempotency_key=request.idempotency_key,
+        )
+        if replayed is not None:
+            return GraphDraftCompileResponse(
+                context=_context(), quality=QualitySummary(state="ok"), **replayed.to_dict()
+            )
         require_mutation("v022_research")
         outcome = graph_drafts.compile(
             graph_draft_id,

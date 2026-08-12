@@ -12,6 +12,11 @@ from sqlalchemy.engine import Connection
 
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.lineage.service import ArtifactService, DependencyInput
+from style_rotation.v022.execution_context import (
+    ExecutionDataContextPublication,
+    ExecutionDataContextService,
+    ResolvedDataBindingSnapshot,
+)
 from style_rotation.v022.graph import (
     AggregationSpec,
     AssetContextSnapshot,
@@ -44,6 +49,10 @@ class CompileOutcome:
     graph_artifact_id: uuid.UUID
     graph_fingerprint: str
     reused: bool
+    compiled_execution_data_context_id: uuid.UUID | None = None
+    execution_data_context_artifact_id: uuid.UUID | None = None
+    execution_data_context_fingerprint: str | None = None
+    execution_data_context_reused: bool | None = None
 
 
 class GraphCompilerService:
@@ -196,6 +205,7 @@ class GraphCompilerService:
         draft_intent_id: uuid.UUID,
         *,
         asset_context_snapshot: AssetContextSnapshot | None = None,
+        resolved_data_binding_snapshot: ResolvedDataBindingSnapshot | None = None,
     ) -> CompileOutcome:
         context_preflight_error: ValueError | None = None
         asset_registry_artifact_id: uuid.UUID | None = None
@@ -211,6 +221,21 @@ class GraphCompilerService:
             intent = DraftIntent.model_validate(row["intent_document"])
             catalog = load_graph_catalog(connection, row["catalog_release_id"])
             requires_asset_context = _requires_asset_context_snapshot(intent, catalog)
+            requires_execution_context = bool(
+                connection.scalar(
+                    text(
+                        "SELECT EXISTS (SELECT 1 "
+                        "FROM workspace.v022_catalog_release_component "
+                        "WHERE catalog_release_id=:release "
+                        "AND component_kind='strategy_parameter_preset_version')"
+                    ),
+                    {"release": row["catalog_release_id"]},
+                )
+            )
+            execution_context_requested = (
+                asset_context_snapshot is not None
+                or resolved_data_binding_snapshot is not None
+            )
             release_artifact_id = connection.scalar(
                 text(
                     "SELECT artifact_id FROM workspace.v022_catalog_release "
@@ -219,10 +244,33 @@ class GraphCompilerService:
                 {"id": row["catalog_release_id"]},
             )
             try:
+                if execution_context_requested and (
+                    asset_context_snapshot is None
+                    or resolved_data_binding_snapshot is None
+                ):
+                    raise ValueError(
+                        "exact_execution_data_context_incomplete: Asset Context and "
+                        "Resolved Data Binding must be provided together"
+                    )
+                if requires_execution_context and not execution_context_requested:
+                    raise ValueError(
+                        "exact_execution_data_context_required: this Catalog Release "
+                        "requires complete immutable execution data identities"
+                    )
+                if resolved_data_binding_snapshot is not None and (
+                    sha256_hexdigest(
+                        resolved_data_binding_snapshot.model_dump(mode="json")
+                    )
+                    != intent.resolved_data_binding_fingerprint
+                ):
+                    raise ValueError(
+                        "resolved_data_binding_snapshot_mismatch: frozen Data Binding "
+                        "fingerprint does not match the Draft Intent"
+                    )
                 asset_registry_artifact_id = _validated_asset_context_artifact(
                     connection,
                     intent,
-                    asset_context_snapshot if requires_asset_context else None,
+                    asset_context_snapshot if execution_context_requested else None,
                 )
             except ValueError as error:
                 context_preflight_error = error
@@ -267,7 +315,8 @@ class GraphCompilerService:
                         "context": json.dumps(
                             _compile_context_document(
                                 intent,
-                                asset_context_snapshot if requires_asset_context else None,
+                                asset_context_snapshot,
+                                resolved_data_binding_snapshot,
                                 include_fingerprints=requires_asset_context,
                             ),
                             sort_keys=True,
@@ -283,7 +332,11 @@ class GraphCompilerService:
         dependencies = [
             DependencyInput(cast(uuid.UUID, release_artifact_id), "catalog_release", 0)
         ]
-        if asset_registry_artifact_id is not None:
+        # Keep pre-preset Graph Artifact lineage byte-for-byte compatible.  The
+        # downstream Execution Data Context owns the complete Registry/Dataset/
+        # Calendar closure; only parameterized Graphs already required the
+        # Registry directly at the compiler boundary.
+        if asset_registry_artifact_id is not None and requires_asset_context:
             dependencies.append(
                 DependencyInput(
                     asset_registry_artifact_id,
@@ -306,7 +359,7 @@ class GraphCompilerService:
                 compiled=compiled,
             ),
         )
-        with self._engine.begin() as connection:
+        with self._engine.connect() as connection:
             graph_id = connection.scalar(
                 text(
                     "SELECT compiled_research_graph_id FROM workspace.compiled_research_graph "
@@ -314,15 +367,31 @@ class GraphCompilerService:
                 ),
                 {"artifact": publication.artifact_id},
             )
-            attempt_id = uuid.uuid4()
-            request_fingerprint = sha256_hexdigest(
-                {
-                    "draft_intent_id": draft_intent_id,
-                    "draft_revision": row["revision"],
-                    "compiler_version": self._compiler_version,
-                    "graph_fingerprint": compiled.graph_fingerprint,
-                }
+        execution_context: ExecutionDataContextPublication | None = None
+        if execution_context_requested:
+            if asset_context_snapshot is None or resolved_data_binding_snapshot is None:
+                raise AssertionError("Execution context preflight did not reject partial identity")
+            execution_context = ExecutionDataContextService(self._engine).publish(
+                cast(uuid.UUID, graph_id),
+                asset_context_snapshot.model_dump(mode="json"),
+                resolved_data_binding_snapshot.model_dump(mode="json"),
             )
+        with self._engine.begin() as connection:
+            attempt_id = uuid.uuid4()
+            request_identity = {
+                "draft_intent_id": draft_intent_id,
+                "draft_revision": row["revision"],
+                "compiler_version": self._compiler_version,
+                "graph_fingerprint": compiled.graph_fingerprint,
+            }
+            # Preserve the exact pre-execution-context request identity for old
+            # Catalog releases.  Only a compile that actually owns a Context
+            # extends the fingerprint document.
+            if execution_context is not None:
+                request_identity["execution_data_context_fingerprint"] = (
+                    execution_context.context_fingerprint
+                )
+            request_fingerprint = sha256_hexdigest(request_identity)
             connection.execute(
                 text(
                     """
@@ -343,8 +412,10 @@ class GraphCompilerService:
                     "context": json.dumps(
                         _compile_context_document(
                             intent,
-                            asset_context_snapshot if requires_asset_context else None,
+                            asset_context_snapshot,
+                            resolved_data_binding_snapshot,
                             include_fingerprints=True,
+                            execution_context=execution_context,
                         ),
                         sort_keys=True,
                     ),
@@ -358,6 +429,18 @@ class GraphCompilerService:
             publication.artifact_id,
             compiled.graph_fingerprint,
             publication.reused,
+            (
+                execution_context.context_id
+                if execution_context is not None
+                else None
+            ),
+            execution_context.artifact_id if execution_context is not None else None,
+            (
+                execution_context.context_fingerprint
+                if execution_context is not None
+                else None
+            ),
+            execution_context.reused if execution_context is not None else None,
         )
 
     def _write_graph(
@@ -814,8 +897,10 @@ def _requires_asset_context_snapshot(
 def _compile_context_document(
     intent: DraftIntent,
     snapshot: AssetContextSnapshot | None,
+    resolved_data_binding: ResolvedDataBindingSnapshot | None,
     *,
     include_fingerprints: bool,
+    execution_context: ExecutionDataContextPublication | None = None,
 ) -> dict[str, object]:
     document: dict[str, object] = {}
     if include_fingerprints:
@@ -829,6 +914,15 @@ def _compile_context_document(
         )
     if snapshot is not None:
         document["asset_context_snapshot"] = snapshot.model_dump(mode="json")
+    if resolved_data_binding is not None:
+        document["resolved_data_binding_snapshot"] = resolved_data_binding.model_dump(
+            mode="json"
+        )
+    if execution_context is not None:
+        document["compiled_execution_data_context_id"] = str(execution_context.context_id)
+        document["execution_data_context_fingerprint"] = (
+            execution_context.context_fingerprint
+        )
     return document
 
 
