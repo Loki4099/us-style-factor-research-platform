@@ -9,11 +9,13 @@ from typing import Literal, NoReturn
 from sqlalchemy import Engine, bindparam, text
 from sqlalchemy.engine import Connection, RowMapping
 
+from style_rotation.catalog.versioning import semantic_version_number
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.v022.dag import WorkKind
 from style_rotation.v022.runtime_contract import V022RuntimeContractError
 
 CONTRACT_VERSION = "v0.22.0"
+RUNTIME_CATALOG_VERSION = semantic_version_number("0.22.6")
 
 ProductionKind = Literal["raw_input", "node_output", "layer_projection"]
 
@@ -813,7 +815,7 @@ def _load_suite_header(
         or row["graph_artifact_version"] != 1
         or row["graph_artifact_status"] != "published"
         or row["release_key"] != "bird_v022_catalog"
-        or row["release_version"] != 6
+        or row["release_version"] != RUNTIME_CATALOG_VERSION
         or row["release_contract_version"] != CONTRACT_VERSION
         or row["catalog_release_artifact_status"] != "published"
         or row["risk_contract_version"] != CONTRACT_VERSION

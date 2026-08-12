@@ -6,16 +6,49 @@ from style_rotation.v022.workspace_view import (
     ExplicitFeature,
     GraphWorkspacePreviewService,
     WorkspacePreviewIntent,
+    representative_workspace_service,
 )
 
 ROOT = Path(__file__).parents[2]
 MANIFEST = ROOT / "v0.22/catalogs/releases/catalog_release.v0.22.1.json"
 CURRENT_MANIFEST = ROOT / "v0.22/catalogs/releases/catalog_release.v0.22.4.json"
 DEFENSE_MANIFEST = ROOT / "v0.22/catalogs/releases/catalog_release.v0.22.5.json"
+RUNTIME_MANIFEST = ROOT / "v0.22/catalogs/releases/catalog_release.v0.22.6.json"
 
 
 def _service() -> GraphWorkspacePreviewService:
     return GraphWorkspacePreviewService.from_manifest(MANIFEST)
+
+
+def test_production_workspace_uses_runtime_catalog_without_mutating_old_intent() -> None:
+    production = representative_workspace_service()
+    expected = GraphWorkspacePreviewService.from_manifest(RUNTIME_MANIFEST)
+    old_intent = {
+        "explicit_features": [
+            {"feature_key": "return_continuation__w120", "stage_no": 3}
+        ],
+        "aggregation_family_keys": ["flat_equal_weight_mean"],
+        "aggregation_parameter_preset_keys": {
+            "flat_equal_weight_mean": ["signal_equal_v1"]
+        },
+        "strategy_keys": ["cross_section_rank_top_k_parity"],
+        "strategy_parameter_preset_keys": {
+            "cross_section_rank_top_k_parity": ["k2"]
+        },
+        "defense_keys": ["none"],
+    }
+    frozen_old_intent = {
+        key: value.copy() if isinstance(value, list) else value.copy()
+        for key, value in old_intent.items()
+    }
+
+    rebased, removals = production.rebase_intent(old_intent)
+
+    assert production.catalog_identity() == expected.catalog_identity()
+    assert production.catalog_identity()["catalog_version"] == "0.22.6"
+    assert old_intent == frozen_old_intent
+    assert rebased == old_intent
+    assert all(not removed for removed in removals.values())
 
 
 def _variant(view: dict[str, object], stage: int, key: str) -> dict[str, object]:

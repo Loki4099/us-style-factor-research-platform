@@ -7,8 +7,10 @@ from pathlib import Path
 
 import pytest
 
+from style_rotation.catalog.versioning import semantic_version_number
 from style_rotation.v022.runtime_contract import V022RuntimeContractError
 from style_rotation.v022.suite_runtime_planner import (
+    RUNTIME_CATALOG_VERSION,
     ExactSourceMaterialization,
     RuntimeAggregation,
     RuntimeAggregationInput,
@@ -28,6 +30,11 @@ HASH_A = "a" * 64
 HASH_B = "b" * 64
 HASH_C = "c" * 64
 HASH_D = "d" * 64
+
+
+def test_runtime_catalog_version_uses_persisted_semantic_identity() -> None:
+    assert semantic_version_number("0.22.6") == RUNTIME_CATALOG_VERSION
+    assert RUNTIME_CATALOG_VERSION == 22007
 
 
 def _id(key: str) -> uuid.UUID:
