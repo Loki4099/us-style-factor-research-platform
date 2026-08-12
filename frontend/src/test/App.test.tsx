@@ -20,6 +20,18 @@ const capabilities = {
 const artifacts = {
   context: health.context, quality: health.quality, items: [], total: 0, limit: 100, offset: 0,
 };
+const hiddenReleaseControl = {
+  context: health.context,
+  quality: health.quality,
+  state: "hidden",
+  transition_sequence: 0,
+  transition_artifact_id: null,
+  default_contract: "v0.21",
+  maintenance_read_only: false,
+  shadow_runtime_allowed: false,
+  v021_research_creation_allowed: true,
+  v022_explicit_creation_allowed: false,
+};
 const assetCatalog = {
   context: health.context,
   quality: health.quality,
@@ -440,6 +452,7 @@ let productDetailCalls = 0;
 let experimentOverviewFixture: Record<string, unknown> | null = null;
 let suiteStatusFixture: Record<string, unknown> | null = null;
 let workspaceOptionsFixture: Record<string, unknown> | null = null;
+let releaseControlFixture: Record<string, unknown> | null = hiddenReleaseControl;
 let requestedSuiteStatusIds: string[] = [];
 
 beforeEach(async () => {
@@ -451,6 +464,7 @@ beforeEach(async () => {
   experimentOverviewFixture = null;
   suiteStatusFixture = null;
   workspaceOptionsFixture = null;
+  releaseControlFixture = hiddenReleaseControl;
   requestedSuiteStatusIds = [];
   await i18n.changeLanguage("zh-CN");
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
@@ -463,6 +477,12 @@ beforeEach(async () => {
         roles: ["researcher", "operator"],
         authentication_source: "trusted_local_config",
       }), { status: 200, headers: { "Content-Type": "application/json" } });
+    }
+    if (url.endsWith("/api/v2/release-control")) {
+      if (!releaseControlFixture) {
+        return new Response(JSON.stringify({ message: "Release control unavailable" }), { status: 503, headers: { "Content-Type": "application/json" } });
+      }
+      return new Response(JSON.stringify(releaseControlFixture), { status: 200, headers: { "Content-Type": "application/json" } });
     }
     if (url.includes("/workspace/drafts/")) {
       if (init?.method === "PUT") {
@@ -524,6 +544,93 @@ test("renders the v0.21 Workspace as the default page", async () => {
   expect(screen.getByText("US Style Rotation 4 ETF Sample v1")).toBeInTheDocument();
   expect(screen.getByText("候鸟实验室")).toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "数据" })).not.toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "因子" })).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "加工层 1" })).not.toBeInTheDocument();
+});
+
+test("hidden release shows the split v0.22 navigation without creating a Graph Draft", async () => {
+  renderRoute("/workspace-v022?lang=zh-CN&frequency=weekly");
+
+  expect(await screen.findByRole("heading", { name: "v0.22 研究编辑尚未开放" })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "加工层 1" })).toHaveAttribute("href", expect.stringContaining("/workspace-v022/processing-1"));
+  expect(screen.getByRole("link", { name: "加工层 2" })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "加工层 3" })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "聚合层" })).toBeInTheDocument();
+  expect(screen.queryByText("三层加工工作台")).not.toBeInTheDocument();
+  const graphCreates = vi.mocked(globalThis.fetch).mock.calls.filter(([input, init]) => (
+    String(input).endsWith("/api/v2/workspace/graph-drafts") && init?.method === "POST"
+  ));
+  expect(graphCreates).toHaveLength(0);
+});
+
+test("default v0.22 contract replaces the legacy Factor Signal Model navigation", async () => {
+  releaseControlFixture = {
+    ...hiddenReleaseControl,
+    state: "default",
+    default_contract: "v0.22",
+    transition_sequence: 3,
+    v021_research_creation_allowed: false,
+    v022_explicit_creation_allowed: true,
+  };
+  renderRoute("/experiments?lang=zh-CN");
+
+  expect(await screen.findByRole("heading", { name: "策略实验与可追溯绩效" })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "加工层 1" })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "加工层 2" })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "加工层 3" })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "聚合层" })).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "因子" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "信号" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "模型" })).not.toBeInTheDocument();
+});
+
+test("release-control failure fails closed without mounting a writable legacy Workspace", async () => {
+  releaseControlFixture = null;
+  renderRoute("/?lang=zh-CN");
+
+  expect(await screen.findByRole("heading", { name: "无法验证研究发布状态" })).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "因子" })).not.toBeInTheDocument();
+  expect(vi.mocked(globalThis.fetch).mock.calls.some(([input]) => String(input).includes("/workspace/drafts/"))).toBe(false);
+});
+
+test("maintenance mode mounts no writable research provider", async () => {
+  releaseControlFixture = {
+    ...hiddenReleaseControl,
+    state: "maintenance_read_only",
+    transition_sequence: 4,
+    maintenance_read_only: true,
+    v021_research_creation_allowed: false,
+    v022_explicit_creation_allowed: false,
+  };
+  renderRoute("/?lang=zh-CN");
+
+  expect(await screen.findByRole("heading", { name: "系统处于维护只读状态" })).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "因子" })).not.toBeInTheDocument();
+  expect(vi.mocked(globalThis.fetch).mock.calls.some(([input]) => String(input).includes("/workspace/drafts/"))).toBe(false);
+});
+
+test("default v0.22 blocks direct legacy editing deep links", async () => {
+  releaseControlFixture = {
+    ...hiddenReleaseControl,
+    state: "default",
+    default_contract: "v0.22",
+    transition_sequence: 3,
+    v021_research_creation_allowed: false,
+    v022_explicit_creation_allowed: true,
+  };
+  renderRoute("/factors?lang=zh-CN");
+
+  expect(await screen.findByRole("heading", { name: "v0.21 研究编辑已关闭" })).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "因子库与参数选择" })).not.toBeInTheDocument();
+  expect(vi.mocked(globalThis.fetch).mock.calls.some(([input]) => String(input).includes("/factors/overview"))).toBe(false);
+});
+
+test("hidden release ignores a spoofed v0.22 contract query", async () => {
+  renderRoute("/experiments?lang=zh-CN&contract=v0.22");
+
+  expect(await screen.findByRole("heading", { name: "策略实验与可追溯绩效" })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "因子" })).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "加工层 1" })).not.toBeInTheDocument();
 });
 
 test("legacy Workspace options without asset input blockers still render", async () => {

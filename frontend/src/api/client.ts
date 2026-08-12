@@ -3,6 +3,7 @@ import type { components } from "./schema.generated";
 export type HealthResponse = components["schemas"]["HealthResponse"];
 export type CapabilitiesResponse = components["schemas"]["CapabilitiesResponse"];
 export type SessionContextResponse = components["schemas"]["SessionContextResponse"];
+export type V022ReleaseControlResponse = components["schemas"]["V022ReleaseControlResponse"];
 export type ArtifactListResponse = components["schemas"]["ArtifactListResponse"];
 export type ArtifactDetailResponse = components["schemas"]["ArtifactDetailResponse"];
 export type LineageManifestResponse = components["schemas"]["LineageManifestResponse"];
@@ -136,6 +137,7 @@ function assetCatalogPage(filters: AssetCatalogFilters = {}) {
 export const api = {
   health: () => getJson<HealthResponse>("/api/v2/health"),
   session: authenticatedSession,
+  releaseControl: () => getJson<V022ReleaseControlResponse>("/api/v2/release-control"),
   capabilities: () => getJson<CapabilitiesResponse>("/api/v2/capabilities"),
   assets: assetCatalogPage,
   allAssets: async (filters: Omit<AssetCatalogFilters, "limit" | "offset"> = {}) => {

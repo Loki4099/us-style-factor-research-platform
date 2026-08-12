@@ -1,6 +1,7 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useLocation, useNavigate } from "react-router-dom";
 
 import {
   api,
@@ -14,17 +15,19 @@ import {
 
 type StageNo = 0 | 1 | 2 | 3;
 type StageTab = StageNo | "aggregation" | "strategy" | "review";
+export type GraphWorkspaceView = "context" | 1 | 2 | 3 | "aggregation" | "strategy" | "review";
 type StageView = GraphDerivedView["stages"][number];
 type Family = StageView["families"][number];
 type Occurrence = Family["variants"][number];
 
 const stageNames = ["Raw Input", "Processing 1", "Processing 2", "Processing 3"] as const;
 
-export function GraphWorkspacePage() {
+export function GraphWorkspacePage({ view }: { view: GraphWorkspaceView }) {
   const { i18n } = useTranslation();
   const chinese = (i18n.resolvedLanguage ?? "zh-CN") === "zh-CN";
+  const location = useLocation();
+  const navigate = useNavigate();
   const graph = useGraphDraft();
-  const [tab, setTab] = useState<StageTab>(3);
   const [inspected, setInspected] = useState<Occurrence | null>(null);
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
@@ -37,7 +40,17 @@ export function GraphWorkspacePage() {
   const aggregations = data?.aggregations
     .filter((item) => item.selected)
     .map((item) => item.family_key) ?? [];
-  const stageNo = typeof tab === "number" ? tab : 3;
+  const stageNo: StageNo = view === "context" ? 0 : typeof view === "number" ? view : 3;
+  const pageCopy = graphPageCopy(view, chinese);
+  const navigateToView = (target: StageTab) => {
+    const prefix = location.pathname.startsWith("/workspace-v022/") ? "/workspace-v022" : "";
+    const path = target === 0 ? "context"
+      : typeof target === "number" ? `processing-${target}`
+      : target === "strategy" ? (prefix ? "strategy" : "strategy-configuration")
+      : target === "review" ? (prefix ? "review" : "research-review")
+      : "aggregation";
+    navigate(`${prefix}/${path}${location.search}`);
+  };
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedSearch(search), 250);
     return () => window.clearTimeout(timer);
@@ -64,7 +77,7 @@ export function GraphWorkspacePage() {
     ),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => lastPage.next_cursor ?? undefined,
-    enabled: typeof tab === "number" && Boolean(graph.snapshot),
+    enabled: (view === "context" || typeof view === "number") && Boolean(graph.snapshot),
     retry: false,
   });
   useEffect(() => {
@@ -99,10 +112,8 @@ export function GraphWorkspacePage() {
     <header className="page-heading graph-workspace-heading">
       <div>
         <p className="eyebrow">WORKSPACE / v0.22 PERSISTENT GRAPH DRAFT</p>
-        <h1>{chinese ? "三层加工工作台" : "Three-stage processing workspace"}</h1>
-        <p>{chinese
-          ? "从上游向下探索，或直接选择最终信号，由后端解析并保存完整人工血缘。"
-          : "Explore forward, or select final signals and let the backend resolve and persist their human-designed lineage."}</p>
+        <h1>{pageCopy.title}</h1>
+        <p>{pageCopy.subtitle}</p>
       </div>
       <span className={`graph-api-state ${graph.loading || graph.busy || graph.pendingCommandCount ? "pending" : "ready"}`}>
         {graph.queuePaused
@@ -142,26 +153,7 @@ export function GraphWorkspacePage() {
         label={chinese ? "资产上下文" : "Asset context"}
         value={String(graph.snapshot?.asset_context.asset_context_key ?? "—")}
       />
-      <button
-        type="button"
-        disabled={graph.busy || graph.pendingCommandCount > 0 || !data}
-        onClick={() => { void graph.loadRepresentative(); setTab(3); }}
-      >{chinese ? "载入三条代表链" : "Load representative chains"}</button>
     </section>
-
-    <nav className="graph-stage-nav" aria-label={chinese ? "加工层导航" : "Processing stage navigation"}>
-      {([0, 1, 2, 3] as const).map((stage) => <StageButton
-        key={stage}
-        active={tab === stage}
-        index={`0${stage}`}
-        name={stageNames[stage]}
-        count={data ? `${data.stages[stage].explicit_count} + ${data.stages[stage].required_count}` : "—"}
-        onClick={() => setTab(stage)}
-      />)}
-      <StageButton active={tab === "aggregation"} index="04" name={chinese ? "聚合层" : "Aggregation"} count={aggregations.length} onClick={() => setTab("aggregation")} />
-      <StageButton active={tab === "strategy"} index="05" name={chinese ? "策略 / 防御" : "Strategy / Defense"} count={data?.summary.strategy_branch_count ?? "—"} onClick={() => setTab("strategy")} />
-      <StageButton active={tab === "review"} index="06" name="Review" count={data?.blockers.length ?? "—"} onClick={() => setTab("review")} />
-    </nav>
 
     {graph.error ? <section className="graph-message error">
       <strong>{chinese ? "Graph Draft 命令失败" : "Graph Draft command failed"}</strong>
@@ -169,8 +161,8 @@ export function GraphWorkspacePage() {
       {graph.queuePaused ? <button type="button" onClick={() => void graph.reload()}>{chinese ? "重新加载并继续队列" : "Reload and resume queue"}</button> : null}
     </section> : null}
     {graph.loading ? <section className="graph-message"><strong>{chinese ? "正在恢复草稿" : "Restoring Graph Draft"}</strong></section> : null}
-    {typeof tab === "number" && data ? <StagePanel
-      stage={data.stages[tab]}
+    {(view === "context" || typeof view === "number") && data ? <StagePanel
+      stage={data.stages[stageNo]}
       pinned={pinnedFamilies}
       catalog={catalogFamilies}
       totalCatalog={familyQuery.data?.pages[0]?.total_catalog_family_count ?? 0}
@@ -190,12 +182,12 @@ export function GraphWorkspacePage() {
       onBatchSelect={(items) => void graph.selectFeatureBatch(items.map((item) => ({ featureKey: item.feature_key, stageNo: item.stage_no })))}
       onInspect={setInspected}
     /> : null}
-    {tab === "aggregation" && data ? <AggregationPanel data={data} selected={aggregations} onChange={changeAggregation} onPresetChange={changeAggregationPresets} chinese={chinese} /> : null}
-    {tab === "strategy" && data ? <StrategyDefensePanel data={data} chinese={chinese} onStrategy={(key, selected) => void graph.toggleStrategy(key, selected)} onDefense={(key, selected) => void graph.toggleDefense(key, selected)} /> : null}
-    {tab === "review" && data ? <ReviewPanel
+    {view === "aggregation" && data ? <AggregationPanel data={data} selected={aggregations} onChange={changeAggregation} onPresetChange={changeAggregationPresets} chinese={chinese} /> : null}
+    {view === "strategy" && data ? <StrategyDefensePanel data={data} chinese={chinese} onStrategy={(key, selected) => void graph.toggleStrategy(key, selected)} onDefense={(key, selected) => void graph.toggleDefense(key, selected)} /> : null}
+    {view === "review" && data ? <ReviewPanel
       data={data}
       chinese={chinese}
-      onNavigate={setTab}
+      onNavigate={navigateToView}
       onCompile={() => void graph.compile()}
       busy={graph.busy || graph.pendingCommandCount > 0}
       compiledFingerprint={graph.lastCompile?.graph_fingerprint ?? null}
@@ -215,12 +207,32 @@ function Metric({ label, value }: { label: string; value: string | number }) {
   return <div><span>{label}</span><strong>{value}</strong></div>;
 }
 
-function StageButton({ active, index, name, count, onClick }: { active: boolean; index: string; name: string; count: string | number; onClick: () => void }) {
-  return <button type="button" className={active ? "active" : ""} aria-pressed={active} onClick={onClick}><span>{index}</span><strong>{name}</strong><small>{count}</small></button>;
+function graphPageCopy(view: GraphWorkspaceView, chinese: boolean) {
+  if (chinese) {
+    if (view === "context") return { title: "资产与原始输入", subtitle: "查看当前研究资产上下文和已发布 Raw Input；原始输入不占用三个加工层的深度。" };
+    if (view === 1) return { title: "加工层 1", subtitle: "从合法原始输入出发，选择系统已经部署的第一层加工或透传结果。" };
+    if (view === 2) return { title: "加工层 2", subtitle: "上游选择约束当前可用节点；也可以直接选择下游结果并由系统反向点亮祖先。" };
+    if (view === 3) return { title: "加工层 3", subtitle: "本层的显式选择构成最终信号输入；只有这些信号会进入唯一聚合层。" };
+    if (view === "aggregation") return { title: "聚合层", subtitle: "选择一个能够完整接受全部最终信号的聚合器，并明确选择其参数预设。" };
+    if (view === "strategy") return { title: "策略与防御", subtitle: "为同一研究图选择横截面策略及可选防御策略；不同组合形成独立实验分支。" };
+    return { title: "检查并编译", subtitle: "检查最终信号、聚合器、策略、防御、资源准入与精确分支，再编译不可变研究图；本页尚不启动实验。" };
+  }
+  if (view === "context") return { title: "Assets and raw inputs", subtitle: "Inspect the research asset context and published raw inputs. Raw inputs do not consume any of the three processing stages." };
+  if (view === 1) return { title: "Processing 1", subtitle: "Start from legal raw inputs and select the first published transformation or pass-through results." };
+  if (view === 2) return { title: "Processing 2", subtitle: "Upstream choices constrain legal nodes, while downstream selection can resolve and illuminate its ancestors." };
+  if (view === 3) return { title: "Processing 3", subtitle: "Explicit selections here are the final signals. Only this exact set enters the single aggregation layer." };
+  if (view === "aggregation") return { title: "Aggregation", subtitle: "Choose one aggregator that accepts the complete final-signal set and select its explicit parameter presets." };
+  if (view === "strategy") return { title: "Strategy and defense", subtitle: "Select cross-sectional and optional defensive policies for this graph; each combination becomes an independent experiment branch." };
+  return { title: "Review and compile", subtitle: "Review final signals, aggregation, strategy, defense, resource admission, and exact branches before compiling an immutable graph. This page does not start an experiment yet." };
+}
+
+function stageName(stageNo: StageNo, chinese: boolean) {
+  if (!chinese) return stageNames[stageNo];
+  return stageNo === 0 ? "原始输入" : `加工层 ${stageNo}`;
 }
 
 function StagePanel({ stage, pinned, catalog, totalCatalog, search, availability, loading, loadingMore, hasMore, error, pendingLabels, chinese, onSearch, onAvailability, onLoadMore, onRetry, onToggle, onBatchSelect, onInspect }: { stage: StageView; pinned: Family[]; catalog: Family[]; totalCatalog: number; search: string; availability: "all" | "ready" | "requires_ancestors" | "hard_incompatible"; loading: boolean; loadingMore: boolean; hasMore: boolean; error: string | null; pendingLabels: Set<string>; chinese: boolean; onSearch: (value: string) => void; onAvailability: (value: "all" | "ready" | "requires_ancestors" | "hard_incompatible") => void; onLoadMore: () => void; onRetry: () => void; onToggle: (item: Occurrence) => void; onBatchSelect: (items: Occurrence[]) => void; onInspect: (item: Occurrence) => void }) {
-  return <section className="graph-stage-panel"><header><div><p className="eyebrow">STAGE {stage.stage_no} / CONSISTENT CATALOG VIEW</p><h2>{stageNames[stage.stage_no]}</h2></div><button type="button" onClick={() => downloadStageManifest({ ...stage, families: pinned })}>{chinese ? "导出本层血缘清单" : "Export lineage manifest"}</button></header>{pinned.length ? <FamilySection title={chinese ? "已选择与自动需要" : "Selected and required"} families={pinned} pendingLabels={pendingLabels} chinese={chinese} onToggle={onToggle} onBatchSelect={onBatchSelect} onInspect={onInspect} /> : null}<div className="graph-catalog-toolbar"><label><span>{chinese ? "搜索目录" : "Search catalog"}</span><input type="search" value={search} placeholder={chinese ? "名称、Key 或经济含义" : "Name, key or research meaning"} onChange={(event) => onSearch(event.target.value)} /></label><label><span>{chinese ? "合法性" : "Availability"}</span><select value={availability} onChange={(event) => onAvailability(event.target.value as typeof availability)}><option value="all">{chinese ? "全部" : "All"}</option><option value="ready">Ready</option><option value="requires_ancestors">{chinese ? "需补齐祖先" : "Requires ancestors"}</option><option value="hard_incompatible">{chinese ? "不兼容" : "Incompatible"}</option></select></label><output aria-live="polite">{loading ? (chinese ? "正在加载…" : "Loading…") : `${catalog.length} / ${totalCatalog}`}</output></div>{error ? <div className="graph-message error" role="alert"><span>{error}</span><button type="button" onClick={onRetry}>{chinese ? "重新载入" : "Retry"}</button></div> : null}{!loading && !error ? <FamilySection title={chinese ? "可选目录" : "Available catalog"} families={catalog} pendingLabels={pendingLabels} chinese={chinese} onToggle={onToggle} onBatchSelect={onBatchSelect} onInspect={onInspect} /> : null}{hasMore ? <button type="button" className="graph-load-more" disabled={loadingMore} onClick={onLoadMore}>{loadingMore ? (chinese ? "加载中…" : "Loading…") : (chinese ? "加载更多 Family" : "Load more families")}</button> : null}</section>;
+  return <section className="graph-stage-panel"><header><div><p className="eyebrow">STAGE {stage.stage_no} / CONSISTENT CATALOG VIEW</p><h2>{stageName(stage.stage_no, chinese)}</h2></div><button type="button" onClick={() => downloadStageManifest({ ...stage, families: pinned })}>{chinese ? "导出本层血缘清单" : "Export lineage manifest"}</button></header>{pinned.length ? <FamilySection title={chinese ? "已选择与自动需要" : "Selected and required"} families={pinned} pendingLabels={pendingLabels} chinese={chinese} onToggle={onToggle} onBatchSelect={onBatchSelect} onInspect={onInspect} /> : null}<div className="graph-catalog-toolbar"><label><span>{chinese ? "搜索目录" : "Search catalog"}</span><input type="search" value={search} placeholder={chinese ? "名称、Key 或经济含义" : "Name, key or research meaning"} onChange={(event) => onSearch(event.target.value)} /></label><label><span>{chinese ? "合法性" : "Availability"}</span><select value={availability} onChange={(event) => onAvailability(event.target.value as typeof availability)}><option value="all">{chinese ? "全部" : "All"}</option><option value="ready">Ready</option><option value="requires_ancestors">{chinese ? "需补齐祖先" : "Requires ancestors"}</option><option value="hard_incompatible">{chinese ? "不兼容" : "Incompatible"}</option></select></label><output aria-live="polite">{loading ? (chinese ? "正在加载…" : "Loading…") : `${catalog.length} / ${totalCatalog}`}</output></div>{error ? <div className="graph-message error" role="alert"><span>{error}</span><button type="button" onClick={onRetry}>{chinese ? "重新载入" : "Retry"}</button></div> : null}{!loading && !error ? <FamilySection title={chinese ? "可选目录" : "Available catalog"} families={catalog} pendingLabels={pendingLabels} chinese={chinese} onToggle={onToggle} onBatchSelect={onBatchSelect} onInspect={onInspect} /> : null}{hasMore ? <button type="button" className="graph-load-more" disabled={loadingMore} onClick={onLoadMore}>{loadingMore ? (chinese ? "加载中…" : "Loading…") : (chinese ? "加载更多 Family" : "Load more families")}</button> : null}</section>;
 }
 
 function FamilySection({ title, families, pendingLabels, chinese, onToggle, onBatchSelect, onInspect }: { title: string; families: Family[]; pendingLabels: Set<string>; chinese: boolean; onToggle: (item: Occurrence) => void; onBatchSelect: (items: Occurrence[]) => void; onInspect: (item: Occurrence) => void }) {

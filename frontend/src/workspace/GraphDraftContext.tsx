@@ -17,6 +17,7 @@ import {
   type GraphDraftSnapshotResponse,
   type GraphWorkspacePreviewResponse,
 } from "../api/client";
+import { V022_RELEASE_CONTROL_QUERY_KEY } from "../release/useV022ReleaseControl";
 
 const STORAGE_KEY = "style-rotation-v022-graph-draft";
 const QUERY_KEY = ["v022-graph-draft", "browser_default_v1"] as const;
@@ -96,6 +97,11 @@ export function GraphDraftProvider({ children }: { children: ReactNode }) {
   });
 
   const current = () => queryClient.getQueryData<GraphDraftSnapshotResponse>(QUERY_KEY);
+  const invalidateReleaseAdmission = (caught: unknown) => {
+    if (caught instanceof ApiClientError && caught.code === "mutation_admission_blocked") {
+      void queryClient.invalidateQueries({ queryKey: V022_RELEASE_CONTROL_QUERY_KEY });
+    }
+  };
   const storeSnapshot = (snapshot: GraphDraftSnapshotResponse) => {
     queryClient.setQueryData(QUERY_KEY, snapshot);
     revisionChannel.current?.postMessage({
@@ -122,6 +128,7 @@ export function GraphDraftProvider({ children }: { children: ReactNode }) {
       storeSnapshot(next);
       return next;
     } catch (caught) {
+      invalidateReleaseAdmission(caught);
       if (caught instanceof ApiClientError && caught.code === "draft_revision_conflict") {
         await reloadAfterConflict();
       }
@@ -136,6 +143,7 @@ export function GraphDraftProvider({ children }: { children: ReactNode }) {
     try {
       await action();
     } catch (caught) {
+      invalidateReleaseAdmission(caught);
       setError(caught instanceof Error ? caught.message : String(caught));
     } finally {
       setBusy(false);
@@ -171,6 +179,7 @@ export function GraphDraftProvider({ children }: { children: ReactNode }) {
           storeSnapshot(next);
           command.resolve();
         } catch (caught) {
+          invalidateReleaseAdmission(caught);
           command.resolve();
           if (caught instanceof ApiClientError && caught.code === "draft_revision_conflict") {
             pausedQueue.current = true;
@@ -226,6 +235,12 @@ export function GraphDraftProvider({ children }: { children: ReactNode }) {
     setError(null);
     void processCommandQueue();
   };
+
+  useEffect(() => {
+    invalidateReleaseAdmission(query.error);
+  // Release admission is refreshed only when the Graph query itself fails.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query.error]);
 
   useEffect(() => {
     if (!("BroadcastChannel" in window)) return undefined;

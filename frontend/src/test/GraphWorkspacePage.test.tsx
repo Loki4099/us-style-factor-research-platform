@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { Link, MemoryRouter, Outlet, Route, Routes } from "react-router-dom";
 import { beforeEach, expect, test, vi } from "vitest";
 
 import {
@@ -23,6 +24,18 @@ function QueueHarness({ prefix = "" }: { prefix?: string }) {
     <output aria-label={`${prefix}revision`}>{graph.snapshot?.revision ?? 0}</output>
     <button type="button" onClick={() => void graph.reload()}>{prefix}Resume</button>
   </div>;
+}
+
+function GraphRouteHarness() {
+  return <GraphDraftProvider>
+    <nav>
+      <Link to="/processing-1">Layer 1</Link>
+      <Link to="/processing-2">Layer 2</Link>
+      <Link to="/processing-3">Layer 3</Link>
+      <Link to="/aggregation">Aggregation</Link>
+    </nav>
+    <Outlet />
+  </GraphDraftProvider>;
 }
 
 class TestBroadcastChannel {
@@ -268,11 +281,11 @@ test("final signal selection is persisted as a draft event and pinned", async ()
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <GraphDraftProvider><GraphWorkspacePage /></GraphDraftProvider>
+      <MemoryRouter><GraphDraftProvider><GraphWorkspacePage view={3} /></GraphDraftProvider></MemoryRouter>
     </QueryClientProvider>,
   );
 
-  expect(await screen.findByRole("heading", { name: "三层加工工作台" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "加工层 3" })).toBeInTheDocument();
   fireEvent.click(await screen.findByRole("button", { name: "加入聚合输入" }));
 
   await waitFor(() => expect(api.applyGraphDraftEvent).toHaveBeenCalledWith(
@@ -308,20 +321,58 @@ test("final signal selection is persisted as a draft event and pinned", async ()
   expect(screen.getByRole("heading", { name: /已选择与自动需要/ })).toBeInTheDocument();
 });
 
+test("split processing routes share one Graph Draft provider and exact stage mapping", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={["/processing-1"]}>
+        <Routes>
+          <Route element={<GraphRouteHarness />}>
+            <Route path="processing-1" element={<GraphWorkspacePage view={1} />} />
+            <Route path="processing-2" element={<GraphWorkspacePage view={2} />} />
+            <Route path="processing-3" element={<GraphWorkspacePage view={3} />} />
+            <Route path="aggregation" element={<GraphWorkspacePage view="aggregation" />} />
+          </Route>
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+  expect(await screen.findByRole("heading", { level: 1, name: "加工层 1" })).toBeInTheDocument();
+  await waitFor(() => expect(api.graphStageFamilies).toHaveBeenCalledWith(
+    "11111111-1111-4111-8111-111111111111",
+    expect.objectContaining({ stageNo: 1 }),
+  ));
+  fireEvent.click(screen.getByRole("link", { name: "Layer 2" }));
+  expect(await screen.findByRole("heading", { level: 1, name: "加工层 2" })).toBeInTheDocument();
+  await waitFor(() => expect(api.graphStageFamilies).toHaveBeenCalledWith(
+    "11111111-1111-4111-8111-111111111111",
+    expect.objectContaining({ stageNo: 2 }),
+  ));
+  fireEvent.click(screen.getByRole("link", { name: "Layer 3" }));
+  expect(await screen.findByRole("heading", { level: 1, name: "加工层 3" })).toBeInTheDocument();
+  await waitFor(() => expect(api.graphStageFamilies).toHaveBeenCalledWith(
+    "11111111-1111-4111-8111-111111111111",
+    expect.objectContaining({ stageNo: 3 }),
+  ));
+  fireEvent.click(screen.getByRole("link", { name: "Aggregation" }));
+  expect(await screen.findByRole("heading", { level: 1, name: "聚合层" })).toBeInTheDocument();
+  expect(api.createGraphDraft).toHaveBeenCalledTimes(1);
+});
+
 test("review exposes structural resource admission before compile", async () => {
   vi.mocked(api.createGraphDraft).mockResolvedValue(snapshot(true));
   selectedState = true;
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <GraphDraftProvider><GraphWorkspacePage /></GraphDraftProvider>
+      <MemoryRouter><GraphDraftProvider><GraphWorkspacePage view="review" /></GraphDraftProvider></MemoryRouter>
     </QueryClientProvider>,
   );
 
   await waitFor(() => expect(
     screen.getByRole("button", { name: "Clone current revision" }),
   ).toBeEnabled());
-  fireEvent.click(screen.getByRole("button", { name: /Review/ }));
   expect(screen.getByText("v022-m0-policy-v0.22.0")).toBeInTheDocument();
   expect(screen.getByText("4 occurrences · 3 edges · 7 work items")).toBeInTheDocument();
   expect(screen.getByText("1 / 7")).toBeInTheDocument();
@@ -405,16 +456,15 @@ test("a confirmed revision is broadcast and reloaded by another tab", async () =
 
 test("aggregation presets and defense variants are persisted as explicit events", async () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
+  const result = render(
     <QueryClientProvider client={client}>
-      <GraphDraftProvider><GraphWorkspacePage /></GraphDraftProvider>
+      <MemoryRouter><GraphDraftProvider><GraphWorkspacePage view="aggregation" /></GraphDraftProvider></MemoryRouter>
     </QueryClientProvider>,
   );
   await waitFor(() => expect(
     screen.getByRole("button", { name: "Clone current revision" }),
   ).toBeEnabled());
 
-  fireEvent.click(screen.getByRole("button", { name: /聚合层/ }));
   fireEvent.click(screen.getByRole("checkbox", { name: "signal_equal_v1" }));
   await waitFor(() => expect(api.applyGraphDraftEvent).toHaveBeenCalledWith(
     "11111111-1111-4111-8111-111111111111",
@@ -425,7 +475,12 @@ test("aggregation presets and defense variants are persisted as explicit events"
     }),
   ));
 
-  fireEvent.click(screen.getByRole("button", { name: /策略 \/ 防御/ }));
+  result.rerender(
+    <QueryClientProvider client={client}>
+      <MemoryRouter><GraphDraftProvider><GraphWorkspacePage view="strategy" /></GraphDraftProvider></MemoryRouter>
+    </QueryClientProvider>,
+  );
+  await screen.findByRole("heading", { name: "策略与防御" });
   fireEvent.click(screen.getAllByRole("button", { name: "加入防御分支" })[0]);
   await waitFor(() => expect(api.applyGraphDraftEvent).toHaveBeenCalledWith(
     "11111111-1111-4111-8111-111111111111",
