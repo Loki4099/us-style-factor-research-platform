@@ -104,6 +104,11 @@ export function GraphDraftProvider({ children }: { children: ReactNode }) {
   };
   const storeSnapshot = (snapshot: GraphDraftSnapshotResponse) => {
     queryClient.setQueryData(QUERY_KEY, snapshot);
+    setLastCompile((compiled) => compiled
+      && compiled.graph_draft_id === snapshot.graph_draft_id
+      && compiled.graph_draft_revision === snapshot.revision
+      ? compiled
+      : null);
     revisionChannel.current?.postMessage({
       sourceId: sourceId.current,
       graphDraftId: snapshot.graph_draft_id,

@@ -360,13 +360,13 @@ test("split processing routes share one Graph Draft provider and exact stage map
   expect(api.createGraphDraft).toHaveBeenCalledTimes(1);
 });
 
-test("review exposes structural resource admission before compile", async () => {
+test("strategy page embeds structural resource admission before compile", async () => {
   vi.mocked(api.createGraphDraft).mockResolvedValue(snapshot(true));
   selectedState = true;
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter><GraphDraftProvider><GraphWorkspacePage view="review" /></GraphDraftProvider></MemoryRouter>
+      <MemoryRouter><GraphDraftProvider><GraphWorkspacePage view="strategy" /></GraphDraftProvider></MemoryRouter>
     </QueryClientProvider>,
   );
 
@@ -374,8 +374,78 @@ test("review exposes structural resource admission before compile", async () => 
     screen.getByRole("button", { name: "Clone current revision" }),
   ).toBeEnabled());
   expect(screen.getByText("v022-m0-policy-v0.22.0")).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "配置检查与编译" })).toBeInTheDocument();
   expect(screen.getByText("4 occurrences · 3 edges · 7 work items")).toBeInTheDocument();
   expect(screen.getByText("1 / 7")).toBeInTheDocument();
+});
+
+test("configuration blockers keep whole-graph compilation visibly disabled", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter><GraphDraftProvider><GraphWorkspacePage view="strategy" /></GraphDraftProvider></MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+  expect(await screen.findByText("尚不能编译")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "编译整个研究图" })).toBeDisabled();
+});
+
+test("strategy changes disable compile while queued and stale compile fingerprints disappear", async () => {
+  vi.mocked(api.createGraphDraft).mockResolvedValue(snapshot(true));
+  selectedState = true;
+  vi.spyOn(api, "compileGraphDraft").mockResolvedValue({
+    context: { api_version: "v2", system_version: "0.22.0", read_only: false },
+    quality: { state: "ok", codes: [] },
+    compile_attempt_id: "33333333-3333-4333-8333-333333333333",
+    compiled_research_graph_id: "44444444-4444-4444-8444-444444444444",
+    draft_intent_id: "55555555-5555-4555-8555-555555555555",
+    graph_artifact_id: "66666666-6666-4666-8666-666666666666",
+    graph_draft_id: "11111111-1111-4111-8111-111111111111",
+    graph_draft_revision: 2,
+    graph_fingerprint: "f".repeat(64),
+    reused: false,
+  });
+  let resolveMutation!: (snapshot: GraphDraftSnapshotResponse) => void;
+  vi.mocked(api.applyGraphDraftEvent).mockImplementation(() => new Promise((resolve) => {
+    resolveMutation = resolve;
+  }));
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter><GraphDraftProvider><GraphWorkspacePage view="strategy" /></GraphDraftProvider></MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+  const compile = await screen.findByRole("button", { name: "编译整个研究图" });
+  await waitFor(() => expect(compile).toBeEnabled());
+  fireEvent.click(compile);
+  expect(await screen.findByText("f".repeat(64))).toBeInTheDocument();
+
+  fireEvent.click(screen.getAllByRole("button", { name: "加入防御分支" })[0]);
+  await waitFor(() => expect(compile).toBeDisabled());
+  resolveMutation({ ...snapshot(true), revision: 3 });
+  await waitFor(() => expect(compile).toBeEnabled());
+  expect(screen.queryByText("f".repeat(64))).not.toBeInTheDocument();
+});
+
+test("a paused mutation queue keeps whole-graph compilation disabled", async () => {
+  vi.mocked(api.createGraphDraft).mockResolvedValue(snapshot(true));
+  selectedState = true;
+  vi.mocked(api.applyGraphDraftEvent).mockRejectedValueOnce(new ApiClientError("stale revision", 409, "draft_revision_conflict"));
+  vi.spyOn(api, "graphDraft").mockResolvedValue({ ...snapshot(true), revision: 3 });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter><GraphDraftProvider><GraphWorkspacePage view="strategy" /></GraphDraftProvider></MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+  const compile = await screen.findByRole("button", { name: "编译整个研究图" });
+  await waitFor(() => expect(compile).toBeEnabled());
+  fireEvent.click(screen.getAllByRole("button", { name: "加入防御分支" })[0]);
+  await waitFor(() => expect(compile).toBeDisabled());
+  expect(await screen.findByText("stale revision")).toBeInTheDocument();
 });
 
 test("rapid commands use each server-confirmed revision in order", async () => {

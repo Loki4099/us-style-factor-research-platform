@@ -48,7 +48,6 @@ function v022Navigation(prefix: "" | "/workspace-v022") {
       label: "nav.products",
       items: [
         ["nav.strategies", prefix ? `${prefix}/strategy` : "/strategy-configuration"],
-        ["nav.review", prefix ? `${prefix}/review` : "/research-review"],
         ["nav.experiments", "/experiments"],
         ["nav.products", "/products"],
       ],

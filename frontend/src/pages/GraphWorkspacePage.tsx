@@ -14,8 +14,8 @@ import {
 } from "../workspace/GraphDraftContext";
 
 type StageNo = 0 | 1 | 2 | 3;
-type StageTab = StageNo | "aggregation" | "strategy" | "review";
-export type GraphWorkspaceView = "context" | 1 | 2 | 3 | "aggregation" | "strategy" | "review";
+type StageTab = StageNo | "aggregation" | "strategy";
+export type GraphWorkspaceView = "context" | 1 | 2 | 3 | "aggregation" | "strategy";
 type StageView = GraphDerivedView["stages"][number];
 type Family = StageView["families"][number];
 type Occurrence = Family["variants"][number];
@@ -40,6 +40,11 @@ export function GraphWorkspacePage({ view }: { view: GraphWorkspaceView }) {
   const aggregations = data?.aggregations
     .filter((item) => item.selected)
     .map((item) => item.family_key) ?? [];
+  const currentCompileFingerprint = graph.lastCompile
+    && graph.lastCompile.graph_draft_id === graph.snapshot?.graph_draft_id
+    && graph.lastCompile.graph_draft_revision === graph.snapshot?.revision
+    ? graph.lastCompile.graph_fingerprint
+    : null;
   const stageNo: StageNo = view === "context" ? 0 : typeof view === "number" ? view : 3;
   const pageCopy = graphPageCopy(view, chinese);
   const navigateToView = (target: StageTab) => {
@@ -47,7 +52,6 @@ export function GraphWorkspacePage({ view }: { view: GraphWorkspaceView }) {
     const path = target === 0 ? "context"
       : typeof target === "number" ? `processing-${target}`
       : target === "strategy" ? (prefix ? "strategy" : "strategy-configuration")
-      : target === "review" ? (prefix ? "review" : "research-review")
       : "aggregation";
     navigate(`${prefix}/${path}${location.search}`);
   };
@@ -183,15 +187,17 @@ export function GraphWorkspacePage({ view }: { view: GraphWorkspaceView }) {
       onInspect={setInspected}
     /> : null}
     {view === "aggregation" && data ? <AggregationPanel data={data} selected={aggregations} onChange={changeAggregation} onPresetChange={changeAggregationPresets} chinese={chinese} /> : null}
-    {view === "strategy" && data ? <StrategyDefensePanel data={data} chinese={chinese} onStrategy={(key, selected) => void graph.toggleStrategy(key, selected)} onDefense={(key, selected) => void graph.toggleDefense(key, selected)} /> : null}
-    {view === "review" && data ? <ReviewPanel
-      data={data}
-      chinese={chinese}
-      onNavigate={navigateToView}
-      onCompile={() => void graph.compile()}
-      busy={graph.busy || graph.pendingCommandCount > 0}
-      compiledFingerprint={graph.lastCompile?.graph_fingerprint ?? null}
-    /> : null}
+    {view === "strategy" && data ? <div className="graph-strategy-flow">
+      <StrategyDefensePanel data={data} chinese={chinese} onStrategy={(key, selected) => void graph.toggleStrategy(key, selected)} onDefense={(key, selected) => void graph.toggleDefense(key, selected)} />
+      <ReviewPanel
+        data={data}
+        chinese={chinese}
+        onNavigate={navigateToView}
+        onCompile={() => void graph.compile()}
+        disabled={graph.busy || graph.pendingCommandCount > 0 || graph.queuePaused || Boolean(graph.pendingImpact)}
+        compiledFingerprint={currentCompileFingerprint}
+      />
+    </div> : null}
     {inspected ? <LineageDrawer item={inspected} chinese={chinese} onClose={() => setInspected(null)} /> : null}
     {graph.pendingImpact ? <CascadeDialog
       preview={graph.pendingImpact}
@@ -214,16 +220,14 @@ function graphPageCopy(view: GraphWorkspaceView, chinese: boolean) {
     if (view === 2) return { title: "加工层 2", subtitle: "上游选择约束当前可用节点；也可以直接选择下游结果并由系统反向点亮祖先。" };
     if (view === 3) return { title: "加工层 3", subtitle: "本层的显式选择构成最终信号输入；只有这些信号会进入唯一聚合层。" };
     if (view === "aggregation") return { title: "聚合层", subtitle: "选择一个能够完整接受全部最终信号的聚合器，并明确选择其参数预设。" };
-    if (view === "strategy") return { title: "策略与防御", subtitle: "为同一研究图选择横截面策略及可选防御策略；不同组合形成独立实验分支。" };
-    return { title: "检查并编译", subtitle: "检查最终信号、聚合器、策略、防御、资源准入与精确分支，再编译不可变研究图；本页尚不启动实验。" };
+    return { title: "策略与防御", subtitle: "选择横截面策略及可选防御策略；页面底部会检查完整配置并编译整个研究图，它不是新的加工层。" };
   }
   if (view === "context") return { title: "Assets and raw inputs", subtitle: "Inspect the research asset context and published raw inputs. Raw inputs do not consume any of the three processing stages." };
   if (view === 1) return { title: "Processing 1", subtitle: "Start from legal raw inputs and select the first published transformation or pass-through results." };
   if (view === 2) return { title: "Processing 2", subtitle: "Upstream choices constrain legal nodes, while downstream selection can resolve and illuminate its ancestors." };
   if (view === 3) return { title: "Processing 3", subtitle: "Explicit selections here are the final signals. Only this exact set enters the single aggregation layer." };
   if (view === "aggregation") return { title: "Aggregation", subtitle: "Choose one aggregator that accepts the complete final-signal set and select its explicit parameter presets." };
-  if (view === "strategy") return { title: "Strategy and defense", subtitle: "Select cross-sectional and optional defensive policies for this graph; each combination becomes an independent experiment branch." };
-  return { title: "Review and compile", subtitle: "Review final signals, aggregation, strategy, defense, resource admission, and exact branches before compiling an immutable graph. This page does not start an experiment yet." };
+  return { title: "Strategy and defense", subtitle: "Select cross-sectional and optional defensive policies. The bottom of this page validates the complete configuration and compiles the whole research graph; it is not another processing layer." };
 }
 
 function stageName(stageNo: StageNo, chinese: boolean) {
@@ -254,8 +258,59 @@ function StrategyDefensePanel({ data, chinese, onStrategy, onDefense }: { data: 
   return <section className="graph-stage-panel"><header><div><p className="eyebrow">STRATEGY / DEFENSE BRANCH AXES</p><h2>{chinese ? "横截面策略与防御配置" : "Cross-sectional strategy and defense"}</h2></div><strong>{data.summary.strategy_branch_count} {chinese ? "个分支" : "branches"}</strong></header><div className="strategy-defense-grid"><div><h3>Strategy</h3>{data.strategies.map((item) => <article className={`aggregation-card${item.selected ? " selected" : ""}`} key={item.variant_key}><small>{item.family_key}</small><h3>{item.name}</h3><code>{item.variant_key}</code><p>{item.supported_frequencies.join(" · ")}</p><pre>{JSON.stringify(item.parameters, null, 2)}</pre><button type="button" disabled={!item.compatible && !item.selected} aria-pressed={item.selected} onClick={() => onStrategy(item.variant_key, item.selected)}>{item.selected ? (chinese ? "取消策略" : "Deselect strategy") : (chinese ? "选择策略" : "Select strategy")}</button>{item.reason_codes.map((reason) => <small key={reason}>{reason}</small>)}</article>)}</div><div><h3>Defense</h3>{data.defenses.map((item) => <article className={`aggregation-card${item.selected ? " selected" : ""}`} key={item.variant_key}><small>{item.family_key}</small><h3>{item.name}</h3><code>{item.variant_key}</code><pre>{JSON.stringify(item.parameters, null, 2)}</pre><button type="button" aria-pressed={item.selected} onClick={() => onDefense(item.variant_key, item.selected)}>{item.selected ? (chinese ? "取消防御分支" : "Deselect defense") : (chinese ? "加入防御分支" : "Select defense")}</button></article>)}</div></div></section>;
 }
 
-function ReviewPanel({ data, chinese, onNavigate, onCompile, busy, compiledFingerprint }: { data: GraphDerivedView; chinese: boolean; onNavigate: (tab: StageTab) => void; onCompile: () => void; busy: boolean; compiledFingerprint: string | null }) {
-  return <section className="graph-stage-panel graph-review"><header><div><p className="eyebrow">REVIEW / EXACT DERIVED STATE</p><h2>{chinese ? "实验前汇总" : "Pre-experiment review"}</h2></div><code>{data.derived_state_fingerprint.slice(0, 16)}</code></header><div className="review-grid"><article><span>{chinese ? "最终信号" : "Final signals"}</span><strong>{data.aggregation_inputs.length}</strong>{data.aggregation_inputs.map((key) => <code key={key}>{key}</code>)}<button type="button" onClick={() => onNavigate(3)}>{chinese ? "返回加工层 3" : "Back to Stage 3"}</button></article><article><span>{chinese ? "聚合器 / Preset" : "Aggregators / presets"}</span><strong>{data.aggregations.filter((item) => item.selected).length}</strong>{data.aggregations.filter((item) => item.selected).map((item) => <code key={item.family_key}>{item.family_key}: {item.selected_parameter_presets.join(", ") || "no-axis"}</code>)}<button type="button" onClick={() => onNavigate("aggregation")}>{chinese ? "调整聚合层" : "Edit aggregation"}</button></article><article><span>Strategy / Defense</span>{data.strategies.filter((item) => item.selected).map((item) => <code key={item.variant_key}>{item.variant_key}</code>)}{data.defenses.filter((item) => item.selected).map((item) => <code key={item.variant_key}>{item.variant_key}</code>)}<button type="button" onClick={() => onNavigate("strategy")}>{chinese ? "调整策略与防御" : "Edit strategy and defense"}</button></article><article><span>{chinese ? "预计实验分支 / Cell" : "Expected branches / cells"}</span><strong>{data.summary.strategy_branch_count} / {data.summary.backtest_cell_count}</strong><small>{data.frequency} · {data.catalog_release.catalog_version}</small></article><article><span>{chinese ? "资源准入" : "Resource admission"}</span><strong>{data.resources.state}</strong><small>{data.resources.policy_id}</small><code>{data.resources.estimates.feature_occurrences} occurrences · {data.resources.estimates.graph_edges} edges · {data.resources.estimates.work_items} work items</code></article></div>{data.blockers.length ? <div className="graph-blockers"><strong>{chinese ? "尚不能编译" : "Not ready to compile"}</strong>{data.blockers.map((item) => <p key={`${item.layer}-${item.object_key}`}>{item.layer} · {item.object_key}: {item.reason_codes.join(" · ")}</p>)}</div> : <div className="graph-ready"><strong>{chinese ? "派生状态与资源准入合法" : "Derived state and resource admission are valid"}</strong><button type="button" disabled={busy} onClick={onCompile}>{chinese ? "编译精确研究图" : "Compile exact research graph"}</button>{compiledFingerprint ? <code>{compiledFingerprint}</code> : null}</div>}</section>;
+function ReviewPanel({ data, chinese, onNavigate, onCompile, disabled, compiledFingerprint }: { data: GraphDerivedView; chinese: boolean; onNavigate: (tab: StageTab) => void; onCompile: () => void; disabled: boolean; compiledFingerprint: string | null }) {
+  const selectedAggregations = data.aggregations.filter((item) => item.selected);
+  return <section className="graph-stage-panel graph-review" id="configuration-review">
+    <header>
+      <div>
+        <p className="eyebrow">CONFIGURATION REVIEW / EXACT DERIVED STATE</p>
+        <h2>{chinese ? "配置检查与编译" : "Configuration review and compile"}</h2>
+        <p>{chinese
+          ? "这是策略工作流的提交前检查区，不是加工层；编译整个研究图，但尚不启动实验。"
+          : "This is the pre-submit validation area in the strategy workflow, not a processing layer. It compiles the whole research graph but does not start an experiment."}</p>
+      </div>
+      <code>{data.derived_state_fingerprint.slice(0, 16)}</code>
+    </header>
+    <div className="review-grid">
+      <article>
+        <span>{chinese ? "最终信号" : "Final signals"}</span>
+        <strong>{data.aggregation_inputs.length}</strong>
+        {data.aggregation_inputs.map((key) => <code key={key}>{key}</code>)}
+        <button type="button" onClick={() => onNavigate(3)}>{chinese ? "返回加工层 3" : "Back to Stage 3"}</button>
+      </article>
+      <article>
+        <span>{chinese ? "聚合器 / Preset" : "Aggregators / presets"}</span>
+        <strong>{selectedAggregations.length}</strong>
+        {selectedAggregations.map((item) => <code key={item.family_key}>{item.family_key}: {item.selected_parameter_presets.join(", ") || "no-axis"}</code>)}
+        <button type="button" onClick={() => onNavigate("aggregation")}>{chinese ? "调整聚合层" : "Edit aggregation"}</button>
+      </article>
+      <article>
+        <span>Strategy / Defense</span>
+        {data.strategies.filter((item) => item.selected).map((item) => <code key={item.variant_key}>{item.variant_key}</code>)}
+        {data.defenses.filter((item) => item.selected).map((item) => <code key={item.variant_key}>{item.variant_key}</code>)}
+      </article>
+      <article>
+        <span>{chinese ? "预计实验分支 / Cell" : "Expected branches / cells"}</span>
+        <strong>{data.summary.strategy_branch_count} / {data.summary.backtest_cell_count}</strong>
+        <small>{data.frequency} · {data.catalog_release.catalog_version}</small>
+      </article>
+      <article>
+        <span>{chinese ? "资源准入" : "Resource admission"}</span>
+        <strong>{data.resources.state}</strong>
+        <small>{data.resources.policy_id}</small>
+        <code>{data.resources.estimates.feature_occurrences} occurrences · {data.resources.estimates.graph_edges} edges · {data.resources.estimates.work_items} work items</code>
+      </article>
+    </div>
+    {data.blockers.length ? <div className="graph-blockers">
+      <strong>{chinese ? "尚不能编译" : "Not ready to compile"}</strong>
+      {data.blockers.map((item) => <p key={`${item.layer}-${item.object_key}`}>{item.layer} · {item.object_key}: {item.reason_codes.join(" · ")}</p>)}
+      <button type="button" disabled>{chinese ? "编译整个研究图" : "Compile the whole research graph"}</button>
+    </div> : <div className="graph-ready">
+      <strong>{chinese ? "派生状态与资源准入合法" : "Derived state and resource admission are valid"}</strong>
+      <button type="button" disabled={disabled} onClick={onCompile}>{chinese ? "编译整个研究图" : "Compile the whole research graph"}</button>
+      {compiledFingerprint ? <code>{compiledFingerprint}</code> : null}
+    </div>}
+  </section>;
 }
 
 function CascadeDialog({ preview, chinese, busy, onCancel, onConfirm }: { preview: GraphChangePreviewResponse; chinese: boolean; busy: boolean; onCancel: () => void; onConfirm: () => void }) {

@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { beforeEach, expect, test, vi } from "vitest";
 
 import { AppRoutes } from "../App";
@@ -31,6 +31,31 @@ const hiddenReleaseControl = {
   shadow_runtime_allowed: false,
   v021_research_creation_allowed: true,
   v022_explicit_creation_allowed: false,
+};
+const graphDraftSnapshot = {
+  context: { api_version: "v2", system_version: "0.22.0", read_only: false },
+  quality: { state: "warning", codes: [] },
+  graph_draft_id: "11111111-1111-4111-8111-111111111111",
+  catalog_release_id: "22222222-2222-4222-8222-222222222222",
+  draft_key: "browser_default_v1",
+  name: "v0.22 Graph Workspace",
+  status: "draft",
+  revision: 1,
+  intent: { frequency: "weekly", aggregation_family_keys: [], aggregation_parameter_preset_keys: {}, strategy_keys: [], defense_keys: [], explicit_features: [] },
+  asset_context: { asset_context_key: "us_style_rotation_4_etf_sample_v1" },
+  resolved_data_binding: { data_input_keys: ["canonical_market_bars"] },
+  applied: true,
+  derived_view: {
+    catalog_release: { release_key: "bird_v022_catalog", catalog_version: "0.22.1", contract_version: "v0.22.0", source_manifest_hash: "a".repeat(64) },
+    selection_fingerprint: "b".repeat(64),
+    derived_state_fingerprint: "c".repeat(64),
+    frequency: "weekly",
+    summary: { explicit_count: 0, required_count: 0, stage3_input_count: 0, aggregation_instance_count: 0, strategy_branch_count: 0, backtest_cell_count: 0 },
+    aggregation_inputs: [], aggregations: [], strategies: [], defenses: [], stages: [],
+    blockers: [{ layer: "stage3", object_key: "aggregation_inputs", reason_codes: ["stage3_input_required"], feature_keys: [] }],
+    warnings: [],
+    resources: { policy_id: "v022-m0-policy-v0.22.0", state: "accepted", estimates: { explicit_stage3_inputs: 0, feature_occurrences: 0, ancestor_occurrences: 0, graph_edges: 0, aggregation_candidates: 0, aggregation_instances: 0, strategy_candidates: 0, defense_candidates: 0, strategy_branches: 0, backtest_cells: 0, work_items: 0 }, checks: [], reason_codes: [] },
+  },
 };
 const assetCatalog = {
   context: health.context,
@@ -440,9 +465,14 @@ const decisionExplorer = {
       data_bundle_artifact_id: "00000000-0000-0000-0000-000000000049" }] }],
 };
 
+function LocationProbe() {
+  const location = useLocation();
+  return <span data-testid="current-location" hidden>{location.pathname}{location.search}{location.hash}</span>;
+}
+
 function renderRoute(path: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[path]}><AppRoutes /></MemoryRouter></QueryClientProvider>);
+  return render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[path]}><LocationProbe /><AppRoutes /></MemoryRouter></QueryClientProvider>);
 }
 
 let workspaceDraftFixture: Record<string, unknown> | null = null;
@@ -483,6 +513,9 @@ beforeEach(async () => {
         return new Response(JSON.stringify({ message: "Release control unavailable" }), { status: 503, headers: { "Content-Type": "application/json" } });
       }
       return new Response(JSON.stringify(releaseControlFixture), { status: 200, headers: { "Content-Type": "application/json" } });
+    }
+    if (url.endsWith("/api/v2/workspace/graph-drafts") && init?.method === "POST") {
+      return new Response(JSON.stringify(graphDraftSnapshot), { status: 200, headers: { "Content-Type": "application/json" } });
     }
     if (url.includes("/workspace/drafts/")) {
       if (init?.method === "PUT") {
@@ -556,6 +589,7 @@ test("hidden release shows the split v0.22 navigation without creating a Graph D
   expect(screen.getByRole("link", { name: "加工层 2" })).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "加工层 3" })).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "聚合层" })).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "检查并编译" })).not.toBeInTheDocument();
   expect(screen.queryByText("三层加工工作台")).not.toBeInTheDocument();
   const graphCreates = vi.mocked(globalThis.fetch).mock.calls.filter(([input, init]) => (
     String(input).endsWith("/api/v2/workspace/graph-drafts") && init?.method === "POST"
@@ -579,9 +613,28 @@ test("default v0.22 contract replaces the legacy Factor Signal Model navigation"
   expect(screen.getByRole("link", { name: "加工层 2" })).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "加工层 3" })).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "聚合层" })).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "检查并编译" })).not.toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "因子" })).not.toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "信号" })).not.toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "模型" })).not.toBeInTheDocument();
+});
+
+test.each([
+  ["/research-review?lang=zh-CN&frequency=weekly", "/strategy-configuration?lang=zh-CN&frequency=weekly#configuration-review"],
+  ["/workspace-v022/review?lang=zh-CN&frequency=weekly&contract=v0.22", "/workspace-v022/strategy?lang=zh-CN&frequency=weekly&contract=v0.22#configuration-review"],
+])("legacy review route %s redirects inside the same Graph workflow", async (source, target) => {
+  releaseControlFixture = {
+    ...hiddenReleaseControl,
+    state: "explicit_eligible",
+    transition_sequence: 2,
+    v022_explicit_creation_allowed: true,
+  };
+  renderRoute(source);
+
+  await waitFor(() => expect(screen.getByTestId("current-location")).toHaveTextContent(target));
+  await waitFor(() => expect(vi.mocked(globalThis.fetch).mock.calls.filter(([input, init]) => (
+    String(input).endsWith("/api/v2/workspace/graph-drafts") && init?.method === "POST"
+  ))).toHaveLength(1));
 });
 
 test("release-control failure fails closed without mounting a writable legacy Workspace", async () => {

@@ -5,7 +5,7 @@ import { GraphWorkspacePage } from "../pages/GraphWorkspacePage";
 import { useV022ReleaseControl } from "../release/useV022ReleaseControl";
 import { GraphDraftProvider } from "./GraphDraftContext";
 
-export type GraphWorkspaceRouteView = "context" | 1 | 2 | 3 | "aggregation" | "strategy" | "review";
+export type GraphWorkspaceRouteView = "context" | 1 | 2 | 3 | "aggregation" | "strategy";
 
 export default function GraphWorkspaceRoute() {
   const { i18n } = useTranslation();
@@ -19,8 +19,8 @@ export default function GraphWorkspaceRoute() {
       : maintenance
       ? (chinese ? "系统处于维护只读状态；历史读取保留，但所有新研究写入均被禁止。" : "The system is in maintenance read-only mode. Historical reads remain available, but all new research mutations are blocked.")
       : (chinese
-        ? "当前发布状态只允许 v0.21 研究创建。完成真实 Shadow Plan 与 Parity Gate 后，这里会开放三个加工层、聚合层、策略和检查页面。"
-        : "The current release state only permits v0.21 research creation. The three processing layers, aggregation, strategy, and review pages open after genuine Shadow Plan and Parity Gate evidence.");
+        ? "当前发布状态只允许 v0.21 研究创建。完成真实 Shadow Plan 与 Parity Gate 后，这里会开放三个加工层、聚合层，以及含检查与编译的策略页面。"
+        : "The current release state only permits v0.21 research creation. The three processing layers, aggregation, and strategy page with review and compile open after genuine Shadow Plan and Parity Gate evidence.");
     return <div className="page graph-workspace-page">
       <header className="page-heading"><div>
         <p className="eyebrow">RELEASE CONTROL / v0.22</p>
