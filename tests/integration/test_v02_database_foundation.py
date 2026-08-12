@@ -267,8 +267,8 @@ def test_empty_database_migrates_to_one_clean_v022_m1_head() -> None:
     psycopg_url = _reset()
     assert DATABASE_URL is not None
     status = database_status(DATABASE_URL)
-    assert status.current_revision == "20260812_80_v022_representative"
-    assert status.head_revisions == ("20260812_80_v022_representative",)
+    assert status.current_revision == "20260812_81_v022_reserve_schema"
+    assert status.head_revisions == ("20260812_81_v022_reserve_schema",)
     assert status.present_schemas == SCHEMA_NAMES
     assert status.missing_schemas == ()
 
@@ -487,6 +487,37 @@ def test_empty_database_migrates_to_one_clean_v022_m1_head() -> None:
 
 @pytest.mark.integration
 @pytest.mark.skipif(not DATABASE_URL, reason="STYLE_ROTATION_TEST_DATABASE_URL is not set")
+def test_m81_reserve_validator_uses_canonical_data_schema_after_reupgrade() -> None:
+    psycopg_url = _reset()
+
+    def validator_definition() -> str:
+        with psycopg.connect(psycopg_url) as connection:
+            value = connection.execute(
+                """
+                SELECT pg_get_functiondef(
+                  'experiment.validate_v022_portfolio_evaluation_data_context()'::regprocedure
+                )
+                """
+            ).fetchone()
+        assert value is not None
+        return str(value[0])
+
+    upgraded = validator_definition()
+    assert "FROM data.reserve_return reserve" in upgraded
+    assert "FROM experiment.reserve_return reserve" not in upgraded
+
+    assert DATABASE_URL is not None
+    downgrade_database(DATABASE_URL, "20260812_80_v022_representative")
+    downgraded = validator_definition()
+    assert "FROM experiment.reserve_return reserve" in downgraded
+
+    upgrade_database(DATABASE_URL)
+    reupgraded = validator_definition()
+    assert "FROM data.reserve_return reserve" in reupgraded
+
+
+@pytest.mark.integration
+@pytest.mark.skipif(not DATABASE_URL, reason="STYLE_ROTATION_TEST_DATABASE_URL is not set")
 @pytest.mark.parametrize("failure_mode", ("empty", "bad_sum", "unverified"))
 def test_typed_output_rejects_incomplete_or_unverified_manifest_closure(
     failure_mode: str,
@@ -635,7 +666,7 @@ def test_m79_downgrade_fails_closed_with_evaluation_context_identity() -> None:
     with pytest.raises(Exception, match="published runtime identities exist"):
         downgrade_database(DATABASE_URL, "20260812_78_v022_snapshot_ctx")
     assert database_status(DATABASE_URL).current_revision == (
-        "20260812_80_v022_representative"
+        "20260812_81_v022_reserve_schema"
     )
 
 
@@ -1226,7 +1257,7 @@ def test_migration_can_downgrade_to_base_and_upgrade_again() -> None:
 
     upgrade_database(DATABASE_URL)
     upgraded = database_status(DATABASE_URL)
-    assert upgraded.current_revision == "20260812_80_v022_representative"
+    assert upgraded.current_revision == "20260812_81_v022_reserve_schema"
     assert upgraded.missing_schemas == ()
 
 
