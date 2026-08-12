@@ -10,10 +10,19 @@ from sqlalchemy import Engine, text
 
 from style_rotation.core.canonical import sha256_hexdigest
 
+WorkKind = Literal[
+    "node",
+    "aggregation",
+    "strategy_target",
+    "defense_decision",
+    "sleeve_merge",
+    "portfolio_cell",
+]
+
 
 @dataclass(frozen=True, slots=True)
 class WorkPlan:
-    occurrence_kind: Literal["node", "aggregation"]
+    occurrence_kind: WorkKind
     occurrence_key: str
     execution_fingerprint: str
     required_upstream_keys: tuple[str, ...] = ()
@@ -31,7 +40,7 @@ class PlannedGraphRun:
 class ClaimedGraphWork:
     graph_work_item_id: uuid.UUID
     fencing_token: int
-    work_kind: Literal["node", "aggregation"]
+    work_kind: WorkKind
 
 
 class GraphDagService:
@@ -121,6 +130,56 @@ class GraphDagService:
                     disposition = "execute"
                 else:
                     item_id = existing["graph_work_item_id"]
+                    stored_kind = connection.scalar(
+                        text(
+                            "SELECT work_kind FROM workspace.v022_graph_work_item "
+                            "WHERE graph_work_item_id=:item"
+                        ),
+                        {"item": item_id},
+                    )
+                    if stored_kind != item.occurrence_kind:
+                        raise RuntimeError(
+                            "Graph Work execution fingerprint collided across work kinds"
+                        )
+                    if existing["status"] in {
+                        "failed",
+                        "cancelled",
+                        "blocked_upstream_failed",
+                        "blocked_upstream_cancelled",
+                    }:
+                        active_consumer = connection.execute(
+                            text(
+                                """
+                                SELECT EXISTS (
+                                  SELECT 1
+                                    FROM workspace.v022_graph_work_consumer consumer
+                                    JOIN workspace.v022_graph_run run
+                                      ON run.graph_run_id=consumer.graph_run_id
+                                   WHERE consumer.graph_work_item_id=:item
+                                     AND consumer.released_at IS NULL
+                                     AND run.status IN ('planning','ready','running')
+                                )
+                                """
+                            ),
+                            {"item": item_id},
+                        ).scalar_one()
+                        if active_consumer:
+                            raise RuntimeError(
+                                "Failed Graph Work still has an active consumer and "
+                                "cannot be retried"
+                            )
+                        connection.execute(
+                            text(
+                                """
+                                UPDATE workspace.v022_graph_work_item
+                                   SET status='queued',lease_owner=NULL,
+                                       lease_expires_at=NULL,cancel_requested_at=NULL,
+                                       failure_details=NULL,updated_at=now()
+                                 WHERE graph_work_item_id=:item
+                                """
+                            ),
+                            {"item": item_id},
+                        )
                     disposition = (
                         "reuse"
                         if existing["status"] in {"completed", "reused"}
@@ -143,6 +202,17 @@ class GraphDagService:
                         "disposition": disposition,
                     },
                 )
+                if disposition == "reuse":
+                    connection.execute(
+                        text(
+                            """
+                            UPDATE workspace.v022_graph_work_item
+                               SET status='reused',updated_at=now()
+                             WHERE graph_work_item_id=:item AND status='completed'
+                            """
+                        ),
+                        {"item": item_id},
+                    )
             for item in work:
                 for upstream_key in item.required_upstream_keys:
                     connection.execute(

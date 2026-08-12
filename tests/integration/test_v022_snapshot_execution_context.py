@@ -246,7 +246,7 @@ def test_composed_snapshot_and_suite_bind_exact_execution_contexts() -> None:
         ):
             downgrade_database(DATABASE_URL, "20260812_77_v022_defense_package")
         assert database_status(DATABASE_URL).current_revision == (
-            "20260812_78_v022_snapshot_ctx"
+            "20260812_79_v022_suite_runtime"
         )
     finally:
         engine.dispose()

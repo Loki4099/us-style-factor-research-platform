@@ -13,7 +13,7 @@ from style_rotation.lineage.service import ArtifactService
 from style_rotation.persistence.database import downgrade_database, reset_database, upgrade_database
 from style_rotation.persistence.session import create_postgres_engine
 from style_rotation.v022.compiler_service import GraphCompilerService
-from style_rotation.v022.dag import GraphDagService, WorkPlan
+from style_rotation.v022.dag import ClaimedGraphWork, GraphDagService, WorkPlan
 from style_rotation.v022.graph import (
     AggregationSelection,
     DraftIntent,
@@ -172,7 +172,7 @@ def test_m1_database_upgrades_additively_to_m2_runtime() -> None:
         )
     engine.dispose()
     assert preserved == 1
-    assert revision == "20260812_78_v022_snapshot_ctx"
+    assert revision == "20260812_79_v022_suite_runtime"
     assert runtime_tables == 3
 
 
@@ -263,6 +263,136 @@ def test_shared_work_is_cancelled_only_after_the_last_consumer_releases() -> Non
         )
     engine.dispose()
     assert finally_cancelled == "cancelled"
+
+
+@pytest.mark.skipif(not DATABASE_URL, reason="STYLE_ROTATION_TEST_DATABASE_URL is not set")
+def test_completed_work_reuse_finishes_new_run_without_worker_claim() -> None:
+    assert DATABASE_URL is not None
+    reset_database(DATABASE_URL, "style_rotation_test", "test")
+    engine = create_postgres_engine(DATABASE_URL)
+    release = publish_catalog_release(engine, MANIFEST, context=CONTEXT)
+    graph_id = _insert_minimal_graph(engine, release.catalog_release_id)
+    service = GraphDagService(engine)
+    work = (WorkPlan("node", "cached", "e" * 64),)
+    first = service.plan_run(
+        compiled_research_graph_id=graph_id,
+        requested_by="first",
+        requested_range={"run": 1},
+        environment_fingerprint="f" * 64,
+        work=work,
+    )
+    claim = service.claim(first.graph_run_id, worker_key="worker")
+    assert claim is not None
+    service.finish(claim, worker_key="worker", status="completed")
+
+    second = service.plan_run(
+        compiled_research_graph_id=graph_id,
+        requested_by="second",
+        requested_range={"run": 2},
+        environment_fingerprint="f" * 64,
+        work=work,
+    )
+    with engine.connect() as connection:
+        second_status = connection.scalar(
+            text("SELECT status FROM workspace.v022_graph_run WHERE graph_run_id=:id"),
+            {"id": second.graph_run_id},
+        )
+        item_status = connection.scalar(
+            text(
+                "SELECT status FROM workspace.v022_graph_work_item "
+                "WHERE graph_work_item_id=:id"
+            ),
+            {"id": second.work_item_ids[0]},
+        )
+    engine.dispose()
+    assert first.work_item_ids == second.work_item_ids
+    assert second_status == "completed"
+    assert item_status == "reused"
+
+
+@pytest.mark.skipif(not DATABASE_URL, reason="STYLE_ROTATION_TEST_DATABASE_URL is not set")
+def test_terminal_failed_work_requeues_and_expired_lease_is_fenced() -> None:
+    assert DATABASE_URL is not None
+    reset_database(DATABASE_URL, "style_rotation_test", "test")
+    engine = create_postgres_engine(DATABASE_URL)
+    release = publish_catalog_release(engine, MANIFEST, context=CONTEXT)
+    graph_id = _insert_minimal_graph(engine, release.catalog_release_id)
+    service = GraphDagService(engine)
+    work = (WorkPlan("node", "retry", "a" * 64),)
+    first = service.plan_run(
+        compiled_research_graph_id=graph_id,
+        requested_by="first",
+        requested_range={"attempt": 1},
+        environment_fingerprint="b" * 64,
+        work=work,
+    )
+    failed = service.claim(first.graph_run_id, worker_key="worker-a")
+    assert failed is not None
+    service.finish(failed, worker_key="worker-a", status="failed")
+    second = service.plan_run(
+        compiled_research_graph_id=graph_id,
+        requested_by="second",
+        requested_range={"attempt": 2},
+        environment_fingerprint="b" * 64,
+        work=work,
+    )
+    reclaimed = service.claim(second.graph_run_id, worker_key="worker-b", lease_seconds=1)
+    assert reclaimed is not None and reclaimed.fencing_token > failed.fencing_token
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "UPDATE workspace.v022_graph_work_item "
+                "SET lease_expires_at=now()-interval '1 second' "
+                "WHERE graph_work_item_id=:id"
+            ),
+            {"id": reclaimed.graph_work_item_id},
+        )
+    recovered = service.claim(second.graph_run_id, worker_key="worker-c")
+    assert recovered is not None and recovered.fencing_token > reclaimed.fencing_token
+    with pytest.raises(DBAPIError, match="fencing token"):
+        service.finish(reclaimed, worker_key="worker-b", status="failed")
+    service.finish(recovered, worker_key="worker-c", status="completed")
+    engine.dispose()
+
+
+@pytest.mark.skipif(not DATABASE_URL, reason="STYLE_ROTATION_TEST_DATABASE_URL is not set")
+def test_typed_work_cannot_complete_without_published_typed_output() -> None:
+    assert DATABASE_URL is not None
+    reset_database(DATABASE_URL, "style_rotation_test", "test")
+    engine = create_postgres_engine(DATABASE_URL)
+    item_id = uuid.uuid4()
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                """
+                INSERT INTO workspace.v022_graph_work_item (
+                  graph_work_item_id,execution_fingerprint,work_kind,status,
+                  priority,lease_owner,lease_expires_at,lease_generation,
+                  fencing_token,attempt_count
+                ) VALUES (
+                  :id,:fingerprint,'strategy_target','running',100,
+                  'typed-worker',now()+interval '5 minutes',1,1,1
+                )
+                """
+            ),
+            {"id": item_id, "fingerprint": "d" * 64},
+        )
+    with pytest.raises(DBAPIError, match="published output"):
+        GraphDagService(engine).finish(
+            ClaimedGraphWork(item_id, 1, "strategy_target"),
+            worker_key="typed-worker",
+            status="completed",
+        )
+    with engine.connect() as connection:
+        status = connection.scalar(
+            text(
+                "SELECT status FROM workspace.v022_graph_work_item "
+                "WHERE graph_work_item_id=:id"
+            ),
+            {"id": item_id},
+        )
+    engine.dispose()
+    assert status == "running"
 
 
 def _insert_minimal_graph(engine: object, release_id: uuid.UUID) -> uuid.UUID:
