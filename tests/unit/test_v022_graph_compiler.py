@@ -5,6 +5,7 @@ from decimal import Decimal
 
 import pytest
 
+from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.v022.aggregation_runtime import (
     flat_equal_weight_mean,
     single_signal_identity,
@@ -13,12 +14,14 @@ from style_rotation.v022.dag import execution_fingerprint
 from style_rotation.v022.graph import (
     AggregationSelection,
     AggregationSpec,
+    AssetContextSnapshot,
     DraftIntent,
     FeatureSelection,
     FeatureSpec,
     GraphCatalog,
     NodeInputSpec,
     NodeSpec,
+    StrategyParameterPresetSpec,
     StrategySpec,
     compile_intent,
 )
@@ -108,6 +111,29 @@ def _intent(**changes: object) -> DraftIntent:
     return DraftIntent.model_validate(payload)
 
 
+def _asset_context(member_count: int = 4) -> AssetContextSnapshot:
+    return AssetContextSnapshot.model_validate(
+        {
+            "contract_version": "v0.22.0",
+            "selection_kind": "fixed_asset_set",
+            "asset_context_key": "test_asset_context",
+            "asset_registry_release_id": str(uuid.uuid4()),
+            "asset_registry_artifact_id": str(uuid.uuid4()),
+            "asset_registry_catalog_version": "0.21.1",
+            "asset_set_definition_id": str(uuid.uuid4()),
+            "members": [
+                {
+                    "ordinal": ordinal,
+                    "security_id": str(uuid.uuid4()),
+                    "security_key": f"asset_{ordinal}",
+                    "instrument_type": "Equity ETF",
+                }
+                for ordinal in range(member_count)
+            ],
+        }
+    )
+
+
 def test_three_processing_nodes_expand_to_a_stable_human_defined_graph() -> None:
     catalog = _catalog()
     first = compile_intent(_intent(), catalog)
@@ -130,6 +156,11 @@ def test_three_processing_nodes_expand_to_a_stable_human_defined_graph() -> None
     assert len(first.aggregation_instances) == 1
     assert first.aggregation_instances[0].target_key is None
     assert first.aggregation_instances[0].training_preset_key is None
+    normalized_branch = first.normalized_graph["branches"][0]
+    assert "strategy_parameter_preset_key" not in normalized_branch
+    assert "strategy_parameter_preset_version_id" not in normalized_branch
+    assert "strategy_parameter_fingerprint" not in normalized_branch
+    assert "resolved_strategy_parameters" not in normalized_branch
 
 
 def test_raw_feature_is_projected_through_every_layer_without_skipping() -> None:
@@ -180,6 +211,54 @@ def test_supervised_axes_expand_only_when_declared() -> None:
     )
     assert len(result.aggregation_instances) == 1
     assert result.aggregation_instances[0].target_key == "future_rank"
+
+
+def test_strategy_parameter_presets_expand_exact_branches_and_change_identity() -> None:
+    catalog = _catalog()
+    strategy_version_id = str(uuid.uuid4())
+    k1 = StrategyParameterPresetSpec(
+        "k1", str(uuid.uuid4()), "1" * 64,
+        {"target_k": 1, "selection_buffer": "none", "sector_cap": "none"},
+    )
+    k2 = StrategyParameterPresetSpec(
+        "k2", str(uuid.uuid4()), "2" * 64,
+        {"target_k": 2, "selection_buffer": "none", "sector_cap": "none"},
+    )
+    catalog.strategy_versions["topk"] = StrategySpec(
+        strategy_version_id, ("daily",), {"k1": k1, "k2": k2}
+    )
+
+    context = _asset_context()
+    context_fingerprint = sha256_hexdigest(context.model_dump(mode="json"))
+    first = compile_intent(
+        _intent(
+            asset_context_fingerprint=context_fingerprint,
+            strategy_parameter_preset_keys=(("topk", ("k1",)),),
+        ),
+        catalog,
+        asset_context_snapshot=context,
+    )
+    second = compile_intent(
+        _intent(
+            asset_context_fingerprint=context_fingerprint,
+            strategy_parameter_preset_keys=(("topk", ("k2",)),),
+        ),
+        catalog,
+        asset_context_snapshot=context,
+    )
+
+    assert first.graph_fingerprint != second.graph_fingerprint
+    assert first.branches[0].strategy_parameter_preset_key == "k1"
+    assert first.branches[0].strategy_parameter_preset_version_id == k1.version_id
+    assert first.branches[0].resolved_strategy_parameters["target_k"] == 1
+    assert "__k1__" in first.branches[0].branch_key
+    with pytest.raises(ValueError, match="requires a parameter preset"):
+        compile_intent(_intent(), catalog)
+    with pytest.raises(ValueError, match="asset_context_required"):
+        compile_intent(
+            _intent(strategy_parameter_preset_keys=(("topk", ("k1",)),)),
+            catalog,
+        )
 
 
 def test_minimal_deterministic_aggregation_and_execution_identity() -> None:

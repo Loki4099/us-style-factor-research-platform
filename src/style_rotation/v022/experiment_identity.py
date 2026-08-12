@@ -86,11 +86,27 @@ class ConfigurationSnapshotService:
         existing = self._existing(fingerprint)
         if existing is not None:
             return existing
+        if branch["strategy_parameter_preset_version_id"] is None:
+            raise ValueError(
+                "New Configuration Snapshots require an exact Strategy "
+                "Parameter Preset binding"
+            )
         display = _display_document(branch, direct_inputs)
         snapshot_id = uuid.uuid5(
             uuid.NAMESPACE_URL,
             f"bird:v0.22:research-configuration:{fingerprint}",
         )
+        dependencies = [
+            DependencyInput(cast(uuid.UUID, branch["graph_artifact_id"]), "compiled_graph", 0)
+        ]
+        if branch["strategy_parameter_preset_artifact_id"] is not None:
+            dependencies.append(
+                DependencyInput(
+                    cast(uuid.UUID, branch["strategy_parameter_preset_artifact_id"]),
+                    "strategy_parameter_preset",
+                    0,
+                )
+            )
         publication = ArtifactService(self._engine).publish(
             artifact_type="v022_research_configuration_snapshot",
             artifact_key=fingerprint,
@@ -101,9 +117,7 @@ class ConfigurationSnapshotService:
                 "provenance_document": provenance_document,
                 "display_document": display,
             },
-            dependencies=(
-                DependencyInput(cast(uuid.UUID, branch["graph_artifact_id"]), "compiled_graph", 0),
-            ),
+            dependencies=tuple(dependencies),
             reason="publish immutable v0.22 Research Configuration Snapshot",
             draft_writer=partial(
                 self._write,
@@ -569,6 +583,13 @@ def _branch(connection: Connection, branch_id: uuid.UUID) -> RowMapping:
                        sf.family_key AS strategy_family_key,sf.name AS strategy_name,
                        svar.variant_key AS strategy_variant_key,svar.parameters AS strategy_parameters,
                        sv.schedule_policy,sv.execution_policy,
+                       preset_binding.strategy_parameter_preset_version_id,
+                       preset_binding.parameter_fingerprint AS strategy_parameter_fingerprint,
+                       preset_binding.resolved_parameters AS resolved_strategy_parameters,
+                       preset_version.version_number AS strategy_parameter_preset_version_number,
+                       preset_version.artifact_id AS strategy_parameter_preset_artifact_id,
+                       preset_definition.preset_key AS strategy_parameter_preset_key,
+                       preset_definition.name AS strategy_parameter_preset_name,
                        dv.version_number AS defense_version_number,
                        dv.version_fingerprint AS defense_version_fingerprint,
                        df.family_key AS defense_family_key,df.name AS defense_name,
@@ -590,6 +611,15 @@ def _branch(connection: Connection, branch_id: uuid.UUID) -> RowMapping:
                     ON svar.strategy_variant_id=sv.strategy_variant_id
                   JOIN strategy.v022_strategy_family sf
                     ON sf.strategy_family_id=svar.strategy_family_id
+                  LEFT JOIN strategy.v022_compiled_strategy_branch_preset_binding preset_binding
+                    ON preset_binding.compiled_strategy_branch_id=
+                       branch.compiled_strategy_branch_id
+                  LEFT JOIN strategy.v022_strategy_parameter_preset_version preset_version
+                    ON preset_version.strategy_parameter_preset_version_id=
+                       preset_binding.strategy_parameter_preset_version_id
+                  LEFT JOIN strategy.v022_strategy_parameter_preset_definition preset_definition
+                    ON preset_definition.strategy_parameter_preset_definition_id=
+                       preset_version.strategy_parameter_preset_definition_id
                   LEFT JOIN defense.defense_version dv
                     ON dv.defense_version_id=branch.defense_version_id
                   LEFT JOIN defense.defense_variant dvar
@@ -647,6 +677,26 @@ def _semantic_document(
     inputs: tuple[RowMapping, ...],
     execution_policy: dict[str, Any],
 ) -> dict[str, Any]:
+    strategy = {
+        "family_key": branch["strategy_family_key"],
+        "variant_key": branch["strategy_variant_key"],
+        "version_id": str(branch["strategy_version_id"]),
+        "version_fingerprint": branch["strategy_version_fingerprint"],
+        "parameters": branch["strategy_parameters"],
+        "schedule_policy": branch["schedule_policy"],
+        "execution_policy": branch["execution_policy"],
+    }
+    if branch["strategy_parameter_preset_version_id"] is not None:
+        strategy["variant_parameter_domain"] = strategy.pop("parameters")
+        strategy["parameter_preset"] = {
+            "preset_key": branch["strategy_parameter_preset_key"],
+            "version_id": str(branch["strategy_parameter_preset_version_id"]),
+            "version_number": branch[
+                "strategy_parameter_preset_version_number"
+            ],
+            "parameter_fingerprint": branch["strategy_parameter_fingerprint"],
+            "resolved_parameters": branch["resolved_strategy_parameters"],
+        }
     return {
         "contract_version": "v0.22.0",
         "compiled_graph_fingerprint": branch["graph_fingerprint"],
@@ -664,15 +714,7 @@ def _semantic_document(
             "training_preset_version_id": _uuid(branch["training_preset_version_id"]),
         },
         "direct_inputs": [_input_semantic(item) for item in inputs],
-        "strategy": {
-            "family_key": branch["strategy_family_key"],
-            "variant_key": branch["strategy_variant_key"],
-            "version_id": str(branch["strategy_version_id"]),
-            "version_fingerprint": branch["strategy_version_fingerprint"],
-            "parameters": branch["strategy_parameters"],
-            "schedule_policy": branch["schedule_policy"],
-            "execution_policy": branch["execution_policy"],
-        },
+        "strategy": strategy,
         "defense": (
             None
             if branch["defense_version_id"] is None
@@ -691,6 +733,21 @@ def _semantic_document(
 
 
 def _display_document(branch: RowMapping, inputs: tuple[RowMapping, ...]) -> dict[str, Any]:
+    strategy = {
+        "name": branch["strategy_name"],
+        "family_key": branch["strategy_family_key"],
+        "variant_key": branch["strategy_variant_key"],
+        "version_number": branch["strategy_version_number"],
+    }
+    if branch["strategy_parameter_preset_version_id"] is not None:
+        strategy["parameter_preset"] = {
+            "name": branch["strategy_parameter_preset_name"],
+            "preset_key": branch["strategy_parameter_preset_key"],
+            "version_number": branch[
+                "strategy_parameter_preset_version_number"
+            ],
+            "parameters": branch["resolved_strategy_parameters"],
+        }
     return {
         "aggregation": {
             "name": branch["aggregation_name"],
@@ -698,12 +755,7 @@ def _display_document(branch: RowMapping, inputs: tuple[RowMapping, ...]) -> dic
             "version_number": branch["aggregation_version_number"],
         },
         "direct_inputs": [_input_display(item) for item in inputs],
-        "strategy": {
-            "name": branch["strategy_name"],
-            "family_key": branch["strategy_family_key"],
-            "variant_key": branch["strategy_variant_key"],
-            "version_number": branch["strategy_version_number"],
-        },
+        "strategy": strategy,
         "defense": (
             {"name": "No defense", "none": True}
             if branch["defense_version_id"] is None

@@ -88,7 +88,7 @@ MANIFEST = (
     Path(__file__).parents[2] / "v0.22" / "catalogs" / "releases" / "catalog_release.v0.22.1.json"
 )
 CURRENT_MANIFEST = (
-    Path(__file__).parents[2] / "v0.22" / "catalogs" / "releases" / "catalog_release.v0.22.3.json"
+    Path(__file__).parents[2] / "v0.22" / "catalogs" / "releases" / "catalog_release.v0.22.4.json"
 )
 CONTEXT = CatalogPublicationContext(
     actor_key="local_researcher",
@@ -99,7 +99,7 @@ CONTEXT = CatalogPublicationContext(
 
 class _Reader:
     def database_revision(self) -> str:
-        return "20260812_74_v022_suite_identity"
+        return "20260812_75_v022_strategy_preset"
 
 
 def _publish_workspace_context(engine: Engine) -> None:

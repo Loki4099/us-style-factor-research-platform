@@ -41,7 +41,7 @@ const graphDraftSnapshot = {
   name: "v0.22 Graph Workspace",
   status: "draft",
   revision: 1,
-  intent: { frequency: "weekly", aggregation_family_keys: [], aggregation_parameter_preset_keys: {}, strategy_keys: [], defense_keys: [], explicit_features: [] },
+  intent: { frequency: "weekly", aggregation_family_keys: [], aggregation_parameter_preset_keys: {}, strategy_keys: [], strategy_parameter_preset_keys: {}, defense_keys: [], explicit_features: [] },
   asset_context: { asset_context_key: "us_style_rotation_4_etf_sample_v1" },
   resolved_data_binding: { data_input_keys: ["canonical_market_bars"] },
   applied: true,

@@ -1382,6 +1382,12 @@ def create_app(
                 ),
                 strategy_keys=tuple(request.strategy_keys),
                 defense_keys=tuple(request.defense_keys),
+                strategy_parameter_preset_keys=tuple(
+                    (key, tuple(values))
+                    for key, values in sorted(
+                        request.strategy_parameter_preset_keys.items()
+                    )
+                ),
             )
         )
         return GraphWorkspacePreviewResponse(

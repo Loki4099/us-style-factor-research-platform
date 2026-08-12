@@ -8,6 +8,10 @@ from typing import Any, Literal
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.v022.admission import StructuralEstimate, structural_admission
 from style_rotation.v022.catalog import LoadedCatalogRelease, load_catalog_release
+from style_rotation.v022.graph import (
+    strategy_asset_context_reason_codes,
+    strategy_required_instrument_types,
+)
 
 Stage = Literal[0, 1, 2, 3]
 OccurrenceKey = tuple[str, int]
@@ -27,6 +31,7 @@ class WorkspacePreviewIntent:
     aggregation_parameter_preset_keys: tuple[tuple[str, tuple[str, ...]], ...] = ()
     strategy_keys: tuple[str, ...] = ("cross_section_rank_top_k_parity",)
     defense_keys: tuple[str, ...] = ("none",)
+    strategy_parameter_preset_keys: tuple[tuple[str, tuple[str, ...]], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,6 +74,16 @@ class _Strategy:
     name: str
     parameters: dict[str, object]
     supported_frequencies: tuple[str, ...]
+    parameter_presets: tuple[_StrategyParameterPreset, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class _StrategyParameterPreset:
+    preset_key: str
+    name: str
+    description: str
+    version_number: int
+    parameters: dict[str, object]
 
 
 @dataclass(frozen=True, slots=True)
@@ -137,6 +152,17 @@ class GraphWorkspacePreviewService:
             )
             for item in loaded.bundle.aggregation.families
         }
+        strategy_presets: dict[str, list[_StrategyParameterPreset]] = defaultdict(list)
+        for preset in loaded.bundle.strategy.parameter_presets:
+            strategy_presets[preset.strategy_variant_key].append(
+                _StrategyParameterPreset(
+                    preset.preset_key,
+                    preset.name,
+                    preset.description,
+                    preset.version_number,
+                    preset.parameters,
+                )
+            )
         self._strategies = {
             item.variant_key: _Strategy(
                 item.family_key,
@@ -144,6 +170,7 @@ class GraphWorkspacePreviewService:
                 item.name,
                 item.parameters,
                 _string_tuple(item.schedule_policy.get("frequencies")),
+                tuple(strategy_presets.get(item.variant_key, ())),
             )
             for item in loaded.bundle.strategy.strategies
         }
@@ -172,6 +199,15 @@ class GraphWorkspacePreviewService:
             "contract_version": self._release.contract_version,
             "source_manifest_hash": self._source_manifest_hash,
         }
+
+    def initial_strategy_parameter_preset_keys(self, strategy_key: str) -> tuple[str, ...]:
+        """Return the curated initial choice that will be persisted in a new Draft."""
+
+        strategy = self._strategies[strategy_key]
+        available = tuple(item.preset_key for item in strategy.parameter_presets)
+        if "k2" in available:
+            return ("k2",)
+        return available[:1]
 
     def rebase_intent(self, intent: dict[str, Any]) -> tuple[dict[str, Any], dict[str, list[str]]]:
         """Project a frozen Draft Intent onto this Catalog without guessing replacements."""
@@ -202,6 +238,23 @@ class GraphWorkspacePreviewService:
             for family_key, presets in intent.get("aggregation_parameter_preset_keys", {}).items()
             if str(family_key) in retained_aggregations
         }
+        strategy_preset_selections = {
+            str(strategy_key): [
+                str(preset)
+                for preset in presets
+                if str(preset)
+                in {
+                    item.preset_key
+                    for item in self._strategies[
+                        str(strategy_key)
+                    ].parameter_presets
+                }
+            ]
+            for strategy_key, presets in intent.get(
+                "strategy_parameter_preset_keys", {}
+            ).items()
+            if str(strategy_key) in retained_strategies
+        }
         next_intent.update(
             {
                 "explicit_features": retained_features,
@@ -212,16 +265,34 @@ class GraphWorkspacePreviewService:
         )
         if "aggregation_parameter_preset_keys" in next_intent:
             next_intent["aggregation_parameter_preset_keys"] = preset_selections
+        if "strategy_parameter_preset_keys" in next_intent:
+            next_intent["strategy_parameter_preset_keys"] = (
+                strategy_preset_selections
+            )
         return next_intent, {
             "removed_explicit_occurrences": sorted(removed_features),
             "removed_aggregation_families": sorted(
                 set(aggregation_keys) - set(retained_aggregations)
             ),
             "removed_strategies": sorted(set(strategy_keys) - set(retained_strategies)),
+            "removed_strategy_parameter_presets": sorted(
+                f"{strategy_key}:{preset_key}"
+                for strategy_key, preset_keys in intent.get(
+                    "strategy_parameter_preset_keys", {}
+                ).items()
+                for preset_key in preset_keys
+                if str(preset_key)
+                not in set(strategy_preset_selections.get(str(strategy_key), ()))
+            ),
             "removed_defenses": sorted(set(defense_keys) - set(retained_defenses)),
         }
 
-    def preview(self, intent: WorkspacePreviewIntent) -> dict[str, Any]:
+    def preview(
+        self,
+        intent: WorkspacePreviewIntent,
+        *,
+        asset_context: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
         explicit: set[OccurrenceKey] = {
             (item.feature_key, item.stage_no) for item in intent.explicit_features
         }
@@ -247,6 +318,11 @@ class GraphWorkspacePreviewService:
         preset_selections = dict(intent.aggregation_parameter_preset_keys)
         if set(preset_selections) - set(intent.aggregation_family_keys):
             raise ValueError("Aggregation preset selected for an unselected Family")
+        strategy_preset_selections = dict(intent.strategy_parameter_preset_keys)
+        if len(strategy_preset_selections) != len(intent.strategy_parameter_preset_keys):
+            raise ValueError("Duplicate Strategy parameter preset owner")
+        if set(strategy_preset_selections) - set(intent.strategy_keys):
+            raise ValueError("Strategy preset selected for an unselected Strategy")
 
         present: set[OccurrenceKey] = set()
         required_by: dict[OccurrenceKey, set[str]] = defaultdict(set)
@@ -293,8 +369,27 @@ class GraphWorkspacePreviewService:
                     "reason_codes": ["defense_selection_required"],
                 }
             )
+        strategy_configuration_count = 0
         for strategy_key in intent.strategy_keys:
-            if intent.frequency not in self._strategies[strategy_key].supported_frequencies:
+            strategy = self._strategies[strategy_key]
+            selected_strategy_presets = strategy_preset_selections.get(strategy_key, ())
+            available_strategy_presets = {
+                item.preset_key for item in strategy.parameter_presets
+            }
+            if (
+                len(set(selected_strategy_presets)) != len(selected_strategy_presets)
+                or not set(selected_strategy_presets) <= available_strategy_presets
+            ):
+                raise ValueError(f"Invalid Strategy parameter preset selection: {strategy_key}")
+            if strategy.parameter_presets and not selected_strategy_presets:
+                blockers.append(
+                    {
+                        "layer": "strategy",
+                        "object_key": strategy_key,
+                        "reason_codes": ["strategy_parameter_preset_required"],
+                    }
+                )
+            if intent.frequency not in strategy.supported_frequencies:
                 blockers.append(
                     {
                         "layer": "strategy",
@@ -302,8 +397,28 @@ class GraphWorkspacePreviewService:
                         "reason_codes": ["frequency_unsupported"],
                     }
                 )
+            for preset in strategy.parameter_presets:
+                if preset.preset_key not in selected_strategy_presets:
+                    continue
+                preset_reasons = self._strategy_preset_reason_codes(
+                    strategy,
+                    preset,
+                    intent.frequency,
+                    asset_context,
+                )
+                if preset_reasons:
+                    blockers.append(
+                        {
+                            "layer": "strategy",
+                            "object_key": f"{strategy_key}:{preset.preset_key}",
+                            "reason_codes": preset_reasons,
+                        }
+                    )
+            strategy_configuration_count += (
+                len(selected_strategy_presets) if selected_strategy_presets else 1
+            )
         strategy_branches = (
-            aggregation_instances * len(intent.strategy_keys) * len(intent.defense_keys)
+            aggregation_instances * strategy_configuration_count * len(intent.defense_keys)
         )
         projection_count = sum(stage > self._features[key].origin_stage for key, stage in present)
         active_nodes = {
@@ -362,6 +477,9 @@ class GraphWorkspacePreviewService:
                 key: list(values) for key, values in intent.aggregation_parameter_preset_keys
             },
             "strategy_keys": list(intent.strategy_keys),
+            "strategy_parameter_preset_keys": {
+                key: list(values) for key, values in intent.strategy_parameter_preset_keys
+            },
             "defense_keys": list(intent.defense_keys),
             "frequency": intent.frequency,
         }
@@ -415,6 +533,44 @@ class GraphWorkspacePreviewService:
                     "variant_key": item.variant_key,
                     "name": item.name,
                     "parameters": item.parameters,
+                    "parameter_presets": [
+                        {
+                            "preset_key": preset.preset_key,
+                            "name": preset.name,
+                            "description": preset.description,
+                            "version_number": preset.version_number,
+                            "parameters": preset.parameters,
+                            "selected": preset.preset_key
+                            in strategy_preset_selections.get(item.variant_key, ()),
+                            "selectable": not self._strategy_preset_reason_codes(
+                                item,
+                                preset,
+                                intent.frequency,
+                                asset_context,
+                            ),
+                            "reason_codes": self._strategy_preset_reason_codes(
+                                item,
+                                preset,
+                                intent.frequency,
+                                asset_context,
+                            ),
+                        }
+                        for preset in sorted(
+                            item.parameter_presets,
+                            key=lambda value: (
+                                value.preset_key
+                                not in strategy_preset_selections.get(item.variant_key, ()),
+                                (
+                                    value.parameters["target_k"]
+                                    if isinstance(
+                                        value.parameters.get("target_k"), int
+                                    )
+                                    else 0
+                                ),
+                                value.preset_key,
+                            ),
+                        )
+                    ],
                     "supported_frequencies": list(item.supported_frequencies),
                     "selected": item.variant_key in intent.strategy_keys,
                     "compatible": intent.frequency in item.supported_frequencies,
@@ -424,7 +580,14 @@ class GraphWorkspacePreviewService:
                         else ["frequency_unsupported"]
                     ),
                 }
-                for item in self._strategies.values()
+                for item in sorted(
+                    self._strategies.values(),
+                    key=lambda value: (
+                        value.variant_key not in intent.strategy_keys,
+                        value.family_key,
+                        value.variant_key,
+                    ),
+                )
             ],
             "defenses": [
                 {
@@ -452,6 +615,38 @@ class GraphWorkspacePreviewService:
             "warnings": [],
             "resources": resources,
         }
+
+    @staticmethod
+    def _strategy_preset_reason_codes(
+        strategy: _Strategy,
+        preset: _StrategyParameterPreset,
+        frequency: str,
+        asset_context: dict[str, Any] | None,
+    ) -> list[str]:
+        reasons: list[str] = []
+        if frequency not in strategy.supported_frequencies:
+            reasons.append("frequency_unsupported")
+        target_k = preset.parameters.get("target_k")
+        required_types = strategy_required_instrument_types(
+            strategy.parameters.get("required_instrument_type")
+        )
+        if asset_context is None:
+            if required_types or isinstance(target_k, int):
+                reasons.append("asset_context_required")
+            return reasons
+        members = asset_context.get("members", [])
+        if isinstance(target_k, int):
+            reasons.extend(
+                strategy_asset_context_reason_codes(
+                    required_types,
+                    target_k,
+                    (
+                        str(item.get("instrument_type", ""))
+                        for item in members
+                    ),
+                )
+            )
+        return sorted(set(reasons))
 
     def _stage_view(
         self,
@@ -714,6 +909,6 @@ def representative_workspace_service() -> GraphWorkspacePreviewService:
         / "v0.22"
         / "catalogs"
         / "releases"
-        / "catalog_release.v0.22.3.json"
+        / "catalog_release.v0.22.4.json"
     )
     return GraphWorkspacePreviewService.from_manifest(manifest)

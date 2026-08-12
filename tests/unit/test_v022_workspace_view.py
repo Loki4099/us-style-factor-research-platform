@@ -10,6 +10,7 @@ from style_rotation.v022.workspace_view import (
 
 ROOT = Path(__file__).parents[2]
 MANIFEST = ROOT / "v0.22/catalogs/releases/catalog_release.v0.22.1.json"
+CURRENT_MANIFEST = ROOT / "v0.22/catalogs/releases/catalog_release.v0.22.4.json"
 
 
 def _service() -> GraphWorkspacePreviewService:
@@ -195,3 +196,79 @@ def test_selected_strategy_reports_frequency_incompatibility() -> None:
         }
     ]
     assert view["strategies"][0]["compatible"] is False
+
+
+def test_strategy_presets_expand_branches_and_use_frozen_asset_context_legality() -> None:
+    service = GraphWorkspacePreviewService.from_manifest(CURRENT_MANIFEST)
+    asset_context = {
+        "members": [
+            {"security_key": key, "instrument_type": "etf"}
+            for key in ("iwf", "iwd", "iwo", "iwn")
+        ]
+    }
+    view = service.preview(
+        WorkspacePreviewIntent(
+            (ExplicitFeature("return_continuation__w120", 3),),
+            ("flat_equal_weight_mean",),
+            "weekly",
+            (("flat_equal_weight_mean", ("signal_equal_v1",)),),
+            ("cross_section_rank_top_k_parity",),
+            ("none",),
+            (("cross_section_rank_top_k_parity", ("k1", "k2")),),
+        ),
+        asset_context=asset_context,
+    )
+
+    assert view["blockers"] == []
+    assert view["summary"]["strategy_branch_count"] == 2
+    assert view["strategies"][0]["variant_key"] == "cross_section_rank_top_k_parity"
+    assert [
+        item["preset_key"] for item in view["strategies"][0]["parameter_presets"][:2]
+    ] == ["k1", "k2"]
+    large_cap = next(
+        item
+        for item in view["strategies"]
+        if item["variant_key"] == "cross_section_rank_top_k_large_cap_parity"
+    )
+    assert all(not preset["selectable"] for preset in large_cap["parameter_presets"])
+    assert large_cap["parameter_presets"][0]["reason_codes"] == [
+        "asset_context_instrument_type_unsupported",
+        "insufficient_eligible_assets",
+    ]
+
+
+def test_current_strategy_variant_requires_an_explicit_parameter_preset() -> None:
+    service = GraphWorkspacePreviewService.from_manifest(CURRENT_MANIFEST)
+    view = service.preview(
+        WorkspacePreviewIntent(
+            (ExplicitFeature("return_continuation__w120", 3),),
+            ("flat_equal_weight_mean",),
+            "weekly",
+            (("flat_equal_weight_mean", ("signal_equal_v1",)),),
+        )
+    )
+    assert {
+        "layer": "strategy",
+        "object_key": "cross_section_rank_top_k_parity",
+        "reason_codes": ["strategy_parameter_preset_required"],
+    } in view["blockers"]
+
+
+def test_selected_strategy_preset_requires_the_frozen_asset_context() -> None:
+    service = GraphWorkspacePreviewService.from_manifest(CURRENT_MANIFEST)
+    view = service.preview(
+        WorkspacePreviewIntent(
+            (ExplicitFeature("return_continuation__w120", 3),),
+            ("flat_equal_weight_mean",),
+            "weekly",
+            (("flat_equal_weight_mean", ("signal_equal_v1",)),),
+            ("cross_section_rank_top_k_parity",),
+            ("none",),
+            (("cross_section_rank_top_k_parity", ("k2",)),),
+        )
+    )
+    assert {
+        "layer": "strategy",
+        "object_key": "cross_section_rank_top_k_parity:k2",
+        "reason_codes": ["asset_context_required"],
+    } in view["blockers"]

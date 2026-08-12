@@ -9,10 +9,16 @@ import pytest
 from sqlalchemy import Engine, text
 from sqlalchemy.exc import DBAPIError
 
+from style_rotation.catalog.asset_registry import publish_asset_registry
+from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.persistence.database import reset_database
 from style_rotation.persistence.session import create_postgres_engine
 from style_rotation.v022.compiler_service import CompileOutcome, GraphCompilerService
-from style_rotation.v022.graph import AggregationSelection, DraftIntent
+from style_rotation.v022.graph import (
+    AggregationSelection,
+    AssetContextSnapshot,
+    DraftIntent,
+)
 from style_rotation.v022.publication import CatalogPublicationContext, publish_catalog_release
 from style_rotation.v022.suite_identity import GraphSuiteIdentityService
 
@@ -24,7 +30,7 @@ MANIFEST = (
     / "v0.22"
     / "catalogs"
     / "releases"
-    / "catalog_release.v0.22.3.json"
+    / "catalog_release.v0.22.4.json"
 )
 CONTEXT = CatalogPublicationContext(
     actor_key="local_researcher",
@@ -44,22 +50,25 @@ def test_compiled_graph_suite_identity_is_complete_idempotent_and_append_only() 
     reset_database(DATABASE_URL, "style_rotation_test", "test")
     engine = create_postgres_engine(DATABASE_URL)
     try:
+        asset_context = _publish_asset_context(engine)
         release = publish_catalog_release(engine, MANIFEST, context=CONTEXT)
-        assert release.component_count == 477
+        assert release.component_count == 487
 
         first_graph = _compile_graph(
             engine,
             catalog_release_id=release.catalog_release_id,
             catalog_release_fingerprint=release.release_fingerprint,
             draft_key="suite_identity_representative_graph",
-            asset_context_fingerprint="a" * 64,
+            asset_context=asset_context,
+            strategy_parameter_preset_key="k2",
         )
         different_graph = _compile_graph(
             engine,
             catalog_release_id=release.catalog_release_id,
             catalog_release_fingerprint=release.release_fingerprint,
             draft_key="suite_identity_different_semantics",
-            asset_context_fingerprint="c" * 64,
+            asset_context=asset_context,
+            strategy_parameter_preset_key="k1",
         )
         assert first_graph.compiled_research_graph_id != different_graph.compiled_research_graph_id
         assert first_graph.graph_fingerprint != different_graph.graph_fingerprint
@@ -249,6 +258,11 @@ def test_compiled_graph_suite_identity_is_complete_idempotent_and_append_only() 
         assert len(snapshots) == len(compiled_branches)
         assert all(row["status"] == "published" for row in snapshots)
         for row in snapshots:
+            strategy_preset = row["semantic_identity_document"]["strategy"][
+                "parameter_preset"
+            ]
+            assert strategy_preset["preset_key"] == "k2"
+            assert strategy_preset["resolved_parameters"]["target_k"] == 2
             semantic_inputs = row["semantic_identity_document"]["direct_inputs"]
             assert tuple(item["ordinal"] for item in semantic_inputs) == tuple(
                 range(len(DIRECT_INPUTS))
@@ -312,11 +326,14 @@ def _compile_graph(
     catalog_release_id: uuid.UUID,
     catalog_release_fingerprint: str,
     draft_key: str,
-    asset_context_fingerprint: str,
+    asset_context: AssetContextSnapshot,
+    strategy_parameter_preset_key: str,
 ) -> CompileOutcome:
     intent = DraftIntent(
         catalog_release_fingerprint=catalog_release_fingerprint,
-        asset_context_fingerprint=asset_context_fingerprint,
+        asset_context_fingerprint=sha256_hexdigest(
+            asset_context.model_dump(mode="json")
+        ),
         resolved_data_binding_fingerprint="b" * 64,
         frequency="weekly",
         aggregation_inputs=DIRECT_INPUTS,
@@ -334,6 +351,12 @@ def _compile_graph(
             ),
         ),
         strategy_keys=("cross_section_rank_top_k_parity",),
+        strategy_parameter_preset_keys=(
+            (
+                "cross_section_rank_top_k_parity",
+                (strategy_parameter_preset_key,),
+            ),
+        ),
         defense_keys=("none", "fixed20_defense"),
     )
     compiler = GraphCompilerService(engine, compiler_version="v022-suite-identity-test-v1")
@@ -343,7 +366,61 @@ def _compile_graph(
         intent=intent,
         actor_key="suite_identity_researcher",
     )
-    return compiler.compile(draft.draft_intent_id)
+    return compiler.compile(
+        draft.draft_intent_id,
+        asset_context_snapshot=asset_context,
+    )
+
+
+def _publish_asset_context(engine: Engine) -> AssetContextSnapshot:
+    publish_asset_registry(engine, PROJECT_ROOT / "v0.21/catalogs/assets.v0.21.1.json")
+    with engine.connect() as connection:
+        rows = connection.execute(
+            text(
+                """
+                SELECT release.asset_registry_release_id,release.artifact_id,
+                       release.catalog_version,definition.asset_set_definition_id,
+                       definition.set_key,member.ordinal,security.security_id,
+                       security.security_key,profile.instrument_type
+                  FROM catalog.asset_registry_release release
+                  JOIN catalog.asset_set_definition definition
+                    ON definition.asset_registry_release_id=
+                       release.asset_registry_release_id
+                  JOIN catalog.asset_set_member member
+                    ON member.asset_set_definition_id=
+                       definition.asset_set_definition_id
+                  JOIN catalog.security security
+                    ON security.security_id=member.security_id
+                  JOIN catalog.security_profile profile
+                    ON profile.asset_registry_release_id=
+                       release.asset_registry_release_id
+                   AND profile.security_id=security.security_id
+                 WHERE definition.set_key='us_style_rotation_4_etf_sample_v1'
+                 ORDER BY member.ordinal
+                """
+            )
+        ).mappings().all()
+    assert rows
+    return AssetContextSnapshot.model_validate(
+        {
+            "contract_version": "v0.22.0",
+            "selection_kind": "fixed_asset_set",
+            "asset_context_key": rows[0]["set_key"],
+            "asset_registry_release_id": str(rows[0]["asset_registry_release_id"]),
+            "asset_registry_artifact_id": str(rows[0]["artifact_id"]),
+            "asset_registry_catalog_version": rows[0]["catalog_version"],
+            "asset_set_definition_id": str(rows[0]["asset_set_definition_id"]),
+            "members": [
+                {
+                    "ordinal": row["ordinal"],
+                    "security_id": str(row["security_id"]),
+                    "security_key": row["security_key"],
+                    "instrument_type": row["instrument_type"],
+                }
+                for row in rows
+            ],
+        }
+    )
 
 
 def _identity_counts(connection: object) -> tuple[int, int, int, int, int]:

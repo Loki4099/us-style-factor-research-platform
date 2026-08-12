@@ -64,3 +64,36 @@ test("release control is read from the authoritative v0.22 endpoint", async () =
   expect(release.default_contract).toBe("v0.21");
   expect(release.v022_explicit_creation_allowed).toBe(true);
 });
+
+test("graph preview serializes strategy parameter preset selections exactly", async () => {
+  let body: Record<string, unknown> | null = null;
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (_input, init) => {
+    body = init?.body
+      ? JSON.parse(String(init.body)) as Record<string, unknown>
+      : null;
+    return new Response(JSON.stringify({}), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  });
+
+  await api.graphWorkspacePreview({
+    frequency: "weekly",
+    explicitFeatures: [{ featureKey: "return_continuation__w120", stageNo: 3 }],
+    aggregationFamilyKeys: ["flat_equal_weight_mean"],
+    aggregationParameterPresetKeys: { flat_equal_weight_mean: ["signal_equal_v1"] },
+    strategyKeys: ["cross_section_rank_top_k_parity"],
+    strategyParameterPresetKeys: { cross_section_rank_top_k_parity: ["k1", "k2"] },
+    defenseKeys: ["none"],
+  });
+
+  expect(body).toEqual({
+    frequency: "weekly",
+    explicit_features: [{ feature_key: "return_continuation__w120", stage_no: 3 }],
+    aggregation_family_keys: ["flat_equal_weight_mean"],
+    aggregation_parameter_preset_keys: { flat_equal_weight_mean: ["signal_equal_v1"] },
+    strategy_keys: ["cross_section_rank_top_k_parity"],
+    strategy_parameter_preset_keys: { cross_section_rank_top_k_parity: ["k1", "k2"] },
+    defense_keys: ["none"],
+  });
+});

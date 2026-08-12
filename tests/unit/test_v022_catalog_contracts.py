@@ -29,6 +29,7 @@ from style_rotation.v022.publication import (
 MANIFEST = Path("v0.22/catalogs/releases/catalog_release.v0.22.0.json")
 M3_MANIFEST = Path("v0.22/catalogs/releases/catalog_release.v0.22.1.json")
 M5_MANIFEST = Path("v0.22/catalogs/releases/catalog_release.v0.22.3.json")
+PARAMETER_MANIFEST = Path("v0.22/catalogs/releases/catalog_release.v0.22.4.json")
 
 
 def test_m1_release_is_strict_complete_and_canonical() -> None:
@@ -133,6 +134,60 @@ def test_strategy_variants_cannot_redefine_their_shared_family() -> None:
 
     with pytest.raises(ValidationError, match="Family semantics drift"):
         StrategyCatalog.model_validate(document)
+
+
+def test_strategy_parameter_presets_are_explicit_variant_owned_components() -> None:
+    previous = load_catalog_release(M5_MANIFEST)
+    loaded = load_catalog_release(PARAMETER_MANIFEST)
+    lint = lint_catalog_release(PARAMETER_MANIFEST)
+    diff = diff_catalog_releases(M5_MANIFEST, PARAMETER_MANIFEST)
+    presets = loaded.bundle.strategy.parameter_presets
+
+    assert previous.bundle.strategy.parameter_presets == []
+    assert previous.bundle.strategy.strategies == loaded.bundle.strategy.strategies
+    assert lint["status"] == "passed"
+    assert lint["component_count"] == 487
+    assert {
+        (item.strategy_variant_key, item.preset_key)
+        for item in presets
+    } == {
+        ("cross_section_rank_top_k_parity", "k1"),
+        ("cross_section_rank_top_k_parity", "k2"),
+        ("cross_section_rank_top_k_parity", "k3"),
+        ("cross_section_rank_top_k_large_cap_parity", "k10"),
+        ("cross_section_rank_top_k_large_cap_parity", "k20"),
+    }
+    assert {
+        (item.component_kind, item.component_key)
+        for item in diff.added
+    } == {
+        (kind, f"{variant}__{preset}")
+        for kind in (
+            "strategy_parameter_preset_definition",
+            "strategy_parameter_preset_version",
+        )
+        for variant, preset in (
+            ("cross_section_rank_top_k_parity", "k1"),
+            ("cross_section_rank_top_k_parity", "k2"),
+            ("cross_section_rank_top_k_parity", "k3"),
+            ("cross_section_rank_top_k_large_cap_parity", "k10"),
+            ("cross_section_rank_top_k_large_cap_parity", "k20"),
+        )
+    }
+    assert not diff.removed
+    assert not diff.changed
+
+
+def test_strategy_parameter_presets_reject_unknown_parent_and_owner_local_duplicate() -> None:
+    document = load_catalog_release(PARAMETER_MANIFEST).bundle.strategy.model_dump(mode="json")
+    document["parameter_presets"][0]["strategy_variant_key"] = "unknown_strategy"
+    with pytest.raises(ValidationError, match="unknown Variants"):
+        StrategyCatalog.model_validate(document)
+
+    duplicate = load_catalog_release(PARAMETER_MANIFEST).bundle.strategy.model_dump(mode="json")
+    duplicate["parameter_presets"].append(deepcopy(duplicate["parameter_presets"][0]))
+    with pytest.raises(ValidationError, match="strategy parameter preset"):
+        StrategyCatalog.model_validate(duplicate)
 
 
 def test_catalog_publish_rejects_actor_claim_not_bound_to_auth_context() -> None:

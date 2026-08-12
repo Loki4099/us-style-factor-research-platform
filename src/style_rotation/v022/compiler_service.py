@@ -14,14 +14,18 @@ from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.lineage.service import ArtifactService, DependencyInput
 from style_rotation.v022.graph import (
     AggregationSpec,
+    AssetContextSnapshot,
     CompilationResult,
     DraftIntent,
     FeatureSpec,
     GraphCatalog,
     NodeInputSpec,
     NodeSpec,
+    StrategyParameterPresetSpec,
     StrategySpec,
     compile_intent,
+    strategy_branch_identity_document,
+    strategy_required_instrument_types,
 )
 
 
@@ -187,7 +191,14 @@ class GraphCompilerService:
                 raise ValueError("Graph Draft revision is bound to another compiler input")
         return DraftIdentity(draft_id, draft_key, graph_draft_revision, fingerprint)
 
-    def compile(self, draft_intent_id: uuid.UUID) -> CompileOutcome:
+    def compile(
+        self,
+        draft_intent_id: uuid.UUID,
+        *,
+        asset_context_snapshot: AssetContextSnapshot | None = None,
+    ) -> CompileOutcome:
+        context_preflight_error: ValueError | None = None
+        asset_registry_artifact_id: uuid.UUID | None = None
         with self._engine.connect() as connection:
             row = (
                 connection.execute(
@@ -199,6 +210,7 @@ class GraphCompilerService:
             )
             intent = DraftIntent.model_validate(row["intent_document"])
             catalog = load_graph_catalog(connection, row["catalog_release_id"])
+            requires_asset_context = _requires_asset_context_snapshot(intent, catalog)
             release_artifact_id = connection.scalar(
                 text(
                     "SELECT artifact_id FROM workspace.v022_catalog_release "
@@ -206,8 +218,24 @@ class GraphCompilerService:
                 ),
                 {"id": row["catalog_release_id"]},
             )
+            try:
+                asset_registry_artifact_id = _validated_asset_context_artifact(
+                    connection,
+                    intent,
+                    asset_context_snapshot if requires_asset_context else None,
+                )
+            except ValueError as error:
+                context_preflight_error = error
         try:
-            compiled = compile_intent(intent, catalog)
+            if context_preflight_error is not None:
+                raise context_preflight_error
+            compiled = compile_intent(
+                intent,
+                catalog,
+                asset_context_snapshot=(
+                    asset_context_snapshot if requires_asset_context else None
+                ),
+            )
         except ValueError as error:
             request_fingerprint = sha256_hexdigest(
                 {
@@ -225,7 +253,8 @@ class GraphCompilerService:
                           compile_attempt_id,draft_intent_id,draft_revision,catalog_release_id,
                           compiler_version,context_document,request_fingerprint,status,
                           diagnostics,compiled_research_graph_id
-                        ) VALUES (:id,:draft,:revision,:release,:compiler,'{}'::jsonb,
+                        ) VALUES (:id,:draft,:revision,:release,:compiler,
+                                  CAST(:context AS jsonb),
                                   :request,'rejected',CAST(:diagnostics AS jsonb),NULL)
                         """
                     ),
@@ -235,6 +264,14 @@ class GraphCompilerService:
                         "revision": row["revision"],
                         "release": row["catalog_release_id"],
                         "compiler": self._compiler_version,
+                        "context": json.dumps(
+                            _compile_context_document(
+                                intent,
+                                asset_context_snapshot if requires_asset_context else None,
+                                include_fingerprints=requires_asset_context,
+                            ),
+                            sort_keys=True,
+                        ),
                         "request": request_fingerprint,
                         "diagnostics": json.dumps(
                             [{"reason_code": "contract_rejected", "message": str(error)}]
@@ -243,13 +280,24 @@ class GraphCompilerService:
                 )
             raise
         service = ArtifactService(self._engine)
+        dependencies = [
+            DependencyInput(cast(uuid.UUID, release_artifact_id), "catalog_release", 0)
+        ]
+        if asset_registry_artifact_id is not None:
+            dependencies.append(
+                DependencyInput(
+                    asset_registry_artifact_id,
+                    "asset_context_snapshot",
+                    0,
+                )
+            )
         publication = service.publish(
             artifact_type="v022_compiled_research_graph",
             artifact_key=compiled.graph_fingerprint,
             version_number=1,
             semantic_payload=compiled.normalized_graph,
             content_payload=compiled.normalized_graph,
-            dependencies=(DependencyInput(release_artifact_id, "catalog_release", 0),),
+            dependencies=tuple(dependencies),
             reason="publish immutable v0.22 compiled graph",
             draft_writer=partial(
                 self._write_graph,
@@ -293,12 +341,11 @@ class GraphCompilerService:
                     "release": row["catalog_release_id"],
                     "compiler": self._compiler_version,
                     "context": json.dumps(
-                        {
-                            "asset_context_fingerprint": intent.asset_context_fingerprint,
-                            "resolved_data_binding_fingerprint": (
-                                intent.resolved_data_binding_fingerprint
-                            ),
-                        },
+                        _compile_context_document(
+                            intent,
+                            asset_context_snapshot if requires_asset_context else None,
+                            include_fingerprints=True,
+                        ),
                         sort_keys=True,
                     ),
                     "request": request_fingerprint,
@@ -473,10 +520,11 @@ class GraphCompilerService:
                     },
                 )
         for branch in compiled.branches:
+            branch_id = uuid.uuid4()
             branch_fingerprint = sha256_hexdigest(
                 {
                     "compiled_graph_fingerprint": compiled.graph_fingerprint,
-                    "strategy_branch": branch,
+                    "strategy_branch": strategy_branch_identity_document(branch),
                 }
             )
             connection.execute(
@@ -490,7 +538,7 @@ class GraphCompilerService:
                     """
                 ),
                 {
-                    "id": uuid.uuid4(),
+                    "id": branch_id,
                     "graph": graph_id,
                     "aggregation": instance_ids[branch.aggregation_instance_key],
                     "strategy": uuid.UUID(branch.strategy_version_id),
@@ -501,6 +549,25 @@ class GraphCompilerService:
                     "fingerprint": branch_fingerprint,
                 },
             )
+            if branch.strategy_parameter_preset_version_id is not None:
+                connection.execute(
+                    text(
+                        """
+                        INSERT INTO strategy.v022_compiled_strategy_branch_preset_binding (
+                          compiled_strategy_branch_id,strategy_parameter_preset_version_id,
+                          parameter_fingerprint,resolved_parameters
+                        ) VALUES (:branch,:preset,:fingerprint,CAST(:parameters AS jsonb))
+                        """
+                    ),
+                    {
+                        "branch": branch_id,
+                        "preset": uuid.UUID(branch.strategy_parameter_preset_version_id),
+                        "fingerprint": branch.strategy_parameter_fingerprint,
+                        "parameters": json.dumps(
+                            branch.resolved_strategy_parameters, sort_keys=True
+                        ),
+                    },
+                )
 
 
 def load_graph_catalog(connection: Connection, release_id: uuid.UUID) -> GraphCatalog:
@@ -575,19 +642,56 @@ def load_graph_catalog(connection: Connection, release_id: uuid.UUID) -> GraphCa
             node_inputs.get(key, ()),
         )
     aggregations = _load_aggregations(connection, release_id)
-    strategy_rows = connection.execute(
+    strategy_rows = list(connection.execute(
             text(
-                "SELECT v.variant_key,ver.strategy_version_id,ver.schedule_policy "
+                "SELECT v.variant_key,v.parameters,ver.strategy_version_id,"
+                "ver.schedule_policy "
                 "FROM strategy.v022_strategy_version ver "
                 "JOIN strategy.v022_strategy_variant v ON v.strategy_variant_id=ver.strategy_variant_id "
                 "WHERE ver.artifact_id IN (SELECT component_artifact_id FROM workspace.v022_catalog_release_component WHERE catalog_release_id=:release)"
             ),
             {"release": release_id},
-        ).mappings()
+        ).mappings())
+    strategy_preset_rows = connection.execute(
+        text(
+            """
+            SELECT variant.variant_key,definition.preset_key,
+                   version.strategy_parameter_preset_version_id,
+                   version.parameter_fingerprint,version.resolved_parameters
+              FROM strategy.v022_strategy_parameter_preset_version version
+              JOIN strategy.v022_strategy_parameter_preset_definition definition
+                ON definition.strategy_parameter_preset_definition_id=
+                   version.strategy_parameter_preset_definition_id
+              JOIN strategy.v022_strategy_variant variant
+                ON variant.strategy_variant_id=definition.strategy_variant_id
+             WHERE version.artifact_id IN (
+               SELECT component_artifact_id
+                 FROM workspace.v022_catalog_release_component
+                WHERE catalog_release_id=:release
+             )
+             ORDER BY variant.variant_key,definition.preset_key
+            """
+        ),
+        {"release": release_id},
+    ).mappings()
+    strategy_presets: dict[str, dict[str, StrategyParameterPresetSpec]] = {}
+    for row in strategy_preset_rows:
+        strategy_presets.setdefault(row["variant_key"], {})[row["preset_key"]] = (
+            StrategyParameterPresetSpec(
+                row["preset_key"],
+                str(row["strategy_parameter_preset_version_id"]),
+                row["parameter_fingerprint"],
+                row["resolved_parameters"],
+            )
+        )
     strategies = {
         row["variant_key"]: StrategySpec(
             str(row["strategy_version_id"]),
             tuple(row["schedule_policy"]["frequencies"]),
+            strategy_presets.get(row["variant_key"], {}),
+            strategy_required_instrument_types(
+                row["parameters"].get("required_instrument_type")
+            ),
         )
         for row in strategy_rows
     }
@@ -607,6 +711,125 @@ def load_graph_catalog(connection: Connection, release_id: uuid.UUID) -> GraphCa
         strategies,
         {key: str(value) for key, value in defenses.items()},
     )
+
+
+def _validated_asset_context_artifact(
+    connection: Connection,
+    intent: DraftIntent,
+    snapshot: AssetContextSnapshot | None,
+) -> uuid.UUID | None:
+    if snapshot is None:
+        return None
+    if sha256_hexdigest(snapshot.model_dump(mode="json")) != intent.asset_context_fingerprint:
+        raise ValueError(
+            "asset_context_snapshot_mismatch: frozen Asset Context fingerprint "
+            "does not match the Draft Intent"
+        )
+    rows = connection.execute(
+        text(
+            """
+            SELECT release.asset_registry_release_id,release.artifact_id,
+                   release.catalog_version,definition.asset_set_definition_id,
+                   definition.set_key,definition.set_type,member.ordinal,
+                   security.security_id,security.security_key,
+                   profile.instrument_type,profile.tradability
+              FROM catalog.asset_registry_release release
+              JOIN lineage.artifact artifact
+                ON artifact.artifact_id=release.artifact_id
+               AND artifact.artifact_type='asset_registry_release'
+               AND artifact.status='published'
+              JOIN catalog.asset_set_definition definition
+                ON definition.asset_registry_release_id=
+                   release.asset_registry_release_id
+              JOIN catalog.asset_set_member member
+                ON member.asset_set_definition_id=
+                   definition.asset_set_definition_id
+              JOIN catalog.security security
+                ON security.security_id=member.security_id
+              JOIN catalog.security_profile profile
+                ON profile.asset_registry_release_id=
+                   release.asset_registry_release_id
+               AND profile.security_id=security.security_id
+             WHERE release.artifact_id=:artifact
+               AND definition.asset_set_definition_id=:definition
+               AND definition.set_key=:context_key
+             ORDER BY member.ordinal
+            """
+        ),
+        {
+            "artifact": snapshot.asset_registry_artifact_id,
+            "definition": snapshot.asset_set_definition_id,
+            "context_key": snapshot.asset_context_key,
+        },
+    ).mappings().all()
+    if not rows:
+        raise ValueError(
+            "asset_context_snapshot_unpublished: frozen Asset Context Registry "
+            "identity is not published"
+        )
+    if rows[0]["set_type"] != "fixed" or any(
+        row["tradability"] == "reference_only" for row in rows
+    ):
+        raise ValueError(
+            "asset_context_snapshot_invalid: compiler requires a tradable fixed Asset Context"
+        )
+    authoritative = {
+        "contract_version": "v0.22.0",
+        "selection_kind": "fixed_asset_set",
+        "asset_context_key": rows[0]["set_key"],
+        "asset_registry_release_id": str(rows[0]["asset_registry_release_id"]),
+        "asset_registry_artifact_id": str(rows[0]["artifact_id"]),
+        "asset_registry_catalog_version": rows[0]["catalog_version"],
+        "asset_set_definition_id": str(rows[0]["asset_set_definition_id"]),
+        "members": [
+            {
+                "ordinal": row["ordinal"],
+                "security_id": str(row["security_id"]),
+                "security_key": row["security_key"],
+                "instrument_type": row["instrument_type"],
+            }
+            for row in rows
+        ],
+    }
+    if snapshot.model_dump(mode="json") != authoritative:
+        raise ValueError(
+            "asset_context_snapshot_mismatch: frozen Asset Context does not "
+            "reproduce the published Registry"
+        )
+    return snapshot.asset_registry_artifact_id
+
+
+def _requires_asset_context_snapshot(
+    intent: DraftIntent,
+    catalog: GraphCatalog,
+) -> bool:
+    selections = dict(intent.strategy_parameter_preset_keys)
+    return any(
+        bool(selections.get(strategy_key))
+        and bool(catalog.strategy_versions[strategy_key].parameter_presets)
+        for strategy_key in intent.strategy_keys
+    )
+
+
+def _compile_context_document(
+    intent: DraftIntent,
+    snapshot: AssetContextSnapshot | None,
+    *,
+    include_fingerprints: bool,
+) -> dict[str, object]:
+    document: dict[str, object] = {}
+    if include_fingerprints:
+        document.update(
+            {
+                "asset_context_fingerprint": intent.asset_context_fingerprint,
+                "resolved_data_binding_fingerprint": (
+                    intent.resolved_data_binding_fingerprint
+                ),
+            }
+        )
+    if snapshot is not None:
+        document["asset_context_snapshot"] = snapshot.model_dump(mode="json")
+    return document
 
 
 def _load_aggregations(

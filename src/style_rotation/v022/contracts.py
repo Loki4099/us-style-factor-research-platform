@@ -6,6 +6,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
+from style_rotation.core.canonical import sha256_hexdigest
+
 Key = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]{1,159}$")]
 Fingerprint = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
 SemVer = Annotated[str, StringConstraints(pattern=r"^\d+\.\d+\.\d+$")]
@@ -344,14 +346,96 @@ class StrategySeed(StrictModel):
     execution_policy: dict[str, object]
 
 
+class StrategyParameterPresetSeed(StrictModel):
+    strategy_variant_key: Key
+    preset_key: Key
+    name: str = Field(min_length=1, max_length=240)
+    description: str = Field(min_length=1)
+    version_number: int = Field(ge=1)
+    parameters: dict[str, object] = Field(min_length=1)
+
+
 class StrategyCatalog(StrictModel):
     catalog_type: Literal["v022_strategy"]
     catalog_version: SemVer
     strategies: list[StrategySeed] = Field(min_length=1)
+    parameter_presets: list[StrategyParameterPresetSeed] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def validate_catalog(self) -> StrategyCatalog:
         _unique("strategy variant", [item.variant_key for item in self.strategies])
+        _unique(
+            "strategy parameter preset",
+            [
+                (item.strategy_variant_key, item.preset_key)
+                for item in self.parameter_presets
+            ],
+        )
+        strategy_keys = {item.variant_key for item in self.strategies}
+        strategies_by_key = {item.variant_key: item for item in self.strategies}
+        unknown_owners = sorted(
+            {
+                item.strategy_variant_key
+                for item in self.parameter_presets
+                if item.strategy_variant_key not in strategy_keys
+            }
+        )
+        if unknown_owners:
+            raise ValueError(
+                f"Strategy parameter presets reference unknown Variants: {unknown_owners}"
+            )
+        if self.parameter_presets:
+            missing_preset_owners = sorted(
+                strategy_keys
+                - {item.strategy_variant_key for item in self.parameter_presets}
+            )
+            if missing_preset_owners:
+                raise ValueError(
+                    "A parameterized Strategy Catalog requires a preset for every "
+                    f"Variant: {missing_preset_owners}"
+                )
+        semantic_presets: set[tuple[str, str]] = set()
+        required_parameter_keys = {"target_k", "selection_buffer", "sector_cap"}
+        for preset in self.parameter_presets:
+            if len(
+                f"{preset.strategy_variant_key}__{preset.preset_key}".encode()
+            ) > 200:
+                raise ValueError(
+                    "Strategy parameter preset Variant-scoped key exceeds the "
+                    "Artifact key contract"
+                )
+            if set(preset.parameters) != required_parameter_keys:
+                raise ValueError(
+                    "Strategy parameter preset must resolve target_k, "
+                    "selection_buffer, and sector_cap exactly"
+                )
+            strategy = strategies_by_key[preset.strategy_variant_key]
+            target_k = preset.parameters["target_k"]
+            if isinstance(target_k, bool) or not isinstance(target_k, int):
+                raise ValueError("Strategy parameter preset target_k must be an integer")
+            allowed_k = strategy.parameters.get("allowed_k")
+            if not isinstance(allowed_k, list) or target_k not in allowed_k:
+                raise ValueError(
+                    f"Strategy parameter preset target_k is outside its Variant: "
+                    f"{preset.strategy_variant_key}:{preset.preset_key}"
+                )
+            for key in ("selection_buffer", "sector_cap"):
+                allowed = strategy.parameters.get(key, ["none"])
+                if not isinstance(allowed, list) or preset.parameters[key] not in allowed:
+                    raise ValueError(
+                        f"Strategy parameter preset {key} is outside its Variant: "
+                        f"{preset.strategy_variant_key}:{preset.preset_key}"
+                    )
+            semantic_key = (
+                preset.strategy_variant_key,
+                sha256_hexdigest(preset.parameters),
+            )
+            if semantic_key in semantic_presets:
+                raise ValueError(
+                    f"Duplicate Strategy parameter semantics: "
+                    f"{preset.strategy_variant_key}:{preset.preset_key}"
+                )
+            semantic_presets.add(semantic_key)
         family_contracts: dict[str, tuple[object, ...]] = {}
         for item in self.strategies:
             contract = (
@@ -415,6 +499,7 @@ class ExpectedReleaseCounts(StrictModel):
     processing_features: int = Field(default=0, ge=0)
     aggregation_families: int = Field(ge=1)
     strategies: int = Field(ge=1)
+    strategy_parameter_presets: int = Field(default=0, ge=0)
     defenses: int = Field(ge=1)
 
 
@@ -482,6 +567,7 @@ class CatalogBundle(StrictModel):
             sum(len(item.output_features) for item in self.processing.nodes),
             len(self.aggregation.families),
             len(self.strategy.strategies),
+            len(self.strategy.parameter_presets),
             len(self.defense.defenses),
         )
         declared = (
@@ -492,6 +578,7 @@ class CatalogBundle(StrictModel):
             expected.processing_features,
             expected.aggregation_families,
             expected.strategies,
+            expected.strategy_parameter_presets,
             expected.defenses,
         )
         if actual != declared:

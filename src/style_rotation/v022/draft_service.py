@@ -16,6 +16,7 @@ from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.v022.compiler_service import GraphCompilerService
 from style_rotation.v022.graph import (
     AggregationSelection,
+    AssetContextSnapshot,
     DraftIntent,
     FeatureSelection,
 )
@@ -282,9 +283,16 @@ class GraphDraftService:
                 },
                 "frequency": frequency,
                 "strategy_keys": ["cross_section_rank_top_k_parity"],
+                "strategy_parameter_preset_keys": {
+                    "cross_section_rank_top_k_parity": list(
+                        self._workspace.initial_strategy_parameter_preset_keys(
+                            "cross_section_rank_top_k_parity"
+                        )
+                    )
+                },
                 "defense_keys": ["none"],
             }
-            derived = self._derive(intent)
+            derived = self._derive(intent, resolved_context.asset_context_document)
             connection.execute(
                 text(
                     """
@@ -609,7 +617,7 @@ class GraphDraftService:
                 )
                 return GraphDraftEventResult(current, False)
 
-            derived = self._derive(next_intent)
+            derived = self._derive(next_intent, current.asset_context)
             self._reject_explicit_hard_incompatibility(derived)
             next_revision = current.revision + 1
             self._insert_revision(
@@ -668,7 +676,7 @@ class GraphDraftService:
                 for item in next_intent["explicit_features"]
                 if f"{item['feature_key']}@{item['stage_no']}" not in removals
             ]
-            next_derived = self._derive(next_intent)
+            next_derived = self._derive(next_intent, current.asset_context)
             before = self._present_labels(current.derived_view)
             after = self._present_labels(next_derived)
             impact = {
@@ -729,7 +737,7 @@ class GraphDraftService:
                 raise ValueError("Graph Draft already uses the current Catalog Release")
 
             next_intent, removals = self._workspace.rebase_intent(current.intent)
-            next_derived = self._derive(next_intent)
+            next_derived = self._derive(next_intent, current.asset_context)
             self._reject_explicit_hard_incompatibility(next_derived)
             before = self._present_labels(current.derived_view)
             after = self._present_labels(next_derived)
@@ -846,7 +854,7 @@ class GraphDraftService:
             else:
                 self._require_current_catalog(connection, current)
             next_intent = cast(dict[str, Any], preview["next_intent_document"])
-            derived = self._derive(next_intent)
+            derived = self._derive(next_intent, current.asset_context)
             self._reject_explicit_hard_incompatibility(derived)
             next_revision = current.revision + 1
             self._insert_revision(
@@ -928,7 +936,7 @@ class GraphDraftService:
                 raise GraphDraftRevisionConflict(snapshot.revision)
             self._require_current_catalog(connection, snapshot)
 
-            derived = self._derive(snapshot.intent)
+            derived = self._derive(snapshot.intent, snapshot.asset_context)
             if (
                 derived["derived_state_fingerprint"]
                 != snapshot.derived_view["derived_state_fingerprint"]
@@ -972,7 +980,19 @@ class GraphDraftService:
                 intent=intent,
                 actor_key=actor_key,
             )
-            outcome = self._compiler.compile(bridge.draft_intent_id)
+            selected_strategy_presets = cast(
+                dict[str, list[str]],
+                snapshot.intent.get("strategy_parameter_preset_keys", {}),
+            )
+            asset_context_snapshot = (
+                AssetContextSnapshot.model_validate(snapshot.asset_context)
+                if any(selected_strategy_presets.values())
+                else None
+            )
+            outcome = self._compiler.compile(
+                bridge.draft_intent_id,
+                asset_context_snapshot=asset_context_snapshot,
+            )
             result = GraphDraftCompileResult(
                 graph_draft_id,
                 snapshot.revision,
@@ -1047,6 +1067,15 @@ class GraphDraftService:
             ),
             aggregations=tuple(aggregations),
             strategy_keys=tuple(snapshot.intent["strategy_keys"]),
+            strategy_parameter_preset_keys=tuple(
+                (strategy_key, tuple(preset_keys))
+                for strategy_key, preset_keys in sorted(
+                    cast(
+                        dict[str, list[str]],
+                        snapshot.intent.get("strategy_parameter_preset_keys", {}),
+                    ).items()
+                )
+            ),
             defense_keys=tuple(snapshot.intent["defense_keys"]),
         )
 
@@ -1147,6 +1176,26 @@ class GraphDraftService:
                 intent["strategy_keys"] = [
                     item for item in selected_strategies if item != strategy_key
                 ]
+                intent.setdefault("strategy_parameter_preset_keys", {}).pop(
+                    strategy_key, None
+                )
+        elif event_type == "set_strategy_parameter_presets":
+            strategy_key = str(event["strategy_key"])
+            preset_keys = [str(item) for item in event["preset_keys"]]
+            if len(set(preset_keys)) != len(preset_keys):
+                raise ValueError("Duplicate Strategy parameter preset")
+            selected_strategies = intent["strategy_keys"]
+            selections = intent.setdefault("strategy_parameter_preset_keys", {})
+            if preset_keys:
+                if strategy_key not in selected_strategies:
+                    selected_strategies.append(strategy_key)
+                    selected_strategies.sort()
+                selections[strategy_key] = sorted(preset_keys)
+            else:
+                intent["strategy_keys"] = [
+                    item for item in selected_strategies if item != strategy_key
+                ]
+                selections.pop(strategy_key, None)
         elif event_type in {"select_defense", "deselect_defense"}:
             defense_key = str(event["defense_key"])
             selected_defenses = intent["defense_keys"]
@@ -1164,10 +1213,18 @@ class GraphDraftService:
             raise ValueError(f"Unsupported Graph Draft event: {event_type}")
         return intent
 
-    def _derive(self, intent: dict[str, Any]) -> dict[str, Any]:
+    def _derive(
+        self,
+        intent: dict[str, Any],
+        asset_context: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
         preset_selections = cast(
             dict[str, list[str]],
             intent.get("aggregation_parameter_preset_keys", {}),
+        )
+        strategy_preset_selections = cast(
+            dict[str, list[str]],
+            intent.get("strategy_parameter_preset_keys", {}),
         )
         return self._workspace.preview(
             WorkspacePreviewIntent(
@@ -1180,7 +1237,12 @@ class GraphDraftService:
                 tuple((key, tuple(values)) for key, values in sorted(preset_selections.items())),
                 tuple(intent["strategy_keys"]),
                 tuple(intent["defense_keys"]),
-            )
+                tuple(
+                    (key, tuple(values))
+                    for key, values in sorted(strategy_preset_selections.items())
+                ),
+            ),
+            asset_context=asset_context,
         )
 
     def _catalog_release_id(self, connection: Connection) -> uuid.UUID:

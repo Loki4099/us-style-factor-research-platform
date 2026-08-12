@@ -598,10 +598,14 @@ def _branches(connection: Connection, graph_id: uuid.UUID) -> tuple[RowMapping, 
         connection.execute(
             text(
                 """
-                SELECT compiled_strategy_branch_id,branch_key,branch_fingerprint
-                  FROM strategy.v022_compiled_strategy_branch
-                 WHERE compiled_research_graph_id=:graph
-                 ORDER BY branch_key
+                SELECT branch.compiled_strategy_branch_id,branch.branch_key,
+                       branch.branch_fingerprint
+                  FROM strategy.v022_compiled_strategy_branch branch
+                  JOIN strategy.v022_compiled_strategy_branch_preset_binding preset
+                    ON preset.compiled_strategy_branch_id=
+                       branch.compiled_strategy_branch_id
+                 WHERE branch.compiled_research_graph_id=:graph
+                 ORDER BY branch.branch_key
                 """
             ),
             {"graph": graph_id},

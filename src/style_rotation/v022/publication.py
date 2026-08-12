@@ -871,6 +871,7 @@ def _publish_strategies(
 ) -> list[PublishedCatalogComponent]:
     components: list[PublishedCatalogComponent] = []
     published_families: dict[str, tuple[dict[str, Any], PublicationResult]] = {}
+    published_variants: dict[str, tuple[uuid.UUID, PublicationResult]] = {}
     for seed in loaded.bundle.strategy.strategies:
         family_payload = {
             "family_key": seed.family_key,
@@ -925,6 +926,7 @@ def _publish_strategies(
             "strategy_variant_id",
             variant.artifact_id,
         )
+        published_variants[seed.variant_key] = (variant_id, variant)
         contract_id, contract_artifact = contract_versions[seed.input_payload_contract_key]
         payload = seed.model_dump(mode="json")
         version = service.publish(
@@ -948,6 +950,72 @@ def _publish_strategies(
         )
         components.append(
             _component("strategy_version", seed.variant_key, seed.version_number, version)
+        )
+    for strategy_preset in loaded.bundle.strategy.parameter_presets:
+        variant_id, variant = published_variants[
+            strategy_preset.strategy_variant_key
+        ]
+        key = (
+            f"{strategy_preset.strategy_variant_key}__{strategy_preset.preset_key}"
+        )
+        definition_payload = {
+            "strategy_variant_key": strategy_preset.strategy_variant_key,
+            "preset_key": strategy_preset.preset_key,
+            "name": strategy_preset.name,
+            "description": strategy_preset.description,
+        }
+        definition = service.publish(
+            artifact_type="v022_strategy_parameter_preset_definition",
+            artifact_key=key,
+            version_number=1,
+            semantic_payload=definition_payload,
+            content_payload=definition_payload,
+            dependencies=(DependencyInput(variant.artifact_id, "strategy_variant", 0),),
+            reason=f"publish Strategy parameter preset definition {key}",
+            draft_writer=partial(
+                _write_strategy_parameter_preset_definition,
+                variant_id=variant_id,
+                payload=definition_payload,
+            ),
+        )
+        components.append(
+            _component("strategy_parameter_preset_definition", key, 1, definition)
+        )
+        definition_id = _id_for_artifact(
+            connection,
+            "strategy.v022_strategy_parameter_preset_definition",
+            "strategy_parameter_preset_definition_id",
+            definition.artifact_id,
+        )
+        version_payload = strategy_preset.model_dump(mode="json")
+        version = service.publish(
+            artifact_type="v022_strategy_parameter_preset_version",
+            artifact_key=key,
+            version_number=strategy_preset.version_number,
+            semantic_payload=version_payload,
+            content_payload=version_payload,
+            dependencies=(
+                DependencyInput(definition.artifact_id, "strategy_parameter_preset_definition", 0),
+            ),
+            reason=(
+                "publish Strategy parameter preset version "
+                f"{key} v{strategy_preset.version_number}"
+            ),
+            draft_writer=partial(
+                _write_strategy_parameter_preset_version,
+                definition_id=definition_id,
+                variant_id=variant_id,
+                version_number=strategy_preset.version_number,
+                parameters=strategy_preset.parameters,
+            ),
+        )
+        components.append(
+            _component(
+                "strategy_parameter_preset_version",
+                key,
+                strategy_preset.version_number,
+                version,
+            )
         )
     return components
 
@@ -1888,6 +1956,67 @@ def _write_strategy_version(
             "schedule": _json(seed.schedule_policy),
             "execution": _json(seed.execution_policy),
             "fingerprint": sha256_hexdigest(payload),
+        },
+    )
+
+
+def _write_strategy_parameter_preset_definition(
+    connection: Connection,
+    artifact_id: uuid.UUID,
+    variant_id: uuid.UUID,
+    payload: dict[str, Any],
+) -> None:
+    connection.execute(
+        text(
+            """
+            INSERT INTO strategy.v022_strategy_parameter_preset_definition (
+                strategy_parameter_preset_definition_id, strategy_variant_id,
+                artifact_id, preset_key, name, description
+            ) VALUES (
+                :id, :variant_id, :artifact_id, :preset_key, :name, :description
+            )
+            """
+        ),
+        {
+            "id": uuid.uuid4(),
+            "variant_id": variant_id,
+            "artifact_id": artifact_id,
+            "preset_key": payload["preset_key"],
+            "name": payload["name"],
+            "description": payload["description"],
+        },
+    )
+
+
+def _write_strategy_parameter_preset_version(
+    connection: Connection,
+    artifact_id: uuid.UUID,
+    definition_id: uuid.UUID,
+    variant_id: uuid.UUID,
+    version_number: int,
+    parameters: dict[str, Any],
+) -> None:
+    connection.execute(
+        text(
+            """
+            INSERT INTO strategy.v022_strategy_parameter_preset_version (
+                strategy_parameter_preset_version_id,
+                strategy_parameter_preset_definition_id, strategy_variant_id, artifact_id,
+                version_number, resolved_parameters, parameter_fingerprint
+            ) VALUES (
+                :id, :definition_id, :variant_id, :artifact_id, :version,
+                CAST(:parameters AS jsonb), :fingerprint
+            )
+            """
+        ),
+        {
+            "id": uuid.uuid4(),
+            "definition_id": definition_id,
+            "variant_id": variant_id,
+            "artifact_id": artifact_id,
+            "version": version_number,
+            "parameters": _json(parameters),
+            "fingerprint": sha256_hexdigest(parameters),
         },
     )
 

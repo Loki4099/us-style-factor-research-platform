@@ -3433,6 +3433,7 @@
               "select_aggregation_family",
               "deselect_aggregation_family",
               "set_aggregation_parameter_presets",
+              "set_strategy_parameter_presets",
               "select_strategy",
               "deselect_strategy",
               "select_defense",
@@ -4066,6 +4067,13 @@
             "title": "Name",
             "type": "string"
           },
+          "parameter_presets": {
+            "items": {
+              "$ref": "#/components/schemas/GraphStrategyParameterPresetOption"
+            },
+            "title": "Parameter Presets",
+            "type": "array"
+          },
           "parameters": {
             "additionalProperties": true,
             "title": "Parameters",
@@ -4099,12 +4107,66 @@
           "variant_key",
           "name",
           "parameters",
+          "parameter_presets",
           "supported_frequencies",
           "selected",
           "compatible",
           "reason_codes"
         ],
         "title": "GraphStrategyOption",
+        "type": "object"
+      },
+      "GraphStrategyParameterPresetOption": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "parameters": {
+            "additionalProperties": true,
+            "title": "Parameters",
+            "type": "object"
+          },
+          "preset_key": {
+            "title": "Preset Key",
+            "type": "string"
+          },
+          "reason_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reason Codes",
+            "type": "array"
+          },
+          "selectable": {
+            "title": "Selectable",
+            "type": "boolean"
+          },
+          "selected": {
+            "title": "Selected",
+            "type": "boolean"
+          },
+          "version_number": {
+            "title": "Version Number",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "preset_key",
+          "name",
+          "description",
+          "version_number",
+          "parameters",
+          "selected",
+          "selectable",
+          "reason_codes"
+        ],
+        "title": "GraphStrategyParameterPresetOption",
         "type": "object"
       },
       "GraphSuiteStatusResponse": {
@@ -4391,6 +4453,16 @@
             },
             "title": "Strategy Keys",
             "type": "array"
+          },
+          "strategy_parameter_preset_keys": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Strategy Parameter Preset Keys",
+            "type": "object"
           }
         },
         "title": "GraphWorkspacePreviewRequest",

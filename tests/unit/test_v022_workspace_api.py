@@ -26,7 +26,10 @@ def test_graph_preview_endpoint_returns_backend_derived_selection_state() -> Non
     assert response.status_code == 200
     payload = response.json()
     assert payload["context"]["api_version"] == "v2"
-    assert payload["quality"] == {"state": "ok", "codes": []}
+    assert payload["quality"] == {
+        "state": "warning",
+        "codes": ["asset_context_required"],
+    }
     assert payload["aggregation_inputs"] == ["return_continuation__w120"]
     assert payload["summary"]["explicit_count"] == 1
     assert payload["summary"]["required_count"] == 3
@@ -40,6 +43,7 @@ def test_graph_preview_reports_incomplete_review_as_warning() -> None:
     payload = response.json()
     assert payload["quality"]["state"] == "warning"
     assert set(payload["quality"]["codes"]) == {
+        "asset_context_required",
         "input_count_rejected",
         "stage3_input_required",
     }

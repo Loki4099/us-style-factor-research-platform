@@ -427,6 +427,9 @@ class GraphWorkspacePreviewRequest(ApiModel):
         default_factory=lambda: {"flat_equal_weight_mean": ["signal_equal_v1"]}
     )
     strategy_keys: list[str] = Field(default_factory=lambda: ["cross_section_rank_top_k_parity"])
+    strategy_parameter_preset_keys: dict[str, list[str]] = Field(
+        default_factory=lambda: {"cross_section_rank_top_k_parity": ["k2"]}
+    )
     defense_keys: list[str] = Field(default_factory=lambda: ["none"])
 
 
@@ -540,11 +543,23 @@ class GraphAggregationOption(ApiModel):
     accepted_input_count: int
 
 
+class GraphStrategyParameterPresetOption(ApiModel):
+    preset_key: str
+    name: str
+    description: str
+    version_number: int
+    parameters: dict[str, Any]
+    selected: bool
+    selectable: bool
+    reason_codes: list[str]
+
+
 class GraphStrategyOption(ApiModel):
     family_key: str
     variant_key: str
     name: str
     parameters: dict[str, Any]
+    parameter_presets: list[GraphStrategyParameterPresetOption]
     supported_frequencies: list[str]
     selected: bool
     compatible: bool
@@ -628,6 +643,7 @@ class GraphDraftEventRequest(ApiModel):
         "select_aggregation_family",
         "deselect_aggregation_family",
         "set_aggregation_parameter_presets",
+        "set_strategy_parameter_presets",
         "select_strategy",
         "deselect_strategy",
         "select_defense",

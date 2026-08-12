@@ -59,7 +59,27 @@ class TestBroadcastChannel {
   }
 }
 
-function derivedView(selected: boolean): GraphWorkspacePreviewResponse {
+interface StrategyPresetFixture {
+  preset_key: string;
+  name: string;
+  description: string;
+  version_number: number;
+  parameters: Record<string, unknown>;
+  selected: boolean;
+  selectable: boolean;
+  reason_codes: string[];
+}
+
+type GraphWorkspacePreviewFixture = Omit<GraphWorkspacePreviewResponse, "strategies"> & {
+  strategies: Array<GraphWorkspacePreviewResponse["strategies"][number] & {
+    parameter_presets: StrategyPresetFixture[];
+  }>;
+};
+
+function derivedView(
+  selected: boolean,
+  selectedInvalidStrategyPreset = false,
+): GraphWorkspacePreviewFixture {
   const emptyStage = (stage_no: 0 | 1 | 2) => ({
     stage_no,
     explicit_count: 0,
@@ -106,15 +126,62 @@ function derivedView(selected: boolean): GraphWorkspacePreviewResponse {
       selected: true,
       compatible: true,
       reason_codes: [],
+      parameter_presets: [{
+        preset_key: "k1",
+        name: "ETF Top 1",
+        description: "Hold the highest-ranked ETF.",
+        version_number: 1,
+        parameters: { target_k: 1, selection_buffer: "none", sector_cap: "none" },
+        selected: false,
+        selectable: true,
+        reason_codes: [],
+      }, {
+        preset_key: "k2",
+        name: "ETF Top 2",
+        description: "Hold the two highest-ranked ETFs.",
+        version_number: 1,
+        parameters: { target_k: 2, selection_buffer: "none", sector_cap: "none" },
+        selected: true,
+        selectable: true,
+        reason_codes: [],
+      }, {
+        preset_key: "k3",
+        name: "ETF Top 3",
+        description: "Hold the three highest-ranked ETFs.",
+        version_number: 1,
+        parameters: { target_k: 3, selection_buffer: "none", sector_cap: "none" },
+        selected: false,
+        selectable: true,
+        reason_codes: [],
+      }],
     }, {
       family_key: "cross_section_rank_top_k",
       variant_key: "cross_section_rank_top_k_large_cap_parity",
       name: "Cross-section rank Top-K",
       parameters: { allowed_k: [10, 20] },
       supported_frequencies: ["weekly"],
-      selected: false,
+      selected: selectedInvalidStrategyPreset,
       compatible: true,
       reason_codes: [],
+      parameter_presets: [{
+        preset_key: "k10",
+        name: "Large-cap Top 10",
+        description: "Hold the ten highest-ranked large-cap stocks.",
+        version_number: 1,
+        parameters: { target_k: 10, selection_buffer: "none", sector_cap: "none" },
+        selected: selectedInvalidStrategyPreset,
+        selectable: false,
+        reason_codes: ["insufficient_eligible_assets"],
+      }, {
+        preset_key: "k20",
+        name: "Large-cap Top 20",
+        description: "Hold the twenty highest-ranked large-cap stocks.",
+        version_number: 1,
+        parameters: { target_k: 20, selection_buffer: "none", sector_cap: "none" },
+        selected: false,
+        selectable: false,
+        reason_codes: ["insufficient_eligible_assets"],
+      }],
     }],
     defenses: [{
       family_key: "none",
@@ -212,8 +279,11 @@ function derivedView(selected: boolean): GraphWorkspacePreviewResponse {
   };
 }
 
-function snapshot(selected: boolean): GraphDraftSnapshotResponse {
-  const view = derivedView(selected);
+function snapshot(
+  selected: boolean,
+  selectedInvalidStrategyPreset = false,
+): GraphDraftSnapshotResponse {
+  const view = derivedView(selected, selectedInvalidStrategyPreset);
   return {
     context: { api_version: "v2", system_version: "0.22.0", read_only: false },
     quality: { state: selected ? "ok" : "warning", codes: [] },
@@ -230,6 +300,12 @@ function snapshot(selected: boolean): GraphDraftSnapshotResponse {
         flat_equal_weight_mean: ["signal_equal_v1"],
       },
       strategy_keys: ["cross_section_rank_top_k_parity"],
+      strategy_parameter_preset_keys: {
+        cross_section_rank_top_k_parity: ["k2"],
+        ...(selectedInvalidStrategyPreset
+          ? { cross_section_rank_top_k_large_cap_parity: ["k10"] }
+          : {}),
+      },
       defense_keys: ["none"],
       explicit_features: selected
         ? [{ feature_key: "return_continuation__w120", stage_no: 3 }]
@@ -377,6 +453,115 @@ test("strategy page embeds structural resource admission before compile", async 
   expect(screen.getByRole("heading", { name: "配置检查与编译" })).toBeInTheDocument();
   expect(screen.getByText("4 occurrences · 3 edges · 7 work items")).toBeInTheDocument();
   expect(screen.getByText("1 / 7")).toBeInTheDocument();
+});
+
+test("strategy families show selected presets first and persist one exact preset-set event", async () => {
+  vi.mocked(api.createGraphDraft).mockResolvedValue(snapshot(true));
+  selectedState = true;
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter><GraphDraftProvider><GraphWorkspacePage view="strategy" /></GraphDraftProvider></MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+  const selected = await screen.findByRole("checkbox", {
+    name: "cross_section_rank_top_k_parity / ETF Top 2",
+  });
+  const unselected = screen.getByRole("checkbox", {
+    name: "cross_section_rank_top_k_parity / ETF Top 1",
+  });
+  const checkboxes = screen.getAllByRole("checkbox");
+  expect(checkboxes.indexOf(selected)).toBeLessThan(checkboxes.indexOf(unselected));
+
+  fireEvent.click(unselected);
+  await waitFor(() => expect(api.applyGraphDraftEvent).toHaveBeenCalledWith(
+    "11111111-1111-4111-8111-111111111111",
+    {
+      expectedRevision: 2,
+      eventType: "set_strategy_parameter_presets",
+      event: {
+        strategy_key: "cross_section_rank_top_k_parity",
+        preset_keys: ["k1", "k2"],
+      },
+    },
+  ));
+});
+
+test("unavailable presets are disabled while unavailable selected presets can be removed", async () => {
+  vi.mocked(api.createGraphDraft).mockResolvedValue(snapshot(true, true));
+  selectedState = true;
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter><GraphDraftProvider><GraphWorkspacePage view="strategy" /></GraphDraftProvider></MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+  const selectedInvalid = await screen.findByRole("checkbox", {
+    name: "cross_section_rank_top_k_large_cap_parity / Large-cap Top 10",
+  });
+  expect(selectedInvalid).toBeChecked();
+  expect(selectedInvalid).toBeEnabled();
+  expect(screen.getByRole("checkbox", {
+    name: "cross_section_rank_top_k_large_cap_parity / Large-cap Top 20",
+  })).toBeDisabled();
+
+  fireEvent.click(selectedInvalid);
+  await waitFor(() => expect(api.applyGraphDraftEvent).toHaveBeenCalledWith(
+    "11111111-1111-4111-8111-111111111111",
+    expect.objectContaining({
+      eventType: "set_strategy_parameter_presets",
+      event: {
+        strategy_key: "cross_section_rank_top_k_large_cap_parity",
+        preset_keys: [],
+      },
+    }),
+  ));
+});
+
+test("strategy preset mutation disables its whole variant until the revision is confirmed", async () => {
+  vi.mocked(api.createGraphDraft).mockResolvedValue(snapshot(true));
+  selectedState = true;
+  let resolveMutation!: (next: GraphDraftSnapshotResponse) => void;
+  vi.mocked(api.applyGraphDraftEvent).mockImplementation(() => new Promise((resolve) => {
+    resolveMutation = resolve;
+  }));
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter><GraphDraftProvider><GraphWorkspacePage view="strategy" /></GraphDraftProvider></MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+  const k1 = await screen.findByRole("checkbox", {
+    name: "cross_section_rank_top_k_parity / ETF Top 1",
+  });
+  const k2 = screen.getByRole("checkbox", {
+    name: "cross_section_rank_top_k_parity / ETF Top 2",
+  });
+  fireEvent.click(k1);
+  await waitFor(() => {
+    expect(k1).toBeDisabled();
+    expect(k2).toBeDisabled();
+  });
+  resolveMutation({ ...snapshot(true), revision: 3 });
+  await waitFor(() => expect(k1).toBeEnabled());
+});
+
+test("configuration review displays the exact strategy preset identity and parameters", async () => {
+  vi.mocked(api.createGraphDraft).mockResolvedValue(snapshot(true));
+  selectedState = true;
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter><GraphDraftProvider><GraphWorkspacePage view="strategy" /></GraphDraftProvider></MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+  expect(await screen.findByText(
+    /cross_section_rank_top_k → cross_section_rank_top_k_parity → k2@v1:/,
+  )).toHaveTextContent('"target_k":2');
 });
 
 test("configuration blockers keep whole-graph compilation visibly disabled", async () => {

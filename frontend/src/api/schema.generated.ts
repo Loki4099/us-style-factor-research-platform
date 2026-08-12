@@ -2378,7 +2378,7 @@ export interface components {
              * Event Type
              * @enum {string}
              */
-            event_type: "select_feature_occurrence" | "deselect_feature_occurrence" | "batch_select_feature_occurrences" | "batch_deselect_feature_occurrences" | "select_aggregation_family" | "deselect_aggregation_family" | "set_aggregation_parameter_presets" | "select_strategy" | "deselect_strategy" | "select_defense" | "deselect_defense" | "set_frequency";
+            event_type: "select_feature_occurrence" | "deselect_feature_occurrence" | "batch_select_feature_occurrences" | "batch_deselect_feature_occurrences" | "select_aggregation_family" | "deselect_aggregation_family" | "set_aggregation_parameter_presets" | "set_strategy_parameter_presets" | "select_strategy" | "deselect_strategy" | "select_defense" | "deselect_defense" | "set_frequency";
             /** Expected Revision */
             expected_revision: number;
             /**
@@ -2614,6 +2614,8 @@ export interface components {
             family_key: string;
             /** Name */
             name: string;
+            /** Parameter Presets */
+            parameter_presets: components["schemas"]["GraphStrategyParameterPresetOption"][];
             /** Parameters */
             parameters: {
                 [key: string]: unknown;
@@ -2626,6 +2628,27 @@ export interface components {
             supported_frequencies: string[];
             /** Variant Key */
             variant_key: string;
+        };
+        /** GraphStrategyParameterPresetOption */
+        GraphStrategyParameterPresetOption: {
+            /** Description */
+            description: string;
+            /** Name */
+            name: string;
+            /** Parameters */
+            parameters: {
+                [key: string]: unknown;
+            };
+            /** Preset Key */
+            preset_key: string;
+            /** Reason Codes */
+            reason_codes: string[];
+            /** Selectable */
+            selectable: boolean;
+            /** Selected */
+            selected: boolean;
+            /** Version Number */
+            version_number: number;
         };
         /** GraphSuiteStatusResponse */
         GraphSuiteStatusResponse: {
@@ -2771,6 +2794,10 @@ export interface components {
             frequency: "weekly" | "monthly";
             /** Strategy Keys */
             strategy_keys?: string[];
+            /** Strategy Parameter Preset Keys */
+            strategy_parameter_preset_keys?: {
+                [key: string]: string[];
+            };
         };
         /** GraphWorkspacePreviewResponse */
         GraphWorkspacePreviewResponse: {

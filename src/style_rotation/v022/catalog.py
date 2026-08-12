@@ -288,6 +288,27 @@ def catalog_component_plan(bundle: CatalogBundle) -> tuple[CatalogComponentPlan,
         add("strategy_family", strategy.family_key, 1, _strategy_family_payload(payload))
         add("strategy_variant", strategy.variant_key, 1, _strategy_variant_payload(payload))
         add("strategy_version", strategy.variant_key, strategy.version_number, payload)
+    for strategy_preset in bundle.strategy.parameter_presets:
+        key = (
+            f"{strategy_preset.strategy_variant_key}__{strategy_preset.preset_key}"
+        )
+        add(
+            "strategy_parameter_preset_definition",
+            key,
+            1,
+            {
+                "strategy_variant_key": strategy_preset.strategy_variant_key,
+                "preset_key": strategy_preset.preset_key,
+                "name": strategy_preset.name,
+                "description": strategy_preset.description,
+            },
+        )
+        add(
+            "strategy_parameter_preset_version",
+            key,
+            strategy_preset.version_number,
+            strategy_preset.model_dump(mode="json"),
+        )
     for defense in bundle.defense.defenses:
         payload = defense.model_dump(mode="json")
         add("defense_family", defense.family_key, 1, _defense_family_payload(payload))

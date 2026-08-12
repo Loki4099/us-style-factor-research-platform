@@ -48,7 +48,7 @@ interface GraphDraftContextValue {
   ) => Promise<void>;
   toggleAggregation: (familyKey: string, selected: boolean) => Promise<void>;
   setAggregationPresets: (familyKey: string, presetKeys: string[]) => Promise<void>;
-  toggleStrategy: (strategyKey: string, selected: boolean) => Promise<void>;
+  setStrategyPresets: (strategyKey: string, presetKeys: string[]) => Promise<void>;
   toggleDefense: (defenseKey: string, selected: boolean) => Promise<void>;
   setFrequency: (frequency: "weekly" | "monthly") => Promise<void>;
   loadRepresentative: () => Promise<void>;
@@ -311,9 +311,10 @@ export function GraphDraftProvider({ children }: { children: ReactNode }) {
       "set_aggregation_parameter_presets",
       { family_key: familyKey, preset_keys: presetKeys },
     ),
-    toggleStrategy: (strategyKey, selected) => enqueueEvent(
-      selected ? "deselect_strategy" : "select_strategy",
-      { strategy_key: strategyKey },
+    setStrategyPresets: (strategyKey, presetKeys) => enqueueEvent(
+      "set_strategy_parameter_presets",
+      { strategy_key: strategyKey, preset_keys: presetKeys },
+      [`strategy:${strategyKey}`],
     ),
     toggleDefense: (defenseKey, selected) => enqueueEvent(
       selected ? "deselect_defense" : "select_defense",

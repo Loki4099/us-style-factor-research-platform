@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal
+from uuid import UUID
 
 from pydantic import Field, model_validator
 
 from style_rotation.core.canonical import sha256_hexdigest
-from style_rotation.v022.contracts import Key, StrictModel
+from style_rotation.v022.contracts import Key, SemVer, StrictModel
 
 Stage = Literal[0, 1, 2, 3]
 
@@ -31,6 +32,32 @@ class AggregationSelection(StrictModel):
         return self
 
 
+class AssetContextMember(StrictModel):
+    ordinal: int = Field(ge=0)
+    security_id: UUID
+    security_key: str = Field(pattern=r"^[a-z][a-z0-9_]{0,239}$")
+    instrument_type: str = Field(min_length=1, max_length=160)
+
+
+class AssetContextSnapshot(StrictModel):
+    contract_version: Literal["v0.22.0"]
+    selection_kind: Literal["fixed_asset_set"]
+    asset_context_key: Key
+    asset_registry_release_id: UUID
+    asset_registry_artifact_id: UUID
+    asset_registry_catalog_version: SemVer
+    asset_set_definition_id: UUID
+    members: tuple[AssetContextMember, ...] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def validate_members(self) -> AssetContextSnapshot:
+        _unique("Asset Context member ordinal", [item.ordinal for item in self.members])
+        _unique("Asset Context member Security", [item.security_id for item in self.members])
+        if tuple(item.ordinal for item in self.members) != tuple(range(len(self.members))):
+            raise ValueError("Asset Context members require canonical contiguous ordinals")
+        return self
+
+
 class DraftIntent(StrictModel):
     catalog_release_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
     asset_context_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
@@ -40,6 +67,7 @@ class DraftIntent(StrictModel):
     explicit_features: tuple[FeatureSelection, ...] = ()
     aggregations: tuple[AggregationSelection, ...] = Field(min_length=1)
     strategy_keys: tuple[Key, ...] = Field(min_length=1)
+    strategy_parameter_preset_keys: tuple[tuple[Key, tuple[Key, ...]], ...] = ()
     defense_keys: tuple[Key | Literal["none"], ...] = ("none",)
 
     @model_validator(mode="after")
@@ -51,6 +79,12 @@ class DraftIntent(StrictModel):
         )
         _unique("aggregation selection", [item.family_key for item in self.aggregations])
         _unique("strategy", self.strategy_keys)
+        _unique(
+            "strategy parameter preset owner",
+            [strategy_key for strategy_key, _ in self.strategy_parameter_preset_keys],
+        )
+        for strategy_key, preset_keys in self.strategy_parameter_preset_keys:
+            _unique(f"strategy parameter preset for {strategy_key}", preset_keys)
         _unique("defense", self.defense_keys)
         return self
 
@@ -98,6 +132,16 @@ class AggregationSpec:
 class StrategySpec:
     version_id: str
     supported_frequencies: tuple[str, ...]
+    parameter_presets: Mapping[str, StrategyParameterPresetSpec] = field(default_factory=dict)
+    required_instrument_types: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class StrategyParameterPresetSpec:
+    preset_key: str
+    version_id: str
+    parameter_fingerprint: str
+    resolved_parameters: Mapping[str, object]
 
 
 @dataclass(frozen=True, slots=True)
@@ -148,6 +192,10 @@ class StrategyBranch:
     aggregation_instance_key: str
     strategy_key: str
     strategy_version_id: str
+    strategy_parameter_preset_key: str | None
+    strategy_parameter_preset_version_id: str | None
+    strategy_parameter_fingerprint: str | None
+    resolved_strategy_parameters: Mapping[str, object] | None
     defense_key: str | None
     defense_version_id: str | None
 
@@ -162,8 +210,20 @@ class CompilationResult:
     branches: tuple[StrategyBranch, ...]
 
 
-def compile_intent(intent: DraftIntent, catalog: GraphCatalog) -> CompilationResult:
+def compile_intent(
+    intent: DraftIntent,
+    catalog: GraphCatalog,
+    *,
+    asset_context_snapshot: AssetContextSnapshot | None = None,
+) -> CompilationResult:
     """Pure v0.22 compiler; every external input is frozen in ``intent`` or ``catalog``."""
+
+    if (
+        asset_context_snapshot is not None
+        and sha256_hexdigest(asset_context_snapshot.model_dump(mode="json"))
+        != intent.asset_context_fingerprint
+    ):
+        raise ValueError("asset_context_snapshot_mismatch: fingerprint differs from Intent")
 
     occurrence_flags: dict[tuple[str, int], bool] = {
         (item.feature_key, item.visible_stage): True for item in intent.explicit_features
@@ -282,6 +342,9 @@ def compile_intent(intent: DraftIntent, catalog: GraphCatalog) -> CompilationRes
             )
 
     branches: list[StrategyBranch] = []
+    strategy_preset_selections = dict(intent.strategy_parameter_preset_keys)
+    if set(strategy_preset_selections) - set(intent.strategy_keys):
+        raise ValueError("Strategy preset selected for an unselected Strategy")
     for instance in instances:
         for strategy_key in sorted(intent.strategy_keys):
             strategy = _required(catalog.strategy_versions, strategy_key, "strategy")
@@ -289,22 +352,79 @@ def compile_intent(intent: DraftIntent, catalog: GraphCatalog) -> CompilationRes
                 raise ValueError(
                     f"Strategy {strategy_key} does not support frequency {intent.frequency}"
                 )
-            for defense_selection in sorted(intent.defense_keys):
-                defense_key = None if defense_selection == "none" else defense_selection
-                defense_version = (
-                    None
-                    if defense_key is None
-                    else _required(catalog.defense_versions, defense_key, "defense")
-                )
-                branch_key = "__".join(
-                    value for value in (instance.instance_key, strategy_key, defense_key or "none")
-                )
-                branches.append(
-                    StrategyBranch(
-                        branch_key, instance.instance_key, strategy_key, strategy.version_id,
-                        defense_key, defense_version,
+            selected_presets = tuple(sorted(strategy_preset_selections.get(strategy_key, ())))
+            available_presets = strategy.parameter_presets
+            if available_presets and not selected_presets:
+                raise ValueError(f"Strategy {strategy_key} requires a parameter preset")
+            if not set(selected_presets) <= set(available_presets):
+                raise ValueError(f"Unknown Strategy parameter preset for {strategy_key}")
+            preset_axis: tuple[StrategyParameterPresetSpec | None, ...] = (
+                tuple(available_presets[key] for key in selected_presets)
+                if selected_presets
+                else (None,)
+            )
+            for preset in preset_axis:
+                if preset is not None:
+                    if asset_context_snapshot is None:
+                        raise ValueError(
+                            "asset_context_required: Strategy parameter presets require "
+                            "a frozen Asset Context snapshot"
+                        )
+                    target_k = preset.resolved_parameters.get("target_k")
+                    if isinstance(target_k, bool) or not isinstance(target_k, int):
+                        raise ValueError(
+                            f"Strategy parameter preset {strategy_key}:{preset.preset_key} "
+                            "has an invalid target_k"
+                        )
+                    context_reasons = strategy_asset_context_reason_codes(
+                        strategy.required_instrument_types,
+                        target_k,
+                        (
+                            item.instrument_type
+                            for item in asset_context_snapshot.members
+                        ),
                     )
-                )
+                    if context_reasons:
+                        raise ValueError(
+                            f"Strategy parameter preset {strategy_key}:{preset.preset_key} "
+                            "rejects the frozen Asset Context: "
+                            + ",".join(context_reasons)
+                        )
+                for defense_selection in sorted(intent.defense_keys):
+                    defense_key = None if defense_selection == "none" else defense_selection
+                    defense_version = (
+                        None
+                        if defense_key is None
+                        else _required(catalog.defense_versions, defense_key, "defense")
+                    )
+                    branch_key = "__".join(
+                        value
+                        for value in (
+                            instance.instance_key,
+                            strategy_key,
+                            preset.preset_key if preset is not None else None,
+                            defense_key or "none",
+                        )
+                        if value
+                    )
+                    if len(branch_key) > 500:
+                        raise ValueError(
+                            "Strategy Branch key exceeds the physical identity contract"
+                        )
+                    branches.append(
+                        StrategyBranch(
+                            branch_key,
+                            instance.instance_key,
+                            strategy_key,
+                            strategy.version_id,
+                            preset.preset_key if preset is not None else None,
+                            preset.version_id if preset is not None else None,
+                            preset.parameter_fingerprint if preset is not None else None,
+                            preset.resolved_parameters if preset is not None else None,
+                            defense_key,
+                            defense_version,
+                        )
+                    )
 
     normalized = _normalized_graph(
         intent, occurrences.values(), nodes.values(), instances, branches
@@ -390,14 +510,7 @@ def _normalized_graph(
             "training_preset_key": item.training_preset_key,
             "ordered_inputs": item.ordered_inputs,
         } for item in instances],
-        "branches": [{
-            "branch_key": item.branch_key,
-            "aggregation_instance_key": item.aggregation_instance_key,
-            "strategy_key": item.strategy_key,
-            "strategy_version_id": item.strategy_version_id,
-            "defense_key": item.defense_key,
-            "defense_version_id": item.defense_version_id,
-        } for item in branches],
+        "branches": [strategy_branch_identity_document(item) for item in branches],
     }
 
 
@@ -406,6 +519,61 @@ def _required[T](values: Mapping[str, T], key: str, label: str) -> T:
         return values[key]
     except KeyError as error:
         raise ValueError(f"Unknown {label}: {key}") from error
+
+
+def strategy_required_instrument_types(policy: object) -> tuple[str, ...]:
+    if policy is None:
+        return ()
+    if policy == "common_stock_or_adr":
+        return ("adr", "common_stock")
+    raise ValueError(f"Unsupported Strategy instrument policy: {policy}")
+
+
+def strategy_branch_identity_document(branch: StrategyBranch) -> dict[str, object]:
+    identity: dict[str, object] = {
+        "branch_key": branch.branch_key,
+        "aggregation_instance_key": branch.aggregation_instance_key,
+        "strategy_key": branch.strategy_key,
+        "strategy_version_id": branch.strategy_version_id,
+    }
+    if branch.strategy_parameter_preset_version_id is not None:
+        identity.update(
+            {
+                "strategy_parameter_preset_key": branch.strategy_parameter_preset_key,
+                "strategy_parameter_preset_version_id": (
+                    branch.strategy_parameter_preset_version_id
+                ),
+                "strategy_parameter_fingerprint": branch.strategy_parameter_fingerprint,
+                "resolved_strategy_parameters": branch.resolved_strategy_parameters,
+            }
+        )
+    identity.update(
+        {
+            "defense_key": branch.defense_key,
+            "defense_version_id": branch.defense_version_id,
+        }
+    )
+    return identity
+
+
+def strategy_asset_context_reason_codes(
+    required_instrument_types: tuple[str, ...],
+    target_k: int,
+    instrument_types: Iterable[str],
+) -> tuple[str, ...]:
+    normalized_types = tuple(_normalize_instrument_type(value) for value in instrument_types)
+    reasons: list[str] = []
+    if required_instrument_types and any(
+        value not in required_instrument_types for value in normalized_types
+    ):
+        reasons.append("asset_context_instrument_type_unsupported")
+    if target_k > len(normalized_types):
+        reasons.append("insufficient_eligible_assets")
+    return tuple(reasons)
+
+
+def _normalize_instrument_type(value: str) -> str:
+    return value.casefold().replace(" ", "_").replace("-", "_")
 
 
 def _stage(value: int) -> Stage:

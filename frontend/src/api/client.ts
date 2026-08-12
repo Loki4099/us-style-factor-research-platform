@@ -201,6 +201,10 @@ export const api = {
     frequency: "weekly" | "monthly";
     explicitFeatures: Array<{ featureKey: string; stageNo: 0 | 1 | 2 | 3 }>;
     aggregationFamilyKeys: string[];
+    aggregationParameterPresetKeys?: Record<string, string[]>;
+    strategyKeys?: string[];
+    strategyParameterPresetKeys?: Record<string, string[]>;
+    defenseKeys?: string[];
   }) => postJson<GraphWorkspacePreviewResponse>("/api/v2/workspace/graph-preview", {
     frequency: input.frequency,
     explicit_features: input.explicitFeatures.map((item) => ({
@@ -208,6 +212,10 @@ export const api = {
       stage_no: item.stageNo,
     })),
     aggregation_family_keys: input.aggregationFamilyKeys,
+    aggregation_parameter_preset_keys: input.aggregationParameterPresetKeys,
+    strategy_keys: input.strategyKeys,
+    strategy_parameter_preset_keys: input.strategyParameterPresetKeys,
+    defense_keys: input.defenseKeys,
   }),
   createGraphDraft: async (input: {
     idempotencyKey: string;

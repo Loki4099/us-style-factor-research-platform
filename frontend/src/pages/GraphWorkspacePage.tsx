@@ -19,6 +19,32 @@ export type GraphWorkspaceView = "context" | 1 | 2 | 3 | "aggregation" | "strate
 type StageView = GraphDerivedView["stages"][number];
 type Family = StageView["families"][number];
 type Occurrence = Family["variants"][number];
+type GraphStrategyOption = GraphDerivedView["strategies"][number];
+
+interface StrategyParameterPresetOption {
+  preset_key: string;
+  name: string;
+  description: string;
+  version_number: number;
+  parameters: Record<string, unknown>;
+  selected: boolean;
+  selectable: boolean;
+  reason_codes: string[];
+}
+
+type TransitionalStrategyOption = GraphStrategyOption & {
+  parameter_presets?: StrategyParameterPresetOption[];
+};
+type StrategyOption = Omit<TransitionalStrategyOption, "parameter_presets"> & {
+  parameter_presets: StrategyParameterPresetOption[];
+};
+
+interface StrategyFamily {
+  familyKey: string;
+  name: string;
+  selected: boolean;
+  variants: StrategyOption[];
+}
 
 const stageNames = ["Raw Input", "Processing 1", "Processing 2", "Processing 3"] as const;
 
@@ -188,7 +214,13 @@ export function GraphWorkspacePage({ view }: { view: GraphWorkspaceView }) {
     /> : null}
     {view === "aggregation" && data ? <AggregationPanel data={data} selected={aggregations} onChange={changeAggregation} onPresetChange={changeAggregationPresets} chinese={chinese} /> : null}
     {view === "strategy" && data ? <div className="graph-strategy-flow">
-      <StrategyDefensePanel data={data} chinese={chinese} onStrategy={(key, selected) => void graph.toggleStrategy(key, selected)} onDefense={(key, selected) => void graph.toggleDefense(key, selected)} />
+      <StrategyDefensePanel
+        data={data}
+        chinese={chinese}
+        pendingLabels={new Set(graph.pendingOccurrences)}
+        onStrategyPresets={(key, presetKeys) => void graph.setStrategyPresets(key, presetKeys)}
+        onDefense={(key, selected) => void graph.toggleDefense(key, selected)}
+      />
       <ReviewPanel
         data={data}
         chinese={chinese}
@@ -254,12 +286,160 @@ function AggregationPanel({ data, selected, onChange, onPresetChange, chinese }:
   return <section className="graph-stage-panel"><header><div><p className="eyebrow">AGGREGATION / ALL INPUTS CONSUMED</p><h2>{chinese ? "一个最终聚合层" : "One final aggregation layer"}</h2></div></header><div className="aggregation-input-bar"><span>{chinese ? "加工层 3 显式输入" : "Explicit Stage 3 inputs"}</span>{data.aggregation_inputs.length ? data.aggregation_inputs.map((key) => <code key={key}>{key}</code>) : <strong>{chinese ? "尚未选择" : "None selected"}</strong>}</div><div className="graph-family-grid">{data.aggregations.map((item) => <article className={`aggregation-card${item.selected ? " selected" : ""}`} key={item.family_key}><small>AGGREGATION FAMILY</small><h3>{item.name}</h3><code>{item.family_key}</code><p>{item.accepted_input_count} / {data.aggregation_inputs.length} {chinese ? "输入可接受" : "inputs accepted"}</p><button type="button" aria-pressed={item.selected} onClick={() => onChange(selected.includes(item.family_key) ? selected.filter((key) => key !== item.family_key) : [...selected, item.family_key])}>{item.selected ? (chinese ? "取消聚合器" : "Deselect") : (chinese ? "选择聚合器" : "Select")}</button>{item.selected && item.parameter_presets.length ? <fieldset><legend>{chinese ? "显式参数 Preset" : "Explicit parameter presets"}</legend>{item.parameter_presets.map((preset) => <label key={preset}><input type="checkbox" checked={item.selected_parameter_presets.includes(preset)} onChange={() => onPresetChange(item.family_key, item.selected_parameter_presets.includes(preset) ? item.selected_parameter_presets.filter((key) => key !== preset) : [...item.selected_parameter_presets, preset])} />{preset}</label>)}</fieldset> : <p>{chinese ? "无参数轴" : "No parameter axis"}</p>}</article>)}</div></section>;
 }
 
-function StrategyDefensePanel({ data, chinese, onStrategy, onDefense }: { data: GraphDerivedView; chinese: boolean; onStrategy: (key: string, selected: boolean) => void; onDefense: (key: string, selected: boolean) => void }) {
-  return <section className="graph-stage-panel"><header><div><p className="eyebrow">STRATEGY / DEFENSE BRANCH AXES</p><h2>{chinese ? "横截面策略与防御配置" : "Cross-sectional strategy and defense"}</h2></div><strong>{data.summary.strategy_branch_count} {chinese ? "个分支" : "branches"}</strong></header><div className="strategy-defense-grid"><div><h3>Strategy</h3>{data.strategies.map((item) => <article className={`aggregation-card${item.selected ? " selected" : ""}`} key={item.variant_key}><small>{item.family_key}</small><h3>{item.name}</h3><code>{item.variant_key}</code><p>{item.supported_frequencies.join(" · ")}</p><pre>{JSON.stringify(item.parameters, null, 2)}</pre><button type="button" disabled={!item.compatible && !item.selected} aria-pressed={item.selected} onClick={() => onStrategy(item.variant_key, item.selected)}>{item.selected ? (chinese ? "取消策略" : "Deselect strategy") : (chinese ? "选择策略" : "Select strategy")}</button>{item.reason_codes.map((reason) => <small key={reason}>{reason}</small>)}</article>)}</div><div><h3>Defense</h3>{data.defenses.map((item) => <article className={`aggregation-card${item.selected ? " selected" : ""}`} key={item.variant_key}><small>{item.family_key}</small><h3>{item.name}</h3><code>{item.variant_key}</code><pre>{JSON.stringify(item.parameters, null, 2)}</pre><button type="button" aria-pressed={item.selected} onClick={() => onDefense(item.variant_key, item.selected)}>{item.selected ? (chinese ? "取消防御分支" : "Deselect defense") : (chinese ? "加入防御分支" : "Select defense")}</button></article>)}</div></div></section>;
+function normalizeStrategies(data: GraphDerivedView): StrategyOption[] {
+  return (data.strategies as TransitionalStrategyOption[]).map((item) => ({
+    ...item,
+    parameter_presets: [...(item.parameter_presets ?? [])].sort((left, right) => (
+      Number(right.selected) - Number(left.selected)
+      || left.preset_key.localeCompare(right.preset_key)
+    )),
+  }));
+}
+
+function strategyFamilies(data: GraphDerivedView): StrategyFamily[] {
+  const grouped = new Map<string, StrategyFamily>();
+  for (const strategy of normalizeStrategies(data)) {
+    const family = grouped.get(strategy.family_key) ?? {
+      familyKey: strategy.family_key,
+      name: strategy.name,
+      selected: false,
+      variants: [],
+    };
+    family.selected = family.selected
+      || strategy.selected
+      || strategy.parameter_presets.some((preset) => preset.selected);
+    family.variants.push(strategy);
+    grouped.set(strategy.family_key, family);
+  }
+  return [...grouped.values()]
+    .map((family) => ({
+      ...family,
+      variants: family.variants.sort((left, right) => (
+        Number(
+          right.selected || right.parameter_presets.some((preset) => preset.selected),
+        )
+        - Number(
+          left.selected || left.parameter_presets.some((preset) => preset.selected),
+        )
+        || left.variant_key.localeCompare(right.variant_key)
+      )),
+    }))
+    .sort((left, right) => (
+      Number(right.selected) - Number(left.selected)
+      || left.familyKey.localeCompare(right.familyKey)
+    ));
+}
+
+function StrategyDefensePanel({
+  data,
+  chinese,
+  pendingLabels,
+  onStrategyPresets,
+  onDefense,
+}: {
+  data: GraphDerivedView;
+  chinese: boolean;
+  pendingLabels: Set<string>;
+  onStrategyPresets: (key: string, presetKeys: string[]) => void;
+  onDefense: (key: string, selected: boolean) => void;
+}) {
+  const families = strategyFamilies(data);
+  return <section className="graph-stage-panel">
+    <header>
+      <div>
+        <p className="eyebrow">STRATEGY / DEFENSE BRANCH AXES</p>
+        <h2>{chinese ? "横截面策略与防御配置" : "Cross-sectional strategy and defense"}</h2>
+      </div>
+      <strong>{data.summary.strategy_branch_count} {chinese ? "个分支" : "branches"}</strong>
+    </header>
+    <div className="strategy-defense-grid">
+      <div>
+        <h3>Strategy</h3>
+        <div className="strategy-family-list">
+          {families.map((family) => <article
+            className={`strategy-family-card${family.selected ? " selected" : ""}`}
+            key={family.familyKey}
+          >
+            <header>
+              <small>STRATEGY FAMILY</small>
+              <h4>{family.name}</h4>
+              <code>{family.familyKey}</code>
+            </header>
+            <div className="strategy-variant-list">
+              {family.variants.map((variant) => {
+                const selectedPresetKeys = variant.parameter_presets
+                  .filter((preset) => preset.selected)
+                  .map((preset) => preset.preset_key);
+                const pending = pendingLabels.has(`strategy:${variant.variant_key}`);
+                return <fieldset
+                  className={`strategy-variant-card${variant.selected ? " selected" : ""}`}
+                  aria-busy={pending}
+                  key={variant.variant_key}
+                >
+                  <legend>
+                    <strong>{variant.name}</strong>
+                    <code>{variant.variant_key}</code>
+                  </legend>
+                  <small>{variant.supported_frequencies.join(" · ")}</small>
+                  <pre>{JSON.stringify(variant.parameters, null, 2)}</pre>
+                  {variant.reason_codes.map((reason) => <small key={reason}>{reason}</small>)}
+                  <div className="strategy-preset-list">
+                    {variant.parameter_presets.map((preset) => {
+                      const reasonsId = `strategy-${variant.variant_key}-${preset.preset_key}-reasons`;
+                      const unavailable = !preset.selectable && !preset.selected;
+                      const invalidSelected = preset.selected && !preset.selectable;
+                      return <label
+                        className={`strategy-preset-option${preset.selected ? " selected" : ""}${unavailable ? " unavailable" : ""}${invalidSelected ? " invalid-selected" : ""}`}
+                        key={preset.preset_key}
+                      >
+                        <input
+                          type="checkbox"
+                          aria-label={`${variant.variant_key} / ${preset.name}`}
+                          aria-describedby={preset.reason_codes.length ? reasonsId : undefined}
+                          checked={preset.selected}
+                          disabled={pending || unavailable}
+                          onChange={() => onStrategyPresets(
+                            variant.variant_key,
+                            (preset.selected
+                              ? selectedPresetKeys.filter((key) => key !== preset.preset_key)
+                              : [...selectedPresetKeys, preset.preset_key]
+                            ).sort(),
+                          )}
+                        />
+                        <span className="strategy-preset-copy">
+                          <strong>{preset.name}</strong>
+                          <code>{preset.preset_key}@v{preset.version_number}</code>
+                          <small>{preset.description}</small>
+                          <code>{JSON.stringify(preset.parameters)}</code>
+                          {preset.reason_codes.length ? <small
+                            className="strategy-preset-reasons"
+                            id={reasonsId}
+                          >{preset.reason_codes.join(" · ")}</small> : null}
+                        </span>
+                      </label>;
+                    })}
+                  </div>
+                </fieldset>;
+              })}
+            </div>
+          </article>)}
+        </div>
+      </div>
+      <div>
+        <h3>Defense</h3>
+        {data.defenses.map((item) => <article className={`aggregation-card${item.selected ? " selected" : ""}`} key={item.variant_key}><small>{item.family_key}</small><h3>{item.name}</h3><code>{item.variant_key}</code><pre>{JSON.stringify(item.parameters, null, 2)}</pre><button type="button" aria-pressed={item.selected} onClick={() => onDefense(item.variant_key, item.selected)}>{item.selected ? (chinese ? "取消防御分支" : "Deselect defense") : (chinese ? "加入防御分支" : "Select defense")}</button></article>)}
+      </div>
+    </div>
+  </section>;
 }
 
 function ReviewPanel({ data, chinese, onNavigate, onCompile, disabled, compiledFingerprint }: { data: GraphDerivedView; chinese: boolean; onNavigate: (tab: StageTab) => void; onCompile: () => void; disabled: boolean; compiledFingerprint: string | null }) {
   const selectedAggregations = data.aggregations.filter((item) => item.selected);
+  const selectedStrategyPresets = normalizeStrategies(data).flatMap((strategy) => (
+    strategy.parameter_presets
+      .filter((preset) => preset.selected)
+      .map((preset) => ({ strategy, preset }))
+  ));
   return <section className="graph-stage-panel graph-review" id="configuration-review">
     <header>
       <div>
@@ -286,7 +466,12 @@ function ReviewPanel({ data, chinese, onNavigate, onCompile, disabled, compiledF
       </article>
       <article>
         <span>Strategy / Defense</span>
-        {data.strategies.filter((item) => item.selected).map((item) => <code key={item.variant_key}>{item.variant_key}</code>)}
+        <strong>{selectedStrategyPresets.length}</strong>
+        {selectedStrategyPresets.map(({ strategy, preset }) => <code
+          key={`${strategy.variant_key}/${preset.preset_key}`}
+        >
+          {strategy.family_key} → {strategy.variant_key} → {preset.preset_key}@v{preset.version_number}: {JSON.stringify(preset.parameters)}
+        </code>)}
         {data.defenses.filter((item) => item.selected).map((item) => <code key={item.variant_key}>{item.variant_key}</code>)}
       </article>
       <article>
