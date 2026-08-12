@@ -702,6 +702,51 @@ class GraphDraftCompileResponse(ApiModel):
     reused: bool
 
 
+class GraphSuiteSubmitRequest(ApiModel):
+    """Submit one immutable v0.22 Compiled Graph; never reinterpret a Draft."""
+
+    compiled_research_graph_id: UUID
+    actor_key: str
+    idempotency_key: UUID
+    suite_mode: Literal["exploratory"] = "exploratory"
+
+
+class GraphSuiteSubmitResponse(ApiModel):
+    context: ApiContext
+    quality: QualitySummary
+    contract_version: Literal["v0.22.0"] = "v0.22.0"
+    research_suite_id: UUID
+    suite_artifact_id: UUID
+    compiled_research_graph_id: UUID
+    graph_fingerprint: str
+    suite_fingerprint: str
+    strategy_branch_count: int = Field(ge=1)
+    backtest_cell_count: int = Field(ge=1)
+    status: Literal[
+        "materializing", "targeting", "merging", "evaluating",
+        "completed", "failed", "cancelled",
+    ]
+    reused: bool
+    suite_mode: Literal["exploratory"] = "exploratory"
+
+
+class GraphSuiteStatusResponse(ApiModel):
+    context: ApiContext
+    quality: QualitySummary
+    contract_version: Literal["v0.22.0"] = "v0.22.0"
+    research_suite_id: UUID
+    compiled_research_graph_id: UUID
+    status: Literal[
+        "materializing", "targeting", "merging", "evaluating",
+        "completed", "failed", "cancelled",
+    ]
+    total: int = Field(ge=1)
+    terminal: int = Field(ge=0)
+    complete: bool
+    status_counts: dict[str, int]
+    suite_mode: Literal["exploratory"] = "exploratory"
+
+
 class WorkspaceCompileRequest(ApiModel):
     frequency: Literal["weekly", "monthly"]
     asset_security_ids: list[UUID]

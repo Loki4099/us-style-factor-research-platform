@@ -62,8 +62,8 @@ def test_empty_database_migrates_to_one_clean_v022_m1_head() -> None:
     psycopg_url = _reset()
     assert DATABASE_URL is not None
     status = database_status(DATABASE_URL)
-    assert status.current_revision == "20260812_73_v022_recovery"
-    assert status.head_revisions == ("20260812_73_v022_recovery",)
+    assert status.current_revision == "20260812_74_v022_suite_identity"
+    assert status.head_revisions == ("20260812_74_v022_suite_identity",)
     assert status.present_schemas == SCHEMA_NAMES
     assert status.missing_schemas == ()
 
@@ -90,6 +90,14 @@ def test_empty_database_migrates_to_one_clean_v022_m1_head() -> None:
             "'v022_result_evidence_snapshot')"
         ).fetchone()
         assert m7_tables == (5,)
+        suite_identity_tables = connection.execute(
+            "SELECT count(*) FROM information_schema.tables "
+            "WHERE table_schema='experiment' AND table_name IN ("
+            "'v022_evaluation_matrix_policy','v022_evaluation_matrix_policy_context',"
+            "'v022_research_suite','v022_research_suite_branch','v022_research_cell',"
+            "'v022_research_suite_graph_run_binding')"
+        ).fetchone()
+        assert suite_identity_tables == (6,)
 
 
 @pytest.mark.integration
@@ -274,5 +282,5 @@ def test_migration_can_downgrade_to_base_and_upgrade_again() -> None:
 
     upgrade_database(DATABASE_URL)
     upgraded = database_status(DATABASE_URL)
-    assert upgraded.current_revision == "20260812_73_v022_recovery"
+    assert upgraded.current_revision == "20260812_74_v022_suite_identity"
     assert upgraded.missing_schemas == ()

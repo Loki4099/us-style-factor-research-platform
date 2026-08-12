@@ -421,6 +421,12 @@ class GraphCompilerService:
         for instance in compiled.aggregation_instances:
             instance_id = uuid.uuid4()
             instance_ids[instance.instance_key] = instance_id
+            instance_fingerprint = sha256_hexdigest(
+                {
+                    "compiled_graph_fingerprint": compiled.graph_fingerprint,
+                    "aggregation_instance": instance,
+                }
+            )
             axis_ids = _axis_ids(
                 connection,
                 instance.family_key,
@@ -453,7 +459,7 @@ class GraphCompilerService:
                     "target": axis_ids[1],
                     "training": axis_ids[2],
                     "key": instance.instance_key,
-                    "fingerprint": sha256_hexdigest(instance),
+                    "fingerprint": instance_fingerprint,
                     "output": output_contract,
                 },
             )
@@ -467,6 +473,12 @@ class GraphCompilerService:
                     },
                 )
         for branch in compiled.branches:
+            branch_fingerprint = sha256_hexdigest(
+                {
+                    "compiled_graph_fingerprint": compiled.graph_fingerprint,
+                    "strategy_branch": branch,
+                }
+            )
             connection.execute(
                 text(
                     """
@@ -486,7 +498,7 @@ class GraphCompilerService:
                         uuid.UUID(branch.defense_version_id) if branch.defense_version_id else None
                     ),
                     "key": branch.branch_key,
-                    "fingerprint": sha256_hexdigest(branch),
+                    "fingerprint": branch_fingerprint,
                 },
             )
 

@@ -4107,6 +4107,207 @@
         "title": "GraphStrategyOption",
         "type": "object"
       },
+      "GraphSuiteStatusResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "compiled_research_graph_id": {
+            "format": "uuid",
+            "title": "Compiled Research Graph Id",
+            "type": "string"
+          },
+          "complete": {
+            "title": "Complete",
+            "type": "boolean"
+          },
+          "context": {
+            "$ref": "#/components/schemas/ApiContext"
+          },
+          "contract_version": {
+            "const": "v0.22.0",
+            "default": "v0.22.0",
+            "title": "Contract Version",
+            "type": "string"
+          },
+          "quality": {
+            "$ref": "#/components/schemas/QualitySummary"
+          },
+          "research_suite_id": {
+            "format": "uuid",
+            "title": "Research Suite Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "materializing",
+              "targeting",
+              "merging",
+              "evaluating",
+              "completed",
+              "failed",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "status_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Status Counts",
+            "type": "object"
+          },
+          "suite_mode": {
+            "const": "exploratory",
+            "default": "exploratory",
+            "title": "Suite Mode",
+            "type": "string"
+          },
+          "terminal": {
+            "minimum": 0.0,
+            "title": "Terminal",
+            "type": "integer"
+          },
+          "total": {
+            "minimum": 1.0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "context",
+          "quality",
+          "research_suite_id",
+          "compiled_research_graph_id",
+          "status",
+          "total",
+          "terminal",
+          "complete",
+          "status_counts"
+        ],
+        "title": "GraphSuiteStatusResponse",
+        "type": "object"
+      },
+      "GraphSuiteSubmitRequest": {
+        "additionalProperties": false,
+        "description": "Submit one immutable v0.22 Compiled Graph; never reinterpret a Draft.",
+        "properties": {
+          "actor_key": {
+            "title": "Actor Key",
+            "type": "string"
+          },
+          "compiled_research_graph_id": {
+            "format": "uuid",
+            "title": "Compiled Research Graph Id",
+            "type": "string"
+          },
+          "idempotency_key": {
+            "format": "uuid",
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "suite_mode": {
+            "const": "exploratory",
+            "default": "exploratory",
+            "title": "Suite Mode",
+            "type": "string"
+          }
+        },
+        "required": [
+          "compiled_research_graph_id",
+          "actor_key",
+          "idempotency_key"
+        ],
+        "title": "GraphSuiteSubmitRequest",
+        "type": "object"
+      },
+      "GraphSuiteSubmitResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "backtest_cell_count": {
+            "minimum": 1.0,
+            "title": "Backtest Cell Count",
+            "type": "integer"
+          },
+          "compiled_research_graph_id": {
+            "format": "uuid",
+            "title": "Compiled Research Graph Id",
+            "type": "string"
+          },
+          "context": {
+            "$ref": "#/components/schemas/ApiContext"
+          },
+          "contract_version": {
+            "const": "v0.22.0",
+            "default": "v0.22.0",
+            "title": "Contract Version",
+            "type": "string"
+          },
+          "graph_fingerprint": {
+            "title": "Graph Fingerprint",
+            "type": "string"
+          },
+          "quality": {
+            "$ref": "#/components/schemas/QualitySummary"
+          },
+          "research_suite_id": {
+            "format": "uuid",
+            "title": "Research Suite Id",
+            "type": "string"
+          },
+          "reused": {
+            "title": "Reused",
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "materializing",
+              "targeting",
+              "merging",
+              "evaluating",
+              "completed",
+              "failed",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "strategy_branch_count": {
+            "minimum": 1.0,
+            "title": "Strategy Branch Count",
+            "type": "integer"
+          },
+          "suite_artifact_id": {
+            "format": "uuid",
+            "title": "Suite Artifact Id",
+            "type": "string"
+          },
+          "suite_fingerprint": {
+            "title": "Suite Fingerprint",
+            "type": "string"
+          },
+          "suite_mode": {
+            "const": "exploratory",
+            "default": "exploratory",
+            "title": "Suite Mode",
+            "type": "string"
+          }
+        },
+        "required": [
+          "context",
+          "quality",
+          "research_suite_id",
+          "suite_artifact_id",
+          "compiled_research_graph_id",
+          "graph_fingerprint",
+          "suite_fingerprint",
+          "strategy_branch_count",
+          "backtest_cell_count",
+          "status",
+          "reused"
+        ],
+        "title": "GraphSuiteSubmitResponse",
+        "type": "object"
+      },
       "GraphWorkspaceBlocker": {
         "additionalProperties": false,
         "properties": {
@@ -13246,6 +13447,92 @@
         "summary": "Graph Workspace Preview",
         "tags": [
           "workspace-v022"
+        ]
+      }
+    },
+    "/api/v2/workspace/graph-suites": {
+      "post": {
+        "operationId": "submit_graph_suite_api_v2_workspace_graph_suites_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GraphSuiteSubmitRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphSuiteSubmitResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Submit Graph Suite",
+        "tags": [
+          "workspace-v022",
+          "experiment-v022"
+        ]
+      }
+    },
+    "/api/v2/workspace/graph-suites/{research_suite_id}": {
+      "get": {
+        "operationId": "graph_suite_status_api_v2_workspace_graph_suites__research_suite_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "research_suite_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Research Suite Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphSuiteStatusResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Graph Suite Status",
+        "tags": [
+          "workspace-v022",
+          "experiment-v022"
         ]
       }
     },

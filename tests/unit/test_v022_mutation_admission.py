@@ -44,7 +44,7 @@ def test_mutation_admission_matrix_matches_cutover_contract() -> None:
 
 class _Reader:
     def database_revision(self) -> str:
-        return "20260812_73_v022_recovery"
+        return "20260812_74_v022_suite_identity"
 
 
 class _Admission:
@@ -88,6 +88,50 @@ class _Commands:
     def save_workspace_draft(self, **_kwargs: object) -> dict[str, Any]:
         self.save_calls += 1
         return self.cached
+
+
+class _GraphSuites:
+    def __init__(self, *, replay: bool) -> None:
+        self.should_replay = replay
+        self.submit_calls = 0
+        self.graph_id = uuid.uuid4()
+        self.suite_id = uuid.uuid4()
+        self.cached = {
+            "contract_version": "v0.22.0",
+            "research_suite_id": self.suite_id,
+            "suite_artifact_id": uuid.uuid4(),
+            "compiled_research_graph_id": self.graph_id,
+            "graph_fingerprint": "a" * 64,
+            "suite_fingerprint": "b" * 64,
+            "strategy_branch_count": 2,
+            "backtest_cell_count": 2,
+            "status": "materializing",
+            "reused": replay,
+            "suite_mode": "exploratory",
+        }
+
+    def replay(self, **kwargs: object) -> dict[str, Any] | None:
+        assert kwargs["compiled_research_graph_id"] == self.graph_id
+        return self.cached if self.should_replay else None
+
+    def submit(self, **kwargs: object) -> dict[str, Any]:
+        assert kwargs["compiled_research_graph_id"] == self.graph_id
+        self.submit_calls += 1
+        return self.cached
+
+    def status(self, research_suite_id: uuid.UUID) -> dict[str, Any]:
+        assert research_suite_id == self.suite_id
+        return {
+            "contract_version": "v0.22.0",
+            "research_suite_id": self.suite_id,
+            "compiled_research_graph_id": self.graph_id,
+            "status": "materializing",
+            "total": 9,
+            "terminal": 0,
+            "complete": False,
+            "status_counts": {"queued": 9},
+            "suite_mode": "exploratory",
+        }
 
 
 def _selection() -> dict[str, object]:
@@ -152,6 +196,74 @@ def test_api_guard_blocks_new_write_but_preserves_exact_idempotency_replay() -> 
     assert replay.json()["revision"] == 1
     assert replay_admission.calls == []
     assert replay_commands.save_calls == 0
+
+
+def test_graph_suite_uses_v022_admission_and_replays_before_current_release_gate() -> None:
+    admission = _Admission("explicit_eligible")
+    suites = _GraphSuites(replay=False)
+    client = TestClient(
+        create_app(
+            _Reader(),
+            graph_suites=suites,
+            mutation_admission=admission,  # type: ignore[arg-type]
+        )
+    )
+    request = {
+        "compiled_research_graph_id": str(suites.graph_id),
+        "actor_key": "local",
+        "idempotency_key": str(uuid.uuid4()),
+        "suite_mode": "exploratory",
+    }
+    submitted = client.post("/api/v2/workspace/graph-suites", json=request)
+    assert submitted.status_code == 200
+    assert submitted.json()["compiled_research_graph_id"] == str(suites.graph_id)
+    assert admission.calls == ["v022_research"]
+    assert suites.submit_calls == 1
+    status = client.get(f"/api/v2/workspace/graph-suites/{suites.suite_id}")
+    assert status.status_code == 200
+    assert status.json()["research_suite_id"] == str(suites.suite_id)
+    assert status.json()["status_counts"] == {"queued": 9}
+
+    maintenance = _Admission("maintenance_read_only")
+    replay_suites = _GraphSuites(replay=True)
+    replay_request = {
+        **request,
+        "compiled_research_graph_id": str(replay_suites.graph_id),
+    }
+    replay_client = TestClient(
+        create_app(
+            _Reader(),
+            graph_suites=replay_suites,
+            mutation_admission=maintenance,  # type: ignore[arg-type]
+        )
+    )
+    replayed = replay_client.post("/api/v2/workspace/graph-suites", json=replay_request)
+    assert replayed.status_code == 200
+    assert replayed.json()["reused"] is True
+    assert maintenance.calls == []
+    assert replay_suites.submit_calls == 0
+
+
+def test_graph_suite_runtime_is_fail_closed_and_never_falls_back_to_v021() -> None:
+    admission = _Admission("explicit_eligible")
+    client = TestClient(
+        create_app(_Reader(), mutation_admission=admission)  # type: ignore[arg-type]
+    )
+    response = client.post(
+        "/api/v2/workspace/graph-suites",
+        json={
+            "compiled_research_graph_id": str(uuid.uuid4()),
+            "actor_key": "local",
+            "idempotency_key": str(uuid.uuid4()),
+            "suite_mode": "exploratory",
+        },
+    )
+    assert response.status_code == 503
+    assert "runtime is not enabled" in response.json()["message"]
+    assert admission.calls == []
+    status = client.get(f"/api/v2/workspace/graph-suites/{uuid.uuid4()}")
+    assert status.status_code == 503
+    assert "runtime is not enabled" in status.json()["message"]
 
 
 def test_maintenance_blocks_persistent_graph_preview_but_allows_pure_preview() -> None:

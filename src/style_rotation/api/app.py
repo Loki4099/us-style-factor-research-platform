@@ -56,6 +56,9 @@ from style_rotation.api.schemas import (
     GraphDraftEventRequest,
     GraphDraftSnapshotResponse,
     GraphStageFamilyPageResponse,
+    GraphSuiteStatusResponse,
+    GraphSuiteSubmitRequest,
+    GraphSuiteSubmitResponse,
     GraphWorkspacePreviewRequest,
     GraphWorkspacePreviewResponse,
     HealthResponse,
@@ -325,6 +328,30 @@ def _etag_response(
     return None
 
 
+class GraphSuiteCommands(Protocol):
+    """Public v0.22 Suite boundary, intentionally separate from legacy commands."""
+
+    def replay(
+        self,
+        *,
+        actor_key: str,
+        idempotency_key: uuid.UUID,
+        compiled_research_graph_id: uuid.UUID,
+        suite_mode: Literal["exploratory"],
+    ) -> dict[str, Any] | None: ...
+
+    def submit(
+        self,
+        *,
+        actor_key: str,
+        idempotency_key: uuid.UUID,
+        compiled_research_graph_id: uuid.UUID,
+        suite_mode: Literal["exploratory"],
+    ) -> dict[str, Any]: ...
+
+    def status(self, research_suite_id: uuid.UUID) -> dict[str, Any]: ...
+
+
 def create_app(
     reader: ArtifactReader | None = None,
     *,
@@ -333,6 +360,7 @@ def create_app(
     signal_export_jobs: SignalResearchExportJobService | None = None,
     graph_workspace: GraphWorkspacePreviewService | None = None,
     graph_drafts: GraphDraftService | None = None,
+    graph_suites: GraphSuiteCommands | None = None,
     mutation_admission: MutationAdmissionService | None = None,
     release_control: ReleaseControlService | None = None,
     actor_context: ActorContext | None = None,
@@ -1581,6 +1609,55 @@ def create_app(
         )
         return GraphDraftCompileResponse(
             context=_context(), quality=QualitySummary(state="ok"), **outcome.to_dict()
+        )
+
+    @app.post(
+        "/api/v2/workspace/graph-suites",
+        response_model=GraphSuiteSubmitResponse,
+        tags=["workspace-v022", "experiment-v022"],
+    )
+    def submit_graph_suite(request: GraphSuiteSubmitRequest) -> GraphSuiteSubmitResponse:
+        actor_key = authenticated_actor(request.actor_key)
+        if graph_suites is None:
+            raise HTTPException(
+                status_code=503,
+                detail="v0.22 Strategy/Defense/Portfolio Suite runtime is not enabled",
+            )
+        replayed = graph_suites.replay(
+            actor_key=actor_key,
+            idempotency_key=request.idempotency_key,
+            compiled_research_graph_id=request.compiled_research_graph_id,
+            suite_mode=request.suite_mode,
+        )
+        if replayed is not None:
+            return GraphSuiteSubmitResponse(
+                context=_context(), quality=QualitySummary(state="ok"), **replayed
+            )
+        require_mutation("v022_research")
+        submitted = graph_suites.submit(
+            actor_key=actor_key,
+            idempotency_key=request.idempotency_key,
+            compiled_research_graph_id=request.compiled_research_graph_id,
+            suite_mode=request.suite_mode,
+        )
+        return GraphSuiteSubmitResponse(
+            context=_context(), quality=QualitySummary(state="ok"), **submitted
+        )
+
+    @app.get(
+        "/api/v2/workspace/graph-suites/{research_suite_id}",
+        response_model=GraphSuiteStatusResponse,
+        tags=["workspace-v022", "experiment-v022"],
+    )
+    def graph_suite_status(research_suite_id: uuid.UUID) -> GraphSuiteStatusResponse:
+        if graph_suites is None:
+            raise HTTPException(
+                status_code=503,
+                detail="v0.22 Strategy/Defense/Portfolio Suite runtime is not enabled",
+            )
+        return GraphSuiteStatusResponse(
+            context=_context(), quality=QualitySummary(state="ok"),
+            **graph_suites.status(research_suite_id),
         )
 
     @app.get(

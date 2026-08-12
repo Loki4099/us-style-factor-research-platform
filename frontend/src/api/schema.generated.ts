@@ -889,6 +889,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/workspace/graph-suites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submit Graph Suite */
+        post: operations["submit_graph_suite_api_v2_workspace_graph_suites_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/workspace/graph-suites/{research_suite_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Graph Suite Status */
+        get: operations["graph_suite_status_api_v2_workspace_graph_suites__research_suite_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/workspace/options": {
         parameters: {
             query?: never;
@@ -2592,6 +2626,119 @@ export interface components {
             supported_frequencies: string[];
             /** Variant Key */
             variant_key: string;
+        };
+        /** GraphSuiteStatusResponse */
+        GraphSuiteStatusResponse: {
+            /**
+             * Compiled Research Graph Id
+             * Format: uuid
+             */
+            compiled_research_graph_id: string;
+            /** Complete */
+            complete: boolean;
+            context: components["schemas"]["ApiContext"];
+            /**
+             * Contract Version
+             * @default v0.22.0
+             * @constant
+             */
+            contract_version: "v0.22.0";
+            quality: components["schemas"]["QualitySummary"];
+            /**
+             * Research Suite Id
+             * Format: uuid
+             */
+            research_suite_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "materializing" | "targeting" | "merging" | "evaluating" | "completed" | "failed" | "cancelled";
+            /** Status Counts */
+            status_counts: {
+                [key: string]: number;
+            };
+            /**
+             * Suite Mode
+             * @default exploratory
+             * @constant
+             */
+            suite_mode: "exploratory";
+            /** Terminal */
+            terminal: number;
+            /** Total */
+            total: number;
+        };
+        /**
+         * GraphSuiteSubmitRequest
+         * @description Submit one immutable v0.22 Compiled Graph; never reinterpret a Draft.
+         */
+        GraphSuiteSubmitRequest: {
+            /** Actor Key */
+            actor_key: string;
+            /**
+             * Compiled Research Graph Id
+             * Format: uuid
+             */
+            compiled_research_graph_id: string;
+            /**
+             * Idempotency Key
+             * Format: uuid
+             */
+            idempotency_key: string;
+            /**
+             * Suite Mode
+             * @default exploratory
+             * @constant
+             */
+            suite_mode: "exploratory";
+        };
+        /** GraphSuiteSubmitResponse */
+        GraphSuiteSubmitResponse: {
+            /** Backtest Cell Count */
+            backtest_cell_count: number;
+            /**
+             * Compiled Research Graph Id
+             * Format: uuid
+             */
+            compiled_research_graph_id: string;
+            context: components["schemas"]["ApiContext"];
+            /**
+             * Contract Version
+             * @default v0.22.0
+             * @constant
+             */
+            contract_version: "v0.22.0";
+            /** Graph Fingerprint */
+            graph_fingerprint: string;
+            quality: components["schemas"]["QualitySummary"];
+            /**
+             * Research Suite Id
+             * Format: uuid
+             */
+            research_suite_id: string;
+            /** Reused */
+            reused: boolean;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "materializing" | "targeting" | "merging" | "evaluating" | "completed" | "failed" | "cancelled";
+            /** Strategy Branch Count */
+            strategy_branch_count: number;
+            /**
+             * Suite Artifact Id
+             * Format: uuid
+             */
+            suite_artifact_id: string;
+            /** Suite Fingerprint */
+            suite_fingerprint: string;
+            /**
+             * Suite Mode
+             * @default exploratory
+             * @constant
+             */
+            suite_mode: "exploratory";
         };
         /** GraphWorkspaceBlocker */
         GraphWorkspaceBlocker: {
@@ -6816,6 +6963,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GraphWorkspacePreviewResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    submit_graph_suite_api_v2_workspace_graph_suites_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GraphSuiteSubmitRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphSuiteSubmitResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    graph_suite_status_api_v2_workspace_graph_suites__research_suite_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                research_suite_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphSuiteStatusResponse"];
                 };
             };
             /** @description Validation Error */
