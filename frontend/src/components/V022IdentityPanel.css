@@ -20,6 +20,7 @@
 .v022-identity-facts strong, .v022-identity-facts code { color: var(--ink); font: 700 10px Consolas, monospace; overflow-wrap: anywhere; text-transform: none; }
 .v022-identity-state { border-left: 3px solid var(--line); color: var(--muted); margin: 18px 0 0; padding: 12px; }
 .v022-identity-state.error { border-color: var(--amber); color: #8a5d19; }
+.v022-identity-state.warning { border-color: var(--amber); color: #8a5d19; }
 @media (max-width: 780px) {
   .v022-identity-configuration, .v022-identity-facts { grid-template-columns: 1fr; }
   .v022-direct-inputs { grid-column: auto; }

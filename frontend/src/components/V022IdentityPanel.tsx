@@ -137,6 +137,11 @@ function ProductIdentityPanel({ chinese }: { chinese: boolean }) {
     empty={!catalog.isLoading && !catalog.error && items.length === 0}
   >
     {selected && <>
+      <p className="v022-identity-state warning">
+        {chinese
+          ? "数据口径提示：v0.22 研究与 Product 使用后复权历史行情；请结合激活后的真实样本外监控判断表现。"
+          : "Data-basis notice: v0.22 research and Products use back-adjusted historical prices; interpret them together with prospective post-activation monitoring."}
+      </p>
       <IdentitySelector
         label="Product"
         value={activeId}
