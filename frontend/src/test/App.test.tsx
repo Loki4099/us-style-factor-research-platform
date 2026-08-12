@@ -8,7 +8,7 @@ import { api } from "../api/client";
 import i18n from "../i18n";
 
 const health = {
-  context: { api_version: "v2", system_version: "0.21.0", read_only: true },
+  context: { api_version: "v2", system_version: "0.22.0", read_only: true },
   quality: { state: "ok", codes: [] },
   database_revision: "20260802_02_v02_lineage",
 };

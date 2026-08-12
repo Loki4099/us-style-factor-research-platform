@@ -10288,9 +10288,9 @@
     }
   },
   "info": {
-    "description": "Local v0.21 research identity, query, and controlled command interface.",
+    "description": "Local v0.22 graph research, lineage, product, and controlled command interface with pinned v0.21 compatibility.",
     "title": "Style Rotation Research API",
-    "version": "0.21.0"
+    "version": "0.22.0"
   },
   "openapi": "3.1.0",
   "paths": {

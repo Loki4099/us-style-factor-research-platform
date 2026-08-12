@@ -1046,7 +1046,7 @@ def test_health_capabilities_and_openapi_expose_only_controlled_commands() -> No
     assert health.status_code == 200
     assert health.json()["context"] == {
         "api_version": "v2",
-        "system_version": "0.21.0",
+        "system_version": "0.22.0",
         "read_only": False,
     }
     capabilities = client.get("/api/v2/capabilities").json()
@@ -1054,7 +1054,7 @@ def test_health_capabilities_and_openapi_expose_only_controlled_commands() -> No
     assert "tainted" in capabilities["interface_states"]
 
     openapi = client.get("/api/v2/openapi.json").json()
-    assert openapi["info"]["version"] == "0.21.0"
+    assert openapi["info"]["version"] == "0.22.0"
     for path, methods in openapi["paths"].items():
         if path in {
             "/api/v2/workspace/compile-preview",

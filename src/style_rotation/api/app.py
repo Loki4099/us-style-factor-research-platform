@@ -368,7 +368,10 @@ def create_app(
     app = FastAPI(
         title="Style Rotation Research API",
         version=__version__,
-        description="Local v0.21 research identity, query, and controlled command interface.",
+        description=(
+            "Local v0.22 graph research, lineage, product, and controlled command interface "
+            "with pinned v0.21 compatibility."
+        ),
         docs_url="/api/v2/docs",
         redoc_url=None,
         openapi_url="/api/v2/openapi.json",

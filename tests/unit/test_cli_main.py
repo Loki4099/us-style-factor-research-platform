@@ -424,7 +424,7 @@ class UnifiedCliTests(unittest.TestCase):
         output = StringIO()
         with self.assertRaisesRegex(SystemExit, "0"), redirect_stdout(output):
             main(["--version"])
-        self.assertEqual(output.getvalue().strip(), "style-rotation 0.21.0")
+        self.assertEqual(output.getvalue().strip(), "style-rotation 0.22.0")
 
     def test_v021_experiment_worker_supports_persistent_recovery_mode(self) -> None:
         with patch(

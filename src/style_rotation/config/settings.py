@@ -19,7 +19,7 @@ class Settings(BaseSettings):
         default="postgresql+psycopg://style_rotation:style_rotation@localhost:5432/style_rotation"
     )
     log_level: str = "INFO"
-    system_version: str = "0.21.0"
+    system_version: str = "0.22.0"
     catalog_publisher_actor: str = "local_researcher"
     api_actor_key: str = "local"
     api_operator_enabled: bool = True
