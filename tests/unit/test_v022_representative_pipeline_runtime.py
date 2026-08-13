@@ -444,6 +444,18 @@ def test_representative_stage2_plans_two_manifest_backed_node_runs(
         source_revisions={session: "2" * 64 for session in sessions},
         sources=sources,
         asset_keys={},
+        topology=runtime._CatalogLayerTopology(
+            runtime.STAGE2_FEATURE_KEYS,
+            runtime.STAGE2_INPUT_FEATURES,
+            {
+                "amihud_illiquidity__w20": "daily_price_impact",
+                "price_cross_above_ma__s1_l200": "ma_ratio",
+            },
+            {
+                "amihud_illiquidity__w20": "intermediate_numeric_feature",
+                "price_cross_above_ma__s1_l200": "final_signal_numeric",
+            },
+        ),
     )
 
     assert set(outputs) == set(runtime.STAGE2_FEATURE_KEYS)
@@ -696,6 +708,11 @@ def test_materialize_representative_processing_builds_stage1_and_terminal_node_t
         "_materialize_representative_stage3",
         lambda *_args, **_kwargs: (uuid.uuid4(), stage3_outputs),
     )
+    monkeypatch.setattr(
+        runtime,
+        "_aggregation_input_feature_keys",
+        lambda *_args, **_kwargs: FINAL_FEATURE_KEYS,
+    )
     result = materialize_representative_processing(
         cast(Any, object()),
         object_store=LocalPayloadObjectStore(tmp_path),
@@ -711,6 +728,35 @@ def test_materialize_representative_processing_builds_stage1_and_terminal_node_t
     assert set(CATALOG_STAGE1_FEATURE_KEYS).isdisjoint(result.stage3_outputs)
     assert set(recorded) == set(node_run_ids.values())
     assert set(finished) == set(work_ids)
+
+
+def test_empty_catalog_layer_reuses_predecessor_graph_run(tmp_path: Any) -> None:
+    from style_rotation.v022 import representative_pipeline_runtime as runtime
+
+    predecessor = uuid.uuid4()
+    empty = runtime._CatalogLayerTopology((), {}, {}, {})
+    common: dict[str, Any] = {
+        "object_store": LocalPayloadObjectStore(tmp_path),
+        "compiled_research_graph_id": uuid.uuid4(),
+        "context_artifact_id": uuid.uuid4(),
+        "requested_range": {"start": "2025-01-01", "end": "2025-01-02"},
+        "requested_by": "test",
+        "executor_version": "test-runtime",
+        "environment_fingerprint": "1" * 64,
+        "sessions": (date(2025, 1, 1), date(2025, 1, 2)),
+        "source_revisions": {},
+        "sources": {},
+        "asset_keys": {},
+        "topology": empty,
+        "fallback_graph_run_id": predecessor,
+    }
+
+    assert runtime._materialize_representative_stage2(
+        cast(Any, object()), **common
+    ) == (predecessor, {})
+    assert runtime._materialize_representative_stage3(
+        cast(Any, object()), **common
+    ) == (predecessor, {})
 
 
 def test_materialize_representative_processing_replays_exact_completed_run(
@@ -792,7 +838,7 @@ def test_materialize_representative_processing_replays_exact_completed_run(
         key: PublishedNodeOutput(
             uuid.uuid4(), uuid.uuid4(), uuid.uuid4(), (uuid.uuid4(),), 0, 1, True
         )
-        for key in runtime.MATERIALIZED_OUTPUT_FEATURE_KEYS
+        for key in FINAL_FEATURE_KEYS
     }
     monkeypatch.setattr(
         runtime,
@@ -829,6 +875,11 @@ def test_materialize_representative_processing_replays_exact_completed_run(
         runtime,
         "_materialize_representative_stage3",
         lambda *_args, **_kwargs: (stage3_run_id, stage3_outputs),
+    )
+    monkeypatch.setattr(
+        runtime,
+        "_aggregation_input_feature_keys",
+        lambda *_args, **_kwargs: FINAL_FEATURE_KEYS,
     )
 
     result = materialize_representative_processing(

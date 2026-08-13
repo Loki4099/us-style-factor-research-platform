@@ -4,6 +4,7 @@ import hashlib
 import io
 import json
 import uuid
+from collections import defaultdict
 from collections.abc import Mapping
 from contextlib import suppress
 from dataclasses import dataclass, field
@@ -237,6 +238,14 @@ class PublishedFeatureManifest:
     payload_manifest_id: uuid.UUID
     manifest_artifact_id: uuid.UUID
     manifest_hash: str
+
+
+@dataclass(frozen=True, slots=True)
+class _CatalogLayerTopology:
+    feature_keys: tuple[str, ...]
+    input_features: Mapping[str, str]
+    input_ports: Mapping[str, str]
+    output_contracts: Mapping[str, str]
 
 
 @dataclass(frozen=True, slots=True)
@@ -790,12 +799,10 @@ def materialize_representative_processing(
     executor_version: str,
     environment_fingerprint: str,
 ) -> RepresentativeProcessingMaterialization:
-    """Materialize the representative three-layer Processing chains.
+    """Materialize the exact three-layer Processing topology of a compiled Graph.
 
-    The entry point is deliberately limited to the first runnable v0.22 slice. It
-    creates real Graph Work and Node Run identities for three typed Stage-1 Nodes
-    (including one atomic three-output Node), two Stage-2 Nodes, and two Stage-3
-    Nodes. Each downstream layer is planned only after exact upstream Manifests exist.
+    Raw payload publication remains shared, while every Processing Node, typed port,
+    and downstream Aggregation input is resolved from the immutable compiled Graph.
     """
 
     if not requested_by.strip() or not executor_version.strip():
@@ -1025,10 +1032,19 @@ def materialize_representative_processing(
                         materialized_item.compiled.output_port_key,
                     )
                 )
-    if not set(MATERIALIZED_OUTPUT_FEATURE_KEYS).issubset(published):
+    expected_stage1_outputs = {
+        output_key
+        for item in compiled
+        for output_key in (
+            tuple(item.additional_outputs)
+            if item.feature_variant_key == AMIHUD_STAGE1_WORK_KEY
+            else (item.feature_variant_key,)
+        )
+    }
+    if set(published) != expected_stage1_outputs:
         raise V022RuntimeDataError(
-            "representative_node_output_set_incomplete",
-            "Representative Processing did not materialize its planned Node outputs",
+            "catalog_stage1_node_output_set_incomplete",
+            "Catalog Processing did not materialize its exact planned Stage-1 outputs",
         )
     _stage2_run_id, stage2_outputs = _materialize_representative_stage2(
         engine,
@@ -1042,10 +1058,11 @@ def materialize_representative_processing(
         sessions=sessions,
         source_revisions=source_revisions,
         sources={
-            key: _published_feature_manifest(engine, key, published[key])
-            for key in set(STAGE2_INPUT_FEATURES.values())
+            key: _published_feature_manifest(engine, key, output)
+            for key, output in published.items()
         },
         asset_keys={point.asset_id: point.asset_key for point in raw.adjusted_close},
+        fallback_graph_run_id=graph_run.graph_run_id,
     )
     published.update(stage2_outputs)
     stage3_run_id, stage3_outputs = _materialize_representative_stage3(
@@ -1060,25 +1077,23 @@ def materialize_representative_processing(
         sessions=sessions,
         source_revisions=source_revisions,
         sources={
-            "total_return__w120": _published_feature_manifest(
-                engine, "total_return__w120", published["total_return__w120"]
-            ),
-            "amihud_illiquidity__w20": _published_feature_manifest(
-                engine,
-                "amihud_illiquidity__w20",
-                published["amihud_illiquidity__w20"],
-            ),
+            key: _published_feature_manifest(engine, key, output)
+            for key, output in published.items()
         },
         asset_keys={point.asset_id: point.asset_key for point in raw.adjusted_close},
+        fallback_graph_run_id=_stage2_run_id,
     )
     published.update(stage3_outputs)
+    aggregation_inputs = _aggregation_input_feature_keys(
+        engine, compiled_research_graph_id
+    )
     return RepresentativeProcessingMaterialization(
         graph_run_id=stage3_run_id,
         compiled_research_graph_id=compiled_research_graph_id,
         compiled_execution_data_context_id=context_id,
         requested_range=requested_range,
         raw_payloads=raw_payloads,
-        stage3_outputs={key: published[key] for key in FINAL_FEATURE_KEYS},
+        stage3_outputs={key: published[key] for key in aggregation_inputs},
     )
 
 
@@ -1607,7 +1622,19 @@ def _materialize_representative_stage2(
     source_revisions: Mapping[date, str],
     sources: Mapping[str, PublishedFeatureManifest],
     asset_keys: Mapping[uuid.UUID, str],
+    topology: _CatalogLayerTopology | None = None,
+    fallback_graph_run_id: uuid.UUID | None = None,
 ) -> tuple[uuid.UUID, dict[str, PublishedNodeOutput]]:
+    topology = topology or _catalog_layer_topology(
+        engine, compiled_research_graph_id, stage_no=2
+    )
+    if not topology.feature_keys:
+        if fallback_graph_run_id is None:
+            raise V022RuntimeContractError(
+                "catalog_manifest_layer_empty_without_predecessor",
+                "An empty Stage-2 layer requires its predecessor Graph Run identity",
+            )
+        return fallback_graph_run_id, {}
     return _materialize_representative_manifest_layer(
         engine,
         object_store=object_store,
@@ -1621,8 +1648,10 @@ def _materialize_representative_stage2(
         source_revisions=source_revisions,
         sources=sources,
         asset_keys=asset_keys,
-        feature_keys=STAGE2_FEATURE_KEYS,
-        input_features=STAGE2_INPUT_FEATURES,
+        feature_keys=topology.feature_keys,
+        input_features=topology.input_features,
+        input_ports=topology.input_ports,
+        output_contracts=topology.output_contracts,
         layer_key="stage2",
         priority_base=30,
     )
@@ -1630,12 +1659,31 @@ def _materialize_representative_stage2(
 
 def _materialize_representative_stage3(
     engine: Engine,
+    *,
+    topology: _CatalogLayerTopology | None = None,
     **kwargs: Any,
 ) -> tuple[uuid.UUID, dict[str, PublishedNodeOutput]]:
+    compiled_research_graph_id = cast(uuid.UUID, kwargs["compiled_research_graph_id"])
+    topology = topology or _catalog_layer_topology(
+        engine, compiled_research_graph_id, stage_no=3
+    )
+    if not topology.feature_keys:
+        fallback_graph_run_id = cast(
+            uuid.UUID | None, kwargs.pop("fallback_graph_run_id", None)
+        )
+        if fallback_graph_run_id is None:
+            raise V022RuntimeContractError(
+                "catalog_manifest_layer_empty_without_predecessor",
+                "An empty Stage-3 layer requires its predecessor Graph Run identity",
+            )
+        return fallback_graph_run_id, {}
+    kwargs.pop("fallback_graph_run_id", None)
     return _materialize_representative_manifest_layer(
         engine,
-        feature_keys=STAGE3_FEATURE_KEYS,
-        input_features=STAGE3_INPUT_FEATURES,
+        feature_keys=topology.feature_keys,
+        input_features=topology.input_features,
+        input_ports=topology.input_ports,
+        output_contracts=topology.output_contracts,
         layer_key="stage3",
         priority_base=40,
         **kwargs,
@@ -1658,6 +1706,8 @@ def _materialize_representative_manifest_layer(
     asset_keys: Mapping[uuid.UUID, str],
     feature_keys: tuple[str, ...],
     input_features: Mapping[str, str],
+    input_ports: Mapping[str, str],
+    output_contracts: Mapping[str, str],
     layer_key: str,
     priority_base: int,
 ) -> tuple[uuid.UUID, dict[str, PublishedNodeOutput]]:
@@ -1729,7 +1779,7 @@ def _materialize_representative_manifest_layer(
                 graph_work_item_id=work_item_id,
                 compiled=item,
                 source=source,
-                input_port_key=_manifest_node_input_port(item.feature_variant_key),
+                input_port_key=input_ports[item.feature_variant_key],
                 context_artifact_id=context_artifact_id,
                 requested_range=requested_range,
                 executor_version=executor_version,
@@ -1745,10 +1795,10 @@ def _materialize_representative_manifest_layer(
                     item.feature_variant_key,
                     cast(str, item.implementation_key),
                     item.resolved_parameters,
-                    _manifest_node_input_port(item.feature_variant_key),
+                    input_ports[item.feature_variant_key],
                     item.output_port_key,
                     cast(str, item.output_unit),
-                    _manifest_node_output_contract(item.feature_variant_key),
+                    output_contracts[item.feature_variant_key],
                     node_run_id,
                     plan,
                 ),
@@ -1894,15 +1944,10 @@ def _load_compiled_terminal_nodes(
             ),
             {"graph": compiled_research_graph_id},
         ).mappings().all()
-    expected_occurrences = set(MATERIALIZED_OUTPUT_FEATURE_KEYS)
-    if not expected_occurrences.issubset(
-        row["feature_variant_key"] for row in rows
-    ) or any(
-        row["status"] != "published" for row in rows
-    ):
+    if not rows or any(row["status"] != "published" for row in rows):
         raise V022RuntimeContractError(
             "representative_compiled_node_set_incomplete",
-            "Compiled Graph lacks one of the three representative terminal producer Nodes",
+            "Compiled Graph has no published Stage-1 producer Node set",
         )
     supported_implementations = CATALOG_SINGLE_OUTPUT_STAGE1_IMPLEMENTATIONS | {
         AMIHUD_DAILY_PRIMITIVES_IMPLEMENTATION
@@ -1988,57 +2033,54 @@ def _load_compiled_terminal_nodes(
         )
         for row in amihud_rows
     }
-    if len(amihud_rows) != 3 or len(amihud_identity) != 1:
+    if amihud_rows and (len(amihud_rows) != 3 or len(amihud_identity) != 1):
         raise V022RuntimeContractError(
             "representative_amihud_compiled_identity_invalid",
             "The three Amihud outputs must share one exact compiled Node identity",
         )
-    amihud = amihud_rows[0]
-    amihud_inputs = tuple(
-        (
-            item.feature_variant_key,
-            ordinal,
-            item.payload_manifest_id,
-            item.manifest_hash,
+    if amihud_rows:
+        amihud = amihud_rows[0]
+        amihud_inputs = tuple(
+            (
+                item.feature_variant_key,
+                ordinal,
+                item.payload_manifest_id,
+                item.manifest_hash,
+            )
+            for ordinal, item in enumerate(
+                sorted(raw_payloads, key=lambda candidate: candidate.feature_variant_key)
+            )
         )
-        for ordinal, item in enumerate(
-            sorted(raw_payloads, key=lambda candidate: candidate.feature_variant_key)
-        )
-    )
-    amihud_fingerprint = execution_fingerprint(
-        component_version_id=amihud["node_version_id"],
-        resolved_parameters=amihud["parameters"],
-        ordered_input_manifests=amihud_inputs,
-        resource_bindings=(("compiled_execution_data_context", context_artifact_id),),
-        requested_range=dict(requested_range),
-        executor_version=executor_version,
-        environment_fingerprint=environment_fingerprint,
-        determinism_policy=amihud["determinism_policy"],
-        cache_policy=amihud["cache_policy"],
-        payload_reader_contract="representative_frozen_snapshot_v1",
-        target_or_fold_identity=AMIHUD_STAGE1_WORK_KEY,
-    )
-    result.append(
-        _CompiledTerminalNode(
-            feature_variant_key=AMIHUD_STAGE1_WORK_KEY,
-            compiled_graph_node_id=amihud["compiled_graph_node_id"],
-            node_version_id=amihud["node_version_id"],
-            node_version_artifact_id=amihud["artifact_id"],
+        amihud_fingerprint = execution_fingerprint(
+            component_version_id=amihud["node_version_id"],
             resolved_parameters=amihud["parameters"],
-            execution_contract=_execution_contract(amihud["execution_contract"]),
+            ordered_input_manifests=amihud_inputs,
+            resource_bindings=(("compiled_execution_data_context", context_artifact_id),),
+            requested_range=dict(requested_range),
+            executor_version=executor_version,
+            environment_fingerprint=environment_fingerprint,
             determinism_policy=amihud["determinism_policy"],
             cache_policy=amihud["cache_policy"],
-            output_port_key="",
-            execution_fingerprint=amihud_fingerprint,
-            implementation_key=amihud["implementation_key"],
-            additional_outputs=AMIHUD_STAGE1_OUTPUTS,
+            payload_reader_contract="representative_frozen_snapshot_v1",
+            target_or_fold_identity=AMIHUD_STAGE1_WORK_KEY,
         )
-    )
-    by_key = {item.feature_variant_key: item for item in result}
-    ordered_keys = MATERIALIZED_FEATURE_KEYS + tuple(
-        sorted(set(by_key) - set(MATERIALIZED_FEATURE_KEYS))
-    )
-    return tuple(by_key[key] for key in ordered_keys)
+        result.append(
+            _CompiledTerminalNode(
+                feature_variant_key=AMIHUD_STAGE1_WORK_KEY,
+                compiled_graph_node_id=amihud["compiled_graph_node_id"],
+                node_version_id=amihud["node_version_id"],
+                node_version_artifact_id=amihud["artifact_id"],
+                resolved_parameters=amihud["parameters"],
+                execution_contract=_execution_contract(amihud["execution_contract"]),
+                determinism_policy=amihud["determinism_policy"],
+                cache_policy=amihud["cache_policy"],
+                output_port_key="",
+                execution_fingerprint=amihud_fingerprint,
+                implementation_key=amihud["implementation_key"],
+                additional_outputs=AMIHUD_STAGE1_OUTPUTS,
+            )
+        )
+    return tuple(sorted(result, key=lambda item: item.feature_variant_key))
 
 
 def _load_compiled_manifest_nodes(
@@ -2132,6 +2174,104 @@ def _load_compiled_manifest_nodes(
             )
         )
     return tuple(result)
+
+
+def _catalog_layer_topology(
+    engine: Engine,
+    compiled_research_graph_id: uuid.UUID,
+    *,
+    stage_no: int,
+) -> _CatalogLayerTopology:
+    if stage_no not in {2, 3}:
+        raise ValueError("Catalog manifest layers must be Stage 2 or Stage 3")
+    with engine.connect() as connection:
+        rows = connection.execute(
+            text(
+                """
+                SELECT output_variant.variant_key AS feature_variant_key,
+                       input.input_port_key,
+                       source_variant.variant_key AS source_feature_variant_key,
+                       contract_family.contract_key AS output_contract_key
+                  FROM workspace.compiled_graph_node node
+                  JOIN workspace.compiled_feature_occurrence output_occurrence
+                    ON output_occurrence.compiled_graph_node_id=node.compiled_graph_node_id
+                   AND output_occurrence.production_kind='node_output'
+                  JOIN processing.feature_version output_feature
+                    ON output_feature.feature_version_id=output_occurrence.feature_version_id
+                  JOIN processing.feature_variant output_variant
+                    ON output_variant.feature_variant_id=output_feature.feature_variant_id
+                  JOIN data.payload_contract_version contract_version
+                    ON contract_version.payload_contract_version_id=
+                       output_feature.payload_contract_version_id
+                  JOIN data.payload_contract_family contract_family
+                    ON contract_family.payload_contract_family_id=
+                       contract_version.payload_contract_family_id
+                  JOIN workspace.compiled_node_input input
+                    ON input.compiled_graph_node_id=node.compiled_graph_node_id
+                  JOIN workspace.compiled_feature_occurrence source_occurrence
+                    ON source_occurrence.compiled_feature_occurrence_id=
+                       input.source_occurrence_id
+                  JOIN processing.feature_version source_feature
+                    ON source_feature.feature_version_id=source_occurrence.feature_version_id
+                  JOIN processing.feature_variant source_variant
+                    ON source_variant.feature_variant_id=source_feature.feature_variant_id
+                 WHERE node.compiled_research_graph_id=:graph
+                   AND node.stage_no=:stage
+                 ORDER BY output_variant.variant_key,input.ordinal
+                """
+            ),
+            {"graph": compiled_research_graph_id, "stage": stage_no},
+        ).mappings().all()
+    grouped: dict[str, list[RowMapping]] = defaultdict(list)
+    for row in rows:
+        grouped[row["feature_variant_key"]].append(row)
+    if any(len(items) != 1 for items in grouped.values()):
+        raise V022RuntimeContractError(
+            "catalog_manifest_layer_topology_unsupported",
+            "Each compiled v0.22 parity Signal Node must have one exact input",
+        )
+    keys = tuple(sorted(grouped))
+    return _CatalogLayerTopology(
+        keys,
+        {key: grouped[key][0]["source_feature_variant_key"] for key in keys},
+        {key: grouped[key][0]["input_port_key"] for key in keys},
+        {key: grouped[key][0]["output_contract_key"] for key in keys},
+    )
+
+
+def _aggregation_input_feature_keys(
+    engine: Engine, compiled_research_graph_id: uuid.UUID
+) -> tuple[str, ...]:
+    with engine.connect() as connection:
+        keys = tuple(
+            connection.scalars(
+                text(
+                    """
+                    SELECT DISTINCT variant.variant_key
+                      FROM workspace.compiled_aggregation_input input
+                      JOIN workspace.compiled_aggregation_instance instance
+                        ON instance.compiled_aggregation_instance_id=
+                           input.compiled_aggregation_instance_id
+                      JOIN workspace.compiled_feature_occurrence occurrence
+                        ON occurrence.compiled_feature_occurrence_id=
+                           input.compiled_feature_occurrence_id
+                      JOIN processing.feature_version feature
+                        ON feature.feature_version_id=occurrence.feature_version_id
+                      JOIN processing.feature_variant variant
+                        ON variant.feature_variant_id=feature.feature_variant_id
+                     WHERE instance.compiled_research_graph_id=:graph
+                     ORDER BY variant.variant_key
+                    """
+                ),
+                {"graph": compiled_research_graph_id},
+            )
+        )
+    if not keys:
+        raise V022RuntimeContractError(
+            "catalog_aggregation_input_set_empty",
+            "Compiled Graph has no frozen Aggregation input Signal",
+        )
+    return keys
 
 
 def _published_feature_manifest(
