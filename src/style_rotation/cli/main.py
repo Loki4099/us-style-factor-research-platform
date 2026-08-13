@@ -24,6 +24,8 @@ from style_rotation.catalog.eligibility import EligibilityPublicationService
 from style_rotation.catalog.scope import publish_research_scope
 from style_rotation.cli.v022_shadow_worker import (
     configure_parser as _configure_v022_shadow_worker,
+)
+from style_rotation.cli.v022_shadow_worker import (
     run_parsed as _run_v022_shadow_worker,
 )
 from style_rotation.config.settings import get_settings
@@ -1612,16 +1614,17 @@ def _operations_collect_v022_probes(
         create_postgres_engine(get_settings().database_url)
     )
     if publish:
-        result = service.publish_window(
+        publication = service.publish_window(
             window_start_at=window_start_at,
             window_end_at=window_end_at,
         )
-    else:
-        result = service.observe(
-            window_start_at=window_start_at,
-            window_end_at=window_end_at,
-        )
-    print(json.dumps(asdict(result), indent=2, ensure_ascii=False, default=str))
+        print(json.dumps(asdict(publication), indent=2, ensure_ascii=False, default=str))
+        return 0
+    observation = service.observe(
+        window_start_at=window_start_at,
+        window_end_at=window_end_at,
+    )
+    print(json.dumps(asdict(observation), indent=2, ensure_ascii=False, default=str))
     return 0
 
 

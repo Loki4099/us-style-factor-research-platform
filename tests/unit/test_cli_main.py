@@ -1,5 +1,6 @@
 import json
 import unittest
+import uuid
 from contextlib import redirect_stderr, redirect_stdout
 from datetime import UTC, date, datetime
 from io import StringIO
