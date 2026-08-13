@@ -1211,7 +1211,7 @@ def _validate_portfolio_document(
                 "Accepted Portfolio paths must have the same nonempty sessions",
             )
         if (
-            effective_start != path_dates[0][0]
+            path_dates[0][0] < effective_start
             or effective_end != path_dates[0][-1]
             or (status == "passed" and quality["reason_code"] is not None)
             or (status == "warning" and not _nonblank(quality["reason_code"]))

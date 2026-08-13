@@ -141,7 +141,23 @@ def evaluate_portfolio_cell(
             "portfolio_benchmark_missing",
             "Exact market input does not contain the frozen benchmark identity",
         )
-    decisions = tuple(_target_decision(item, assets) for item in targets)
+    final_executable_index = len(common_sessions) - 1 - spec.execution_delay_sessions
+    if final_executable_index < 0:
+        raise V022RuntimeDataError(
+            "portfolio_execution_window_empty",
+            "Common-session input has no executable decision window",
+        )
+    final_executable_decision = common_sessions[final_executable_index]
+    decisions = tuple(
+        _target_decision(item, assets)
+        for item in targets
+        if item.decision_date <= final_executable_decision
+    )
+    if not decisions:
+        raise V022RuntimeDataError(
+            "portfolio_execution_window_empty",
+            "Target path has no decision with an execution session inside the frozen range",
+        )
     benchmark_decision = _benchmark_decision(
         targets[0].decision_date,
         assets,

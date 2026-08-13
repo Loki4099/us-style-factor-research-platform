@@ -9,6 +9,7 @@ import uuid
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from decimal import Decimal
 from functools import partial
 from pathlib import Path
 
@@ -1156,6 +1157,43 @@ def _write_manifest(
                     "partition_key_hash": item.work.partition_key_hash,
                 },
             )
+    row_count = sum(item.row_count for item in prepared)
+    missing_count = sum(
+        _quality_statistic(item.statistics, "missing_count") for item in prepared
+    )
+    invalid_count = sum(
+        _quality_statistic(item.statistics, "invalid_count") for item in prepared
+    )
+    valid_count = max(row_count - missing_count - invalid_count, 0)
+    connection.execute(
+        text(
+            """
+            INSERT INTO data.payload_quality_summary (
+              payload_quality_summary_id,payload_manifest_id,quality_status,
+              missing_count,invalid_count,coverage_ratio,quality_document
+            ) VALUES (
+              :id,:manifest,:status,:missing,:invalid,:coverage,CAST(:document AS jsonb)
+            )
+            """
+        ),
+        {
+            "id": uuid.uuid5(
+                uuid.NAMESPACE_URL, f"bird-v022:payload-quality:{manifest_hash}"
+            ),
+            "manifest": manifest_id,
+            "status": "warning" if missing_count or invalid_count else "passed",
+            "missing": missing_count,
+            "invalid": invalid_count,
+            "coverage": Decimal(valid_count) / Decimal(row_count) if row_count else None,
+            "document": _json(
+                {
+                    "policy": "node_output_partition_statistics_v1",
+                    "partition_count": len(prepared),
+                    "row_count": row_count,
+                }
+            ),
+        },
+    )
     connection.execute(
         text(
             """
@@ -1182,6 +1220,13 @@ def _write_manifest(
             {"node_run_id": context.node_run_id, "completed_at": datetime.now(UTC)},
         )
     return manifest_id
+
+
+def _quality_statistic(statistics: Mapping[str, object], key: str) -> int:
+    value = statistics.get(key, 0)
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ValueError(f"Payload Partition {key} must be a non-negative integer")
+    return value
 
 
 def _index_executed_payloads(

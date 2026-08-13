@@ -1,0 +1,225 @@
+from __future__ import annotations
+
+import os
+import uuid
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
+
+import pytest
+from sqlalchemy import Engine, text
+from sqlalchemy.engine import make_url
+
+from style_rotation.api.app import _production_graph_suite_commands
+from style_rotation.catalog.asset_registry import (
+    publish_asset_identities,
+    publish_asset_registry,
+)
+from style_rotation.catalog.scope import publish_research_scope
+from style_rotation.data.bundle import (
+    ReservePublicationService,
+    publish_data_bundle,
+    publish_reserve_model,
+)
+from style_rotation.data.calendar import CalendarPublicationService, XNYSCalendarGenerator
+from style_rotation.data.publication import CanonicalDataPublicationService
+from style_rotation.data.service import (
+    SnapshotInput,
+    SourceSnapshotService,
+    publish_data_contracts,
+)
+from style_rotation.persistence.database import reset_database
+from style_rotation.persistence.session import create_postgres_engine
+from style_rotation.v022.draft_service import GraphDraftService
+from style_rotation.v022.publication import CatalogPublicationContext, publish_catalog_release
+from style_rotation.v022.workspace_view import GraphWorkspacePreviewService
+
+pytestmark = pytest.mark.integration
+DATABASE_URL = os.getenv("STYLE_ROTATION_TEST_DATABASE_URL")
+PROJECT_ROOT = Path(__file__).parents[2]
+MANIFEST = (
+    PROJECT_ROOT
+    / "v0.22"
+    / "catalogs"
+    / "releases"
+    / "catalog_release.v0.22.6.json"
+)
+CATALOG_CONTEXT = CatalogPublicationContext(
+    actor_key="local_researcher",
+    reviewer_actor="local_researcher",
+    trusted_local_authorization_bootstrap=True,
+)
+
+
+@pytest.mark.skipif(not DATABASE_URL, reason="STYLE_ROTATION_TEST_DATABASE_URL is not set")
+def test_representative_graph_suite_reaches_typed_portfolio_result(tmp_path: Path) -> None:
+    assert DATABASE_URL is not None
+    database_name = make_url(DATABASE_URL).database
+    assert database_name is not None
+    reset_database(DATABASE_URL, database_name, "test")
+    engine = create_postgres_engine(DATABASE_URL)
+    try:
+        _publish_runtime_inputs(engine)
+        publish_catalog_release(engine, MANIFEST, context=CATALOG_CONTEXT)
+        drafts = GraphDraftService(
+            engine, GraphWorkspacePreviewService.from_manifest(MANIFEST)
+        )
+        draft = drafts.create(
+            researcher_key="runtime_happy_path",
+            draft_key="runtime_happy_path",
+            name="Representative v0.22 runtime happy path",
+            idempotency_key=uuid.uuid4(),
+        )
+        selected = drafts.apply_event(
+            draft.graph_draft_id,
+            expected_revision=draft.revision,
+            actor_key="runtime_happy_path",
+            idempotency_key=uuid.uuid4(),
+            event_type="batch_select_feature_occurrences",
+            event={
+                "occurrences": [
+                    {"feature_key": "return_continuation__w120", "stage_no": 3},
+                    {"feature_key": "price_cross_above_ma__s1_l200", "stage_no": 3},
+                    {"feature_key": "low_illiquidity_quality__w20", "stage_no": 3},
+                ]
+            },
+        ).snapshot
+        compiled = drafts.compile(
+            draft.graph_draft_id,
+            expected_revision=selected.revision,
+            actor_key="runtime_happy_path",
+            idempotency_key=uuid.uuid4(),
+        )
+
+        commands = _production_graph_suite_commands(
+            engine, payload_directory=tmp_path / "payloads"
+        )
+        submitted = commands.submit(
+            actor_key="runtime_happy_path",
+            idempotency_key=uuid.uuid4(),
+            compiled_research_graph_id=compiled.compiled_research_graph_id,
+            suite_mode="exploratory",
+        )
+        status = commands.status(submitted["research_suite_id"])
+
+        assert submitted["status"] == status["status"] == "completed"
+        assert status["terminal"] == status["total"]
+        with engine.connect() as connection:
+            result = connection.execute(
+                text(
+                    """
+                    SELECT result.result_fingerprint,manifest.materialization_state,
+                           result.quality_status
+                      FROM experiment.v022_research_suite suite
+                      JOIN experiment.v022_research_suite_graph_run_binding binding
+                        ON binding.research_suite_id=suite.research_suite_id
+                      JOIN workspace.v022_graph_work_consumer consumer
+                        ON consumer.graph_run_id=binding.graph_run_id
+                      JOIN workspace.v022_graph_work_item work
+                        ON work.graph_work_item_id=consumer.graph_work_item_id
+                       AND work.work_kind='portfolio_cell'
+                      JOIN experiment.v022_portfolio_cell_runtime_result result
+                        ON result.graph_work_item_id=consumer.graph_work_item_id
+                      JOIN data.payload_manifest manifest
+                        ON manifest.payload_manifest_id=result.payload_manifest_id
+                     WHERE suite.research_suite_id=:suite
+                    """
+                ),
+                {"suite": submitted["research_suite_id"]},
+            ).mappings().one()
+        assert len(result["result_fingerprint"]) == 64
+        assert result["materialization_state"] == "materialized"
+        assert result["quality_status"] == "passed"
+    finally:
+        engine.dispose()
+
+
+def _publish_runtime_inputs(engine: Engine) -> None:
+    publish_research_scope(
+        engine, PROJECT_ROOT / "v0.2/catalogs/research_scope.v0.2.0.json"
+    )
+    asset_catalog = PROJECT_ROOT / "v0.21/catalogs/assets.v0.21.1.json"
+    publish_asset_registry(engine, asset_catalog)
+    publish_asset_identities(engine, asset_catalog)
+    publish_data_contracts(
+        engine, PROJECT_ROOT / "v0.2/catalogs/data_contracts.v0.2.0.json"
+    )
+    generated = XNYSCalendarGenerator().generate(date(2024, 1, 2), date(2025, 3, 31))
+    assert len(generated.sessions) > 260
+    calendar = CalendarPublicationService(engine).publish(generated)
+    snapshots = SourceSnapshotService(engine)
+    fetched = datetime(2025, 4, 1, 1, 0, tzinfo=UTC)
+    header = "session_date,Open,High,Low,Close,Adj Close,Volume,Dividends,Stock Splits\n"
+    market_artifacts: list[uuid.UUID] = []
+    for ordinal, symbol in enumerate(("IWF", "IWD", "IWO", "IWN", "SPY")):
+        rows = []
+        for index, session in enumerate(generated.sessions):
+            close = 100 + ordinal * 7 + index * 0.05 + (index % 13) * 0.03
+            rows.append(
+                f"{session.session_date},{close - 0.2:.6f},{close + 0.5:.6f},"
+                f"{close - 0.5:.6f},{close:.6f},{close:.6f},"
+                f"{1_000_000 + ordinal * 10_000 + index * 100},0,0\n"
+            )
+        market_artifacts.append(
+            _source_snapshot(
+                snapshots,
+                symbol,
+                (header + "".join(rows)).encode(),
+                fetched + timedelta(microseconds=ordinal),
+            )
+        )
+    first_day = generated.sessions[0].session_date - timedelta(days=3)
+    final_day = generated.sessions[-1].session_date
+    rate_rows = ["observation_date,DGS3MO\n"]
+    current = first_day
+    while current <= final_day:
+        rate_rows.append(f"{current},4.00\n")
+        current += timedelta(days=1)
+    rate_artifact = _source_snapshot(
+        snapshots,
+        "DGS3MO",
+        "".join(rate_rows).encode(),
+        fetched + timedelta(microseconds=10),
+    )
+    canonical = CanonicalDataPublicationService(engine)
+    market = canonical.publish_market(
+        tuple(market_artifacts), calendar.artifact_id, version_number=1
+    )
+    rate = canonical.publish_rate(rate_artifact, version_number=1)
+    _, reserve_model = publish_reserve_model(engine)
+    reserve = ReservePublicationService(engine).publish(
+        rate.artifact_id,
+        calendar.artifact_id,
+        reserve_model.artifact_id,
+        version_number=1,
+    )
+    publish_data_bundle(
+        engine,
+        market.artifact_id,
+        rate.artifact_id,
+        reserve.artifact_id,
+        calendar.artifact_id,
+        version_number=1,
+    )
+
+
+def _source_snapshot(
+    service: SourceSnapshotService,
+    subject: str,
+    payload: bytes,
+    fetched_at: datetime,
+) -> uuid.UUID:
+    market = subject != "DGS3MO"
+    return service.publish(
+        SnapshotInput(
+            series_key="us_etf_daily_market" if market else "dgs3mo_daily",
+            series_version=1,
+            snapshot_key=f"v022-runtime-{subject.lower()}-{fetched_at:%Y%m%dT%H%M%S%fZ}",
+            requested_at=fetched_at - timedelta(seconds=1),
+            fetched_at=fetched_at,
+            as_of_at=fetched_at,
+            media_type="text/csv",
+            request_parameters={"tickers": subject} if market else {"id": subject},
+            response_metadata={"fixture": True},
+            raw_payload=payload,
+        )
+    ).artifact_id

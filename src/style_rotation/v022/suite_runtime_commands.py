@@ -923,6 +923,12 @@ def _write_runtime_plan(
         },
     )
     work_ids = _write_graph_work(connection, graph_run_id, preflight.work)
+    _write_reused_node_bindings(
+        connection,
+        graph_run_id=graph_run_id,
+        facts=facts,
+        work_ids=work_ids,
+    )
     _write_aggregation_runs(
         connection,
         artifacts=artifacts,
@@ -1184,6 +1190,43 @@ def _write_graph_work(
                 },
             )
     return work_ids
+
+
+def _write_reused_node_bindings(
+    connection: Connection,
+    *,
+    graph_run_id: uuid.UUID,
+    facts: VerifiedSuiteRuntimeFacts,
+    work_ids: Mapping[str, uuid.UUID],
+) -> None:
+    bindings = {
+        item.compiled_graph_node_id: item
+        for item in facts.source_materializations
+        if item.source_kind == "node_output"
+    }
+    for compiled_node_id, item in sorted(bindings.items(), key=lambda pair: str(pair[0])):
+        if compiled_node_id is None or item.node_run_id is None:
+            raise ValueError("Reusable Processing source lacks its exact Node Run identity")
+        work_key = f"node:{compiled_node_id}"
+        work_id = work_ids.get(work_key)
+        if work_id is None or work_id != item.graph_work_item_id:
+            raise ValueError("Reusable Processing source does not match planned Graph Work")
+        connection.execute(
+            text(
+                """
+                INSERT INTO processing.graph_run_node_binding (
+                  graph_run_id,compiled_graph_node_id,graph_work_item_id,
+                  node_run_id,binding_disposition
+                ) VALUES (:run,:compiled_node,:work,:node_run,'reused')
+                """
+            ),
+            {
+                "run": graph_run_id,
+                "compiled_node": compiled_node_id,
+                "work": work_id,
+                "node_run": item.node_run_id,
+            },
+        )
 
 
 def _write_aggregation_runs(

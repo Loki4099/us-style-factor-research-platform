@@ -944,6 +944,7 @@ def _load_runtime_occurrences(
             SELECT occurrence.compiled_feature_occurrence_id,
                    occurrence.production_kind,occurrence.source_occurrence_id,
                    occurrence.compiled_graph_node_id,occurrence.output_port_key,
+                   occurrence.feature_version_id,
                    occurrence.stage_no,feature.payload_contract_version_id,
                    variant.variant_key,feature_artifact.status AS feature_status,
                    component.component_artifact_id

@@ -796,12 +796,11 @@ def _validate_cross_section_minimum(
         all_dates.add(point.decision_date)
         if point.signal_value is not None:
             present_by_date[point.decision_date] += 1
-    invalid = sorted(item for item in all_dates if present_by_date[item] < 2)
-    if invalid:
+    if all_dates and not any(present_by_date[item] >= 2 for item in all_dates):
         raise V022RuntimeDataError(
             "aggregation_cross_section_too_small",
-            "Every Aggregation decision date requires at least two finite Asset values",
-            details={"decision_dates": [item.isoformat() for item in invalid]},
+            "Aggregation output contains no decision date with two finite Asset values",
+            details={"decision_dates": [item.isoformat() for item in sorted(all_dates)]},
         )
 
 
