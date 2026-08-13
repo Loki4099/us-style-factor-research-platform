@@ -231,6 +231,7 @@ class V021ShadowReferenceService:
         decision_session_id: uuid.UUID,
         decision_document: dict[str, object],
         source_artifact_id: uuid.UUID | None = None,
+        source_dependency_role: str = "v021_monitoring_snapshot",
         known_at: datetime | None = None,
     ) -> V021ReferencePublication:
         occurred_at = known_at or datetime.now(UTC)
@@ -289,8 +290,11 @@ class V021ShadowReferenceService:
             ),
         ]
         if source_artifact_id is not None:
+            source_dependency_role = source_dependency_role.strip()
+            if not source_dependency_role:
+                raise ValueError("v0.21 Reference source dependency role is required")
             dependencies.append(
-                DependencyInput(source_artifact_id, "v021_monitoring_snapshot", 2)
+                DependencyInput(source_artifact_id, source_dependency_role, 2)
             )
         publication = self._artifacts.publish(
             artifact_type="v021_shadow_reference_decision",

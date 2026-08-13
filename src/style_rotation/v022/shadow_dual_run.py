@@ -14,6 +14,7 @@ from sqlalchemy.engine import Connection, RowMapping
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.lineage.service import ArtifactService, DependencyInput
 from style_rotation.v022.shadow_comparator import V021ShadowReferenceService
+from style_rotation.v022.shadow_v021_replay import V021ShadowReplayService
 
 RuntimeContract = Literal["v0.21", "v0.22"]
 _HASH = re.compile(r"^[0-9a-f]{64}$")
@@ -578,26 +579,41 @@ class ShadowWorkerService:
                                   representative.product_enrollment_id
                               AND decision.decision_session_id=intent.decision_session_id
                          ))
-                         AND (NOT :require_v021_snapshot OR 1 = (
-                           SELECT count(*)
+                         AND (NOT :require_v021_snapshot OR EXISTS (
+                           SELECT 1
                              FROM workspace.v022_shadow_runtime_binding binding
                              JOIN workspace.v022_shadow_representative representative
                                ON representative.shadow_representative_id=
                                   binding.shadow_representative_id
-                              AND representative.representative_role='active_product_shadow'
                              JOIN product.v022_decision_schedule_session session
                                ON session.decision_session_id=intent.decision_session_id
-                             JOIN product.monitoring_snapshot snapshot
-                              ON snapshot.product_enrollment_id=
-                                  binding.v021_product_enrollment_id
-                              AND snapshot.as_of_session=session.session_date
-                              AND snapshot.known_at>=intent.decision_cutoff_at
-                              AND snapshot.known_at<=:known_at
-                             JOIN lineage.artifact snapshot_artifact
-                               ON snapshot_artifact.artifact_id=snapshot.artifact_id
-                              AND snapshot_artifact.status='published'
                             WHERE binding.shadow_runtime_binding_id=
                                   intent.shadow_runtime_binding_id
+                              AND (
+                                (representative.representative_role='active_product_shadow'
+                                 AND 1 = (
+                                   SELECT count(*)
+                                     FROM product.monitoring_snapshot snapshot
+                                     JOIN lineage.artifact snapshot_artifact
+                                       ON snapshot_artifact.artifact_id=snapshot.artifact_id
+                                      AND snapshot_artifact.status='published'
+                                    WHERE snapshot.product_enrollment_id=
+                                          binding.v021_product_enrollment_id
+                                      AND snapshot.as_of_session=session.session_date
+                                      AND snapshot.known_at>=intent.decision_cutoff_at
+                                      AND snapshot.known_at<=:known_at
+                                 )) OR
+                                (representative.representative_role='shadow_only'
+                                 AND EXISTS (
+                                   SELECT 1 FROM
+                                     compatibility.v022_shadow_v021_execution_spec spec
+                                     JOIN lineage.artifact spec_artifact
+                                       ON spec_artifact.artifact_id=spec.artifact_id
+                                      AND spec_artifact.status='published'
+                                    WHERE spec.artifact_id=
+                                          binding.v021_execution_spec_artifact_id
+                                 ))
+                              )
                          ))
                        ORDER BY intent.decision_cutoff_at,work.runtime_contract
                        FOR UPDATE OF work SKIP LOCKED LIMIT 1
@@ -820,6 +836,7 @@ class ShadowV021ReferenceWorker:
         self._capability = capability
         self._work = ShadowWorkerService(engine, service_principal=service_principal)
         self._references = V021ShadowReferenceService(engine)
+        self._replay = V021ShadowReplayService(engine)
 
     def run_once(self, *, observed_at: datetime | None = None) -> ShadowV021ReferenceOutcome:
         known_at = observed_at or datetime.now(UTC)
@@ -839,13 +856,30 @@ class ShadowV021ReferenceWorker:
         )
         if claim is None:
             return ShadowV021ReferenceOutcome("idle")
-        source = self._source_for_claim(claim, observed_at=known_at)
+        identity = self._identity_for_claim(claim)
+        if identity["representative_role"] == "shadow_only":
+            replay = self._replay.replay(
+                execution_spec_artifact_id=identity["v021_execution_spec_artifact_id"],
+                decision_session=identity["session_date"],
+                decision_cutoff_at=claim.decision_cutoff_at,
+            )
+            decision_document = replay.decision_document
+            source_artifact_id = replay.source_artifact_id
+            source_known_at = replay.known_at
+            source_dependency_role = "v021_data_bundle"
+        else:
+            source = self._source_for_claim(claim, observed_at=known_at)
+            decision_document = _v021_reference_document(source)
+            source_artifact_id = source["artifact_id"]
+            source_known_at = source["known_at"]
+            source_dependency_role = "v021_monitoring_snapshot"
         reference = self._references.publish(
-            shadow_runtime_binding_id=source["shadow_runtime_binding_id"],
+            shadow_runtime_binding_id=identity["shadow_runtime_binding_id"],
             decision_session_id=claim.decision_session_id,
-            decision_document=_v021_reference_document(source),
-            source_artifact_id=source["artifact_id"],
-            known_at=source["known_at"],
+            decision_document=decision_document,
+            source_artifact_id=source_artifact_id,
+            source_dependency_role=source_dependency_role,
+            known_at=source_known_at,
         )
         self._work.complete(
             claim,
@@ -856,6 +890,28 @@ class ShadowV021ReferenceWorker:
         return ShadowV021ReferenceOutcome(
             "completed", claim.shadow_work_item_id, reference.artifact_id
         )
+
+    def _identity_for_claim(self, claim: ClaimedShadowWork) -> dict[str, Any]:
+        with self._engine.connect() as connection:
+            row = connection.execute(
+                text(
+                    "SELECT binding.shadow_runtime_binding_id,"
+                    "binding.v021_execution_spec_artifact_id,"
+                    "representative.representative_role,session.session_date "
+                    "FROM workspace.v022_shadow_dual_run_intent intent "
+                    "JOIN workspace.v022_shadow_runtime_binding binding ON "
+                    "binding.shadow_runtime_binding_id=intent.shadow_runtime_binding_id "
+                    "JOIN workspace.v022_shadow_representative representative ON "
+                    "representative.shadow_representative_id=binding.shadow_representative_id "
+                    "JOIN product.v022_decision_schedule_session session ON "
+                    "session.decision_session_id=intent.decision_session_id "
+                    "WHERE intent.shadow_dual_run_intent_id=:intent"
+                ),
+                {"intent": claim.shadow_dual_run_intent_id},
+            ).mappings().one_or_none()
+        if row is None:
+            raise ValueError("Claimed v0.21 Shadow work lost its Runtime Binding")
+        return dict(row)
 
     def _source_for_claim(
         self, claim: ClaimedShadowWork, *, observed_at: datetime

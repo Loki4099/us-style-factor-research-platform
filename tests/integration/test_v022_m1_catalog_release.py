@@ -229,4 +229,4 @@ def test_v021_database_upgrades_additively_to_m1() -> None:
         revision = connection.scalar(text("SELECT version_num FROM alembic_version"))
     engine.dispose()
     assert preserved == 1
-    assert revision == "20260813_85_v022_product_dec"
+    assert revision == "20260813_86_v021_shadow_replay"

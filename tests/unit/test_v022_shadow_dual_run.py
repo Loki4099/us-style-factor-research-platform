@@ -11,6 +11,7 @@ from style_rotation.v022.shadow_dual_run import (
     _v021_reference_document,
     worker_supports,
 )
+from style_rotation.v022.shadow_v021_replay import V021ShadowReplayDecision
 
 
 def _capability(
@@ -112,3 +113,22 @@ def test_v021_monitoring_interruption_projects_missing_without_a_fake_target() -
     assert document["decision_status"] == "missing"
     assert document["recommended_execution_date"] is None
     assert document["reason_codes"] == ["data_contract_interrupted"]
+
+
+def test_shadow_only_replay_decision_keeps_exact_bundle_provenance() -> None:
+    bundle_id = uuid.uuid4()
+    decision = V021ShadowReplayDecision(
+        {
+            "decision_status": "completed",
+            "decision_session": "2026-08-10",
+            "recommended_execution_date": "2026-08-11",
+            "positions": [{"asset_key": "iwf", "target_weight": "0.5"}],
+            "reason_codes": [],
+            "source_data_bundle_artifact_id": str(bundle_id),
+        },
+        bundle_id,
+        datetime(2026, 8, 10, 20, tzinfo=UTC),
+    )
+
+    assert decision.source_artifact_id == bundle_id
+    assert decision.decision_document["source_data_bundle_artifact_id"] == str(bundle_id)
