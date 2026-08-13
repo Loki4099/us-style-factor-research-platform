@@ -13,6 +13,7 @@ from style_rotation.v022.suite_runtime_commands import (
     _benchmark_input,
     _public_status,
     _reserve_input,
+    _result_item,
 )
 
 
@@ -175,3 +176,86 @@ def test_none_branch_resolves_exact_benchmark_and_reserve_bundle_identities() ->
         "bundle_key": RESEARCH_DATA_BUNDLE_KEY,
         "benchmark_publication": market_publication_id,
     }
+
+
+def test_result_item_exposes_frozen_metrics_quality_and_evidence() -> None:
+    evidence_id = uuid.uuid4()
+    item = _result_item(
+        cast(
+            Any,
+            {
+                "outcome": "accepted",
+                "quality_status": "passed",
+                "metric_document": {
+                    "absolute_metrics": [
+                        {
+                            "metric_key": "cagr",
+                            "value": "0.12",
+                            "reason_code": None,
+                            "observation_count": 252,
+                        }
+                    ],
+                    "relative_metrics": [
+                        {
+                            "metric_key": "tracking_error",
+                            "value": None,
+                            "reason_code": "insufficient_observations",
+                            "observation_count": 1,
+                        }
+                    ],
+                },
+                "result_document": {
+                    "execution_identity": {
+                        "work_execution_fingerprint": "a" * 64,
+                        "evaluation_data_context_fingerprint": "b" * 64,
+                    },
+                    "evaluation_context": {
+                        "benchmark_identity": {
+                            "asset_id": uuid.uuid4(),
+                            "asset_key": "spy",
+                        },
+                        "cost_policy_identity": {
+                            "policy_key": "linear_bps",
+                            "basis_points_per_side": "5",
+                        },
+                        "execution_delay_sessions": 1,
+                        "evaluation_input_cutoff_at": "2025-01-02T21:00:00Z",
+                    },
+                    "net_path": [{"session_date": "2025-01-02"}],
+                    "quality": {
+                        "reason_code": None,
+                        "details": {"warning_count": 0},
+                    },
+                },
+                "result_evidence_snapshot_id": uuid.uuid4(),
+                "result_evidence_artifact_id": evidence_id,
+                "evidence_fingerprint": "c" * 64,
+                "evidence_class": "locked_historical_test",
+                "common_evaluation_panel_id": uuid.uuid4(),
+                "common_evaluation_panel_fingerprint": "d" * 64,
+            },
+        )
+    )
+
+    assert item["diagnostic"]["metrics"] == [
+        {
+            "metric_group": "absolute",
+            "metric_key": "cagr",
+            "value": "0.12",
+            "value_status": "defined",
+            "reason_code": None,
+            "observation_count": 252,
+        },
+        {
+            "metric_group": "relative",
+            "metric_key": "tracking_error",
+            "value": None,
+            "value_status": "unavailable",
+            "reason_code": "insufficient_observations",
+            "observation_count": 1,
+        },
+    ]
+    assert item["diagnostic"]["quality"]["path_session_count"] == 1
+    assert item["diagnostic"]["execution"]["benchmark_asset_key"] == "spy"
+    assert item["diagnostic"]["evidence"]["result_evidence_artifact_id"] == evidence_id
+    assert "result_evidence_artifact_id" not in item

@@ -25,6 +25,7 @@ const metricValue = (metric: { metric_key: string; value: number | null; value_s
     percentageMetrics.has(metric.metric_key) ? ratio(metric.value) : decimal(metric.value);
 
 type GraphSuiteResults = Awaited<ReturnType<typeof api.graphSuiteResults>>;
+type GraphSuiteResult = GraphSuiteResults["results"][number];
 
 interface SuiteProgressData {
   status_counts: Record<string, number>;
@@ -145,7 +146,14 @@ function V022TypedResults({ data, chinese }: { data: GraphSuiteResults; chinese:
       <div><span>{chinese ? "状态" : "Status"}</span><strong>{data.status}</strong></div>
       <div><span>{chinese ? "完整" : "Complete"}</span><strong>{data.complete ? (chinese ? "是" : "yes") : (chinese ? "否" : "no")}</strong></div>
     </div>
-    {data.results.map((result) => <article className="catalog-card" key={result.result_artifact_id}>
+    {data.results.map((result) => <V022ResultCard key={result.result_artifact_id} result={result} chinese={chinese} />)}
+  </section>;
+}
+
+function V022ResultCard({ result, chinese }: { result: GraphSuiteResult; chinese: boolean }) {
+  const [view, setView] = useState<"overview" | "quality" | "lineage">("overview");
+  const diagnostic = result.diagnostic;
+  return <article className="catalog-card v022-result-card">
       <div className="section-heading"><div><p className="eyebrow">{result.outcome} / {result.quality_status}</p><h3>{result.effective_start} → {result.effective_end}</h3></div><Link className="arrow-link" to={`/artifacts/${result.result_artifact_id}`}>{chinese ? "查看血缘" : "Open lineage"} →</Link></div>
       <div className="experiment-detail-strip">
         <div><span>Research Cell</span><strong>{result.research_cell_id}</strong></div>
@@ -153,18 +161,50 @@ function V022TypedResults({ data, chinese }: { data: GraphSuiteResults; chinese:
         <div><span>Result fingerprint</span><strong>{result.result_fingerprint.slice(0, 16)}…</strong></div>
         <div><span>Manifest</span><strong>{result.payload_manifest_id}</strong></div>
       </div>
-      <div className="experiment-metrics">
-        {Object.entries(result.metric_document).map(([key, value]) => <div key={key}><span><ResearchKey value={key} /></span><strong>{formatTypedMetric(value)}</strong></div>)}
+      <div className="v022-result-tabs" role="tablist" aria-label={chinese ? "结果视图" : "Result views"}>
+        {(["overview", "quality", "lineage"] as const).map((item) => <button
+          aria-selected={view === item}
+          className={view === item ? "active" : ""}
+          key={item}
+          onClick={() => setView(item)}
+          role="tab"
+          type="button"
+        >{{ overview: chinese ? "收益概览" : "Performance", quality: chinese ? "数据质量" : "Data quality", lineage: chinese ? "证据与血缘" : "Evidence & lineage" }[item]}</button>)}
       </div>
-    </article>)}
-  </section>;
+      {view === "overview" && <div className="experiment-metrics v022-diagnostic-metrics">
+        {diagnostic.metrics.map((metric) => <div key={`${metric.metric_group}:${metric.metric_key}`}>
+          <span><ResearchKey value={metric.metric_key} /> · {metric.metric_group === "absolute" ? (chinese ? "组合" : "portfolio") : (chinese ? "相对基准" : "relative")}</span>
+          <strong>{formatDiagnosticMetric(metric)}</strong>
+          <small>{chinese ? `${metric.observation_count} 个观测` : `${metric.observation_count} observations`}</small>
+        </div>)}
+        {!diagnostic.metrics.length && <p className="factor-empty-note">{chinese ? "该终态结果没有可发布的收益指标。" : "This terminal result has no publishable performance metrics."}</p>}
+      </div>}
+      {view === "quality" && <div className="v022-diagnostic-grid">
+        <div><span>{chinese ? "质量结论" : "Quality status"}</span><strong>{diagnostic.quality.status}</strong></div>
+        <div><span>{chinese ? "有效会话" : "Path sessions"}</span><strong>{diagnostic.quality.path_session_count}</strong></div>
+        <div><span>{chinese ? "基准" : "Benchmark"}</span><strong>{diagnostic.execution.benchmark_asset_key ?? "—"}</strong></div>
+        <div><span>{chinese ? "单边成本" : "Cost per side"}</span><strong>{diagnostic.execution.basis_points_per_side == null ? "—" : `${diagnostic.execution.basis_points_per_side} bps`}</strong></div>
+        <div><span>{chinese ? "执行延迟" : "Execution delay"}</span><strong>{diagnostic.execution.execution_delay_sessions == null ? "—" : `${diagnostic.execution.execution_delay_sessions} session`}</strong></div>
+        <div><span>{chinese ? "输入截止" : "Input cutoff"}</span><strong>{diagnostic.execution.evaluation_input_cutoff_at ?? "—"}</strong></div>
+        {diagnostic.quality.reason_code && <div className="wide"><span>{chinese ? "原因" : "Reason"}</span><strong>{diagnostic.quality.reason_code}</strong></div>}
+      </div>}
+      {view === "lineage" && <div className="v022-diagnostic-grid">
+        <div><span>Result Artifact</span><Link to={`/artifacts/${result.result_artifact_id}`}>{result.result_artifact_id}</Link></div>
+        <div><span>Manifest Artifact</span><Link to={`/artifacts/${result.payload_manifest_artifact_id}`}>{result.payload_manifest_artifact_id}</Link></div>
+        <div><span>{chinese ? "结果证据" : "Result evidence"}</span><strong>{diagnostic.evidence.publication_status}</strong></div>
+        <div><span>{chinese ? "证据类别" : "Evidence class"}</span><strong>{diagnostic.evidence.evidence_class ?? "—"}</strong></div>
+        {diagnostic.evidence.result_evidence_artifact_id && <div><span>Evidence Artifact</span><Link to={`/artifacts/${diagnostic.evidence.result_evidence_artifact_id}`}>{diagnostic.evidence.result_evidence_artifact_id}</Link></div>}
+        <div><span>Common Panel</span><strong>{diagnostic.evidence.common_evaluation_panel_id ?? "—"}</strong></div>
+        <div className="wide"><span>Evaluation Context</span><strong>{diagnostic.execution.evaluation_data_context_fingerprint ?? "—"}</strong></div>
+      </div>}
+    </article>;
 }
 
-const formatTypedMetric = (value: unknown) => {
-  if (typeof value === "number") return decimal(value);
-  if (typeof value === "string" || typeof value === "boolean") return String(value);
-  if (value == null) return "—";
-  return JSON.stringify(value);
+const formatDiagnosticMetric = (metric: GraphSuiteResult["diagnostic"]["metrics"][number]) => {
+  if (metric.value_status !== "defined" || metric.value == null) return metric.reason_code ?? "—";
+  const value = Number(metric.value);
+  if (!Number.isFinite(value)) return metric.value;
+  return percentageMetrics.has(metric.metric_key) ? ratio(value) : decimal(value);
 };
 
 function LegacyExperimentsPage() {

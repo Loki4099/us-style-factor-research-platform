@@ -664,7 +664,23 @@ test("v0.22 experiment reads typed Suite results without querying the v0.21 over
       result_fingerprint: "a".repeat(64), logical_payload_fingerprint: "b".repeat(64),
       manifest_hash: "c".repeat(64), outcome: "accepted", quality_status: "passed",
       effective_start: "2024-01-02", effective_end: "2024-12-31",
-      metric_document: { cagr: 0.12 }, result_document: { quality: { outcome: "accepted" } },
+      metric_document: {}, result_document: {},
+      diagnostic: {
+        metrics: [{ metric_group: "absolute", metric_key: "cagr", value: "0.12", value_status: "defined", reason_code: null, observation_count: 252 }],
+        quality: { outcome: "accepted", status: "passed", reason_code: null, details: {}, path_session_count: 252 },
+        execution: {
+          benchmark_asset_id: "00000000-0000-4000-8000-000000000411", benchmark_asset_key: "spy",
+          cost_policy_key: "linear_bps", basis_points_per_side: "5", execution_delay_sessions: 1,
+          evaluation_input_cutoff_at: "2024-12-31T21:00:00Z", work_execution_fingerprint: "d".repeat(64),
+          evaluation_data_context_fingerprint: "e".repeat(64),
+        },
+        evidence: {
+          publication_status: "published", result_evidence_snapshot_id: "00000000-0000-4000-8000-000000000412",
+          result_evidence_artifact_id: "00000000-0000-4000-8000-000000000413", evidence_fingerprint: "f".repeat(64),
+          evidence_class: "locked_historical_test", common_evaluation_panel_id: "00000000-0000-4000-8000-000000000414",
+          common_evaluation_panel_fingerprint: "1".repeat(64),
+        },
+      },
     }],
   };
 
@@ -672,7 +688,12 @@ test("v0.22 experiment reads typed Suite results without querying the v0.21 over
 
   expect(await screen.findByRole("heading", { name: "v0.22 strategy experiment" })).toBeInTheDocument();
   expect(await screen.findByRole("heading", { name: "Portfolio Cell results" })).toBeInTheDocument();
-  expect(screen.getByText("0.12")).toBeInTheDocument();
+  expect(screen.getByText("12%")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("tab", { name: "Data quality" }));
+  expect(screen.getByText("252")).toBeInTheDocument();
+  expect(screen.getByText("spy")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("tab", { name: "Evidence & lineage" }));
+  expect(screen.getByText("locked_historical_test")).toBeInTheDocument();
   expect(vi.mocked(globalThis.fetch).mock.calls.some(([input]) => (
     String(input).includes("/experiments/overview")
   ))).toBe(false);

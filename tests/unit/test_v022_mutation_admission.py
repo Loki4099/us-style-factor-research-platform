@@ -162,6 +162,44 @@ class _GraphSuites:
                     "effective_end": "2024-12-31",
                     "metric_document": {"total_return": 0.1},
                     "result_document": {"quality": {"outcome": "accepted"}},
+                    "diagnostic": {
+                        "metrics": [
+                            {
+                                "metric_group": "absolute",
+                                "metric_key": "total_return",
+                                "value": "0.1",
+                                "value_status": "defined",
+                                "reason_code": None,
+                                "observation_count": 252,
+                            }
+                        ],
+                        "quality": {
+                            "outcome": "accepted",
+                            "status": "passed",
+                            "reason_code": None,
+                            "details": {},
+                            "path_session_count": 252,
+                        },
+                        "execution": {
+                            "benchmark_asset_id": None,
+                            "benchmark_asset_key": "spy",
+                            "cost_policy_key": "linear_bps",
+                            "basis_points_per_side": "5",
+                            "execution_delay_sessions": 1,
+                            "evaluation_input_cutoff_at": None,
+                            "work_execution_fingerprint": "f" * 64,
+                            "evaluation_data_context_fingerprint": "a" * 64,
+                        },
+                        "evidence": {
+                            "publication_status": "not_published",
+                            "result_evidence_snapshot_id": None,
+                            "result_evidence_artifact_id": None,
+                            "evidence_fingerprint": None,
+                            "evidence_class": None,
+                            "common_evaluation_panel_id": None,
+                            "common_evaluation_panel_fingerprint": None,
+                        },
+                    },
                 }
             ],
         }

@@ -2986,42 +2986,164 @@
       "GraphAggregationOption": {
         "additionalProperties": false,
         "properties": {
-          "accepted_input_count": { "title": "Accepted Input Count", "type": "integer" },
-          "algorithm_identity": { "title": "Algorithm Identity", "type": "string" },
-          "compatibility_policy": { "additionalProperties": true, "title": "Compatibility Policy", "type": "object" },
-          "execution_mode": { "title": "Execution Mode", "type": "string" },
-          "family_key": { "title": "Family Key", "type": "string" },
-          "input_payload_contract_key": { "title": "Input Payload Contract Key", "type": "string" },
-          "input_policy": { "additionalProperties": true, "title": "Input Policy", "type": "object" },
-          "maximum_inputs": { "title": "Maximum Inputs", "type": "integer" },
-          "minimum_inputs": { "title": "Minimum Inputs", "type": "integer" },
-          "missing_policy": { "additionalProperties": true, "title": "Missing Policy", "type": "object" },
-          "name": { "title": "Name", "type": "string" },
-          "objective_semantics": { "additionalProperties": true, "title": "Objective Semantics", "type": "object" },
-          "ordering_policy": { "title": "Ordering Policy", "type": "string" },
-          "output_payload_contract_key": { "title": "Output Payload Contract Key", "type": "string" },
-          "output_semantics": { "additionalProperties": true, "title": "Output Semantics", "type": "object" },
-          "parameter_preset_definitions": { "items": { "$ref": "#/components/schemas/GraphAggregationPresetOption" }, "title": "Parameter Preset Definitions", "type": "array" },
-          "parameter_presets": { "items": { "type": "string" }, "title": "Parameter Presets", "type": "array" },
-          "selected": { "title": "Selected", "type": "boolean" },
-          "selected_parameter_presets": { "items": { "type": "string" }, "title": "Selected Parameter Presets", "type": "array" },
-          "tie_policy": { "additionalProperties": true, "title": "Tie Policy", "type": "object" }
+          "accepted_input_count": {
+            "title": "Accepted Input Count",
+            "type": "integer"
+          },
+          "algorithm_identity": {
+            "title": "Algorithm Identity",
+            "type": "string"
+          },
+          "compatibility_policy": {
+            "additionalProperties": true,
+            "title": "Compatibility Policy",
+            "type": "object"
+          },
+          "execution_mode": {
+            "title": "Execution Mode",
+            "type": "string"
+          },
+          "family_key": {
+            "title": "Family Key",
+            "type": "string"
+          },
+          "input_payload_contract_key": {
+            "title": "Input Payload Contract Key",
+            "type": "string"
+          },
+          "input_policy": {
+            "additionalProperties": true,
+            "title": "Input Policy",
+            "type": "object"
+          },
+          "maximum_inputs": {
+            "title": "Maximum Inputs",
+            "type": "integer"
+          },
+          "minimum_inputs": {
+            "title": "Minimum Inputs",
+            "type": "integer"
+          },
+          "missing_policy": {
+            "additionalProperties": true,
+            "title": "Missing Policy",
+            "type": "object"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "objective_semantics": {
+            "additionalProperties": true,
+            "title": "Objective Semantics",
+            "type": "object"
+          },
+          "ordering_policy": {
+            "title": "Ordering Policy",
+            "type": "string"
+          },
+          "output_payload_contract_key": {
+            "title": "Output Payload Contract Key",
+            "type": "string"
+          },
+          "output_semantics": {
+            "additionalProperties": true,
+            "title": "Output Semantics",
+            "type": "object"
+          },
+          "parameter_preset_definitions": {
+            "items": {
+              "$ref": "#/components/schemas/GraphAggregationPresetOption"
+            },
+            "title": "Parameter Preset Definitions",
+            "type": "array"
+          },
+          "parameter_presets": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Parameter Presets",
+            "type": "array"
+          },
+          "selected": {
+            "title": "Selected",
+            "type": "boolean"
+          },
+          "selected_parameter_presets": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Selected Parameter Presets",
+            "type": "array"
+          },
+          "tie_policy": {
+            "additionalProperties": true,
+            "title": "Tie Policy",
+            "type": "object"
+          }
         },
-        "required": ["family_key", "name", "algorithm_identity", "objective_semantics", "output_semantics", "execution_mode", "input_payload_contract_key", "output_payload_contract_key", "ordering_policy", "input_policy", "compatibility_policy", "missing_policy", "tie_policy", "selected", "minimum_inputs", "maximum_inputs", "parameter_presets", "parameter_preset_definitions", "selected_parameter_presets", "accepted_input_count"],
+        "required": [
+          "family_key",
+          "name",
+          "algorithm_identity",
+          "objective_semantics",
+          "output_semantics",
+          "execution_mode",
+          "input_payload_contract_key",
+          "output_payload_contract_key",
+          "ordering_policy",
+          "input_policy",
+          "compatibility_policy",
+          "missing_policy",
+          "tie_policy",
+          "selected",
+          "minimum_inputs",
+          "maximum_inputs",
+          "parameter_presets",
+          "parameter_preset_definitions",
+          "selected_parameter_presets",
+          "accepted_input_count"
+        ],
         "title": "GraphAggregationOption",
         "type": "object"
       },
       "GraphAggregationPresetOption": {
         "additionalProperties": false,
         "properties": {
-          "description": { "title": "Description", "type": "string" },
-          "name": { "title": "Name", "type": "string" },
-          "preset_key": { "title": "Preset Key", "type": "string" },
-          "selected": { "title": "Selected", "type": "boolean" },
-          "semantics": { "additionalProperties": true, "title": "Semantics", "type": "object" },
-          "version_number": { "title": "Version Number", "type": "integer" }
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "preset_key": {
+            "title": "Preset Key",
+            "type": "string"
+          },
+          "selected": {
+            "title": "Selected",
+            "type": "boolean"
+          },
+          "semantics": {
+            "additionalProperties": true,
+            "title": "Semantics",
+            "type": "object"
+          },
+          "version_number": {
+            "title": "Version Number",
+            "type": "integer"
+          }
         },
-        "required": ["preset_key", "name", "description", "version_number", "semantics", "selected"],
+        "required": [
+          "preset_key",
+          "name",
+          "description",
+          "version_number",
+          "semantics",
+          "selected"
+        ],
         "title": "GraphAggregationPresetOption",
         "type": "object"
       },
@@ -3217,8 +3339,6 @@
       "GraphDefenseAllocationPolicyOption": {
         "additionalProperties": false,
         "properties": {
-          "formula_identity": { "title": "Formula Identity", "type": "string" },
-          "research_hypothesis": { "title": "Research Hypothesis", "type": "string" },
           "asset_registry_catalog_version": {
             "title": "Asset Registry Catalog Version",
             "type": "string"
@@ -3234,6 +3354,10 @@
           "formal_eligible": {
             "title": "Formal Eligible",
             "type": "boolean"
+          },
+          "formula_identity": {
+            "title": "Formula Identity",
+            "type": "string"
           },
           "members": {
             "items": {
@@ -3254,6 +3378,10 @@
           "rebalance_policy": {
             "const": "with_strategy",
             "title": "Rebalance Policy",
+            "type": "string"
+          },
+          "research_hypothesis": {
+            "title": "Research Hypothesis",
             "type": "string"
           },
           "research_status": {
@@ -3314,8 +3442,6 @@
       "GraphDefenseOption": {
         "additionalProperties": false,
         "properties": {
-          "allocation_policy_document": { "additionalProperties": true, "title": "Allocation Policy Document", "type": "object" },
-          "allocation_semantics": { "additionalProperties": true, "title": "Allocation Semantics", "type": "object" },
           "allocation_policy": {
             "anyOf": [
               {
@@ -3325,6 +3451,16 @@
                 "type": "null"
               }
             ]
+          },
+          "allocation_policy_document": {
+            "additionalProperties": true,
+            "title": "Allocation Policy Document",
+            "type": "object"
+          },
+          "allocation_semantics": {
+            "additionalProperties": true,
+            "title": "Allocation Semantics",
+            "type": "object"
           },
           "compatible": {
             "default": true,
@@ -3340,12 +3476,15 @@
             "title": "Family Key",
             "type": "string"
           },
+          "input_policy": {
+            "additionalProperties": true,
+            "title": "Input Policy",
+            "type": "object"
+          },
           "name": {
             "title": "Name",
             "type": "string"
           },
-          "input_policy": { "additionalProperties": true, "title": "Input Policy", "type": "object" },
-          "research_hypothesis": { "title": "Research Hypothesis", "type": "string" },
           "parameters": {
             "additionalProperties": true,
             "title": "Parameters",
@@ -3357,6 +3496,10 @@
             },
             "title": "Reason Codes",
             "type": "array"
+          },
+          "research_hypothesis": {
+            "title": "Research Hypothesis",
+            "type": "string"
           },
           "research_status": {
             "anyOf": [
@@ -3429,10 +3572,12 @@
       "GraphDefenseTimingPolicyOption": {
         "additionalProperties": false,
         "properties": {
-          "formula_identity": { "title": "Formula Identity", "type": "string" },
-          "research_hypothesis": { "title": "Research Hypothesis", "type": "string" },
           "family_key": {
             "title": "Family Key",
+            "type": "string"
+          },
+          "formula_identity": {
+            "title": "Formula Identity",
             "type": "string"
           },
           "input_policy": {
@@ -3442,6 +3587,10 @@
           },
           "name": {
             "title": "Name",
+            "type": "string"
+          },
+          "research_hypothesis": {
+            "title": "Research Hypothesis",
             "type": "string"
           },
           "research_status": {
@@ -4112,12 +4261,12 @@
             "title": "Research Hypothesis",
             "type": "string"
           },
+          "select_effect": {
+            "$ref": "#/components/schemas/GraphSelectEffect"
+          },
           "semantic_role": {
             "title": "Semantic Role",
             "type": "string"
-          },
-          "select_effect": {
-            "$ref": "#/components/schemas/GraphSelectEffect"
           },
           "stage_no": {
             "enum": [
@@ -4463,19 +4612,23 @@
             "title": "Compatible",
             "type": "boolean"
           },
+          "execution_policy": {
+            "additionalProperties": true,
+            "title": "Execution Policy",
+            "type": "object"
+          },
           "family_key": {
             "title": "Family Key",
+            "type": "string"
+          },
+          "input_payload_contract_key": {
+            "title": "Input Payload Contract Key",
             "type": "string"
           },
           "name": {
             "title": "Name",
             "type": "string"
           },
-          "selection_semantics": { "additionalProperties": true, "title": "Selection Semantics", "type": "object" },
-          "research_hypothesis": { "title": "Research Hypothesis", "type": "string" },
-          "input_payload_contract_key": { "title": "Input Payload Contract Key", "type": "string" },
-          "schedule_policy": { "additionalProperties": true, "title": "Schedule Policy", "type": "object" },
-          "execution_policy": { "additionalProperties": true, "title": "Execution Policy", "type": "object" },
           "parameter_presets": {
             "items": {
               "$ref": "#/components/schemas/GraphStrategyParameterPresetOption"
@@ -4495,9 +4648,23 @@
             "title": "Reason Codes",
             "type": "array"
           },
+          "research_hypothesis": {
+            "title": "Research Hypothesis",
+            "type": "string"
+          },
+          "schedule_policy": {
+            "additionalProperties": true,
+            "title": "Schedule Policy",
+            "type": "object"
+          },
           "selected": {
             "title": "Selected",
             "type": "boolean"
+          },
+          "selection_semantics": {
+            "additionalProperties": true,
+            "title": "Selection Semantics",
+            "type": "object"
           },
           "supported_frequencies": {
             "items": {
@@ -4583,6 +4750,211 @@
         "title": "GraphStrategyParameterPresetOption",
         "type": "object"
       },
+      "GraphSuiteEvidenceDiagnostic": {
+        "additionalProperties": false,
+        "properties": {
+          "common_evaluation_panel_fingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Common Evaluation Panel Fingerprint"
+          },
+          "common_evaluation_panel_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Common Evaluation Panel Id"
+          },
+          "evidence_class": {
+            "anyOf": [
+              {
+                "enum": [
+                  "walk_forward_backtest",
+                  "locked_historical_test",
+                  "prospective_oos"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Class"
+          },
+          "evidence_fingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Fingerprint"
+          },
+          "publication_status": {
+            "enum": [
+              "published",
+              "not_published"
+            ],
+            "title": "Publication Status",
+            "type": "string"
+          },
+          "result_evidence_artifact_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result Evidence Artifact Id"
+          },
+          "result_evidence_snapshot_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result Evidence Snapshot Id"
+          }
+        },
+        "required": [
+          "publication_status",
+          "result_evidence_snapshot_id",
+          "result_evidence_artifact_id",
+          "evidence_fingerprint",
+          "evidence_class",
+          "common_evaluation_panel_id",
+          "common_evaluation_panel_fingerprint"
+        ],
+        "title": "GraphSuiteEvidenceDiagnostic",
+        "type": "object"
+      },
+      "GraphSuiteExecutionDiagnostic": {
+        "additionalProperties": false,
+        "properties": {
+          "basis_points_per_side": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Basis Points Per Side"
+          },
+          "benchmark_asset_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Benchmark Asset Id"
+          },
+          "benchmark_asset_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Benchmark Asset Key"
+          },
+          "cost_policy_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Policy Key"
+          },
+          "evaluation_data_context_fingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evaluation Data Context Fingerprint"
+          },
+          "evaluation_input_cutoff_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evaluation Input Cutoff At"
+          },
+          "execution_delay_sessions": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Execution Delay Sessions"
+          },
+          "work_execution_fingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Work Execution Fingerprint"
+          }
+        },
+        "required": [
+          "benchmark_asset_id",
+          "benchmark_asset_key",
+          "cost_policy_key",
+          "basis_points_per_side",
+          "evaluation_input_cutoff_at",
+          "work_execution_fingerprint",
+          "evaluation_data_context_fingerprint"
+        ],
+        "title": "GraphSuiteExecutionDiagnostic",
+        "type": "object"
+      },
       "GraphSuiteListResponse": {
         "additionalProperties": false,
         "properties": {
@@ -4633,6 +5005,150 @@
         "title": "GraphSuiteListResponse",
         "type": "object"
       },
+      "GraphSuiteMetricDiagnostic": {
+        "additionalProperties": false,
+        "properties": {
+          "metric_group": {
+            "enum": [
+              "absolute",
+              "relative"
+            ],
+            "title": "Metric Group",
+            "type": "string"
+          },
+          "metric_key": {
+            "title": "Metric Key",
+            "type": "string"
+          },
+          "observation_count": {
+            "minimum": 0.0,
+            "title": "Observation Count",
+            "type": "integer"
+          },
+          "reason_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason Code"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          },
+          "value_status": {
+            "enum": [
+              "defined",
+              "unavailable"
+            ],
+            "title": "Value Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "metric_group",
+          "metric_key",
+          "value",
+          "value_status",
+          "reason_code",
+          "observation_count"
+        ],
+        "title": "GraphSuiteMetricDiagnostic",
+        "type": "object"
+      },
+      "GraphSuiteQualityDiagnostic": {
+        "additionalProperties": false,
+        "properties": {
+          "details": {
+            "additionalProperties": true,
+            "title": "Details",
+            "type": "object"
+          },
+          "outcome": {
+            "enum": [
+              "accepted",
+              "data_quality_failed",
+              "capacity_rejected"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "path_session_count": {
+            "minimum": 0.0,
+            "title": "Path Session Count",
+            "type": "integer"
+          },
+          "reason_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason Code"
+          },
+          "status": {
+            "enum": [
+              "passed",
+              "warning",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "outcome",
+          "status",
+          "reason_code",
+          "details",
+          "path_session_count"
+        ],
+        "title": "GraphSuiteQualityDiagnostic",
+        "type": "object"
+      },
+      "GraphSuiteResultDiagnostic": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence": {
+            "$ref": "#/components/schemas/GraphSuiteEvidenceDiagnostic"
+          },
+          "execution": {
+            "$ref": "#/components/schemas/GraphSuiteExecutionDiagnostic"
+          },
+          "metrics": {
+            "items": {
+              "$ref": "#/components/schemas/GraphSuiteMetricDiagnostic"
+            },
+            "title": "Metrics",
+            "type": "array"
+          },
+          "quality": {
+            "$ref": "#/components/schemas/GraphSuiteQualityDiagnostic"
+          }
+        },
+        "required": [
+          "metrics",
+          "quality",
+          "execution",
+          "evidence"
+        ],
+        "title": "GraphSuiteResultDiagnostic",
+        "type": "object"
+      },
       "GraphSuiteResultItem": {
         "additionalProperties": false,
         "properties": {
@@ -4645,6 +5161,9 @@
             "format": "uuid",
             "title": "Configuration Snapshot Id",
             "type": "string"
+          },
+          "diagnostic": {
+            "$ref": "#/components/schemas/GraphSuiteResultDiagnostic"
           },
           "effective_end": {
             "format": "date",
@@ -4744,7 +5263,8 @@
           "effective_start",
           "effective_end",
           "metric_document",
-          "result_document"
+          "result_document",
+          "diagnostic"
         ],
         "title": "GraphSuiteResultItem",
         "type": "object"
@@ -4903,100 +5423,6 @@
         "title": "GraphSuiteStatusResponse",
         "type": "object"
       },
-      "GraphSuiteSummary": {
-        "additionalProperties": false,
-        "properties": {
-          "backtest_cell_count": {
-            "minimum": 1.0,
-            "title": "Backtest Cell Count",
-            "type": "integer"
-          },
-          "compiled_research_graph_id": {
-            "format": "uuid",
-            "title": "Compiled Research Graph Id",
-            "type": "string"
-          },
-          "complete": {
-            "title": "Complete",
-            "type": "boolean"
-          },
-          "created_at": {
-            "format": "date-time",
-            "title": "Created At",
-            "type": "string"
-          },
-          "graph_fingerprint": {
-            "title": "Graph Fingerprint",
-            "type": "string"
-          },
-          "research_suite_id": {
-            "format": "uuid",
-            "title": "Research Suite Id",
-            "type": "string"
-          },
-          "status": {
-            "enum": [
-              "materializing",
-              "targeting",
-              "merging",
-              "evaluating",
-              "completed",
-              "failed",
-              "cancelled"
-            ],
-            "title": "Status",
-            "type": "string"
-          },
-          "status_counts": {
-            "additionalProperties": {
-              "type": "integer"
-            },
-            "title": "Status Counts",
-            "type": "object"
-          },
-          "strategy_branch_count": {
-            "minimum": 1.0,
-            "title": "Strategy Branch Count",
-            "type": "integer"
-          },
-          "suite_fingerprint": {
-            "title": "Suite Fingerprint",
-            "type": "string"
-          },
-          "suite_mode": {
-            "const": "exploratory",
-            "default": "exploratory",
-            "title": "Suite Mode",
-            "type": "string"
-          },
-          "terminal": {
-            "minimum": 0.0,
-            "title": "Terminal",
-            "type": "integer"
-          },
-          "total": {
-            "minimum": 0.0,
-            "title": "Total",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "research_suite_id",
-          "compiled_research_graph_id",
-          "graph_fingerprint",
-          "suite_fingerprint",
-          "status",
-          "total",
-          "terminal",
-          "complete",
-          "status_counts",
-          "strategy_branch_count",
-          "backtest_cell_count",
-          "created_at"
-        ],
-        "title": "GraphSuiteSummary",
-        "type": "object"
-      },
       "GraphSuiteSubmitRequest": {
         "additionalProperties": false,
         "description": "Submit one immutable v0.22 Compiled Graph; never reinterpret a Draft.",
@@ -5116,6 +5542,100 @@
           "reused"
         ],
         "title": "GraphSuiteSubmitResponse",
+        "type": "object"
+      },
+      "GraphSuiteSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "backtest_cell_count": {
+            "minimum": 1.0,
+            "title": "Backtest Cell Count",
+            "type": "integer"
+          },
+          "compiled_research_graph_id": {
+            "format": "uuid",
+            "title": "Compiled Research Graph Id",
+            "type": "string"
+          },
+          "complete": {
+            "title": "Complete",
+            "type": "boolean"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "graph_fingerprint": {
+            "title": "Graph Fingerprint",
+            "type": "string"
+          },
+          "research_suite_id": {
+            "format": "uuid",
+            "title": "Research Suite Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "materializing",
+              "targeting",
+              "merging",
+              "evaluating",
+              "completed",
+              "failed",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "status_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Status Counts",
+            "type": "object"
+          },
+          "strategy_branch_count": {
+            "minimum": 1.0,
+            "title": "Strategy Branch Count",
+            "type": "integer"
+          },
+          "suite_fingerprint": {
+            "title": "Suite Fingerprint",
+            "type": "string"
+          },
+          "suite_mode": {
+            "const": "exploratory",
+            "default": "exploratory",
+            "title": "Suite Mode",
+            "type": "string"
+          },
+          "terminal": {
+            "minimum": 0.0,
+            "title": "Terminal",
+            "type": "integer"
+          },
+          "total": {
+            "minimum": 0.0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "research_suite_id",
+          "compiled_research_graph_id",
+          "graph_fingerprint",
+          "suite_fingerprint",
+          "status",
+          "total",
+          "terminal",
+          "complete",
+          "status_counts",
+          "strategy_branch_count",
+          "backtest_cell_count",
+          "created_at"
+        ],
+        "title": "GraphSuiteSummary",
         "type": "object"
       },
       "GraphWorkspaceBlocker": {

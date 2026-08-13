@@ -2396,10 +2396,6 @@ export interface components {
         };
         /** GraphDefenseAllocationPolicyOption */
         GraphDefenseAllocationPolicyOption: {
-            /** Formula Identity */
-            formula_identity: string;
-            /** Research Hypothesis */
-            research_hypothesis: string;
             /** Asset Registry Catalog Version */
             asset_registry_catalog_version: string;
             /** Asset Set Key */
@@ -2408,6 +2404,8 @@ export interface components {
             family_key: string;
             /** Formal Eligible */
             formal_eligible: boolean;
+            /** Formula Identity */
+            formula_identity: string;
             /** Members */
             members: components["schemas"]["GraphDefenseAllocationMemberOption"][];
             /**
@@ -2422,6 +2420,8 @@ export interface components {
              * @constant
              */
             rebalance_policy: "with_strategy";
+            /** Research Hypothesis */
+            research_hypothesis: string;
             /**
              * Research Status
              * @enum {string}
@@ -2443,6 +2443,7 @@ export interface components {
         };
         /** GraphDefenseOption */
         GraphDefenseOption: {
+            allocation_policy?: components["schemas"]["GraphDefenseAllocationPolicyOption"] | null;
             /** Allocation Policy Document */
             allocation_policy_document: {
                 [key: string]: unknown;
@@ -2451,7 +2452,6 @@ export interface components {
             allocation_semantics: {
                 [key: string]: unknown;
             };
-            allocation_policy?: components["schemas"]["GraphDefenseAllocationPolicyOption"] | null;
             /**
              * Compatible
              * @default true
@@ -2464,20 +2464,20 @@ export interface components {
             composed: boolean;
             /** Family Key */
             family_key: string;
-            /** Name */
-            name: string;
             /** Input Policy */
             input_policy: {
                 [key: string]: unknown;
             };
-            /** Research Hypothesis */
-            research_hypothesis: string;
+            /** Name */
+            name: string;
             /** Parameters */
             parameters: {
                 [key: string]: unknown;
             };
             /** Reason Codes */
             reason_codes?: string[];
+            /** Research Hypothesis */
+            research_hypothesis: string;
             /** Research Status */
             research_status?: ("exploratory" | "parity" | "formal") | null;
             /** Selected */
@@ -2492,18 +2492,18 @@ export interface components {
         };
         /** GraphDefenseTimingPolicyOption */
         GraphDefenseTimingPolicyOption: {
-            /** Formula Identity */
-            formula_identity: string;
-            /** Research Hypothesis */
-            research_hypothesis: string;
             /** Family Key */
             family_key: string;
+            /** Formula Identity */
+            formula_identity: string;
             /** Input Policy */
             input_policy: {
                 [key: string]: unknown;
             };
             /** Name */
             name: string;
+            /** Research Hypothesis */
+            research_hypothesis: string;
             /**
              * Research Status
              * @enum {string}
@@ -2795,9 +2795,9 @@ export interface components {
             required_by: string[];
             /** Research Hypothesis */
             research_hypothesis: string;
+            select_effect: components["schemas"]["GraphSelectEffect"];
             /** Semantic Role */
             semantic_role: string;
-            select_effect: components["schemas"]["GraphSelectEffect"];
             /**
              * Stage No
              * @enum {integer}
@@ -2910,26 +2910,16 @@ export interface components {
         GraphStrategyOption: {
             /** Compatible */
             compatible: boolean;
-            /** Family Key */
-            family_key: string;
-            /** Name */
-            name: string;
-            /** Selection Semantics */
-            selection_semantics: {
-                [key: string]: unknown;
-            };
-            /** Research Hypothesis */
-            research_hypothesis: string;
-            /** Input Payload Contract Key */
-            input_payload_contract_key: string;
-            /** Schedule Policy */
-            schedule_policy: {
-                [key: string]: unknown;
-            };
             /** Execution Policy */
             execution_policy: {
                 [key: string]: unknown;
             };
+            /** Family Key */
+            family_key: string;
+            /** Input Payload Contract Key */
+            input_payload_contract_key: string;
+            /** Name */
+            name: string;
             /** Parameter Presets */
             parameter_presets: components["schemas"]["GraphStrategyParameterPresetOption"][];
             /** Parameters */
@@ -2938,8 +2928,18 @@ export interface components {
             };
             /** Reason Codes */
             reason_codes: string[];
+            /** Research Hypothesis */
+            research_hypothesis: string;
+            /** Schedule Policy */
+            schedule_policy: {
+                [key: string]: unknown;
+            };
             /** Selected */
             selected: boolean;
+            /** Selection Semantics */
+            selection_semantics: {
+                [key: string]: unknown;
+            };
             /** Supported Frequencies */
             supported_frequencies: string[];
             /** Variant Key */
@@ -2966,6 +2966,45 @@ export interface components {
             /** Version Number */
             version_number: number;
         };
+        /** GraphSuiteEvidenceDiagnostic */
+        GraphSuiteEvidenceDiagnostic: {
+            /** Common Evaluation Panel Fingerprint */
+            common_evaluation_panel_fingerprint: string | null;
+            /** Common Evaluation Panel Id */
+            common_evaluation_panel_id: string | null;
+            /** Evidence Class */
+            evidence_class: ("walk_forward_backtest" | "locked_historical_test" | "prospective_oos") | null;
+            /** Evidence Fingerprint */
+            evidence_fingerprint: string | null;
+            /**
+             * Publication Status
+             * @enum {string}
+             */
+            publication_status: "published" | "not_published";
+            /** Result Evidence Artifact Id */
+            result_evidence_artifact_id: string | null;
+            /** Result Evidence Snapshot Id */
+            result_evidence_snapshot_id: string | null;
+        };
+        /** GraphSuiteExecutionDiagnostic */
+        GraphSuiteExecutionDiagnostic: {
+            /** Basis Points Per Side */
+            basis_points_per_side: string | null;
+            /** Benchmark Asset Id */
+            benchmark_asset_id: string | null;
+            /** Benchmark Asset Key */
+            benchmark_asset_key: string | null;
+            /** Cost Policy Key */
+            cost_policy_key: string | null;
+            /** Evaluation Data Context Fingerprint */
+            evaluation_data_context_fingerprint: string | null;
+            /** Evaluation Input Cutoff At */
+            evaluation_input_cutoff_at: string | null;
+            /** Execution Delay Sessions */
+            execution_delay_sessions?: number | null;
+            /** Work Execution Fingerprint */
+            work_execution_fingerprint: string | null;
+        };
         /** GraphSuiteListResponse */
         GraphSuiteListResponse: {
             context: components["schemas"]["ApiContext"];
@@ -2985,6 +3024,56 @@ export interface components {
             /** Total Count */
             total_count: number;
         };
+        /** GraphSuiteMetricDiagnostic */
+        GraphSuiteMetricDiagnostic: {
+            /**
+             * Metric Group
+             * @enum {string}
+             */
+            metric_group: "absolute" | "relative";
+            /** Metric Key */
+            metric_key: string;
+            /** Observation Count */
+            observation_count: number;
+            /** Reason Code */
+            reason_code: string | null;
+            /** Value */
+            value: string | null;
+            /**
+             * Value Status
+             * @enum {string}
+             */
+            value_status: "defined" | "unavailable";
+        };
+        /** GraphSuiteQualityDiagnostic */
+        GraphSuiteQualityDiagnostic: {
+            /** Details */
+            details: {
+                [key: string]: unknown;
+            };
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "accepted" | "data_quality_failed" | "capacity_rejected";
+            /** Path Session Count */
+            path_session_count: number;
+            /** Reason Code */
+            reason_code: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "passed" | "warning" | "failed";
+        };
+        /** GraphSuiteResultDiagnostic */
+        GraphSuiteResultDiagnostic: {
+            evidence: components["schemas"]["GraphSuiteEvidenceDiagnostic"];
+            execution: components["schemas"]["GraphSuiteExecutionDiagnostic"];
+            /** Metrics */
+            metrics: components["schemas"]["GraphSuiteMetricDiagnostic"][];
+            quality: components["schemas"]["GraphSuiteQualityDiagnostic"];
+        };
         /** GraphSuiteResultItem */
         GraphSuiteResultItem: {
             /**
@@ -2997,6 +3086,7 @@ export interface components {
              * Format: uuid
              */
             configuration_snapshot_id: string;
+            diagnostic: components["schemas"]["GraphSuiteResultDiagnostic"];
             /**
              * Effective End
              * Format: date
@@ -3138,53 +3228,6 @@ export interface components {
             /** Total */
             total: number;
         };
-        /** GraphSuiteSummary */
-        GraphSuiteSummary: {
-            /** Backtest Cell Count */
-            backtest_cell_count: number;
-            /**
-             * Compiled Research Graph Id
-             * Format: uuid
-             */
-            compiled_research_graph_id: string;
-            /** Complete */
-            complete: boolean;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            /** Graph Fingerprint */
-            graph_fingerprint: string;
-            /**
-             * Research Suite Id
-             * Format: uuid
-             */
-            research_suite_id: string;
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "materializing" | "targeting" | "merging" | "evaluating" | "completed" | "failed" | "cancelled";
-            /** Status Counts */
-            status_counts: {
-                [key: string]: number;
-            };
-            /** Strategy Branch Count */
-            strategy_branch_count: number;
-            /** Suite Fingerprint */
-            suite_fingerprint: string;
-            /**
-             * Suite Mode
-             * @default exploratory
-             * @constant
-             */
-            suite_mode: "exploratory";
-            /** Terminal */
-            terminal: number;
-            /** Total */
-            total: number;
-        };
         /**
          * GraphSuiteSubmitRequest
          * @description Submit one immutable v0.22 Compiled Graph; never reinterpret a Draft.
@@ -3255,6 +3298,53 @@ export interface components {
              * @constant
              */
             suite_mode: "exploratory";
+        };
+        /** GraphSuiteSummary */
+        GraphSuiteSummary: {
+            /** Backtest Cell Count */
+            backtest_cell_count: number;
+            /**
+             * Compiled Research Graph Id
+             * Format: uuid
+             */
+            compiled_research_graph_id: string;
+            /** Complete */
+            complete: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Graph Fingerprint */
+            graph_fingerprint: string;
+            /**
+             * Research Suite Id
+             * Format: uuid
+             */
+            research_suite_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "materializing" | "targeting" | "merging" | "evaluating" | "completed" | "failed" | "cancelled";
+            /** Status Counts */
+            status_counts: {
+                [key: string]: number;
+            };
+            /** Strategy Branch Count */
+            strategy_branch_count: number;
+            /** Suite Fingerprint */
+            suite_fingerprint: string;
+            /**
+             * Suite Mode
+             * @default exploratory
+             * @constant
+             */
+            suite_mode: "exploratory";
+            /** Terminal */
+            terminal: number;
+            /** Total */
+            total: number;
         };
         /** GraphWorkspaceBlocker */
         GraphWorkspaceBlocker: {

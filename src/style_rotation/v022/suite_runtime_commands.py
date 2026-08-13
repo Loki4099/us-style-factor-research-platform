@@ -428,7 +428,12 @@ class SuiteRuntimeCommandService:
                            result.logical_payload_fingerprint,
                            result.manifest_hash,result.outcome,result.quality_status,
                            result.effective_start,result.effective_end,
-                           result.metric_document,result.result_document
+                           result.metric_document,result.result_document,
+                           evidence.result_evidence_snapshot_id,
+                           evidence_artifact.artifact_id AS result_evidence_artifact_id,
+                           evidence.evidence_fingerprint,evidence.evidence_class,
+                           evidence.common_evaluation_panel_id,
+                           panel.panel_fingerprint AS common_evaluation_panel_fingerprint
                       FROM selected_run selected
                       JOIN experiment.v022_suite_runtime_plan plan
                         ON plan.graph_run_id=selected.graph_run_id
@@ -446,6 +451,14 @@ class SuiteRuntimeCommandService:
                       JOIN data.payload_manifest manifest
                         ON manifest.payload_manifest_id=result.payload_manifest_id
                        AND manifest.materialization_state='materialized'
+                      LEFT JOIN experiment.v022_result_evidence_snapshot evidence
+                        ON evidence.result_artifact_id=result.artifact_id
+                      LEFT JOIN lineage.artifact evidence_artifact
+                        ON evidence_artifact.artifact_id=evidence.artifact_id
+                       AND evidence_artifact.status='published'
+                      LEFT JOIN experiment.v022_common_evaluation_panel panel
+                        ON panel.common_evaluation_panel_id=
+                           evidence.common_evaluation_panel_id
                      ORDER BY spec.research_cell_id
                     """
                 ),
@@ -453,7 +466,7 @@ class SuiteRuntimeCommandService:
             ).mappings().all()
         if not isinstance(expected, int) or expected < 1:
             raise RuntimeError(f"v0.22 Suite has invalid Cell count: {research_suite_id}")
-        results = [dict(row) for row in rows]
+        results = [_result_item(row) for row in rows]
         return {
             "research_suite_id": status["research_suite_id"],
             "compiled_research_graph_id": status["compiled_research_graph_id"],
@@ -613,6 +626,109 @@ class GraphSuiteCommandsAdapter:
 
     def list_suites(self, *, limit: int, offset: int) -> dict[str, Any]:
         return self._service.list_suites(limit=limit, offset=offset)
+
+
+def _result_item(row: RowMapping) -> dict[str, Any]:
+    item = dict(row)
+    document = _mapping(item["result_document"])
+    quality = _mapping(document.get("quality"))
+    context = _mapping(document.get("evaluation_context"))
+    execution_identity = _mapping(document.get("execution_identity"))
+    benchmark = _mapping(context.get("benchmark_identity"))
+    cost = _mapping(context.get("cost_policy_identity"))
+    net_path = document.get("net_path")
+    evidence_published = item["result_evidence_artifact_id"] is not None
+    item["diagnostic"] = {
+        "metrics": _diagnostic_metrics(item["metric_document"]),
+        "quality": {
+            "outcome": item["outcome"],
+            "status": item["quality_status"],
+            "reason_code": _optional_text(quality.get("reason_code")),
+            "details": dict(_mapping(quality.get("details"))),
+            "path_session_count": len(net_path) if isinstance(net_path, list) else 0,
+        },
+        "execution": {
+            "benchmark_asset_id": benchmark.get("asset_id"),
+            "benchmark_asset_key": _optional_text(benchmark.get("asset_key")),
+            "cost_policy_key": _optional_text(cost.get("policy_key")),
+            "basis_points_per_side": _optional_text(cost.get("basis_points_per_side")),
+            "execution_delay_sessions": context.get("execution_delay_sessions"),
+            "evaluation_input_cutoff_at": context.get("evaluation_input_cutoff_at"),
+            "work_execution_fingerprint": _optional_text(
+                execution_identity.get("work_execution_fingerprint")
+            ),
+            "evaluation_data_context_fingerprint": _optional_text(
+                execution_identity.get("evaluation_data_context_fingerprint")
+            ),
+        },
+        "evidence": {
+            "publication_status": "published" if evidence_published else "not_published",
+            "result_evidence_snapshot_id": (
+                item["result_evidence_snapshot_id"] if evidence_published else None
+            ),
+            "result_evidence_artifact_id": (
+                item["result_evidence_artifact_id"] if evidence_published else None
+            ),
+            "evidence_fingerprint": (
+                item["evidence_fingerprint"] if evidence_published else None
+            ),
+            "evidence_class": item["evidence_class"] if evidence_published else None,
+            "common_evaluation_panel_id": (
+                item["common_evaluation_panel_id"] if evidence_published else None
+            ),
+            "common_evaluation_panel_fingerprint": (
+                item["common_evaluation_panel_fingerprint"]
+                if evidence_published
+                else None
+            ),
+        },
+    }
+    for key in (
+        "result_evidence_snapshot_id",
+        "result_evidence_artifact_id",
+        "evidence_fingerprint",
+        "evidence_class",
+        "common_evaluation_panel_id",
+        "common_evaluation_panel_fingerprint",
+    ):
+        item.pop(key)
+    return item
+
+
+def _diagnostic_metrics(value: Any) -> list[dict[str, Any]]:
+    document = _mapping(value)
+    metrics: list[dict[str, Any]] = []
+    for group, key in (
+        ("absolute", "absolute_metrics"),
+        ("relative", "relative_metrics"),
+    ):
+        rows = document.get(key)
+        if not isinstance(rows, list):
+            continue
+        for row_value in rows:
+            row = _mapping(row_value)
+            metric_value = row.get("value")
+            metrics.append(
+                {
+                    "metric_group": group,
+                    "metric_key": str(row.get("metric_key", "")),
+                    "value": str(metric_value) if metric_value is not None else None,
+                    "value_status": (
+                        "defined" if metric_value is not None else "unavailable"
+                    ),
+                    "reason_code": _optional_text(row.get("reason_code")),
+                    "observation_count": int(row.get("observation_count", 0)),
+                }
+            )
+    return metrics
+
+
+def _mapping(value: Any) -> Mapping[str, Any]:
+    return cast(Mapping[str, Any], value) if isinstance(value, Mapping) else {}
+
+
+def _optional_text(value: Any) -> str | None:
+    return str(value) if value is not None else None
 
 
 def _suite_key(actor_key: str, idempotency_key: uuid.UUID) -> str:

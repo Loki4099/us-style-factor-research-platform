@@ -1068,6 +1068,53 @@ class GraphSuiteListResponse(ApiModel):
     offset: int = Field(ge=0)
 
 
+class GraphSuiteMetricDiagnostic(ApiModel):
+    metric_group: Literal["absolute", "relative"]
+    metric_key: str
+    value: str | None
+    value_status: Literal["defined", "unavailable"]
+    reason_code: str | None
+    observation_count: int = Field(ge=0)
+
+
+class GraphSuiteQualityDiagnostic(ApiModel):
+    outcome: Literal["accepted", "data_quality_failed", "capacity_rejected"]
+    status: Literal["passed", "warning", "failed"]
+    reason_code: str | None
+    details: dict[str, Any]
+    path_session_count: int = Field(ge=0)
+
+
+class GraphSuiteExecutionDiagnostic(ApiModel):
+    benchmark_asset_id: UUID | None
+    benchmark_asset_key: str | None
+    cost_policy_key: str | None
+    basis_points_per_side: str | None
+    execution_delay_sessions: int | None = Field(default=None, ge=0)
+    evaluation_input_cutoff_at: datetime | None
+    work_execution_fingerprint: str | None
+    evaluation_data_context_fingerprint: str | None
+
+
+class GraphSuiteEvidenceDiagnostic(ApiModel):
+    publication_status: Literal["published", "not_published"]
+    result_evidence_snapshot_id: UUID | None
+    result_evidence_artifact_id: UUID | None
+    evidence_fingerprint: str | None
+    evidence_class: Literal[
+        "walk_forward_backtest", "locked_historical_test", "prospective_oos"
+    ] | None
+    common_evaluation_panel_id: UUID | None
+    common_evaluation_panel_fingerprint: str | None
+
+
+class GraphSuiteResultDiagnostic(ApiModel):
+    metrics: list[GraphSuiteMetricDiagnostic]
+    quality: GraphSuiteQualityDiagnostic
+    execution: GraphSuiteExecutionDiagnostic
+    evidence: GraphSuiteEvidenceDiagnostic
+
+
 class GraphSuiteResultItem(ApiModel):
     research_cell_id: UUID
     research_suite_branch_id: UUID
@@ -1086,6 +1133,7 @@ class GraphSuiteResultItem(ApiModel):
     effective_end: date
     metric_document: dict[str, Any]
     result_document: dict[str, Any]
+    diagnostic: GraphSuiteResultDiagnostic
 
 
 class GraphSuiteResultsResponse(ApiModel):
