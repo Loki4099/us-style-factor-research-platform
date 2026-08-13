@@ -33,6 +33,7 @@ from style_rotation.v022.dag import ClaimedGraphWork
 from style_rotation.v022.defense_runtime import (
     DefenseAllocationMember,
     DefenseDecision,
+    DefensePriceObservation,
     MergedPortfolioTarget,
     NetTargetWeight,
     SleeveContribution,
@@ -420,6 +421,12 @@ class PublishedTypedWorkOutput:
 
 
 @dataclass(frozen=True, slots=True)
+class DefenseTimingWindow:
+    observations: tuple[DefensePriceObservation, ...]
+    expected_sessions: tuple[date, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class _TypedWorkContext:
     graph_run_id: uuid.UUID
     graph_work_item_id: uuid.UUID
@@ -519,7 +526,20 @@ class TypedSuiteWorkExecutor:
                 source_work_item_id=cast(uuid.UUID, context.values["source_strategy_work_item_id"]),
             )
             targets = decode_strategy_targets(strategy_payload)
-            return build_fixed20_defense_payload(
+            timing_variant_key = cast(str, context.values["timing_variant_key"])
+            timing_windows = (
+                load_ma200_defense_timing_windows(
+                    self._engine,
+                    compiled_defense_execution_context_id=cast(
+                        uuid.UUID,
+                        context.values["compiled_defense_execution_context_id"],
+                    ),
+                    decision_dates=tuple(item.decision_date for item in targets),
+                )
+                if timing_variant_key == "spy_ma200_tiered_budget"
+                else None
+            )
+            return build_defense_payload(
                 targets,
                 defense_version_id=cast(uuid.UUID, context.values["defense_version_id"]),
                 timing_policy_version_id=cast(
@@ -528,7 +548,8 @@ class TypedSuiteWorkExecutor:
                 allocation_policy_version_id=cast(
                     uuid.UUID, context.values["allocation_policy_version_id"]
                 ),
-                timing_variant_key=cast(str, context.values["timing_variant_key"]),
+                timing_variant_key=timing_variant_key,
+                timing_windows=timing_windows,
                 work_execution_fingerprint=context.execution_fingerprint,
             )
         if context.work_kind == "sleeve_merge":
@@ -746,18 +767,70 @@ def build_fixed20_defense_payload(
     timing_variant_key: str,
     work_execution_fingerprint: str,
 ) -> CanonicalRuntimePayload:
-    if timing_variant_key != "fixed20_budget":
+    return build_defense_payload(
+        targets,
+        defense_version_id=defense_version_id,
+        timing_policy_version_id=timing_policy_version_id,
+        allocation_policy_version_id=allocation_policy_version_id,
+        timing_variant_key=timing_variant_key,
+        timing_windows=None,
+        work_execution_fingerprint=work_execution_fingerprint,
+    )
+
+
+def build_defense_payload(
+    targets: Sequence[StrategyUnitRiskTarget],
+    *,
+    defense_version_id: uuid.UUID,
+    timing_policy_version_id: uuid.UUID,
+    allocation_policy_version_id: uuid.UUID,
+    timing_variant_key: str,
+    timing_windows: Mapping[date, DefenseTimingWindow] | None,
+    work_execution_fingerprint: str,
+) -> CanonicalRuntimePayload:
+    if timing_variant_key not in {"fixed20_budget", "spy_ma200_tiered_budget"}:
         raise V022RuntimeContractError(
             "defense_runtime_variant_unsupported",
-            "The representative typed worker currently supports fixed20 only",
+            "Defense Timing Variant is not executable",
         )
+    if timing_variant_key == "fixed20_budget":
+        if timing_windows is not None:
+            raise V022RuntimeContractError(
+                "fixed20_timing_window_forbidden",
+                "Fixed20 Defense cannot consume a market Timing window",
+            )
+        executable_targets = tuple(targets)
+    else:
+        if timing_windows is None:
+            raise V022RuntimeContractError(
+                "ma200_timing_window_missing",
+                "MA200 Defense requires its frozen SPY Timing windows",
+            )
+        executable_targets = tuple(
+            item for item in targets if item.decision_date in timing_windows
+        )
+        if not executable_targets:
+            raise V022RuntimeDataError(
+                "ma200_no_post_warmup_decision",
+                "MA200 Defense has no Strategy decision after its 200-session warm-up",
+            )
     decisions = tuple(
         evaluate_defense_timing(
-            "fixed20_budget",
+            cast(Any, timing_variant_key),
             decision_date=item.decision_date,
             decision_cutoff_at=item.decision_cutoff_at,
+            observations=(
+                timing_windows[item.decision_date].observations
+                if timing_windows is not None
+                else ()
+            ),
+            expected_window_sessions=(
+                timing_windows[item.decision_date].expected_sessions
+                if timing_windows is not None
+                else ()
+            ),
         )
-        for item in targets
+        for item in executable_targets
     )
     return adapt_defense_budget_decisions(
         decisions,
@@ -766,6 +839,94 @@ def build_fixed20_defense_payload(
         timing_policy_version_id=timing_policy_version_id,
         allocation_policy_version_id=allocation_policy_version_id,
     )
+
+
+def load_ma200_defense_timing_windows(
+    engine: Engine,
+    *,
+    compiled_defense_execution_context_id: uuid.UUID,
+    decision_dates: tuple[date, ...],
+) -> Mapping[date, DefenseTimingWindow]:
+    if not decision_dates:
+        raise V022RuntimeContractError(
+            "ma200_strategy_decisions_empty",
+            "MA200 Defense requires at least one Strategy decision",
+        )
+    with engine.connect() as connection:
+        identity = (
+            connection.execute(
+                text(
+                    """
+                    SELECT input.dataset_publication_id,input.calendar_version_id,
+                           security.legacy_asset_id
+                      FROM defense.v022_compiled_defense_execution_data_input input
+                      JOIN catalog.security security
+                        ON security.security_id=(input.security_ids->>0)::uuid
+                     WHERE input.compiled_defense_execution_context_id=:context
+                       AND input.input_role='timing_reference'
+                    """
+                ),
+                {"context": compiled_defense_execution_context_id},
+            )
+            .mappings()
+            .one_or_none()
+        )
+        if (
+            identity is None
+            or identity["calendar_version_id"] is None
+            or identity["legacy_asset_id"] is None
+        ):
+            raise V022RuntimeContractError(
+                "ma200_timing_reference_missing",
+                "Defense Context lacks its exact SPY Dataset and Calendar binding",
+            )
+        rows = (
+            connection.execute(
+                text(
+                    """
+                    SELECT session.session_date,session.close_at_utc,bar.adj_close
+                      FROM catalog.calendar_session session
+                      LEFT JOIN data.daily_bar bar
+                        ON bar.dataset_publication_id=:dataset
+                       AND bar.asset_id=:asset
+                       AND bar.session_date=session.session_date
+                     WHERE session.calendar_version_id=:calendar
+                       AND session.session_date<=:end
+                     ORDER BY session.session_date
+                    """
+                ),
+                {
+                    "dataset": identity["dataset_publication_id"],
+                    "asset": identity["legacy_asset_id"],
+                    "calendar": identity["calendar_version_id"],
+                    "end": max(decision_dates),
+                },
+            )
+            .mappings()
+            .all()
+        )
+    sessions = tuple(row["session_date"] for row in rows)
+    observations = {
+        row["session_date"]: DefensePriceObservation(
+            row["session_date"],
+            cast(datetime, row["close_at_utc"]).astimezone(UTC),
+            Decimal(row["adj_close"]),
+        )
+        for row in rows
+        if row["adj_close"] is not None
+        and cast(datetime, row["close_at_utc"]).utcoffset() is not None
+    }
+    windows: dict[date, DefenseTimingWindow] = {}
+    for decision_date in sorted(set(decision_dates)):
+        eligible_sessions = tuple(item for item in sessions if item <= decision_date)
+        if len(eligible_sessions) < 200:
+            continue
+        expected = eligible_sessions[-200:]
+        available = tuple(
+            observations[item] for item in expected if item in observations
+        )
+        windows[decision_date] = DefenseTimingWindow(available, expected)
+    return windows
 
 
 def build_merged_target_payload(
@@ -781,13 +942,23 @@ def build_merged_target_payload(
         if defense_decisions is not None
         else {}
     )
+    selected_targets = (
+        tuple(item for item in targets if item.decision_date in decisions_by_date)
+        if defense_decisions is not None
+        else tuple(targets)
+    )
+    if defense_decisions is not None and len(selected_targets) != len(decisions_by_date):
+        raise V022RuntimeContractError(
+            "defense_strategy_decision_set_mismatch",
+            "Defense decisions must map to exact Strategy decision dates",
+        )
     merged = tuple(
         merge_sleeves(
             item,
             defense_decision=decisions_by_date.get(item.decision_date),
             allocation_members=allocation_members if defense_decisions is not None else (),
         )
-        for item in targets
+        for item in selected_targets
     )
     return adapt_merged_portfolio_targets(
         merged,
@@ -1241,6 +1412,9 @@ def _load_defense_context(
         "timing_policy_version_id": row["timing_policy_version_id"],
         "allocation_policy_version_id": row["allocation_policy_version_id"],
         "timing_variant_key": row["timing_variant_key"],
+        "compiled_defense_execution_context_id": row[
+            "compiled_defense_execution_context_id"
+        ],
     }
     dependencies = tuple(
         DependencyInput(cast(uuid.UUID, artifact_id), role, ordinal)

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import uuid
 from contextlib import nullcontext
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Any, cast
 
@@ -13,12 +13,17 @@ from style_rotation.experiment.contracts import (
     AccountingReserveInterval,
 )
 from style_rotation.v022.aggregation_work_runtime import SignalManifestPoint
-from style_rotation.v022.defense_runtime import DefenseAllocationMember
+from style_rotation.v022.defense_runtime import (
+    DefenseAllocationMember,
+    DefensePriceObservation,
+)
 from style_rotation.v022.runtime_output_payloads import PortfolioExecutionIdentity
 from style_rotation.v022.suite_typed_work_runtime import (
+    DefenseTimingWindow,
     PortfolioMarketInputRequest,
     PortfolioMarketInputs,
     RepresentativePortfolioMarketInputLoader,
+    build_defense_payload,
     build_fixed20_defense_payload,
     build_merged_target_payload,
     build_portfolio_cell_payload,
@@ -28,6 +33,7 @@ from style_rotation.v022.suite_typed_work_runtime import (
     decode_runtime_payload_parquet,
     decode_strategy_targets,
     encode_runtime_payload_parquet,
+    load_ma200_defense_timing_windows,
 )
 
 D = Decimal
@@ -133,6 +139,28 @@ class _RepresentativeConnection:
 
     def execute(self, statement: object, _parameters: object = None) -> _Rows:
         query = str(statement)
+        if "v022_compiled_defense_execution_data_input" in query:
+            return _Rows(
+                [{
+                    "dataset_publication_id": uuid.UUID(int=501),
+                    "calendar_version_id": CALENDAR,
+                    "legacy_asset_id": SPY,
+                }]
+            )
+        if "LEFT JOIN data.daily_bar" in query and "catalog.calendar_session" in query:
+            start = date(2024, 1, 1)
+            return _Rows(
+                [
+                    {
+                        "session_date": start + timedelta(days=index),
+                        "close_at_utc": datetime.combine(
+                            start + timedelta(days=index), time(21), tzinfo=UTC
+                        ),
+                        "adj_close": D(100 + index) / D(100),
+                    }
+                    for index in range(200)
+                ]
+            )
         if "FROM data.v022_dataset_payload_binding" in query:
             return _Rows(
                 [
@@ -310,6 +338,83 @@ def test_representative_four_etf_typed_chain_reaches_portfolio_result() -> None:
     assert result.contract_key == "portfolio_cell_result"
     assert result.document["quality"]["outcome"] == "accepted"
     assert result.document["net_path"][-1]["session_date"] == "2025-01-07"
+
+
+def test_ma200_defense_starts_at_first_complete_timing_window() -> None:
+    sessions = tuple(date(2024, 1, 1) + timedelta(days=index) for index in range(200))
+    decision_dates = (sessions[-2], sessions[-1])
+    points = tuple(
+        SignalManifestPoint(
+            asset_id,
+            f"asset_{ordinal}",
+            decision,
+            D(10 - ordinal),
+            datetime.combine(decision, time(21), tzinfo=UTC),
+            f"revision-{decision}-{ordinal}",
+            None,
+        )
+        for decision in decision_dates
+        for ordinal, asset_id in enumerate(ASSETS)
+    )
+    targets = decode_strategy_targets(
+        build_strategy_target_payload(
+            points,
+            variant_key="cross_section_rank_top_k_parity",
+            resolved_parameters={
+                "target_k": 2,
+                "selection_buffer": "none",
+                "sector_cap": "none",
+            },
+            research_mode="exploratory",
+            work_execution_fingerprint="1" * 64,
+        )
+    )
+    observations = tuple(
+        DefensePriceObservation(
+            session,
+            datetime.combine(session, time(21), tzinfo=UTC),
+            D(100 + index) / D(100),
+        )
+        for index, session in enumerate(sessions)
+    )
+    defense = build_defense_payload(
+        targets,
+        defense_version_id=DEFENSE,
+        timing_policy_version_id=TIMING,
+        allocation_policy_version_id=ALLOCATION,
+        timing_variant_key="spy_ma200_tiered_budget",
+        timing_windows={sessions[-1]: DefenseTimingWindow(observations, sessions)},
+        work_execution_fingerprint="2" * 64,
+    )
+    decisions = decode_defense_decisions(defense)
+    merged = decode_merged_targets(
+        build_merged_target_payload(
+            targets,
+            defense_decisions=decisions,
+            allocation_members=(
+                DefenseAllocationMember(None, "synthetic_reserve", "reserve", D(1), 0),
+            ),
+            compiled_strategy_branch_id=BRANCH,
+            work_execution_fingerprint="3" * 64,
+        )
+    )
+
+    assert [item.decision_date for item in decisions] == [sessions[-1]]
+    assert decisions[0].timing_variant_key == "spy_ma200_tiered_budget"
+    assert [item.decision_date for item in merged] == [sessions[-1]]
+
+
+def test_ma200_loader_reads_exact_defense_context_dataset_and_calendar() -> None:
+    final_session = date(2024, 1, 1) + timedelta(days=199)
+    windows = load_ma200_defense_timing_windows(
+        cast(Engine, _RepresentativeEngine()),
+        compiled_defense_execution_context_id=uuid.uuid4(),
+        decision_dates=(final_session,),
+    )
+
+    assert tuple(windows) == (final_session,)
+    assert len(windows[final_session].observations) == 200
+    assert windows[final_session].expected_sessions[-1] == final_session
 
 
 def test_representative_production_loader_materializes_frozen_market_inputs() -> None:
