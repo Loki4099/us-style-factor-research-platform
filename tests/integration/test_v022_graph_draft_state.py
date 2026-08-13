@@ -74,6 +74,7 @@ from style_rotation.v022.shadow_dual_run import (
     RuntimeCapability,
     ShadowDualRunScheduler,
     ShadowRuntimeBindingService,
+    ShadowV022DecisionWorker,
     ShadowWorkerService,
 )
 from style_rotation.v022.shadow_plan import (
@@ -1223,17 +1224,17 @@ def test_explicit_configuration_axes_compile_exact_instances_and_branches() -> N
         v021_reference_artifact_id=scheduled_reference.artifact_id,
         completed_at=datetime(2026, 8, 18, 0, 2, tzinfo=UTC),
     )
-    v022_claim = exact_worker.claim(
-        worker_id="exact-n-n1-worker",
-        claimed_at=datetime(2026, 8, 18, 0, 2, tzinfo=UTC),
+    v022_shadow_worker = ShadowV022DecisionWorker(
+        engine,
+        service_principal="shadow-runtime",
+        worker_id="v022-product-shadow-worker",
+        capability=v022_capability,
     )
-    assert v022_claim is not None and v022_claim.runtime_contract == "v0.22"
-    exact_worker.complete(
-        v022_claim,
-        worker_id="exact-n-n1-worker",
-        v022_product_decision_id=completed_decision.product_decision_id,
-        completed_at=datetime(2026, 8, 18, 0, 3, tzinfo=UTC),
+    v022_outcome = v022_shadow_worker.run_once(
+        observed_at=datetime(2026, 8, 18, 0, 2, tzinfo=UTC)
     )
+    assert v022_outcome.status == "completed"
+    assert v022_outcome.product_decision_id == completed_decision.product_decision_id
     coordinated_shadow = ShadowComparisonCoordinator(engine).publish_ready(
         known_at=datetime(2026, 8, 18, 0, 4, tzinfo=UTC)
     )
@@ -1258,18 +1259,11 @@ def test_explicit_configuration_axes_compile_exact_instances_and_branches() -> N
         v021_reference_artifact_id=missing_session_reference.artifact_id,
         completed_at=datetime(2026, 8, 18, 0, 6, tzinfo=UTC),
     )
-    v022_missing_claim = exact_worker.claim(
-        worker_id="exact-n-n1-worker",
-        claimed_at=datetime(2026, 8, 18, 0, 6, 30, tzinfo=UTC),
+    v022_missing_outcome = v022_shadow_worker.run_once(
+        observed_at=datetime(2026, 8, 18, 0, 6, 30, tzinfo=UTC)
     )
-    assert v022_missing_claim is not None
-    assert v022_missing_claim.runtime_contract == "v0.22"
-    exact_worker.complete(
-        v022_missing_claim,
-        worker_id="exact-n-n1-worker",
-        v022_product_decision_id=missing_decision.product_decision_id,
-        completed_at=datetime(2026, 8, 18, 0, 7, tzinfo=UTC),
-    )
+    assert v022_missing_outcome.status == "completed"
+    assert v022_missing_outcome.product_decision_id == missing_decision.product_decision_id
     coordinated_missing_shadow = ShadowComparisonCoordinator(engine).publish_ready(
         known_at=datetime(2026, 8, 18, 0, 8, tzinfo=UTC)
     )

@@ -73,6 +73,13 @@ class ClaimedShadowWork:
     attempt_count: int
 
 
+@dataclass(frozen=True, slots=True)
+class ShadowV022DecisionOutcome:
+    status: Literal["idle", "completed"]
+    shadow_work_item_id: uuid.UUID | None = None
+    product_decision_id: uuid.UUID | None = None
+
+
 class ShadowRuntimeBindingService:
     """Freezes both runtime legs before any prospective session is scheduled."""
 
@@ -502,11 +509,17 @@ class ShadowWorkerService:
         worker_id: str,
         lease_seconds: int = 120,
         claimed_at: datetime | None = None,
+        runtime_contract: RuntimeContract | None = None,
+        require_v022_product_decision: bool = False,
     ) -> ClaimedShadowWork | None:
         worker_id = worker_id.strip()
         known_at = claimed_at or datetime.now(UTC)
         if not worker_id or known_at.tzinfo is None or lease_seconds < 10:
             raise ValueError("Worker identity, aware timestamp, and lease >= 10s are required")
+        if runtime_contract is not None and runtime_contract not in {"v0.21", "v0.22"}:
+            raise ValueError(f"Unsupported Shadow claim runtime: {runtime_contract}")
+        if require_v022_product_decision and runtime_contract != "v0.22":
+            raise ValueError("Ready Product Decision filtering requires the v0.22 runtime")
         with self._engine.begin() as connection:
             release_state = connection.scalar(
                 text(
@@ -536,6 +549,24 @@ class ShadowWorkerService:
                        WHERE (work.status='queued' OR
                               (work.status='running' AND work.lease_expires_at<=:known_at))
                          AND work.attempt_count<work.max_attempts
+                         AND (:runtime_contract IS NULL OR
+                              work.runtime_contract=:runtime_contract)
+                         AND (NOT :require_v022_decision OR EXISTS (
+                           SELECT 1
+                             FROM product.v022_product_decision decision
+                             JOIN lineage.artifact decision_artifact
+                               ON decision_artifact.artifact_id=decision.artifact_id
+                              AND decision_artifact.status='published'
+                             JOIN workspace.v022_shadow_runtime_binding binding
+                               ON binding.shadow_runtime_binding_id=
+                                  intent.shadow_runtime_binding_id
+                             JOIN workspace.v022_shadow_representative representative
+                               ON representative.shadow_representative_id=
+                                  binding.shadow_representative_id
+                            WHERE decision.product_enrollment_id=
+                                  representative.product_enrollment_id
+                              AND decision.decision_session_id=intent.decision_session_id
+                         ))
                        ORDER BY intent.decision_cutoff_at,work.runtime_contract
                        FOR UPDATE OF work SKIP LOCKED LIMIT 1
                     )
@@ -554,6 +585,8 @@ class ShadowWorkerService:
                     "principal": self._service_principal,
                     "known_at": known_at,
                     "lease_expires": known_at + timedelta(seconds=lease_seconds),
+                    "runtime_contract": runtime_contract,
+                    "require_v022_decision": require_v022_product_decision,
                 },
             ).mappings().one_or_none()
             if row is None:
@@ -655,6 +688,83 @@ class ShadowWorkerService:
             ).rowcount
         if updated != 1:
             raise ValueError("Shadow work lease is stale or owned by another worker")
+
+
+class ShadowV022DecisionWorker:
+    """Attach exact published Product Decisions to their queued v0.22 Shadow leg."""
+
+    def __init__(
+        self,
+        engine: Engine,
+        *,
+        service_principal: str,
+        worker_id: str,
+        capability: RuntimeCapability,
+    ) -> None:
+        if capability.validated().runtime_contract != "v0.22":
+            raise ValueError("Shadow v0.22 Decision worker requires a v0.22 capability")
+        self._engine = engine
+        self._worker_id = worker_id.strip()
+        if not self._worker_id:
+            raise ValueError("Shadow v0.22 Decision worker id is required")
+        self._capability = capability
+        self._work = ShadowWorkerService(engine, service_principal=service_principal)
+
+    def run_once(self, *, observed_at: datetime | None = None) -> ShadowV022DecisionOutcome:
+        known_at = observed_at or datetime.now(UTC)
+        if known_at.tzinfo is None:
+            raise ValueError("Shadow v0.22 Decision worker timestamp must be timezone-aware")
+        self._work.register(
+            worker_id=self._worker_id,
+            capabilities=(self._capability,),
+            ttl_seconds=300,
+            registered_at=known_at,
+        )
+        claim = self._work.claim(
+            worker_id=self._worker_id,
+            claimed_at=known_at,
+            runtime_contract="v0.22",
+            require_v022_product_decision=True,
+        )
+        if claim is None:
+            return ShadowV022DecisionOutcome("idle")
+        decision_id = self._decision_for_claim(claim)
+        self._work.complete(
+            claim,
+            worker_id=self._worker_id,
+            v022_product_decision_id=decision_id,
+            completed_at=known_at,
+        )
+        return ShadowV022DecisionOutcome(
+            "completed", claim.shadow_work_item_id, decision_id
+        )
+
+    def _decision_for_claim(self, claim: ClaimedShadowWork) -> uuid.UUID:
+        with self._engine.connect() as connection:
+            decision_id = connection.scalar(
+                text(
+                    """
+                    SELECT decision.product_decision_id
+                      FROM workspace.v022_shadow_dual_run_intent intent
+                      JOIN workspace.v022_shadow_runtime_binding binding
+                        ON binding.shadow_runtime_binding_id=intent.shadow_runtime_binding_id
+                      JOIN workspace.v022_shadow_representative representative
+                        ON representative.shadow_representative_id=
+                           binding.shadow_representative_id
+                      JOIN product.v022_product_decision decision
+                        ON decision.product_enrollment_id=representative.product_enrollment_id
+                       AND decision.decision_session_id=intent.decision_session_id
+                      JOIN lineage.artifact artifact
+                        ON artifact.artifact_id=decision.artifact_id
+                       AND artifact.status='published'
+                     WHERE intent.shadow_dual_run_intent_id=:intent
+                    """
+                ),
+                {"intent": claim.shadow_dual_run_intent_id},
+            )
+        if not isinstance(decision_id, uuid.UUID):
+            raise ValueError("Claimed v0.22 Shadow work lost its exact Product Decision")
+        return decision_id
 
 
 def worker_supports(
