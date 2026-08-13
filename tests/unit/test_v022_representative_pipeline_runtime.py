@@ -27,6 +27,7 @@ from style_rotation.v022.representative_pipeline_runtime import (
     CATALOG_STAGE1_FEATURE_KEYS,
     FINAL_FEATURE_KEYS,
     MATERIALIZED_FEATURE_KEYS,
+    SHORTCUT_FINAL_FEATURE_KEYS,
     CatalogMultiOutputPublicationTarget,
     CatalogStage1PublicationTarget,
     CatalogStage2PublicationTarget,
@@ -35,7 +36,6 @@ from style_rotation.v022.representative_pipeline_runtime import (
     PublishedRawPayloadBundle,
     PublishedRepresentativeNodeOutputs,
     RawSnapshotPoint,
-    RepresentativeProcessingMaterialization,
     _CompiledTerminalNode,
     encode_representative_final_signal_parquet,
     execute_representative_snapshot,
@@ -321,6 +321,117 @@ def test_catalog_stage2_node_publishes_from_intermediate_points(
     assert observed_rows == [len(source)]
 
 
+def test_representative_stage2_plans_two_manifest_backed_node_runs(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    from style_rotation.v022 import representative_pipeline_runtime as runtime
+
+    work_ids = (uuid.uuid4(), uuid.uuid4())
+    node_runs = {key: uuid.uuid4() for key in runtime.STAGE2_FEATURE_KEYS}
+    contract = IncrementalExecutionContract(
+        "full_recompute", ("asset_id",), 1, 0, "from_revised_session_forward"
+    )
+    compiled = tuple(
+        _CompiledTerminalNode(
+            key,
+            uuid.uuid4(),
+            uuid.uuid4(),
+            uuid.uuid4(),
+            (
+                {"window": 20}
+                if key == "amihud_illiquidity__w20"
+                else {"short_window": 1, "long_window": 200}
+            ),
+            contract,
+            "deterministic",
+            "content_addressed",
+            (
+                "rolling_mean_impact"
+                if key == "amihud_illiquidity__w20"
+                else "event_score"
+            ),
+            character * 64,
+            (
+                "style_rotation.v022.processing.amihud_illiquidity_v1"
+                if key == "amihud_illiquidity__w20"
+                else "style_rotation.v022.processing.price_cross_above_ma_v1"
+            ),
+            "return_per_currency" if key == "amihud_illiquidity__w20" else "event_score",
+        )
+        for key, character in zip(runtime.STAGE2_FEATURE_KEYS, ("7", "8"), strict=True)
+    )
+    finished: list[uuid.UUID] = []
+
+    class FakeDag:
+        def __init__(self, _engine: object) -> None:
+            self.index = 0
+
+        def plan_run(self, **kwargs: Any) -> SimpleNamespace:
+            assert len(kwargs["work"]) == 2
+            return SimpleNamespace(
+                graph_run_id=uuid.uuid4(), work_item_ids=work_ids, reused=False
+            )
+
+        def claim(self, _run: uuid.UUID, **_kwargs: Any) -> ClaimedGraphWork:
+            work = work_ids[self.index]
+            self.index += 1
+            return ClaimedGraphWork(work, self.index, "node")
+
+        def finish(self, claim: ClaimedGraphWork, **_kwargs: Any) -> None:
+            finished.append(claim.graph_work_item_id)
+
+    monkeypatch.setattr(runtime, "GraphDagService", FakeDag)
+    monkeypatch.setattr(
+        runtime, "_load_compiled_stage2_nodes", lambda *_args, **_kwargs: compiled
+    )
+    monkeypatch.setattr(
+        runtime,
+        "_publish_stage2_node_run",
+        lambda *_args, compiled, **_kwargs: node_runs[compiled.feature_variant_key],
+    )
+    monkeypatch.setattr(runtime, "record_partition_plan", lambda *_args, **_kwargs: None)
+
+    def execute(_engine: object, *, target: Any, **_kwargs: Any) -> Any:
+        output = PublishedNodeOutput(
+            target.node_run_id,
+            uuid.uuid4(),
+            uuid.uuid4(),
+            (uuid.uuid4(),),
+            1,
+            0,
+            False,
+        )
+        return PublishedRepresentativeNodeOutputs({target.feature_variant_key: output})
+
+    monkeypatch.setattr(runtime, "execute_catalog_stage2_from_manifest", execute)
+    sources = {
+        key: runtime.PublishedFeatureManifest(
+            key, uuid.uuid4(), uuid.uuid4(), character * 64
+        )
+        for key, character in zip(
+            runtime.STAGE2_INPUT_FEATURES.values(), ("a", "b"), strict=True
+        )
+    }
+    sessions = (date(2025, 1, 1), date(2025, 1, 2))
+    _run, outputs = runtime._materialize_representative_stage2(
+        cast(Any, object()),
+        object_store=LocalPayloadObjectStore(tmp_path),
+        compiled_research_graph_id=uuid.uuid4(),
+        context_artifact_id=uuid.uuid4(),
+        requested_range={"start": "2025-01-01", "end": "2025-01-02"},
+        requested_by="test",
+        executor_version="test-runtime",
+        environment_fingerprint="1" * 64,
+        sessions=sessions,
+        source_revisions={session: "2" * 64 for session in sessions},
+        sources=sources,
+        asset_keys={},
+    )
+
+    assert set(outputs) == set(runtime.STAGE2_FEATURE_KEYS)
+    assert set(finished) == set(work_ids)
+
+
 def test_materialize_representative_processing_builds_stage1_and_terminal_node_targets(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Any
 ) -> None:
@@ -400,7 +511,9 @@ def test_materialize_representative_processing_builds_stage1_and_terminal_node_t
             output_port_key="signal_score",
             execution_fingerprint=character * 64,
         )
-        for key, character in zip(FINAL_FEATURE_KEYS, ("d", "e", "f"), strict=True)
+        for key, character in zip(
+            SHORTCUT_FINAL_FEATURE_KEYS, ("d", "f"), strict=True
+        )
     )
     amihud_compiled = _CompiledTerminalNode(
         feature_variant_key=AMIHUD_STAGE1_WORK_KEY,
@@ -425,7 +538,7 @@ def test_materialize_representative_processing_builds_stage1_and_terminal_node_t
             self.next_claim = 0
 
         def plan_run(self, **kwargs: object) -> SimpleNamespace:
-            assert len(kwargs["work"]) == 6  # type: ignore[arg-type]
+            assert len(kwargs["work"]) == 5  # type: ignore[arg-type]
             return SimpleNamespace(graph_run_id=uuid.uuid4(), work_item_ids=work_ids)
 
         def claim(self, _run: uuid.UUID, **_kwargs: object) -> ClaimedGraphWork:
@@ -507,6 +620,35 @@ def test_materialize_representative_processing_builds_stage1_and_terminal_node_t
         )
 
     monkeypatch.setattr(runtime, "publish_catalog_multi_output_stage1_node", publish_multi)
+    monkeypatch.setattr(
+        runtime,
+        "_published_feature_manifest",
+        lambda _engine, key, output: runtime.PublishedFeatureManifest(
+            key, output.payload_manifest_id, output.manifest_artifact_id, "a" * 64
+        ),
+    )
+    price_output = PublishedNodeOutput(
+        uuid.uuid4(), uuid.uuid4(), uuid.uuid4(), (uuid.uuid4(),), 1, 0, False
+    )
+    monkeypatch.setattr(
+        runtime,
+        "_materialize_representative_stage2",
+        lambda *_args, **_kwargs: (
+            uuid.uuid4(),
+            {
+                "price_cross_above_ma__s1_l200": price_output,
+                "amihud_illiquidity__w20": PublishedNodeOutput(
+                    uuid.uuid4(),
+                    uuid.uuid4(),
+                    uuid.uuid4(),
+                    (uuid.uuid4(),),
+                    1,
+                    0,
+                    False,
+                ),
+            },
+        ),
+    )
     result = materialize_representative_processing(
         cast(Any, object()),
         object_store=LocalPayloadObjectStore(tmp_path),
@@ -570,15 +712,6 @@ def test_materialize_representative_processing_replays_exact_completed_run(
         )
         for key, character in zip(FINAL_FEATURE_KEYS, ("d", "e", "f"), strict=True)
     )
-    expected = RepresentativeProcessingMaterialization(
-        graph_run_id=graph_run_id,
-        compiled_research_graph_id=graph_id,
-        compiled_execution_data_context_id=context_id,
-        requested_range={"start": "2025-01-01", "end": "2025-01-02"},
-        raw_payloads=raw_bundle,
-        stage3_outputs={},
-    )
-
     class FakeDag:
         def __init__(self, _engine: object) -> None:
             pass
@@ -603,7 +736,40 @@ def test_materialize_representative_processing_replays_exact_completed_run(
     monkeypatch.setattr(
         runtime,
         "_existing_representative_materialization",
-        lambda *_args, **_kwargs: expected,
+        lambda *_args, **_kwargs: None,
+    )
+    sessions = (date(2025, 1, 1), date(2025, 1, 2))
+    monkeypatch.setattr(runtime, "_requested_sessions", lambda *_args, **_kwargs: sessions)
+    monkeypatch.setattr(runtime, "_load_frozen_raw_inputs", lambda *_args, **_kwargs: _raw_inputs())
+    base_outputs = {
+        key: PublishedNodeOutput(
+            uuid.uuid4(), uuid.uuid4(), uuid.uuid4(), (uuid.uuid4(),), 0, 1, True
+        )
+        for key in runtime.MATERIALIZED_OUTPUT_FEATURE_KEYS
+    }
+    monkeypatch.setattr(
+        runtime,
+        "_existing_materialized_outputs",
+        lambda *_args, **_kwargs: base_outputs,
+    )
+    monkeypatch.setattr(
+        runtime,
+        "_published_feature_manifest",
+        lambda _engine, key, output: runtime.PublishedFeatureManifest(
+            key, output.payload_manifest_id, output.manifest_artifact_id, "a" * 64
+        ),
+    )
+    stage2_run_id = uuid.uuid4()
+    stage2_outputs = {
+        key: PublishedNodeOutput(
+            uuid.uuid4(), uuid.uuid4(), uuid.uuid4(), (uuid.uuid4(),), 0, 1, True
+        )
+        for key in runtime.STAGE2_FEATURE_KEYS
+    }
+    monkeypatch.setattr(
+        runtime,
+        "_materialize_representative_stage2",
+        lambda *_args, **_kwargs: (stage2_run_id, stage2_outputs),
     )
 
     result = materialize_representative_processing(
@@ -617,7 +783,8 @@ def test_materialize_representative_processing_replays_exact_completed_run(
         environment_fingerprint="1" * 64,
     )
 
-    assert result is expected
+    assert result.graph_run_id == stage2_run_id
+    assert set(result.stage3_outputs) == set(FINAL_FEATURE_KEYS)
 
 
 def _raw_inputs() -> FrozenRawInputs:

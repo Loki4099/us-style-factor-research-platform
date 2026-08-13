@@ -58,6 +58,10 @@ FINAL_FEATURE_KEYS = (
     "price_cross_above_ma__s1_l200",
     "low_illiquidity_quality__w20",
 )
+SHORTCUT_FINAL_FEATURE_KEYS = (
+    "return_continuation__w120",
+    "low_illiquidity_quality__w20",
+)
 CATALOG_STAGE1_FEATURE_KEYS = (
     "moving_average_ratio__s1_l200",
     "total_return__w120",
@@ -69,11 +73,21 @@ AMIHUD_STAGE1_OUTPUTS = {
     "daily_price_impact__amihud": ("daily_price_impact", "return_per_currency"),
 }
 MATERIALIZED_FEATURE_KEYS = (
-    CATALOG_STAGE1_FEATURE_KEYS + (AMIHUD_STAGE1_WORK_KEY,) + FINAL_FEATURE_KEYS
+    CATALOG_STAGE1_FEATURE_KEYS + (AMIHUD_STAGE1_WORK_KEY,) + SHORTCUT_FINAL_FEATURE_KEYS
 )
 MATERIALIZED_OUTPUT_FEATURE_KEYS = (
-    CATALOG_STAGE1_FEATURE_KEYS + tuple(AMIHUD_STAGE1_OUTPUTS) + FINAL_FEATURE_KEYS
+    CATALOG_STAGE1_FEATURE_KEYS
+    + tuple(AMIHUD_STAGE1_OUTPUTS)
+    + SHORTCUT_FINAL_FEATURE_KEYS
 )
+STAGE2_FEATURE_KEYS = (
+    "amihud_illiquidity__w20",
+    "price_cross_above_ma__s1_l200",
+)
+STAGE2_INPUT_FEATURES = {
+    "amihud_illiquidity__w20": "daily_price_impact__amihud",
+    "price_cross_above_ma__s1_l200": "moving_average_ratio__s1_l200",
+}
 CANONICAL_MARKET_INPUT = "canonical_market_bars"
 CANONICAL_ENCODING_KEY = "canonical_parquet"
 CANONICAL_ENCODING_VERSION = 1
@@ -808,8 +822,9 @@ def materialize_representative_processing(
         environment_fingerprint=environment_fingerprint,
         work=plans,
     )
-    if getattr(graph_run, "reused", False):
-        return _existing_representative_materialization(
+    replayed = getattr(graph_run, "reused", False)
+    if replayed:
+        _existing_representative_materialization(
             engine,
             graph_run_id=graph_run.graph_run_id,
             compiled_research_graph_id=compiled_research_graph_id,
@@ -841,8 +856,15 @@ def materialize_representative_processing(
         requested_end=requested_end,
     )
     materialized: list[_MaterializedNodeTarget] = []
-    published: dict[str, PublishedNodeOutput] = {}
-    for item, work_item_id in zip(compiled, graph_run.work_item_ids, strict=True):
+    published: dict[str, PublishedNodeOutput] = (
+        _existing_materialized_outputs(
+            engine, graph_run_id=graph_run.graph_run_id, compiled=compiled
+        )
+        if replayed
+        else {}
+    )
+    planned_items = () if replayed else zip(compiled, graph_run.work_item_ids, strict=True)
+    for item, work_item_id in planned_items:
         status = _graph_work_status(engine, work_item_id)
         plan = plan_incremental_run(
             contract=item.execution_contract,
@@ -978,8 +1000,26 @@ def materialize_representative_processing(
             "representative_node_output_set_incomplete",
             "Representative Processing did not materialize its planned Node outputs",
         )
+    stage2_run_id, stage2_outputs = _materialize_representative_stage2(
+        engine,
+        object_store=object_store,
+        compiled_research_graph_id=compiled_research_graph_id,
+        context_artifact_id=context_artifact_id,
+        requested_range=requested_range,
+        requested_by=requested_by,
+        executor_version=executor_version,
+        environment_fingerprint=environment_fingerprint,
+        sessions=sessions,
+        source_revisions=source_revisions,
+        sources={
+            key: _published_feature_manifest(engine, key, published[key])
+            for key in set(STAGE2_INPUT_FEATURES.values())
+        },
+        asset_keys={point.asset_id: point.asset_key for point in raw.adjusted_close},
+    )
+    published.update(stage2_outputs)
     return RepresentativeProcessingMaterialization(
-        graph_run_id=graph_run.graph_run_id,
+        graph_run_id=stage2_run_id,
         compiled_research_graph_id=compiled_research_graph_id,
         compiled_execution_data_context_id=context_id,
         requested_range=requested_range,
@@ -1060,6 +1100,43 @@ def _existing_representative_materialization(
         raw_payloads=raw_payloads,
         stage3_outputs=outputs,
     )
+
+
+def _existing_materialized_outputs(
+    engine: Engine,
+    *,
+    graph_run_id: uuid.UUID,
+    compiled: tuple[_CompiledTerminalNode, ...],
+) -> dict[str, PublishedNodeOutput]:
+    with engine.connect() as connection:
+        bindings = {
+            row["compiled_graph_node_id"]: row["node_run_id"]
+            for row in connection.execute(
+                text(
+                    """
+                    SELECT compiled_graph_node_id,node_run_id
+                      FROM processing.graph_run_node_binding
+                     WHERE graph_run_id=:run
+                    """
+                ),
+                {"run": graph_run_id},
+            ).mappings()
+        }
+    result: dict[str, PublishedNodeOutput] = {}
+    for item in compiled:
+        node_run_id = bindings[item.compiled_graph_node_id]
+        if item.feature_variant_key == AMIHUD_STAGE1_WORK_KEY:
+            result.update(
+                {
+                    variant: _existing_node_output(engine, node_run_id, port)
+                    for variant, (port, _unit) in AMIHUD_STAGE1_OUTPUTS.items()
+                }
+            )
+        else:
+            result[item.feature_variant_key] = _existing_node_output(
+                engine, node_run_id, item.output_port_key
+            )
+    return result
 
 
 def publish_representative_stage3_node_outputs(
@@ -1428,6 +1505,136 @@ def execute_catalog_stage2_from_manifest(
     )
 
 
+def _materialize_representative_stage2(
+    engine: Engine,
+    *,
+    object_store: LocalPayloadObjectStore,
+    compiled_research_graph_id: uuid.UUID,
+    context_artifact_id: uuid.UUID,
+    requested_range: Mapping[str, object],
+    requested_by: str,
+    executor_version: str,
+    environment_fingerprint: str,
+    sessions: tuple[date, ...],
+    source_revisions: Mapping[date, str],
+    sources: Mapping[str, PublishedFeatureManifest],
+    asset_keys: Mapping[uuid.UUID, str],
+) -> tuple[uuid.UUID, dict[str, PublishedNodeOutput]]:
+    compiled = _load_compiled_stage2_nodes(
+        engine,
+        compiled_research_graph_id=compiled_research_graph_id,
+        context_artifact_id=context_artifact_id,
+        requested_range=requested_range,
+        executor_version=executor_version,
+        environment_fingerprint=environment_fingerprint,
+        sources=sources,
+    )
+    plans = tuple(
+        WorkPlan(
+            "node",
+            f"representative-stage2:{item.compiled_graph_node_id}",
+            item.execution_fingerprint,
+            priority=30 + ordinal,
+        )
+        for ordinal, item in enumerate(compiled)
+    )
+    dag = GraphDagService(engine)
+    graph_run = dag.plan_run(
+        compiled_research_graph_id=compiled_research_graph_id,
+        requested_by=requested_by,
+        requested_range=dict(requested_range),
+        environment_fingerprint=environment_fingerprint,
+        work=plans,
+    )
+    if graph_run.reused:
+        return graph_run.graph_run_id, _existing_materialized_outputs(
+            engine, graph_run_id=graph_run.graph_run_id, compiled=compiled
+        )
+    published: dict[str, PublishedNodeOutput] = {}
+    for item, work_item_id in zip(compiled, graph_run.work_item_ids, strict=True):
+        source_key = STAGE2_INPUT_FEATURES[item.feature_variant_key]
+        source = sources[source_key]
+        plan = plan_incremental_run(
+            contract=item.execution_contract,
+            partitions=(
+                OutputPartition(
+                    {
+                        item.execution_contract.partition_key[0]:
+                            f"{requested_range['start']}:{requested_range['end']}"
+                    },
+                    sessions,
+                ),
+            ),
+            source_revisions={
+                session: sha256_hexdigest(
+                    (source.manifest_hash, source_key, source_revisions[session])
+                )
+                for session in sessions
+            },
+        )
+        claim = dag.claim(graph_run.graph_run_id, worker_key=executor_version)
+        if claim is None or claim.graph_work_item_id != work_item_id:
+            raise V022RuntimeContractError(
+                "representative_stage2_claim_mismatch",
+                "Stage-2 Processing could not claim its exact planned Node Work",
+            )
+        try:
+            node_run_id = _publish_stage2_node_run(
+                engine,
+                graph_run_id=graph_run.graph_run_id,
+                graph_work_item_id=work_item_id,
+                compiled=item,
+                source=source,
+                input_port_key=(
+                    "ma_ratio"
+                    if item.feature_variant_key == "price_cross_above_ma__s1_l200"
+                    else "daily_price_impact"
+                ),
+                context_artifact_id=context_artifact_id,
+                requested_range=requested_range,
+                executor_version=executor_version,
+                environment_fingerprint=environment_fingerprint,
+            )
+            record_partition_plan(engine, node_run_id=node_run_id, plan=plan)
+            result = execute_catalog_stage2_from_manifest(
+                engine,
+                object_store=object_store,
+                input_manifest=source,
+                asset_keys=asset_keys,
+                target=CatalogStage2PublicationTarget(
+                    item.feature_variant_key,
+                    cast(str, item.implementation_key),
+                    item.resolved_parameters,
+                    (
+                        "ma_ratio"
+                        if item.feature_variant_key == "price_cross_above_ma__s1_l200"
+                        else "daily_price_impact"
+                    ),
+                    item.output_port_key,
+                    cast(str, item.output_unit),
+                    (
+                        "final_signal_numeric"
+                        if item.feature_variant_key == "price_cross_above_ma__s1_l200"
+                        else "intermediate_numeric_feature"
+                    ),
+                    node_run_id,
+                    plan,
+                ),
+            )
+            published.update(result.outputs)
+            dag.finish(claim, worker_key=executor_version, status="completed")
+        except Exception:
+            with suppress(Exception):
+                dag.finish(
+                    claim,
+                    worker_key=executor_version,
+                    status="failed",
+                    details={"reason": "representative_stage2_failed"},
+                )
+            raise
+    return graph_run.graph_run_id, published
+
+
 def _publish_representative_node_targets(
     engine: Engine,
     *,
@@ -1558,7 +1765,7 @@ def _load_compiled_terminal_nodes(
                 "keys": (
                     CATALOG_STAGE1_FEATURE_KEYS
                     + tuple(AMIHUD_STAGE1_OUTPUTS)
-                    + FINAL_FEATURE_KEYS
+                    + SHORTCUT_FINAL_FEATURE_KEYS
                 ),
             },
         ).mappings().all()
@@ -1684,6 +1891,123 @@ def _load_compiled_terminal_nodes(
     )
     by_key = {item.feature_variant_key: item for item in result}
     return tuple(by_key[key] for key in MATERIALIZED_FEATURE_KEYS)
+
+
+def _load_compiled_stage2_nodes(
+    engine: Engine,
+    *,
+    compiled_research_graph_id: uuid.UUID,
+    context_artifact_id: uuid.UUID,
+    requested_range: Mapping[str, object],
+    executor_version: str,
+    environment_fingerprint: str,
+    sources: Mapping[str, PublishedFeatureManifest],
+) -> tuple[_CompiledTerminalNode, ...]:
+    with engine.connect() as connection:
+        rows = connection.execute(
+            text(
+                """
+                SELECT occurrence.compiled_graph_node_id,occurrence.output_port_key,
+                       feature_variant.variant_key AS feature_variant_key,
+                       node.node_version_id,node_version.artifact_id,
+                       node_variant.parameters,node_version.implementation_key,
+                       feature.execution_semantics->>'unit' AS output_unit,
+                       node_version.execution_contract,node_version.determinism_policy,
+                       node_version.cache_policy,artifact.status
+                  FROM workspace.compiled_feature_occurrence occurrence
+                  JOIN processing.feature_version feature
+                    ON feature.feature_version_id=occurrence.feature_version_id
+                  JOIN processing.feature_variant feature_variant
+                    ON feature_variant.feature_variant_id=feature.feature_variant_id
+                  JOIN workspace.compiled_graph_node node
+                    ON node.compiled_graph_node_id=occurrence.compiled_graph_node_id
+                  JOIN processing.node_version node_version
+                    ON node_version.node_version_id=node.node_version_id
+                  JOIN processing.node_variant node_variant
+                    ON node_variant.node_variant_id=node_version.node_variant_id
+                  JOIN lineage.artifact artifact
+                    ON artifact.artifact_id=node_version.artifact_id
+                 WHERE occurrence.compiled_research_graph_id=:graph
+                   AND occurrence.production_kind='node_output'
+                   AND feature_variant.variant_key IN :keys
+                 ORDER BY feature_variant.variant_key
+                """
+            ).bindparams(bindparam("keys", expanding=True)),
+            {"graph": compiled_research_graph_id, "keys": STAGE2_FEATURE_KEYS},
+        ).mappings().all()
+    if {row["feature_variant_key"] for row in rows} != set(STAGE2_FEATURE_KEYS) or any(
+        row["status"] != "published" for row in rows
+    ):
+        raise V022RuntimeContractError(
+            "representative_stage2_compiled_set_incomplete",
+            "Compiled Graph lacks one of the two representative Stage-2 Nodes",
+        )
+    result: list[_CompiledTerminalNode] = []
+    for row in rows:
+        source_key = STAGE2_INPUT_FEATURES[row["feature_variant_key"]]
+        source = sources[source_key]
+        fingerprint = execution_fingerprint(
+            component_version_id=row["node_version_id"],
+            resolved_parameters=row["parameters"],
+            ordered_input_manifests=((
+                source_key,
+                0,
+                source.payload_manifest_id,
+                source.manifest_hash,
+            ),),
+            resource_bindings=(("compiled_execution_data_context", context_artifact_id),),
+            requested_range=dict(requested_range),
+            executor_version=executor_version,
+            environment_fingerprint=environment_fingerprint,
+            determinism_policy=row["determinism_policy"],
+            cache_policy=row["cache_policy"],
+            payload_reader_contract="intermediate_numeric_feature_v1",
+            target_or_fold_identity=row["feature_variant_key"],
+        )
+        result.append(
+            _CompiledTerminalNode(
+                row["feature_variant_key"],
+                row["compiled_graph_node_id"],
+                row["node_version_id"],
+                row["artifact_id"],
+                row["parameters"],
+                _execution_contract(row["execution_contract"]),
+                row["determinism_policy"],
+                row["cache_policy"],
+                row["output_port_key"],
+                fingerprint,
+                row["implementation_key"],
+                row["output_unit"],
+            )
+        )
+    return tuple(result)
+
+
+def _published_feature_manifest(
+    engine: Engine, feature_variant_key: str, output: PublishedNodeOutput
+) -> PublishedFeatureManifest:
+    with engine.connect() as connection:
+        manifest_hash = connection.scalar(
+            text(
+                "SELECT manifest_hash FROM data.payload_manifest "
+                "WHERE payload_manifest_id=:manifest AND artifact_id=:artifact"
+            ),
+            {
+                "manifest": output.payload_manifest_id,
+                "artifact": output.manifest_artifact_id,
+            },
+        )
+    if not isinstance(manifest_hash, str):
+        raise V022RuntimeDataError(
+            "processing_published_manifest_missing",
+            "Published Node output has no exact Payload Manifest identity",
+        )
+    return PublishedFeatureManifest(
+        feature_variant_key,
+        output.payload_manifest_id,
+        output.manifest_artifact_id,
+        manifest_hash,
+    )
 
 
 def _execution_contract(value: object) -> IncrementalExecutionContract:
@@ -1878,6 +2202,136 @@ def _publish_node_run(
             "Fresh Graph Work resolved to an already published Node Run",
         )
     return node_run_id
+
+
+def _publish_stage2_node_run(
+    engine: Engine,
+    *,
+    graph_run_id: uuid.UUID,
+    graph_work_item_id: uuid.UUID,
+    compiled: _CompiledTerminalNode,
+    source: PublishedFeatureManifest,
+    input_port_key: str,
+    context_artifact_id: uuid.UUID,
+    requested_range: Mapping[str, object],
+    executor_version: str,
+    environment_fingerprint: str,
+) -> uuid.UUID:
+    node_run_id = uuid.uuid5(
+        uuid.NAMESPACE_URL,
+        f"bird-v022:representative-node-run:{compiled.execution_fingerprint}",
+    )
+    semantic = {
+        "node_run_id": node_run_id,
+        "node_version_id": compiled.node_version_id,
+        "execution_fingerprint": compiled.execution_fingerprint,
+        "requested_range": requested_range,
+        "executor_version": executor_version,
+        "environment_fingerprint": environment_fingerprint,
+    }
+    result = ArtifactService(engine).publish(
+        artifact_type="v022_node_run",
+        artifact_key=str(node_run_id),
+        version_number=1,
+        semantic_payload=semantic,
+        content_payload=semantic,
+        dependencies=(
+            DependencyInput(compiled.node_version_artifact_id, "node_version", 0),
+            DependencyInput(source.manifest_artifact_id, f"input:{input_port_key}", 1),
+            DependencyInput(context_artifact_id, "compiled_execution_data_context", 2),
+        ),
+        reason=f"publish representative Stage-2 Node Run {node_run_id}",
+        draft_writer=partial(
+            _write_stage2_node_run,
+            node_run_id=node_run_id,
+            graph_run_id=graph_run_id,
+            graph_work_item_id=graph_work_item_id,
+            compiled=compiled,
+            source=source,
+            input_port_key=input_port_key,
+            requested_range=requested_range,
+            executor_version=executor_version,
+            environment_fingerprint=environment_fingerprint,
+        ),
+    )
+    if result.reused:
+        raise V022RuntimeContractError(
+            "representative_stage2_node_run_unexpected_reuse",
+            "Fresh Stage-2 Graph Work resolved to an existing Node Run",
+        )
+    return node_run_id
+
+
+def _write_stage2_node_run(
+    connection: Connection,
+    artifact_id: uuid.UUID,
+    *,
+    node_run_id: uuid.UUID,
+    graph_run_id: uuid.UUID,
+    graph_work_item_id: uuid.UUID,
+    compiled: _CompiledTerminalNode,
+    source: PublishedFeatureManifest,
+    input_port_key: str,
+    requested_range: Mapping[str, object],
+    executor_version: str,
+    environment_fingerprint: str,
+) -> None:
+    connection.execute(
+        text(
+            """
+            INSERT INTO processing.node_run (
+              node_run_id,artifact_id,node_version_id,execution_fingerprint,
+              resolved_parameters,requested_range,executor_version,
+              environment_fingerprint,status,cache_eligible,started_at
+            ) VALUES (
+              :run,:artifact,:node,:fingerprint,CAST(:parameters AS jsonb),
+              CAST(:range AS jsonb),:executor,:environment,'running',true,:started_at
+            )
+            """
+        ),
+        {
+            "run": node_run_id,
+            "artifact": artifact_id,
+            "node": compiled.node_version_id,
+            "fingerprint": compiled.execution_fingerprint,
+            "parameters": _json(compiled.resolved_parameters),
+            "range": _json(requested_range),
+            "executor": executor_version,
+            "environment": environment_fingerprint,
+            "started_at": datetime.now(UTC),
+        },
+    )
+    connection.execute(
+        text(
+            """
+            INSERT INTO processing.node_run_input (
+              node_run_id,input_port_key,payload_manifest_id,ordinal,manifest_hash
+            ) VALUES (:run,:port,:manifest,0,:hash)
+            """
+        ),
+        {
+            "run": node_run_id,
+            "port": input_port_key,
+            "manifest": source.payload_manifest_id,
+            "hash": source.manifest_hash,
+        },
+    )
+    connection.execute(
+        text(
+            """
+            INSERT INTO processing.graph_run_node_binding (
+              graph_run_id,compiled_graph_node_id,graph_work_item_id,node_run_id,
+              binding_disposition
+            ) VALUES (:graph_run,:compiled_node,:work,:node_run,'executed')
+            """
+        ),
+        {
+            "graph_run": graph_run_id,
+            "compiled_node": compiled.compiled_graph_node_id,
+            "work": graph_work_item_id,
+            "node_run": node_run_id,
+        },
+    )
 
 
 def _write_node_run(
