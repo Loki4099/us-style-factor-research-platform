@@ -65,6 +65,11 @@ from style_rotation.v022.processing_runtime import (
 from style_rotation.v022.runtime_contract import V022RuntimeContractError, V022RuntimeDataError
 
 RAW_FEATURE_KEYS = ("adjusted_close", "close_raw", "volume_raw")
+RAW_DATA_FIELDS = {
+    "adjusted_close": ("adj_close", "price"),
+    "close_raw": ("close_raw", "price"),
+    "volume_raw": ("volume_raw", "shares"),
+}
 FINAL_FEATURE_KEYS = (
     "return_continuation__w120",
     "price_cross_above_ma__s1_l200",
@@ -697,7 +702,7 @@ def publish_frozen_market_raw_payloads(
     requested_start: date,
     requested_end: date,
 ) -> PublishedRawPayloadBundle:
-    """Publish the three exact Raw Manifests for one compiled exploratory context."""
+    """Publish the exact Raw Manifest set required by one compiled context."""
 
     if requested_start > requested_end:
         raise ValueError("requested_start must not follow requested_end")
@@ -828,10 +833,10 @@ def materialize_representative_processing(
         requested_end=requested_end,
     )
     raw_by_key = {item.feature_variant_key: item for item in raw_payloads.outputs}
-    if set(raw_by_key) != set(RAW_FEATURE_KEYS):
+    if not raw_by_key or not set(raw_by_key).issubset(RAW_FEATURE_KEYS):
         raise V022RuntimeDataError(
             "representative_raw_manifest_set_incomplete",
-            "Representative Processing requires the exact three Raw Payload Manifests",
+            "Catalog Processing requires a nonempty supported Raw Payload Manifest set",
         )
     compiled = _load_compiled_terminal_nodes(
         engine,
@@ -2387,7 +2392,7 @@ def _load_frozen_raw_inputs(
         for security_id, (legacy_id, asset_key) in context.assets.items()
     }
     result: dict[str, tuple[RawSnapshotPoint, ...]] = {}
-    for feature in context.features:
+    for feature_key, (source_field, unit) in RAW_DATA_FIELDS.items():
         points = tuple(
             sorted(
                 (
@@ -2395,17 +2400,17 @@ def _load_frozen_raw_inputs(
                         asset_id=security_by_legacy[row["asset_id"]][0],
                         asset_key=security_by_legacy[row["asset_id"]][1],
                         session_date=row["session_date"],
-                        value=Decimal(row[feature.source_field]),
+                        value=Decimal(row[source_field]),
                         known_at=context.session_closes[row["session_date"]],
                         vintage_id=str(context.dataset_publication_id),
-                        unit=feature.unit,
+                        unit=unit,
                     )
                     for row in rows
                 ),
                 key=lambda item: (item.session_date, str(item.asset_id)),
             )
         )
-        result[feature.feature_variant_key] = points
+        result[feature_key] = points
     return FrozenRawInputs(
         adjusted_close=result["adjusted_close"],
         close_raw=result["close_raw"],
@@ -3049,17 +3054,16 @@ def _load_dataset_snapshot_context(
                    AND component.component_kind='feature_version'
                  WHERE occurrence.compiled_research_graph_id=:graph
                    AND occurrence.production_kind='raw_input'
-                   AND variant.variant_key IN :keys
                  ORDER BY variant.variant_key
                 """
-            ).bindparams(bindparam("keys", expanding=True)),
+            ),
             {
                 "release": header["catalog_release_id"],
                 "graph": header["compiled_research_graph_id"],
-                "keys": RAW_FEATURE_KEYS,
             },
         ).mappings().all()
-        if {row["variant_key"] for row in feature_rows} != set(RAW_FEATURE_KEYS) or any(
+        raw_feature_keys = {row["variant_key"] for row in feature_rows}
+        if not raw_feature_keys or not raw_feature_keys.issubset(RAW_FEATURE_KEYS) or any(
             row["component_artifact_id"] is None
             or not row["source_field"]
             or not row["unit"]
@@ -3067,7 +3071,7 @@ def _load_dataset_snapshot_context(
         ):
             raise V022RuntimeContractError(
                 "representative_raw_catalog_incomplete",
-                "The compiled Graph must contain the exact three published Raw Feature Versions",
+                "The compiled Graph contains no complete supported Raw Feature Version set",
             )
         encoding = connection.execute(
             text(
