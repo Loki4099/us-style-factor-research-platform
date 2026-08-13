@@ -46,6 +46,10 @@ from style_rotation.v022.payload_runtime import (
 )
 from style_rotation.v022.processing_runtime import (
     AMIHUD_DAILY_PRIMITIVES_IMPLEMENTATION,
+    LAGGED_RETURN_IMPLEMENTATION,
+    MAXIMUM_DRAWDOWN_IMPLEMENTATION,
+    MOVING_AVERAGE_RATIO_IMPLEMENTATION,
+    TOTAL_RETURN_IMPLEMENTATION,
     Panel,
     execute_catalog_node,
     execute_representative_graph,
@@ -61,6 +65,14 @@ FINAL_FEATURE_KEYS = (
 CATALOG_STAGE1_FEATURE_KEYS = (
     "moving_average_ratio__s1_l200",
     "total_return__w120",
+)
+CATALOG_SINGLE_OUTPUT_STAGE1_IMPLEMENTATIONS = frozenset(
+    {
+        TOTAL_RETURN_IMPLEMENTATION,
+        MOVING_AVERAGE_RATIO_IMPLEMENTATION,
+        LAGGED_RETURN_IMPLEMENTATION,
+        MAXIMUM_DRAWDOWN_IMPLEMENTATION,
+    }
 )
 AMIHUD_STAGE1_WORK_KEY = "amihud_daily_primitives__canonical"
 AMIHUD_STAGE1_OUTPUTS = {
@@ -931,7 +943,7 @@ def materialize_representative_processing(
                         plan,
                     ),
                 )
-            elif item.feature_variant_key in CATALOG_STAGE1_FEATURE_KEYS:
+            elif item.implementation_key in CATALOG_SINGLE_OUTPUT_STAGE1_IMPLEMENTATIONS:
                 if item.implementation_key is None or item.output_unit is None:
                     raise V022RuntimeContractError(
                         "catalog_stage1_compiled_identity_incomplete",
@@ -997,7 +1009,7 @@ def materialize_representative_processing(
                         materialized_item.compiled.output_port_key,
                     )
                 )
-    if set(published) != set(MATERIALIZED_OUTPUT_FEATURE_KEYS):
+    if not set(MATERIALIZED_OUTPUT_FEATURE_KEYS).issubset(published):
         raise V022RuntimeDataError(
             "representative_node_output_set_incomplete",
             "Representative Processing did not materialize its planned Node outputs",
@@ -1826,25 +1838,38 @@ def _load_compiled_terminal_nodes(
                     ON artifact.artifact_id=node_version.artifact_id
                  WHERE occurrence.compiled_research_graph_id=:graph
                    AND occurrence.production_kind='node_output'
-                   AND feature_variant.variant_key IN :keys
+                   AND node_version.stage_no=1
                  ORDER BY feature_variant.variant_key
                 """
-            ).bindparams(bindparam("keys", expanding=True)),
-            {
-                "graph": compiled_research_graph_id,
-                "keys": (
-                    CATALOG_STAGE1_FEATURE_KEYS
-                    + tuple(AMIHUD_STAGE1_OUTPUTS)
-                ),
-            },
+            ),
+            {"graph": compiled_research_graph_id},
         ).mappings().all()
     expected_occurrences = set(MATERIALIZED_OUTPUT_FEATURE_KEYS)
-    if {row["feature_variant_key"] for row in rows} != expected_occurrences or any(
+    if not expected_occurrences.issubset(
+        row["feature_variant_key"] for row in rows
+    ) or any(
         row["status"] != "published" for row in rows
     ):
         raise V022RuntimeContractError(
             "representative_compiled_node_set_incomplete",
             "Compiled Graph lacks one of the three representative terminal producer Nodes",
+        )
+    supported_implementations = CATALOG_SINGLE_OUTPUT_STAGE1_IMPLEMENTATIONS | {
+        AMIHUD_DAILY_PRIMITIVES_IMPLEMENTATION
+    }
+    unsupported = sorted(
+        {
+            row["implementation_key"]
+            for row in rows
+            if row["implementation_key"] not in supported_implementations
+        }
+    )
+    if unsupported:
+        raise V022RuntimeContractError(
+            "catalog_stage1_implementation_unsupported",
+            "Compiled Graph contains a Stage-1 implementation not yet available "
+            "in the v0.22 runtime: "
+            + ", ".join(unsupported),
         )
     result: list[_CompiledTerminalNode] = []
     for row in rows:
@@ -1857,7 +1882,7 @@ def _load_compiled_terminal_nodes(
                 for item in raw_payloads
                 if item.feature_variant_key == "adjusted_close"
             )
-            if row["feature_variant_key"] in CATALOG_STAGE1_FEATURE_KEYS
+            if row["implementation_key"] in CATALOG_SINGLE_OUTPUT_STAGE1_IMPLEMENTATIONS
             else raw_payloads
         )
         ordered_inputs = tuple(
@@ -1959,7 +1984,10 @@ def _load_compiled_terminal_nodes(
         )
     )
     by_key = {item.feature_variant_key: item for item in result}
-    return tuple(by_key[key] for key in MATERIALIZED_FEATURE_KEYS)
+    ordered_keys = MATERIALIZED_FEATURE_KEYS + tuple(
+        sorted(set(by_key) - set(MATERIALIZED_FEATURE_KEYS))
+    )
+    return tuple(by_key[key] for key in ordered_keys)
 
 
 def _load_compiled_manifest_nodes(
@@ -2529,7 +2557,7 @@ def _node_raw_inputs(
 ) -> tuple[PublishedRawPayload, ...]:
     if compiled.feature_variant_key == AMIHUD_STAGE1_WORK_KEY:
         return raw_payloads
-    if compiled.feature_variant_key not in CATALOG_STAGE1_FEATURE_KEYS:
+    if compiled.implementation_key not in CATALOG_SINGLE_OUTPUT_STAGE1_IMPLEMENTATIONS:
         return raw_payloads
     selected = tuple(
         item for item in raw_payloads if item.feature_variant_key == "adjusted_close"
@@ -2543,7 +2571,7 @@ def _node_raw_inputs(
 
 
 def _node_input_port(compiled: _CompiledTerminalNode, raw_feature_key: str) -> str:
-    if compiled.feature_variant_key in CATALOG_STAGE1_FEATURE_KEYS:
+    if compiled.implementation_key in CATALOG_SINGLE_OUTPUT_STAGE1_IMPLEMENTATIONS:
         return "close_adj"
     if compiled.feature_variant_key == AMIHUD_STAGE1_WORK_KEY:
         return {

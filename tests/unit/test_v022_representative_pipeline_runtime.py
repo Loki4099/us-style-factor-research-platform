@@ -439,10 +439,15 @@ def test_materialize_representative_processing_builds_stage1_and_terminal_node_t
     graph_id = uuid.uuid4()
     context_id = uuid.uuid4()
     context_artifact_id = uuid.uuid4()
-    work_ids = tuple(uuid.uuid4() for _ in MATERIALIZED_FEATURE_KEYS)
+    additional_stage1_keys = (
+        "lagged_return__l120_s20",
+        "maximum_drawdown__w60",
+    )
+    planned_keys = MATERIALIZED_FEATURE_KEYS + additional_stage1_keys
+    work_ids = tuple(uuid.uuid4() for _ in planned_keys)
     node_run_ids = {
         key: uuid.uuid5(uuid.NAMESPACE_URL, f"test-node-run:{key}")
-        for key in MATERIALIZED_FEATURE_KEYS
+        for key in planned_keys
     }
     raw_bundle = PublishedRawPayloadBundle(
         compiled_execution_data_context_id=context_id,
@@ -511,7 +516,37 @@ def test_materialize_representative_processing_builds_stage1_and_terminal_node_t
         implementation_key="style_rotation.v022.processing.amihud_daily_primitives_v1",
         additional_outputs=AMIHUD_STAGE1_OUTPUTS,
     )
-    compiled = stage1_compiled + (amihud_compiled,)
+    parity_compiled = (
+        _CompiledTerminalNode(
+            feature_variant_key="lagged_return__l120_s20",
+            compiled_graph_node_id=uuid.uuid4(),
+            node_version_id=uuid.uuid4(),
+            node_version_artifact_id=uuid.uuid4(),
+            resolved_parameters={"long_window": 120, "skip_window": 20},
+            execution_contract=contract,
+            determinism_policy="deterministic",
+            cache_policy="content_addressed",
+            output_port_key="factor_value",
+            execution_fingerprint="j" * 64,
+            implementation_key="style_rotation.v022.processing.compat.lagged_return_v1",
+            output_unit="decimal_return",
+        ),
+        _CompiledTerminalNode(
+            feature_variant_key="maximum_drawdown__w60",
+            compiled_graph_node_id=uuid.uuid4(),
+            node_version_id=uuid.uuid4(),
+            node_version_artifact_id=uuid.uuid4(),
+            resolved_parameters={"window": 60},
+            execution_contract=contract,
+            determinism_policy="deterministic",
+            cache_policy="content_addressed",
+            output_port_key="factor_value",
+            execution_fingerprint="k" * 64,
+            implementation_key="style_rotation.v022.processing.compat.maximum_drawdown_v1",
+            output_unit="decimal_drawdown",
+        ),
+    )
+    compiled = stage1_compiled + (amihud_compiled,) + parity_compiled
     finished: list[uuid.UUID] = []
     recorded: list[uuid.UUID] = []
 
@@ -520,7 +555,7 @@ def test_materialize_representative_processing_builds_stage1_and_terminal_node_t
             self.next_claim = 0
 
         def plan_run(self, **kwargs: object) -> SimpleNamespace:
-            assert len(kwargs["work"]) == 3  # type: ignore[arg-type]
+            assert len(kwargs["work"]) == len(planned_keys)  # type: ignore[arg-type]
             return SimpleNamespace(graph_run_id=uuid.uuid4(), work_item_ids=work_ids)
 
         def claim(self, _run: uuid.UUID, **_kwargs: object) -> ClaimedGraphWork:
