@@ -48,6 +48,10 @@ RETURN_SKEWNESS_IMPLEMENTATION = (
 RETURN_EXCESS_KURTOSIS_IMPLEMENTATION = (
     "style_rotation.v022.processing.compat.return_excess_kurtosis_fisher_v1"
 )
+RSI_WILDER_IMPLEMENTATION = "style_rotation.v022.processing.compat.rsi_wilder_v1"
+PPO_HISTOGRAM_IMPLEMENTATION = (
+    "style_rotation.v022.processing.compat.ppo_histogram_sma_seed_v1"
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -285,6 +289,39 @@ def execute_catalog_node(
             {
                 "factor_value": return_excess_kurtosis(
                     input_ports["close_adj"], window=window
+                )
+            },
+        )
+    if implementation_key == RSI_WILDER_IMPLEMENTATION:
+        if set(input_ports) != {"close_adj"}:
+            raise ValueError("RSI requires only the close_adj input port")
+        if set(parameters) != {"window"}:
+            raise ValueError("RSI parameters must contain only window")
+        window = _positive_int(parameters["window"], "window")
+        return CatalogNodeExecution(
+            implementation_key,
+            {"factor_value": rsi_wilder(input_ports["close_adj"], window=window)},
+        )
+    if implementation_key == PPO_HISTOGRAM_IMPLEMENTATION:
+        if set(input_ports) != {"close_adj"}:
+            raise ValueError("PPO histogram requires only the close_adj input port")
+        if set(parameters) != {"fast_window", "slow_window", "signal_window"}:
+            raise ValueError(
+                "PPO parameters must contain fast_window, slow_window, and signal_window"
+            )
+        fast_window = _positive_int(parameters["fast_window"], "fast_window")
+        slow_window = _positive_int(parameters["slow_window"], "slow_window")
+        signal_window = _positive_int(parameters["signal_window"], "signal_window")
+        if fast_window >= slow_window:
+            raise ValueError("PPO fast_window must be smaller than slow_window")
+        return CatalogNodeExecution(
+            implementation_key,
+            {
+                "factor_value": ppo_histogram(
+                    input_ports["close_adj"],
+                    fast_window=fast_window,
+                    slow_window=slow_window,
+                    signal_window=signal_window,
                 )
             },
         )
@@ -534,6 +571,97 @@ def return_excess_kurtosis(
         )
 
     return _rolling_log_return_statistic(close, window=window, statistic=adjusted)
+
+
+def rsi_wilder(
+    close: Mapping[PanelKey, Decimal | None], *, window: int
+) -> Panel:
+    if window <= 0:
+        raise ValueError("window must be positive")
+    result: Panel = {}
+    for rows in _by_asset(close).values():
+        for key, _ in rows:
+            result[key] = None
+        if len(rows) <= window or any(value is None for _, value in rows):
+            continue
+        values = [value for _, value in rows if value is not None]
+        changes = [values[index] - values[index - 1] for index in range(1, len(values))]
+        gains = [max(change, Decimal(0)) for change in changes]
+        losses = [max(-change, Decimal(0)) for change in changes]
+        average_gain = sum(gains[:window], Decimal(0)) / Decimal(window)
+        average_loss = sum(losses[:window], Decimal(0)) / Decimal(window)
+        result[rows[window][0]] = _rsi_value(average_gain, average_loss)
+        for index in range(window + 1, len(rows)):
+            average_gain = (
+                average_gain * Decimal(window - 1) + gains[index - 1]
+            ) / Decimal(window)
+            average_loss = (
+                average_loss * Decimal(window - 1) + losses[index - 1]
+            ) / Decimal(window)
+            result[rows[index][0]] = _rsi_value(average_gain, average_loss)
+    return result
+
+
+def _rsi_value(average_gain: Decimal, average_loss: Decimal) -> Decimal:
+    if average_loss == 0:
+        return Decimal(100) if average_gain > 0 else Decimal(50)
+    return Decimal(100) - Decimal(100) / (
+        Decimal(1) + average_gain / average_loss
+    )
+
+
+def ppo_histogram(
+    close: Mapping[PanelKey, Decimal | None],
+    *,
+    fast_window: int,
+    slow_window: int,
+    signal_window: int,
+) -> Panel:
+    if fast_window <= 0 or slow_window <= 0 or signal_window <= 0:
+        raise ValueError("PPO windows must be positive")
+    if fast_window >= slow_window:
+        raise ValueError("PPO fast_window must be smaller than slow_window")
+    result: Panel = {}
+    for rows in _by_asset(close).values():
+        for key, _ in rows:
+            result[key] = None
+        if any(value is None for _, value in rows):
+            continue
+        values = [float(value) for _, value in rows if value is not None]
+        fast = _ema_sma_seed(values, fast_window)
+        slow = _ema_sma_seed(values, slow_window)
+        ppo: list[float | None] = [None] * len(values)
+        for index in range(slow_window - 1, len(values)):
+            fast_value = fast[index]
+            slow_value = slow[index]
+            if (
+                fast_value is not None
+                and slow_value is not None
+                and slow_value != 0.0
+            ):
+                ppo[index] = 100 * (fast_value - slow_value) / slow_value
+        start = slow_window - 1
+        available = [value for value in ppo[start:] if value is not None]
+        signals = _ema_sma_seed(available, signal_window)
+        for relative_index, signal in enumerate(signals):
+            absolute_index = start + relative_index
+            ppo_value = ppo[absolute_index]
+            if signal is not None and ppo_value is not None:
+                result[rows[absolute_index][0]] = Decimal(str(ppo_value - signal))
+    return result
+
+
+def _ema_sma_seed(values: list[float], window: int) -> list[float | None]:
+    result: list[float | None] = [None] * len(values)
+    if len(values) < window:
+        return result
+    ema = statistics.fmean(values[:window])
+    result[window - 1] = ema
+    alpha = 2 / (window + 1)
+    for index in range(window, len(values)):
+        ema = alpha * values[index] + (1 - alpha) * ema
+        result[index] = ema
+    return result
 
 
 def cross_sectional_centered_rank(

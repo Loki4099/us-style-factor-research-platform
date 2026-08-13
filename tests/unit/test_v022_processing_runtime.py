@@ -13,11 +13,13 @@ from style_rotation.v022.processing_runtime import (
     LAGGED_RETURN_IMPLEMENTATION,
     MAXIMUM_DRAWDOWN_IMPLEMENTATION,
     MOVING_AVERAGE_RATIO_IMPLEMENTATION,
+    PPO_HISTOGRAM_IMPLEMENTATION,
     PRICE_CROSS_ABOVE_MA_IMPLEMENTATION,
     REALIZED_VOLATILITY_IMPLEMENTATION,
     RELATIVE_DOLLAR_VOLUME_IMPLEMENTATION,
     RETURN_EXCESS_KURTOSIS_IMPLEMENTATION,
     RETURN_SKEWNESS_IMPLEMENTATION,
+    RSI_WILDER_IMPLEMENTATION,
     TOTAL_RETURN_IMPLEMENTATION,
     Panel,
     cross_sectional_centered_rank,
@@ -310,4 +312,33 @@ def test_catalog_return_distribution_variants_use_typed_dispatch() -> None:
         )
         assert execution.output_ports["factor_value"][
             ("A", start + timedelta(days=279))
+        ] is not None
+
+
+def test_catalog_rsi_and_ppo_variants_use_typed_dispatch() -> None:
+    catalog = load_catalog_release(
+        PROJECT_ROOT / "v0.22/catalogs/releases/catalog_release.v0.22.6.json"
+    ).bundle.processing
+    supported = tuple(
+        node
+        for node in catalog.nodes
+        if node.implementation_key in {RSI_WILDER_IMPLEMENTATION, PPO_HISTOGRAM_IMPLEMENTATION}
+    )
+    assert len(supported) == 2
+    start = date(2024, 1, 1)
+    close: Panel = {
+        ("A", start + timedelta(days=offset)): Decimal(
+            100 + offset / 2 + (offset % 9) * 2
+        )
+        for offset in range(100)
+    }
+
+    for node in supported:
+        execution = execute_catalog_node(
+            node.implementation_key,
+            parameters=node.parameters,
+            input_ports={"close_adj": close},
+        )
+        assert execution.output_ports["factor_value"][
+            ("A", start + timedelta(days=99))
         ] is not None
