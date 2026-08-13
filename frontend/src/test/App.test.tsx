@@ -481,6 +481,7 @@ let productCatalogCalls = 0;
 let productDetailCalls = 0;
 let experimentOverviewFixture: Record<string, unknown> | null = null;
 let suiteStatusFixture: Record<string, unknown> | null = null;
+let graphSuiteListFixture: Record<string, unknown> | null = null;
 let graphSuiteStatusFixture: Record<string, unknown> | null = null;
 let graphSuiteResultsFixture: Record<string, unknown> | null = null;
 let workspaceOptionsFixture: Record<string, unknown> | null = null;
@@ -495,6 +496,7 @@ beforeEach(async () => {
   productDetailCalls = 0;
   experimentOverviewFixture = null;
   suiteStatusFixture = null;
+  graphSuiteListFixture = null;
   graphSuiteStatusFixture = null;
   graphSuiteResultsFixture = null;
   workspaceOptionsFixture = null;
@@ -542,6 +544,12 @@ beforeEach(async () => {
         suite_key: "suite__test", suite_fingerprint: "test", predictive_cell_count: 1,
         portfolio_cell_count: 6, queued_work_item_count: 7, reused: false,
         suite_mode: "exploratory",
+      }), { status: 200, headers: { "Content-Type": "application/json" } });
+    }
+    if (url.includes("/api/v2/workspace/graph-suites?")) {
+      return new Response(JSON.stringify(graphSuiteListFixture ?? {
+        context: health.context, quality: health.quality, contract_version: "v0.22.0",
+        items: [], total_count: 0, limit: 50, offset: 0,
       }), { status: 200, headers: { "Content-Type": "application/json" } });
     }
     if (url.includes("/api/v2/workspace/graph-suites/") && url.endsWith("/results")) {
@@ -619,7 +627,7 @@ test("default v0.22 contract replaces the legacy Factor Signal Model navigation"
   renderRoute("/experiments?lang=zh-CN");
 
   expect(await screen.findByRole("heading", { name: "策略实验与可追溯绩效" })).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "加工层 1" })).toBeInTheDocument();
+  expect(await screen.findByRole("link", { name: "加工层 1" })).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "加工层 2" })).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "加工层 3" })).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "聚合层" })).toBeInTheDocument();
@@ -665,6 +673,34 @@ test("v0.22 experiment reads typed Suite results without querying the v0.21 over
   expect(await screen.findByRole("heading", { name: "v0.22 strategy experiment" })).toBeInTheDocument();
   expect(await screen.findByRole("heading", { name: "Portfolio Cell results" })).toBeInTheDocument();
   expect(screen.getByText("0.12")).toBeInTheDocument();
+  expect(vi.mocked(globalThis.fetch).mock.calls.some(([input]) => (
+    String(input).includes("/experiments/overview")
+  ))).toBe(false);
+});
+
+test("experiment index lists persisted v0.22 Suites without querying the v0.21 overview", async () => {
+  const suiteId = "00000000-0000-4000-8000-000000000421";
+  graphSuiteListFixture = {
+    context: health.context, quality: health.quality, contract_version: "v0.22.0",
+    total_count: 1, limit: 50, offset: 0,
+    items: [{
+      research_suite_id: suiteId,
+      compiled_research_graph_id: "00000000-0000-4000-8000-000000000422",
+      graph_fingerprint: "d".repeat(64), suite_fingerprint: "e".repeat(64),
+      status: "completed", total: 4, terminal: 4, complete: true,
+      status_counts: { completed: 4 }, strategy_branch_count: 1,
+      backtest_cell_count: 1, suite_mode: "exploratory",
+      created_at: "2026-08-13T12:00:00Z",
+    }],
+  };
+
+  renderRoute("/experiments?lang=zh-CN");
+
+  expect(await screen.findByRole("heading", { name: "v0.22 实验历史" })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "查看结果 →" })).toHaveAttribute(
+    "href", `/experiments?graph_suite=${suiteId}`,
+  );
+  expect(screen.getByText("共 1 个实验；列表来自后端持久身份，不依赖当前浏览器。")).toBeInTheDocument();
   expect(vi.mocked(globalThis.fetch).mock.calls.some(([input]) => (
     String(input).includes("/experiments/overview")
   ))).toBe(false);
@@ -733,7 +769,7 @@ test("hidden release ignores a spoofed v0.22 contract query", async () => {
   renderRoute("/experiments?lang=zh-CN&contract=v0.22");
 
   expect(await screen.findByRole("heading", { name: "策略实验与可追溯绩效" })).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "因子" })).toBeInTheDocument();
+  expect(await screen.findByRole("link", { name: "因子" })).toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "加工层 1" })).not.toBeInTheDocument();
 });
 
@@ -1026,7 +1062,7 @@ test("strategy page keeps details on family cards and removes legacy target path
 
 test("experiment page joins comparable cells, performance, and run audit", async () => {
   await i18n.changeLanguage("en");
-  renderRoute("/experiments?lang=en");
+  renderRoute("/experiments?version=legacy&lang=en");
   expect(await screen.findByRole("heading", { name: "Strategy experiments and traceable performance" })).toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "Predictive diagnostics" })).toBeInTheDocument();
   expect(screen.getByText(/Model outputs are evaluated period by period/)).toBeInTheDocument();

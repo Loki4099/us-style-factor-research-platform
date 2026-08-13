@@ -39,6 +39,7 @@ test("mutation actor claims come from the trusted session and are cached", async
     "44444444-4444-4444-8444-444444444444",
     "99999999-9999-4999-8999-999999999999",
   );
+  await api.graphSuites(25, 50);
   await api.graphSuiteResults("44444444-4444-4444-8444-444444444444");
 
   expect(requests.filter(({ url }) => url.endsWith("/api/v2/session"))).toHaveLength(1);
@@ -55,6 +56,9 @@ test("mutation actor claims come from the trusted session and are cached", async
     });
   expect(requests.some(({ url }) => url.endsWith(
     "/workspace/graph-suites/44444444-4444-4444-8444-444444444444/results",
+  ))).toBe(true);
+  expect(requests.some(({ url }) => url.endsWith(
+    "/workspace/graph-suites?limit=25&offset=50",
   ))).toBe(true);
 });
 

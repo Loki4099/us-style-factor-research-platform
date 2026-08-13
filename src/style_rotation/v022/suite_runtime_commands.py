@@ -464,6 +464,134 @@ class SuiteRuntimeCommandService:
             "results": results,
         }
 
+    def list_suites(self, *, limit: int, offset: int) -> dict[str, Any]:
+        if limit < 1 or limit > 100 or offset < 0:
+            raise ValueError("Suite history pagination is outside the supported range")
+        with self._engine.connect() as connection:
+            total_count = connection.scalar(
+                text(
+                    """
+                    SELECT count(*)
+                      FROM experiment.v022_research_suite suite
+                      JOIN lineage.artifact artifact
+                        ON artifact.artifact_id=suite.artifact_id
+                       AND artifact.status='published'
+                    """
+                )
+            )
+            rows = connection.execute(
+                text(
+                    """
+                    SELECT suite.research_suite_id,suite.compiled_research_graph_id,
+                           graph.graph_fingerprint,suite.suite_fingerprint,
+                           suite.branch_count,suite.cell_count,suite.suite_mode,
+                           suite.created_at,run.status AS run_status,
+                           (SELECT count(*)
+                              FROM workspace.v022_graph_work_consumer consumer
+                             WHERE consumer.graph_run_id=run.graph_run_id
+                               AND consumer.released_at IS NULL) AS total,
+                           (SELECT count(*)
+                              FROM workspace.v022_graph_work_consumer consumer
+                              JOIN workspace.v022_graph_work_item work
+                                ON work.graph_work_item_id=consumer.graph_work_item_id
+                             WHERE consumer.graph_run_id=run.graph_run_id
+                               AND consumer.released_at IS NULL
+                               AND work.status IN (
+                                 'completed','reused','failed','cancelled',
+                                 'blocked_upstream_failed','blocked_upstream_cancelled'
+                               )) AS terminal,
+                           (SELECT coalesce(
+                              jsonb_object_agg(summary.status,summary.item_count),
+                              '{}'::jsonb)
+                              FROM (
+                                SELECT work.status,count(*) AS item_count
+                                  FROM workspace.v022_graph_work_consumer consumer
+                                  JOIN workspace.v022_graph_work_item work
+                                    ON work.graph_work_item_id=consumer.graph_work_item_id
+                                 WHERE consumer.graph_run_id=run.graph_run_id
+                                   AND consumer.released_at IS NULL
+                                 GROUP BY work.status
+                              ) summary) AS status_counts,
+                           (SELECT coalesce(
+                              jsonb_object_agg(summary.work_kind,summary.item_count),
+                              '{}'::jsonb)
+                              FROM (
+                                SELECT work.work_kind,count(*) AS item_count
+                                  FROM workspace.v022_graph_work_consumer consumer
+                                  JOIN workspace.v022_graph_work_item work
+                                    ON work.graph_work_item_id=consumer.graph_work_item_id
+                                 WHERE consumer.graph_run_id=run.graph_run_id
+                                   AND consumer.released_at IS NULL
+                                   AND (
+                                     work.status='running' OR
+                                     work.status='queued' AND NOT EXISTS (
+                                       SELECT 1
+                                         FROM workspace.v022_graph_work_dependency dependency
+                                         JOIN workspace.v022_graph_work_item upstream
+                                           ON upstream.graph_work_item_id=
+                                              dependency.upstream_work_item_id
+                                        WHERE dependency.downstream_work_item_id=
+                                              work.graph_work_item_id
+                                          AND dependency.dependency_kind='required'
+                                          AND upstream.status NOT IN ('completed','reused')
+                                     )
+                                   )
+                                 GROUP BY work.work_kind
+                              ) summary) AS active_kinds
+                      FROM experiment.v022_research_suite suite
+                      JOIN workspace.compiled_research_graph graph
+                        ON graph.compiled_research_graph_id=
+                           suite.compiled_research_graph_id
+                      JOIN lineage.artifact suite_artifact
+                        ON suite_artifact.artifact_id=suite.artifact_id
+                       AND suite_artifact.status='published'
+                      LEFT JOIN LATERAL (
+                        SELECT graph_run.status,graph_run.graph_run_id
+                          FROM experiment.v022_research_suite_graph_run_binding binding
+                          JOIN workspace.v022_graph_run graph_run
+                            ON graph_run.graph_run_id=binding.graph_run_id
+                         WHERE binding.research_suite_id=suite.research_suite_id
+                         ORDER BY binding.binding_ordinal DESC
+                         LIMIT 1
+                      ) run ON true
+                     ORDER BY suite.created_at DESC,suite.research_suite_id DESC
+                     LIMIT :limit OFFSET :offset
+                    """
+                ),
+                {"limit": limit, "offset": offset},
+            ).mappings().all()
+        items = []
+        for row in rows:
+            total = int(row["total"])
+            terminal = int(row["terminal"])
+            has_run = row["run_status"] is not None
+            items.append(
+                {
+                    "research_suite_id": row["research_suite_id"],
+                    "compiled_research_graph_id": row["compiled_research_graph_id"],
+                    "graph_fingerprint": row["graph_fingerprint"],
+                    "suite_fingerprint": row["suite_fingerprint"],
+                    "status": _public_status(
+                        str(row["run_status"]) if has_run else "queued",
+                        row["active_kinds"] or {},
+                    ),
+                    "total": total,
+                    "terminal": terminal,
+                    "complete": has_run and total > 0 and terminal == total,
+                    "status_counts": dict(row["status_counts"] or {}),
+                    "strategy_branch_count": row["branch_count"],
+                    "backtest_cell_count": row["cell_count"],
+                    "suite_mode": row["suite_mode"],
+                    "created_at": row["created_at"],
+                }
+            )
+        return {
+            "items": items,
+            "total_count": int(total_count or 0),
+            "limit": limit,
+            "offset": offset,
+        }
+
 
 class GraphSuiteCommandsAdapter:
     """Structural adapter for ``api.app.GraphSuiteCommands``."""
@@ -482,6 +610,9 @@ class GraphSuiteCommandsAdapter:
 
     def results(self, research_suite_id: uuid.UUID) -> dict[str, Any]:
         return self._service.results(research_suite_id)
+
+    def list_suites(self, *, limit: int, offset: int) -> dict[str, Any]:
+        return self._service.list_suites(limit=limit, offset=offset)
 
 
 def _suite_key(actor_key: str, idempotency_key: uuid.UUID) -> str:

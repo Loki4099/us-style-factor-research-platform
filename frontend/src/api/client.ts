@@ -22,6 +22,7 @@ export type GraphChangePreviewResponse = components["schemas"]["GraphChangePrevi
 export type GraphDraftCompileResponse = components["schemas"]["GraphDraftCompileResponse"];
 export type GraphSuiteSubmitResponse = components["schemas"]["GraphSuiteSubmitResponse"];
 export type GraphSuiteStatusResponse = components["schemas"]["GraphSuiteStatusResponse"];
+export type GraphSuiteListResponse = components["schemas"]["GraphSuiteListResponse"];
 export type GraphSuiteResultsResponse = components["schemas"]["GraphSuiteResultsResponse"];
 export type GraphStageFamilyPageResponse = components["schemas"]["GraphStageFamilyPageResponse"];
 export type PromotionQualificationResponse = components["schemas"]["PromotionQualificationResponse"];
@@ -391,6 +392,12 @@ export const api = {
   }),
   graphSuiteStatus: (suiteId: string) =>
     getJson<GraphSuiteStatusResponse>(`/api/v2/workspace/graph-suites/${suiteId}`),
+  graphSuites: (limit = 50, offset = 0) =>
+    getJson<GraphSuiteListResponse>(
+      `/api/v2/workspace/graph-suites?${new URLSearchParams({
+        limit: String(limit), offset: String(offset),
+      })}`,
+    ),
   graphSuiteResults: (suiteId: string) =>
     getJson<GraphSuiteResultsResponse>(
       `/api/v2/workspace/graph-suites/${encodeURIComponent(suiteId)}/results`,

@@ -166,6 +166,32 @@ class _GraphSuites:
             ],
         }
 
+    def list_suites(self, *, limit: int, offset: int) -> dict[str, Any]:
+        assert limit == 25
+        assert offset == 0
+        return {
+            "items": [
+                {
+                    "research_suite_id": self.suite_id,
+                    "compiled_research_graph_id": self.graph_id,
+                    "graph_fingerprint": "a" * 64,
+                    "suite_fingerprint": "b" * 64,
+                    "status": "materializing",
+                    "total": 9,
+                    "terminal": 0,
+                    "complete": False,
+                    "status_counts": {"queued": 9},
+                    "strategy_branch_count": 2,
+                    "backtest_cell_count": 2,
+                    "suite_mode": "exploratory",
+                    "created_at": "2026-08-13T12:00:00Z",
+                }
+            ],
+            "total_count": 1,
+            "limit": limit,
+            "offset": offset,
+        }
+
 
 class _GraphDrafts:
     def __init__(self, *, replay: bool) -> None:
@@ -297,6 +323,10 @@ def test_graph_suite_uses_v022_admission_and_replays_before_current_release_gate
     assert results.status_code == 200
     assert results.json()["result_count"] == 1
     assert results.json()["results"][0]["quality_status"] == "passed"
+    history = client.get("/api/v2/workspace/graph-suites?limit=25&offset=0")
+    assert history.status_code == 200
+    assert history.json()["total_count"] == 1
+    assert history.json()["items"][0]["research_suite_id"] == str(suites.suite_id)
 
     maintenance = _Admission("maintenance_read_only")
     replay_suites = _GraphSuites(replay=True)

@@ -708,6 +708,11 @@ main:focus { outline: none; }
 .experiment-progress-track.running::after { animation: experiment-progress-scan 1.4s linear infinite; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--paper) 45%, transparent), transparent); content: ""; inset: 0; position: absolute; transform: translateX(-100%); }
 .experiment-progress-track.complete i { background: var(--green); }
 .experiment-progress-detail { color: var(--muted); font: .75rem var(--mono); margin: 0; }
+.v022-suite-history { display: grid; gap: 14px; }
+.v022-suite-history-card { background: var(--paper); border: 1px solid var(--line); display: grid; gap: 14px; padding: 18px; }
+.v022-suite-history-card .section-heading { align-items: start; }
+.v022-suite-history-card .section-heading h3 { font-size: 15px; margin: 4px 0 0; }
+.v022-suite-history-card .experiment-detail-strip { margin: 0; }
 @keyframes experiment-progress-scan { to { transform: translateX(100%); } }
 .promotion-modal-backdrop { align-items: center; background: color-mix(in srgb, var(--ink) 38%, transparent); display: flex; inset: 0; justify-content: center; padding: 2rem; position: fixed; z-index: 40; }
 .promotion-modal { background: var(--paper); border: 1px solid var(--line-strong); box-shadow: 0 1.5rem 4rem rgb(0 0 0 / 18%); display: grid; gap: 1rem; max-width: 42rem; padding: 1.5rem; width: 100%; }

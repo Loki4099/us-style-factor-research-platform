@@ -1034,6 +1034,40 @@ class GraphSuiteStatusResponse(ApiModel):
     suite_mode: Literal["exploratory"] = "exploratory"
 
 
+class GraphSuiteSummary(ApiModel):
+    research_suite_id: UUID
+    compiled_research_graph_id: UUID
+    graph_fingerprint: str
+    suite_fingerprint: str
+    status: Literal[
+        "materializing",
+        "targeting",
+        "merging",
+        "evaluating",
+        "completed",
+        "failed",
+        "cancelled",
+    ]
+    total: int = Field(ge=0)
+    terminal: int = Field(ge=0)
+    complete: bool
+    status_counts: dict[str, int]
+    strategy_branch_count: int = Field(ge=1)
+    backtest_cell_count: int = Field(ge=1)
+    suite_mode: Literal["exploratory"] = "exploratory"
+    created_at: datetime
+
+
+class GraphSuiteListResponse(ApiModel):
+    context: ApiContext
+    quality: QualitySummary
+    contract_version: Literal["v0.22.0"] = "v0.22.0"
+    items: list[GraphSuiteSummary]
+    total_count: int = Field(ge=0)
+    limit: int = Field(ge=1, le=100)
+    offset: int = Field(ge=0)
+
+
 class GraphSuiteResultItem(ApiModel):
     research_cell_id: UUID
     research_suite_branch_id: UUID

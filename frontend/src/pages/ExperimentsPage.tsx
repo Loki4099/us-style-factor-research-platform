@@ -24,11 +24,16 @@ const metricValue = (metric: { metric_key: string; value: number | null; value_s
   metric.value_status !== "defined" ? metric.reason_code :
     percentageMetrics.has(metric.metric_key) ? ratio(metric.value) : decimal(metric.value);
 
-type SuiteStatus = Awaited<ReturnType<typeof api.workspaceSuiteStatus>>;
-type GraphSuiteStatus = Awaited<ReturnType<typeof api.graphSuiteStatus>>;
 type GraphSuiteResults = Awaited<ReturnType<typeof api.graphSuiteResults>>;
 
-function SuiteProgress({ suite, chinese }: { suite: SuiteStatus | GraphSuiteStatus; chinese: boolean }) {
+interface SuiteProgressData {
+  status_counts: Record<string, number>;
+  total: number;
+  terminal: number;
+  complete: boolean;
+}
+
+function SuiteProgress({ suite, chinese }: { suite: SuiteProgressData; chinese: boolean }) {
   const completed = suite.status_counts.completed ?? suite.status_counts.accepted ?? 0;
   const failed = suite.status_counts.failed ?? 0;
   const cancelled = suite.status_counts.cancelled ?? 0;
@@ -63,9 +68,44 @@ function SuiteProgress({ suite, chinese }: { suite: SuiteStatus | GraphSuiteStat
 export function ExperimentsPage() {
   const [searchParams] = useSearchParams();
   const graphSuiteId = searchParams.get("graph_suite") ?? "";
-  return graphSuiteId
-    ? <V022GraphSuiteExperiment suiteId={graphSuiteId} />
-    : <LegacyExperimentsPage />;
+  if (graphSuiteId) return <V022GraphSuiteExperiment suiteId={graphSuiteId} />;
+  if (
+    searchParams.get("version") === "legacy"
+    || searchParams.has("suite")
+    || searchParams.has("result")
+  ) return <LegacyExperimentsPage />;
+  return <V022ExperimentIndex />;
+}
+
+function V022ExperimentIndex() {
+  const { i18n } = useTranslation();
+  const chinese = i18n.resolvedLanguage === "zh-CN";
+  const suites = useQuery({
+    queryKey: ["v022", "graph-suites"],
+    queryFn: () => api.graphSuites(),
+    refetchInterval: (query) => query.state.data?.items.some((item) => !item.complete)
+      ? 3_000
+      : false,
+  });
+  return <div className="page experiment-page">
+    <header className="page-heading"><div><p className="eyebrow">V0.22 GRAPH SUITES / PORTFOLIO CELLS</p><h1>{chinese ? "策略实验与可追溯绩效" : "Strategy experiments and traceable performance"}</h1><p>{chinese ? "从已编译研究图查看实验进度、不可变结果和精确血缘。" : "Track experiments, immutable results and exact lineage from compiled research graphs."}</p></div><Link className="arrow-link" to="/experiments?version=legacy">{chinese ? "查看历史 v0.21 结果" : "Open historical v0.21 results"} →</Link></header>
+    <V022IdentityPanel kind="experiment" />
+    {suites.isLoading && <LoadingState />}
+    {suites.error && <ErrorState error={suites.error} retry={() => void suites.refetch()} />}
+    {suites.data && <section className="catalog-section">
+      <div className="section-heading"><div><p className="eyebrow">PERSISTED / NEWEST FIRST</p><h2>{chinese ? "v0.22 实验历史" : "v0.22 experiment history"}</h2><p>{chinese ? `共 ${suites.data.total_count} 个实验；列表来自后端持久身份，不依赖当前浏览器。` : `${suites.data.total_count} experiments from persisted backend identities, independent of this browser.`}</p></div><QualityBadge state={suites.data.quality.state} /></div>
+      {suites.data.items.length ? <div className="v022-suite-history">{suites.data.items.map((suite) => <article className="v022-suite-history-card" key={suite.research_suite_id}>
+        <div className="section-heading"><div><p className="eyebrow">{researchLabel(suite.status, i18n.resolvedLanguage)} · {suite.suite_mode}</p><h3>{new Intl.DateTimeFormat(chinese ? "zh-CN" : "en", { dateStyle: "medium", timeStyle: "short" }).format(new Date(suite.created_at))}</h3></div><Link className="arrow-link" to={`/experiments?graph_suite=${suite.research_suite_id}`}>{suite.complete ? (chinese ? "查看结果" : "Open results") : (chinese ? "查看进度" : "Open progress")} →</Link></div>
+        <SuiteProgress suite={suite} chinese={chinese} />
+        <div className="experiment-detail-strip">
+          <div><span>{chinese ? "策略分支" : "Branches"}</span><strong>{suite.strategy_branch_count}</strong></div>
+          <div><span>Portfolio Cells</span><strong>{suite.backtest_cell_count}</strong></div>
+          <div><span>Graph</span><strong>{suite.graph_fingerprint.slice(0, 12)}…</strong></div>
+          <div><span>Suite</span><strong>{suite.suite_fingerprint.slice(0, 12)}…</strong></div>
+        </div>
+      </article>)}</div> : <div className="factor-empty-note"><p>{chinese ? "还没有 v0.22 实验。请先在策略页完成配置检查、编译并创建实验。" : "No v0.22 experiments yet. Review and compile a graph on the Strategy page, then create an experiment."}</p><Link className="arrow-link" to="/workspace-v022/strategy">{chinese ? "前往策略与编译" : "Open strategy and compile"} →</Link></div>}
+    </section>}
+  </div>;
 }
 
 function V022GraphSuiteExperiment({ suiteId }: { suiteId: string }) {
@@ -83,7 +123,7 @@ function V022GraphSuiteExperiment({ suiteId }: { suiteId: string }) {
   });
 
   return <div className="page experiment-page">
-    <header className="page-heading"><div><p className="eyebrow">V0.22 GRAPH SUITE / TYPED PORTFOLIO RESULT</p><h1>{chinese ? "v0.22 策略实验" : "v0.22 strategy experiment"}</h1><p>{chinese ? "从不可变研究图运行到 Portfolio Cell 结果。" : "From an immutable research graph to Portfolio Cell results."}</p></div></header>
+    <header className="page-heading"><div><p className="eyebrow">V0.22 GRAPH SUITE / TYPED PORTFOLIO RESULT</p><h1>{chinese ? "v0.22 策略实验" : "v0.22 strategy experiment"}</h1><p>{chinese ? "从不可变研究图运行到 Portfolio Cell 结果。" : "From an immutable research graph to Portfolio Cell results."}</p></div><Link className="arrow-link" to="/experiments">{chinese ? "返回实验历史" : "Back to experiment history"} →</Link></header>
     <V022IdentityPanel kind="experiment" />
     <section className="workspace-release-gate experiment-progress" role="status">
       {suite.isLoading && <><strong>{chinese ? "正在读取实验队列" : "Loading experiment queue"}</strong><span>{suiteId}</span></>}

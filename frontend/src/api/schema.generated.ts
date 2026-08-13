@@ -947,7 +947,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Graph Suite List */
+        get: operations["graph_suite_list_api_v2_workspace_graph_suites_get"];
         put?: never;
         /** Submit Graph Suite */
         post: operations["submit_graph_suite_api_v2_workspace_graph_suites_post"];
@@ -2965,6 +2966,25 @@ export interface components {
             /** Version Number */
             version_number: number;
         };
+        /** GraphSuiteListResponse */
+        GraphSuiteListResponse: {
+            context: components["schemas"]["ApiContext"];
+            /**
+             * Contract Version
+             * @default v0.22.0
+             * @constant
+             */
+            contract_version: "v0.22.0";
+            /** Items */
+            items: components["schemas"]["GraphSuiteSummary"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            quality: components["schemas"]["QualitySummary"];
+            /** Total Count */
+            total_count: number;
+        };
         /** GraphSuiteResultItem */
         GraphSuiteResultItem: {
             /**
@@ -3107,6 +3127,53 @@ export interface components {
             status_counts: {
                 [key: string]: number;
             };
+            /**
+             * Suite Mode
+             * @default exploratory
+             * @constant
+             */
+            suite_mode: "exploratory";
+            /** Terminal */
+            terminal: number;
+            /** Total */
+            total: number;
+        };
+        /** GraphSuiteSummary */
+        GraphSuiteSummary: {
+            /** Backtest Cell Count */
+            backtest_cell_count: number;
+            /**
+             * Compiled Research Graph Id
+             * Format: uuid
+             */
+            compiled_research_graph_id: string;
+            /** Complete */
+            complete: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Graph Fingerprint */
+            graph_fingerprint: string;
+            /**
+             * Research Suite Id
+             * Format: uuid
+             */
+            research_suite_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "materializing" | "targeting" | "merging" | "evaluating" | "completed" | "failed" | "cancelled";
+            /** Status Counts */
+            status_counts: {
+                [key: string]: number;
+            };
+            /** Strategy Branch Count */
+            strategy_branch_count: number;
+            /** Suite Fingerprint */
+            suite_fingerprint: string;
             /**
              * Suite Mode
              * @default exploratory
@@ -7763,6 +7830,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GraphWorkspacePreviewResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    graph_suite_list_api_v2_workspace_graph_suites_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphSuiteListResponse"];
                 };
             };
             /** @description Validation Error */
