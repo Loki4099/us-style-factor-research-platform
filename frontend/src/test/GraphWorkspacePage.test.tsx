@@ -112,10 +112,26 @@ function derivedView(
     aggregations: [{
       family_key: "flat_equal_weight_mean",
       name: "Flat equal-weight mean",
+      algorithm_identity: "Q18(sum(x_i/n)) in explicit input order",
+      objective_semantics: { type: "deterministic_mean" },
+      output_semantics: { direction: "higher_is_better" },
+      execution_mode: "deterministic",
+      input_payload_contract_key: "final_signal_numeric",
+      output_payload_contract_key: "final_signal_numeric",
+      ordering_policy: "explicit_input_order",
+      input_policy: { stage: 3, all_inputs_consumed: true },
+      compatibility_policy: { pit_required: true },
+      missing_policy: { mode: "published_complete_case_policy" },
+      tie_policy: { mode: "preserve_numeric_ties" },
       selected: selectedDefense === "none",
       minimum_inputs: 1,
       maximum_inputs: 128,
       parameter_presets: ["signal_equal_v1"],
+      parameter_preset_definitions: [{
+        preset_key: "signal_equal_v1", name: "Signal equal weight",
+        description: "Every direct signal receives equal weight.", version_number: 1,
+        semantics: { weight_policy: "equal_direct_inputs" }, selected: true,
+      }],
       selected_parameter_presets: ["signal_equal_v1"],
       accepted_input_count: selected ? 1 : 0,
     }],
@@ -123,7 +139,12 @@ function derivedView(
       family_key: "cross_section_rank_top_k",
       variant_key: "cross_section_rank_top_k_parity",
       name: "Cross-section rank Top-K",
+      selection_semantics: { ranking: "descending_higher_is_better", selection: "top_k" },
+      research_hypothesis: "A directionally stable cross-sectional score can select the strongest assets at each planned rebalance.",
       parameters: { allowed_k: [1, 2, 3] },
+      input_payload_contract_key: "final_signal_numeric",
+      schedule_policy: { frequencies: ["weekly", "monthly"] },
+      execution_policy: { long_only: true, weighting: "equal_selected_assets" },
       supported_frequencies: ["weekly", "monthly"],
       selected: true,
       compatible: true,
@@ -160,7 +181,12 @@ function derivedView(
       family_key: "cross_section_rank_top_k",
       variant_key: "cross_section_rank_top_k_large_cap_parity",
       name: "Cross-section rank Top-K",
+      selection_semantics: { ranking: "descending_higher_is_better", selection: "top_k" },
+      research_hypothesis: "A directionally stable cross-sectional score can select the strongest assets at each planned rebalance.",
       parameters: { allowed_k: [10, 20] },
+      input_payload_contract_key: "final_signal_numeric",
+      schedule_policy: { frequencies: ["weekly"] },
+      execution_policy: { long_only: true, weighting: "equal_selected_assets" },
       supported_frequencies: ["weekly"],
       selected: selectedInvalidStrategyPreset,
       compatible: true,
@@ -189,7 +215,11 @@ function derivedView(
       family_key: "none",
       variant_key: "none",
       name: "No defense",
+      allocation_semantics: { risk_budget: "1", defense_budget: "0" },
+      research_hypothesis: "No defensive sleeve is applied.",
       parameters: {},
+      input_policy: {},
+      allocation_policy_document: {},
       supported_asset_context_keys: [],
       selected: true,
       compatible: true,
@@ -198,7 +228,11 @@ function derivedView(
       family_key: "fixed_defensive_allocation",
       variant_key: "fixed20_defense",
       name: "Fixed 20% defense",
+      allocation_semantics: { risk_budget: "0.8", defense_budget: "0.2" },
+      research_hypothesis: "A fixed defensive sleeve provides a transparent parity baseline.",
       parameters: { defense_budget: 0.2 },
+      input_policy: {},
+      allocation_policy_document: {},
       supported_asset_context_keys: ["us_style_rotation_4_etf_sample_v1"],
       selected: selectedDefense === "fixed20_defense",
       compatible: true,
@@ -209,6 +243,8 @@ function derivedView(
         family_key: "fixed_defense_budget",
         variant_key: "fixed20_budget",
         name: "Fixed defensive budget",
+        formula_identity: "defense_budget_equals_published_constant",
+        research_hypothesis: "A fixed defensive budget provides a transparent parity baseline without making a market-timing claim.",
         version_number: 1,
         research_status: "parity",
         supported_frequencies: ["weekly", "monthly"],
@@ -222,6 +258,8 @@ function derivedView(
         family_key: "standard_fixed_defensive_basket",
         variant_key: "standard_defensive_basket_long_history_v1",
         name: "Standard fixed defensive basket",
+        formula_identity: "published_member_target_weights_sum_to_one",
+        research_hypothesis: "The frozen v0.21 long-history defensive basket provides a parity allocation for researching a defensive sleeve.",
         version_number: 1,
         asset_registry_catalog_version: "0.21.1",
         asset_set_key: "standard_defensive_basket_long_history_v1",
@@ -243,7 +281,11 @@ function derivedView(
       family_key: "ma200_tiered_regime_defense",
       variant_key: "ma200_tiered_defense",
       name: "SPY MA200 tiered regime defense",
+      allocation_semantics: {},
+      research_hypothesis: "The frozen v0.21 SPY MA200 tiers provide an explicit defensive parity baseline.",
       parameters: { window: 200 },
+      input_policy: {},
+      allocation_policy_document: {},
       supported_asset_context_keys: ["us_style_rotation_4_etf_sample_v1"],
       selected: false,
       compatible: false,
@@ -675,14 +717,14 @@ test("defense packages expose timing and allocation while illegal choices stay d
 
   expect(await screen.findByText("Fixed defensive budget")).toBeInTheDocument();
   expect(screen.getByText("standard_defensive_basket_long_history_v1")).toBeInTheDocument();
-  expect(screen.getByText("synthetic_reserve · 0.400000000000000000")).toBeInTheDocument();
+  expect(screen.getByText("合成现金储备 · 40%")).toBeInTheDocument();
   expect(screen.getByText("仅探索 / 对齐研究")).toBeInTheDocument();
   const cards = result.container.querySelectorAll(".defense-package-card");
-  expect(cards[0]).toHaveTextContent("No defense");
+  expect(cards[0]).toHaveTextContent("不启用防御");
   const unavailable = Array.from(cards).find((card) => card.textContent?.includes(
     "ma200_tiered_defense",
   ));
-  expect(unavailable).toHaveTextContent("frequency_unsupported");
+  expect(unavailable).toHaveTextContent("当前研究频率不受支持");
   expect(unavailable?.querySelector("button")).toBeDisabled();
 });
 

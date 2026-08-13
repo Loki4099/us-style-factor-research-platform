@@ -25,6 +25,31 @@ type StageView = GraphDerivedView["stages"][number];
 type Family = StageView["families"][number];
 type Occurrence = Family["variants"][number];
 type GraphStrategyOption = GraphDerivedView["strategies"][number];
+type GraphAggregationOption = GraphDerivedView["aggregations"][number];
+
+interface AggregationPresetDefinition {
+  preset_key: string;
+  name: string;
+  description: string;
+  version_number: number;
+  semantics: Record<string, unknown>;
+  selected: boolean;
+}
+
+type ExplainedAggregationOption = GraphAggregationOption & {
+  algorithm_identity?: string;
+  objective_semantics?: Record<string, unknown>;
+  output_semantics?: Record<string, unknown>;
+  execution_mode?: string;
+  input_payload_contract_key?: string;
+  output_payload_contract_key?: string;
+  ordering_policy?: string;
+  input_policy?: Record<string, unknown>;
+  compatibility_policy?: Record<string, unknown>;
+  missing_policy?: Record<string, unknown>;
+  tie_policy?: Record<string, unknown>;
+  parameter_preset_definitions?: AggregationPresetDefinition[];
+};
 
 interface StrategyParameterPresetOption {
   preset_key: string;
@@ -39,6 +64,11 @@ interface StrategyParameterPresetOption {
 
 type TransitionalStrategyOption = GraphStrategyOption & {
   parameter_presets?: StrategyParameterPresetOption[];
+  selection_semantics?: Record<string, unknown>;
+  research_hypothesis?: string;
+  input_payload_contract_key?: string;
+  schedule_policy?: Record<string, unknown>;
+  execution_policy?: Record<string, unknown>;
 };
 type StrategyOption = Omit<TransitionalStrategyOption, "parameter_presets"> & {
   parameter_presets: StrategyParameterPresetOption[];
@@ -50,6 +80,21 @@ interface StrategyFamily {
   selected: boolean;
   variants: StrategyOption[];
 }
+
+type ExplainedDefenseOption = GraphDerivedView["defenses"][number] & {
+  allocation_semantics?: Record<string, unknown>;
+  research_hypothesis?: string;
+  input_policy?: Record<string, unknown>;
+  allocation_policy_document?: Record<string, unknown>;
+  timing_policy?: (NonNullable<GraphDerivedView["defenses"][number]["timing_policy"]> & {
+    formula_identity?: string;
+    research_hypothesis?: string;
+  }) | null;
+  allocation_policy?: (NonNullable<GraphDerivedView["defenses"][number]["allocation_policy"]> & {
+    formula_identity?: string;
+    research_hypothesis?: string;
+  }) | null;
+};
 
 const stageNames = ["Raw Input", "Processing 1", "Processing 2", "Processing 3"] as const;
 
@@ -490,8 +535,83 @@ function VariantRow({ item, pending, chinese, onToggle, onInspect }: { item: Occ
   return <article className={`graph-variant-row research-definition-card ${state}${pending ? " pending" : ""}`} aria-busy={pending}><div className="graph-variant-main"><span className="graph-state-badge">{pending ? (chinese ? "等待服务器确认" : "Pending") : status}</span><div className="research-definition-title"><strong>{translatedName}</strong>{translatedName !== item.name ? <span>{item.name}</span> : null}<code>{item.feature_key}</code></div><p>{researchRationale(item.research_hypothesis, language)}</p><div className="research-definition-grid"><section><span>{chinese ? "输入" : "Inputs"}</span><div>{!exactInputsAvailable ? <code>{exactDefinitionPending}</code> : inputFeatureKeys.length ? inputFeatureKeys.map((key) => <code key={key}>{key}</code>) : <code>{chinese ? "已发布数据源" : "Published source"}</code>}</div></section><section className="research-formula"><span>{chinese ? "公式 / 精确定义" : "Formula / exact definition"}</span>{formulaIdentity ? <FormulaDisplay factorKey={item.family_key} formula={formulaIdentity} /> : <code>{exactDefinitionPending}</code>}</section><section><span>{chinese ? "参数" : "Parameters"}</span><div>{parameterEntries.length ? parameterEntries.map(([key, value]) => <code key={key}>{key}={String(value)}</code>) : <code>{chinese ? "无可调参数" : "No tunable parameters"}</code>}</div></section><section><span>{chinese ? "输出" : "Output"}</span><div>{semanticRole ? <code>{researchLabel(semanticRole, language)}</code> : null}{unit ? <code>{unit}</code> : null}<code>{item.payload_contract_key}</code></div></section></div><small>{researchLabel(item.direction, language)} · {item.aggregation_readiness}</small>{item.locked_by.length ? <small className="lock-note">🔒 {chinese ? "依赖于" : "Required by"}: {item.locked_by.join(" · ")}</small> : null}</div><div className="graph-variant-actions"><button type="button" className="lineage-action" onClick={() => onInspect(item)}>{chinese ? "查看血缘" : "Lineage"}</button><button type="button" aria-pressed={item.is_explicit} disabled={pending || (item.availability === "hard_incompatible" && !item.is_explicit)} onClick={() => onToggle(item)}>{pending ? "…" : action}</button></div></article>;
 }
 
+const reasonCopy: Record<string, { zh: string; en: string }> = {
+  frequency_unsupported: { zh: "当前研究频率不受支持", en: "The current research frequency is unsupported" },
+  asset_context_required: { zh: "需要先冻结研究资产范围", en: "Freeze a research universe first" },
+  asset_context_unsupported: { zh: "当前资产范围不适用于该防御方案", en: "The current universe is incompatible with this defense" },
+  asset_registry_version_mismatch: { zh: "资产目录版本与防御篮子不一致", en: "The asset registry version differs from the defensive basket" },
+  asset_context_instrument_type_unsupported: { zh: "当前资产类型不适用于该策略", en: "The current instrument type is unsupported by this strategy" },
+  insufficient_eligible_assets: { zh: "符合条件的资产数量不足以构建该持仓数", en: "Too few eligible assets for this portfolio size" },
+};
+
+function explainReason(reason: string, chinese: boolean): string {
+  const copy = reasonCopy[reason];
+  return copy ? copy[chinese ? "zh" : "en"] : researchLabel(reason, chinese ? "zh-CN" : "en");
+}
+
+function DefinitionValues({ values, empty }: { values: Record<string, unknown> | undefined; empty: string }) {
+  const entries = flattenDefinition(values ?? {});
+  return <div>{entries.length
+    ? entries.map(([key, value]) => <code key={key}>{researchLabel(key)}={value}</code>)
+    : <code>{empty}</code>}</div>;
+}
+
+function flattenDefinition(
+  values: Record<string, unknown>,
+  prefix = "",
+): Array<[string, string]> {
+  return Object.entries(values).flatMap(([key, value]) => {
+    const path = prefix ? `${prefix}.${key}` : key;
+    if (value && typeof value === "object" && !Array.isArray(value)) {
+      return flattenDefinition(value as Record<string, unknown>, path);
+    }
+    const display = Array.isArray(value)
+      ? value.map(String).join(" · ")
+      : typeof value === "boolean"
+        ? (value ? "yes" : "no")
+        : String(value);
+    return [[path, display]];
+  });
+}
+
+function percentage(value: unknown): string {
+  const numeric = Number(value);
+  return Number.isFinite(numeric) ? `${(numeric * 100).toFixed(0)}%` : String(value);
+}
+
+function aggregationSummary(key: string, chinese: boolean): string {
+  const summaries: Record<string, { zh: string; en: string }> = {
+    single_signal_identity: { zh: "保留单个最终信号，不改变其数值或方向。", en: "Pass one final signal through without changing its value or direction." },
+    flat_equal_weight_mean: { zh: "将全部显式信号按相同权重求平均，得到一个综合排序分数。", en: "Average every explicit signal with equal weight into one composite ranking score." },
+    hierarchical_weighted_mean: { zh: "先在研究维度内聚合，再按已发布的维度权重合并，避免信号数量多的维度天然占优。", en: "Aggregate within research dimensions, then combine published dimension weights so large dimensions do not dominate." },
+    directional_weighted_vote: { zh: "把信号转换为方向投票，再按已发布权重合并，强调方向一致性。", en: "Convert signals into directional votes and combine them with published weights." },
+  };
+  const copy = summaries[key];
+  return copy ? copy[chinese ? "zh" : "en"] : key;
+}
+
 function AggregationPanel({ data, selected, onChange, onPresetChange, chinese }: { data: GraphDerivedView; selected: string[]; onChange: (next: string[]) => void; onPresetChange: (familyKey: string, presets: string[]) => void; chinese: boolean }) {
-  return <section className="graph-stage-panel"><header><div><p className="eyebrow">AGGREGATION / ALL INPUTS CONSUMED</p><h2>{chinese ? "一个最终聚合层" : "One final aggregation layer"}</h2></div></header><div className="aggregation-input-bar"><span>{chinese ? "加工层 3 显式输入" : "Explicit Stage 3 inputs"}</span>{data.aggregation_inputs.length ? data.aggregation_inputs.map((key) => <code key={key}>{key}</code>) : <strong>{chinese ? "尚未选择" : "None selected"}</strong>}</div><div className="graph-family-grid">{data.aggregations.map((item) => <article className={`aggregation-card${item.selected ? " selected" : ""}`} key={item.family_key}><small>AGGREGATION FAMILY</small><h3>{item.name}</h3><code>{item.family_key}</code><p>{item.accepted_input_count} / {data.aggregation_inputs.length} {chinese ? "输入可接受" : "inputs accepted"}</p><button type="button" aria-pressed={item.selected} onClick={() => onChange(selected.includes(item.family_key) ? selected.filter((key) => key !== item.family_key) : [...selected, item.family_key])}>{item.selected ? (chinese ? "取消聚合器" : "Deselect") : (chinese ? "选择聚合器" : "Select")}</button>{item.selected && item.parameter_presets.length ? <fieldset><legend>{chinese ? "显式参数 Preset" : "Explicit parameter presets"}</legend>{item.parameter_presets.map((preset) => <label key={preset}><input type="checkbox" checked={item.selected_parameter_presets.includes(preset)} onChange={() => onPresetChange(item.family_key, item.selected_parameter_presets.includes(preset) ? item.selected_parameter_presets.filter((key) => key !== preset) : [...item.selected_parameter_presets, preset])} />{preset}</label>)}</fieldset> : <p>{chinese ? "无参数轴" : "No parameter axis"}</p>}</article>)}</div></section>;
+  const aggregations = data.aggregations as ExplainedAggregationOption[];
+  return <section className="graph-stage-panel">
+    <header><div><p className="eyebrow">AGGREGATION / ALL INPUTS CONSUMED</p><h2>{chinese ? "一个最终聚合层" : "One final aggregation layer"}</h2><p>{chinese ? "每个聚合器都会消费加工层 3 的全部显式信号；这里决定如何把它们变成最终排序分数。" : "Each aggregator consumes every explicit Stage 3 signal and defines how they become the final ranking score."}</p></div></header>
+    <div className="aggregation-input-bar"><span>{chinese ? "加工层 3 显式输入" : "Explicit Stage 3 inputs"}</span>{data.aggregation_inputs.length ? data.aggregation_inputs.map((key) => <code key={key}>{researchLabel(key, chinese ? "zh-CN" : "en")}</code>) : <strong>{chinese ? "尚未选择" : "None selected"}</strong>}</div>
+    <div className="graph-family-grid">{aggregations.map((item) => {
+      const definitions = item.parameter_preset_definitions ?? item.parameter_presets.map((preset) => ({ preset_key: preset, name: researchLabel(preset, chinese ? "zh-CN" : "en"), description: "", version_number: 1, semantics: {}, selected: item.selected_parameter_presets.includes(preset) }));
+      return <article className={`aggregation-card research-rule-card${item.selected ? " selected" : ""}`} key={item.family_key}>
+        <small>AGGREGATION FAMILY</small><h3>{researchLabel(item.family_key, chinese ? "zh-CN" : "en")}</h3>{item.name !== researchLabel(item.family_key, chinese ? "zh-CN" : "en") ? <span>{item.name}</span> : null}<code>{item.family_key}</code>
+        <p>{aggregationSummary(item.family_key, chinese)}</p>
+        <div className="research-definition-grid">
+          <section className="research-formula"><span>{chinese ? "计算规则" : "Calculation"}</span>{item.algorithm_identity ? <FormulaDisplay factorKey={item.family_key} formula={item.algorithm_identity} /> : <code>{chinese ? "服务重启后显示精确定义" : "Exact definition available after service restart"}</code>}</section>
+          <section><span>{chinese ? "输入约束" : "Input contract"}</span><div><code>{item.minimum_inputs}–{item.maximum_inputs}</code><code>{item.input_payload_contract_key ?? "final_signal_numeric"}</code></div><DefinitionValues values={item.input_policy} empty={chinese ? "消费全部显式输入" : "Consume all explicit inputs"} /></section>
+          <section><span>{chinese ? "输出" : "Output"}</span><div><code>{item.output_payload_contract_key ?? "final_signal_numeric"}</code><code>{researchLabel(String(item.output_semantics?.direction ?? "higher_is_better"), chinese ? "zh-CN" : "en")}</code></div></section>
+          <section><span>{chinese ? "缺失与并列" : "Missing values and ties"}</span><DefinitionValues values={{ ...(item.missing_policy ?? {}), ...(item.tie_policy ?? {}) }} empty={chinese ? "保留已发布数值" : "Preserve published values"} /></section>
+        </div>
+        <p>{item.accepted_input_count} / {data.aggregation_inputs.length} {chinese ? "输入可接受" : "inputs accepted"}</p>
+        <button type="button" aria-pressed={item.selected} onClick={() => onChange(selected.includes(item.family_key) ? selected.filter((key) => key !== item.family_key) : [...selected, item.family_key])}>{item.selected ? (chinese ? "取消聚合器" : "Deselect") : (chinese ? "选择聚合器" : "Select")}</button>
+        {item.selected && definitions.length ? <fieldset className="research-preset-fieldset"><legend>{chinese ? "参数方案" : "Parameter presets"}</legend>{definitions.map((preset) => <label className="research-preset-option" key={preset.preset_key}><input type="checkbox" aria-label={preset.preset_key} checked={item.selected_parameter_presets.includes(preset.preset_key)} onChange={() => onPresetChange(item.family_key, item.selected_parameter_presets.includes(preset.preset_key) ? item.selected_parameter_presets.filter((key) => key !== preset.preset_key) : [...item.selected_parameter_presets, preset.preset_key])} /><span><strong>{preset.name}</strong><code>{preset.preset_key}@v{preset.version_number}</code>{preset.description ? <small>{preset.description}</small> : null}<DefinitionValues values={preset.semantics} empty={chinese ? "无额外参数" : "No extra parameters"} /></span></label>)}</fieldset> : <p>{chinese ? "无参数轴" : "No parameter axis"}</p>}
+      </article>;
+    })}</div>
+  </section>;
 }
 
 function normalizeStrategies(data: GraphDerivedView): StrategyOption[] {
@@ -585,12 +705,20 @@ function StrategyDefensePanel({
                   key={variant.variant_key}
                 >
                   <legend>
-                    <strong>{variant.name}</strong>
+                    <strong>{researchLabel(variant.variant_key, chinese ? "zh-CN" : "en")}</strong>
                     <code>{variant.variant_key}</code>
                   </legend>
-                  <small>{variant.supported_frequencies.join(" · ")}</small>
-                  <pre>{JSON.stringify(variant.parameters, null, 2)}</pre>
-                  {variant.reason_codes.map((reason) => <small key={reason}>{reason}</small>)}
+                  {variant.name !== researchLabel(variant.variant_key, chinese ? "zh-CN" : "en") ? <span>{variant.name}</span> : null}
+                  <p>{variant.research_hypothesis
+                    ? researchRationale(variant.research_hypothesis, chinese ? "zh-CN" : "en")
+                    : (chinese ? "按综合信号在资产之间进行横截面排名，并等权持有排名靠前的资产。" : "Rank assets cross-sectionally by the composite signal and equal-weight the leaders.")}</p>
+                  <div className="research-definition-grid strategy-rule-grid">
+                    <section><span>{chinese ? "选择规则" : "Selection rule"}</span><DefinitionValues values={variant.selection_semantics} empty={chinese ? "按最终分数降序排名" : "Rank by final score descending"} /></section>
+                    <section><span>{chinese ? "策略参数" : "Strategy parameters"}</span><DefinitionValues values={variant.parameters} empty={chinese ? "无固定参数" : "No fixed parameters"} /></section>
+                    <section><span>{chinese ? "调仓计划" : "Schedule"}</span><DefinitionValues values={variant.schedule_policy} empty={variant.supported_frequencies.join(" · ")} /></section>
+                    <section><span>{chinese ? "执行约束" : "Execution"}</span><DefinitionValues values={variant.execution_policy} empty={chinese ? "多头等权" : "Long-only equal weight"} /></section>
+                  </div>
+                  {variant.reason_codes.map((reason) => <small className="research-reason" key={reason}>{explainReason(reason, chinese)}</small>)}
                   <div className="strategy-preset-list">
                     {variant.parameter_presets.map((preset) => {
                       const reasonsId = `strategy-${variant.variant_key}-${preset.preset_key}-reasons`;
@@ -618,11 +746,11 @@ function StrategyDefensePanel({
                           <strong>{preset.name}</strong>
                           <code>{preset.preset_key}@v{preset.version_number}</code>
                           <small>{preset.description}</small>
-                          <code>{JSON.stringify(preset.parameters)}</code>
+                          <DefinitionValues values={preset.parameters} empty={chinese ? "无额外参数" : "No extra parameters"} />
                           {preset.reason_codes.length ? <small
                             className="strategy-preset-reasons"
                             id={reasonsId}
-                          >{preset.reason_codes.join(" · ")}</small> : null}
+                          >{preset.reason_codes.map((reason) => explainReason(reason, chinese)).join(" · ")}</small> : null}
                         </span>
                       </label>;
                     })}
@@ -636,7 +764,7 @@ function StrategyDefensePanel({
       <div>
         <h3>Defense</h3>
         <div className="defense-package-list">
-          {data.defenses.map((item) => {
+          {(data.defenses as ExplainedDefenseOption[]).map((item) => {
             const reasons = item.reason_codes ?? [];
             const unavailable = !item.compatible && !item.selected;
             const invalidSelected = item.selected && !item.compatible;
@@ -649,36 +777,48 @@ function StrategyDefensePanel({
             >
               <header>
                 <small>{item.composed ? "DEFENSE PACKAGE" : "DEFENSE"} · {item.family_key}</small>
-                <h3>{item.name}</h3>
+                <h3>{researchLabel(item.variant_key, chinese ? "zh-CN" : "en")}</h3>
                 <code>{item.variant_key}{item.version_number ? `@v${item.version_number}` : ""}</code>
                 {item.research_status
                   ? <span className="defense-status">{item.research_status}</span>
                   : null}
               </header>
-              <pre>{JSON.stringify(item.parameters, null, 2)}</pre>
+              <p>{item.research_hypothesis
+                ? researchRationale(item.research_hypothesis, chinese ? "zh-CN" : "en")
+                : (item.variant_key === "none"
+                  ? (chinese ? "全部资金保持在风险资产组合中，不创建防御资产袖套。" : "Keep the full portfolio in the risk sleeve; no defensive sleeve is created.")
+                  : item.name)}</p>
+              <div className="research-definition-grid defense-rule-grid">
+                <section><span>{chinese ? "风险预算" : "Risk budget"}</span><DefinitionValues values={item.allocation_semantics} empty={item.variant_key === "none" ? (chinese ? "风险 100% · 防御 0%" : "Risk 100% · defense 0%") : (chinese ? "由择时规则决定" : "Set by timing policy")} /></section>
+                <section><span>{chinese ? "输入要求" : "Inputs"}</span><DefinitionValues values={item.input_policy} empty={item.variant_key === "none" ? (chinese ? "不需要防御输入" : "No defense inputs") : (chinese ? "使用冻结的防御数据" : "Frozen defense inputs")} /></section>
+              </div>
               {item.timing_policy ? <section className="defense-policy-card">
                 <small>{chinese ? "择时政策" : "Timing policy"}</small>
                 <strong>{item.timing_policy.name}</strong>
                 <code>{item.timing_policy.variant_key}@v{item.timing_policy.version_number}</code>
+                {item.timing_policy.research_hypothesis ? <p>{researchRationale(item.timing_policy.research_hypothesis, chinese ? "zh-CN" : "en")}</p> : null}
                 <span>{item.timing_policy.supported_frequencies.join(" · ")}</span>
-                <code>{JSON.stringify(item.timing_policy.rule)}</code>
+                {item.timing_policy.formula_identity ? <FormulaDisplay factorKey={item.timing_policy.variant_key} formula={item.timing_policy.formula_identity} /> : null}
+                <DefinitionValues values={item.timing_policy.rule} empty={chinese ? "固定预算" : "Fixed budget"} />
               </section> : null}
               {item.allocation_policy ? <section className="defense-policy-card">
                 <small>{chinese ? "防守配置" : "Defensive allocation"}</small>
                 <strong>{item.allocation_policy.name}</strong>
                 <code>{item.allocation_policy.variant_key}@v{item.allocation_policy.version_number}</code>
+                {item.allocation_policy.research_hypothesis ? <p>{researchRationale(item.allocation_policy.research_hypothesis, chinese ? "zh-CN" : "en")}</p> : null}
+                {item.allocation_policy.formula_identity ? <FormulaDisplay factorKey={item.allocation_policy.variant_key} formula={item.allocation_policy.formula_identity} /> : null}
                 <span>{item.allocation_policy.asset_set_key}</span>
                 <span>{item.allocation_policy.formal_eligible
                   ? (chinese ? "可用于正式研究" : "Formal eligible")
                   : (chinese ? "仅探索 / 对齐研究" : "Exploratory / parity only")}</span>
                 <div className="defense-member-list">
                   {item.allocation_policy.members.map((member) => <code key={member.ordinal}>
-                    {member.asset_key} · {member.sleeve_weight}
+                    {researchLabel(member.asset_key, chinese ? "zh-CN" : "en")} · {percentage(member.sleeve_weight)}
                   </code>)}
                 </div>
               </section> : null}
               {reasons.length ? <small className="defense-reasons" id={reasonsId}>
-                {reasons.join(" · ")}
+                {reasons.map((reason) => explainReason(reason, chinese)).join(" · ")}
               </small> : null}
               <button
                 type="button"

@@ -66,10 +66,29 @@ class _Node:
 class _Aggregation:
     family_key: str
     name: str
+    algorithm_identity: str
+    objective_semantics: dict[str, object]
+    output_semantics: dict[str, object]
+    execution_mode: str
     input_payload_contract_key: str
+    output_payload_contract_key: str
     minimum_inputs: int
     maximum_inputs: int
-    parameter_presets: tuple[str, ...]
+    ordering_policy: str
+    input_policy: dict[str, object]
+    compatibility_policy: dict[str, object]
+    missing_policy: dict[str, object]
+    tie_policy: dict[str, object]
+    parameter_presets: tuple[_AggregationPreset, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class _AggregationPreset:
+    preset_key: str
+    name: str
+    description: str
+    version_number: int
+    semantics: dict[str, object]
 
 
 @dataclass(frozen=True, slots=True)
@@ -77,7 +96,12 @@ class _Strategy:
     family_key: str
     variant_key: str
     name: str
+    selection_semantics: dict[str, object]
+    research_hypothesis: str
     parameters: dict[str, object]
+    input_payload_contract_key: str
+    schedule_policy: dict[str, object]
+    execution_policy: dict[str, object]
     supported_frequencies: tuple[str, ...]
     parameter_presets: tuple[_StrategyParameterPreset, ...]
 
@@ -96,6 +120,8 @@ class _DefenseTimingPolicy:
     family_key: str
     variant_key: str
     name: str
+    formula_identity: str
+    research_hypothesis: str
     version_number: int
     research_status: str
     supported_frequencies: tuple[str, ...]
@@ -108,6 +134,8 @@ class _DefenseAllocationPolicy:
     family_key: str
     variant_key: str
     name: str
+    formula_identity: str
+    research_hypothesis: str
     version_number: int
     asset_registry_catalog_version: str
     asset_set_key: str
@@ -125,7 +153,11 @@ class _Defense:
     family_key: str
     variant_key: str
     name: str
+    allocation_semantics: dict[str, object]
+    research_hypothesis: str
     parameters: dict[str, object]
+    input_policy: dict[str, object]
+    allocation_policy_document: dict[str, object]
     supported_asset_context_keys: tuple[str, ...]
     version_number: int
     research_status: str | None
@@ -202,10 +234,29 @@ class GraphWorkspacePreviewService:
             item.family_key: _Aggregation(
                 item.family_key,
                 item.name,
+                item.algorithm_identity,
+                item.objective_semantics,
+                item.output_semantics,
+                item.execution_mode,
                 item.input_payload_contract_key,
+                item.output_payload_contract_key,
                 item.minimum_inputs,
                 item.maximum_inputs,
-                tuple(preset.preset_key for preset in item.parameter_presets),
+                item.ordering_policy,
+                item.input_policy,
+                item.compatibility_policy,
+                item.missing_policy,
+                item.tie_policy,
+                tuple(
+                    _AggregationPreset(
+                        preset.preset_key,
+                        preset.name,
+                        preset.description,
+                        preset.version_number,
+                        preset.semantics,
+                    )
+                    for preset in item.parameter_presets
+                ),
             )
             for item in loaded.bundle.aggregation.families
         }
@@ -225,7 +276,12 @@ class GraphWorkspacePreviewService:
                 item.family_key,
                 item.variant_key,
                 item.name,
+                item.selection_semantics,
+                item.research_hypothesis,
                 item.parameters,
+                item.input_payload_contract_key,
+                item.schedule_policy,
+                item.execution_policy,
                 _string_tuple(item.schedule_policy.get("frequencies")),
                 tuple(strategy_presets.get(item.variant_key, ())),
             )
@@ -236,6 +292,8 @@ class GraphWorkspacePreviewService:
                 item.family_key,
                 item.variant_key,
                 item.name,
+                item.formula_identity,
+                item.research_hypothesis,
                 item.version_number,
                 item.research_status,
                 tuple(item.supported_frequencies),
@@ -249,6 +307,8 @@ class GraphWorkspacePreviewService:
                 item.family_key,
                 item.variant_key,
                 item.name,
+                item.formula_identity,
+                item.research_hypothesis,
                 item.version_number,
                 item.asset_registry_catalog_version,
                 item.asset_set_key,
@@ -289,7 +349,11 @@ class GraphWorkspacePreviewService:
                 item.family_key,
                 item.variant_key,
                 item.name,
+                item.allocation_semantics,
+                item.research_hypothesis,
                 item.parameters,
+                item.input_policy,
+                item.allocation_policy,
                 tuple(item.supported_asset_context_keys),
                 item.version_number,
                 item.research_status,
@@ -346,7 +410,11 @@ class GraphWorkspacePreviewService:
             str(family_key): [
                 str(preset)
                 for preset in presets
-                if str(preset) in self._aggregations[str(family_key)].parameter_presets
+                if str(preset)
+                in {
+                    item.preset_key
+                    for item in self._aggregations[str(family_key)].parameter_presets
+                }
             ]
             for family_key, presets in intent.get("aggregation_parameter_preset_keys", {}).items()
             if str(family_key) in retained_aggregations
@@ -446,7 +514,9 @@ class GraphWorkspacePreviewService:
         blockers = self._aggregation_blockers(aggregation_inputs, intent.aggregation_family_keys)
         aggregation_instances = 0
         for family_key in intent.aggregation_family_keys:
-            available = self._aggregations[family_key].parameter_presets
+            available = tuple(
+                item.preset_key for item in self._aggregations[family_key].parameter_presets
+            )
             selected = preset_selections.get(family_key, ())
             if len(set(selected)) != len(selected) or not set(selected) <= set(available):
                 raise ValueError(f"Invalid Aggregation preset selection: {family_key}")
@@ -635,10 +705,35 @@ class GraphWorkspacePreviewService:
                 {
                     "family_key": item.family_key,
                     "name": item.name,
+                    "algorithm_identity": item.algorithm_identity,
+                    "objective_semantics": item.objective_semantics,
+                    "output_semantics": item.output_semantics,
+                    "execution_mode": item.execution_mode,
+                    "input_payload_contract_key": item.input_payload_contract_key,
+                    "output_payload_contract_key": item.output_payload_contract_key,
+                    "ordering_policy": item.ordering_policy,
+                    "input_policy": item.input_policy,
+                    "compatibility_policy": item.compatibility_policy,
+                    "missing_policy": item.missing_policy,
+                    "tie_policy": item.tie_policy,
                     "selected": item.family_key in intent.aggregation_family_keys,
                     "minimum_inputs": item.minimum_inputs,
                     "maximum_inputs": item.maximum_inputs,
-                    "parameter_presets": list(item.parameter_presets),
+                    "parameter_presets": [
+                        preset.preset_key for preset in item.parameter_presets
+                    ],
+                    "parameter_preset_definitions": [
+                        {
+                            "preset_key": preset.preset_key,
+                            "name": preset.name,
+                            "description": preset.description,
+                            "version_number": preset.version_number,
+                            "semantics": preset.semantics,
+                            "selected": preset.preset_key
+                            in preset_selections.get(item.family_key, ()),
+                        }
+                        for preset in item.parameter_presets
+                    ],
                     "selected_parameter_presets": list(preset_selections.get(item.family_key, ())),
                     "accepted_input_count": sum(
                         self._features[key].payload_contract_key == item.input_payload_contract_key
@@ -652,7 +747,12 @@ class GraphWorkspacePreviewService:
                     "family_key": item.family_key,
                     "variant_key": item.variant_key,
                     "name": item.name,
+                    "selection_semantics": item.selection_semantics,
+                    "research_hypothesis": item.research_hypothesis,
                     "parameters": item.parameters,
+                    "input_payload_contract_key": item.input_payload_contract_key,
+                    "schedule_policy": item.schedule_policy,
+                    "execution_policy": item.execution_policy,
                     "parameter_presets": [
                         {
                             "preset_key": preset.preset_key,
@@ -775,6 +875,8 @@ class GraphWorkspacePreviewService:
             "family_key": policy.family_key,
             "variant_key": policy.variant_key,
             "name": policy.name,
+            "formula_identity": policy.formula_identity,
+            "research_hypothesis": policy.research_hypothesis,
             "version_number": policy.version_number,
             "research_status": policy.research_status,
             "supported_frequencies": list(policy.supported_frequencies),
@@ -791,6 +893,8 @@ class GraphWorkspacePreviewService:
             "family_key": policy.family_key,
             "variant_key": policy.variant_key,
             "name": policy.name,
+            "formula_identity": policy.formula_identity,
+            "research_hypothesis": policy.research_hypothesis,
             "version_number": policy.version_number,
             "asset_registry_catalog_version": policy.asset_registry_catalog_version,
             "asset_set_key": policy.asset_set_key,
@@ -813,7 +917,11 @@ class GraphWorkspacePreviewService:
                 "family_key": "none",
                 "variant_key": "none",
                 "name": "No defense",
+                "allocation_semantics": {"risk_budget": "1", "defense_budget": "0"},
+                "research_hypothesis": "No defensive sleeve is applied.",
                 "parameters": {},
+                "input_policy": {},
+                "allocation_policy_document": {},
                 "supported_asset_context_keys": [],
                 "version_number": None,
                 "composed": False,
@@ -832,7 +940,11 @@ class GraphWorkspacePreviewService:
                     "family_key": item.family_key,
                     "variant_key": item.variant_key,
                     "name": item.name,
+                    "allocation_semantics": item.allocation_semantics,
+                    "research_hypothesis": item.research_hypothesis,
                     "parameters": item.parameters,
+                    "input_policy": item.input_policy,
+                    "allocation_policy_document": item.allocation_policy_document,
                     "supported_asset_context_keys": list(item.supported_asset_context_keys),
                     "version_number": item.version_number,
                     "composed": item.composed,

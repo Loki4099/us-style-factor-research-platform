@@ -2244,20 +2244,73 @@ export interface components {
         GraphAggregationOption: {
             /** Accepted Input Count */
             accepted_input_count: number;
+            /** Algorithm Identity */
+            algorithm_identity: string;
+            /** Compatibility Policy */
+            compatibility_policy: {
+                [key: string]: unknown;
+            };
+            /** Execution Mode */
+            execution_mode: string;
             /** Family Key */
             family_key: string;
+            /** Input Payload Contract Key */
+            input_payload_contract_key: string;
+            /** Input Policy */
+            input_policy: {
+                [key: string]: unknown;
+            };
             /** Maximum Inputs */
             maximum_inputs: number;
             /** Minimum Inputs */
             minimum_inputs: number;
+            /** Missing Policy */
+            missing_policy: {
+                [key: string]: unknown;
+            };
             /** Name */
             name: string;
+            /** Objective Semantics */
+            objective_semantics: {
+                [key: string]: unknown;
+            };
+            /** Ordering Policy */
+            ordering_policy: string;
+            /** Output Payload Contract Key */
+            output_payload_contract_key: string;
+            /** Output Semantics */
+            output_semantics: {
+                [key: string]: unknown;
+            };
+            /** Parameter Preset Definitions */
+            parameter_preset_definitions: components["schemas"]["GraphAggregationPresetOption"][];
             /** Parameter Presets */
             parameter_presets: string[];
             /** Selected */
             selected: boolean;
             /** Selected Parameter Presets */
             selected_parameter_presets: string[];
+            /** Tie Policy */
+            tie_policy: {
+                [key: string]: unknown;
+            };
+        };
+        /** GraphAggregationPresetOption */
+        GraphAggregationPresetOption: {
+            /** Description */
+            description: string;
+            /** Name */
+            name: string;
+            /** Preset Key */
+            preset_key: string;
+            /** Selected */
+            selected: boolean;
+            /** Semantics */
+            semantics: {
+                [key: string]: unknown;
+            };
+            /** Version Number */
+            version_number: number;
         };
         /** GraphCatalogRebasePreviewRequest */
         GraphCatalogRebasePreviewRequest: {
@@ -2342,6 +2395,10 @@ export interface components {
         };
         /** GraphDefenseAllocationPolicyOption */
         GraphDefenseAllocationPolicyOption: {
+            /** Formula Identity */
+            formula_identity: string;
+            /** Research Hypothesis */
+            research_hypothesis: string;
             /** Asset Registry Catalog Version */
             asset_registry_catalog_version: string;
             /** Asset Set Key */
@@ -2385,6 +2442,14 @@ export interface components {
         };
         /** GraphDefenseOption */
         GraphDefenseOption: {
+            /** Allocation Policy Document */
+            allocation_policy_document: {
+                [key: string]: unknown;
+            };
+            /** Allocation Semantics */
+            allocation_semantics: {
+                [key: string]: unknown;
+            };
             allocation_policy?: components["schemas"]["GraphDefenseAllocationPolicyOption"] | null;
             /**
              * Compatible
@@ -2400,6 +2465,12 @@ export interface components {
             family_key: string;
             /** Name */
             name: string;
+            /** Input Policy */
+            input_policy: {
+                [key: string]: unknown;
+            };
+            /** Research Hypothesis */
+            research_hypothesis: string;
             /** Parameters */
             parameters: {
                 [key: string]: unknown;
@@ -2420,6 +2491,10 @@ export interface components {
         };
         /** GraphDefenseTimingPolicyOption */
         GraphDefenseTimingPolicyOption: {
+            /** Formula Identity */
+            formula_identity: string;
+            /** Research Hypothesis */
+            research_hypothesis: string;
             /** Family Key */
             family_key: string;
             /** Input Policy */
@@ -2838,6 +2913,22 @@ export interface components {
             family_key: string;
             /** Name */
             name: string;
+            /** Selection Semantics */
+            selection_semantics: {
+                [key: string]: unknown;
+            };
+            /** Research Hypothesis */
+            research_hypothesis: string;
+            /** Input Payload Contract Key */
+            input_payload_contract_key: string;
+            /** Schedule Policy */
+            schedule_policy: {
+                [key: string]: unknown;
+            };
+            /** Execution Policy */
+            execution_policy: {
+                [key: string]: unknown;
+            };
             /** Parameter Presets */
             parameter_presets: components["schemas"]["GraphStrategyParameterPresetOption"][];
             /** Parameters */

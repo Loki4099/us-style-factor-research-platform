@@ -2986,56 +2986,43 @@
       "GraphAggregationOption": {
         "additionalProperties": false,
         "properties": {
-          "accepted_input_count": {
-            "title": "Accepted Input Count",
-            "type": "integer"
-          },
-          "family_key": {
-            "title": "Family Key",
-            "type": "string"
-          },
-          "maximum_inputs": {
-            "title": "Maximum Inputs",
-            "type": "integer"
-          },
-          "minimum_inputs": {
-            "title": "Minimum Inputs",
-            "type": "integer"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "parameter_presets": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Parameter Presets",
-            "type": "array"
-          },
-          "selected": {
-            "title": "Selected",
-            "type": "boolean"
-          },
-          "selected_parameter_presets": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Selected Parameter Presets",
-            "type": "array"
-          }
+          "accepted_input_count": { "title": "Accepted Input Count", "type": "integer" },
+          "algorithm_identity": { "title": "Algorithm Identity", "type": "string" },
+          "compatibility_policy": { "additionalProperties": true, "title": "Compatibility Policy", "type": "object" },
+          "execution_mode": { "title": "Execution Mode", "type": "string" },
+          "family_key": { "title": "Family Key", "type": "string" },
+          "input_payload_contract_key": { "title": "Input Payload Contract Key", "type": "string" },
+          "input_policy": { "additionalProperties": true, "title": "Input Policy", "type": "object" },
+          "maximum_inputs": { "title": "Maximum Inputs", "type": "integer" },
+          "minimum_inputs": { "title": "Minimum Inputs", "type": "integer" },
+          "missing_policy": { "additionalProperties": true, "title": "Missing Policy", "type": "object" },
+          "name": { "title": "Name", "type": "string" },
+          "objective_semantics": { "additionalProperties": true, "title": "Objective Semantics", "type": "object" },
+          "ordering_policy": { "title": "Ordering Policy", "type": "string" },
+          "output_payload_contract_key": { "title": "Output Payload Contract Key", "type": "string" },
+          "output_semantics": { "additionalProperties": true, "title": "Output Semantics", "type": "object" },
+          "parameter_preset_definitions": { "items": { "$ref": "#/components/schemas/GraphAggregationPresetOption" }, "title": "Parameter Preset Definitions", "type": "array" },
+          "parameter_presets": { "items": { "type": "string" }, "title": "Parameter Presets", "type": "array" },
+          "selected": { "title": "Selected", "type": "boolean" },
+          "selected_parameter_presets": { "items": { "type": "string" }, "title": "Selected Parameter Presets", "type": "array" },
+          "tie_policy": { "additionalProperties": true, "title": "Tie Policy", "type": "object" }
         },
-        "required": [
-          "family_key",
-          "name",
-          "selected",
-          "minimum_inputs",
-          "maximum_inputs",
-          "parameter_presets",
-          "selected_parameter_presets",
-          "accepted_input_count"
-        ],
+        "required": ["family_key", "name", "algorithm_identity", "objective_semantics", "output_semantics", "execution_mode", "input_payload_contract_key", "output_payload_contract_key", "ordering_policy", "input_policy", "compatibility_policy", "missing_policy", "tie_policy", "selected", "minimum_inputs", "maximum_inputs", "parameter_presets", "parameter_preset_definitions", "selected_parameter_presets", "accepted_input_count"],
         "title": "GraphAggregationOption",
+        "type": "object"
+      },
+      "GraphAggregationPresetOption": {
+        "additionalProperties": false,
+        "properties": {
+          "description": { "title": "Description", "type": "string" },
+          "name": { "title": "Name", "type": "string" },
+          "preset_key": { "title": "Preset Key", "type": "string" },
+          "selected": { "title": "Selected", "type": "boolean" },
+          "semantics": { "additionalProperties": true, "title": "Semantics", "type": "object" },
+          "version_number": { "title": "Version Number", "type": "integer" }
+        },
+        "required": ["preset_key", "name", "description", "version_number", "semantics", "selected"],
+        "title": "GraphAggregationPresetOption",
         "type": "object"
       },
       "GraphCatalogRebasePreviewRequest": {
@@ -3230,6 +3217,8 @@
       "GraphDefenseAllocationPolicyOption": {
         "additionalProperties": false,
         "properties": {
+          "formula_identity": { "title": "Formula Identity", "type": "string" },
+          "research_hypothesis": { "title": "Research Hypothesis", "type": "string" },
           "asset_registry_catalog_version": {
             "title": "Asset Registry Catalog Version",
             "type": "string"
@@ -3306,6 +3295,8 @@
           "family_key",
           "variant_key",
           "name",
+          "formula_identity",
+          "research_hypothesis",
           "version_number",
           "asset_registry_catalog_version",
           "asset_set_key",
@@ -3323,6 +3314,8 @@
       "GraphDefenseOption": {
         "additionalProperties": false,
         "properties": {
+          "allocation_policy_document": { "additionalProperties": true, "title": "Allocation Policy Document", "type": "object" },
+          "allocation_semantics": { "additionalProperties": true, "title": "Allocation Semantics", "type": "object" },
           "allocation_policy": {
             "anyOf": [
               {
@@ -3351,6 +3344,8 @@
             "title": "Name",
             "type": "string"
           },
+          "input_policy": { "additionalProperties": true, "title": "Input Policy", "type": "object" },
+          "research_hypothesis": { "title": "Research Hypothesis", "type": "string" },
           "parameters": {
             "additionalProperties": true,
             "title": "Parameters",
@@ -3420,7 +3415,11 @@
           "family_key",
           "variant_key",
           "name",
+          "allocation_semantics",
+          "research_hypothesis",
           "parameters",
+          "input_policy",
+          "allocation_policy_document",
           "supported_asset_context_keys",
           "selected"
         ],
@@ -3430,6 +3429,8 @@
       "GraphDefenseTimingPolicyOption": {
         "additionalProperties": false,
         "properties": {
+          "formula_identity": { "title": "Formula Identity", "type": "string" },
+          "research_hypothesis": { "title": "Research Hypothesis", "type": "string" },
           "family_key": {
             "title": "Family Key",
             "type": "string"
@@ -3481,6 +3482,8 @@
           "family_key",
           "variant_key",
           "name",
+          "formula_identity",
+          "research_hypothesis",
           "version_number",
           "research_status",
           "supported_frequencies",
@@ -4468,6 +4471,11 @@
             "title": "Name",
             "type": "string"
           },
+          "selection_semantics": { "additionalProperties": true, "title": "Selection Semantics", "type": "object" },
+          "research_hypothesis": { "title": "Research Hypothesis", "type": "string" },
+          "input_payload_contract_key": { "title": "Input Payload Contract Key", "type": "string" },
+          "schedule_policy": { "additionalProperties": true, "title": "Schedule Policy", "type": "object" },
+          "execution_policy": { "additionalProperties": true, "title": "Execution Policy", "type": "object" },
           "parameter_presets": {
             "items": {
               "$ref": "#/components/schemas/GraphStrategyParameterPresetOption"
@@ -4507,7 +4515,12 @@
           "family_key",
           "variant_key",
           "name",
+          "selection_semantics",
+          "research_hypothesis",
           "parameters",
+          "input_payload_contract_key",
+          "schedule_policy",
+          "execution_policy",
           "parameter_presets",
           "supported_frequencies",
           "selected",

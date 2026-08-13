@@ -825,9 +825,9 @@ main:focus { outline: none; }
 .graph-api-state { border: 1px solid var(--green); color: var(--green); font: 10px Consolas, monospace; padding: 8px 10px; text-transform: uppercase; }
 .graph-api-state.pending { border-color: var(--amber); color: #8a5d19; }
 .graph-context-strip { background: var(--line); border: 1px solid var(--line); display: grid; gap: 1px; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 26px 0 24px; }
-.graph-context-strip > * { background: var(--paper); min-height: 72px; padding: 13px; }
+.graph-context-strip > * { background: var(--paper); min-height: 72px; min-width: 0; padding: 13px; }
 .graph-context-strip label, .graph-context-strip > div { color: var(--muted); display: flex; flex-direction: column; font-size: 9px; gap: 8px; text-transform: uppercase; }
-.graph-context-strip strong { color: var(--ink); font: 700 18px Consolas, monospace; }
+.graph-context-strip strong { color: var(--ink); font: 700 18px Consolas, monospace; overflow-wrap: anywhere; }
 .graph-context-strip select { background: transparent; border: 0; border-bottom: 1px solid var(--line); color: var(--ink); font: 11px Consolas, monospace; }
 .graph-context-strip button { background: var(--ink); border: 0; color: var(--paper); cursor: pointer; padding: 0 18px; }
 .graph-stage-nav { border: 1px solid var(--line); display: grid; grid-template-columns: repeat(6, 1fr); margin-bottom: 24px; }
@@ -940,6 +940,19 @@ main:focus { outline: none; }
 .aggregation-card h3 { margin: 0; }
 .aggregation-card code { font-size: 8px; overflow-wrap: anywhere; }
 .aggregation-card button { justify-self: start; }
+.research-rule-card { align-content: start; }
+.research-rule-card > span, .strategy-variant-card > span { color: var(--muted); font-size: 9px; }
+.research-preset-fieldset { margin: 4px 0 0; padding: 10px; }
+.research-preset-option { align-items: start; cursor: pointer; display: grid; gap: 8px; grid-template-columns: auto 1fr; }
+.research-preset-option > span { display: grid; gap: 4px; }
+.research-preset-option > span > div { display: flex; flex-wrap: wrap; gap: 5px; }
+.research-preset-option code { background: #edf0ea; padding: 3px 5px; }
+.strategy-rule-grid { margin: 2px 0 6px; }
+.research-reason { background: #fff4df; border-left: 3px solid var(--amber); color: #72551f !important; padding: 7px 9px; }
+.defense-rule-grid { margin: 0; }
+.defense-policy-card .formula-display { background: var(--paper); margin: 4px 0; }
+.defense-policy-card > div:not(.formula-display):not(.defense-member-list) { display: flex; flex-wrap: wrap; gap: 5px; }
+.defense-policy-card > div code { background: var(--paper); padding: 3px 5px; }
 .defense-package-list { display: grid; gap: 10px; }
 .defense-package-card[aria-busy="true"] { opacity: .72; }
 .defense-package-card.unavailable { background: #ecece8; color: #626b67; }

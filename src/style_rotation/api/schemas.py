@@ -616,13 +616,34 @@ class GraphWorkspaceStage(ApiModel):
     families: list[GraphFeatureFamily]
 
 
+class GraphAggregationPresetOption(ApiModel):
+    preset_key: str
+    name: str
+    description: str
+    version_number: int
+    semantics: dict[str, Any]
+    selected: bool
+
+
 class GraphAggregationOption(ApiModel):
     family_key: str
     name: str
+    algorithm_identity: str
+    objective_semantics: dict[str, Any]
+    output_semantics: dict[str, Any]
+    execution_mode: str
+    input_payload_contract_key: str
+    output_payload_contract_key: str
+    ordering_policy: str
+    input_policy: dict[str, Any]
+    compatibility_policy: dict[str, Any]
+    missing_policy: dict[str, Any]
+    tie_policy: dict[str, Any]
     selected: bool
     minimum_inputs: int
     maximum_inputs: int
     parameter_presets: list[str]
+    parameter_preset_definitions: list[GraphAggregationPresetOption]
     selected_parameter_presets: list[str]
     accepted_input_count: int
 
@@ -642,7 +663,12 @@ class GraphStrategyOption(ApiModel):
     family_key: str
     variant_key: str
     name: str
+    selection_semantics: dict[str, Any]
+    research_hypothesis: str
     parameters: dict[str, Any]
+    input_payload_contract_key: str
+    schedule_policy: dict[str, Any]
+    execution_policy: dict[str, Any]
     parameter_presets: list[GraphStrategyParameterPresetOption]
     supported_frequencies: list[str]
     selected: bool
@@ -654,6 +680,8 @@ class GraphDefenseTimingPolicyOption(ApiModel):
     family_key: str
     variant_key: str
     name: str
+    formula_identity: str
+    research_hypothesis: str
     version_number: int
     research_status: Literal["exploratory", "parity", "formal"]
     supported_frequencies: list[Literal["weekly", "monthly"]]
@@ -672,6 +700,8 @@ class GraphDefenseAllocationPolicyOption(ApiModel):
     family_key: str
     variant_key: str
     name: str
+    formula_identity: str
+    research_hypothesis: str
     version_number: int
     asset_registry_catalog_version: str
     asset_set_key: str
@@ -688,7 +718,11 @@ class GraphDefenseOption(ApiModel):
     family_key: str
     variant_key: str
     name: str
+    allocation_semantics: dict[str, Any]
+    research_hypothesis: str
     parameters: dict[str, Any]
+    input_policy: dict[str, Any]
+    allocation_policy_document: dict[str, Any]
     supported_asset_context_keys: list[str]
     selected: bool
     version_number: int | None = None

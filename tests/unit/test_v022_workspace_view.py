@@ -160,6 +160,39 @@ def test_aggregation_compatibility_disables_non_numeric_final_inputs() -> None:
     assert final_signal["availability"] == "requires_ancestors"
 
 
+def test_aggregation_options_expose_published_rules_and_preset_definitions() -> None:
+    view = _service().preview(
+        WorkspacePreviewIntent(
+            (),
+            ("flat_equal_weight_mean",),
+            "weekly",
+            (("flat_equal_weight_mean", ("signal_equal_v1",)),),
+        )
+    )
+
+    aggregation = next(
+        item for item in view["aggregations"] if item["family_key"] == "flat_equal_weight_mean"
+    )
+    assert aggregation["algorithm_identity"] == "Q18(sum(x_i/n)) in explicit input order"
+    assert aggregation["input_payload_contract_key"] == "final_signal_numeric"
+    assert aggregation["output_payload_contract_key"] == "final_signal_numeric"
+    assert aggregation["missing_policy"] == {"mode": "published_complete_case_policy"}
+    assert aggregation["parameter_preset_definitions"] == [
+        {
+            "preset_key": "signal_equal_v1",
+            "name": "Signal equal weight",
+            "description": "v0.21 Workspace signal-equal compatibility preset.",
+            "version_number": 1,
+            "semantics": {
+                "weight_policy": "equal_direct_inputs",
+                "quantum": "1e-18",
+                "rounding": "half_even",
+            },
+            "selected": True,
+        }
+    ]
+
+
 def test_selected_families_and_variants_are_sorted_first() -> None:
     view = _service().preview(
         WorkspacePreviewIntent(
@@ -282,6 +315,15 @@ def test_strategy_presets_expand_branches_and_use_frozen_asset_context_legality(
     assert view["blockers"] == []
     assert view["summary"]["strategy_branch_count"] == 2
     assert view["strategies"][0]["variant_key"] == "cross_section_rank_top_k_parity"
+    assert view["strategies"][0]["selection_semantics"]["ranking"] == (
+        "descending_higher_is_better"
+    )
+    assert view["strategies"][0]["execution_policy"]["weighting"] == (
+        "equal_selected_assets"
+    )
+    assert view["strategies"][0]["research_hypothesis"].startswith(
+        "A directionally stable cross-sectional score"
+    )
     assert [item["preset_key"] for item in view["strategies"][0]["parameter_presets"][:2]] == [
         "k1",
         "k2",
@@ -363,12 +405,24 @@ def test_composed_defense_exposes_exact_policies_and_selected_first() -> None:
     assert selected["composed"] is True
     assert selected["compatible"] is True
     assert selected["research_status"] == "parity"
+    assert selected["allocation_semantics"] == {
+        "risk_sleeve": 0.8,
+        "defense_sleeve": 0.2,
+        "rebalance_with_strategy": True,
+    }
+    assert selected["research_hypothesis"] == (
+        "A fixed defensive sleeve provides a transparent parity baseline."
+    )
     assert selected["timing_policy"]["variant_key"] == "fixed20_budget"
+    assert selected["timing_policy"]["formula_identity"] == (
+        "defense_budget_equals_published_constant"
+    )
     assert selected["timing_policy"]["rule"]["budget"] == {
         "risk_budget": "0.800000000000000000",
         "defense_budget": "0.200000000000000000",
     }
     allocation = selected["allocation_policy"]
+    assert allocation["formula_identity"] == "published_member_target_weights_sum_to_one"
     assert allocation["asset_set_key"] == "standard_defensive_basket_long_history_v1"
     assert allocation["formal_eligible"] is False
     assert [item["asset_key"] for item in allocation["members"]] == [
