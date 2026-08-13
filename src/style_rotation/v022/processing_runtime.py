@@ -25,6 +25,12 @@ AMIHUD_ILLIQUIDITY_IMPLEMENTATION = "style_rotation.v022.processing.amihud_illiq
 CONTINUOUS_CROSS_SECTIONAL_SIGNAL_IMPLEMENTATION = (
     "style_rotation.v022.processing.continuous_cross_sectional_signal_v1"
 )
+LAGGED_RETURN_IMPLEMENTATION = (
+    "style_rotation.v022.processing.compat.lagged_return_v1"
+)
+MAXIMUM_DRAWDOWN_IMPLEMENTATION = (
+    "style_rotation.v022.processing.compat.maximum_drawdown_v1"
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -150,6 +156,41 @@ def execute_catalog_node(
                 )
             },
         )
+    if implementation_key == LAGGED_RETURN_IMPLEMENTATION:
+        if set(input_ports) != {"close_adj"}:
+            raise ValueError("Lagged return requires only the close_adj input port")
+        if set(parameters) != {"long_window", "skip_window"}:
+            raise ValueError(
+                "Lagged return parameters must contain long_window and skip_window"
+            )
+        long_window = _positive_int(parameters["long_window"], "long_window")
+        skip_window = _positive_int(parameters["skip_window"], "skip_window")
+        if skip_window >= long_window:
+            raise ValueError("skip_window must be smaller than long_window")
+        return CatalogNodeExecution(
+            implementation_key,
+            {
+                "factor_value": lagged_return(
+                    input_ports["close_adj"],
+                    long_window=long_window,
+                    skip_window=skip_window,
+                )
+            },
+        )
+    if implementation_key == MAXIMUM_DRAWDOWN_IMPLEMENTATION:
+        if set(input_ports) != {"close_adj"}:
+            raise ValueError("Maximum drawdown requires only the close_adj input port")
+        if set(parameters) != {"window"}:
+            raise ValueError("Maximum drawdown parameters must contain only window")
+        window = _positive_int(parameters["window"], "window")
+        return CatalogNodeExecution(
+            implementation_key,
+            {
+                "factor_value": maximum_drawdown(
+                    input_ports["close_adj"], window=window
+                )
+            },
+        )
     raise ValueError(f"Unsupported v0.22 Processing implementation: {implementation_key}")
 
 
@@ -218,6 +259,55 @@ def rolling_mean(values: Mapping[PanelKey, Decimal | None], *, window: int) -> P
         ordered = [value for _, value in rows]
         for index, (key, _) in enumerate(rows):
             result[key] = _complete_mean(ordered, index, window)
+    return result
+
+
+def lagged_return(
+    close: Mapping[PanelKey, Decimal | None],
+    *,
+    long_window: int,
+    skip_window: int,
+) -> Panel:
+    if long_window <= 0 or skip_window <= 0:
+        raise ValueError("long_window and skip_window must be positive")
+    if skip_window >= long_window:
+        raise ValueError("skip_window must be smaller than long_window")
+    result: Panel = {}
+    for rows in _by_asset(close).values():
+        for index, (key, _) in enumerate(rows):
+            numerator = rows[index - skip_window][1] if index >= long_window else None
+            denominator = rows[index - long_window][1] if index >= long_window else None
+            result[key] = _ratio_minus_one(numerator, denominator)
+    return result
+
+
+def maximum_drawdown(
+    close: Mapping[PanelKey, Decimal | None], *, window: int
+) -> Panel:
+    if window <= 0:
+        raise ValueError("window must be positive")
+    result: Panel = {}
+    for rows in _by_asset(close).values():
+        ordered = [value for _, value in rows]
+        for index, (key, _) in enumerate(rows):
+            if index + 1 < window:
+                result[key] = None
+                continue
+            sample = ordered[index - window + 1 : index + 1]
+            if any(value is None for value in sample):
+                result[key] = None
+                continue
+            peak: Decimal | None = None
+            minimum = Decimal(0)
+            for value in sample:
+                assert value is not None
+                peak = value if peak is None else max(peak, value)
+                if peak == 0:
+                    result[key] = None
+                    break
+                minimum = min(minimum, value / peak - 1)
+            else:
+                result[key] = abs(minimum)
     return result
 
 

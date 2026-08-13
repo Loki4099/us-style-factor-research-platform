@@ -9,6 +9,8 @@ from style_rotation.v022.processing_runtime import (
     AMIHUD_DAILY_PRIMITIVES_IMPLEMENTATION,
     AMIHUD_ILLIQUIDITY_IMPLEMENTATION,
     CONTINUOUS_CROSS_SECTIONAL_SIGNAL_IMPLEMENTATION,
+    LAGGED_RETURN_IMPLEMENTATION,
+    MAXIMUM_DRAWDOWN_IMPLEMENTATION,
     MOVING_AVERAGE_RATIO_IMPLEMENTATION,
     PRICE_CROSS_ABOVE_MA_IMPLEMENTATION,
     TOTAL_RETURN_IMPLEMENTATION,
@@ -183,3 +185,33 @@ def test_catalog_stage3_dispatches_directional_cross_sectional_signal() -> None:
     assert result.output_ports["signal_score"][("C", session)] == Decimal(
         "-1.000000000000000000"
     )
+
+
+def test_catalog_lagged_return_and_drawdown_variants_use_typed_dispatch() -> None:
+    catalog = load_catalog_release(
+        PROJECT_ROOT / "v0.22/catalogs/releases/catalog_release.v0.22.6.json"
+    ).bundle.processing
+    supported = tuple(
+        node
+        for node in catalog.nodes
+        if node.implementation_key
+        in {LAGGED_RETURN_IMPLEMENTATION, MAXIMUM_DRAWDOWN_IMPLEMENTATION}
+    )
+    assert len(supported) == 4
+    start = date(2024, 1, 1)
+    close: Panel = {
+        ("A", start + timedelta(days=offset)): Decimal(100 + offset)
+        for offset in range(300)
+    }
+    close[("A", start + timedelta(days=250))] = Decimal("75")
+
+    for node in supported:
+        execution = execute_catalog_node(
+            node.implementation_key,
+            parameters=node.parameters,
+            input_ports={"close_adj": close},
+        )
+        assert set(execution.output_ports) == {"factor_value"}
+        assert execution.output_ports["factor_value"][
+            ("A", start + timedelta(days=299))
+        ] is not None
