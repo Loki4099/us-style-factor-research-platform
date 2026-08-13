@@ -7,7 +7,9 @@ from pathlib import Path
 from style_rotation.v022.catalog import load_catalog_release
 from style_rotation.v022.processing_runtime import (
     AMIHUD_DAILY_PRIMITIVES_IMPLEMENTATION,
+    AMIHUD_ILLIQUIDITY_IMPLEMENTATION,
     MOVING_AVERAGE_RATIO_IMPLEMENTATION,
+    PRICE_CROSS_ABOVE_MA_IMPLEMENTATION,
     TOTAL_RETURN_IMPLEMENTATION,
     Panel,
     cross_sectional_centered_rank,
@@ -130,3 +132,31 @@ def test_catalog_amihud_node_dispatches_three_atomic_outputs() -> None:
     }
     assert result.output_ports["simple_return"][("A", sessions[1])] == Decimal("0.02")
     assert result.output_ports["dollar_volume"][("A", sessions[1])] == Decimal("102000")
+
+
+def test_catalog_stage2_nodes_dispatch_from_intermediate_panels() -> None:
+    start = date(2026, 1, 1)
+    ratio = {
+        ("A", start): Decimal("-0.01"),
+        ("A", start + timedelta(days=1)): Decimal("0.01"),
+    }
+    impact = {
+        ("A", start + timedelta(days=offset)): Decimal(offset + 1)
+        for offset in range(20)
+    }
+
+    cross = execute_catalog_node(
+        PRICE_CROSS_ABOVE_MA_IMPLEMENTATION,
+        parameters={"short_window": 1, "long_window": 200},
+        input_ports={"ma_ratio": ratio},
+    )
+    rolling = execute_catalog_node(
+        AMIHUD_ILLIQUIDITY_IMPLEMENTATION,
+        parameters={"window": 20},
+        input_ports={"daily_price_impact": impact},
+    )
+
+    assert cross.output_ports["event_score"][("A", start + timedelta(days=1))] == 1
+    assert rolling.output_ports["rolling_mean_impact"][
+        ("A", start + timedelta(days=19))
+    ] == Decimal("10.5")

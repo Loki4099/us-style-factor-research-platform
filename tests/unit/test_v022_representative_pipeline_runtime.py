@@ -29,6 +29,7 @@ from style_rotation.v022.representative_pipeline_runtime import (
     MATERIALIZED_FEATURE_KEYS,
     CatalogMultiOutputPublicationTarget,
     CatalogStage1PublicationTarget,
+    CatalogStage2PublicationTarget,
     FrozenRawInputs,
     PublishedRawPayload,
     PublishedRawPayloadBundle,
@@ -41,6 +42,7 @@ from style_rotation.v022.representative_pipeline_runtime import (
     materialize_representative_processing,
     publish_catalog_multi_output_stage1_node,
     publish_catalog_stage1_node_outputs,
+    publish_catalog_stage2_node_output,
 )
 from style_rotation.v022.runtime_contract import V022RuntimeDataError
 
@@ -252,6 +254,71 @@ def test_catalog_amihud_node_publishes_three_outputs_atomically(
 
     assert set(result.outputs) == set(target.outputs)
     assert observed_ports == ["daily_price_impact", "dollar_volume", "simple_return"]
+
+
+def test_catalog_stage2_node_publishes_from_intermediate_points(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    from style_rotation.v022 import representative_pipeline_runtime as runtime
+
+    raw = _raw_inputs()
+    source = execute_representative_snapshot(raw).features[
+        "moving_average_ratio__s1_l200"
+    ]
+    sessions = tuple(sorted({item.session_date for item in source}))
+    plan = IncrementalRunPlan(
+        IncrementalExecutionContract(
+            "full_recompute", ("asset_id",), 1, 0, "from_revised_session_forward"
+        ),
+        sessions,
+        (
+            PartitionWork(
+                "e" * 64,
+                {"asset_id": "all"},
+                sessions,
+                sessions,
+                "f" * 64,
+                "execute",
+                None,
+            ),
+        ),
+    )
+    target = CatalogStage2PublicationTarget(
+        "price_cross_above_ma__s1_l200",
+        "style_rotation.v022.processing.price_cross_above_ma_v1",
+        {"short_window": 1, "long_window": 200},
+        "ma_ratio",
+        "event_score",
+        "event_score",
+        "final_signal_numeric",
+        uuid.uuid4(),
+        plan,
+    )
+    observed_rows: list[int] = []
+
+    def publish(_engine: object, **kwargs: Any) -> PublishedNodeOutput:
+        table = pq.read_table(io.BytesIO(kwargs["executed_payloads"][0].content))
+        observed_rows.append(table.num_rows)
+        return PublishedNodeOutput(
+            target.node_run_id,
+            uuid.uuid4(),
+            uuid.uuid4(),
+            (uuid.uuid4(),),
+            1,
+            0,
+            False,
+        )
+
+    monkeypatch.setattr(runtime, "publish_node_output", publish)
+    result = publish_catalog_stage2_node_output(
+        cast(Any, object()),
+        object_store=LocalPayloadObjectStore(tmp_path),
+        inputs=source,
+        target=target,
+    )
+
+    assert set(result.outputs) == {"price_cross_above_ma__s1_l200"}
+    assert observed_rows == [len(source)]
 
 
 def test_materialize_representative_processing_builds_stage1_and_terminal_node_targets(

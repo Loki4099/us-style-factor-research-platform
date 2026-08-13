@@ -18,6 +18,10 @@ MOVING_AVERAGE_RATIO_IMPLEMENTATION = (
 AMIHUD_DAILY_PRIMITIVES_IMPLEMENTATION = (
     "style_rotation.v022.processing.amihud_daily_primitives_v1"
 )
+PRICE_CROSS_ABOVE_MA_IMPLEMENTATION = (
+    "style_rotation.v022.processing.price_cross_above_ma_v1"
+)
+AMIHUD_ILLIQUIDITY_IMPLEMENTATION = "style_rotation.v022.processing.amihud_illiquidity_v1"
 
 
 @dataclass(frozen=True, slots=True)
@@ -91,6 +95,37 @@ def execute_catalog_node(
                 "simple_return": simple_return,
                 "dollar_volume": dollar_volume,
                 "daily_price_impact": daily_price_impact,
+            },
+        )
+    if implementation_key == PRICE_CROSS_ABOVE_MA_IMPLEMENTATION:
+        if set(input_ports) != {"ma_ratio"}:
+            raise ValueError("Price crossover requires only the ma_ratio input port")
+        if set(parameters) != {"short_window", "long_window"}:
+            raise ValueError(
+                "Price crossover parameters must contain short_window and long_window"
+            )
+        short_window = _positive_int(parameters["short_window"], "short_window")
+        long_window = _positive_int(parameters["long_window"], "long_window")
+        if short_window > long_window:
+            raise ValueError("short_window cannot exceed long_window")
+        return CatalogNodeExecution(
+            implementation_key,
+            {"event_score": price_cross_above_ma(input_ports["ma_ratio"])},
+        )
+    if implementation_key == AMIHUD_ILLIQUIDITY_IMPLEMENTATION:
+        if set(input_ports) != {"daily_price_impact"}:
+            raise ValueError(
+                "Amihud illiquidity requires only the daily_price_impact input port"
+            )
+        if set(parameters) != {"window"}:
+            raise ValueError("Amihud illiquidity parameters must contain only window")
+        window = _positive_int(parameters["window"], "window")
+        return CatalogNodeExecution(
+            implementation_key,
+            {
+                "rolling_mean_impact": rolling_mean(
+                    input_ports["daily_price_impact"], window=window
+                )
             },
         )
     raise ValueError(f"Unsupported v0.22 Processing implementation: {implementation_key}")

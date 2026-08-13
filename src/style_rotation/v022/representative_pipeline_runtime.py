@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import uuid
@@ -169,8 +170,29 @@ class CatalogMultiOutputPublicationTarget:
 
 
 @dataclass(frozen=True, slots=True)
+class CatalogStage2PublicationTarget:
+    feature_variant_key: str
+    implementation_key: str
+    parameters: Mapping[str, object]
+    input_port_key: str
+    output_port_key: str
+    output_unit: str
+    output_contract_key: str
+    node_run_id: uuid.UUID
+    plan: IncrementalRunPlan
+
+
+@dataclass(frozen=True, slots=True)
 class PublishedRepresentativeNodeOutputs:
     outputs: Mapping[str, PublishedNodeOutput]
+
+
+@dataclass(frozen=True, slots=True)
+class PublishedFeatureManifest:
+    feature_variant_key: str
+    payload_manifest_id: uuid.UUID
+    manifest_artifact_id: uuid.UUID
+    manifest_hash: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -471,6 +493,147 @@ def encode_intermediate_numeric_parquet(
         write_statistics=True,
     )
     return buffer.getvalue()
+
+
+def read_intermediate_numeric_manifest(
+    engine: Engine,
+    *,
+    object_store: LocalPayloadObjectStore,
+    manifest: PublishedFeatureManifest,
+    asset_keys: Mapping[uuid.UUID, str],
+) -> tuple[RepresentativeFeaturePoint, ...]:
+    """Read one exact published intermediate_numeric_feature v1 Manifest."""
+
+    with engine.connect() as connection:
+        header = connection.execute(
+            text(
+                """
+                SELECT manifest.artifact_id,manifest.manifest_hash,
+                       manifest.partition_count,manifest.materialization_state,
+                       artifact.status,family.contract_key,contract.version_number,
+                       encoding.encoding_key,encoding.version_number AS encoding_version
+                  FROM data.payload_manifest manifest
+                  JOIN lineage.artifact artifact
+                    ON artifact.artifact_id=manifest.artifact_id
+                  JOIN data.payload_contract_version contract
+                    ON contract.payload_contract_version_id=
+                       manifest.payload_contract_version_id
+                  JOIN data.payload_contract_family family
+                    ON family.payload_contract_family_id=
+                       contract.payload_contract_family_id
+                  JOIN data.physical_encoding_version encoding
+                    ON encoding.physical_encoding_version_id=
+                       manifest.physical_encoding_version_id
+                 WHERE manifest.payload_manifest_id=:manifest
+                """
+            ),
+            {"manifest": manifest.payload_manifest_id},
+        ).mappings().one_or_none()
+        partitions = tuple(
+            connection.execute(
+                text(
+                    """
+                    SELECT link.ordinal,object.storage_uri,object.object_content_hash,
+                           object.byte_size,object.object_state,
+                           object.verification_status,object.verified_at
+                      FROM data.payload_manifest_partition link
+                      JOIN data.payload_partition partition
+                        ON partition.payload_partition_id=link.payload_partition_id
+                      JOIN data.payload_object object
+                        ON object.payload_object_id=partition.payload_object_id
+                     WHERE link.payload_manifest_id=:manifest
+                     ORDER BY link.ordinal
+                    """
+                ),
+                {"manifest": manifest.payload_manifest_id},
+            ).mappings()
+        )
+    if (
+        header is None
+        or header["artifact_id"] != manifest.manifest_artifact_id
+        or header["manifest_hash"] != manifest.manifest_hash
+        or header["status"] != "published"
+        or header["materialization_state"] != "materialized"
+        or header["contract_key"] != "intermediate_numeric_feature"
+        or header["version_number"] != 1
+        or header["encoding_key"] != CANONICAL_ENCODING_KEY
+        or header["encoding_version"] != CANONICAL_ENCODING_VERSION
+        or header["partition_count"] != len(partitions)
+        or not partitions
+    ):
+        raise V022RuntimeDataError(
+            "processing_intermediate_manifest_invalid",
+            "Stage-2 input is not its exact published intermediate Manifest",
+        )
+    points: list[RepresentativeFeaturePoint] = []
+    for ordinal, partition in enumerate(partitions):
+        if (
+            partition["ordinal"] != ordinal
+            or partition["object_state"] != "published"
+            or partition["verification_status"] != "verified"
+            or partition["verified_at"] is None
+        ):
+            raise V022RuntimeDataError(
+                "processing_intermediate_object_unverified",
+                "Stage-2 input requires contiguous verified Payload Objects",
+            )
+        content = object_store.read(partition["storage_uri"])
+        if (
+            len(content) != partition["byte_size"]
+            or hashlib.sha256(content).hexdigest() != partition["object_content_hash"]
+        ):
+            raise V022RuntimeDataError(
+                "processing_intermediate_object_mismatch",
+                "Stage-2 input bytes differ from their frozen object identity",
+            )
+        points.extend(_parse_intermediate_numeric_parquet(content, asset_keys))
+    ordered = tuple(points)
+    if ordered != tuple(
+        sorted(ordered, key=lambda item: (item.session_date, str(item.asset_id)))
+    ):
+        raise V022RuntimeContractError(
+            "processing_intermediate_manifest_not_canonical",
+            "Stage-2 input rows are not in canonical order",
+        )
+    return ordered
+
+
+def _parse_intermediate_numeric_parquet(
+    content: bytes, asset_keys: Mapping[uuid.UUID, str]
+) -> tuple[RepresentativeFeaturePoint, ...]:
+    try:
+        table = pq.read_table(io.BytesIO(content))
+    except Exception as error:
+        raise V022RuntimeDataError(
+            "processing_intermediate_payload_unreadable",
+            "Stage-2 input is not readable canonical Parquet",
+        ) from error
+    if not table.schema.equals(_intermediate_numeric_arrow_schema(), check_metadata=False):
+        raise V022RuntimeContractError(
+            "processing_intermediate_payload_schema_mismatch",
+            "Stage-2 input does not satisfy intermediate_numeric_feature v1",
+        )
+    result: list[RepresentativeFeaturePoint] = []
+    for row in table.to_pylist():
+        asset_id = uuid.UUID(str(row["asset_id"]))
+        asset_key = asset_keys.get(asset_id)
+        if asset_key is None:
+            raise V022RuntimeDataError(
+                "processing_intermediate_asset_unfrozen",
+                "Stage-2 input contains an Asset outside the frozen context",
+            )
+        result.append(
+            RepresentativeFeaturePoint(
+                asset_id,
+                asset_key,
+                row["session_date"],
+                row["feature_value"],
+                row["known_at"].astimezone(UTC),
+                row["input_revision"],
+                row["missing_reason"],
+            )
+        )
+    return tuple(result)
 
 
 def publish_frozen_market_raw_payloads(
@@ -1151,6 +1314,117 @@ def publish_catalog_multi_output_stage1_node(
             variant: published_by_port[port]
             for variant, (port, _unit) in target.outputs.items()
         }
+    )
+
+
+def publish_catalog_stage2_node_output(
+    engine: Engine,
+    *,
+    object_store: LocalPayloadObjectStore,
+    inputs: tuple[RepresentativeFeaturePoint, ...],
+    target: CatalogStage2PublicationTarget,
+) -> PublishedRepresentativeNodeOutputs:
+    """Execute one supported Stage-2 Node from an exact intermediate Manifest."""
+
+    panel: Panel = {
+        (item.asset_key, item.session_date): item.value for item in inputs
+    }
+    if len(panel) != len(inputs):
+        raise V022RuntimeDataError(
+            "catalog_stage2_input_duplicate",
+            "Stage-2 input contains duplicate Asset/session rows",
+        )
+    execution = execute_catalog_node(
+        target.implementation_key,
+        parameters=target.parameters,
+        input_ports={target.input_port_key: panel},
+    )
+    if set(execution.output_ports) != {target.output_port_key}:
+        raise V022RuntimeContractError(
+            "catalog_stage2_output_port_mismatch",
+            "Stage-2 execution output differs from its frozen Catalog port",
+        )
+    indexed = {(item.asset_key, item.session_date): item for item in inputs}
+    points = tuple(
+        RepresentativeFeaturePoint(
+            source.asset_id,
+            source.asset_key,
+            source.session_date,
+            value,
+            source.known_at,
+            source.input_revision,
+            "insufficient_history" if value is None else None,
+        )
+        for key, value in sorted(
+            execution.output_ports[target.output_port_key].items(),
+            key=lambda item: (item[0][1], str(indexed[item[0]].asset_id)),
+        )
+        for source in (indexed[key],)
+    )
+    payloads: list[ExecutedPartitionPayload] = []
+    for work in target.plan.partitions:
+        if work.disposition != "execute":
+            raise V022RuntimeContractError(
+                "catalog_stage2_reuse_unsupported",
+                "The initial Stage-2 publisher requires fresh partitions",
+            )
+        selected = tuple(
+            item for item in points if item.session_date in work.output_sessions
+        )
+        if not selected:
+            raise V022RuntimeDataError(
+                "catalog_stage2_partition_empty",
+                "A planned Stage-2 partition has no calculated rows",
+            )
+        content = (
+            encode_representative_final_signal_parquet(selected)
+            if target.output_contract_key == "final_signal_numeric"
+            else encode_intermediate_numeric_parquet(selected, unit=target.output_unit)
+        )
+        payloads.append(
+            ExecutedPartitionPayload(
+                work.partition_key_hash,
+                content,
+                {
+                    "feature_variant_key": target.feature_variant_key,
+                    "missing_count": sum(item.value is None for item in selected),
+                    "finite_count": sum(item.value is not None for item in selected),
+                },
+            )
+        )
+    published = publish_node_output(
+        engine,
+        object_store=object_store,
+        node_run_id=target.node_run_id,
+        output_port_key=target.output_port_key,
+        plan=target.plan,
+        executed_payloads=tuple(payloads),
+        retention_class="research",
+    )
+    return PublishedRepresentativeNodeOutputs({target.feature_variant_key: published})
+
+
+def execute_catalog_stage2_from_manifest(
+    engine: Engine,
+    *,
+    object_store: LocalPayloadObjectStore,
+    input_manifest: PublishedFeatureManifest,
+    asset_keys: Mapping[uuid.UUID, str],
+    target: CatalogStage2PublicationTarget,
+) -> PublishedRepresentativeNodeOutputs:
+    """Read one exact Stage-1 Manifest, execute Stage 2, and publish its Node output."""
+
+    inputs = read_intermediate_numeric_manifest(
+        engine,
+        object_store=object_store,
+        manifest=input_manifest,
+        asset_keys=asset_keys,
+    )
+    return publish_catalog_stage2_node_output(
+        engine,
+        object_store=object_store,
+        inputs=inputs,
+        target=target,
     )
 
 
