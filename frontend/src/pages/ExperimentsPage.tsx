@@ -151,7 +151,7 @@ function V022TypedResults({ data, chinese }: { data: GraphSuiteResults; chinese:
 }
 
 function V022ResultCard({ result, chinese }: { result: GraphSuiteResult; chinese: boolean }) {
-  const [view, setView] = useState<"overview" | "quality" | "lineage">("overview");
+  const [view, setView] = useState<"overview" | "elements" | "quality" | "lineage">("overview");
   const diagnostic = result.diagnostic;
   return <article className="catalog-card v022-result-card">
       <div className="section-heading"><div><p className="eyebrow">{result.outcome} / {result.quality_status}</p><h3>{result.effective_start} → {result.effective_end}</h3></div><Link className="arrow-link" to={`/artifacts/${result.result_artifact_id}`}>{chinese ? "查看血缘" : "Open lineage"} →</Link></div>
@@ -162,14 +162,14 @@ function V022ResultCard({ result, chinese }: { result: GraphSuiteResult; chinese
         <div><span>Manifest</span><strong>{result.payload_manifest_id}</strong></div>
       </div>
       <div className="v022-result-tabs" role="tablist" aria-label={chinese ? "结果视图" : "Result views"}>
-        {(["overview", "quality", "lineage"] as const).map((item) => <button
+        {(["overview", "elements", "quality", "lineage"] as const).map((item) => <button
           aria-selected={view === item}
           className={view === item ? "active" : ""}
           key={item}
           onClick={() => setView(item)}
           role="tab"
           type="button"
-        >{{ overview: chinese ? "收益概览" : "Performance", quality: chinese ? "数据质量" : "Data quality", lineage: chinese ? "证据与血缘" : "Evidence & lineage" }[item]}</button>)}
+        >{{ overview: chinese ? "收益概览" : "Performance", elements: chinese ? "元素诊断" : "Element diagnostics", quality: chinese ? "数据质量" : "Data quality", lineage: chinese ? "证据与血缘" : "Evidence & lineage" }[item]}</button>)}
       </div>
       {view === "overview" && <div className="experiment-metrics v022-diagnostic-metrics">
         {diagnostic.metrics.map((metric) => <div key={`${metric.metric_group}:${metric.metric_key}`}>
@@ -178,6 +178,31 @@ function V022ResultCard({ result, chinese }: { result: GraphSuiteResult; chinese
           <small>{chinese ? `${metric.observation_count} 个观测` : `${metric.observation_count} observations`}</small>
         </div>)}
         {!diagnostic.metrics.length && <p className="factor-empty-note">{chinese ? "该终态结果没有可发布的收益指标。" : "This terminal result has no publishable performance metrics."}</p>}
+      </div>}
+      {view === "elements" && <div className="v022-element-diagnostics">
+        <p className="v022-diagnostic-note">{chinese
+          ? "以下指标使用冻结的直接 Stage 3 输入与同一 Evaluation Target，仅用于辅助研究，不表示因果归因。"
+          : "Metrics use the frozen direct Stage 3 inputs and the same Evaluation Target. They support research diagnosis and are not causal attribution."}</p>
+        {diagnostic.elements.map((element) => {
+          const document = element.diagnostic_document;
+          return <article className="v022-element-diagnostic-card" key={element.result_element_diagnostic_id}>
+            <header><div><p className="eyebrow">STAGE {document.stage_no} / {document.research_direction}</p><h4><ResearchKey value={document.feature_variant_key} /></h4></div><Link className="arrow-link" to={`/artifacts/${element.artifact_id}`}>{chinese ? "诊断血缘" : "Diagnostic lineage"} →</Link></header>
+            <div className="v022-element-context">
+              <div><span>{chinese ? "评价目标" : "Evaluation target"}</span><strong><ResearchKey value={document.target_key} /></strong></div>
+              <div><span>{chinese ? "覆盖区间" : "Coverage"}</span><strong>{document.coverage_start} → {document.coverage_end}</strong></div>
+              <div><span>{chinese ? "有效 IC 期数" : "Valid IC periods"}</span><strong>{document.valid_ic_count} / {document.evaluation_period_count}</strong></div>
+              <div><span>{chinese ? "观测覆盖" : "Observed coverage"}</span><strong>{document.observed_value_count} / {document.expected_observation_count}</strong></div>
+            </div>
+            <div className="experiment-metrics v022-element-metrics">{document.metrics.map((metric) => <div key={metric.metric_key}>
+              <span><ResearchKey value={metric.metric_key} /></span>
+              <strong>{formatElementMetric(metric)}</strong>
+              {metric.reason_code && <small>{metric.reason_code}</small>}
+            </div>)}</div>
+          </article>;
+        })}
+        {!diagnostic.elements.length && <p className="factor-empty-note">{chinese
+          ? "该结果的逐元素诊断尚未发布。"
+          : "Direct-element diagnostics have not been published for this result yet."}</p>}
       </div>}
       {view === "quality" && <div className="v022-diagnostic-grid">
         <div><span>{chinese ? "质量结论" : "Quality status"}</span><strong>{diagnostic.quality.status}</strong></div>
@@ -205,6 +230,15 @@ const formatDiagnosticMetric = (metric: GraphSuiteResult["diagnostic"]["metrics"
   const value = Number(metric.value);
   if (!Number.isFinite(value)) return metric.value;
   return percentageMetrics.has(metric.metric_key) ? ratio(value) : decimal(value);
+};
+
+const elementPercentageMetrics = new Set(["coverage_ratio", "positive_ic_ratio"]);
+
+const formatElementMetric = (metric: GraphSuiteResult["diagnostic"]["elements"][number]["diagnostic_document"]["metrics"][number]) => {
+  if (metric.value == null) return metric.reason_code ?? "—";
+  const value = Number(metric.value);
+  if (!Number.isFinite(value)) return metric.value;
+  return elementPercentageMetrics.has(metric.metric_key) ? ratio(value) : decimal(value);
 };
 
 function LegacyExperimentsPage() {

@@ -680,7 +680,28 @@ test("v0.22 experiment reads typed Suite results without querying the v0.21 over
           evidence_class: "locked_historical_test", common_evaluation_panel_id: "00000000-0000-4000-8000-000000000414",
           common_evaluation_panel_fingerprint: "1".repeat(64),
         },
-        elements: [],
+        elements: [{
+          result_element_diagnostic_id: "00000000-0000-4000-8000-000000000415",
+          artifact_id: "00000000-0000-4000-8000-000000000416",
+          diagnostic_fingerprint: "2".repeat(64),
+          diagnostic_document: {
+            compiled_feature_occurrence_id: "00000000-0000-4000-8000-000000000417",
+            feature_variant_key: "return_continuation__w20", stage_no: 3,
+            payload_manifest_id: "00000000-0000-4000-8000-000000000418",
+            manifest_artifact_id: "00000000-0000-4000-8000-000000000419",
+            manifest_hash: "3".repeat(64), research_direction: "positive",
+            target_key: "weekly_next_open_to_next_open",
+            target_version_id: "00000000-0000-4000-8000-000000000420",
+            target_version_artifact_id: "00000000-0000-4000-8000-000000000421",
+            frequency: "weekly", coverage_start: "2024-01-05", coverage_end: "2024-12-27",
+            expected_observation_count: 208, observed_value_count: 198,
+            missing_value_count: 10, evaluation_period_count: 52, valid_ic_count: 50,
+            metrics: [
+              { metric_key: "coverage_ratio", value: "0.95", reason_code: null },
+              { metric_key: "mean_rank_ic", value: "0.08", reason_code: null },
+            ],
+          },
+        }],
       },
     }],
   };
@@ -690,6 +711,10 @@ test("v0.22 experiment reads typed Suite results without querying the v0.21 over
   expect(await screen.findByRole("heading", { name: "v0.22 strategy experiment" })).toBeInTheDocument();
   expect(await screen.findByRole("heading", { name: "Portfolio Cell results" })).toBeInTheDocument();
   expect(screen.getByText("12%")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("tab", { name: "Element diagnostics" }));
+  expect(screen.getByText("50 / 52")).toBeInTheDocument();
+  expect(screen.getByText("95%")).toBeInTheDocument();
+  expect(screen.getByText(/not causal attribution/i)).toBeInTheDocument();
   fireEvent.click(screen.getByRole("tab", { name: "Data quality" }));
   expect(screen.getByText("252")).toBeInTheDocument();
   expect(screen.getByText("spy")).toBeInTheDocument();

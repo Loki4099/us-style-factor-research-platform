@@ -50,6 +50,15 @@
 .v022-diagnostic-grid > div.wide { grid-column: 1 / -1; }
 .v022-diagnostic-grid span { color: var(--muted); font-size: .72rem; }
 .v022-diagnostic-grid strong, .v022-diagnostic-grid a { overflow-wrap: anywhere; }
+.v022-element-diagnostics { display: grid; gap: .85rem; }
+.v022-diagnostic-note { border-left: 3px solid var(--accent); color: var(--muted); margin: 0; padding: .6rem .8rem; }
+.v022-element-diagnostic-card { border: 1px solid var(--line); border-radius: 12px; display: grid; gap: .8rem; padding: 1rem; }
+.v022-element-diagnostic-card > header { align-items: start; display: flex; justify-content: space-between; gap: 1rem; }
+.v022-element-diagnostic-card h4 { margin: .2rem 0 0; }
+.v022-element-context { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .5rem; }
+.v022-element-context > div { background: color-mix(in srgb, var(--paper) 82%, var(--green-soft)); border: 1px solid var(--line); display: grid; gap: .25rem; padding: .65rem; }
+.v022-element-context span, .v022-element-metrics small { color: var(--muted); font-size: .72rem; }
+.v022-element-context strong { overflow-wrap: anywhere; }
 .experiment-audit-row { display: grid; grid-template-columns: auto 1fr; gap: .65rem; align-items: start; padding: .55rem 0; border-bottom: 1px solid var(--line); }
 .experiment-audit-row p { margin: .18rem 0 0; color: var(--muted); font-size: .78rem; }
 .experiment-pagination { align-items: center; display: flex; gap: .8rem; justify-content: flex-end; padding-top: 1rem; }
@@ -118,14 +127,14 @@
 .product-ranking.compact .section-heading { margin-bottom: .5rem; }
 
 @media (max-width: 900px) {
-  .experiment-detail-strip, .experiment-detail-grid { grid-template-columns: 1fr 1fr; }
+  .experiment-detail-strip, .experiment-detail-grid, .v022-element-context { grid-template-columns: 1fr 1fr; }
   .experiment-detail-grid > article:first-child { grid-column: 1 / -1; }
   .ranking-context { grid-template-columns: 1fr 1fr; }
   .decision-assets { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 620px) {
-  .experiment-detail-strip, .experiment-detail-grid, .experiment-metrics { grid-template-columns: 1fr; }
+  .experiment-detail-strip, .experiment-detail-grid, .experiment-metrics, .v022-element-context { grid-template-columns: 1fr; }
   .experiment-detail-grid > article:first-child { grid-column: auto; }
   .ranking-controls { display: grid; width: 100%; }
   .ranking-context { grid-template-columns: 1fr; }
