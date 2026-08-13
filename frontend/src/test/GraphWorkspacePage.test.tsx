@@ -6,6 +6,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 import {
   api,
   ApiClientError,
+  type AssetCatalogResponse,
   type GraphDraftSnapshotResponse,
   type GraphStageFamilyPageResponse,
   type GraphWorkspacePreviewResponse,
@@ -356,7 +357,14 @@ function snapshot(
         ? [{ feature_key: "return_continuation__w120", stage_no: 3 }]
         : [],
     },
-    asset_context: { asset_context_key: "us_style_rotation_4_etf_sample_v1" },
+    asset_context: {
+      asset_context_key: "us_style_rotation_4_etf_sample_v1",
+      selection_kind: "fixed_asset_set",
+      members: [
+        { ordinal: 0, security_id: "00000000-0000-4000-8000-000000000011", security_key: "iwf", instrument_type: "Equity ETF" },
+        { ordinal: 1, security_id: "00000000-0000-4000-8000-000000000012", security_key: "iwd", instrument_type: "Equity ETF" },
+      ],
+    },
     resolved_data_binding: { data_input_keys: ["canonical_market_bars"] },
     derived_view: view,
     applied: true,
@@ -396,6 +404,91 @@ beforeEach(async () => {
   vi.spyOn(api, "graphStageFamilies").mockImplementation(
     async (_draftId, input) => familyPage(input.stageNo),
   );
+});
+
+function universeAssetCatalog(): AssetCatalogResponse {
+  const item = (
+    securityId: string,
+    symbol: string,
+    name: string,
+    instrumentType: string,
+    categoryKey: string,
+    selectable = true,
+  ): AssetCatalogResponse["items"][number] => ({
+    security_id: securityId,
+    asset_id: securityId,
+    asset_key: symbol.toLocaleLowerCase(),
+    name,
+    category_key: categoryKey,
+    asset_class: categoryKey,
+    instrument_type: instrumentType,
+    status: "active",
+    symbol,
+    aliases: [],
+    venue_mic: "XNYS",
+    currency: "USD",
+    calendar_key: "XNYS",
+    tradability: selectable ? "tradable" : "reference_only",
+    tags: [],
+    maturity: "research_ready",
+    target_maturity: "research_ready",
+    missing_requirements: [],
+    canonical_data_available: true,
+    selectable,
+    data_inputs: [],
+  });
+  const items = [
+    item("00000000-0000-4000-8000-000000000011", "IWF", "iShares Russell 1000 Growth", "Equity ETF", "equity_etfs"),
+    item("00000000-0000-4000-8000-000000000012", "IWD", "iShares Russell 1000 Value", "Equity ETF", "equity_etfs"),
+    item("00000000-0000-4000-8000-000000000021", "AAPL", "Apple", "Common Stock", "stocks"),
+    item("00000000-0000-4000-8000-000000000022", "MSFT", "Microsoft", "Common Stock", "stocks"),
+    item("00000000-0000-4000-8000-000000000031", "SPX", "S&P 500 Index", "Index", "indices", false),
+  ];
+  return {
+    context: { api_version: "v2", system_version: "0.22.0", read_only: false },
+    quality: { state: "ok", codes: [] },
+    release_artifact_id: "00000000-0000-4000-8000-000000000099",
+    release_version_number: 1,
+    catalog_version: "0.21.1",
+    as_of_date: "2026-08-13",
+    total: items.length,
+    limit: items.length,
+    offset: 0,
+    categories: [],
+    asset_sets: [],
+    items,
+  };
+}
+
+test("Universe Builder replaces the candidate universe with one homogeneous stock selection", async () => {
+  vi.spyOn(api, "allAssets").mockResolvedValue(universeAssetCatalog());
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter><GraphDraftProvider><GraphWorkspacePage view="context" /></GraphDraftProvider></MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+  expect(await screen.findByRole("heading", { name: "选择参与信号排名与持仓构建的资产" })).toBeInTheDocument();
+  fireEvent.click(await screen.findByRole("checkbox", { name: /IWF/ }));
+  fireEvent.click(screen.getByRole("checkbox", { name: /IWD/ }));
+  fireEvent.click(screen.getByRole("checkbox", { name: /AAPL/ }));
+  fireEvent.click(screen.getByRole("checkbox", { name: /MSFT/ }));
+  fireEvent.click(screen.getByRole("button", { name: "保存为新修订" }));
+
+  await waitFor(() => expect(api.applyGraphDraftEvent).toHaveBeenCalledWith(
+    "11111111-1111-4111-8111-111111111111",
+    {
+      expectedRevision: 1,
+      eventType: "set_asset_selection",
+      event: {
+        security_ids: [
+          "00000000-0000-4000-8000-000000000021",
+          "00000000-0000-4000-8000-000000000022",
+        ],
+      },
+    },
+  ));
 });
 
 test("final signal selection is persisted as a draft event and pinned", async () => {

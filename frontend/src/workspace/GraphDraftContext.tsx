@@ -53,6 +53,7 @@ interface GraphDraftContextValue {
   setStrategyPresets: (strategyKey: string, presetKeys: string[]) => Promise<void>;
   toggleDefense: (defenseKey: string, selected: boolean) => Promise<void>;
   setFrequency: (frequency: "weekly" | "monthly") => Promise<void>;
+  setAssetSelection: (securityIds: string[]) => Promise<void>;
   loadRepresentative: () => Promise<void>;
   cloneRevision: () => Promise<void>;
   previewCatalogRebase: () => Promise<void>;
@@ -332,6 +333,13 @@ export function GraphDraftProvider({ children }: { children: ReactNode }) {
       if (!snapshot || snapshot.intent.frequency === frequency) return;
       await enqueueEvent("set_frequency", { frequency });
     },
+    setAssetSelection: (securityIds) => runExclusive(async () => {
+      const snapshot = current();
+      if (!snapshot) return;
+      await applyDirect(snapshot, "set_asset_selection", {
+        security_ids: securityIds,
+      });
+    }),
     loadRepresentative: () => runExclusive(async () => {
       let snapshot = current();
       if (!snapshot) return;

@@ -1,5 +1,5 @@
-import { useInfiniteQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router-dom";
 
@@ -117,7 +117,7 @@ export function GraphWorkspacePage({ view }: { view: GraphWorkspaceView }) {
     ),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => lastPage.next_cursor ?? undefined,
-    enabled: (view === "context" || typeof view === "number") && Boolean(graph.snapshot),
+    enabled: typeof view === "number" && Boolean(graph.snapshot),
     retry: false,
   });
   useEffect(() => {
@@ -201,7 +201,8 @@ export function GraphWorkspacePage({ view }: { view: GraphWorkspaceView }) {
       {graph.queuePaused ? <button type="button" onClick={() => void graph.reload()}>{chinese ? "重新加载并继续队列" : "Reload and resume queue"}</button> : null}
     </section> : null}
     {graph.loading ? <section className="graph-message"><strong>{chinese ? "正在恢复草稿" : "Restoring Graph Draft"}</strong></section> : null}
-    {(view === "context" || typeof view === "number") && data ? <StagePanel
+    {view === "context" ? <UniverseBuilder chinese={chinese} /> : null}
+    {typeof view === "number" && data ? <StagePanel
       stage={data.stages[stageNo]}
       pinned={pinnedFamilies}
       catalog={catalogFamilies}
@@ -263,16 +264,181 @@ function Metric({ label, value }: { label: string; value: string | number }) {
   return <div><span>{label}</span><strong>{value}</strong></div>;
 }
 
+type AssetCatalogItem = Awaited<ReturnType<typeof api.allAssets>>["items"][number];
+type CandidateGroup = "stock" | "fund";
+type AssetFilter = "eligible" | CandidateGroup | "other";
+
+function UniverseBuilder({ chinese }: { chinese: boolean }) {
+  const graph = useGraphDraft();
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState<AssetFilter | null>(null);
+  const currentIds = useMemo(() => assetContextMemberIds(graph.snapshot?.asset_context), [
+    graph.snapshot?.asset_context,
+  ]);
+  const currentKey = `${graph.snapshot?.graph_draft_id ?? ""}:${graph.snapshot?.revision ?? 0}`;
+  const [selectionDraft, setSelectionDraft] = useState<{ key: string; ids: string[] }>({
+    key: currentKey,
+    ids: currentIds,
+  });
+  const selectedIds = selectionDraft.key === currentKey ? selectionDraft.ids : currentIds;
+  const setSelectedIds = (next: string[] | ((current: string[]) => string[])) => {
+    setSelectionDraft({
+      key: currentKey,
+      ids: typeof next === "function" ? next(selectedIds) : next,
+    });
+  };
+  const assets = useQuery({
+    queryKey: ["catalog", "assets", "v022-universe-builder"],
+    queryFn: () => api.allAssets(),
+    enabled: Boolean(graph.snapshot),
+    retry: false,
+  });
+  const items = useMemo(() => assets.data?.items ?? [], [assets.data?.items]);
+  const byId = useMemo(() => new Map(items.map((item) => [item.security_id, item])), [items]);
+  const selectedGroup = selectedIds
+    .map((id) => byId.get(id))
+    .map((item) => item && candidateGroup(item))
+    .find((group): group is CandidateGroup => Boolean(group));
+  const activeFilter = filter ?? selectedGroup ?? "eligible";
+  const visible = items.filter((item) => {
+    const group = candidateGroup(item);
+    const eligible = isV022Candidate(item);
+    if (activeFilter === "eligible" && !eligible) return false;
+    if ((activeFilter === "stock" || activeFilter === "fund") && group !== activeFilter) return false;
+    if (activeFilter === "other" && group) return false;
+    const needle = search.trim().toLocaleLowerCase();
+    return !needle || [item.symbol, item.name, item.asset_key, ...item.aliases]
+      .some((value) => value.toLocaleLowerCase().includes(needle));
+  });
+  const changed = [...selectedIds].sort().join("|") !== [...currentIds].sort().join("|");
+  const selectedLabel = selectedGroup === "stock"
+    ? (chinese ? "股票 / ADR" : "Stocks / ADRs")
+    : selectedGroup === "fund"
+      ? (chinese ? "ETF / ETP" : "ETFs / ETPs")
+      : (chinese ? "尚未确定" : "Not selected");
+  const toggle = (item: AssetCatalogItem) => {
+    const checked = selectedIds.includes(item.security_id);
+    if (checked) {
+      setSelectedIds((ids) => ids.filter((id) => id !== item.security_id));
+      return;
+    }
+    if (!isV022Candidate(item)) return;
+    const group = candidateGroup(item);
+    if (selectedGroup && group !== selectedGroup) return;
+    setSelectedIds((ids) => [...ids, item.security_id]);
+  };
+
+  return <section className="universe-builder" aria-label={chinese ? "研究资产选择" : "Research asset selection"}>
+    <header className="universe-builder-heading">
+      <div>
+        <p className="eyebrow">ASSET UNIVERSE / CANDIDATE SELECTION</p>
+        <h2>{chinese ? "选择参与信号排名与持仓构建的资产" : "Choose assets used for signal ranking and portfolio construction"}</h2>
+        <p>{chinese
+          ? "当前版本支持同一实验内选择股票/ADR，或选择 ETF/ETP。标普 500 基准、利率和防御资产由各自契约独立冻结，不会占用候选资产名额。"
+          : "This version supports either stocks/ADRs or ETFs/ETPs within one experiment. The S&P 500 benchmark, rates and defensive assets are frozen independently."}</p>
+      </div>
+      <div className="universe-selection-summary">
+        <span>{chinese ? "当前候选类型" : "Candidate type"}</span>
+        <strong>{selectedLabel}</strong>
+        <code>{selectedIds.length} {chinese ? "项" : "assets"}</code>
+      </div>
+    </header>
+
+    <div className="universe-controls">
+      <label>
+        <span>{chinese ? "搜索资产" : "Search assets"}</span>
+        <input
+          type="search"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder={chinese ? "代码、名称或资产 key" : "Symbol, name or asset key"}
+        />
+      </label>
+      <nav aria-label={chinese ? "资产类型" : "Asset type"}>
+        {([
+          ["eligible", chinese ? "全部可执行" : "All executable"],
+          ["stock", chinese ? "股票 / ADR" : "Stocks / ADRs"],
+          ["fund", chinese ? "ETF / ETP" : "ETFs / ETPs"],
+          ["other", chinese ? "参考与后续资产" : "Reference / future"],
+        ] as Array<[AssetFilter, string]>).map(([key, label]) => <button
+          type="button"
+          className={activeFilter === key ? "active" : ""}
+          key={key}
+          onClick={() => setFilter(key)}
+        >{label}</button>)}
+      </nav>
+      <div className="universe-actions">
+        <button type="button" disabled={!changed || graph.busy} onClick={() => setSelectedIds(currentIds)}>
+          {chinese ? "恢复当前修订" : "Reset revision"}
+        </button>
+        <button
+          type="button"
+          disabled={!changed || selectedIds.length < 2 || graph.busy}
+          onClick={() => void graph.setAssetSelection(selectedIds)}
+        >{graph.busy ? (chinese ? "正在冻结…" : "Freezing…") : (chinese ? "保存为新修订" : "Save as new revision")}</button>
+      </div>
+    </div>
+
+    {selectedIds.length < 2 ? <div className="graph-message error" role="alert">
+      <span>{chinese ? "至少选择两个同类资产，才能形成横截面研究 Universe。" : "Select at least two assets of one type to form a cross-sectional universe."}</span>
+    </div> : null}
+    {assets.isLoading ? <div className="graph-message"><span>{chinese ? "正在载入资产目录…" : "Loading asset catalog…"}</span></div> : null}
+    {assets.error ? <div className="graph-message error"><span>{assets.error instanceof Error ? assets.error.message : String(assets.error)}</span><button type="button" onClick={() => void assets.refetch()}>{chinese ? "重试" : "Retry"}</button></div> : null}
+    {!assets.isLoading && !assets.error ? <div className="universe-asset-grid">
+      {visible.map((item) => {
+        const group = candidateGroup(item);
+        const eligible = isV022Candidate(item);
+        const selected = selectedIds.includes(item.security_id);
+        const incompatible = Boolean(selectedGroup && group && group !== selectedGroup);
+        const disabled = !selected && (!eligible || incompatible);
+        return <article className={`universe-asset-card${selected ? " selected" : ""}${disabled ? " disabled" : ""}`} key={item.security_id}>
+          <label>
+            <input type="checkbox" checked={selected} disabled={disabled} onChange={() => toggle(item)} />
+            <span><strong>{item.symbol}</strong><small>{item.name}</small></span>
+          </label>
+          <div><code>{item.asset_key}</code><span>{item.instrument_type}</span></div>
+          <p>{selected ? (chinese ? "已纳入当前候选集" : "Included in candidate universe")
+            : incompatible ? (chinese ? `先清空当前${selectedLabel}候选集` : `Clear the current ${selectedLabel} universe first`)
+            : eligible ? (chinese ? "行情与交易身份可用" : "Tradable identity and market data ready")
+            : item.canonical_data_available ? (chinese ? "仅作参考或暂不支持该工具类型" : "Reference-only or unsupported instrument type")
+            : (chinese ? "缺少已发布的规范行情" : "Published canonical market data unavailable")}</p>
+        </article>;
+      })}
+      {!visible.length ? <div className="graph-message"><span>{chinese ? "没有符合当前筛选的资产。" : "No assets match the current filter."}</span></div> : null}
+    </div> : null}
+  </section>;
+}
+
+function assetContextMemberIds(context: Record<string, unknown> | undefined): string[] {
+  if (!context || !Array.isArray(context.members)) return [];
+  return context.members.flatMap((member) => {
+    if (!member || typeof member !== "object") return [];
+    const securityId = (member as Record<string, unknown>).security_id;
+    return typeof securityId === "string" ? [securityId] : [];
+  });
+}
+
+function candidateGroup(item: AssetCatalogItem): CandidateGroup | null {
+  const instrument = item.instrument_type.toLocaleLowerCase().replaceAll("-", " ");
+  if (instrument === "common stock" || instrument === "adr") return "stock";
+  if (instrument.includes("etf") || instrument.includes("etp")) return "fund";
+  return null;
+}
+
+function isV022Candidate(item: AssetCatalogItem): boolean {
+  return Boolean(candidateGroup(item) && item.selectable && item.canonical_data_available);
+}
+
 function graphPageCopy(view: GraphWorkspaceView, chinese: boolean) {
   if (chinese) {
-    if (view === "context") return { title: "资产与原始输入", subtitle: "查看当前研究资产上下文和已发布 Raw Input；原始输入不占用三个加工层的深度。" };
+    if (view === "context") return { title: "研究资产", subtitle: "选择参与最终信号排名和持仓构建的候选资产；基准、参考序列与防御资产保持独立。" };
     if (view === 1) return { title: "加工层 1", subtitle: "从合法原始输入出发，选择系统已经部署的第一层加工或透传结果。" };
     if (view === 2) return { title: "加工层 2", subtitle: "上游选择约束当前可用节点；也可以直接选择下游结果并由系统反向点亮祖先。" };
     if (view === 3) return { title: "加工层 3", subtitle: "本层的显式选择构成最终信号输入；只有这些信号会进入唯一聚合层。" };
     if (view === "aggregation") return { title: "聚合层", subtitle: "选择一个能够完整接受全部最终信号的聚合器，并明确选择其参数预设。" };
     return { title: "策略与防御", subtitle: "选择横截面策略及可选防御策略；页面底部会检查完整配置并编译整个研究图，它不是新的加工层。" };
   }
-  if (view === "context") return { title: "Assets and raw inputs", subtitle: "Inspect the research asset context and published raw inputs. Raw inputs do not consume any of the three processing stages." };
+  if (view === "context") return { title: "Research assets", subtitle: "Choose candidate assets used for final-signal ranking and portfolio construction. Benchmarks, reference series and defensive assets remain independent." };
   if (view === 1) return { title: "Processing 1", subtitle: "Start from legal raw inputs and select the first published transformation or pass-through results." };
   if (view === 2) return { title: "Processing 2", subtitle: "Upstream choices constrain legal nodes, while downstream selection can resolve and illuminate its ancestors." };
   if (view === 3) return { title: "Processing 3", subtitle: "Explicit selections here are the final signals. Only this exact set enters the single aggregation layer." };
