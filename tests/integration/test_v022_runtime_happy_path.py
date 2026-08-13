@@ -52,7 +52,32 @@ CATALOG_CONTEXT = CatalogPublicationContext(
 
 
 @pytest.mark.skipif(not DATABASE_URL, reason="STYLE_ROTATION_TEST_DATABASE_URL is not set")
-def test_representative_graph_suite_reaches_typed_portfolio_result(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("scenario_key", "selected_features"),
+    (
+        (
+            "representative",
+            (
+                "return_continuation__w120",
+                "price_cross_above_ma__s1_l200",
+                "low_illiquidity_quality__w20",
+            ),
+        ),
+        (
+            "catalog_parity",
+            (
+                "rsi_relative_strength__w14",
+                "high_skew_regime__w60",
+                "ppo_trend_acceleration__f12_s26_g9",
+            ),
+        ),
+    ),
+)
+def test_graph_suite_reaches_typed_portfolio_result(
+    tmp_path: Path,
+    scenario_key: str,
+    selected_features: tuple[str, ...],
+) -> None:
     assert DATABASE_URL is not None
     database_name = make_url(DATABASE_URL).database
     assert database_name is not None
@@ -65,9 +90,9 @@ def test_representative_graph_suite_reaches_typed_portfolio_result(tmp_path: Pat
             engine, GraphWorkspacePreviewService.from_manifest(MANIFEST)
         )
         draft = drafts.create(
-            researcher_key="runtime_happy_path",
-            draft_key="runtime_happy_path",
-            name="Representative v0.22 runtime happy path",
+            researcher_key=f"runtime_happy_path_{scenario_key}",
+            draft_key=f"runtime_happy_path_{scenario_key}",
+            name=f"v0.22 runtime happy path: {scenario_key}",
             idempotency_key=uuid.uuid4(),
         )
         selected = drafts.apply_event(
@@ -78,9 +103,8 @@ def test_representative_graph_suite_reaches_typed_portfolio_result(tmp_path: Pat
             event_type="batch_select_feature_occurrences",
             event={
                 "occurrences": [
-                    {"feature_key": "return_continuation__w120", "stage_no": 3},
-                    {"feature_key": "price_cross_above_ma__s1_l200", "stage_no": 3},
-                    {"feature_key": "low_illiquidity_quality__w20", "stage_no": 3},
+                    {"feature_key": feature_key, "stage_no": 3}
+                    for feature_key in selected_features
                 ]
             },
         ).snapshot
@@ -114,7 +138,7 @@ def test_representative_graph_suite_reaches_typed_portfolio_result(tmp_path: Pat
             if outcome.status == "completed":
                 break
         else:
-            raise AssertionError("v0.22 Suite worker did not complete the representative DAG")
+            raise AssertionError("v0.22 Suite worker did not complete the compiled DAG")
         status = commands.status(submitted["research_suite_id"])
 
         assert status["status"] == "completed"
