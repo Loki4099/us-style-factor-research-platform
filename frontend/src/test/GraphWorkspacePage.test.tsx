@@ -271,7 +271,12 @@ function derivedView(
             name: "Return continuation",
             stage_no: 3,
             origin_stage: 3,
+            formula_identity: "directional_cross_sectional_centered_rank_q18",
+            semantic_role: "momentum_signal",
+            unit: "centered_rank",
             parameters: { window: 120 },
+            input_feature_keys: ["total_return__w120"],
+            output_semantics: { continuous: true, rank_meaning: true },
             payload_contract_key: "final_signal_numeric",
             direction: "higher_is_better",
             aggregation_readiness: "aggregation_ready",
@@ -373,8 +378,57 @@ function snapshot(
 
 let selectedState = false;
 
+function rawInputFamily(): GraphStageFamilyPageResponse["catalog_families"][number] {
+  return {
+    family_key: "adjusted_close",
+    name: "Total-return adjusted close",
+    pinned: false,
+    explicit_count: 0,
+    required_count: 0,
+    available_count: 1,
+    variants: [{
+      family_key: "adjusted_close",
+      feature_key: "adjusted_close",
+      name: "Total-return adjusted close",
+      stage_no: 1,
+      origin_stage: 0,
+      formula_identity: "vendor total-return adjusted close",
+      semantic_role: "adjusted_market_close",
+      unit: "price",
+      parameters: {},
+      input_feature_keys: [],
+      output_semantics: {
+        source_series_key: "us_etf_daily_market",
+        source_field: "adj_close",
+      },
+      payload_contract_key: "market_price_scalar",
+      direction: "not_applicable",
+      aggregation_readiness: "not_aggregation_ready",
+      research_hypothesis: "Adjusted close is the frozen price basis for legacy return calculations.",
+      is_explicit: false,
+      is_required: false,
+      is_present: false,
+      required_by: [],
+      availability: "ready",
+      lock_state: "unlocked",
+      locked_by: [],
+      pinned: false,
+      producer: {
+        kind: "layer_projection",
+        source_feature_key: "adjusted_close",
+        source_stage_no: 0,
+      },
+      select_effect: { ancestor_count: 1, projection_count: 1 },
+      reason_codes: [],
+    }],
+  };
+}
+
 function familyPage(stageNo: 0 | 1 | 2 | 3): GraphStageFamilyPageResponse {
   const stage = derivedView(selectedState).stages[stageNo];
+  const catalogFamilies = stageNo === 1
+    ? [rawInputFamily(), ...stage.families.filter((family) => !family.pinned)]
+    : stage.families.filter((family) => !family.pinned);
   return {
     context: { api_version: "v2", system_version: "0.22.0", read_only: false },
     quality: { state: "ok", codes: [] },
@@ -383,9 +437,9 @@ function familyPage(stageNo: 0 | 1 | 2 | 3): GraphStageFamilyPageResponse {
     stage_no: stageNo,
     view_token: selectedState ? "d".repeat(64) : "e".repeat(64),
     pinned_families: stage.families.filter((family) => family.pinned),
-    catalog_families: stage.families.filter((family) => !family.pinned),
+    catalog_families: catalogFamilies,
     next_cursor: null,
-    total_catalog_family_count: stage.families.filter((family) => !family.pinned).length,
+    total_catalog_family_count: catalogFamilies.length,
   };
 }
 
@@ -533,6 +587,22 @@ test("final signal selection is persisted as a draft event and pinned", async ()
     expect.objectContaining({ search: "不存在的目录", stageNo: 3 }),
   ));
   expect(screen.getByRole("heading", { name: /已选择与自动需要/ })).toBeInTheDocument();
+});
+
+test("Processing 1 folds raw inputs into a bilingual research definition", async () => {
+  await i18n.changeLanguage("en");
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter><GraphDraftProvider><GraphWorkspacePage view={1} /></GraphDraftProvider></MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+  expect(await screen.findByText("Automatic data inputs and pass-through outputs")).toBeInTheDocument();
+  expect(screen.getByText("Adjusted close is the frozen price basis for legacy return calculations.")).toBeInTheDocument();
+  expect(screen.getByText("vendor total-return adjusted close")).toBeInTheDocument();
+  expect(screen.getByText("Published source")).toBeInTheDocument();
+  expect(screen.getByText("market_price_scalar")).toBeInTheDocument();
 });
 
 test("split processing routes share one Graph Draft provider and exact stage mapping", async () => {

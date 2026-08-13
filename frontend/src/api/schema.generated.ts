@@ -2676,6 +2676,10 @@ export interface components {
             family_key: string;
             /** Feature Key */
             feature_key: string;
+            /** Formula Identity */
+            formula_identity: string;
+            /** Input Feature Keys */
+            input_feature_keys: string[];
             /** Is Explicit */
             is_explicit: boolean;
             /** Is Present */
@@ -2696,6 +2700,10 @@ export interface components {
              * @enum {integer}
              */
             origin_stage: 0 | 1 | 2 | 3;
+            /** Output Semantics */
+            output_semantics: {
+                [key: string]: unknown;
+            };
             /** Parameters */
             parameters: {
                 [key: string]: unknown;
@@ -2711,12 +2719,16 @@ export interface components {
             required_by: string[];
             /** Research Hypothesis */
             research_hypothesis: string;
+            /** Semantic Role */
+            semantic_role: string;
             select_effect: components["schemas"]["GraphSelectEffect"];
             /**
              * Stage No
              * @enum {integer}
              */
             stage_no: 0 | 1 | 2 | 3;
+            /** Unit */
+            unit: string;
         };
         /** GraphFeatureProducer */
         GraphFeatureProducer: {
@@ -4902,8 +4914,11 @@ export interface components {
         };
         /** V022ProductCandidateRequest */
         V022ProductCandidateRequest: {
-            /** Description */
-            description?: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
             /**
              * Idempotency Key
              * Format: uuid
@@ -4915,8 +4930,11 @@ export interface components {
             product_key: string;
             /** Researcher Id */
             researcher_id: string;
-            /** Version Number */
-            version_number?: number;
+            /**
+             * Version Number
+             * @default 1
+             */
+            version_number: number;
         };
         /** V022ProductCandidateResponse */
         V022ProductCandidateResponse: {
@@ -4931,7 +4949,10 @@ export interface components {
              * Format: uuid
              */
             execution_version_id: string;
-            /** Lifecycle */
+            /**
+             * Lifecycle
+             * @constant
+             */
             lifecycle: "candidate";
             /**
              * Monitoring Policy Version Artifact Id
@@ -4953,7 +4974,6 @@ export interface components {
              * Format: uuid
              */
             product_definition_id: string;
-            quality: components["schemas"]["QualitySummary"];
             /**
              * Qualification Version Artifact Id
              * Format: uuid
@@ -4964,6 +4984,7 @@ export interface components {
              * Format: uuid
              */
             qualification_version_id: string;
+            quality: components["schemas"]["QualitySummary"];
             /**
              * Result Evidence Snapshot Id
              * Format: uuid
@@ -4981,7 +5002,10 @@ export interface components {
              * Format: date-time
              */
             activation_effective_at: string;
-            /** Frequency */
+            /**
+             * Frequency
+             * @enum {string}
+             */
             frequency: "weekly" | "monthly";
             /**
              * Idempotency Key
@@ -5007,8 +5031,11 @@ export interface components {
             researcher_id: string;
             /** Schedule Key */
             schedule_key: string;
-            /** Schedule Version Number */
-            schedule_version_number?: number;
+            /**
+             * Schedule Version Number
+             * @default 1
+             */
+            schedule_version_number: number;
             /** Sessions */
             sessions: components["schemas"]["V022DecisionSessionInput"][];
         };
@@ -5035,7 +5062,10 @@ export interface components {
              * Format: uuid
              */
             first_eligible_decision_session_id: string;
-            /** Lifecycle */
+            /**
+             * Lifecycle
+             * @constant
+             */
             lifecycle: "active";
             /**
              * Product Enrollment Id
@@ -5214,7 +5244,10 @@ export interface components {
             requested_at: string;
             /** Researcher Id */
             researcher_id: string;
-            /** Target */
+            /**
+             * Target
+             * @enum {string}
+             */
             target: "active" | "suspended" | "retired" | "invalidated";
         };
         /** V022ProductLifecycleResponse */

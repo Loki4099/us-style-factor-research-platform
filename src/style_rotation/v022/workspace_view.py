@@ -40,11 +40,16 @@ class _Feature:
     variant_key: str
     name: str
     origin_stage: Stage
+    formula_identity: str
+    semantic_role: str
+    unit: str
     payload_contract_key: str
     direction: str
     aggregation_readiness: str
     research_hypothesis: str
     parameters: dict[str, object]
+    input_feature_keys: tuple[str, ...]
+    output_semantics: dict[str, object]
     producer_node_key: str | None
     output_port_key: str | None
 
@@ -141,17 +146,25 @@ class GraphWorkspacePreviewService:
         features: dict[str, _Feature] = {}
         for raw in loaded.bundle.raw_inputs.raw_inputs:
             features[raw.variant_key] = _Feature(
-                raw.family_key,
-                raw.variant_key,
-                raw.name,
-                0,
-                raw.payload_contract_key,
-                raw.direction,
-                raw.aggregation_readiness,
-                raw.research_hypothesis,
-                {},
-                None,
-                None,
+                family_key=raw.family_key,
+                variant_key=raw.variant_key,
+                name=raw.name,
+                origin_stage=0,
+                formula_identity=raw.formula_identity,
+                semantic_role=raw.semantic_role,
+                unit=raw.unit,
+                payload_contract_key=raw.payload_contract_key,
+                direction=raw.direction,
+                aggregation_readiness=raw.aggregation_readiness,
+                research_hypothesis=raw.research_hypothesis,
+                parameters={},
+                input_feature_keys=(),
+                output_semantics={
+                    "source_series_key": raw.source_series_key,
+                    "source_field": raw.source_field,
+                },
+                producer_node_key=None,
+                output_port_key=None,
             )
         nodes: dict[str, _Node] = {}
         for node in loaded.bundle.processing.nodes:
@@ -164,17 +177,24 @@ class GraphWorkspacePreviewService:
             )
             for output in node.output_features:
                 features[output.variant_key] = _Feature(
-                    output.family_key,
-                    output.variant_key,
-                    output.name,
-                    _stage(node.stage_no),
-                    output.payload_contract_key,
-                    output.direction,
-                    output.aggregation_readiness,
-                    output.research_hypothesis,
-                    output.parameters,
-                    node.variant_key,
-                    output.output_port_key,
+                    family_key=output.family_key,
+                    variant_key=output.variant_key,
+                    name=output.name,
+                    origin_stage=_stage(node.stage_no),
+                    formula_identity=output.formula_identity,
+                    semantic_role=output.semantic_role,
+                    unit=output.unit,
+                    payload_contract_key=output.payload_contract_key,
+                    direction=output.direction,
+                    aggregation_readiness=output.aggregation_readiness,
+                    research_hypothesis=output.research_hypothesis,
+                    parameters=output.parameters,
+                    input_feature_keys=tuple(
+                        item.source_feature_variant_key for item in node.input_bindings
+                    ),
+                    output_semantics=output.output_semantics,
+                    producer_node_key=node.variant_key,
+                    output_port_key=output.output_port_key,
                 )
         self._features = features
         self._nodes = nodes
@@ -875,7 +895,12 @@ class GraphWorkspacePreviewService:
                     "name": feature.name,
                     "stage_no": stage,
                     "origin_stage": feature.origin_stage,
+                    "formula_identity": feature.formula_identity,
+                    "semantic_role": feature.semantic_role,
+                    "unit": feature.unit,
                     "parameters": feature.parameters,
+                    "input_feature_keys": list(feature.input_feature_keys),
+                    "output_semantics": feature.output_semantics,
                     "payload_contract_key": feature.payload_contract_key,
                     "direction": feature.direction,
                     "aggregation_readiness": feature.aggregation_readiness,

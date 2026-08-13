@@ -576,7 +576,12 @@ class GraphFeatureOccurrence(ApiModel):
     name: str
     stage_no: Literal[0, 1, 2, 3]
     origin_stage: Literal[0, 1, 2, 3]
+    formula_identity: str
+    semantic_role: str
+    unit: str
     parameters: dict[str, Any]
+    input_feature_keys: list[str]
+    output_semantics: dict[str, Any]
     payload_contract_key: str
     direction: str
     aggregation_readiness: str

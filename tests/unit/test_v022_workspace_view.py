@@ -89,6 +89,33 @@ def test_reverse_stage3_selection_lights_ancestors_and_multi_outputs() -> None:
     sibling = _variant(view, 1, "dollar_volume__close_times_volume")
     assert sibling["is_present"] is True
     assert sibling["reason_codes"] == ["co_produced_output"]
+    assert sibling["formula_identity"] == "close_raw[t]*volume_raw[t]"
+    assert sibling["input_feature_keys"] == ["close_raw", "volume_raw"]
+    assert sibling["semantic_role"] == "trading_value"
+    assert sibling["unit"] == "currency"
+    assert sibling["output_semantics"] == {"continuous": True, "non_negative": True}
+
+
+def test_raw_inputs_expose_exact_source_definition_for_processing_one() -> None:
+    view = _service().preview(
+        WorkspacePreviewIntent(
+            (),
+            ("flat_equal_weight_mean",),
+            "weekly",
+            (("flat_equal_weight_mean", ("signal_equal_v1",)),),
+        )
+    )
+
+    adjusted = _variant(view, 1, "adjusted_close")
+    assert adjusted["origin_stage"] == 0
+    assert adjusted["formula_identity"] == "vendor total-return adjusted close"
+    assert adjusted["input_feature_keys"] == []
+    assert adjusted["semantic_role"] == "adjusted_market_close"
+    assert adjusted["unit"] == "price"
+    assert adjusted["output_semantics"] == {
+        "source_series_key": "us_etf_daily_market",
+        "source_field": "adj_close",
+    }
 
 
 def test_upstream_selection_makes_reachable_downstream_ready_without_selecting_it() -> None:

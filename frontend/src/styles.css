@@ -851,7 +851,18 @@ main:focus { outline: none; }
 .graph-family-card summary > div { display: grid; gap: 4px; min-width: 0; }
 .graph-family-card summary small, .graph-family-card summary code { color: var(--muted); font: 8px Consolas, monospace; overflow-wrap: anywhere; }
 .graph-family-card summary strong { font-size: 13px; }
+.graph-family-card summary .graph-family-original { color: var(--muted); font-size: 9px; }
 .graph-family-card summary > span { background: #eef0ea; color: var(--muted); font-size: 8px; padding: 5px 7px; white-space: nowrap; }
+.raw-input-fold { background: #f4f1e7; border: 1px solid #d8d1b8; margin: 0 0 24px; }
+.raw-input-fold > summary { align-items: center; cursor: pointer; display: flex; justify-content: space-between; list-style: none; padding: 16px 18px; }
+.raw-input-fold > summary::-webkit-details-marker { display: none; }
+.raw-input-fold > summary div { display: grid; gap: 4px; }
+.raw-input-fold > summary small { color: var(--green); font: 8px Consolas, monospace; letter-spacing: .08em; }
+.raw-input-fold > summary strong { font-size: 15px; }
+.raw-input-fold > summary span { color: var(--muted); font: 9px Consolas, monospace; }
+.raw-input-fold > p { border-top: 1px solid #ded8c4; color: var(--muted); font-size: 10px; line-height: 1.65; margin: 0; padding: 13px 18px; }
+.raw-input-fold .graph-family-section { padding: 0 18px 18px; }
+.raw-input-fold .graph-family-section > h3 { margin-top: 4px; }
 .graph-catalog-toolbar { align-items: end; background: #f5f6f1; border: 1px solid var(--line); display: grid; gap: 12px; grid-template-columns: minmax(220px, 1fr) minmax(160px, 240px) auto; margin: 24px 0 10px; padding: 12px; }
 .graph-catalog-toolbar label { display: grid; gap: 5px; }
 .graph-catalog-toolbar label span { color: var(--muted); font-size: 9px; letter-spacing: .04em; text-transform: uppercase; }
@@ -872,6 +883,18 @@ main:focus { outline: none; }
 .graph-variant-main > strong { font-size: 11px; }
 .graph-variant-main code, .graph-variant-main small { color: var(--muted); font-size: 8px; overflow-wrap: anywhere; }
 .graph-variant-main p { color: var(--muted); font-size: 9px; line-height: 1.5; margin: 2px 0; }
+.research-definition-title { align-items: baseline; display: flex; flex-wrap: wrap; gap: 5px 9px; }
+.research-definition-title strong { color: var(--ink); font-size: 13px; }
+.research-definition-title span { color: var(--muted); font-size: 9px; }
+.research-definition-title code { flex-basis: 100%; }
+.research-definition-grid { display: grid; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 7px 0; }
+.research-definition-grid > section { background: rgba(255,255,255,.56); border: 1px solid var(--line); min-width: 0; padding: 9px 10px; }
+.research-definition-grid > section > span { color: var(--green); display: block; font: 8px Consolas, monospace; letter-spacing: .06em; margin-bottom: 6px; text-transform: uppercase; }
+.research-definition-grid > section > div { display: flex; flex-wrap: wrap; gap: 5px; }
+.research-definition-grid > section > div code { background: #edf0ea; padding: 3px 5px; }
+.research-definition-grid .research-formula { grid-column: span 2; }
+.research-definition-grid .formula-display { background: transparent; border-left: 0; margin: 0; min-height: 0; padding: 0; }
+.research-definition-grid .formula-display > p { color: var(--muted); font-size: 9px; margin: 7px 0; }
 .graph-state-badge { color: var(--green); font-size: 8px; font-weight: 700; }
 .hard_incompatible .graph-state-badge { color: #59625e; }
 .requires_ancestors .graph-state-badge { color: #8a5d19; }
@@ -991,6 +1014,8 @@ main:focus { outline: none; }
 @media (max-width: 620px) {
   .graph-context-strip, .graph-stage-nav, .review-grid, .graph-catalog-toolbar, .strategy-defense-grid { grid-template-columns: 1fr; }
   .graph-variant-row { grid-template-columns: 1fr; }
+  .research-definition-grid { grid-template-columns: 1fr; }
+  .research-definition-grid .research-formula { grid-column: auto; }
   .graph-variant-actions { flex-direction: row; flex-wrap: wrap; }
   .universe-builder-heading, .universe-asset-grid { grid-template-columns: 1fr; }
 }

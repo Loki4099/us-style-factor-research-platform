@@ -4018,6 +4018,17 @@
             "title": "Feature Key",
             "type": "string"
           },
+          "formula_identity": {
+            "title": "Formula Identity",
+            "type": "string"
+          },
+          "input_feature_keys": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Input Feature Keys",
+            "type": "array"
+          },
           "is_explicit": {
             "title": "Is Explicit",
             "type": "boolean"
@@ -4059,6 +4070,11 @@
             "title": "Origin Stage",
             "type": "integer"
           },
+          "output_semantics": {
+            "additionalProperties": true,
+            "title": "Output Semantics",
+            "type": "object"
+          },
           "parameters": {
             "additionalProperties": true,
             "title": "Parameters",
@@ -4093,6 +4109,10 @@
             "title": "Research Hypothesis",
             "type": "string"
           },
+          "semantic_role": {
+            "title": "Semantic Role",
+            "type": "string"
+          },
           "select_effect": {
             "$ref": "#/components/schemas/GraphSelectEffect"
           },
@@ -4105,6 +4125,10 @@
             ],
             "title": "Stage No",
             "type": "integer"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
           }
         },
         "required": [
@@ -4113,7 +4137,12 @@
           "name",
           "stage_no",
           "origin_stage",
+          "formula_identity",
+          "semantic_role",
+          "unit",
           "parameters",
+          "input_feature_keys",
+          "output_semantics",
           "payload_contract_key",
           "direction",
           "aggregation_readiness",
