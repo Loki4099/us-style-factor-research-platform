@@ -36,6 +36,7 @@ from style_rotation.persistence.database import reset_database
 from style_rotation.persistence.session import create_postgres_engine
 from style_rotation.v022.draft_service import GraphDraftService
 from style_rotation.v022.product_candidate import ProductCandidateService
+from style_rotation.v022.product_decision_worker import ProductDecisionWorker
 from style_rotation.v022.product_enrollment_command import (
     ProductEnrollmentCommand,
     ProductEnrollmentCommandService,
@@ -398,14 +399,14 @@ def test_graph_suite_reaches_typed_portfolio_result(
                 frequency="weekly",
                 sessions=(
                     DecisionSessionInput(
-                        date(2025, 4, 7), datetime(2025, 4, 7, 20, tzinfo=UTC)
+                        date(2025, 3, 31), datetime(2025, 3, 31, 20, tzinfo=UTC)
                     ),
                     DecisionSessionInput(
-                        date(2025, 4, 14), datetime(2025, 4, 14, 20, tzinfo=UTC)
+                        date(2025, 4, 7), datetime(2025, 4, 7, 20, tzinfo=UTC)
                     ),
                 ),
-                oos_anchor_cutoff_at=datetime(2025, 4, 1, tzinfo=UTC),
-                activation_effective_at=datetime(2025, 4, 1, tzinfo=UTC),
+                oos_anchor_cutoff_at=datetime(2025, 3, 28, tzinfo=UTC),
+                activation_effective_at=datetime(2025, 3, 28, tzinfo=UTC),
             )
             enrollments = ProductEnrollmentCommandService(engine)
             enrollment = enrollments.enroll(
@@ -421,10 +422,38 @@ def test_graph_suite_reaches_typed_portfolio_result(
             assert enrollment["lifecycle"] == "active"
             assert enrollment["reused"] is False
             assert enrollment_replay["reused"] is True
+            product_worker = ProductDecisionWorker(
+                engine,
+                payload_directory=tmp_path / "product-payloads",
+                worker_key="runtime-happy-path-product",
+            )
+            product_decision = product_worker.run_once(
+                observed_at=datetime(2025, 3, 31, 21, tzinfo=UTC)
+            )
+            assert product_decision.status == "completed"
+            assert product_decision.product_decision_id is not None
+            assert product_worker.run_once(
+                observed_at=datetime(2025, 3, 31, 21, tzinfo=UTC)
+            ).status == "idle"
             with engine.connect() as connection:
                 assert connection.scalar(
                     text("SELECT count(*) FROM product.v022_product_enrollment")
                 ) == 1
+                decision = connection.execute(
+                    text(
+                        "SELECT decision_status,evidence_class,oos_eligible,"
+                        "defense_decision_artifact_id,decision_document,quality_document "
+                        "FROM product.v022_product_decision"
+                    )
+                ).mappings().one()
+            assert decision["decision_status"] == "completed"
+            assert decision["evidence_class"] == "prospective_oos"
+            assert decision["oos_eligible"] is True
+            assert decision["defense_decision_artifact_id"] is None
+            assert decision["decision_document"]["market_price_basis"] == (
+                "raw_open_at_execution"
+            )
+            assert decision["quality_document"]["market_price_mapping_required"] is True
     finally:
         engine.dispose()
 

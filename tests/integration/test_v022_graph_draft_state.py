@@ -100,7 +100,7 @@ CONTEXT = CatalogPublicationContext(
 
 class _Reader:
     def database_revision(self) -> str:
-        return "20260813_84_v022_dynamic_ctx"
+        return "20260813_85_v022_product_dec"
 
 
 def _publish_workspace_context(engine: Engine) -> None:

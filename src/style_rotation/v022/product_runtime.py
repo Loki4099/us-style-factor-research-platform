@@ -455,22 +455,33 @@ class ProductDecisionService:
                 if runtime_artifacts is not None
                 else ()
             )
-            execution_mode = connection.scalar(
+            configuration = connection.execute(
                 text(
-                    "SELECT configuration.semantic_identity_document #>> '{aggregation,execution_mode}' "
-                    "FROM experiment.v022_research_configuration_snapshot configuration "
-                    "WHERE configuration.configuration_snapshot_id=:configuration"
+                    "SELECT semantic_identity_document "
+                    "FROM experiment.v022_research_configuration_snapshot "
+                    "WHERE configuration_snapshot_id=:configuration"
                 ),
                 {"configuration": execution["configuration_snapshot_id"]},
-            )
+            ).mappings().one()
         if session["decision_schedule_version_id"] != enrollment["decision_schedule_version_id"]:
             raise ValueError("Product Decision Session belongs to another Enrollment Schedule")
         if (
-            execution_mode == "deterministic"
+            configuration["semantic_identity_document"]["aggregation"]["execution_mode"]
+            == "deterministic"
             and runtime_artifacts is not None
             and runtime_artifacts.active_model_state_artifact_id is not None
         ):
             raise ValueError("Deterministic Product Decision must have NULL active Model State")
+        defense_required = configuration["semantic_identity_document"].get("defense") is not None
+        if (
+            decision_status == "completed"
+            and runtime_artifacts is not None
+            and defense_required
+            != (runtime_artifacts.defense_decision_artifact_id is not None)
+        ):
+            raise ValueError(
+                "Product Decision Defense Artifact must match its Configuration"
+            )
         oos_eligible = (
             evidence_class == "prospective_oos" and session["ordinal"] >= first["ordinal"]
         )
@@ -698,6 +709,5 @@ def _required_runtime_ids(artifacts: RuntimeArtifactSet) -> tuple[uuid.UUID | No
         artifacts.input_manifest_artifact_id,
         artifacts.aggregation_run_artifact_id,
         artifacts.strategy_target_artifact_id,
-        artifacts.defense_decision_artifact_id,
         artifacts.merged_target_artifact_id,
     )
