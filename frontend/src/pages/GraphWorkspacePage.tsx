@@ -26,6 +26,7 @@ type Family = StageView["families"][number];
 type Occurrence = Family["variants"][number];
 type GraphStrategyOption = GraphDerivedView["strategies"][number];
 type GraphAggregationOption = GraphDerivedView["aggregations"][number];
+type GraphBlocker = GraphDerivedView["blockers"][number];
 
 interface AggregationPresetDefinition {
   preset_key: string;
@@ -579,6 +580,100 @@ function percentage(value: unknown): string {
   return Number.isFinite(numeric) ? `${(numeric * 100).toFixed(0)}%` : String(value);
 }
 
+interface BlockerExplanation {
+  title: string;
+  detail: string;
+  impact: string;
+  action: string;
+  target: StageTab;
+}
+
+const blockerCopy: Record<string, { zh: [string, string, string]; en: [string, string, string] }> = {
+  stage3_input_required: {
+    zh: ["还没有最终信号", "请在加工层 3 至少主动选择一个可进入聚合器的最终信号。", "没有最终信号时，聚合器和策略无法产生资产排名。"],
+    en: ["No final signal selected", "Select at least one aggregation-ready final signal in Processing 3.", "Without a final signal, aggregation and strategy cannot produce an asset ranking."],
+  },
+  aggregation_required: {
+    zh: ["还没有选择聚合方式", "请选择如何把全部最终信号合成为一个排序分数。", "研究图缺少从信号到策略输入的必要计算步骤。"],
+    en: ["No aggregation method selected", "Choose how all final signals become one ranking score.", "The graph is missing the required signal-to-strategy calculation."],
+  },
+  input_count_rejected: {
+    zh: ["信号数量不符合聚合器要求", "当前聚合器接受的输入数量范围与已选最终信号不一致。", "继续编译会产生定义不完整或不可执行的聚合实例。"],
+    en: ["Signal count is outside the aggregator range", "The selected final-signal count does not meet this aggregator's bounds.", "Compiling would create an incomplete or non-executable aggregation instance."],
+  },
+  payload_contract_incompatible: {
+    zh: ["部分输入不是可聚合的最终信号", "受影响项目的输出契约与当前聚合器不一致，请更换最终信号或聚合器。", "不兼容的数据不能被静默转换，否则会改变研究含义。"],
+    en: ["Some inputs are not aggregation-ready signals", "Affected outputs do not match this aggregator's input contract; change the signals or aggregator.", "Incompatible data cannot be silently converted without changing research meaning."],
+  },
+  aggregation_parameter_preset_required: {
+    zh: ["聚合器缺少参数方案", "请为该聚合器明确选择至少一个已发布参数方案。", "没有参数方案就无法冻结可重放的聚合计算。"],
+    en: ["Aggregator preset required", "Select at least one published parameter preset for this aggregator.", "Without a preset, the aggregation calculation cannot be frozen and replayed."],
+  },
+  strategy_required: {
+    zh: ["还没有选择策略", "请选择一个把资产排序转换为持仓目标的横截面策略。", "缺少策略时，最终信号不能形成组合。"],
+    en: ["No strategy selected", "Choose a cross-sectional strategy that converts ranks into portfolio targets.", "Without a strategy, final signals cannot form a portfolio."],
+  },
+  strategy_parameter_preset_required: {
+    zh: ["策略缺少持仓参数方案", "请明确选择 Top-K 持仓数量等已发布策略参数。", "没有明确持仓规则时，实验分支身份不完整。"],
+    en: ["Strategy preset required", "Select published strategy parameters such as the Top-K portfolio size.", "Without an exact holding rule, the experiment branch identity is incomplete."],
+  },
+  defense_selection_required: {
+    zh: ["尚未决定是否启用防御", "请选择“不启用防御”或一个明确的防御方案。", "风险与防御预算必须被明确冻结，不能依赖默认猜测。"],
+    en: ["Defense choice required", "Choose either No defense or an explicit defensive package.", "Risk and defense budgets must be frozen explicitly rather than inferred."],
+  },
+  frequency_unsupported: {
+    zh: ["当前频率不受支持", "所选策略或防御方案不支持当前周频/月频设置。", "按不支持的频率运行会改变调仓与输入时间语义。"],
+    en: ["Current frequency is unsupported", "The selected strategy or defense does not support the current weekly/monthly setting.", "Running at an unsupported frequency would change schedule and input-time semantics."],
+  },
+  asset_context_required: {
+    zh: ["需要先冻结研究资产", "策略需要明确的资产成员、类型和数据覆盖范围。", "没有冻结资产范围就无法验证持仓数量和数据完整性。"],
+    en: ["A frozen research universe is required", "The strategy needs exact members, instrument types and data coverage.", "Portfolio size and data completeness cannot be validated without a frozen universe."],
+  },
+  asset_context_instrument_type_unsupported: {
+    zh: ["资产类型与策略不匹配", "当前资产范围包含该策略不接受的工具类型。", "继续运行可能产生没有定义的排名或持仓行为。"],
+    en: ["Universe instruments do not match the strategy", "The current universe contains instrument types unsupported by this strategy.", "Continuing could create undefined ranking or holding behavior."],
+  },
+  insufficient_eligible_assets: {
+    zh: ["可用资产数量不足", "当前可执行资产少于所选 Top-K 持仓数量，请缩小 K 或扩大资产范围。", "策略无法构建要求数量的合法持仓。"],
+    en: ["Too few eligible assets", "There are fewer executable assets than the selected Top-K; reduce K or expand the universe.", "The strategy cannot construct the required number of valid positions."],
+  },
+  asset_context_unsupported: {
+    zh: ["防御方案不支持当前资产范围", "请选择兼容的防御方案，或暂时使用“不启用防御”。", "防御篮子与风险资产上下文的兼容性尚未得到证明。"],
+    en: ["Defense does not support this universe", "Choose a compatible defense or use No defense for now.", "Compatibility between the defensive basket and risk universe is not proven."],
+  },
+  asset_registry_version_mismatch: {
+    zh: ["防御篮子与资产目录版本不一致", "请更新资产范围或选择匹配当前目录版本的防御方案。", "版本漂移会破坏防御资产身份与回放一致性。"],
+    en: ["Defensive basket uses a different asset registry", "Update the universe or choose a defense pinned to the current registry.", "Registry drift would break defensive identity and replay consistency."],
+  },
+};
+
+function blockerTarget(blocker: GraphBlocker): StageTab {
+  if (blocker.reason_codes.some((reason) => reason.startsWith("asset_"))) return 0;
+  if (blocker.layer === "stage3") return 3;
+  if (blocker.layer === "aggregation") return "aggregation";
+  return "strategy";
+}
+
+function blockerAction(target: StageTab, chinese: boolean): string {
+  if (target === 0) return chinese ? "检查资产范围" : "Review universe";
+  if (target === 3) return chinese ? "前往加工层 3" : "Go to Processing 3";
+  if (target === "aggregation") return chinese ? "调整聚合方式" : "Edit aggregation";
+  return chinese ? "调整策略与防御" : "Edit strategy and defense";
+}
+
+function explainBlocker(blocker: GraphBlocker, chinese: boolean): BlockerExplanation {
+  const target = blockerTarget(blocker);
+  const reason = blocker.reason_codes[0] ?? "configuration_invalid";
+  const copy = blockerCopy[reason]?.[chinese ? "zh" : "en"];
+  return {
+    title: copy?.[0] ?? (chinese ? "配置仍需调整" : "Configuration needs attention"),
+    detail: copy?.[1] ?? blocker.reason_codes.map((item) => explainReason(item, chinese)).join(" · "),
+    impact: copy?.[2] ?? (chinese ? "为保证研究身份可重放，系统不会猜测或自动修正该配置。" : "To preserve replayable research identity, the system will not guess or silently repair this configuration."),
+    action: blockerAction(target, chinese),
+    target,
+  };
+}
+
 function aggregationSummary(key: string, chinese: boolean): string {
   const summaries: Record<string, { zh: string; en: string }> = {
     single_signal_identity: { zh: "保留单个最终信号，不改变其数值或方向。", en: "Pass one final signal through without changing its value or direction." },
@@ -859,28 +954,31 @@ function ReviewPanel({ data, chinese, onNavigate, onCompile, onSubmit, disabled,
       <article>
         <span>{chinese ? "最终信号" : "Final signals"}</span>
         <strong>{data.aggregation_inputs.length}</strong>
-        {data.aggregation_inputs.map((key) => <code key={key}>{key}</code>)}
+        {data.aggregation_inputs.map((key) => <code key={key}>{researchLabel(key, chinese ? "zh-CN" : "en")}</code>)}
         <button type="button" onClick={() => onNavigate(3)}>{chinese ? "返回加工层 3" : "Back to Stage 3"}</button>
       </article>
       <article>
         <span>{chinese ? "聚合器 / Preset" : "Aggregators / presets"}</span>
         <strong>{selectedAggregations.length}</strong>
-        {selectedAggregations.map((item) => <code key={item.family_key}>{item.family_key}: {item.selected_parameter_presets.join(", ") || "no-axis"}</code>)}
+        {selectedAggregations.map((item) => <code key={item.family_key}>{researchLabel(item.family_key, chinese ? "zh-CN" : "en")}: {item.selected_parameter_presets.map((key) => researchLabel(key, chinese ? "zh-CN" : "en")).join(", ") || (chinese ? "无参数轴" : "no parameter axis")}</code>)}
         <button type="button" onClick={() => onNavigate("aggregation")}>{chinese ? "调整聚合层" : "Edit aggregation"}</button>
       </article>
       <article>
         <span>Strategy / Defense</span>
         <strong>{selectedStrategyPresets.length}</strong>
-        {selectedStrategyPresets.map(({ strategy, preset }) => <code
+        {selectedStrategyPresets.map(({ strategy, preset }) => <div className="review-definition" key={`${strategy.variant_key}/${preset.preset_key}`}>
+          <strong>{researchLabel(strategy.variant_key, chinese ? "zh-CN" : "en")} · {researchLabel(preset.preset_key, chinese ? "zh-CN" : "en")}</strong>
+          <code
           key={`${strategy.variant_key}/${preset.preset_key}`}
         >
-          {strategy.family_key} → {strategy.variant_key} → {preset.preset_key}@v{preset.version_number}: {JSON.stringify(preset.parameters)}
-        </code>)}
-        {data.defenses.filter((item) => item.selected).map((item) => <code key={item.variant_key}>
-          {item.composed && item.timing_policy && item.allocation_policy
-            ? `${item.family_key} → ${item.variant_key}@v${item.version_number} → ${item.timing_policy.variant_key}@v${item.timing_policy.version_number} → ${item.allocation_policy.variant_key}@v${item.allocation_policy.version_number}`
-            : item.variant_key}
-        </code>)}
+          {strategy.variant_key} · {preset.preset_key}@v{preset.version_number}
+        </code><DefinitionValues values={preset.parameters} empty={chinese ? "无额外参数" : "No extra parameters"} /></div>)}
+        {data.defenses.filter((item) => item.selected).map((item) => <div className="review-definition" key={item.variant_key}>
+          <strong>{researchLabel(item.variant_key, chinese ? "zh-CN" : "en")}</strong>
+          <code>{item.composed && item.timing_policy && item.allocation_policy
+            ? `${item.variant_key}@v${item.version_number} · ${item.timing_policy.variant_key}@v${item.timing_policy.version_number} · ${item.allocation_policy.variant_key}@v${item.allocation_policy.version_number}`
+            : item.variant_key}</code>
+        </div>)}
       </article>
       <article>
         <span>{chinese ? "预计实验分支 / Cell" : "Expected branches / cells"}</span>
@@ -895,8 +993,19 @@ function ReviewPanel({ data, chinese, onNavigate, onCompile, onSubmit, disabled,
       </article>
     </div>
     {data.blockers.length ? <div className="graph-blockers">
-      <strong>{chinese ? "尚不能编译" : "Not ready to compile"}</strong>
-      {data.blockers.map((item) => <p key={`${item.layer}-${item.object_key}`}>{item.layer} · {item.object_key}: {item.reason_codes.join(" · ")}</p>)}
+      <header><div><strong>{chinese ? "还有配置问题需要处理" : "Configuration issues still need attention"}</strong><p>{chinese ? `解决以下 ${data.blockers.length} 项后即可编译；系统不会静默猜测缺失配置。` : `Resolve these ${data.blockers.length} issues before compiling; missing configuration is never guessed silently.`}</p></div><span>{data.blockers.length}</span></header>
+      <div className="review-issue-list">{data.blockers.map((item) => {
+        const explanation = explainBlocker(item, chinese);
+        return <article className="review-issue-card" key={`${item.layer}-${item.object_key}-${item.reason_codes.join("-")}`}>
+          <div className="review-issue-heading"><span>{researchLabel(item.layer, chinese ? "zh-CN" : "en")}</span><code>{item.object_key}</code></div>
+          <h3>{explanation.title}</h3>
+          <p>{explanation.detail}</p>
+          <small><strong>{chinese ? "影响" : "Impact"}</strong><span>{explanation.impact}</span></small>
+          {item.feature_keys?.length ? <div className="review-issue-features">{item.feature_keys.map((key) => <code key={key}>{researchLabel(key, chinese ? "zh-CN" : "en")}</code>)}</div> : null}
+          <div className="review-issue-reasons">{item.reason_codes.map((reason) => <code key={reason}>{reason}</code>)}</div>
+          <button type="button" onClick={() => onNavigate(explanation.target)}>{explanation.action}</button>
+        </article>;
+      })}</div>
       <button type="button" disabled>{chinese ? "编译整个研究图" : "Compile the whole research graph"}</button>
     </div> : <div className="graph-ready">
       <strong>{chinese ? "派生状态与资源准入合法" : "Derived state and resource admission are valid"}</strong>

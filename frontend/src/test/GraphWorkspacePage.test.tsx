@@ -833,20 +833,33 @@ test("configuration review displays the exact strategy preset identity and param
   );
 
   expect(await screen.findByText(
-    /cross_section_rank_top_k → cross_section_rank_top_k_parity → k2@v1:/,
-  )).toHaveTextContent('"target_k":2');
+    "cross_section_rank_top_k_parity · k2@v1",
+  )).toBeInTheDocument();
+  expect(screen.getAllByText("Target K=2").length).toBeGreaterThan(0);
 });
 
 test("configuration blockers keep whole-graph compilation visibly disabled", async () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter><GraphDraftProvider><GraphWorkspacePage view="strategy" /></GraphDraftProvider></MemoryRouter>
+      <MemoryRouter initialEntries={["/workspace-v022/strategy"]}>
+        <GraphDraftProvider>
+          <Routes>
+            <Route path="/workspace-v022/strategy" element={<GraphWorkspacePage view="strategy" />} />
+            <Route path="/workspace-v022/processing-3" element={<GraphWorkspacePage view={3} />} />
+          </Routes>
+        </GraphDraftProvider>
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 
-  expect(await screen.findByText("尚不能编译")).toBeInTheDocument();
+  expect(await screen.findByText("还有配置问题需要处理")).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "还没有最终信号" })).toBeInTheDocument();
+  expect(screen.getByText("没有最终信号时，聚合器和策略无法产生资产排名。")).toBeInTheDocument();
+  expect(screen.getByText("stage3_input_required")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "编译整个研究图" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "前往加工层 3" }));
+  expect(await screen.findByRole("heading", { level: 1, name: "加工层 3" })).toBeInTheDocument();
 });
 
 test("strategy changes disable compile while queued and stale compile fingerprints disappear", async () => {

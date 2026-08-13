@@ -971,10 +971,28 @@ main:focus { outline: none; }
 .review-grid strong { color: var(--green); font: 700 24px Consolas, monospace; }
 .review-grid code { font-size: 8px; overflow-wrap: anywhere; }
 .review-grid button { align-self: end; justify-self: start; }
+.review-definition { border-top: 1px solid var(--line); display: grid; gap: 5px; padding-top: 7px; }
+.review-definition > strong { color: var(--ink); font: 700 10px Inter, sans-serif; }
+.review-definition > div { display: flex; flex-wrap: wrap; gap: 4px; }
+.review-definition > div code { background: var(--soft); padding: 3px 5px; }
 .graph-blockers, .graph-ready, .graph-message { border: 1px solid var(--line); display: grid; gap: 7px; margin-top: 14px; padding: 14px; }
 .graph-blockers { border-left: 3px solid var(--amber); }
 .graph-ready { border-left: 3px solid var(--green); }
 .graph-blockers p, .graph-ready span, .graph-message span { color: var(--muted); font-size: 9px; margin: 0; }
+.graph-blockers > header { align-items: center; display: flex; justify-content: space-between; }
+.graph-blockers > header > div { display: grid; gap: 4px; }
+.graph-blockers > header > span { color: var(--amber); font: 700 26px Consolas, monospace; }
+.review-issue-list { display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 7px 0; }
+.review-issue-card { align-content: start; background: #fffaf0; border: 1px solid #dccda9; display: grid; gap: 8px; min-width: 0; padding: 14px; }
+.review-issue-card h3 { font-size: 13px; margin: 0; }
+.review-issue-card small { color: #72551f; display: grid; gap: 2px; line-height: 1.5; }
+.review-issue-heading { align-items: center; display: flex; flex-wrap: wrap; gap: 7px; }
+.review-issue-heading span { background: #f3dfb0; color: #5f491e; font: 700 8px Consolas, monospace; padding: 4px 6px; text-transform: uppercase; }
+.review-issue-heading code, .review-issue-reasons code { font-size: 8px; overflow-wrap: anywhere; }
+.review-issue-features, .review-issue-reasons { display: flex; flex-wrap: wrap; gap: 5px; }
+.review-issue-features code { background: var(--paper); padding: 4px 6px; }
+.review-issue-reasons code { color: var(--muted); }
+.review-issue-card button { justify-self: start; }
 .graph-strategy-flow { display: grid; gap: 24px; }
 .graph-strategy-flow .graph-review { border-top: 3px solid var(--green); scroll-margin-top: 24px; }
 .graph-review > header p { color: var(--muted); font-size: 10px; margin: 7px 0 0; max-width: 760px; }
@@ -1031,4 +1049,5 @@ main:focus { outline: none; }
   .research-definition-grid .research-formula { grid-column: auto; }
   .graph-variant-actions { flex-direction: row; flex-wrap: wrap; }
   .universe-builder-heading, .universe-asset-grid { grid-template-columns: 1fr; }
+  .review-issue-list { grid-template-columns: 1fr; }
 }
