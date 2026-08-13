@@ -53,7 +53,7 @@ CATALOG_CONTEXT = CatalogPublicationContext(
 
 @pytest.mark.skipif(not DATABASE_URL, reason="STYLE_ROTATION_TEST_DATABASE_URL is not set")
 @pytest.mark.parametrize(
-    ("scenario_key", "selected_features"),
+    ("scenario_key", "selected_features", "configuration_events"),
     (
         (
             "representative",
@@ -62,6 +62,7 @@ CATALOG_CONTEXT = CatalogPublicationContext(
                 "price_cross_above_ma__s1_l200",
                 "low_illiquidity_quality__w20",
             ),
+            (),
         ),
         (
             "catalog_parity",
@@ -70,6 +71,17 @@ CATALOG_CONTEXT = CatalogPublicationContext(
                 "high_skew_regime__w60",
                 "ppo_trend_acceleration__f12_s26_g9",
             ),
+            (),
+        ),
+        (
+            "single_signal_ma200",
+            ("rsi_relative_strength__w14",),
+            (
+                ("select_aggregation_family", {"family_key": "single_signal_identity"}),
+                ("deselect_aggregation_family", {"family_key": "flat_equal_weight_mean"}),
+                ("select_defense", {"defense_key": "ma200_tiered_defense"}),
+                ("deselect_defense", {"defense_key": "none"}),
+            ),
         ),
     ),
 )
@@ -77,6 +89,7 @@ def test_graph_suite_reaches_typed_portfolio_result(
     tmp_path: Path,
     scenario_key: str,
     selected_features: tuple[str, ...],
+    configuration_events: tuple[tuple[str, dict[str, object]], ...],
 ) -> None:
     assert DATABASE_URL is not None
     database_name = make_url(DATABASE_URL).database
@@ -108,6 +121,15 @@ def test_graph_suite_reaches_typed_portfolio_result(
                 ]
             },
         ).snapshot
+        for event_type, event in configuration_events:
+            selected = drafts.apply_event(
+                draft.graph_draft_id,
+                expected_revision=selected.revision,
+                actor_key="runtime_happy_path",
+                idempotency_key=uuid.uuid4(),
+                event_type=event_type,
+                event=event,
+            ).snapshot
         compiled = drafts.compile(
             draft.graph_draft_id,
             expected_revision=selected.revision,
@@ -195,7 +217,9 @@ def _publish_runtime_inputs(engine: Engine) -> None:
     fetched = datetime(2025, 4, 1, 1, 0, tzinfo=UTC)
     header = "session_date,Open,High,Low,Close,Adj Close,Volume,Dividends,Stock Splits\n"
     market_artifacts: list[uuid.UUID] = []
-    for ordinal, symbol in enumerate(("IWF", "IWD", "IWO", "IWN", "SPY")):
+    for ordinal, symbol in enumerate(
+        ("IWF", "IWD", "IWO", "IWN", "SPY", "IEF", "TLT", "TIP", "IAU")
+    ):
         rows = []
         for index, session in enumerate(generated.sessions):
             close = 100 + ordinal * 7 + index * 0.05 + (index % 13) * 0.03

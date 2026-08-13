@@ -16,6 +16,7 @@ from style_rotation.experiment.contracts import (
 from style_rotation.metrics.types import MetricValue
 from style_rotation.v022.defense_runtime import (
     DefenseAllocationMember,
+    DefenseDecision,
     evaluate_defense_timing,
     merge_sleeves,
 )
@@ -220,6 +221,46 @@ def test_merged_adapter_preserves_sleeve_attribution_and_nets_once() -> None:
     assert payload.document["reserve_target"] == [
         {"decision_date": "2025-01-02", "reserve_target_weight": "0.08"}
     ]
+
+
+def test_merged_adapter_keeps_zero_budget_defense_attribution_out_of_net_targets() -> None:
+    ma200_risk_on = DefenseDecision(
+        decision_date=DECISION_DATE,
+        decision_cutoff_at=CUTOFF,
+        timing_variant_key="spy_ma200_tiered_budget",
+        regime_key="above_upper",
+        reason_code="above_strict_upper_threshold",
+        risk_budget=D("1.000000000000000000"),
+        defense_budget=D("0.000000000000000000"),
+        indicator_value=D("1.03"),
+        input_known_at=CUTOFF - timedelta(minutes=1),
+    )
+    merged = merge_sleeves(
+        _strategy_target(),
+        defense_decision=ma200_risk_on,
+        allocation_members=(
+            DefenseAllocationMember(None, "reserve", "reserve", D("0.4"), 0),
+            DefenseAllocationMember(
+                SPY, "spy", "defensive_asset", D("0.6"), 1
+            ),
+        ),
+    )
+
+    payload = adapt_merged_portfolio_targets(
+        (merged,),
+        work_execution_fingerprint=WORK_E,
+        compiled_strategy_branch_id=BRANCH,
+    )
+
+    assert [
+        row["portfolio_weight"]
+        for row in payload.document["ordered_sleeve_contributions"]
+        if row["sleeve_role"] in {"defense", "reserve"}
+    ] == ["0", "0"]
+    assert {
+        row["asset_key"]
+        for row in payload.document["ordered_net_asset_targets"]
+    } == {"asset_a", "asset_b"}
 
 
 def test_portfolio_adapter_uses_only_global_identity_and_caller_frozen_pit() -> None:

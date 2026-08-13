@@ -971,13 +971,17 @@ def _validate_merged_document(document: Mapping[str, Any]) -> int:
         totals = contribution_totals.get(
             decision_key, {"risk": ZERO, "defense": ZERO, "reserve": ZERO}
         )
+        positive_contribution_assets = {
+            asset_id: weight
+            for asset_id, weight in contribution_assets.get(decision_key, {}).items()
+            if weight > ZERO
+        }
         if (
             totals["risk"] != risk
             or totals["defense"] + totals["reserve"] != defense
             or totals["reserve"] != reserve
             or reserve_by_date.get(decision_key) != reserve
-            or net_by_date.get(decision_key, {})
-            != contribution_assets.get(decision_key, {})
+            or net_by_date.get(decision_key, {}) != positive_contribution_assets
             or sum(net_by_date.get(decision_key, {}).values(), reserve) != ONE
         ):
             raise V022RuntimeContractError(
