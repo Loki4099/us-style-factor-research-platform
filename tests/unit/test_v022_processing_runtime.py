@@ -15,6 +15,7 @@ from style_rotation.v022.processing_runtime import (
     MOVING_AVERAGE_RATIO_IMPLEMENTATION,
     PRICE_CROSS_ABOVE_MA_IMPLEMENTATION,
     REALIZED_VOLATILITY_IMPLEMENTATION,
+    RELATIVE_DOLLAR_VOLUME_IMPLEMENTATION,
     TOTAL_RETURN_IMPLEMENTATION,
     Panel,
     cross_sectional_centered_rank,
@@ -247,3 +248,34 @@ def test_catalog_volatility_variants_use_typed_dispatch() -> None:
         ]
         assert final_value is not None
         assert final_value >= 0
+
+
+def test_catalog_relative_dollar_volume_variants_use_typed_dispatch() -> None:
+    catalog = load_catalog_release(
+        PROJECT_ROOT / "v0.22/catalogs/releases/catalog_release.v0.22.6.json"
+    ).bundle.processing
+    supported = tuple(
+        node
+        for node in catalog.nodes
+        if node.implementation_key == RELATIVE_DOLLAR_VOLUME_IMPLEMENTATION
+    )
+    assert len(supported) == 2
+    start = date(2024, 1, 1)
+    close = {
+        ("A", start + timedelta(days=offset)): Decimal(100 + offset)
+        for offset in range(80)
+    }
+    volume = {
+        ("A", start + timedelta(days=offset)): Decimal(1000 + offset * 10)
+        for offset in range(80)
+    }
+
+    for node in supported:
+        execution = execute_catalog_node(
+            node.implementation_key,
+            parameters=node.parameters,
+            input_ports={"close_raw": close, "volume_raw": volume},
+        )
+        assert execution.output_ports["factor_value"][
+            ("A", start + timedelta(days=79))
+        ] is not None

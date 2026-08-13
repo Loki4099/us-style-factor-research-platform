@@ -51,6 +51,7 @@ from style_rotation.v022.processing_runtime import (
     MAXIMUM_DRAWDOWN_IMPLEMENTATION,
     MOVING_AVERAGE_RATIO_IMPLEMENTATION,
     REALIZED_VOLATILITY_IMPLEMENTATION,
+    RELATIVE_DOLLAR_VOLUME_IMPLEMENTATION,
     TOTAL_RETURN_IMPLEMENTATION,
     Panel,
     execute_catalog_node,
@@ -68,16 +69,19 @@ CATALOG_STAGE1_FEATURE_KEYS = (
     "moving_average_ratio__s1_l200",
     "total_return__w120",
 )
-CATALOG_SINGLE_OUTPUT_STAGE1_IMPLEMENTATIONS = frozenset(
-    {
-        TOTAL_RETURN_IMPLEMENTATION,
-        MOVING_AVERAGE_RATIO_IMPLEMENTATION,
-        LAGGED_RETURN_IMPLEMENTATION,
-        MAXIMUM_DRAWDOWN_IMPLEMENTATION,
-        REALIZED_VOLATILITY_IMPLEMENTATION,
-        DOWNSIDE_DEVIATION_IMPLEMENTATION,
-    }
-)
+CATALOG_STAGE1_RAW_INPUTS = {
+    TOTAL_RETURN_IMPLEMENTATION: {"adjusted_close": "close_adj"},
+    MOVING_AVERAGE_RATIO_IMPLEMENTATION: {"adjusted_close": "close_adj"},
+    LAGGED_RETURN_IMPLEMENTATION: {"adjusted_close": "close_adj"},
+    MAXIMUM_DRAWDOWN_IMPLEMENTATION: {"adjusted_close": "close_adj"},
+    REALIZED_VOLATILITY_IMPLEMENTATION: {"adjusted_close": "close_adj"},
+    DOWNSIDE_DEVIATION_IMPLEMENTATION: {"adjusted_close": "close_adj"},
+    RELATIVE_DOLLAR_VOLUME_IMPLEMENTATION: {
+        "close_raw": "close_raw",
+        "volume_raw": "volume_raw",
+    },
+}
+CATALOG_SINGLE_OUTPUT_STAGE1_IMPLEMENTATIONS = frozenset(CATALOG_STAGE1_RAW_INPUTS)
 AMIHUD_STAGE1_WORK_KEY = "amihud_daily_primitives__canonical"
 AMIHUD_STAGE1_OUTPUTS = {
     "simple_return__amihud_daily": ("simple_return", "decimal_return"),
@@ -1224,29 +1228,56 @@ def publish_catalog_stage1_node_outputs(
             "catalog_stage1_targets_invalid",
             "Stage-1 publication targets must be non-empty and variant-unique",
         )
-    indexed = _index_raw_points(raw.adjusted_close, "adjusted_close")
-    close_panel: Panel = {
-        (point.asset_key, identity[1]): point.value
-        for identity, point in indexed.items()
-    }
-    input_revision = sha256_hexdigest(
-        tuple(
-            (str(identity[0]), identity[1], point.vintage_id)
-            for identity, point in sorted(
-                indexed.items(), key=lambda item: (item[0][1], str(item[0][0]))
-            )
-        )
-    )
-    identity_by_key_session = {
-        (point.asset_key, identity[1]): (identity[0], point)
-        for identity, point in indexed.items()
+    raw_points = {
+        "adjusted_close": _index_raw_points(raw.adjusted_close, "adjusted_close"),
+        "close_raw": _index_raw_points(raw.close_raw, "close_raw"),
+        "volume_raw": _index_raw_points(raw.volume_raw, "volume_raw"),
     }
     published: dict[str, PublishedNodeOutput] = {}
     for target in sorted(targets, key=lambda item: item.feature_variant_key):
+        bindings = CATALOG_STAGE1_RAW_INPUTS.get(target.implementation_key)
+        if bindings is None:
+            raise V022RuntimeContractError(
+                "catalog_stage1_implementation_unsupported",
+                "Stage-1 publisher does not support the requested implementation",
+            )
+        selected_inputs = {key: raw_points[key] for key in bindings}
+        identities = set(next(iter(selected_inputs.values())))
+        if not identities or any(
+            set(points) != identities for points in selected_inputs.values()
+        ):
+            raise V022RuntimeDataError(
+                "catalog_stage1_raw_panel_incomplete",
+                "Stage-1 inputs must contain exact aligned Raw panels",
+            )
+        identity_by_key_session = {
+            (point.asset_key, identity[1]): identity
+            for identity, point in next(iter(selected_inputs.values())).items()
+        }
+        input_revision = sha256_hexdigest(
+            tuple(
+                (
+                    key,
+                    str(identity[0]),
+                    identity[1],
+                    selected_inputs[key][identity].vintage_id,
+                )
+                for key in sorted(selected_inputs)
+                for identity in sorted(
+                    identities, key=lambda item: (item[1], str(item[0]))
+                )
+            )
+        )
         execution = execute_catalog_node(
             target.implementation_key,
             parameters=target.parameters,
-            input_ports={"close_adj": close_panel},
+            input_ports={
+                port: {
+                    (point.asset_key, identity[1]): point.value
+                    for identity, point in selected_inputs[key].items()
+                }
+                for key, port in bindings.items()
+            },
         )
         if set(execution.output_ports) != {target.output_port_key}:
             raise V022RuntimeContractError(
@@ -1262,7 +1293,10 @@ def publish_catalog_stage1_node_outputs(
                         asset_key=key[0],
                         session_date=key[1],
                         value=value,
-                        known_at=identity_by_key_session[key][1].known_at,
+                        known_at=max(
+                            points[identity_by_key_session[key]].known_at
+                            for points in selected_inputs.values()
+                        ),
                         input_revision=input_revision,
                         missing_reason="insufficient_history" if value is None else None,
                     )
@@ -1278,10 +1312,10 @@ def publish_catalog_stage1_node_outputs(
                     "catalog_stage1_reuse_unsupported",
                     "The initial Catalog Stage-1 publisher requires fresh partitions",
                 )
-            selected = tuple(
+            partition_points = tuple(
                 point for point in points if point.session_date in work.output_sessions
             )
-            if not selected:
+            if not partition_points:
                 raise V022RuntimeDataError(
                     "catalog_stage1_partition_empty",
                     "A planned Stage-1 partition has no calculated feature rows",
@@ -1290,12 +1324,16 @@ def publish_catalog_stage1_node_outputs(
                 ExecutedPartitionPayload(
                     partition_key_hash=work.partition_key_hash,
                     content=encode_intermediate_numeric_parquet(
-                        selected, unit=target.output_unit
+                        partition_points, unit=target.output_unit
                     ),
                     statistics={
                         "feature_variant_key": target.feature_variant_key,
-                        "missing_count": sum(point.value is None for point in selected),
-                        "finite_count": sum(point.value is not None for point in selected),
+                        "missing_count": sum(
+                            point.value is None for point in partition_points
+                        ),
+                        "finite_count": sum(
+                            point.value is not None for point in partition_points
+                        ),
                     },
                 )
             )
@@ -1880,13 +1918,14 @@ def _load_compiled_terminal_nodes(
         if row["feature_variant_key"] in AMIHUD_STAGE1_OUTPUTS:
             continue
         contract = _execution_contract(row["execution_contract"])
+        input_features = CATALOG_STAGE1_RAW_INPUTS.get(row["implementation_key"])
         selected_raw = (
             tuple(
                 item
                 for item in raw_payloads
-                if item.feature_variant_key == "adjusted_close"
+                if item.feature_variant_key in input_features
             )
-            if row["implementation_key"] in CATALOG_SINGLE_OUTPUT_STAGE1_IMPLEMENTATIONS
+            if input_features is not None
             else raw_payloads
         )
         ordered_inputs = tuple(
@@ -2563,20 +2602,21 @@ def _node_raw_inputs(
         return raw_payloads
     if compiled.implementation_key not in CATALOG_SINGLE_OUTPUT_STAGE1_IMPLEMENTATIONS:
         return raw_payloads
+    expected = CATALOG_STAGE1_RAW_INPUTS[compiled.implementation_key]
     selected = tuple(
-        item for item in raw_payloads if item.feature_variant_key == "adjusted_close"
+        item for item in raw_payloads if item.feature_variant_key in expected
     )
-    if len(selected) != 1:
+    if len(selected) != len(expected):
         raise V022RuntimeDataError(
             "catalog_stage1_raw_manifest_missing",
-            "Catalog Stage-1 execution requires exact adjusted-close Raw input",
+            "Catalog Stage-1 execution requires its exact frozen Raw input set",
         )
     return selected
 
 
 def _node_input_port(compiled: _CompiledTerminalNode, raw_feature_key: str) -> str:
     if compiled.implementation_key in CATALOG_SINGLE_OUTPUT_STAGE1_IMPLEMENTATIONS:
-        return "close_adj"
+        return CATALOG_STAGE1_RAW_INPUTS[compiled.implementation_key][raw_feature_key]
     if compiled.feature_variant_key == AMIHUD_STAGE1_WORK_KEY:
         return {
             "adjusted_close": "close_adj",

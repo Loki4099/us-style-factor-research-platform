@@ -39,6 +39,9 @@ REALIZED_VOLATILITY_IMPLEMENTATION = (
 DOWNSIDE_DEVIATION_IMPLEMENTATION = (
     "style_rotation.v022.processing.compat.downside_deviation_v1"
 )
+RELATIVE_DOLLAR_VOLUME_IMPLEMENTATION = (
+    "style_rotation.v022.processing.compat.relative_dollar_volume_v1"
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -229,6 +232,24 @@ def execute_catalog_node(
                 )
             },
         )
+    if implementation_key == RELATIVE_DOLLAR_VOLUME_IMPLEMENTATION:
+        if set(input_ports) != {"close_raw", "volume_raw"}:
+            raise ValueError(
+                "Relative dollar volume requires close_raw and volume_raw input ports"
+            )
+        if set(parameters) != {"window"}:
+            raise ValueError("Relative dollar volume parameters must contain only window")
+        window = _positive_int(parameters["window"], "window")
+        return CatalogNodeExecution(
+            implementation_key,
+            {
+                "factor_value": relative_dollar_volume(
+                    input_ports["close_raw"],
+                    input_ports["volume_raw"],
+                    window=window,
+                )
+            },
+        )
     raise ValueError(f"Unsupported v0.22 Processing implementation: {implementation_key}")
 
 
@@ -405,6 +426,28 @@ def _rolling_log_return_statistic(
                 continue
             value = statistic([item for item in sample if item is not None])
             result[key] = Decimal(str(value)) if math.isfinite(value) else None
+    return result
+
+
+def relative_dollar_volume(
+    close_raw: Mapping[PanelKey, Decimal | None],
+    volume_raw: Mapping[PanelKey, Decimal | None],
+    *,
+    window: int,
+) -> Panel:
+    if window <= 0:
+        raise ValueError("window must be positive")
+    traded: Panel = {}
+    for key in set(close_raw) | set(volume_raw):
+        close = close_raw.get(key)
+        volume = volume_raw.get(key)
+        traded[key] = close * volume if close is not None and volume is not None else None
+    result: Panel = {}
+    for rows in _by_asset(traded).values():
+        ordered = [value for _, value in rows]
+        for index, (key, current) in enumerate(rows):
+            average = _complete_mean(ordered, index, window)
+            result[key] = _ratio_minus_one(current, average)
     return result
 
 

@@ -125,6 +125,15 @@ def test_catalog_stage1_nodes_publish_intermediate_payloads(
             "ratio_minus_one",
             plan,
         ),
+        CatalogStage1PublicationTarget(
+            "relative_dollar_volume__w20",
+            "style_rotation.v022.processing.compat.relative_dollar_volume_v1",
+            {"window": 20},
+            uuid.uuid4(),
+            "factor_value",
+            "ratio",
+            plan,
+        ),
     )
     observed: dict[str, list[str]] = {}
 
@@ -161,6 +170,7 @@ def test_catalog_stage1_nodes_publish_intermediate_payloads(
     assert set(result.outputs) == {
         "total_return__w120",
         "moving_average_ratio__s1_l200",
+        "relative_dollar_volume__w20",
     }
     assert observed == {
         "total_return": [
@@ -173,6 +183,15 @@ def test_catalog_stage1_nodes_publish_intermediate_payloads(
             "unit",
         ],
         "ma_ratio": [
+            "session_date",
+            "asset_id",
+            "feature_value",
+            "known_at",
+            "input_revision",
+            "missing_reason",
+            "unit",
+        ],
+        "factor_value": [
             "session_date",
             "asset_id",
             "feature_value",
