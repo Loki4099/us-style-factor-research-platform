@@ -35,6 +35,7 @@ from style_rotation.data.service import (
 from style_rotation.persistence.database import reset_database
 from style_rotation.persistence.session import create_postgres_engine
 from style_rotation.v022.draft_service import GraphDraftService
+from style_rotation.v022.product_candidate import ProductCandidateService
 from style_rotation.v022.publication import CatalogPublicationContext, publish_catalog_release
 from style_rotation.v022.suite_runtime_worker import SuiteRuntimeWorker
 from style_rotation.v022.workspace_view import GraphWorkspacePreviewService
@@ -347,14 +348,43 @@ def test_graph_suite_reaches_typed_portfolio_result(
         assert result["materialization_state"] == "materialized"
         assert result["quality_status"] == "passed"
         with engine.connect() as connection:
-            evidence_count = connection.scalar(
+            evidence_id = connection.scalar(
                 text(
-                    "SELECT count(*) FROM experiment.v022_result_evidence_snapshot "
+                    "SELECT result_evidence_snapshot_id "
+                    "FROM experiment.v022_result_evidence_snapshot "
                     "WHERE result_artifact_id=:result"
                 ),
                 {"result": result["result_artifact_id"]},
             )
-        assert evidence_count == 1
+        assert isinstance(evidence_id, uuid.UUID)
+        if scenario_key == "representative":
+            candidate_key = uuid.uuid4()
+            candidates = ProductCandidateService(engine)
+            candidate = candidates.promote(
+                result_evidence_snapshot_id=evidence_id,
+                actor_key="runtime_happy_path",
+                idempotency_key=candidate_key,
+                product_key="v022_runtime_happy_path_candidate",
+                name="v0.22 runtime happy path candidate",
+                description="Candidate-only Product identity integration fixture",
+                version_number=1,
+            )
+            replay = candidates.promote(
+                result_evidence_snapshot_id=evidence_id,
+                actor_key="runtime_happy_path",
+                idempotency_key=candidate_key,
+                product_key="v022_runtime_happy_path_candidate",
+                name="v0.22 runtime happy path candidate",
+                description="Candidate-only Product identity integration fixture",
+                version_number=1,
+            )
+            assert candidate["lifecycle"] == "candidate"
+            assert candidate["reused"] is False
+            assert replay["reused"] is True
+            with engine.connect() as connection:
+                assert connection.scalar(
+                    text("SELECT count(*) FROM product.v022_product_enrollment")
+                ) == 0
     finally:
         engine.dispose()
 

@@ -57,9 +57,14 @@ class ProductIdentityService:
         }
         existing = self._definition(product_key)
         if existing is not None:
-            artifact = _artifact_identity(self._engine, existing["artifact_id"])
-            if artifact["semantic_fingerprint"] != sha256_hexdigest(semantic):
-                raise ValueError("Product Definition key is already bound to different semantics")
+            ArtifactService(self._engine).publish(
+                artifact_type="v022_product_definition",
+                artifact_key=product_key,
+                version_number=1,
+                semantic_payload=semantic,
+                content_payload=semantic,
+                reason="replay stable v0.22 Product Definition",
+            )
             return ProductDefinitionPublication(
                 existing["product_definition_id"], existing["artifact_id"], product_key, True
             )
@@ -427,11 +432,6 @@ def _version_columns(kind: VersionKind) -> tuple[str, str, str]:
         "monitoring_policy_version_id",
         "monitoring_policy_fingerprint",
     )
-
-
-def _artifact_identity(engine: Engine, artifact_id: uuid.UUID) -> RowMapping:
-    with engine.connect() as connection:
-        return _published_artifact(connection, artifact_id)
 
 
 def _published_artifact(connection: Connection, artifact_id: uuid.UUID) -> RowMapping:

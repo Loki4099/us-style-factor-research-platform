@@ -79,6 +79,32 @@ class V022ExperimentIdentityDetailResponse(V022ExperimentIdentityItem):
     matched_baselines: list[dict[str, Any]]
 
 
+class V022ProductCandidateRequest(ApiModel):
+    idempotency_key: UUID
+    researcher_id: str = Field(min_length=1, max_length=120)
+    product_key: str = Field(pattern=r"^[a-z][a-z0-9_]{0,119}$")
+    name: str = Field(min_length=1, max_length=240)
+    description: str = Field(default="", max_length=2000)
+    version_number: int = Field(default=1, ge=1)
+
+
+class V022ProductCandidateResponse(ApiModel):
+    context: ApiContext
+    quality: QualitySummary
+    result_evidence_snapshot_id: UUID
+    product_definition_id: UUID
+    product_definition_artifact_id: UUID
+    execution_version_id: UUID
+    execution_version_artifact_id: UUID
+    qualification_version_id: UUID
+    qualification_version_artifact_id: UUID
+    monitoring_policy_version_id: UUID
+    monitoring_policy_version_artifact_id: UUID
+    version_number: int = Field(ge=1)
+    lifecycle: Literal["candidate"]
+    reused: bool
+
+
 class V022ProductIdentityItem(ApiModel):
     product_enrollment_id: UUID
     enrollment_artifact_id: UUID

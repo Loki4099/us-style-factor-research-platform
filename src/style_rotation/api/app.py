@@ -92,6 +92,8 @@ from style_rotation.api.schemas import (
     StrategyTargetPathResponse,
     V022ExperimentIdentityCatalogResponse,
     V022ExperimentIdentityDetailResponse,
+    V022ProductCandidateRequest,
+    V022ProductCandidateResponse,
     V022ProductIdentityCatalogResponse,
     V022ProductIdentityDetailResponse,
     V022ReleaseControlResponse,
@@ -130,6 +132,7 @@ from style_rotation.v022.mutation_admission import (
     MutationAdmissionService,
     MutationScope,
 )
+from style_rotation.v022.product_candidate import ProductCandidateService
 from style_rotation.v022.release_control import ReleaseControlService
 from style_rotation.v022.suite_runtime_commands import (
     GraphSuiteCommandsAdapter,
@@ -379,6 +382,7 @@ def create_app(
     graph_workspace: GraphWorkspacePreviewService | None = None,
     graph_drafts: GraphDraftService | None = None,
     graph_suites: GraphSuiteCommands | None = None,
+    v022_product_candidates: ProductCandidateService | None = None,
     mutation_admission: MutationAdmissionService | None = None,
     release_control: ReleaseControlService | None = None,
     actor_context: ActorContext | None = None,
@@ -402,6 +406,8 @@ def create_app(
             application_engine,
             payload_directory=get_settings().v022_payload_directory,
         )
+    if v022_product_candidates is None and application_engine is not None:
+        v022_product_candidates = ProductCandidateService(application_engine)
     if release_control is None and application_engine is not None:
         release_control = ReleaseControlService(application_engine)
     if mutation_admission is None and application_engine is not None:
@@ -852,6 +858,36 @@ def create_app(
             context=_context(),
             quality=QualitySummary(state="ok"),
             **reader.v022_experiment_identity_detail(evidence_id),
+        )
+
+    @app.post(
+        "/api/v2/v022/experiments/{evidence_id}/promote",
+        response_model=V022ProductCandidateResponse,
+        tags=["experiment", "product", "v0.22"],
+    )
+    def promote_v022_product_candidate(
+        evidence_id: uuid.UUID,
+        request: V022ProductCandidateRequest,
+    ) -> V022ProductCandidateResponse:
+        if v022_product_candidates is None:
+            raise HTTPException(status_code=503, detail="v0.22 Product candidates unavailable")
+        actor_key = authenticated_actor(request.researcher_id)
+        require_mutation("v022_research")
+        return V022ProductCandidateResponse(
+            context=_context(),
+            quality=QualitySummary(
+                state="warning",
+                codes=["product.candidate_not_enrolled"],
+            ),
+            **v022_product_candidates.promote(
+                result_evidence_snapshot_id=evidence_id,
+                actor_key=actor_key,
+                idempotency_key=request.idempotency_key,
+                product_key=request.product_key,
+                name=request.name,
+                description=request.description,
+                version_number=request.version_number,
+            ),
         )
 
     @app.post(

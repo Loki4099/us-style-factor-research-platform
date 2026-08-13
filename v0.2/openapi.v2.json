@@ -9473,6 +9473,141 @@
         "title": "V022ExperimentIdentityItem",
         "type": "object"
       },
+      "V022ProductCandidateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Description",
+            "type": "string"
+          },
+          "idempotency_key": {
+            "format": "uuid",
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 240,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "product_key": {
+            "pattern": "^[a-z][a-z0-9_]{0,119}$",
+            "title": "Product Key",
+            "type": "string"
+          },
+          "researcher_id": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Researcher Id",
+            "type": "string"
+          },
+          "version_number": {
+            "default": 1,
+            "minimum": 1.0,
+            "title": "Version Number",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "idempotency_key",
+          "researcher_id",
+          "product_key",
+          "name"
+        ],
+        "title": "V022ProductCandidateRequest",
+        "type": "object"
+      },
+      "V022ProductCandidateResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "context": {
+            "$ref": "#/components/schemas/ApiContext"
+          },
+          "execution_version_artifact_id": {
+            "format": "uuid",
+            "title": "Execution Version Artifact Id",
+            "type": "string"
+          },
+          "execution_version_id": {
+            "format": "uuid",
+            "title": "Execution Version Id",
+            "type": "string"
+          },
+          "lifecycle": {
+            "const": "candidate",
+            "title": "Lifecycle",
+            "type": "string"
+          },
+          "monitoring_policy_version_artifact_id": {
+            "format": "uuid",
+            "title": "Monitoring Policy Version Artifact Id",
+            "type": "string"
+          },
+          "monitoring_policy_version_id": {
+            "format": "uuid",
+            "title": "Monitoring Policy Version Id",
+            "type": "string"
+          },
+          "product_definition_artifact_id": {
+            "format": "uuid",
+            "title": "Product Definition Artifact Id",
+            "type": "string"
+          },
+          "product_definition_id": {
+            "format": "uuid",
+            "title": "Product Definition Id",
+            "type": "string"
+          },
+          "qualification_version_artifact_id": {
+            "format": "uuid",
+            "title": "Qualification Version Artifact Id",
+            "type": "string"
+          },
+          "qualification_version_id": {
+            "format": "uuid",
+            "title": "Qualification Version Id",
+            "type": "string"
+          },
+          "quality": {
+            "$ref": "#/components/schemas/QualitySummary"
+          },
+          "result_evidence_snapshot_id": {
+            "format": "uuid",
+            "title": "Result Evidence Snapshot Id",
+            "type": "string"
+          },
+          "reused": {
+            "title": "Reused",
+            "type": "boolean"
+          },
+          "version_number": {
+            "minimum": 1.0,
+            "title": "Version Number",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "context",
+          "quality",
+          "result_evidence_snapshot_id",
+          "product_definition_id",
+          "product_definition_artifact_id",
+          "execution_version_id",
+          "execution_version_artifact_id",
+          "qualification_version_id",
+          "qualification_version_artifact_id",
+          "monitoring_policy_version_id",
+          "monitoring_policy_version_artifact_id",
+          "version_number",
+          "lifecycle",
+          "reused"
+        ],
+        "title": "V022ProductCandidateResponse",
+        "type": "object"
+      },
       "V022ProductIdentityCatalogResponse": {
         "additionalProperties": false,
         "properties": {
@@ -13285,6 +13420,61 @@
         "summary": "V022 Experiment Identity",
         "tags": [
           "experiment",
+          "v0.22"
+        ]
+      }
+    },
+    "/api/v2/v022/experiments/{evidence_id}/promote": {
+      "post": {
+        "operationId": "promote_v022_product_candidate_api_v2_v022_experiments__evidence_id__promote_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "evidence_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Evidence Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/V022ProductCandidateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V022ProductCandidateResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Promote V022 Product Candidate",
+        "tags": [
+          "experiment",
+          "product",
           "v0.22"
         ]
       }

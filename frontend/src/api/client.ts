@@ -47,6 +47,7 @@ export type ProductCompareResponse = components["schemas"]["ProductCompareRespon
 export type DecisionExplorerResponse = components["schemas"]["DecisionExplorerResponse"];
 export type V022ExperimentIdentityCatalogResponse = components["schemas"]["V022ExperimentIdentityCatalogResponse"];
 export type V022ExperimentIdentityDetailResponse = components["schemas"]["V022ExperimentIdentityDetailResponse"];
+export type V022ProductCandidateResponse = components["schemas"]["V022ProductCandidateResponse"];
 export type V022ProductIdentityCatalogResponse = components["schemas"]["V022ProductIdentityCatalogResponse"];
 export type V022ProductIdentityDetailResponse = components["schemas"]["V022ProductIdentityDetailResponse"];
 
@@ -418,6 +419,23 @@ export const api = {
     getJson<V022ExperimentIdentityCatalogResponse>("/api/v2/v022/experiments"),
   v022Experiment: (evidenceId: string) =>
     getJson<V022ExperimentIdentityDetailResponse>(`/api/v2/v022/experiments/${evidenceId}`),
+  promoteV022ProductCandidate: async (evidenceId: string, input: {
+    idempotencyKey: string;
+    productKey: string;
+    name: string;
+    description?: string;
+    versionNumber?: number;
+  }) => postJson<V022ProductCandidateResponse>(
+    `/api/v2/v022/experiments/${encodeURIComponent(evidenceId)}/promote`,
+    {
+      idempotency_key: input.idempotencyKey,
+      researcher_id: await authenticatedActorKey(),
+      product_key: input.productKey,
+      name: input.name,
+      description: input.description ?? "",
+      version_number: input.versionNumber ?? 1,
+    },
+  ),
   v022Products: () =>
     getJson<V022ProductIdentityCatalogResponse>("/api/v2/v022/products"),
   v022Product: (enrollmentId: string) =>

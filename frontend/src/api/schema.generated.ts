@@ -650,6 +650,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/v022/experiments/{evidence_id}/promote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Promote V022 Product Candidate */
+        post: operations["promote_v022_product_candidate_api_v2_v022_experiments__evidence_id__promote_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/v022/products": {
         parameters: {
             query?: never;
@@ -4836,6 +4853,80 @@ export interface components {
              */
             result_evidence_snapshot_id: string;
         };
+        /** V022ProductCandidateRequest */
+        V022ProductCandidateRequest: {
+            /** Description */
+            description?: string;
+            /**
+             * Idempotency Key
+             * Format: uuid
+             */
+            idempotency_key: string;
+            /** Name */
+            name: string;
+            /** Product Key */
+            product_key: string;
+            /** Researcher Id */
+            researcher_id: string;
+            /** Version Number */
+            version_number?: number;
+        };
+        /** V022ProductCandidateResponse */
+        V022ProductCandidateResponse: {
+            context: components["schemas"]["ApiContext"];
+            /**
+             * Execution Version Artifact Id
+             * Format: uuid
+             */
+            execution_version_artifact_id: string;
+            /**
+             * Execution Version Id
+             * Format: uuid
+             */
+            execution_version_id: string;
+            /** Lifecycle */
+            lifecycle: "candidate";
+            /**
+             * Monitoring Policy Version Artifact Id
+             * Format: uuid
+             */
+            monitoring_policy_version_artifact_id: string;
+            /**
+             * Monitoring Policy Version Id
+             * Format: uuid
+             */
+            monitoring_policy_version_id: string;
+            /**
+             * Product Definition Artifact Id
+             * Format: uuid
+             */
+            product_definition_artifact_id: string;
+            /**
+             * Product Definition Id
+             * Format: uuid
+             */
+            product_definition_id: string;
+            quality: components["schemas"]["QualitySummary"];
+            /**
+             * Qualification Version Artifact Id
+             * Format: uuid
+             */
+            qualification_version_artifact_id: string;
+            /**
+             * Qualification Version Id
+             * Format: uuid
+             */
+            qualification_version_id: string;
+            /**
+             * Result Evidence Snapshot Id
+             * Format: uuid
+             */
+            result_evidence_snapshot_id: string;
+            /** Reused */
+            reused: boolean;
+            /** Version Number */
+            version_number: number;
+        };
         /** V022ProductIdentityCatalogResponse */
         V022ProductIdentityCatalogResponse: {
             context: components["schemas"]["ApiContext"];
@@ -6764,6 +6855,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["V022ExperimentIdentityDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    promote_v022_product_candidate_api_v2_v022_experiments__evidence_id__promote_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                evidence_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["V022ProductCandidateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["V022ProductCandidateResponse"];
                 };
             };
             /** @description Validation Error */
