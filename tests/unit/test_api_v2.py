@@ -9,9 +9,11 @@ from typing import Any
 
 from fastapi.testclient import TestClient
 
+from style_rotation.api.actor_context import TrustedLocalActorContext
 from style_rotation.api.app import create_app
 from style_rotation.api.query import _v021_nav_series
 from style_rotation.signal.export_jobs import SignalExportJob, ValidatedSignalExport
+from style_rotation.v022.product_monitoring import LifecyclePublication
 from style_rotation.workspace.catalog import build_component_document
 from style_rotation.workspace.options import build_workspace_options
 from style_rotation.workspace.preview import build_compile_preview
@@ -1019,6 +1021,28 @@ class FakeProductCommands:
         }
 
 
+class FakeV022ProductLifecycle:
+    def __init__(self) -> None:
+        self.request: dict[str, Any] | None = None
+
+    def publish(self, **request: Any) -> LifecyclePublication:
+        self.request = request
+        return LifecyclePublication(
+            uuid.uuid4(),
+            uuid.uuid4(),
+            request["expected_sequence"],
+            "active",
+            request["target"],
+            "c" * 64,
+            False,
+        )
+
+
+class FakeCommandIdempotency:
+    def execute(self, **command: Any) -> dict[str, Any]:
+        return command["operation"]()
+
+
 def test_promotion_qualification_response_includes_predictive_evidence_ids() -> None:
     commands = FakeProductCommands()
     result_artifact_id = uuid.uuid4()
@@ -1038,6 +1062,42 @@ def test_promotion_qualification_response_includes_predictive_evidence_ids() -> 
     assert payload["predictive_cell_artifact_ids"] == [
         str(commands.predictive_cell_artifact_id)
     ]
+
+
+def test_v022_product_lifecycle_uses_operator_identity_and_sequence() -> None:
+    lifecycle = FakeV022ProductLifecycle()
+    enrollment_id = uuid.uuid4()
+    client = TestClient(
+        create_app(
+            FakeArtifactReader(),
+            v022_product_lifecycle=lifecycle,  # type: ignore[arg-type]
+            v022_command_idempotency=FakeCommandIdempotency(),  # type: ignore[arg-type]
+            actor_context=TrustedLocalActorContext(
+                actor_key="local_operator", operator_enabled=True
+            ),
+        )
+    )
+
+    response = client.post(
+        f"/api/v2/v022/products/{enrollment_id}/lifecycle",
+        json={
+            "idempotency_key": str(uuid.uuid4()),
+            "researcher_id": "local_operator",
+            "expected_sequence": 1,
+            "target": "suspended",
+            "reason_code": "operator_review",
+            "reason": "Pause scheduled decisions for review.",
+            "requested_at": "2026-08-13T12:00:00+00:00",
+            "effective_at": "2026-08-13T12:05:00+00:00",
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json()["product_enrollment_id"] == str(enrollment_id)
+    assert response.json()["to_lifecycle"] == "suspended"
+    assert response.json()["sequence_number"] == 1
+    assert lifecycle.request is not None
+    assert lifecycle.request["requested_by"] == "local_operator"
 
 
 def test_health_capabilities_and_openapi_expose_only_controlled_commands() -> None:
@@ -1079,6 +1139,7 @@ def test_health_capabilities_and_openapi_expose_only_controlled_commands() -> No
             "/api/v2/experiments/results/{artifact_id}/promote",
             "/api/v2/v022/experiments/{evidence_id}/promote",
             "/api/v2/v022/product-candidates/{execution_version_id}/enroll",
+            "/api/v2/v022/products/{enrollment_id}/lifecycle",
             "/api/v2/products/{enrollment_id}/lifecycle",
             "/api/v2/products/{enrollment_id}/reviews",
             "/api/v2/products/alerts/{alert_id}/status",

@@ -135,6 +135,30 @@ class V022ProductEnrollmentResponse(ApiModel):
     reused: bool
 
 
+class V022ProductLifecycleRequest(ApiModel):
+    idempotency_key: UUID
+    researcher_id: str = Field(min_length=1, max_length=120)
+    expected_sequence: int = Field(ge=1)
+    target: Literal["active", "suspended", "retired", "invalidated"]
+    reason_code: str = Field(pattern=r"^[a-z][a-z0-9_]{0,99}$")
+    reason: str = Field(min_length=1, max_length=2000)
+    requested_at: datetime
+    effective_at: datetime
+
+
+class V022ProductLifecycleResponse(ApiModel):
+    context: ApiContext
+    quality: QualitySummary
+    product_enrollment_id: UUID
+    enrollment_lifecycle_event_id: UUID
+    artifact_id: UUID
+    sequence_number: int = Field(ge=1)
+    from_lifecycle: str
+    to_lifecycle: str
+    event_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
+    reused: bool
+
+
 class V022ProductIdentityItem(ApiModel):
     product_enrollment_id: UUID
     enrollment_artifact_id: UUID

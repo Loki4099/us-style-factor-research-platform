@@ -718,6 +718,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/v022/products/{enrollment_id}/lifecycle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Change V022 Product Lifecycle */
+        post: operations["change_v022_product_lifecycle_api_v2_v022_products__enrollment_id__lifecycle_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/workspace/compile-preview": {
         parameters: {
             query?: never;
@@ -5172,6 +5189,64 @@ export interface components {
             /** Product Key */
             product_key: string;
         };
+        /** V022ProductLifecycleRequest */
+        V022ProductLifecycleRequest: {
+            /**
+             * Effective At
+             * Format: date-time
+             */
+            effective_at: string;
+            /** Expected Sequence */
+            expected_sequence: number;
+            /**
+             * Idempotency Key
+             * Format: uuid
+             */
+            idempotency_key: string;
+            /** Reason */
+            reason: string;
+            /** Reason Code */
+            reason_code: string;
+            /**
+             * Requested At
+             * Format: date-time
+             */
+            requested_at: string;
+            /** Researcher Id */
+            researcher_id: string;
+            /** Target */
+            target: "active" | "suspended" | "retired" | "invalidated";
+        };
+        /** V022ProductLifecycleResponse */
+        V022ProductLifecycleResponse: {
+            /**
+             * Artifact Id
+             * Format: uuid
+             */
+            artifact_id: string;
+            context: components["schemas"]["ApiContext"];
+            /**
+             * Enrollment Lifecycle Event Id
+             * Format: uuid
+             */
+            enrollment_lifecycle_event_id: string;
+            /** Event Fingerprint */
+            event_fingerprint: string;
+            /** From Lifecycle */
+            from_lifecycle: string;
+            /**
+             * Product Enrollment Id
+             * Format: uuid
+             */
+            product_enrollment_id: string;
+            quality: components["schemas"]["QualitySummary"];
+            /** Reused */
+            reused: boolean;
+            /** Sequence Number */
+            sequence_number: number;
+            /** To Lifecycle */
+            to_lifecycle: string;
+        };
         /** V022ReleaseControlResponse */
         V022ReleaseControlResponse: {
             context: components["schemas"]["ApiContext"];
@@ -7082,6 +7157,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["V022ProductIdentityDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_v022_product_lifecycle_api_v2_v022_products__enrollment_id__lifecycle_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                enrollment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["V022ProductLifecycleRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["V022ProductLifecycleResponse"];
                 };
             };
             /** @description Validation Error */

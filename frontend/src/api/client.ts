@@ -51,6 +51,7 @@ export type V022ProductCandidateResponse = components["schemas"]["V022ProductCan
 export type V022ProductEnrollmentResponse = components["schemas"]["V022ProductEnrollmentResponse"];
 export type V022ProductIdentityCatalogResponse = components["schemas"]["V022ProductIdentityCatalogResponse"];
 export type V022ProductIdentityDetailResponse = components["schemas"]["V022ProductIdentityDetailResponse"];
+export type V022ProductLifecycleResponse = components["schemas"]["V022ProductLifecycleResponse"];
 
 export class ApiClientError extends Error {
   constructor(
@@ -469,6 +470,26 @@ export const api = {
     getJson<V022ProductIdentityCatalogResponse>("/api/v2/v022/products"),
   v022Product: (enrollmentId: string) =>
     getJson<V022ProductIdentityDetailResponse>(`/api/v2/v022/products/${enrollmentId}`),
+  changeV022ProductLifecycle: async (enrollmentId: string, input: {
+    idempotencyKey: string;
+    expectedSequence: number;
+    target: "active" | "suspended" | "retired" | "invalidated";
+    reasonCode: string;
+    reason: string;
+    effectiveAt: string;
+  }) => postJson<V022ProductLifecycleResponse>(
+    `/api/v2/v022/products/${encodeURIComponent(enrollmentId)}/lifecycle`,
+    {
+      idempotency_key: input.idempotencyKey,
+      researcher_id: await authenticatedActorKey(),
+      expected_sequence: input.expectedSequence,
+      target: input.target,
+      reason_code: input.reasonCode,
+      reason: input.reason,
+      requested_at: new Date().toISOString(),
+      effective_at: input.effectiveAt,
+    },
+  ),
   productDetail: (enrollmentId: string) =>
     getJson<ProductDetailResponse>(`/api/v2/products/${enrollmentId}`),
   productRecommendation: (enrollmentId: string) =>

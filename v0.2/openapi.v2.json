@@ -10032,6 +10032,132 @@
         "title": "V022ProductIdentityItem",
         "type": "object"
       },
+      "V022ProductLifecycleRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "effective_at": {
+            "format": "date-time",
+            "title": "Effective At",
+            "type": "string"
+          },
+          "expected_sequence": {
+            "minimum": 1.0,
+            "title": "Expected Sequence",
+            "type": "integer"
+          },
+          "idempotency_key": {
+            "format": "uuid",
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "reason_code": {
+            "pattern": "^[a-z][a-z0-9_]{0,99}$",
+            "title": "Reason Code",
+            "type": "string"
+          },
+          "requested_at": {
+            "format": "date-time",
+            "title": "Requested At",
+            "type": "string"
+          },
+          "researcher_id": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Researcher Id",
+            "type": "string"
+          },
+          "target": {
+            "enum": [
+              "active",
+              "suspended",
+              "retired",
+              "invalidated"
+            ],
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "idempotency_key",
+          "researcher_id",
+          "expected_sequence",
+          "target",
+          "reason_code",
+          "reason",
+          "requested_at",
+          "effective_at"
+        ],
+        "title": "V022ProductLifecycleRequest",
+        "type": "object"
+      },
+      "V022ProductLifecycleResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "artifact_id": {
+            "format": "uuid",
+            "title": "Artifact Id",
+            "type": "string"
+          },
+          "context": {
+            "$ref": "#/components/schemas/ApiContext"
+          },
+          "enrollment_lifecycle_event_id": {
+            "format": "uuid",
+            "title": "Enrollment Lifecycle Event Id",
+            "type": "string"
+          },
+          "event_fingerprint": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Event Fingerprint",
+            "type": "string"
+          },
+          "from_lifecycle": {
+            "title": "From Lifecycle",
+            "type": "string"
+          },
+          "product_enrollment_id": {
+            "format": "uuid",
+            "title": "Product Enrollment Id",
+            "type": "string"
+          },
+          "quality": {
+            "$ref": "#/components/schemas/QualitySummary"
+          },
+          "reused": {
+            "title": "Reused",
+            "type": "boolean"
+          },
+          "sequence_number": {
+            "minimum": 1.0,
+            "title": "Sequence Number",
+            "type": "integer"
+          },
+          "to_lifecycle": {
+            "title": "To Lifecycle",
+            "type": "string"
+          }
+        },
+        "required": [
+          "context",
+          "quality",
+          "product_enrollment_id",
+          "enrollment_lifecycle_event_id",
+          "artifact_id",
+          "sequence_number",
+          "from_lifecycle",
+          "to_lifecycle",
+          "event_fingerprint",
+          "reused"
+        ],
+        "title": "V022ProductLifecycleResponse",
+        "type": "object"
+      },
       "V022ReleaseControlResponse": {
         "additionalProperties": false,
         "properties": {
@@ -13757,6 +13883,60 @@
           }
         },
         "summary": "V022 Product Identity",
+        "tags": [
+          "product",
+          "v0.22"
+        ]
+      }
+    },
+    "/api/v2/v022/products/{enrollment_id}/lifecycle": {
+      "post": {
+        "operationId": "change_v022_product_lifecycle_api_v2_v022_products__enrollment_id__lifecycle_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "enrollment_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Enrollment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/V022ProductLifecycleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V022ProductLifecycleResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change V022 Product Lifecycle",
         "tags": [
           "product",
           "v0.22"

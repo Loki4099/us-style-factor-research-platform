@@ -98,6 +98,8 @@ from style_rotation.api.schemas import (
     V022ProductEnrollmentResponse,
     V022ProductIdentityCatalogResponse,
     V022ProductIdentityDetailResponse,
+    V022ProductLifecycleRequest,
+    V022ProductLifecycleResponse,
     V022ReleaseControlResponse,
     WorkspaceCompilePreviewResponse,
     WorkspaceCompileRequest,
@@ -113,7 +115,7 @@ from style_rotation.architecture import DOMAIN_BOUNDARIES
 from style_rotation.config.settings import get_settings
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.experiment.suite_submission import FormalSubmissionBlocked
-from style_rotation.ops.idempotency import IdempotencyConflict
+from style_rotation.ops.idempotency import CommandIdempotencyService, IdempotencyConflict
 from style_rotation.persistence.session import create_postgres_engine
 from style_rotation.product.lifecycle_service import ProductRevisionConflict
 from style_rotation.product.recommendation import ProductRecommendationService
@@ -138,6 +140,10 @@ from style_rotation.v022.product_candidate import ProductCandidateService
 from style_rotation.v022.product_enrollment_command import (
     ProductEnrollmentCommand,
     ProductEnrollmentCommandService,
+)
+from style_rotation.v022.product_monitoring import (
+    EnrollmentLifecycleService,
+    LifecycleSequenceConflict,
 )
 from style_rotation.v022.product_runtime import DecisionSessionInput
 from style_rotation.v022.release_control import ReleaseControlService
@@ -391,6 +397,8 @@ def create_app(
     graph_suites: GraphSuiteCommands | None = None,
     v022_product_candidates: ProductCandidateService | None = None,
     v022_product_enrollments: ProductEnrollmentCommandService | None = None,
+    v022_product_lifecycle: EnrollmentLifecycleService | None = None,
+    v022_command_idempotency: CommandIdempotencyService | None = None,
     mutation_admission: MutationAdmissionService | None = None,
     release_control: ReleaseControlService | None = None,
     actor_context: ActorContext | None = None,
@@ -418,6 +426,10 @@ def create_app(
         v022_product_candidates = ProductCandidateService(application_engine)
     if v022_product_enrollments is None and application_engine is not None:
         v022_product_enrollments = ProductEnrollmentCommandService(application_engine)
+    if v022_product_lifecycle is None and application_engine is not None:
+        v022_product_lifecycle = EnrollmentLifecycleService(application_engine)
+    if v022_command_idempotency is None and application_engine is not None:
+        v022_command_idempotency = CommandIdempotencyService(application_engine)
     if release_control is None and application_engine is not None:
         release_control = ReleaseControlService(application_engine)
     if mutation_admission is None and application_engine is not None:
@@ -556,6 +568,17 @@ def create_app(
         return JSONResponse(
             status_code=409,
             content=ApiError(code="product_revision_conflict", message=str(error)).model_dump(),
+        )
+
+    @app.exception_handler(LifecycleSequenceConflict)
+    async def lifecycle_sequence_conflict(
+        _request: Request, error: LifecycleSequenceConflict
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=409,
+            content=ApiError(
+                code="v022_lifecycle_sequence_conflict", message=str(error)
+            ).model_dump(),
         )
 
     @app.exception_handler(GraphDraftRevisionConflict)
@@ -1984,6 +2007,60 @@ def create_app(
             context=_context(),
             quality=QualitySummary(state="ok"),
             **reader.v022_product_identity_detail(enrollment_id),
+        )
+
+    @app.post(
+        "/api/v2/v022/products/{enrollment_id}/lifecycle",
+        response_model=V022ProductLifecycleResponse,
+        tags=["product", "v0.22"],
+    )
+    def change_v022_product_lifecycle(
+        enrollment_id: uuid.UUID,
+        request: V022ProductLifecycleRequest,
+    ) -> V022ProductLifecycleResponse:
+        if v022_product_lifecycle is None or v022_command_idempotency is None:
+            raise HTTPException(status_code=503, detail="v0.22 Product lifecycle unavailable")
+        actor_key = require_actor_claim(
+            actor_context, request.researcher_id, required_role="operator"
+        )
+
+        def operation() -> dict[str, Any]:
+            require_mutation("product_operations")
+            publication = v022_product_lifecycle.publish(
+                product_enrollment_id=enrollment_id,
+                expected_sequence=request.expected_sequence,
+                target=request.target,
+                reason_code=request.reason_code,
+                reason=request.reason,
+                requested_by=actor_key,
+                requested_at=request.requested_at,
+                effective_at=request.effective_at,
+            )
+            return {
+                "product_enrollment_id": enrollment_id,
+                "enrollment_lifecycle_event_id": publication.enrollment_lifecycle_event_id,
+                "artifact_id": publication.artifact_id,
+                "sequence_number": publication.sequence_number,
+                "from_lifecycle": publication.from_lifecycle,
+                "to_lifecycle": publication.to_lifecycle,
+                "event_fingerprint": publication.event_fingerprint,
+                "reused": publication.reused,
+            }
+
+        payload = v022_command_idempotency.execute(
+            command_name="change_v022_product_lifecycle",
+            idempotency_key=request.idempotency_key,
+            request={
+                "product_enrollment_id": str(enrollment_id),
+                "actor_key": actor_key,
+                **request.model_dump(mode="json", exclude={"idempotency_key", "researcher_id"}),
+            },
+            operation=operation,
+        )
+        return V022ProductLifecycleResponse(
+            context=_context(),
+            quality=QualitySummary(state="ok"),
+            **payload,
         )
 
     @app.get(
