@@ -117,6 +117,19 @@ class SuiteRuntimeCommandService:
     ) -> SuiteRuntimeSubmission:
         if not command.requested_by.strip():
             raise ValueError("Suite runtime actor is required")
+        suite = self._suites.publish(
+            compiled_research_graph_id=command.compiled_research_graph_id,
+            submission_key=command.submission_key,
+            actor_key=command.requested_by,
+            suite_mode=command.suite_mode,
+        )
+        return self._process_published_suite(suite.research_suite_id, command)
+
+    def _process_published_suite(
+        self,
+        research_suite_id: uuid.UUID,
+        command: SuiteRuntimeSubmitCommand,
+    ) -> SuiteRuntimeSubmission:
         if self._materialize_sources is not None:
             self._materialize_sources(
                 command.compiled_research_graph_id,
@@ -125,14 +138,8 @@ class SuiteRuntimeCommandService:
                 command.environment_fingerprint,
                 command.requested_by,
             )
-        suite = self._suites.publish(
-            compiled_research_graph_id=command.compiled_research_graph_id,
-            submission_key=command.submission_key,
-            actor_key=command.requested_by,
-            suite_mode=command.suite_mode,
-        )
         request = SuiteRuntimePlanRequest(
-            research_suite_id=suite.research_suite_id,
+            research_suite_id=research_suite_id,
             requested_by=command.requested_by,
             requested_range=command.requested_range,
             executor_version=command.executor_version,
@@ -142,14 +149,14 @@ class SuiteRuntimeCommandService:
             _publish_evaluation_contexts(
                 connection,
                 artifacts=self._artifacts,
-                research_suite_id=suite.research_suite_id,
+                research_suite_id=research_suite_id,
             )
             facts = load_verified_facts(connection, request)
             preflight = build_suite_runtime_preflight(request, facts)
             existing = _existing_plan(connection, preflight.plan_fingerprint)
             if existing is not None:
                 submission = SuiteRuntimeSubmission(
-                    suite.research_suite_id,
+                    research_suite_id,
                     existing["suite_runtime_plan_id"],
                     existing["graph_run_id"],
                     existing["artifact_id"],
@@ -197,25 +204,60 @@ class SuiteRuntimeCommandService:
     ) -> SuiteRuntimeSubmission:
         """Public first-slice adapter; date and executor identity stay server-owned."""
 
+        return self.submit_command(
+            self._server_owned_command(
+                compiled_research_graph_id=compiled_research_graph_id,
+                submission_key=submission_key,
+                requested_by=requested_by,
+                suite_mode=suite_mode,
+            )
+        )
+
+    def process_suite(self, research_suite_id: uuid.UUID) -> SuiteRuntimeSubmission:
+        with self._engine.connect() as connection:
+            row = connection.execute(
+                text(
+                    """
+                    SELECT compiled_research_graph_id,owner_key,suite_mode
+                      FROM experiment.v022_research_suite
+                     WHERE research_suite_id=:suite
+                    """
+                ),
+                {"suite": research_suite_id},
+            ).mappings().one_or_none()
+        if row is None:
+            raise LookupError(f"Research Suite not found: {research_suite_id}")
+        command = self._server_owned_command(
+            compiled_research_graph_id=row["compiled_research_graph_id"],
+            submission_key=uuid.UUID(int=0),
+            requested_by=row["owner_key"],
+            suite_mode=cast(Literal["exploratory"], row["suite_mode"]),
+        )
+        return self._process_published_suite(research_suite_id, command)
+
+    def _server_owned_command(
+        self,
+        *,
+        compiled_research_graph_id: uuid.UUID,
+        submission_key: uuid.UUID,
+        requested_by: str,
+        suite_mode: Literal["exploratory"],
+    ) -> SuiteRuntimeSubmitCommand:
         with self._engine.connect() as connection:
             requested_range = _default_requested_range(
                 connection, compiled_research_graph_id
             )
-        return self.submit_command(
-            SuiteRuntimeSubmitCommand(
-                compiled_research_graph_id=compiled_research_graph_id,
-                submission_key=submission_key,
-                requested_by=requested_by,
-                requested_range=requested_range,
-                executor_version="v022-first-slice-runtime-1",
-                environment_fingerprint=sha256_hexdigest(
-                    {
-                        "contract_version": CONTRACT_VERSION,
-                        "runtime": "v022-first-slice-runtime-1",
-                    }
-                ),
-                suite_mode=suite_mode,
-            )
+        runtime_version = "v022-first-slice-runtime-1"
+        return SuiteRuntimeSubmitCommand(
+            compiled_research_graph_id=compiled_research_graph_id,
+            submission_key=submission_key,
+            requested_by=requested_by,
+            requested_range=requested_range,
+            executor_version=runtime_version,
+            environment_fingerprint=sha256_hexdigest(
+                {"contract_version": CONTRACT_VERSION, "runtime": runtime_version}
+            ),
+            suite_mode=suite_mode,
         )
 
     def replay(
@@ -236,8 +278,6 @@ class SuiteRuntimeCommandService:
                 or row["suite_mode"] != suite_mode
             ):
                 raise ValueError("Suite idempotency key already has different semantics")
-            if row["suite_runtime_plan_id"] is None or row["run_status"] is None:
-                return None
             return _public_submit_document(row, reused=True)
 
     def submit(
@@ -248,10 +288,10 @@ class SuiteRuntimeCommandService:
         compiled_research_graph_id: uuid.UUID,
         suite_mode: Literal["exploratory"],
     ) -> dict[str, Any]:
-        self.submit_graph(
+        self._suites.publish(
             compiled_research_graph_id=compiled_research_graph_id,
             submission_key=idempotency_key,
-            requested_by=actor_key,
+            actor_key=actor_key,
             suite_mode=suite_mode,
         )
         with self._engine.connect() as connection:
@@ -328,9 +368,9 @@ class SuiteRuntimeCommandService:
                                  GROUP BY work.work_kind
                               ) summary) AS active_kinds
                       FROM experiment.v022_research_suite suite
-                      JOIN experiment.v022_research_suite_graph_run_binding binding
+                      LEFT JOIN experiment.v022_research_suite_graph_run_binding binding
                         ON binding.research_suite_id=suite.research_suite_id
-                      JOIN workspace.v022_graph_run run
+                      LEFT JOIN workspace.v022_graph_run run
                         ON run.graph_run_id=binding.graph_run_id
                      WHERE suite.research_suite_id=:suite
                      ORDER BY run.created_at DESC
@@ -343,13 +383,14 @@ class SuiteRuntimeCommandService:
             raise LookupError(f"Research Suite not found: {research_suite_id}")
         total = int(row["total"])
         terminal = int(row["terminal"])
+        has_run = row["run_status"] is not None
         return {
             "research_suite_id": row["research_suite_id"],
             "compiled_research_graph_id": row["compiled_research_graph_id"],
             "status": _public_status(str(row["run_status"]), row["active_kinds"]),
             "total": total,
             "terminal": terminal,
-            "complete": terminal == total,
+            "complete": has_run and terminal == total,
             "status_counts": dict(row["status_counts"]),
             "suite_mode": row["suite_mode"],
         }
@@ -411,8 +452,6 @@ def _public_suite_row(
 
 
 def _public_submit_document(row: RowMapping, *, reused: bool) -> dict[str, Any]:
-    if row["suite_runtime_plan_id"] is None or row["run_status"] is None:
-        raise ValueError("Suite identity exists but its runtime submission is incomplete")
     return {
         "research_suite_id": row["research_suite_id"],
         "suite_artifact_id": row["suite_artifact_id"],
@@ -421,7 +460,9 @@ def _public_submit_document(row: RowMapping, *, reused: bool) -> dict[str, Any]:
         "suite_fingerprint": row["suite_fingerprint"],
         "strategy_branch_count": row["branch_count"],
         "backtest_cell_count": row["cell_count"],
-        "status": _public_status(str(row["run_status"]), {}),
+        "status": _public_status(
+            str(row["run_status"]) if row["run_status"] is not None else "queued", {}
+        ),
         "reused": reused,
         "suite_mode": row["suite_mode"],
     }

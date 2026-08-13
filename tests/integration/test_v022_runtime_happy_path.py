@@ -31,6 +31,7 @@ from style_rotation.persistence.database import reset_database
 from style_rotation.persistence.session import create_postgres_engine
 from style_rotation.v022.draft_service import GraphDraftService
 from style_rotation.v022.publication import CatalogPublicationContext, publish_catalog_release
+from style_rotation.v022.suite_runtime_worker import SuiteRuntimeWorker
 from style_rotation.v022.workspace_view import GraphWorkspacePreviewService
 
 pytestmark = pytest.mark.integration
@@ -99,9 +100,24 @@ def test_representative_graph_suite_reaches_typed_portfolio_result(tmp_path: Pat
             compiled_research_graph_id=compiled.compiled_research_graph_id,
             suite_mode="exploratory",
         )
+        queued = commands.status(submitted["research_suite_id"])
+        assert submitted["status"] == queued["status"] == "materializing"
+        assert queued["complete"] is False
+
+        worker = SuiteRuntimeWorker(
+            engine,
+            payload_directory=tmp_path / "payloads",
+            worker_key="runtime-happy-path-worker",
+        )
+        for _ in range(10):
+            outcome = worker.run_once()
+            if outcome.status == "completed":
+                break
+        else:
+            raise AssertionError("v0.22 Suite worker did not complete the representative DAG")
         status = commands.status(submitted["research_suite_id"])
 
-        assert submitted["status"] == status["status"] == "completed"
+        assert status["status"] == "completed"
         assert status["terminal"] == status["total"]
         with engine.connect() as connection:
             result = connection.execute(

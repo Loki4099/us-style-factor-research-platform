@@ -113,8 +113,6 @@ from style_rotation.persistence.session import create_postgres_engine
 from style_rotation.product.lifecycle_service import ProductRevisionConflict
 from style_rotation.product.recommendation import ProductRecommendationService
 from style_rotation.signal.export_jobs import SignalExportJob, SignalResearchExportJobService
-from style_rotation.v022.aggregation_work_runtime import AggregationWorkExecutor
-from style_rotation.v022.dag import GraphDagService
 from style_rotation.v022.draft_service import (
     CascadeConfirmationRequired,
     ChangePreviewExpired,
@@ -131,18 +129,10 @@ from style_rotation.v022.mutation_admission import (
     MutationAdmissionService,
     MutationScope,
 )
-from style_rotation.v022.payload_runtime import LocalPayloadObjectStore
 from style_rotation.v022.release_control import ReleaseControlService
-from style_rotation.v022.representative_pipeline_runtime import (
-    materialize_representative_processing,
-)
 from style_rotation.v022.suite_runtime_commands import (
     GraphSuiteCommandsAdapter,
     SuiteRuntimeCommandService,
-)
-from style_rotation.v022.suite_typed_work_runtime import (
-    RepresentativePortfolioMarketInputLoader,
-    TypedSuiteWorkExecutor,
 )
 from style_rotation.v022.workspace_view import (
     ExplicitFeature,
@@ -369,85 +359,12 @@ class GraphSuiteCommands(Protocol):
 def _production_graph_suite_commands(
     engine: Any, *, payload_directory: str | Path
 ) -> GraphSuiteCommands:
-    """Wire the first runnable v0.22 Suite slice without a v0.21 fallback."""
+    """Publish Suite identities quickly; the durable worker owns all execution."""
 
-    object_root = Path(payload_directory).resolve()
-    object_store = LocalPayloadObjectStore(object_root)
-    dag = GraphDagService(engine)
-    aggregation = AggregationWorkExecutor(
-        engine,
-        object_store=object_store,
-        object_root=object_root,
-    )
-    typed = TypedSuiteWorkExecutor(
-        engine,
-        object_store=object_store,
-        object_root=object_root,
-        portfolio_input_loader=RepresentativePortfolioMarketInputLoader(engine),
-    )
-    worker_key = "api-v022-suite-runtime"
-
-    def materialize_sources(
-        compiled_research_graph_id: uuid.UUID,
-        requested_range: dict[str, object],
-        executor_version: str,
-        environment_fingerprint: str,
-        requested_by: str,
-    ) -> None:
-        materialize_representative_processing(
-            engine,
-            object_store=object_store,
-            compiled_research_graph_id=compiled_research_graph_id,
-            requested_start=date.fromisoformat(cast(str, requested_range["start"])),
-            requested_end=date.fromisoformat(cast(str, requested_range["end"])),
-            requested_by=requested_by,
-            executor_version=executor_version,
-            environment_fingerprint=environment_fingerprint,
-        )
-
-    def execute_runtime(graph_run_id: uuid.UUID) -> None:
-        while (claim := dag.claim(graph_run_id, worker_key=worker_key)) is not None:
-            try:
-                if claim.work_kind == "aggregation":
-                    aggregation.execute(
-                        graph_run_id=graph_run_id,
-                        claim=claim,
-                        worker_key=worker_key,
-                    )
-                elif claim.work_kind in {
-                    "strategy_target",
-                    "defense_decision",
-                    "sleeve_merge",
-                    "portfolio_cell",
-                }:
-                    typed.execute_claim(
-                        graph_run_id=graph_run_id,
-                        claim=claim,
-                        worker_key=worker_key,
-                    )
-                else:
-                    raise RuntimeError(
-                        f"Unexpected runnable v0.22 Work kind: {claim.work_kind}"
-                    )
-            except Exception as error:
-                dag.finish(
-                    claim,
-                    worker_key=worker_key,
-                    status="failed",
-                    details={
-                        "error_type": type(error).__name__,
-                        "message": str(error),
-                    },
-                )
-                raise
-
-    return GraphSuiteCommandsAdapter(
-        SuiteRuntimeCommandService(
-            engine,
-            materialize_sources=materialize_sources,
-            execute_runtime=execute_runtime,
-        )
-    )
+    # Retain the argument at the application boundary for deployment compatibility;
+    # payload storage is now owned by the independent runtime worker.
+    del payload_directory
+    return GraphSuiteCommandsAdapter(SuiteRuntimeCommandService(engine))
 
 
 def create_app(
