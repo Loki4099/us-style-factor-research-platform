@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import math
+import statistics
 from collections import defaultdict
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date
 from decimal import ROUND_HALF_EVEN, Decimal
@@ -30,6 +32,12 @@ LAGGED_RETURN_IMPLEMENTATION = (
 )
 MAXIMUM_DRAWDOWN_IMPLEMENTATION = (
     "style_rotation.v022.processing.compat.maximum_drawdown_v1"
+)
+REALIZED_VOLATILITY_IMPLEMENTATION = (
+    "style_rotation.v022.processing.compat.realized_volatility_v1"
+)
+DOWNSIDE_DEVIATION_IMPLEMENTATION = (
+    "style_rotation.v022.processing.compat.downside_deviation_v1"
 )
 
 
@@ -191,6 +199,36 @@ def execute_catalog_node(
                 )
             },
         )
+    if implementation_key == REALIZED_VOLATILITY_IMPLEMENTATION:
+        if set(input_ports) != {"close_adj"}:
+            raise ValueError("Realized volatility requires only the close_adj input port")
+        if set(parameters) != {"window"}:
+            raise ValueError("Realized volatility parameters must contain only window")
+        window = _positive_int(parameters["window"], "window")
+        if window < 2:
+            raise ValueError("Realized volatility window must contain at least two returns")
+        return CatalogNodeExecution(
+            implementation_key,
+            {
+                "factor_value": realized_volatility(
+                    input_ports["close_adj"], window=window
+                )
+            },
+        )
+    if implementation_key == DOWNSIDE_DEVIATION_IMPLEMENTATION:
+        if set(input_ports) != {"close_adj"}:
+            raise ValueError("Downside deviation requires only the close_adj input port")
+        if set(parameters) != {"window"}:
+            raise ValueError("Downside deviation parameters must contain only window")
+        window = _positive_int(parameters["window"], "window")
+        return CatalogNodeExecution(
+            implementation_key,
+            {
+                "factor_value": downside_deviation(
+                    input_ports["close_adj"], window=window
+                )
+            },
+        )
     raise ValueError(f"Unsupported v0.22 Processing implementation: {implementation_key}")
 
 
@@ -308,6 +346,65 @@ def maximum_drawdown(
                 minimum = min(minimum, value / peak - 1)
             else:
                 result[key] = abs(minimum)
+    return result
+
+
+def realized_volatility(
+    close: Mapping[PanelKey, Decimal | None], *, window: int
+) -> Panel:
+    if window < 2:
+        raise ValueError("window must contain at least two returns")
+    return _rolling_log_return_statistic(
+        close,
+        window=window,
+        statistic=lambda values: statistics.stdev(values) * math.sqrt(252),
+    )
+
+
+def downside_deviation(
+    close: Mapping[PanelKey, Decimal | None], *, window: int
+) -> Panel:
+    if window <= 0:
+        raise ValueError("window must be positive")
+    return _rolling_log_return_statistic(
+        close,
+        window=window,
+        statistic=lambda values: math.sqrt(
+            252 * statistics.fmean(min(value, 0.0) ** 2 for value in values)
+        ),
+    )
+
+
+def _rolling_log_return_statistic(
+    close: Mapping[PanelKey, Decimal | None],
+    *,
+    window: int,
+    statistic: Callable[[list[float]], float],
+) -> Panel:
+    result: Panel = {}
+    for rows in _by_asset(close).values():
+        returns: list[float | None] = []
+        for index in range(1, len(rows)):
+            current = rows[index][1]
+            previous = rows[index - 1][1]
+            returns.append(
+                math.log(float(current / previous))
+                if current is not None
+                and previous is not None
+                and current > 0
+                and previous > 0
+                else None
+            )
+        for index, (key, _) in enumerate(rows):
+            if index < window:
+                result[key] = None
+                continue
+            sample = returns[index - window : index]
+            if any(value is None for value in sample):
+                result[key] = None
+                continue
+            value = statistic([item for item in sample if item is not None])
+            result[key] = Decimal(str(value)) if math.isfinite(value) else None
     return result
 
 
