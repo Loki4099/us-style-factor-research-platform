@@ -561,7 +561,7 @@ class ShadowWorkerService:
                        WHERE (work.status='queued' OR
                               (work.status='running' AND work.lease_expires_at<=:known_at))
                          AND work.attempt_count<work.max_attempts
-                         AND (:runtime_contract IS NULL OR
+                         AND (CAST(:runtime_contract AS varchar) IS NULL OR
                               work.runtime_contract=:runtime_contract)
                          AND (NOT :require_v022_decision OR EXISTS (
                            SELECT 1
