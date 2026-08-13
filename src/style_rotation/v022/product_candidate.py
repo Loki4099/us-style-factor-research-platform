@@ -81,7 +81,7 @@ class ProductCandidateService:
                     configuration_snapshot_id=evidence["configuration_snapshot_id"],
                     promotion_result_evidence_snapshot_id=result_evidence_snapshot_id,
                     runtime_policy_document={
-                        "candidate_stage": "research_only",
+                        "candidate_stage": "candidate",
                         "runtime_contract": "v022_compiled_graph_candidate_v1",
                         "price_basis": "back_adjusted",
                         "market_price_mapping_required": True,
@@ -97,7 +97,8 @@ class ProductCandidateService:
                         "status": "research_candidate",
                         "evidence_class": evidence["evidence_class"],
                         "quality": quality,
-                        "formal_product_eligible": False,
+                        "back_adjusted_research_input": True,
+                        "market_price_mapping_required": True,
                         "warning_codes": [
                             "back_adjusted_research_requires_market_price_mapping"
                         ],

@@ -36,6 +36,11 @@ from style_rotation.persistence.database import reset_database
 from style_rotation.persistence.session import create_postgres_engine
 from style_rotation.v022.draft_service import GraphDraftService
 from style_rotation.v022.product_candidate import ProductCandidateService
+from style_rotation.v022.product_enrollment_command import (
+    ProductEnrollmentCommand,
+    ProductEnrollmentCommandService,
+)
+from style_rotation.v022.product_runtime import DecisionSessionInput
 from style_rotation.v022.publication import CatalogPublicationContext, publish_catalog_release
 from style_rotation.v022.suite_runtime_worker import SuiteRuntimeWorker
 from style_rotation.v022.workspace_view import GraphWorkspacePreviewService
@@ -381,10 +386,45 @@ def test_graph_suite_reaches_typed_portfolio_result(
             assert candidate["lifecycle"] == "candidate"
             assert candidate["reused"] is False
             assert replay["reused"] is True
+            enrollment_key = uuid.uuid4()
+            enrollment_command = ProductEnrollmentCommand(
+                execution_version_id=uuid.UUID(candidate["execution_version_id"]),
+                qualification_version_id=uuid.UUID(candidate["qualification_version_id"]),
+                monitoring_policy_version_id=uuid.UUID(
+                    candidate["monitoring_policy_version_id"]
+                ),
+                schedule_key="v022_runtime_happy_path_weekly",
+                schedule_version_number=1,
+                frequency="weekly",
+                sessions=(
+                    DecisionSessionInput(
+                        date(2025, 4, 7), datetime(2025, 4, 7, 20, tzinfo=UTC)
+                    ),
+                    DecisionSessionInput(
+                        date(2025, 4, 14), datetime(2025, 4, 14, 20, tzinfo=UTC)
+                    ),
+                ),
+                oos_anchor_cutoff_at=datetime(2025, 4, 1, tzinfo=UTC),
+                activation_effective_at=datetime(2025, 4, 1, tzinfo=UTC),
+            )
+            enrollments = ProductEnrollmentCommandService(engine)
+            enrollment = enrollments.enroll(
+                command=enrollment_command,
+                actor_key="runtime_happy_path",
+                idempotency_key=enrollment_key,
+            )
+            enrollment_replay = enrollments.enroll(
+                command=enrollment_command,
+                actor_key="runtime_happy_path",
+                idempotency_key=enrollment_key,
+            )
+            assert enrollment["lifecycle"] == "active"
+            assert enrollment["reused"] is False
+            assert enrollment_replay["reused"] is True
             with engine.connect() as connection:
                 assert connection.scalar(
                     text("SELECT count(*) FROM product.v022_product_enrollment")
-                ) == 0
+                ) == 1
     finally:
         engine.dispose()
 

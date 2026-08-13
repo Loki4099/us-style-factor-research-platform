@@ -1078,6 +1078,7 @@ def test_health_capabilities_and_openapi_expose_only_controlled_commands() -> No
             "/api/v2/workspace/suites/{research_suite_id}/cancel",
             "/api/v2/experiments/results/{artifact_id}/promote",
             "/api/v2/v022/experiments/{evidence_id}/promote",
+            "/api/v2/v022/product-candidates/{execution_version_id}/enroll",
             "/api/v2/products/{enrollment_id}/lifecycle",
             "/api/v2/products/{enrollment_id}/reviews",
             "/api/v2/products/alerts/{alert_id}/status",

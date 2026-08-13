@@ -9288,6 +9288,27 @@
         "title": "StrategyVariantItem",
         "type": "object"
       },
+      "V022DecisionSessionInput": {
+        "additionalProperties": false,
+        "properties": {
+          "decision_cutoff_at": {
+            "format": "date-time",
+            "title": "Decision Cutoff At",
+            "type": "string"
+          },
+          "session_date": {
+            "format": "date",
+            "title": "Session Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "session_date",
+          "decision_cutoff_at"
+        ],
+        "title": "V022DecisionSessionInput",
+        "type": "object"
+      },
       "V022ExperimentIdentityCatalogResponse": {
         "additionalProperties": false,
         "properties": {
@@ -9606,6 +9627,140 @@
           "reused"
         ],
         "title": "V022ProductCandidateResponse",
+        "type": "object"
+      },
+      "V022ProductEnrollmentRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "activation_effective_at": {
+            "format": "date-time",
+            "title": "Activation Effective At",
+            "type": "string"
+          },
+          "frequency": {
+            "enum": [
+              "weekly",
+              "monthly"
+            ],
+            "title": "Frequency",
+            "type": "string"
+          },
+          "idempotency_key": {
+            "format": "uuid",
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "monitoring_policy_version_id": {
+            "format": "uuid",
+            "title": "Monitoring Policy Version Id",
+            "type": "string"
+          },
+          "oos_anchor_cutoff_at": {
+            "format": "date-time",
+            "title": "Oos Anchor Cutoff At",
+            "type": "string"
+          },
+          "qualification_version_id": {
+            "format": "uuid",
+            "title": "Qualification Version Id",
+            "type": "string"
+          },
+          "researcher_id": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Researcher Id",
+            "type": "string"
+          },
+          "schedule_key": {
+            "pattern": "^[a-z][a-z0-9_]{0,119}$",
+            "title": "Schedule Key",
+            "type": "string"
+          },
+          "schedule_version_number": {
+            "default": 1,
+            "minimum": 1.0,
+            "title": "Schedule Version Number",
+            "type": "integer"
+          },
+          "sessions": {
+            "items": {
+              "$ref": "#/components/schemas/V022DecisionSessionInput"
+            },
+            "minItems": 1,
+            "title": "Sessions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "idempotency_key",
+          "researcher_id",
+          "qualification_version_id",
+          "monitoring_policy_version_id",
+          "schedule_key",
+          "frequency",
+          "sessions",
+          "oos_anchor_cutoff_at",
+          "activation_effective_at"
+        ],
+        "title": "V022ProductEnrollmentRequest",
+        "type": "object"
+      },
+      "V022ProductEnrollmentResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "context": {
+            "$ref": "#/components/schemas/ApiContext"
+          },
+          "decision_schedule_artifact_id": {
+            "format": "uuid",
+            "title": "Decision Schedule Artifact Id",
+            "type": "string"
+          },
+          "decision_schedule_version_id": {
+            "format": "uuid",
+            "title": "Decision Schedule Version Id",
+            "type": "string"
+          },
+          "enrollment_artifact_id": {
+            "format": "uuid",
+            "title": "Enrollment Artifact Id",
+            "type": "string"
+          },
+          "first_eligible_decision_session_id": {
+            "format": "uuid",
+            "title": "First Eligible Decision Session Id",
+            "type": "string"
+          },
+          "lifecycle": {
+            "const": "active",
+            "title": "Lifecycle",
+            "type": "string"
+          },
+          "product_enrollment_id": {
+            "format": "uuid",
+            "title": "Product Enrollment Id",
+            "type": "string"
+          },
+          "quality": {
+            "$ref": "#/components/schemas/QualitySummary"
+          },
+          "reused": {
+            "title": "Reused",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "context",
+          "quality",
+          "product_enrollment_id",
+          "enrollment_artifact_id",
+          "decision_schedule_version_id",
+          "decision_schedule_artifact_id",
+          "first_eligible_decision_session_id",
+          "lifecycle",
+          "reused"
+        ],
+        "title": "V022ProductEnrollmentResponse",
         "type": "object"
       },
       "V022ProductIdentityCatalogResponse": {
@@ -13474,6 +13629,60 @@
         "summary": "Promote V022 Product Candidate",
         "tags": [
           "experiment",
+          "product",
+          "v0.22"
+        ]
+      }
+    },
+    "/api/v2/v022/product-candidates/{execution_version_id}/enroll": {
+      "post": {
+        "operationId": "enroll_v022_product_candidate_api_v2_v022_product_candidates__execution_version_id__enroll_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "execution_version_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Execution Version Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/V022ProductEnrollmentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V022ProductEnrollmentResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Enroll V022 Product Candidate",
+        "tags": [
           "product",
           "v0.22"
         ]

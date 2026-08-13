@@ -667,6 +667,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/v022/product-candidates/{execution_version_id}/enroll": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Enroll V022 Product Candidate */
+        post: operations["enroll_v022_product_candidate_api_v2_v022_product_candidates__execution_version_id__enroll_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/v022/products": {
         parameters: {
             query?: never;
@@ -4748,6 +4765,19 @@ export interface components {
             /** Variant Key */
             variant_key: string;
         };
+        /** V022DecisionSessionInput */
+        V022DecisionSessionInput: {
+            /**
+             * Decision Cutoff At
+             * Format: date-time
+             */
+            decision_cutoff_at: string;
+            /**
+             * Session Date
+             * Format: date
+             */
+            session_date: string;
+        };
         /** V022ExperimentIdentityCatalogResponse */
         V022ExperimentIdentityCatalogResponse: {
             context: components["schemas"]["ApiContext"];
@@ -4926,6 +4956,78 @@ export interface components {
             reused: boolean;
             /** Version Number */
             version_number: number;
+        };
+        /** V022ProductEnrollmentRequest */
+        V022ProductEnrollmentRequest: {
+            /**
+             * Activation Effective At
+             * Format: date-time
+             */
+            activation_effective_at: string;
+            /** Frequency */
+            frequency: "weekly" | "monthly";
+            /**
+             * Idempotency Key
+             * Format: uuid
+             */
+            idempotency_key: string;
+            /**
+             * Monitoring Policy Version Id
+             * Format: uuid
+             */
+            monitoring_policy_version_id: string;
+            /**
+             * Oos Anchor Cutoff At
+             * Format: date-time
+             */
+            oos_anchor_cutoff_at: string;
+            /**
+             * Qualification Version Id
+             * Format: uuid
+             */
+            qualification_version_id: string;
+            /** Researcher Id */
+            researcher_id: string;
+            /** Schedule Key */
+            schedule_key: string;
+            /** Schedule Version Number */
+            schedule_version_number?: number;
+            /** Sessions */
+            sessions: components["schemas"]["V022DecisionSessionInput"][];
+        };
+        /** V022ProductEnrollmentResponse */
+        V022ProductEnrollmentResponse: {
+            context: components["schemas"]["ApiContext"];
+            /**
+             * Decision Schedule Artifact Id
+             * Format: uuid
+             */
+            decision_schedule_artifact_id: string;
+            /**
+             * Decision Schedule Version Id
+             * Format: uuid
+             */
+            decision_schedule_version_id: string;
+            /**
+             * Enrollment Artifact Id
+             * Format: uuid
+             */
+            enrollment_artifact_id: string;
+            /**
+             * First Eligible Decision Session Id
+             * Format: uuid
+             */
+            first_eligible_decision_session_id: string;
+            /** Lifecycle */
+            lifecycle: "active";
+            /**
+             * Product Enrollment Id
+             * Format: uuid
+             */
+            product_enrollment_id: string;
+            quality: components["schemas"]["QualitySummary"];
+            /** Reused */
+            reused: boolean;
         };
         /** V022ProductIdentityCatalogResponse */
         V022ProductIdentityCatalogResponse: {
@@ -6890,6 +6992,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["V022ProductCandidateResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    enroll_v022_product_candidate_api_v2_v022_product_candidates__execution_version_id__enroll_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                execution_version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["V022ProductEnrollmentRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["V022ProductEnrollmentResponse"];
                 };
             };
             /** @description Validation Error */

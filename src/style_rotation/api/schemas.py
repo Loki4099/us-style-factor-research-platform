@@ -105,6 +105,36 @@ class V022ProductCandidateResponse(ApiModel):
     reused: bool
 
 
+class V022DecisionSessionInput(ApiModel):
+    session_date: date
+    decision_cutoff_at: datetime
+
+
+class V022ProductEnrollmentRequest(ApiModel):
+    idempotency_key: UUID
+    researcher_id: str = Field(min_length=1, max_length=120)
+    qualification_version_id: UUID
+    monitoring_policy_version_id: UUID
+    schedule_key: str = Field(pattern=r"^[a-z][a-z0-9_]{0,119}$")
+    schedule_version_number: int = Field(default=1, ge=1)
+    frequency: Literal["weekly", "monthly"]
+    sessions: list[V022DecisionSessionInput] = Field(min_length=1)
+    oos_anchor_cutoff_at: datetime
+    activation_effective_at: datetime
+
+
+class V022ProductEnrollmentResponse(ApiModel):
+    context: ApiContext
+    quality: QualitySummary
+    product_enrollment_id: UUID
+    enrollment_artifact_id: UUID
+    decision_schedule_version_id: UUID
+    decision_schedule_artifact_id: UUID
+    first_eligible_decision_session_id: UUID
+    lifecycle: Literal["active"]
+    reused: bool
+
+
 class V022ProductIdentityItem(ApiModel):
     product_enrollment_id: UUID
     enrollment_artifact_id: UUID

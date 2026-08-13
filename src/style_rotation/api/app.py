@@ -94,6 +94,8 @@ from style_rotation.api.schemas import (
     V022ExperimentIdentityDetailResponse,
     V022ProductCandidateRequest,
     V022ProductCandidateResponse,
+    V022ProductEnrollmentRequest,
+    V022ProductEnrollmentResponse,
     V022ProductIdentityCatalogResponse,
     V022ProductIdentityDetailResponse,
     V022ReleaseControlResponse,
@@ -133,6 +135,11 @@ from style_rotation.v022.mutation_admission import (
     MutationScope,
 )
 from style_rotation.v022.product_candidate import ProductCandidateService
+from style_rotation.v022.product_enrollment_command import (
+    ProductEnrollmentCommand,
+    ProductEnrollmentCommandService,
+)
+from style_rotation.v022.product_runtime import DecisionSessionInput
 from style_rotation.v022.release_control import ReleaseControlService
 from style_rotation.v022.suite_runtime_commands import (
     GraphSuiteCommandsAdapter,
@@ -383,6 +390,7 @@ def create_app(
     graph_drafts: GraphDraftService | None = None,
     graph_suites: GraphSuiteCommands | None = None,
     v022_product_candidates: ProductCandidateService | None = None,
+    v022_product_enrollments: ProductEnrollmentCommandService | None = None,
     mutation_admission: MutationAdmissionService | None = None,
     release_control: ReleaseControlService | None = None,
     actor_context: ActorContext | None = None,
@@ -408,6 +416,8 @@ def create_app(
         )
     if v022_product_candidates is None and application_engine is not None:
         v022_product_candidates = ProductCandidateService(application_engine)
+    if v022_product_enrollments is None and application_engine is not None:
+        v022_product_enrollments = ProductEnrollmentCommandService(application_engine)
     if release_control is None and application_engine is not None:
         release_control = ReleaseControlService(application_engine)
     if mutation_admission is None and application_engine is not None:
@@ -887,6 +897,45 @@ def create_app(
                 name=request.name,
                 description=request.description,
                 version_number=request.version_number,
+            ),
+        )
+
+    @app.post(
+        "/api/v2/v022/product-candidates/{execution_version_id}/enroll",
+        response_model=V022ProductEnrollmentResponse,
+        tags=["product", "v0.22"],
+    )
+    def enroll_v022_product_candidate(
+        execution_version_id: uuid.UUID,
+        request: V022ProductEnrollmentRequest,
+    ) -> V022ProductEnrollmentResponse:
+        if v022_product_enrollments is None:
+            raise HTTPException(status_code=503, detail="v0.22 Product enrollment unavailable")
+        actor_key = authenticated_actor(request.researcher_id)
+        require_mutation("v022_research")
+        return V022ProductEnrollmentResponse(
+            context=_context(),
+            quality=QualitySummary(
+                state="warning",
+                codes=["product.market_price_mapping_required"],
+            ),
+            **v022_product_enrollments.enroll(
+                command=ProductEnrollmentCommand(
+                    execution_version_id=execution_version_id,
+                    qualification_version_id=request.qualification_version_id,
+                    monitoring_policy_version_id=request.monitoring_policy_version_id,
+                    schedule_key=request.schedule_key,
+                    schedule_version_number=request.schedule_version_number,
+                    frequency=request.frequency,
+                    sessions=tuple(
+                        DecisionSessionInput(item.session_date, item.decision_cutoff_at)
+                        for item in request.sessions
+                    ),
+                    oos_anchor_cutoff_at=request.oos_anchor_cutoff_at,
+                    activation_effective_at=request.activation_effective_at,
+                ),
+                actor_key=actor_key,
+                idempotency_key=request.idempotency_key,
             ),
         )
 

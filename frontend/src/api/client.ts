@@ -48,6 +48,7 @@ export type DecisionExplorerResponse = components["schemas"]["DecisionExplorerRe
 export type V022ExperimentIdentityCatalogResponse = components["schemas"]["V022ExperimentIdentityCatalogResponse"];
 export type V022ExperimentIdentityDetailResponse = components["schemas"]["V022ExperimentIdentityDetailResponse"];
 export type V022ProductCandidateResponse = components["schemas"]["V022ProductCandidateResponse"];
+export type V022ProductEnrollmentResponse = components["schemas"]["V022ProductEnrollmentResponse"];
 export type V022ProductIdentityCatalogResponse = components["schemas"]["V022ProductIdentityCatalogResponse"];
 export type V022ProductIdentityDetailResponse = components["schemas"]["V022ProductIdentityDetailResponse"];
 
@@ -434,6 +435,34 @@ export const api = {
       name: input.name,
       description: input.description ?? "",
       version_number: input.versionNumber ?? 1,
+    },
+  ),
+  enrollV022ProductCandidate: async (executionVersionId: string, input: {
+    idempotencyKey: string;
+    qualificationVersionId: string;
+    monitoringPolicyVersionId: string;
+    scheduleKey: string;
+    scheduleVersionNumber?: number;
+    frequency: "weekly" | "monthly";
+    sessions: Array<{ sessionDate: string; decisionCutoffAt: string }>;
+    oosAnchorCutoffAt: string;
+    activationEffectiveAt: string;
+  }) => postJson<V022ProductEnrollmentResponse>(
+    `/api/v2/v022/product-candidates/${encodeURIComponent(executionVersionId)}/enroll`,
+    {
+      idempotency_key: input.idempotencyKey,
+      researcher_id: await authenticatedActorKey(),
+      qualification_version_id: input.qualificationVersionId,
+      monitoring_policy_version_id: input.monitoringPolicyVersionId,
+      schedule_key: input.scheduleKey,
+      schedule_version_number: input.scheduleVersionNumber ?? 1,
+      frequency: input.frequency,
+      sessions: input.sessions.map((item) => ({
+        session_date: item.sessionDate,
+        decision_cutoff_at: item.decisionCutoffAt,
+      })),
+      oos_anchor_cutoff_at: input.oosAnchorCutoffAt,
+      activation_effective_at: input.activationEffectiveAt,
     },
   ),
   v022Products: () =>
