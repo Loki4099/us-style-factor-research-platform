@@ -8,6 +8,7 @@ from style_rotation.v022.catalog import load_catalog_release
 from style_rotation.v022.processing_runtime import (
     AMIHUD_DAILY_PRIMITIVES_IMPLEMENTATION,
     AMIHUD_ILLIQUIDITY_IMPLEMENTATION,
+    CONTINUOUS_CROSS_SECTIONAL_SIGNAL_IMPLEMENTATION,
     MOVING_AVERAGE_RATIO_IMPLEMENTATION,
     PRICE_CROSS_ABOVE_MA_IMPLEMENTATION,
     TOTAL_RETURN_IMPLEMENTATION,
@@ -160,3 +161,25 @@ def test_catalog_stage2_nodes_dispatch_from_intermediate_panels() -> None:
     assert rolling.output_ports["rolling_mean_impact"][
         ("A", start + timedelta(days=19))
     ] == Decimal("10.5")
+
+
+def test_catalog_stage3_dispatches_directional_cross_sectional_signal() -> None:
+    session = date(2026, 1, 2)
+    result = execute_catalog_node(
+        CONTINUOUS_CROSS_SECTIONAL_SIGNAL_IMPLEMENTATION,
+        parameters={"window": 120, "direction": 1},
+        input_ports={
+            "feature": {
+                ("A", session): Decimal("3"),
+                ("B", session): Decimal("2"),
+                ("C", session): Decimal("1"),
+            }
+        },
+    )
+
+    assert result.output_ports["signal_score"][("A", session)] == Decimal(
+        "1.000000000000000000"
+    )
+    assert result.output_ports["signal_score"][("C", session)] == Decimal(
+        "-1.000000000000000000"
+    )

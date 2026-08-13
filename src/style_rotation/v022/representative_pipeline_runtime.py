@@ -58,10 +58,6 @@ FINAL_FEATURE_KEYS = (
     "price_cross_above_ma__s1_l200",
     "low_illiquidity_quality__w20",
 )
-SHORTCUT_FINAL_FEATURE_KEYS = (
-    "return_continuation__w120",
-    "low_illiquidity_quality__w20",
-)
 CATALOG_STAGE1_FEATURE_KEYS = (
     "moving_average_ratio__s1_l200",
     "total_return__w120",
@@ -73,12 +69,10 @@ AMIHUD_STAGE1_OUTPUTS = {
     "daily_price_impact__amihud": ("daily_price_impact", "return_per_currency"),
 }
 MATERIALIZED_FEATURE_KEYS = (
-    CATALOG_STAGE1_FEATURE_KEYS + (AMIHUD_STAGE1_WORK_KEY,) + SHORTCUT_FINAL_FEATURE_KEYS
+    CATALOG_STAGE1_FEATURE_KEYS + (AMIHUD_STAGE1_WORK_KEY,)
 )
 MATERIALIZED_OUTPUT_FEATURE_KEYS = (
-    CATALOG_STAGE1_FEATURE_KEYS
-    + tuple(AMIHUD_STAGE1_OUTPUTS)
-    + SHORTCUT_FINAL_FEATURE_KEYS
+    CATALOG_STAGE1_FEATURE_KEYS + tuple(AMIHUD_STAGE1_OUTPUTS)
 )
 STAGE2_FEATURE_KEYS = (
     "amihud_illiquidity__w20",
@@ -87,6 +81,14 @@ STAGE2_FEATURE_KEYS = (
 STAGE2_INPUT_FEATURES = {
     "amihud_illiquidity__w20": "daily_price_impact__amihud",
     "price_cross_above_ma__s1_l200": "moving_average_ratio__s1_l200",
+}
+STAGE3_FEATURE_KEYS = (
+    "low_illiquidity_quality__w20",
+    "return_continuation__w120",
+)
+STAGE3_INPUT_FEATURES = {
+    "low_illiquidity_quality__w20": "amihud_illiquidity__w20",
+    "return_continuation__w120": "total_return__w120",
 }
 CANONICAL_MARKET_INPUT = "canonical_market_bars"
 CANONICAL_ENCODING_KEY = "canonical_parquet"
@@ -760,12 +762,12 @@ def materialize_representative_processing(
     executor_version: str,
     environment_fingerprint: str,
 ) -> RepresentativeProcessingMaterialization:
-    """Materialize the representative Stage-1 and terminal Processing Nodes.
+    """Materialize the representative three-layer Processing chains.
 
     The entry point is deliberately limited to the first runnable v0.22 slice. It
     creates real Graph Work and Node Run identities for three typed Stage-1 Nodes
-    (including one atomic three-output Node) and the three final signals, records one
-    full-range partition plan per Node, and publishes exact Manifests atomically.
+    (including one atomic three-output Node), two Stage-2 Nodes, and two Stage-3
+    Nodes. Each downstream layer is planned only after exact upstream Manifests exist.
     """
 
     if not requested_by.strip() or not executor_version.strip():
@@ -1000,7 +1002,7 @@ def materialize_representative_processing(
             "representative_node_output_set_incomplete",
             "Representative Processing did not materialize its planned Node outputs",
         )
-    stage2_run_id, stage2_outputs = _materialize_representative_stage2(
+    _stage2_run_id, stage2_outputs = _materialize_representative_stage2(
         engine,
         object_store=object_store,
         compiled_research_graph_id=compiled_research_graph_id,
@@ -1018,8 +1020,32 @@ def materialize_representative_processing(
         asset_keys={point.asset_id: point.asset_key for point in raw.adjusted_close},
     )
     published.update(stage2_outputs)
+    stage3_run_id, stage3_outputs = _materialize_representative_stage3(
+        engine,
+        object_store=object_store,
+        compiled_research_graph_id=compiled_research_graph_id,
+        context_artifact_id=context_artifact_id,
+        requested_range=requested_range,
+        requested_by=requested_by,
+        executor_version=executor_version,
+        environment_fingerprint=environment_fingerprint,
+        sessions=sessions,
+        source_revisions=source_revisions,
+        sources={
+            "total_return__w120": _published_feature_manifest(
+                engine, "total_return__w120", published["total_return__w120"]
+            ),
+            "amihud_illiquidity__w20": _published_feature_manifest(
+                engine,
+                "amihud_illiquidity__w20",
+                published["amihud_illiquidity__w20"],
+            ),
+        },
+        asset_keys={point.asset_id: point.asset_key for point in raw.adjusted_close},
+    )
+    published.update(stage3_outputs)
     return RepresentativeProcessingMaterialization(
-        graph_run_id=stage2_run_id,
+        graph_run_id=stage3_run_id,
         compiled_research_graph_id=compiled_research_graph_id,
         compiled_execution_data_context_id=context_id,
         requested_range=requested_range,
@@ -1079,7 +1105,7 @@ def _existing_representative_materialization(
     ):
         raise V022RuntimeContractError(
             "representative_processing_replay_incomplete",
-            "The exact representative Processing Run lacks its six completed Nodes",
+            "The exact representative Stage-1 Run lacks its three completed Nodes",
         )
     outputs = {
         item.feature_variant_key: _existing_node_output(
@@ -1520,7 +1546,60 @@ def _materialize_representative_stage2(
     sources: Mapping[str, PublishedFeatureManifest],
     asset_keys: Mapping[uuid.UUID, str],
 ) -> tuple[uuid.UUID, dict[str, PublishedNodeOutput]]:
-    compiled = _load_compiled_stage2_nodes(
+    return _materialize_representative_manifest_layer(
+        engine,
+        object_store=object_store,
+        compiled_research_graph_id=compiled_research_graph_id,
+        context_artifact_id=context_artifact_id,
+        requested_range=requested_range,
+        requested_by=requested_by,
+        executor_version=executor_version,
+        environment_fingerprint=environment_fingerprint,
+        sessions=sessions,
+        source_revisions=source_revisions,
+        sources=sources,
+        asset_keys=asset_keys,
+        feature_keys=STAGE2_FEATURE_KEYS,
+        input_features=STAGE2_INPUT_FEATURES,
+        layer_key="stage2",
+        priority_base=30,
+    )
+
+
+def _materialize_representative_stage3(
+    engine: Engine,
+    **kwargs: Any,
+) -> tuple[uuid.UUID, dict[str, PublishedNodeOutput]]:
+    return _materialize_representative_manifest_layer(
+        engine,
+        feature_keys=STAGE3_FEATURE_KEYS,
+        input_features=STAGE3_INPUT_FEATURES,
+        layer_key="stage3",
+        priority_base=40,
+        **kwargs,
+    )
+
+
+def _materialize_representative_manifest_layer(
+    engine: Engine,
+    *,
+    object_store: LocalPayloadObjectStore,
+    compiled_research_graph_id: uuid.UUID,
+    context_artifact_id: uuid.UUID,
+    requested_range: Mapping[str, object],
+    requested_by: str,
+    executor_version: str,
+    environment_fingerprint: str,
+    sessions: tuple[date, ...],
+    source_revisions: Mapping[date, str],
+    sources: Mapping[str, PublishedFeatureManifest],
+    asset_keys: Mapping[uuid.UUID, str],
+    feature_keys: tuple[str, ...],
+    input_features: Mapping[str, str],
+    layer_key: str,
+    priority_base: int,
+) -> tuple[uuid.UUID, dict[str, PublishedNodeOutput]]:
+    compiled = _load_compiled_manifest_nodes(
         engine,
         compiled_research_graph_id=compiled_research_graph_id,
         context_artifact_id=context_artifact_id,
@@ -1528,13 +1607,16 @@ def _materialize_representative_stage2(
         executor_version=executor_version,
         environment_fingerprint=environment_fingerprint,
         sources=sources,
+        feature_keys=feature_keys,
+        input_features=input_features,
+        reader_contract="intermediate_numeric_feature_v1",
     )
     plans = tuple(
         WorkPlan(
             "node",
-            f"representative-stage2:{item.compiled_graph_node_id}",
+            f"representative-{layer_key}:{item.compiled_graph_node_id}",
             item.execution_fingerprint,
-            priority=30 + ordinal,
+            priority=priority_base + ordinal,
         )
         for ordinal, item in enumerate(compiled)
     )
@@ -1552,7 +1634,7 @@ def _materialize_representative_stage2(
         )
     published: dict[str, PublishedNodeOutput] = {}
     for item, work_item_id in zip(compiled, graph_run.work_item_ids, strict=True):
-        source_key = STAGE2_INPUT_FEATURES[item.feature_variant_key]
+        source_key = input_features[item.feature_variant_key]
         source = sources[source_key]
         plan = plan_incremental_run(
             contract=item.execution_contract,
@@ -1575,8 +1657,8 @@ def _materialize_representative_stage2(
         claim = dag.claim(graph_run.graph_run_id, worker_key=executor_version)
         if claim is None or claim.graph_work_item_id != work_item_id:
             raise V022RuntimeContractError(
-                "representative_stage2_claim_mismatch",
-                "Stage-2 Processing could not claim its exact planned Node Work",
+                f"representative_{layer_key}_claim_mismatch",
+                f"{layer_key.title()} Processing could not claim its exact Node Work",
             )
         try:
             node_run_id = _publish_stage2_node_run(
@@ -1585,11 +1667,7 @@ def _materialize_representative_stage2(
                 graph_work_item_id=work_item_id,
                 compiled=item,
                 source=source,
-                input_port_key=(
-                    "ma_ratio"
-                    if item.feature_variant_key == "price_cross_above_ma__s1_l200"
-                    else "daily_price_impact"
-                ),
+                input_port_key=_manifest_node_input_port(item.feature_variant_key),
                 context_artifact_id=context_artifact_id,
                 requested_range=requested_range,
                 executor_version=executor_version,
@@ -1605,18 +1683,10 @@ def _materialize_representative_stage2(
                     item.feature_variant_key,
                     cast(str, item.implementation_key),
                     item.resolved_parameters,
-                    (
-                        "ma_ratio"
-                        if item.feature_variant_key == "price_cross_above_ma__s1_l200"
-                        else "daily_price_impact"
-                    ),
+                    _manifest_node_input_port(item.feature_variant_key),
                     item.output_port_key,
                     cast(str, item.output_unit),
-                    (
-                        "final_signal_numeric"
-                        if item.feature_variant_key == "price_cross_above_ma__s1_l200"
-                        else "intermediate_numeric_feature"
-                    ),
+                    _manifest_node_output_contract(item.feature_variant_key),
                     node_run_id,
                     plan,
                 ),
@@ -1629,7 +1699,7 @@ def _materialize_representative_stage2(
                     claim,
                     worker_key=executor_version,
                     status="failed",
-                    details={"reason": "representative_stage2_failed"},
+                    details={"reason": f"representative_{layer_key}_failed"},
                 )
             raise
     return graph_run.graph_run_id, published
@@ -1765,7 +1835,6 @@ def _load_compiled_terminal_nodes(
                 "keys": (
                     CATALOG_STAGE1_FEATURE_KEYS
                     + tuple(AMIHUD_STAGE1_OUTPUTS)
-                    + SHORTCUT_FINAL_FEATURE_KEYS
                 ),
             },
         ).mappings().all()
@@ -1893,7 +1962,7 @@ def _load_compiled_terminal_nodes(
     return tuple(by_key[key] for key in MATERIALIZED_FEATURE_KEYS)
 
 
-def _load_compiled_stage2_nodes(
+def _load_compiled_manifest_nodes(
     engine: Engine,
     *,
     compiled_research_graph_id: uuid.UUID,
@@ -1902,6 +1971,9 @@ def _load_compiled_stage2_nodes(
     executor_version: str,
     environment_fingerprint: str,
     sources: Mapping[str, PublishedFeatureManifest],
+    feature_keys: tuple[str, ...],
+    input_features: Mapping[str, str],
+    reader_contract: str,
 ) -> tuple[_CompiledTerminalNode, ...]:
     with engine.connect() as connection:
         rows = connection.execute(
@@ -1933,18 +2005,18 @@ def _load_compiled_stage2_nodes(
                  ORDER BY feature_variant.variant_key
                 """
             ).bindparams(bindparam("keys", expanding=True)),
-            {"graph": compiled_research_graph_id, "keys": STAGE2_FEATURE_KEYS},
+            {"graph": compiled_research_graph_id, "keys": feature_keys},
         ).mappings().all()
-    if {row["feature_variant_key"] for row in rows} != set(STAGE2_FEATURE_KEYS) or any(
+    if {row["feature_variant_key"] for row in rows} != set(feature_keys) or any(
         row["status"] != "published" for row in rows
     ):
         raise V022RuntimeContractError(
-            "representative_stage2_compiled_set_incomplete",
-            "Compiled Graph lacks one of the two representative Stage-2 Nodes",
+            "representative_manifest_layer_compiled_set_incomplete",
+            "Compiled Graph lacks a required manifest-backed Processing Node",
         )
     result: list[_CompiledTerminalNode] = []
     for row in rows:
-        source_key = STAGE2_INPUT_FEATURES[row["feature_variant_key"]]
+        source_key = input_features[row["feature_variant_key"]]
         source = sources[source_key]
         fingerprint = execution_fingerprint(
             component_version_id=row["node_version_id"],
@@ -1961,7 +2033,7 @@ def _load_compiled_stage2_nodes(
             environment_fingerprint=environment_fingerprint,
             determinism_policy=row["determinism_policy"],
             cache_policy=row["cache_policy"],
-            payload_reader_contract="intermediate_numeric_feature_v1",
+            payload_reader_contract=reader_contract,
             target_or_fold_identity=row["feature_variant_key"],
         )
         result.append(
@@ -2480,6 +2552,23 @@ def _node_input_port(compiled: _CompiledTerminalNode, raw_feature_key: str) -> s
             "volume_raw": "volume_raw",
         }[raw_feature_key]
     return "representative_raw"
+
+
+def _manifest_node_input_port(feature_variant_key: str) -> str:
+    return {
+        "price_cross_above_ma__s1_l200": "ma_ratio",
+        "amihud_illiquidity__w20": "daily_price_impact",
+        "return_continuation__w120": "feature",
+        "low_illiquidity_quality__w20": "feature",
+    }[feature_variant_key]
+
+
+def _manifest_node_output_contract(feature_variant_key: str) -> str:
+    return (
+        "intermediate_numeric_feature"
+        if feature_variant_key == "amihud_illiquidity__w20"
+        else "final_signal_numeric"
+    )
 
 
 def _existing_node_output(

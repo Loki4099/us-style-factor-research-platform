@@ -22,6 +22,9 @@ PRICE_CROSS_ABOVE_MA_IMPLEMENTATION = (
     "style_rotation.v022.processing.price_cross_above_ma_v1"
 )
 AMIHUD_ILLIQUIDITY_IMPLEMENTATION = "style_rotation.v022.processing.amihud_illiquidity_v1"
+CONTINUOUS_CROSS_SECTIONAL_SIGNAL_IMPLEMENTATION = (
+    "style_rotation.v022.processing.continuous_cross_sectional_signal_v1"
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -125,6 +128,25 @@ def execute_catalog_node(
             {
                 "rolling_mean_impact": rolling_mean(
                     input_ports["daily_price_impact"], window=window
+                )
+            },
+        )
+    if implementation_key == CONTINUOUS_CROSS_SECTIONAL_SIGNAL_IMPLEMENTATION:
+        if set(input_ports) != {"feature"}:
+            raise ValueError("Continuous cross-sectional signal requires only feature")
+        if set(parameters) != {"window", "direction"}:
+            raise ValueError(
+                "Continuous signal parameters must contain window and direction"
+            )
+        _positive_int(parameters["window"], "window")
+        direction = parameters["direction"]
+        if type(direction) is not int or direction not in {-1, 1}:
+            raise ValueError("direction must be -1 or 1")
+        return CatalogNodeExecution(
+            implementation_key,
+            {
+                "signal_score": cross_sectional_centered_rank(
+                    input_ports["feature"], direction=direction
                 )
             },
         )

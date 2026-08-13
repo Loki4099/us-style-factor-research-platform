@@ -27,7 +27,6 @@ from style_rotation.v022.representative_pipeline_runtime import (
     CATALOG_STAGE1_FEATURE_KEYS,
     FINAL_FEATURE_KEYS,
     MATERIALIZED_FEATURE_KEYS,
-    SHORTCUT_FINAL_FEATURE_KEYS,
     CatalogMultiOutputPublicationTarget,
     CatalogStage1PublicationTarget,
     CatalogStage2PublicationTarget,
@@ -382,7 +381,7 @@ def test_representative_stage2_plans_two_manifest_backed_node_runs(
 
     monkeypatch.setattr(runtime, "GraphDagService", FakeDag)
     monkeypatch.setattr(
-        runtime, "_load_compiled_stage2_nodes", lambda *_args, **_kwargs: compiled
+        runtime, "_load_compiled_manifest_nodes", lambda *_args, **_kwargs: compiled
     )
     monkeypatch.setattr(
         runtime,
@@ -498,23 +497,6 @@ def test_materialize_representative_processing_builds_stage1_and_terminal_node_t
             output_unit="decimal_return",
         ),
     )
-    terminal_compiled = tuple(
-        _CompiledTerminalNode(
-            feature_variant_key=key,
-            compiled_graph_node_id=uuid.uuid4(),
-            node_version_id=uuid.uuid4(),
-            node_version_artifact_id=uuid.uuid4(),
-            resolved_parameters={},
-            execution_contract=contract,
-            determinism_policy="deterministic",
-            cache_policy="content_addressed",
-            output_port_key="signal_score",
-            execution_fingerprint=character * 64,
-        )
-        for key, character in zip(
-            SHORTCUT_FINAL_FEATURE_KEYS, ("d", "f"), strict=True
-        )
-    )
     amihud_compiled = _CompiledTerminalNode(
         feature_variant_key=AMIHUD_STAGE1_WORK_KEY,
         compiled_graph_node_id=uuid.uuid4(),
@@ -529,7 +511,7 @@ def test_materialize_representative_processing_builds_stage1_and_terminal_node_t
         implementation_key="style_rotation.v022.processing.amihud_daily_primitives_v1",
         additional_outputs=AMIHUD_STAGE1_OUTPUTS,
     )
-    compiled = stage1_compiled + (amihud_compiled,) + terminal_compiled
+    compiled = stage1_compiled + (amihud_compiled,)
     finished: list[uuid.UUID] = []
     recorded: list[uuid.UUID] = []
 
@@ -538,7 +520,7 @@ def test_materialize_representative_processing_builds_stage1_and_terminal_node_t
             self.next_claim = 0
 
         def plan_run(self, **kwargs: object) -> SimpleNamespace:
-            assert len(kwargs["work"]) == 5  # type: ignore[arg-type]
+            assert len(kwargs["work"]) == 3  # type: ignore[arg-type]
             return SimpleNamespace(graph_run_id=uuid.uuid4(), work_item_ids=work_ids)
 
         def claim(self, _run: uuid.UUID, **_kwargs: object) -> ClaimedGraphWork:
@@ -648,6 +630,17 @@ def test_materialize_representative_processing_builds_stage1_and_terminal_node_t
                 ),
             },
         ),
+    )
+    stage3_outputs = {
+        key: PublishedNodeOutput(
+            uuid.uuid4(), uuid.uuid4(), uuid.uuid4(), (uuid.uuid4(),), 1, 0, False
+        )
+        for key in runtime.STAGE3_FEATURE_KEYS
+    }
+    monkeypatch.setattr(
+        runtime,
+        "_materialize_representative_stage3",
+        lambda *_args, **_kwargs: (uuid.uuid4(), stage3_outputs),
     )
     result = materialize_representative_processing(
         cast(Any, object()),
@@ -771,6 +764,18 @@ def test_materialize_representative_processing_replays_exact_completed_run(
         "_materialize_representative_stage2",
         lambda *_args, **_kwargs: (stage2_run_id, stage2_outputs),
     )
+    stage3_run_id = uuid.uuid4()
+    stage3_outputs = {
+        key: PublishedNodeOutput(
+            uuid.uuid4(), uuid.uuid4(), uuid.uuid4(), (uuid.uuid4(),), 0, 1, True
+        )
+        for key in runtime.STAGE3_FEATURE_KEYS
+    }
+    monkeypatch.setattr(
+        runtime,
+        "_materialize_representative_stage3",
+        lambda *_args, **_kwargs: (stage3_run_id, stage3_outputs),
+    )
 
     result = materialize_representative_processing(
         cast(Any, object()),
@@ -783,7 +788,7 @@ def test_materialize_representative_processing_replays_exact_completed_run(
         environment_fingerprint="1" * 64,
     )
 
-    assert result.graph_run_id == stage2_run_id
+    assert result.graph_run_id == stage3_run_id
     assert set(result.stage3_outputs) == set(FINAL_FEATURE_KEYS)
 
 
