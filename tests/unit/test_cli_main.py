@@ -528,6 +528,33 @@ class UnifiedCliTests(unittest.TestCase):
         self.assertEqual(result, 0)
         self.assertFalse(command.call_args.args[2])
 
+    def test_v022_operations_readiness_requires_explicit_measurements(self) -> None:
+        policy = str(uuid.uuid4())
+        measurements = (str(uuid.uuid4()), str(uuid.uuid4()))
+        with patch(
+            "style_rotation.cli.main._operations_publish_v022_readiness", return_value=0
+        ) as command:
+            result = main(
+                [
+                    "operations",
+                    "publish-v022-readiness",
+                    "--slo-policy-version-id",
+                    policy,
+                    "--window-start-at",
+                    "2026-08-01T00:00:00+08:00",
+                    "--window-end-at",
+                    "2026-08-08T00:00:00+08:00",
+                    "--measurement-id",
+                    measurements[0],
+                    "--measurement-id",
+                    measurements[1],
+                ]
+            )
+
+        self.assertEqual(result, 0)
+        self.assertEqual(command.call_args.args[0], policy)
+        self.assertEqual(command.call_args.args[3], measurements)
+
     def test_console_entry_converts_validation_error_to_clean_exit(self) -> None:
         error = StringIO()
         with (

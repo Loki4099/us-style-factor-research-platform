@@ -141,6 +141,7 @@ from style_rotation.strategy.product_service import publish_strategy_product
 from style_rotation.strategy.service import publish_strategy_catalog
 from style_rotation.strategy.target_publication import StrategyTargetPublicationService
 from style_rotation.v022.operations_probes import OperationsSLOProbeService
+from style_rotation.v022.operations_slo import OperationsReadinessService
 from style_rotation.v022.payload_runtime import LocalPayloadObjectStore
 from style_rotation.v022.recovery_drill import RestoreDrillService, RollbackDrillService
 from style_rotation.v022.release_control import ReleaseControlService, TransitionTarget
@@ -1624,6 +1625,26 @@ def _operations_collect_v022_probes(
     return 0
 
 
+def _operations_publish_v022_readiness(
+    slo_policy_version_id: str,
+    window_start_at: datetime,
+    window_end_at: datetime,
+    measurement_ids: tuple[str, ...],
+) -> int:
+    if not measurement_ids:
+        raise ValueError("Operations Readiness requires explicit Measurement IDs")
+    result = OperationsReadinessService(
+        create_postgres_engine(get_settings().database_url)
+    ).publish(
+        slo_policy_version_id=uuid.UUID(slo_policy_version_id),
+        window_start_at=window_start_at,
+        window_end_at=window_end_at,
+        measurement_ids=tuple(uuid.UUID(value) for value in measurement_ids),
+    )
+    print(json.dumps(asdict(result), indent=2, ensure_ascii=False, default=str))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="style-rotation",
@@ -1784,6 +1805,30 @@ def build_parser() -> argparse.ArgumentParser:
     operations_probe_parser.set_defaults(
         handler=lambda args: _operations_collect_v022_probes(
             args.window_start_at, args.window_end_at, args.publish
+        )
+    )
+    operations_readiness_parser = operations_subparsers.add_parser(
+        "publish-v022-readiness",
+        help="Publish readiness from one explicit SLO Policy and exact-window Measurements",
+    )
+    operations_readiness_parser.add_argument(
+        "--slo-policy-version-id", required=True
+    )
+    operations_readiness_parser.add_argument(
+        "--window-start-at", required=True, type=_parse_datetime
+    )
+    operations_readiness_parser.add_argument(
+        "--window-end-at", required=True, type=_parse_datetime
+    )
+    operations_readiness_parser.add_argument(
+        "--measurement-id", action="append", required=True
+    )
+    operations_readiness_parser.set_defaults(
+        handler=lambda args: _operations_publish_v022_readiness(
+            args.slo_policy_version_id,
+            args.window_start_at,
+            args.window_end_at,
+            tuple(args.measurement_id),
         )
     )
 
