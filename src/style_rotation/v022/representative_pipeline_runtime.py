@@ -54,6 +54,11 @@ FINAL_FEATURE_KEYS = (
     "price_cross_above_ma__s1_l200",
     "low_illiquidity_quality__w20",
 )
+CATALOG_STAGE1_FEATURE_KEYS = (
+    "moving_average_ratio__s1_l200",
+    "total_return__w120",
+)
+MATERIALIZED_FEATURE_KEYS = CATALOG_STAGE1_FEATURE_KEYS + FINAL_FEATURE_KEYS
 CANONICAL_MARKET_INPUT = "canonical_market_bars"
 CANONICAL_ENCODING_KEY = "canonical_parquet"
 CANONICAL_ENCODING_VERSION = 1
@@ -167,6 +172,8 @@ class _CompiledTerminalNode:
     cache_policy: str
     output_port_key: str
     execution_fingerprint: str
+    implementation_key: str | None = None
+    output_unit: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -552,12 +559,12 @@ def materialize_representative_processing(
     executor_version: str,
     environment_fingerprint: str,
 ) -> RepresentativeProcessingMaterialization:
-    """Materialize the three representative terminal Processing Nodes.
+    """Materialize the representative Stage-1 and terminal Processing Nodes.
 
     The entry point is deliberately limited to the first runnable v0.22 slice. It
-    creates real Graph Work and Node Run identities for the three final signals,
-    records one full-range partition plan per Node, and publishes exact Manifests
-    through the existing atomic Node output publisher.
+    creates real Graph Work and Node Run identities for two typed Stage-1 features
+    and the three final signals, records one full-range partition plan per Node, and
+    publishes exact Manifests through the existing atomic Node output publisher.
     """
 
     if not requested_by.strip() or not executor_version.strip():
@@ -647,6 +654,7 @@ def materialize_representative_processing(
         requested_end=requested_end,
     )
     materialized: list[_MaterializedNodeTarget] = []
+    published: dict[str, PublishedNodeOutput] = {}
     for item, work_item_id in zip(compiled, graph_run.work_item_ids, strict=True):
         status = _graph_work_status(engine, work_item_id)
         plan = plan_incremental_run(
@@ -691,46 +699,56 @@ def materialize_representative_processing(
             environment_fingerprint=environment_fingerprint,
         )
         record_partition_plan(engine, node_run_id=node_run_id, plan=plan)
-        materialized.append(
-            _MaterializedNodeTarget(item, work_item_id, node_run_id, plan, claim)
-        )
-    fresh = tuple(item for item in materialized if item.claim is not None)
-    published: dict[str, PublishedNodeOutput] = {}
-    try:
-        if fresh:
-            result = _publish_representative_node_targets(
-                engine,
-                object_store=object_store,
-                raw=raw,
-                targets=tuple(
-                    RepresentativeNodePublicationTarget(
-                        item.compiled.feature_variant_key,
-                        item.node_run_id,
-                        item.compiled.output_port_key,
-                        item.plan,
+        current = _MaterializedNodeTarget(item, work_item_id, node_run_id, plan, claim)
+        materialized.append(current)
+        try:
+            if item.feature_variant_key in CATALOG_STAGE1_FEATURE_KEYS:
+                if item.implementation_key is None or item.output_unit is None:
+                    raise V022RuntimeContractError(
+                        "catalog_stage1_compiled_identity_incomplete",
+                        "Compiled Stage-1 Node lacks implementation or output-unit identity",
                     )
-                    for item in fresh
-                ),
-            )
-            published.update(result.outputs)
-            for fresh_item in fresh:
-                assert fresh_item.claim is not None
-                dag.finish(
-                    fresh_item.claim,
-                    worker_key=executor_version,
-                    status="completed",
+                result = publish_catalog_stage1_node_outputs(
+                    engine,
+                    object_store=object_store,
+                    raw=raw,
+                    targets=(
+                        CatalogStage1PublicationTarget(
+                            item.feature_variant_key,
+                            item.implementation_key,
+                            item.resolved_parameters,
+                            node_run_id,
+                            item.output_port_key,
+                            item.output_unit,
+                            plan,
+                        ),
+                    ),
                 )
-    except Exception:
-        for fresh_item in fresh:
-            assert fresh_item.claim is not None
+            else:
+                result = _publish_representative_node_targets(
+                    engine,
+                    object_store=object_store,
+                    raw=raw,
+                    targets=(
+                        RepresentativeNodePublicationTarget(
+                            item.feature_variant_key,
+                            node_run_id,
+                            item.output_port_key,
+                            plan,
+                        ),
+                    ),
+                )
+            published.update(result.outputs)
+            dag.finish(claim, worker_key=executor_version, status="completed")
+        except Exception:
             with suppress(Exception):
                 dag.finish(
-                    fresh_item.claim,
+                    claim,
                     worker_key=executor_version,
                     status="failed",
                     details={"reason": "representative_processing_failed"},
                 )
-        raise
+            raise
     for materialized_item in materialized:
         if materialized_item.claim is None:
             published[materialized_item.compiled.feature_variant_key] = (
@@ -740,10 +758,10 @@ def materialize_representative_processing(
                     materialized_item.compiled.output_port_key,
                 )
             )
-    if set(published) != set(FINAL_FEATURE_KEYS):
+    if set(published) != set(MATERIALIZED_FEATURE_KEYS):
         raise V022RuntimeDataError(
             "representative_node_output_set_incomplete",
-            "Representative Processing did not materialize all three final signals",
+            "Representative Processing did not materialize its five planned Nodes",
         )
     return RepresentativeProcessingMaterialization(
         graph_run_id=graph_run.graph_run_id,
@@ -751,7 +769,7 @@ def materialize_representative_processing(
         compiled_execution_data_context_id=context_id,
         requested_range=requested_range,
         raw_payloads=raw_payloads,
-        stage3_outputs=published,
+        stage3_outputs={key: published[key] for key in FINAL_FEATURE_KEYS},
     )
 
 
@@ -806,7 +824,7 @@ def _existing_representative_materialization(
     ):
         raise V022RuntimeContractError(
             "representative_processing_replay_incomplete",
-            "The exact representative Processing Run lacks its three completed outputs",
+            "The exact representative Processing Run lacks its five completed outputs",
         )
     outputs = {
         item.feature_variant_key: _existing_node_output(
@@ -817,6 +835,7 @@ def _existing_representative_materialization(
             item.output_port_key,
         )
         for item in compiled
+        if item.feature_variant_key in FINAL_FEATURE_KEYS
     }
     return RepresentativeProcessingMaterialization(
         graph_run_id=graph_run_id,
@@ -1059,7 +1078,9 @@ def _load_compiled_terminal_nodes(
                 SELECT occurrence.compiled_graph_node_id,occurrence.output_port_key,
                        feature_variant.variant_key AS feature_variant_key,
                        node.node_version_id,node_version.artifact_id,
-                       node_variant.parameters,node_version.execution_contract,
+                       node_variant.parameters,node_version.implementation_key,
+                       feature.execution_semantics->>'unit' AS output_unit,
+                       node_version.execution_contract,
                        node_version.determinism_policy,node_version.cache_policy,
                        artifact.status
                   FROM workspace.compiled_feature_occurrence occurrence
@@ -1081,29 +1102,38 @@ def _load_compiled_terminal_nodes(
                  ORDER BY feature_variant.variant_key
                 """
             ).bindparams(bindparam("keys", expanding=True)),
-            {"graph": compiled_research_graph_id, "keys": FINAL_FEATURE_KEYS},
+            {"graph": compiled_research_graph_id, "keys": MATERIALIZED_FEATURE_KEYS},
         ).mappings().all()
-    if {row["feature_variant_key"] for row in rows} != set(FINAL_FEATURE_KEYS) or any(
+    if {row["feature_variant_key"] for row in rows} != set(MATERIALIZED_FEATURE_KEYS) or any(
         row["status"] != "published" for row in rows
     ):
         raise V022RuntimeContractError(
             "representative_compiled_node_set_incomplete",
             "Compiled Graph lacks one of the three representative terminal producer Nodes",
         )
-    ordered_inputs = tuple(
-        (
-            item.feature_variant_key,
-            ordinal,
-            item.payload_manifest_id,
-            item.manifest_hash,
-        )
-        for ordinal, item in enumerate(
-            sorted(raw_payloads, key=lambda candidate: candidate.feature_variant_key)
-        )
-    )
     result: list[_CompiledTerminalNode] = []
     for row in rows:
         contract = _execution_contract(row["execution_contract"])
+        selected_raw = (
+            tuple(
+                item
+                for item in raw_payloads
+                if item.feature_variant_key == "adjusted_close"
+            )
+            if row["feature_variant_key"] in CATALOG_STAGE1_FEATURE_KEYS
+            else raw_payloads
+        )
+        ordered_inputs = tuple(
+            (
+                item.feature_variant_key,
+                ordinal,
+                item.payload_manifest_id,
+                item.manifest_hash,
+            )
+            for ordinal, item in enumerate(
+                sorted(selected_raw, key=lambda candidate: candidate.feature_variant_key)
+            )
+        )
         fingerprint = execution_fingerprint(
             component_version_id=row["node_version_id"],
             resolved_parameters=row["parameters"],
@@ -1129,9 +1159,12 @@ def _load_compiled_terminal_nodes(
                 cache_policy=row["cache_policy"],
                 output_port_key=row["output_port_key"],
                 execution_fingerprint=fingerprint,
+                implementation_key=row["implementation_key"],
+                output_unit=row["output_unit"],
             )
         )
-    return tuple(result)
+    by_key = {item.feature_variant_key: item for item in result}
+    return tuple(by_key[key] for key in MATERIALIZED_FEATURE_KEYS)
 
 
 def _execution_contract(value: object) -> IncrementalExecutionContract:
@@ -1274,6 +1307,7 @@ def _publish_node_run(
     executor_version: str,
     environment_fingerprint: str,
 ) -> uuid.UUID:
+    selected_raw = _node_raw_inputs(compiled, raw_payloads)
     node_run_id = uuid.uuid5(
         uuid.NAMESPACE_URL,
         f"bird-v022:representative-node-run:{compiled.execution_fingerprint}",
@@ -1301,7 +1335,7 @@ def _publish_node_run(
                     ordinal + 1,
                 )
                 for ordinal, item in enumerate(
-                    sorted(raw_payloads, key=lambda candidate: candidate.feature_variant_key)
+                    sorted(selected_raw, key=lambda candidate: candidate.feature_variant_key)
                 )
             ),
             DependencyInput(context_artifact_id, "compiled_execution_data_context", 4),
@@ -1313,7 +1347,7 @@ def _publish_node_run(
             graph_run_id=graph_run_id,
             graph_work_item_id=graph_work_item_id,
             compiled=compiled,
-            raw_payloads=raw_payloads,
+            raw_payloads=selected_raw,
             requested_range=requested_range,
             executor_version=executor_version,
             environment_fingerprint=environment_fingerprint,
@@ -1378,7 +1412,11 @@ def _write_node_run(
             ),
             {
                 "run": node_run_id,
-                "port": "representative_raw",
+                "port": (
+                    "close_adj"
+                    if compiled.feature_variant_key in CATALOG_STAGE1_FEATURE_KEYS
+                    else "representative_raw"
+                ),
                 "manifest": item.payload_manifest_id,
                 "ordinal": ordinal,
                 "hash": item.manifest_hash,
@@ -1442,6 +1480,23 @@ def _bind_reused_node_run(
             },
         )
     return node_run_id
+
+
+def _node_raw_inputs(
+    compiled: _CompiledTerminalNode,
+    raw_payloads: tuple[PublishedRawPayload, ...],
+) -> tuple[PublishedRawPayload, ...]:
+    if compiled.feature_variant_key not in CATALOG_STAGE1_FEATURE_KEYS:
+        return raw_payloads
+    selected = tuple(
+        item for item in raw_payloads if item.feature_variant_key == "adjusted_close"
+    )
+    if len(selected) != 1:
+        raise V022RuntimeDataError(
+            "catalog_stage1_raw_manifest_missing",
+            "Catalog Stage-1 execution requires exact adjusted-close Raw input",
+        )
+    return selected
 
 
 def _existing_node_output(

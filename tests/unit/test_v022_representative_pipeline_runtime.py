@@ -18,7 +18,9 @@ from style_rotation.v022.incremental_runtime import (
 )
 from style_rotation.v022.payload_runtime import LocalPayloadObjectStore, PublishedNodeOutput
 from style_rotation.v022.representative_pipeline_runtime import (
+    CATALOG_STAGE1_FEATURE_KEYS,
     FINAL_FEATURE_KEYS,
+    MATERIALIZED_FEATURE_KEYS,
     CatalogStage1PublicationTarget,
     FrozenRawInputs,
     PublishedRawPayload,
@@ -173,7 +175,7 @@ def test_catalog_stage1_nodes_publish_intermediate_payloads(
     }
 
 
-def test_materialize_representative_processing_builds_three_real_node_targets(
+def test_materialize_representative_processing_builds_stage1_and_terminal_node_targets(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Any
 ) -> None:
     from style_rotation.v022 import representative_pipeline_runtime as runtime
@@ -181,10 +183,10 @@ def test_materialize_representative_processing_builds_three_real_node_targets(
     graph_id = uuid.uuid4()
     context_id = uuid.uuid4()
     context_artifact_id = uuid.uuid4()
-    work_ids = tuple(uuid.uuid4() for _ in FINAL_FEATURE_KEYS)
+    work_ids = tuple(uuid.uuid4() for _ in MATERIALIZED_FEATURE_KEYS)
     node_run_ids = {
         key: uuid.uuid5(uuid.NAMESPACE_URL, f"test-node-run:{key}")
-        for key in FINAL_FEATURE_KEYS
+        for key in MATERIALIZED_FEATURE_KEYS
     }
     raw_bundle = PublishedRawPayloadBundle(
         compiled_execution_data_context_id=context_id,
@@ -209,7 +211,37 @@ def test_materialize_representative_processing_builds_three_real_node_targets(
     contract = IncrementalExecutionContract(
         "full_recompute", ("session_date",), 0, 0, "same_cross_section"
     )
-    compiled = tuple(
+    stage1_compiled = (
+        _CompiledTerminalNode(
+            feature_variant_key="moving_average_ratio__s1_l200",
+            compiled_graph_node_id=uuid.uuid4(),
+            node_version_id=uuid.uuid4(),
+            node_version_artifact_id=uuid.uuid4(),
+            resolved_parameters={"short_window": 1, "long_window": 200},
+            execution_contract=contract,
+            determinism_policy="deterministic",
+            cache_policy="content_addressed",
+            output_port_key="ma_ratio",
+            execution_fingerprint="g" * 64,
+            implementation_key="style_rotation.v022.processing.moving_average_ratio_v1",
+            output_unit="ratio_minus_one",
+        ),
+        _CompiledTerminalNode(
+            feature_variant_key="total_return__w120",
+            compiled_graph_node_id=uuid.uuid4(),
+            node_version_id=uuid.uuid4(),
+            node_version_artifact_id=uuid.uuid4(),
+            resolved_parameters={"window": 120},
+            execution_contract=contract,
+            determinism_policy="deterministic",
+            cache_policy="content_addressed",
+            output_port_key="total_return",
+            execution_fingerprint="h" * 64,
+            implementation_key="style_rotation.v022.processing.total_return_v1",
+            output_unit="decimal_return",
+        ),
+    )
+    terminal_compiled = tuple(
         _CompiledTerminalNode(
             feature_variant_key=key,
             compiled_graph_node_id=uuid.uuid4(),
@@ -224,6 +256,7 @@ def test_materialize_representative_processing_builds_three_real_node_targets(
         )
         for key, character in zip(FINAL_FEATURE_KEYS, ("d", "e", "f"), strict=True)
     )
+    compiled = stage1_compiled + terminal_compiled
     finished: list[uuid.UUID] = []
     recorded: list[uuid.UUID] = []
 
@@ -232,7 +265,7 @@ def test_materialize_representative_processing_builds_three_real_node_targets(
             self.next_claim = 0
 
         def plan_run(self, **kwargs: object) -> SimpleNamespace:
-            assert len(kwargs["work"]) == 3  # type: ignore[arg-type]
+            assert len(kwargs["work"]) == 5  # type: ignore[arg-type]
             return SimpleNamespace(graph_run_id=uuid.uuid4(), work_item_ids=work_ids)
 
         def claim(self, _run: uuid.UUID, **_kwargs: object) -> ClaimedGraphWork:
@@ -293,6 +326,7 @@ def test_materialize_representative_processing_builds_three_real_node_targets(
         )
 
     monkeypatch.setattr(runtime, "_publish_representative_node_targets", publish_targets)
+    monkeypatch.setattr(runtime, "publish_catalog_stage1_node_outputs", publish_targets)
     result = materialize_representative_processing(
         cast(Any, object()),
         object_store=LocalPayloadObjectStore(tmp_path),
@@ -305,6 +339,7 @@ def test_materialize_representative_processing_builds_three_real_node_targets(
     )
 
     assert set(result.stage3_outputs) == set(FINAL_FEATURE_KEYS)
+    assert set(CATALOG_STAGE1_FEATURE_KEYS).isdisjoint(result.stage3_outputs)
     assert set(recorded) == set(node_run_ids.values())
     assert set(finished) == set(work_ids)
 
