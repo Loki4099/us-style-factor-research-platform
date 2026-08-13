@@ -22,6 +22,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Advance exact v0.21/v0.22 Shadow decisions and comparisons"
     )
+    configure_parser(parser)
+    return parser
+
+
+def configure_parser(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--service-principal", default="shadow-runtime")
     parser.add_argument("--v021-worker-id", default="v021-shadow-reference-worker")
     parser.add_argument("--v022-worker-id", default="v022-shadow-decision-worker")
@@ -33,11 +38,13 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--max-items", type=int, default=1)
     parser.add_argument("--forever", action="store_true")
     parser.add_argument("--poll-seconds", type=float, default=1.0)
-    return parser
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
+    return run_parsed(build_parser().parse_args(argv))
+
+
+def run_parsed(args: argparse.Namespace) -> int:
     if args.max_items < 1:
         raise ValueError("max-items must be positive")
     if args.poll_seconds <= 0:

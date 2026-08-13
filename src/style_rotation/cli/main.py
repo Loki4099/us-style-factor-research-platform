@@ -22,6 +22,10 @@ from style_rotation.catalog.asset_registry import publish_asset_identities, publ
 from style_rotation.catalog.bootstrap import publish_catalogs
 from style_rotation.catalog.eligibility import EligibilityPublicationService
 from style_rotation.catalog.scope import publish_research_scope
+from style_rotation.cli.v022_shadow_worker import (
+    configure_parser as _configure_v022_shadow_worker,
+    run_parsed as _run_v022_shadow_worker,
+)
 from style_rotation.config.settings import get_settings
 from style_rotation.data.acquisition import SourceAcquisitionService
 from style_rotation.data.bundle import (
@@ -2393,6 +2397,12 @@ def build_parser() -> argparse.ArgumentParser:
             args.worker_id, args.max_items, args.forever, args.poll_seconds
         )
     )
+    v022_shadow_parser = experiment_subparsers.add_parser(
+        "run-v022-shadow-worker",
+        help="Advance exact v0.21/v0.22 Shadow Product decisions and comparisons",
+    )
+    _configure_v022_shadow_worker(v022_shadow_parser)
+    v022_shadow_parser.set_defaults(handler=_run_v022_shadow_worker)
     v021_schedule_parser = experiment_subparsers.add_parser(
         "schedule-v021-monitoring",
         help="Schedule every active Product candidate for one newly published Data Bundle",
