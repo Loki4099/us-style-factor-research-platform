@@ -26,6 +26,7 @@ const metricValue = (metric: { metric_key: string; value: number | null; value_s
 
 type SuiteStatus = Awaited<ReturnType<typeof api.workspaceSuiteStatus>>;
 type GraphSuiteStatus = Awaited<ReturnType<typeof api.graphSuiteStatus>>;
+type GraphSuiteResults = Awaited<ReturnType<typeof api.graphSuiteResults>>;
 
 function SuiteProgress({ suite, chinese }: { suite: SuiteStatus | GraphSuiteStatus; chinese: boolean }) {
   const completed = suite.status_counts.completed ?? suite.status_counts.accepted ?? 0;
@@ -60,6 +61,73 @@ function SuiteProgress({ suite, chinese }: { suite: SuiteStatus | GraphSuiteStat
 }
 
 export function ExperimentsPage() {
+  const [searchParams] = useSearchParams();
+  const graphSuiteId = searchParams.get("graph_suite") ?? "";
+  return graphSuiteId
+    ? <V022GraphSuiteExperiment suiteId={graphSuiteId} />
+    : <LegacyExperimentsPage />;
+}
+
+function V022GraphSuiteExperiment({ suiteId }: { suiteId: string }) {
+  const { i18n } = useTranslation();
+  const chinese = i18n.resolvedLanguage === "zh-CN";
+  const suite = useQuery({
+    queryKey: ["v022", "graph-suite", suiteId],
+    queryFn: () => api.graphSuiteStatus(suiteId),
+    refetchInterval: (query) => query.state.data?.complete ? false : 2_000,
+  });
+  const results = useQuery({
+    queryKey: ["v022", "graph-suite", suiteId, "results"],
+    queryFn: () => api.graphSuiteResults(suiteId),
+    enabled: suite.data?.complete === true,
+  });
+
+  return <div className="page experiment-page">
+    <header className="page-heading"><div><p className="eyebrow">V0.22 GRAPH SUITE / TYPED PORTFOLIO RESULT</p><h1>{chinese ? "v0.22 策略实验" : "v0.22 strategy experiment"}</h1><p>{chinese ? "从不可变研究图运行到 Portfolio Cell 结果。" : "From an immutable research graph to Portfolio Cell results."}</p></div></header>
+    <V022IdentityPanel kind="experiment" />
+    <section className="workspace-release-gate experiment-progress" role="status">
+      {suite.isLoading && <><strong>{chinese ? "正在读取实验队列" : "Loading experiment queue"}</strong><span>{suiteId}</span></>}
+      {suite.error && <ErrorState error={suite.error} retry={() => void suite.refetch()} />}
+      {suite.data && <SuiteProgress suite={suite.data} chinese={chinese} />}
+    </section>
+    {suite.data?.complete && results.isLoading && <LoadingState />}
+    {results.error && <ErrorState error={results.error} retry={() => void results.refetch()} />}
+    {results.data && <V022TypedResults data={results.data} chinese={chinese} />}
+  </div>;
+}
+
+function V022TypedResults({ data, chinese }: { data: GraphSuiteResults; chinese: boolean }) {
+  return <section className="catalog-section">
+    <div className="section-heading"><div><p className="eyebrow">PUBLISHED / IMMUTABLE / SUITE-SCOPED</p><h2>{chinese ? "Portfolio Cell 结果" : "Portfolio Cell results"}</h2></div><QualityBadge state={data.quality.state} /></div>
+    <div className="scope-strip experiment-scope-strip">
+      <div><span>{chinese ? "预期结果" : "Expected"}</span><strong>{data.expected_result_count}</strong></div>
+      <div><span>{chinese ? "已发布" : "Published"}</span><strong>{data.result_count}</strong></div>
+      <div><span>{chinese ? "状态" : "Status"}</span><strong>{data.status}</strong></div>
+      <div><span>{chinese ? "完整" : "Complete"}</span><strong>{data.complete ? (chinese ? "是" : "yes") : (chinese ? "否" : "no")}</strong></div>
+    </div>
+    {data.results.map((result) => <article className="catalog-card" key={result.result_artifact_id}>
+      <div className="section-heading"><div><p className="eyebrow">{result.outcome} / {result.quality_status}</p><h3>{result.effective_start} → {result.effective_end}</h3></div><Link className="arrow-link" to={`/artifacts/${result.result_artifact_id}`}>{chinese ? "查看血缘" : "Open lineage"} →</Link></div>
+      <div className="experiment-detail-strip">
+        <div><span>Research Cell</span><strong>{result.research_cell_id}</strong></div>
+        <div><span>{chinese ? "配置快照" : "Configuration"}</span><strong>{result.configuration_snapshot_id}</strong></div>
+        <div><span>Result fingerprint</span><strong>{result.result_fingerprint.slice(0, 16)}…</strong></div>
+        <div><span>Manifest</span><strong>{result.payload_manifest_id}</strong></div>
+      </div>
+      <div className="experiment-metrics">
+        {Object.entries(result.metric_document).map(([key, value]) => <div key={key}><span><ResearchKey value={key} /></span><strong>{formatTypedMetric(value)}</strong></div>)}
+      </div>
+    </article>)}
+  </section>;
+}
+
+const formatTypedMetric = (value: unknown) => {
+  if (typeof value === "number") return decimal(value);
+  if (typeof value === "string" || typeof value === "boolean") return String(value);
+  if (value == null) return "—";
+  return JSON.stringify(value);
+};
+
+function LegacyExperimentsPage() {
   const { t, i18n } = useTranslation();
   const chinese = i18n.resolvedLanguage === "zh-CN";
   const [searchParams, setSearchParams] = useSearchParams();

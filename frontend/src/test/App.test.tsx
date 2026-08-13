@@ -481,6 +481,8 @@ let productCatalogCalls = 0;
 let productDetailCalls = 0;
 let experimentOverviewFixture: Record<string, unknown> | null = null;
 let suiteStatusFixture: Record<string, unknown> | null = null;
+let graphSuiteStatusFixture: Record<string, unknown> | null = null;
+let graphSuiteResultsFixture: Record<string, unknown> | null = null;
 let workspaceOptionsFixture: Record<string, unknown> | null = null;
 let releaseControlFixture: Record<string, unknown> | null = hiddenReleaseControl;
 let requestedSuiteStatusIds: string[] = [];
@@ -493,6 +495,8 @@ beforeEach(async () => {
   productDetailCalls = 0;
   experimentOverviewFixture = null;
   suiteStatusFixture = null;
+  graphSuiteStatusFixture = null;
+  graphSuiteResultsFixture = null;
   workspaceOptionsFixture = null;
   releaseControlFixture = hiddenReleaseControl;
   requestedSuiteStatusIds = [];
@@ -539,6 +543,12 @@ beforeEach(async () => {
         portfolio_cell_count: 6, queued_work_item_count: 7, reused: false,
         suite_mode: "exploratory",
       }), { status: 200, headers: { "Content-Type": "application/json" } });
+    }
+    if (url.includes("/api/v2/workspace/graph-suites/") && url.endsWith("/results")) {
+      return new Response(JSON.stringify(graphSuiteResultsFixture), { status: 200, headers: { "Content-Type": "application/json" } });
+    }
+    if (url.includes("/api/v2/workspace/graph-suites/")) {
+      return new Response(JSON.stringify(graphSuiteStatusFixture), { status: 200, headers: { "Content-Type": "application/json" } });
     }
     if (url.includes("/api/v2/workspace/suites/")) {
       requestedSuiteStatusIds.push(url.split("/api/v2/workspace/suites/")[1].split(/[/?]/)[0]);
@@ -617,6 +627,47 @@ test("default v0.22 contract replaces the legacy Factor Signal Model navigation"
   expect(screen.queryByRole("link", { name: "因子" })).not.toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "信号" })).not.toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "模型" })).not.toBeInTheDocument();
+});
+
+test("v0.22 experiment reads typed Suite results without querying the v0.21 overview", async () => {
+  await i18n.changeLanguage("en");
+  const suiteId = "00000000-0000-4000-8000-000000000401";
+  graphSuiteStatusFixture = {
+    context: health.context, quality: health.quality, contract_version: "v0.22.0",
+    research_suite_id: suiteId,
+    compiled_research_graph_id: "00000000-0000-4000-8000-000000000402",
+    status: "completed", total: 4, terminal: 4, complete: true,
+    status_counts: { completed: 4 }, suite_mode: "exploratory",
+  };
+  graphSuiteResultsFixture = {
+    context: health.context, quality: health.quality, contract_version: "v0.22.0",
+    research_suite_id: suiteId,
+    compiled_research_graph_id: "00000000-0000-4000-8000-000000000402",
+    status: "completed", complete: true, expected_result_count: 1, result_count: 1,
+    results: [{
+      research_cell_id: "00000000-0000-4000-8000-000000000403",
+      research_suite_branch_id: "00000000-0000-4000-8000-000000000404",
+      compiled_strategy_branch_id: "00000000-0000-4000-8000-000000000405",
+      configuration_snapshot_id: "00000000-0000-4000-8000-000000000406",
+      portfolio_evaluation_data_context_id: "00000000-0000-4000-8000-000000000407",
+      result_artifact_id: "00000000-0000-4000-8000-000000000408",
+      payload_manifest_id: "00000000-0000-4000-8000-000000000409",
+      payload_manifest_artifact_id: "00000000-0000-4000-8000-000000000410",
+      result_fingerprint: "a".repeat(64), logical_payload_fingerprint: "b".repeat(64),
+      manifest_hash: "c".repeat(64), outcome: "accepted", quality_status: "passed",
+      effective_start: "2024-01-02", effective_end: "2024-12-31",
+      metric_document: { cagr: 0.12 }, result_document: { quality: { outcome: "accepted" } },
+    }],
+  };
+
+  renderRoute(`/experiments?graph_suite=${suiteId}&lang=en`);
+
+  expect(await screen.findByRole("heading", { name: "v0.22 strategy experiment" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "Portfolio Cell results" })).toBeInTheDocument();
+  expect(screen.getByText("0.12")).toBeInTheDocument();
+  expect(vi.mocked(globalThis.fetch).mock.calls.some(([input]) => (
+    String(input).includes("/experiments/overview")
+  ))).toBe(false);
 });
 
 test.each([

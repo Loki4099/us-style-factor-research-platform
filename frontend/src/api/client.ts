@@ -22,6 +22,7 @@ export type GraphChangePreviewResponse = components["schemas"]["GraphChangePrevi
 export type GraphDraftCompileResponse = components["schemas"]["GraphDraftCompileResponse"];
 export type GraphSuiteSubmitResponse = components["schemas"]["GraphSuiteSubmitResponse"];
 export type GraphSuiteStatusResponse = components["schemas"]["GraphSuiteStatusResponse"];
+export type GraphSuiteResultsResponse = components["schemas"]["GraphSuiteResultsResponse"];
 export type GraphStageFamilyPageResponse = components["schemas"]["GraphStageFamilyPageResponse"];
 export type PromotionQualificationResponse = components["schemas"]["PromotionQualificationResponse"];
 export type ProductPromotionResponse = components["schemas"]["ProductPromotionResponse"];
@@ -387,6 +388,10 @@ export const api = {
   }),
   graphSuiteStatus: (suiteId: string) =>
     getJson<GraphSuiteStatusResponse>(`/api/v2/workspace/graph-suites/${suiteId}`),
+  graphSuiteResults: (suiteId: string) =>
+    getJson<GraphSuiteResultsResponse>(
+      `/api/v2/workspace/graph-suites/${encodeURIComponent(suiteId)}/results`,
+    ),
   exportSelectedSignals: (input: {
     frequency: "weekly" | "monthly";
     assetSecurityIds: string[];
