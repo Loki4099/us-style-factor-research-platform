@@ -397,6 +397,8 @@ def _prepare_partitions(
                     "partition_key": dict(sorted(work.partition_key.items())),
                     "output_sessions": work.output_sessions,
                     "row_count": row_count,
+                    "coverage_document": _coverage(work),
+                    "statistics": dict(payload.statistics),
                 }
             )
             result.append(

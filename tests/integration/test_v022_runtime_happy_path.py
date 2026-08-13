@@ -49,6 +49,22 @@ CATALOG_CONTEXT = CatalogPublicationContext(
     reviewer_actor="local_researcher",
     trusted_local_authorization_bootstrap=True,
 )
+FIVE_DIMENSION_VOTE_FEATURES = (
+    "return_continuation__w120",
+    "lagged_return_continuation__l252_s20",
+    "ma_trend_strength__s50_l200",
+    "ppo_trend_acceleration__f12_s26_g9",
+    "short_return_reversal__w5",
+    "rsi_mean_reversion__w14",
+    "deep_drawdown_reversal__w60",
+    "low_skew_premium__w60",
+    "low_kurtosis_quality__w120",
+    "low_volatility__w60",
+    "low_downside_risk__w60",
+    "drawdown_resilience__w120",
+    "dollar_volume_attention__w20",
+    "low_illiquidity_quality__w20",
+)
 
 
 @pytest.mark.skipif(not DATABASE_URL, reason="STYLE_ROTATION_TEST_DATABASE_URL is not set")
@@ -81,6 +97,51 @@ CATALOG_CONTEXT = CatalogPublicationContext(
                 ("deselect_aggregation_family", {"family_key": "flat_equal_weight_mean"}),
                 ("select_defense", {"defense_key": "ma200_tiered_defense"}),
                 ("deselect_defense", {"defense_key": "none"}),
+            ),
+        ),
+        (
+            "hierarchical_tail_distribution",
+            ("low_skew_premium__w60", "low_kurtosis_quality__w120"),
+            (
+                ("select_aggregation_family", {"family_key": "hierarchical_weighted_mean"}),
+                (
+                    "set_aggregation_parameter_presets",
+                    {
+                        "family_key": "hierarchical_weighted_mean",
+                        "preset_keys": ["legacy_dimension_equal_v1"],
+                    },
+                ),
+                ("deselect_aggregation_family", {"family_key": "flat_equal_weight_mean"}),
+            ),
+        ),
+        (
+            "directional_equal_vote",
+            FIVE_DIMENSION_VOTE_FEATURES,
+            (
+                ("select_aggregation_family", {"family_key": "directional_weighted_vote"}),
+                (
+                    "set_aggregation_parameter_presets",
+                    {
+                        "family_key": "directional_weighted_vote",
+                        "preset_keys": ["legacy_equal_vote_v1"],
+                    },
+                ),
+                ("deselect_aggregation_family", {"family_key": "flat_equal_weight_mean"}),
+            ),
+        ),
+        (
+            "directional_weighted_vote",
+            FIVE_DIMENSION_VOTE_FEATURES,
+            (
+                ("select_aggregation_family", {"family_key": "directional_weighted_vote"}),
+                (
+                    "set_aggregation_parameter_presets",
+                    {
+                        "family_key": "directional_weighted_vote",
+                        "preset_keys": ["legacy_weighted_vote_v1"],
+                    },
+                ),
+                ("deselect_aggregation_family", {"family_key": "flat_equal_weight_mean"}),
             ),
         ),
     ),

@@ -21,6 +21,13 @@ from style_rotation.v022.suite_typed_work_runtime import (
     TypedSuiteWorkExecutor,
 )
 
+MODEL_MIGRATION_REGISTRY = (
+    Path(__file__).resolve().parents[3]
+    / "v0.22"
+    / "m5"
+    / "model-migration-registry.v0.22.0.json"
+)
+
 
 @dataclass(frozen=True, slots=True)
 class SuiteRuntimeWorkerOutcome:
@@ -48,7 +55,10 @@ class SuiteRuntimeWorker:
         object_store = LocalPayloadObjectStore(object_root)
         self._dag = GraphDagService(engine)
         self._aggregation = AggregationWorkExecutor(
-            engine, object_store=object_store, object_root=object_root
+            engine,
+            object_store=object_store,
+            object_root=object_root,
+            model_registry_path=MODEL_MIGRATION_REGISTRY,
         )
         self._typed = TypedSuiteWorkExecutor(
             engine,
