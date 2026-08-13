@@ -1,0 +1,314 @@
+from __future__ import annotations
+
+import uuid
+from dataclasses import dataclass
+from datetime import date
+from pathlib import Path
+from typing import Literal, cast
+
+from sqlalchemy import Engine, bindparam, text
+from sqlalchemy.engine import RowMapping
+
+from style_rotation.data.forward_return_calculator import (
+    ForwardOpen,
+    ForwardReturnPoint,
+    calculate_forward_returns,
+)
+from style_rotation.data.forward_return_contracts import ForwardReturnSeed
+from style_rotation.v022.aggregation_work_runtime import (
+    SignalManifestPoint,
+    VerifiedSignalManifestReader,
+)
+from style_rotation.v022.element_diagnostic_publication import (
+    ElementDiagnosticPublication,
+    ElementDiagnosticPublicationService,
+)
+from style_rotation.v022.element_diagnostics import calculate_element_diagnostic
+
+
+@dataclass(frozen=True, slots=True)
+class SuiteElementDiagnosticPublication:
+    research_suite_id: uuid.UUID
+    publications: tuple[ElementDiagnosticPublication, ...]
+
+
+class SuiteElementDiagnosticService:
+    """Calculate and freeze diagnostics for exact direct Stage 3 inputs."""
+
+    def __init__(self, engine: Engine, *, object_root: Path) -> None:
+        self._engine = engine
+        self._reader = VerifiedSignalManifestReader(engine, object_root.resolve())
+        self._publisher = ElementDiagnosticPublicationService(engine)
+
+    def publish(self, research_suite_id: uuid.UUID) -> SuiteElementDiagnosticPublication:
+        rows = self._rows(research_suite_id)
+        if not rows:
+            raise ValueError("Completed v0.22 Suite has no direct element inputs")
+        publications: list[ElementDiagnosticPublication] = []
+        return_cache: dict[tuple[object, ...], tuple[ForwardReturnPoint, ...]] = {}
+        signal_cache: dict[uuid.UUID, tuple[SignalManifestPoint, ...]] = {}
+        for row in rows:
+            members = _asset_members(row["asset_context_document"])
+            candidate_ids = frozenset(members)
+            signal_points = signal_cache.get(row["payload_manifest_id"])
+            if signal_points is None:
+                signal_points = self._reader.read(
+                    payload_manifest_id=row["payload_manifest_id"],
+                    expected_manifest_hash=row["manifest_hash"],
+                    expected_artifact_id=row["payload_manifest_artifact_id"],
+                    catalog_release_id=row["catalog_release_id"],
+                    allowed_asset_keys=members,
+                )
+                signal_cache[row["payload_manifest_id"]] = signal_points
+            target = _target(row)
+            cache_key = (
+                row["market_dataset_publication_id"],
+                row["calendar_version_id"],
+                row["frequency"],
+                row["effective_start"],
+                row["effective_end"],
+                tuple(sorted(candidate_ids, key=str)),
+            )
+            forward_returns = return_cache.get(cache_key)
+            if forward_returns is None:
+                sessions, opens = self._market_inputs(
+                    market_dataset_publication_id=row["market_dataset_publication_id"],
+                    calendar_version_id=row["calendar_version_id"],
+                    members=members,
+                )
+                forward_returns = calculate_forward_returns(
+                    target,
+                    sessions,
+                    opens,
+                    requested_start=row["effective_start"],
+                    requested_end=row["effective_end"],
+                ).points
+                return_cache[cache_key] = forward_returns
+            diagnostic = calculate_element_diagnostic(
+                compiled_feature_occurrence_id=row["compiled_feature_occurrence_id"],
+                feature_variant_key=row["feature_variant_key"],
+                stage_no=row["stage_no"],
+                payload_manifest_id=row["payload_manifest_id"],
+                manifest_artifact_id=row["payload_manifest_artifact_id"],
+                manifest_hash=row["manifest_hash"],
+                research_direction=_research_direction(row["direction"]),
+                target_key=target.key,
+                target_version_id=row["target_version_id"],
+                target_version_artifact_id=row["target_version_artifact_id"],
+                frequency=cast(Literal["weekly", "monthly"], row["frequency"]),
+                signal_points=signal_points,
+                forward_returns=forward_returns,
+                candidate_asset_ids=candidate_ids,
+            )
+            publications.append(
+                self._publisher.publish(
+                    diagnostic,
+                    result_artifact_id=row["result_artifact_id"],
+                    configuration_snapshot_id=row["configuration_snapshot_id"],
+                    market_dataset_publication_id=row["market_dataset_publication_id"],
+                    market_dataset_artifact_id=row["market_dataset_artifact_id"],
+                    calendar_version_id=row["calendar_version_id"],
+                    calendar_artifact_id=row["calendar_artifact_id"],
+                )
+            )
+        return SuiteElementDiagnosticPublication(research_suite_id, tuple(publications))
+
+    def _rows(self, research_suite_id: uuid.UUID) -> list[RowMapping]:
+        with self._engine.connect() as connection:
+            rows = connection.execute(
+                text(
+                    """
+                    WITH selected_run AS (
+                      SELECT binding.graph_run_id
+                        FROM experiment.v022_research_suite_graph_run_binding binding
+                       WHERE binding.research_suite_id=:suite
+                       ORDER BY binding.binding_ordinal DESC
+                       LIMIT 1
+                    )
+                    SELECT result.artifact_id AS result_artifact_id,
+                           result.configuration_snapshot_id,
+                           result.effective_start,result.effective_end,
+                           graph.frequency,graph.catalog_release_id,
+                           occurrence.compiled_feature_occurrence_id,
+                           occurrence.stage_no,variant.variant_key AS feature_variant_key,
+                           family.direction,input.payload_manifest_id,input.manifest_hash,
+                           manifest.artifact_id AS payload_manifest_artifact_id,
+                           context.asset_context_document,
+                           context_input.dataset_publication_id AS market_dataset_publication_id,
+                           context_input.dataset_artifact_id AS market_dataset_artifact_id,
+                           context_input.calendar_version_id,
+                           context_input.calendar_artifact_id,
+                           target.forward_return_version_id AS target_version_id,
+                           target.artifact_id AS target_version_artifact_id,
+                           definition.target_key,target.version_number AS target_version_number,
+                           target.frequency AS target_frequency,target.decision_rule,
+                           target.decision_time,target.execution_policy,target.start_price,
+                           target.end_price,target.execution_lag_sessions,
+                           target.overlap_policy,target.calendar_key,target.included_member_roles
+                      FROM experiment.v022_research_suite suite
+                      JOIN selected_run selected ON true
+                      JOIN workspace.v022_graph_run run
+                        ON run.graph_run_id=selected.graph_run_id AND run.status='completed'
+                      JOIN experiment.v022_suite_runtime_plan plan
+                        ON plan.graph_run_id=run.graph_run_id
+                      JOIN experiment.v022_portfolio_cell_work_spec cell_spec
+                        ON cell_spec.suite_runtime_plan_id=plan.suite_runtime_plan_id
+                      JOIN experiment.v022_portfolio_cell_runtime_result result
+                        ON result.graph_work_item_id=cell_spec.graph_work_item_id
+                      JOIN strategy.v022_strategy_target_work_spec strategy_spec
+                        ON strategy_spec.suite_runtime_plan_id=plan.suite_runtime_plan_id
+                       AND strategy_spec.research_suite_branch_id=
+                           cell_spec.research_suite_branch_id
+                      JOIN aggregation.graph_run_aggregation_binding aggregation_binding
+                        ON aggregation_binding.graph_run_id=run.graph_run_id
+                       AND aggregation_binding.graph_work_item_id=
+                           strategy_spec.source_aggregation_work_item_id
+                      JOIN aggregation.aggregation_run_input input
+                        ON input.aggregation_run_id=aggregation_binding.aggregation_run_id
+                      JOIN workspace.compiled_aggregation_input compiled_input
+                        ON compiled_input.compiled_aggregation_instance_id=
+                           aggregation_binding.compiled_aggregation_instance_id
+                       AND compiled_input.slot_key=input.slot_key
+                       AND compiled_input.ordinal=input.ordinal
+                      JOIN workspace.compiled_feature_occurrence occurrence
+                        ON occurrence.compiled_feature_occurrence_id=
+                           compiled_input.compiled_feature_occurrence_id
+                      JOIN processing.feature_version feature
+                        ON feature.feature_version_id=occurrence.feature_version_id
+                      JOIN processing.feature_variant variant
+                        ON variant.feature_variant_id=feature.feature_variant_id
+                      JOIN processing.feature_family family
+                        ON family.feature_family_id=variant.feature_family_id
+                      JOIN data.payload_manifest manifest
+                        ON manifest.payload_manifest_id=input.payload_manifest_id
+                      JOIN experiment.v022_configuration_execution_context_binding binding
+                        ON binding.configuration_snapshot_id=result.configuration_snapshot_id
+                      JOIN workspace.v022_compiled_execution_data_context context
+                        ON context.compiled_execution_data_context_id=
+                           binding.compiled_execution_data_context_id
+                      JOIN workspace.v022_compiled_execution_data_input context_input
+                        ON context_input.compiled_execution_data_context_id=
+                           context.compiled_execution_data_context_id
+                       AND context_input.input_key='canonical_market_bars'
+                      JOIN workspace.compiled_research_graph graph
+                        ON graph.compiled_research_graph_id=occurrence.compiled_research_graph_id
+                      JOIN data.forward_return_definition definition
+                        ON definition.target_key=CASE graph.frequency
+                          WHEN 'weekly' THEN 'weekly_next_open_to_next_open'
+                          ELSE 'monthly_next_open_to_next_open' END
+                      JOIN data.forward_return_version target
+                        ON target.forward_return_definition_id=
+                           definition.forward_return_definition_id
+                       AND target.version_number=1
+                      JOIN lineage.artifact target_artifact
+                        ON target_artifact.artifact_id=target.artifact_id
+                       AND target_artifact.status='published'
+                     WHERE suite.research_suite_id=:suite
+                       AND occurrence.stage_no=3
+                     ORDER BY result.artifact_id,input.slot_key,input.ordinal
+                    """
+                ),
+                {"suite": research_suite_id},
+            ).mappings().all()
+        return list(rows)
+
+    def _market_inputs(
+        self,
+        *,
+        market_dataset_publication_id: uuid.UUID,
+        calendar_version_id: uuid.UUID,
+        members: dict[uuid.UUID, str],
+    ) -> tuple[tuple[date, ...], tuple[ForwardOpen, ...]]:
+        with self._engine.connect() as connection:
+            sessions = tuple(
+                connection.scalars(
+                    text(
+                        "SELECT session_date FROM catalog.calendar_session "
+                        "WHERE calendar_version_id=:calendar ORDER BY session_date"
+                    ),
+                    {"calendar": calendar_version_id},
+                ).all()
+            )
+            security_rows = connection.execute(
+                text(
+                    "SELECT security_id,legacy_asset_id FROM catalog.security "
+                    "WHERE security_id IN :security_ids"
+                ).bindparams(bindparam("security_ids", expanding=True)),
+                {"security_ids": tuple(members)},
+            ).mappings().all()
+            legacy_by_security = {
+                row["security_id"]: row["legacy_asset_id"] for row in security_rows
+            }
+            if set(legacy_by_security) != set(members) or any(
+                item is None for item in legacy_by_security.values()
+            ):
+                raise ValueError("Element Diagnostic candidates lack market asset identities")
+            security_by_legacy = {
+                legacy: security for security, legacy in legacy_by_security.items()
+            }
+            bars = connection.execute(
+                text(
+                    "SELECT asset_id,session_date,open_adj FROM data.daily_bar "
+                    "WHERE dataset_publication_id=:dataset AND asset_id IN :asset_ids "
+                    "ORDER BY asset_id,session_date"
+                ).bindparams(bindparam("asset_ids", expanding=True)),
+                {
+                    "dataset": market_dataset_publication_id,
+                    "asset_ids": tuple(security_by_legacy),
+                },
+            ).mappings().all()
+        opens = tuple(
+            ForwardOpen(
+                security_by_legacy[row["asset_id"]],
+                members[security_by_legacy[row["asset_id"]]],
+                row["session_date"],
+                row["open_adj"],
+            )
+            for row in bars
+        )
+        return cast(tuple[date, ...], sessions), opens
+
+
+def _asset_members(value: object) -> dict[uuid.UUID, str]:
+    if not isinstance(value, dict) or not isinstance(value.get("members"), list):
+        raise ValueError("Element Diagnostic Asset Context has no members")
+    result: dict[uuid.UUID, str] = {}
+    for raw in value["members"]:
+        if not isinstance(raw, dict):
+            raise ValueError("Element Diagnostic Asset Context member is malformed")
+        asset_id = uuid.UUID(str(raw["security_id"]))
+        asset_key = str(raw["security_key"])
+        if asset_id in result or not asset_key.strip():
+            raise ValueError("Element Diagnostic Asset Context member is duplicated")
+        result[asset_id] = asset_key
+    if not result:
+        raise ValueError("Element Diagnostic Asset Context is empty")
+    return result
+
+
+def _target(row: RowMapping) -> ForwardReturnSeed:
+    target = ForwardReturnSeed(
+        key=row["target_key"],
+        version_number=row["target_version_number"],
+        frequency=row["target_frequency"],
+        decision_rule=row["decision_rule"],
+        decision_time=row["decision_time"],
+        execution_policy=row["execution_policy"],
+        start_price=row["start_price"],
+        end_price=row["end_price"],
+        execution_lag_sessions=row["execution_lag_sessions"],
+        overlap_policy=row["overlap_policy"],
+        calendar_key=row["calendar_key"],
+        included_member_roles=row["included_member_roles"],
+    )
+    if target.frequency != row["frequency"]:
+        raise ValueError("Suite frequency and Evaluation Target differ")
+    return target
+
+
+def _research_direction(value: str) -> Literal["positive", "negative"]:
+    if value in {"higher_is_better", "higher_is_bullish"}:
+        return "positive"
+    if value in {"lower_is_better", "higher_is_bearish"}:
+        return "negative"
+    raise ValueError(f"Direct Element has no predictive research direction: {value}")

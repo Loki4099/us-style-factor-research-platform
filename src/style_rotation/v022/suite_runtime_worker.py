@@ -15,6 +15,7 @@ from style_rotation.v022.payload_runtime import LocalPayloadObjectStore
 from style_rotation.v022.representative_pipeline_runtime import (
     materialize_representative_processing,
 )
+from style_rotation.v022.suite_element_diagnostics import SuiteElementDiagnosticService
 from style_rotation.v022.suite_result_evidence import SuiteResultEvidenceService
 from style_rotation.v022.suite_runtime_commands import SuiteRuntimeCommandService
 from style_rotation.v022.suite_typed_work_runtime import (
@@ -68,6 +69,9 @@ class SuiteRuntimeWorker:
             portfolio_input_loader=RepresentativePortfolioMarketInputLoader(engine),
         )
         self._evidence = SuiteResultEvidenceService(engine)
+        self._element_diagnostics = SuiteElementDiagnosticService(
+            engine, object_root=object_root
+        )
 
         def materialize_sources(
             compiled_research_graph_id: uuid.UUID,
@@ -107,6 +111,7 @@ class SuiteRuntimeWorker:
                     status = _run_status(lock_connection, run_id)
                     if status == "completed":
                         self._evidence.publish(suite_id)
+                        self._element_diagnostics.publish(suite_id)
                     return SuiteRuntimeWorkerOutcome(
                         "completed" if status == "completed" else "processed",
                         suite_id,
@@ -150,6 +155,7 @@ class SuiteRuntimeWorker:
                 status = _run_status(lock_connection, run_id)
                 if status == "completed":
                     self._evidence.publish(suite_id)
+                    self._element_diagnostics.publish(suite_id)
                 return SuiteRuntimeWorkerOutcome(
                     "completed" if status == "completed" else "processed",
                     suite_id,
@@ -186,11 +192,17 @@ def _lock_next_suite(connection: Connection) -> uuid.UUID | None:
                        JOIN experiment.v022_portfolio_cell_runtime_result result
                          ON result.graph_work_item_id=spec.graph_work_item_id
                       WHERE plan.graph_run_id=run.graph_run_id
-                        AND NOT EXISTS (
+                        AND (NOT EXISTS (
                           SELECT 1
                             FROM experiment.v022_result_evidence_snapshot evidence
                            WHERE evidence.result_artifact_id=result.artifact_id
-                        )
+                        ) OR (SELECT count(*)
+                                FROM experiment.v022_result_element_diagnostic diagnostic
+                               WHERE diagnostic.result_artifact_id=result.artifact_id)
+                             <> (SELECT count(*)
+                                   FROM experiment.v022_configuration_direct_input input
+                                  WHERE input.configuration_snapshot_id=
+                                        result.configuration_snapshot_id))
                    )
              ORDER BY suite.created_at,suite.research_suite_id
              LIMIT 32
@@ -230,11 +242,17 @@ def _latest_active_run(
                          JOIN experiment.v022_portfolio_cell_runtime_result result
                            ON result.graph_work_item_id=spec.graph_work_item_id
                         WHERE plan.graph_run_id=run.graph_run_id
-                          AND NOT EXISTS (
+                          AND (NOT EXISTS (
                             SELECT 1
                               FROM experiment.v022_result_evidence_snapshot evidence
                              WHERE evidence.result_artifact_id=result.artifact_id
-                          )
+                          ) OR (SELECT count(*)
+                                  FROM experiment.v022_result_element_diagnostic diagnostic
+                                 WHERE diagnostic.result_artifact_id=result.artifact_id)
+                               <> (SELECT count(*)
+                                     FROM experiment.v022_configuration_direct_input input
+                                    WHERE input.configuration_snapshot_id=
+                                          result.configuration_snapshot_id))
                      )
                    )
                  ORDER BY run.created_at DESC LIMIT 1
