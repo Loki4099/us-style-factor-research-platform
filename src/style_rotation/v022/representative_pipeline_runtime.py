@@ -5,7 +5,7 @@ import json
 import uuid
 from collections.abc import Mapping
 from contextlib import suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_EVEN, Decimal
 from functools import partial
@@ -38,10 +38,13 @@ from style_rotation.v022.incremental_runtime import (
 from style_rotation.v022.payload_runtime import (
     ExecutedPartitionPayload,
     LocalPayloadObjectStore,
+    NodeOutputPayload,
     PublishedNodeOutput,
     publish_node_output,
+    publish_node_output_bundle,
 )
 from style_rotation.v022.processing_runtime import (
+    AMIHUD_DAILY_PRIMITIVES_IMPLEMENTATION,
     Panel,
     execute_catalog_node,
     execute_representative_graph,
@@ -58,7 +61,18 @@ CATALOG_STAGE1_FEATURE_KEYS = (
     "moving_average_ratio__s1_l200",
     "total_return__w120",
 )
-MATERIALIZED_FEATURE_KEYS = CATALOG_STAGE1_FEATURE_KEYS + FINAL_FEATURE_KEYS
+AMIHUD_STAGE1_WORK_KEY = "amihud_daily_primitives__canonical"
+AMIHUD_STAGE1_OUTPUTS = {
+    "simple_return__amihud_daily": ("simple_return", "decimal_return"),
+    "dollar_volume__close_times_volume": ("dollar_volume", "currency"),
+    "daily_price_impact__amihud": ("daily_price_impact", "return_per_currency"),
+}
+MATERIALIZED_FEATURE_KEYS = (
+    CATALOG_STAGE1_FEATURE_KEYS + (AMIHUD_STAGE1_WORK_KEY,) + FINAL_FEATURE_KEYS
+)
+MATERIALIZED_OUTPUT_FEATURE_KEYS = (
+    CATALOG_STAGE1_FEATURE_KEYS + tuple(AMIHUD_STAGE1_OUTPUTS) + FINAL_FEATURE_KEYS
+)
 CANONICAL_MARKET_INPUT = "canonical_market_bars"
 CANONICAL_ENCODING_KEY = "canonical_parquet"
 CANONICAL_ENCODING_VERSION = 1
@@ -146,6 +160,15 @@ class CatalogStage1PublicationTarget:
 
 
 @dataclass(frozen=True, slots=True)
+class CatalogMultiOutputPublicationTarget:
+    node_run_id: uuid.UUID
+    implementation_key: str
+    parameters: Mapping[str, object]
+    outputs: Mapping[str, tuple[str, str]]
+    plan: IncrementalRunPlan
+
+
+@dataclass(frozen=True, slots=True)
 class PublishedRepresentativeNodeOutputs:
     outputs: Mapping[str, PublishedNodeOutput]
 
@@ -174,6 +197,7 @@ class _CompiledTerminalNode:
     execution_fingerprint: str
     implementation_key: str | None = None
     output_unit: str | None = None
+    additional_outputs: Mapping[str, tuple[str, str]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)
@@ -562,9 +586,9 @@ def materialize_representative_processing(
     """Materialize the representative Stage-1 and terminal Processing Nodes.
 
     The entry point is deliberately limited to the first runnable v0.22 slice. It
-    creates real Graph Work and Node Run identities for two typed Stage-1 features
-    and the three final signals, records one full-range partition plan per Node, and
-    publishes exact Manifests through the existing atomic Node output publisher.
+    creates real Graph Work and Node Run identities for three typed Stage-1 Nodes
+    (including one atomic three-output Node) and the three final signals, records one
+    full-range partition plan per Node, and publishes exact Manifests atomically.
     """
 
     if not requested_by.strip() or not executor_version.strip():
@@ -702,7 +726,25 @@ def materialize_representative_processing(
         current = _MaterializedNodeTarget(item, work_item_id, node_run_id, plan, claim)
         materialized.append(current)
         try:
-            if item.feature_variant_key in CATALOG_STAGE1_FEATURE_KEYS:
+            if item.feature_variant_key == AMIHUD_STAGE1_WORK_KEY:
+                if item.implementation_key is None or not item.additional_outputs:
+                    raise V022RuntimeContractError(
+                        "catalog_multi_output_compiled_identity_incomplete",
+                        "Compiled Amihud Node lacks its implementation or output identities",
+                    )
+                result = publish_catalog_multi_output_stage1_node(
+                    engine,
+                    object_store=object_store,
+                    raw=raw,
+                    target=CatalogMultiOutputPublicationTarget(
+                        node_run_id,
+                        item.implementation_key,
+                        item.resolved_parameters,
+                        item.additional_outputs,
+                        plan,
+                    ),
+                )
+            elif item.feature_variant_key in CATALOG_STAGE1_FEATURE_KEYS:
                 if item.implementation_key is None or item.output_unit is None:
                     raise V022RuntimeContractError(
                         "catalog_stage1_compiled_identity_incomplete",
@@ -751,17 +793,27 @@ def materialize_representative_processing(
             raise
     for materialized_item in materialized:
         if materialized_item.claim is None:
-            published[materialized_item.compiled.feature_variant_key] = (
-                _existing_node_output(
-                    engine,
-                    materialized_item.node_run_id,
-                    materialized_item.compiled.output_port_key,
+            if materialized_item.compiled.feature_variant_key == AMIHUD_STAGE1_WORK_KEY:
+                published.update(
+                    {
+                        variant: _existing_node_output(
+                            engine, materialized_item.node_run_id, port
+                        )
+                        for variant, (port, _unit) in AMIHUD_STAGE1_OUTPUTS.items()
+                    }
                 )
-            )
-    if set(published) != set(MATERIALIZED_FEATURE_KEYS):
+            else:
+                published[materialized_item.compiled.feature_variant_key] = (
+                    _existing_node_output(
+                        engine,
+                        materialized_item.node_run_id,
+                        materialized_item.compiled.output_port_key,
+                    )
+                )
+    if set(published) != set(MATERIALIZED_OUTPUT_FEATURE_KEYS):
         raise V022RuntimeDataError(
             "representative_node_output_set_incomplete",
-            "Representative Processing did not materialize its five planned Nodes",
+            "Representative Processing did not materialize its planned Node outputs",
         )
     return RepresentativeProcessingMaterialization(
         graph_run_id=graph_run.graph_run_id,
@@ -824,7 +876,7 @@ def _existing_representative_materialization(
     ):
         raise V022RuntimeContractError(
             "representative_processing_replay_incomplete",
-            "The exact representative Processing Run lacks its five completed outputs",
+            "The exact representative Processing Run lacks its six completed Nodes",
         )
     outputs = {
         item.feature_variant_key: _existing_node_output(
@@ -977,6 +1029,131 @@ def publish_catalog_stage1_node_outputs(
     return PublishedRepresentativeNodeOutputs(published)
 
 
+def publish_catalog_multi_output_stage1_node(
+    engine: Engine,
+    *,
+    object_store: LocalPayloadObjectStore,
+    raw: FrozenRawInputs,
+    target: CatalogMultiOutputPublicationTarget,
+) -> PublishedRepresentativeNodeOutputs:
+    """Atomically publish every output of the supported Amihud Stage-1 Node."""
+
+    if target.implementation_key != AMIHUD_DAILY_PRIMITIVES_IMPLEMENTATION:
+        raise V022RuntimeContractError(
+            "catalog_multi_output_implementation_unsupported",
+            "The initial multi-output publisher supports only Amihud daily primitives",
+        )
+    raw_by_port = {
+        "close_adj": _index_raw_points(raw.adjusted_close, "adjusted_close"),
+        "close_raw": _index_raw_points(raw.close_raw, "close_raw"),
+        "volume_raw": _index_raw_points(raw.volume_raw, "volume_raw"),
+    }
+    identities = set(raw_by_port["close_adj"])
+    if not identities or any(set(points) != identities for points in raw_by_port.values()):
+        raise V022RuntimeDataError(
+            "catalog_multi_output_raw_panel_incomplete",
+            "Amihud daily primitives require three exact aligned Raw panels",
+        )
+    execution = execute_catalog_node(
+        target.implementation_key,
+        parameters=target.parameters,
+        input_ports={
+            port: {
+                (point.asset_key, identity[1]): point.value
+                for identity, point in points.items()
+            }
+            for port, points in raw_by_port.items()
+        },
+    )
+    expected_ports = {value[0] for value in target.outputs.values()}
+    if set(execution.output_ports) != expected_ports or len(target.outputs) != 3:
+        raise V022RuntimeContractError(
+            "catalog_multi_output_port_mismatch",
+            "Amihud execution must match its three frozen output ports",
+        )
+    input_revision = sha256_hexdigest(
+        tuple(
+            (
+                port,
+                str(identity[0]),
+                identity[1],
+                raw_by_port[port][identity].vintage_id,
+            )
+            for port in sorted(raw_by_port)
+            for identity in sorted(identities, key=lambda item: (item[1], str(item[0])))
+        )
+    )
+    payload_outputs: list[NodeOutputPayload] = []
+    variant_by_port = {port: (variant, unit) for variant, (port, unit) in target.outputs.items()}
+    for port, values in sorted(execution.output_ports.items()):
+        variant, unit = variant_by_port[port]
+        points = tuple(
+            RepresentativeFeaturePoint(
+                asset_id=identity[0],
+                asset_key=raw_by_port["close_adj"][identity].asset_key,
+                session_date=identity[1],
+                value=values[(raw_by_port["close_adj"][identity].asset_key, identity[1])],
+                known_at=max(raw_by_port[key][identity].known_at for key in raw_by_port),
+                input_revision=input_revision,
+                missing_reason=(
+                    "insufficient_history_or_zero_volume"
+                    if values[(raw_by_port["close_adj"][identity].asset_key, identity[1])]
+                    is None
+                    else None
+                ),
+            )
+            for identity in sorted(identities, key=lambda item: (item[1], str(item[0])))
+        )
+        partitions: list[ExecutedPartitionPayload] = []
+        for work in target.plan.partitions:
+            if work.disposition != "execute":
+                raise V022RuntimeContractError(
+                    "catalog_multi_output_reuse_unsupported",
+                    "The initial Amihud publisher requires fresh partitions",
+                )
+            selected = tuple(
+                point for point in points if point.session_date in work.output_sessions
+            )
+            if not selected:
+                raise V022RuntimeDataError(
+                    "catalog_multi_output_partition_empty",
+                    "A planned Amihud partition has no calculated rows",
+                )
+            partitions.append(
+                ExecutedPartitionPayload(
+                    work.partition_key_hash,
+                    encode_intermediate_numeric_parquet(selected, unit=unit),
+                    {
+                        "feature_variant_key": variant,
+                        "missing_count": sum(point.value is None for point in selected),
+                        "finite_count": sum(point.value is not None for point in selected),
+                    },
+                )
+            )
+        payload_outputs.append(NodeOutputPayload(port, tuple(partitions), "research"))
+    bundle = publish_node_output_bundle(
+        engine,
+        object_store=object_store,
+        node_run_id=target.node_run_id,
+        plan=target.plan,
+        outputs=tuple(payload_outputs),
+    )
+    published_by_port = {
+        payload.output_port_key: published
+        for payload, published in zip(
+            sorted(payload_outputs, key=lambda item: item.output_port_key),
+            bundle.outputs,
+            strict=True,
+        )
+    }
+    return PublishedRepresentativeNodeOutputs(
+        {
+            variant: published_by_port[port]
+            for variant, (port, _unit) in target.outputs.items()
+        }
+    )
+
+
 def _publish_representative_node_targets(
     engine: Engine,
     *,
@@ -1102,9 +1279,17 @@ def _load_compiled_terminal_nodes(
                  ORDER BY feature_variant.variant_key
                 """
             ).bindparams(bindparam("keys", expanding=True)),
-            {"graph": compiled_research_graph_id, "keys": MATERIALIZED_FEATURE_KEYS},
+            {
+                "graph": compiled_research_graph_id,
+                "keys": (
+                    CATALOG_STAGE1_FEATURE_KEYS
+                    + tuple(AMIHUD_STAGE1_OUTPUTS)
+                    + FINAL_FEATURE_KEYS
+                ),
+            },
         ).mappings().all()
-    if {row["feature_variant_key"] for row in rows} != set(MATERIALIZED_FEATURE_KEYS) or any(
+    expected_occurrences = set(MATERIALIZED_OUTPUT_FEATURE_KEYS)
+    if {row["feature_variant_key"] for row in rows} != expected_occurrences or any(
         row["status"] != "published" for row in rows
     ):
         raise V022RuntimeContractError(
@@ -1113,6 +1298,8 @@ def _load_compiled_terminal_nodes(
         )
     result: list[_CompiledTerminalNode] = []
     for row in rows:
+        if row["feature_variant_key"] in AMIHUD_STAGE1_OUTPUTS:
+            continue
         contract = _execution_contract(row["execution_contract"])
         selected_raw = (
             tuple(
@@ -1163,6 +1350,64 @@ def _load_compiled_terminal_nodes(
                 output_unit=row["output_unit"],
             )
         )
+    amihud_rows = [
+        row for row in rows if row["feature_variant_key"] in AMIHUD_STAGE1_OUTPUTS
+    ]
+    amihud_identity = {
+        (
+            row["compiled_graph_node_id"],
+            row["node_version_id"],
+            row["artifact_id"],
+            row["implementation_key"],
+        )
+        for row in amihud_rows
+    }
+    if len(amihud_rows) != 3 or len(amihud_identity) != 1:
+        raise V022RuntimeContractError(
+            "representative_amihud_compiled_identity_invalid",
+            "The three Amihud outputs must share one exact compiled Node identity",
+        )
+    amihud = amihud_rows[0]
+    amihud_inputs = tuple(
+        (
+            item.feature_variant_key,
+            ordinal,
+            item.payload_manifest_id,
+            item.manifest_hash,
+        )
+        for ordinal, item in enumerate(
+            sorted(raw_payloads, key=lambda candidate: candidate.feature_variant_key)
+        )
+    )
+    amihud_fingerprint = execution_fingerprint(
+        component_version_id=amihud["node_version_id"],
+        resolved_parameters=amihud["parameters"],
+        ordered_input_manifests=amihud_inputs,
+        resource_bindings=(("compiled_execution_data_context", context_artifact_id),),
+        requested_range=dict(requested_range),
+        executor_version=executor_version,
+        environment_fingerprint=environment_fingerprint,
+        determinism_policy=amihud["determinism_policy"],
+        cache_policy=amihud["cache_policy"],
+        payload_reader_contract="representative_frozen_snapshot_v1",
+        target_or_fold_identity=AMIHUD_STAGE1_WORK_KEY,
+    )
+    result.append(
+        _CompiledTerminalNode(
+            feature_variant_key=AMIHUD_STAGE1_WORK_KEY,
+            compiled_graph_node_id=amihud["compiled_graph_node_id"],
+            node_version_id=amihud["node_version_id"],
+            node_version_artifact_id=amihud["artifact_id"],
+            resolved_parameters=amihud["parameters"],
+            execution_contract=_execution_contract(amihud["execution_contract"]),
+            determinism_policy=amihud["determinism_policy"],
+            cache_policy=amihud["cache_policy"],
+            output_port_key="",
+            execution_fingerprint=amihud_fingerprint,
+            implementation_key=amihud["implementation_key"],
+            additional_outputs=AMIHUD_STAGE1_OUTPUTS,
+        )
+    )
     by_key = {item.feature_variant_key: item for item in result}
     return tuple(by_key[key] for key in MATERIALIZED_FEATURE_KEYS)
 
@@ -1412,11 +1657,7 @@ def _write_node_run(
             ),
             {
                 "run": node_run_id,
-                "port": (
-                    "close_adj"
-                    if compiled.feature_variant_key in CATALOG_STAGE1_FEATURE_KEYS
-                    else "representative_raw"
-                ),
+                "port": _node_input_port(compiled, item.feature_variant_key),
                 "manifest": item.payload_manifest_id,
                 "ordinal": ordinal,
                 "hash": item.manifest_hash,
@@ -1486,6 +1727,8 @@ def _node_raw_inputs(
     compiled: _CompiledTerminalNode,
     raw_payloads: tuple[PublishedRawPayload, ...],
 ) -> tuple[PublishedRawPayload, ...]:
+    if compiled.feature_variant_key == AMIHUD_STAGE1_WORK_KEY:
+        return raw_payloads
     if compiled.feature_variant_key not in CATALOG_STAGE1_FEATURE_KEYS:
         return raw_payloads
     selected = tuple(
@@ -1497,6 +1740,18 @@ def _node_raw_inputs(
             "Catalog Stage-1 execution requires exact adjusted-close Raw input",
         )
     return selected
+
+
+def _node_input_port(compiled: _CompiledTerminalNode, raw_feature_key: str) -> str:
+    if compiled.feature_variant_key in CATALOG_STAGE1_FEATURE_KEYS:
+        return "close_adj"
+    if compiled.feature_variant_key == AMIHUD_STAGE1_WORK_KEY:
+        return {
+            "adjusted_close": "close_adj",
+            "close_raw": "close_raw",
+            "volume_raw": "volume_raw",
+        }[raw_feature_key]
+    return "representative_raw"
 
 
 def _existing_node_output(

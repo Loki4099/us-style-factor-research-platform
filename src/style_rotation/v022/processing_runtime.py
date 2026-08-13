@@ -15,6 +15,9 @@ TOTAL_RETURN_IMPLEMENTATION = "style_rotation.v022.processing.total_return_v1"
 MOVING_AVERAGE_RATIO_IMPLEMENTATION = (
     "style_rotation.v022.processing.moving_average_ratio_v1"
 )
+AMIHUD_DAILY_PRIMITIVES_IMPLEMENTATION = (
+    "style_rotation.v022.processing.amihud_daily_primitives_v1"
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -37,10 +40,10 @@ def execute_catalog_node(
 ) -> CatalogNodeExecution:
     """Execute one supported Catalog Node through its exact typed port boundary."""
 
-    if set(input_ports) != {"close_adj"}:
-        raise ValueError(f"{implementation_key} requires only the close_adj input port")
-    close = input_ports["close_adj"]
     if implementation_key == TOTAL_RETURN_IMPLEMENTATION:
+        if set(input_ports) != {"close_adj"}:
+            raise ValueError(f"{implementation_key} requires only the close_adj input port")
+        close = input_ports["close_adj"]
         if set(parameters) != {"window"}:
             raise ValueError("Total Return parameters must contain only window")
         window = _positive_int(parameters["window"], "window")
@@ -49,6 +52,9 @@ def execute_catalog_node(
             {"total_return": total_return(close, window=window)},
         )
     if implementation_key == MOVING_AVERAGE_RATIO_IMPLEMENTATION:
+        if set(input_ports) != {"close_adj"}:
+            raise ValueError(f"{implementation_key} requires only the close_adj input port")
+        close = input_ports["close_adj"]
         if set(parameters) != {"short_window", "long_window"}:
             raise ValueError(
                 "Moving-average parameters must contain short_window and long_window"
@@ -65,6 +71,26 @@ def execute_catalog_node(
                     short_window=short_window,
                     long_window=long_window,
                 )
+            },
+        )
+    if implementation_key == AMIHUD_DAILY_PRIMITIVES_IMPLEMENTATION:
+        if parameters:
+            raise ValueError("Amihud daily primitives do not accept parameters")
+        if set(input_ports) != {"close_adj", "close_raw", "volume_raw"}:
+            raise ValueError(
+                "Amihud daily primitives require close_adj, close_raw, and volume_raw"
+            )
+        simple_return, dollar_volume, daily_price_impact = amihud_daily_primitives(
+            input_ports["close_adj"],
+            input_ports["close_raw"],
+            input_ports["volume_raw"],
+        )
+        return CatalogNodeExecution(
+            implementation_key,
+            {
+                "simple_return": simple_return,
+                "dollar_volume": dollar_volume,
+                "daily_price_impact": daily_price_impact,
             },
         )
     raise ValueError(f"Unsupported v0.22 Processing implementation: {implementation_key}")

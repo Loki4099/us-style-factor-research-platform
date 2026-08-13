@@ -16,11 +16,18 @@ from style_rotation.v022.incremental_runtime import (
     IncrementalRunPlan,
     PartitionWork,
 )
-from style_rotation.v022.payload_runtime import LocalPayloadObjectStore, PublishedNodeOutput
+from style_rotation.v022.payload_runtime import (
+    LocalPayloadObjectStore,
+    PublishedNodeOutput,
+    PublishedNodeOutputBundle,
+)
 from style_rotation.v022.representative_pipeline_runtime import (
+    AMIHUD_STAGE1_OUTPUTS,
+    AMIHUD_STAGE1_WORK_KEY,
     CATALOG_STAGE1_FEATURE_KEYS,
     FINAL_FEATURE_KEYS,
     MATERIALIZED_FEATURE_KEYS,
+    CatalogMultiOutputPublicationTarget,
     CatalogStage1PublicationTarget,
     FrozenRawInputs,
     PublishedRawPayload,
@@ -32,6 +39,7 @@ from style_rotation.v022.representative_pipeline_runtime import (
     encode_representative_final_signal_parquet,
     execute_representative_snapshot,
     materialize_representative_processing,
+    publish_catalog_multi_output_stage1_node,
     publish_catalog_stage1_node_outputs,
 )
 from style_rotation.v022.runtime_contract import V022RuntimeDataError
@@ -175,6 +183,77 @@ def test_catalog_stage1_nodes_publish_intermediate_payloads(
     }
 
 
+def test_catalog_amihud_node_publishes_three_outputs_atomically(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    from style_rotation.v022 import representative_pipeline_runtime as runtime
+
+    raw = _raw_inputs()
+    sessions = tuple(sorted({point.session_date for point in raw.adjusted_close}))
+    plan = IncrementalRunPlan(
+        IncrementalExecutionContract(
+            "full_recompute", ("asset_id",), 1, 0, "from_revised_session_forward"
+        ),
+        sessions,
+        (
+            PartitionWork(
+                "c" * 64,
+                {"asset_id": "all"},
+                sessions,
+                sessions,
+                "d" * 64,
+                "execute",
+                None,
+            ),
+        ),
+    )
+    target = CatalogMultiOutputPublicationTarget(
+        uuid.uuid4(),
+        "style_rotation.v022.processing.amihud_daily_primitives_v1",
+        {},
+        {
+            "simple_return__amihud_daily": ("simple_return", "decimal_return"),
+            "dollar_volume__close_times_volume": ("dollar_volume", "currency"),
+            "daily_price_impact__amihud": (
+                "daily_price_impact",
+                "return_per_currency",
+            ),
+        },
+        plan,
+    )
+    observed_ports: list[str] = []
+
+    def publish_bundle(_engine: object, **kwargs: Any) -> PublishedNodeOutputBundle:
+        outputs = kwargs["outputs"]
+        observed_ports.extend(item.output_port_key for item in outputs)
+        published = tuple(
+            PublishedNodeOutput(
+                target.node_run_id,
+                uuid.uuid4(),
+                uuid.uuid4(),
+                (uuid.uuid4(),),
+                1,
+                0,
+                False,
+            )
+            for _ in outputs
+        )
+        return PublishedNodeOutputBundle(
+            target.node_run_id, uuid.uuid4(), uuid.uuid4(), published, False
+        )
+
+    monkeypatch.setattr(runtime, "publish_node_output_bundle", publish_bundle)
+    result = publish_catalog_multi_output_stage1_node(
+        cast(Any, object()),
+        object_store=LocalPayloadObjectStore(tmp_path),
+        raw=raw,
+        target=target,
+    )
+
+    assert set(result.outputs) == set(target.outputs)
+    assert observed_ports == ["daily_price_impact", "dollar_volume", "simple_return"]
+
+
 def test_materialize_representative_processing_builds_stage1_and_terminal_node_targets(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Any
 ) -> None:
@@ -256,7 +335,21 @@ def test_materialize_representative_processing_builds_stage1_and_terminal_node_t
         )
         for key, character in zip(FINAL_FEATURE_KEYS, ("d", "e", "f"), strict=True)
     )
-    compiled = stage1_compiled + terminal_compiled
+    amihud_compiled = _CompiledTerminalNode(
+        feature_variant_key=AMIHUD_STAGE1_WORK_KEY,
+        compiled_graph_node_id=uuid.uuid4(),
+        node_version_id=uuid.uuid4(),
+        node_version_artifact_id=uuid.uuid4(),
+        resolved_parameters={},
+        execution_contract=contract,
+        determinism_policy="deterministic",
+        cache_policy="content_addressed",
+        output_port_key="",
+        execution_fingerprint="i" * 64,
+        implementation_key="style_rotation.v022.processing.amihud_daily_primitives_v1",
+        additional_outputs=AMIHUD_STAGE1_OUTPUTS,
+    )
+    compiled = stage1_compiled + (amihud_compiled,) + terminal_compiled
     finished: list[uuid.UUID] = []
     recorded: list[uuid.UUID] = []
 
@@ -265,7 +358,7 @@ def test_materialize_representative_processing_builds_stage1_and_terminal_node_t
             self.next_claim = 0
 
         def plan_run(self, **kwargs: object) -> SimpleNamespace:
-            assert len(kwargs["work"]) == 5  # type: ignore[arg-type]
+            assert len(kwargs["work"]) == 6  # type: ignore[arg-type]
             return SimpleNamespace(graph_run_id=uuid.uuid4(), work_item_ids=work_ids)
 
         def claim(self, _run: uuid.UUID, **_kwargs: object) -> ClaimedGraphWork:
@@ -327,6 +420,26 @@ def test_materialize_representative_processing_builds_stage1_and_terminal_node_t
 
     monkeypatch.setattr(runtime, "_publish_representative_node_targets", publish_targets)
     monkeypatch.setattr(runtime, "publish_catalog_stage1_node_outputs", publish_targets)
+
+    def publish_multi(
+        _engine: object, *, target: Any, **_kwargs: object
+    ) -> PublishedRepresentativeNodeOutputs:
+        return PublishedRepresentativeNodeOutputs(
+            {
+                variant: PublishedNodeOutput(
+                    target.node_run_id,
+                    uuid.uuid4(),
+                    uuid.uuid4(),
+                    (uuid.uuid4(),),
+                    1,
+                    0,
+                    False,
+                )
+                for variant in target.outputs
+            }
+        )
+
+    monkeypatch.setattr(runtime, "publish_catalog_multi_output_stage1_node", publish_multi)
     result = materialize_representative_processing(
         cast(Any, object()),
         object_store=LocalPayloadObjectStore(tmp_path),

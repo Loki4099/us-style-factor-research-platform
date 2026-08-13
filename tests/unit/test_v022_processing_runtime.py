@@ -6,6 +6,7 @@ from pathlib import Path
 
 from style_rotation.v022.catalog import load_catalog_release
 from style_rotation.v022.processing_runtime import (
+    AMIHUD_DAILY_PRIMITIVES_IMPLEMENTATION,
     MOVING_AVERAGE_RATIO_IMPLEMENTATION,
     TOTAL_RETURN_IMPLEMENTATION,
     Panel,
@@ -103,3 +104,29 @@ def test_catalog_return_and_moving_average_variants_use_typed_node_dispatch() ->
             panel[("A", start + timedelta(days=299))] is not None
             for panel in execution.output_ports.values()
         )
+
+
+def test_catalog_amihud_node_dispatches_three_atomic_outputs() -> None:
+    session0 = date(2026, 1, 1)
+    sessions = (session0, session0 + timedelta(days=1))
+    adjusted = {("A", sessions[0]): Decimal("100"), ("A", sessions[1]): Decimal("102")}
+    close = {("A", sessions[0]): Decimal("50"), ("A", sessions[1]): Decimal("51")}
+    volume = {("A", sessions[0]): Decimal("1000"), ("A", sessions[1]): Decimal("2000")}
+
+    result = execute_catalog_node(
+        AMIHUD_DAILY_PRIMITIVES_IMPLEMENTATION,
+        parameters={},
+        input_ports={
+            "close_adj": adjusted,
+            "close_raw": close,
+            "volume_raw": volume,
+        },
+    )
+
+    assert set(result.output_ports) == {
+        "simple_return",
+        "dollar_volume",
+        "daily_price_impact",
+    }
+    assert result.output_ports["simple_return"][("A", sessions[1])] == Decimal("0.02")
+    assert result.output_ports["dollar_volume"][("A", sessions[1])] == Decimal("102000")
