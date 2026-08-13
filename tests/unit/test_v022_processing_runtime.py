@@ -8,7 +8,9 @@ from style_rotation.v022.catalog import load_catalog_release
 from style_rotation.v022.processing_runtime import (
     AMIHUD_DAILY_PRIMITIVES_IMPLEMENTATION,
     AMIHUD_ILLIQUIDITY_IMPLEMENTATION,
+    COMPAT_CONTINUOUS_IMPLEMENTATION,
     CONTINUOUS_CROSS_SECTIONAL_SIGNAL_IMPLEMENTATION,
+    CROSSOVER_EVENT_IMPLEMENTATION,
     DOWNSIDE_DEVIATION_IMPLEMENTATION,
     LAGGED_RETURN_IMPLEMENTATION,
     MAXIMUM_DRAWDOWN_IMPLEMENTATION,
@@ -20,6 +22,7 @@ from style_rotation.v022.processing_runtime import (
     RETURN_EXCESS_KURTOSIS_IMPLEMENTATION,
     RETURN_SKEWNESS_IMPLEMENTATION,
     RSI_WILDER_IMPLEMENTATION,
+    THRESHOLD_STATE_IMPLEMENTATION,
     TOTAL_RETURN_IMPLEMENTATION,
     Panel,
     cross_sectional_centered_rank,
@@ -342,3 +345,35 @@ def test_catalog_rsi_and_ppo_variants_use_typed_dispatch() -> None:
         assert execution.output_ports["factor_value"][
             ("A", start + timedelta(days=99))
         ] is not None
+
+
+def test_all_compat_signal_adapters_dispatch_catalog_nodes() -> None:
+    catalog = load_catalog_release(
+        PROJECT_ROOT / "v0.22/catalogs/releases/catalog_release.v0.22.6.json"
+    ).bundle.processing
+    implementations = {
+        COMPAT_CONTINUOUS_IMPLEMENTATION,
+        THRESHOLD_STATE_IMPLEMENTATION,
+        CROSSOVER_EVENT_IMPLEMENTATION,
+    }
+    supported = tuple(
+        node for node in catalog.nodes if node.implementation_key in implementations
+    )
+    assert len(supported) == 48
+    start = date(2025, 1, 1)
+    feature: Panel = {
+        (asset, start + timedelta(days=offset)): Decimal(offset + ordinal - 2)
+        for offset in range(3)
+        for ordinal, asset in enumerate(("A", "B", "C"))
+    }
+
+    for node in supported:
+        execution = execute_catalog_node(
+            node.implementation_key,
+            parameters=node.parameters,
+            input_ports={"feature": feature},
+        )
+        expected_ports = {
+            port.port_key for port in node.ports if port.direction == "output"
+        }
+        assert set(execution.output_ports) == expected_ports

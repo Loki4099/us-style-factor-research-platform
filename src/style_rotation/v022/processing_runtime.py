@@ -52,6 +52,15 @@ RSI_WILDER_IMPLEMENTATION = "style_rotation.v022.processing.compat.rsi_wilder_v1
 PPO_HISTOGRAM_IMPLEMENTATION = (
     "style_rotation.v022.processing.compat.ppo_histogram_sma_seed_v1"
 )
+COMPAT_CONTINUOUS_IMPLEMENTATION = (
+    "style_rotation.v022.processing.compat.continuous_v1"
+)
+THRESHOLD_STATE_IMPLEMENTATION = (
+    "style_rotation.v022.processing.compat.threshold_state_v1"
+)
+CROSSOVER_EVENT_IMPLEMENTATION = (
+    "style_rotation.v022.processing.compat.crossover_event_v1"
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -322,6 +331,42 @@ def execute_catalog_node(
                     fast_window=fast_window,
                     slow_window=slow_window,
                     signal_window=signal_window,
+                )
+            },
+        )
+    if implementation_key == COMPAT_CONTINUOUS_IMPLEMENTATION:
+        if set(input_ports) != {"feature"}:
+            raise ValueError("Continuous signal requires only the feature input port")
+        direction = _signal_parameters(parameters, require_rule=False)
+        return CatalogNodeExecution(
+            implementation_key,
+            {
+                "signal_score": cross_sectional_centered_rank(
+                    input_ports["feature"], direction=direction
+                )
+            },
+        )
+    if implementation_key == THRESHOLD_STATE_IMPLEMENTATION:
+        if set(input_ports) != {"feature"}:
+            raise ValueError("Threshold state requires only the feature input port")
+        _signal_parameters(parameters, require_rule=True)
+        return CatalogNodeExecution(
+            implementation_key,
+            {
+                "state_score": threshold_state(
+                    input_ports["feature"], rule=parameters["rule"]
+                )
+            },
+        )
+    if implementation_key == CROSSOVER_EVENT_IMPLEMENTATION:
+        if set(input_ports) != {"feature"}:
+            raise ValueError("Crossover event requires only the feature input port")
+        _signal_parameters(parameters, require_rule=True)
+        return CatalogNodeExecution(
+            implementation_key,
+            {
+                "event_score": crossover_event(
+                    input_ports["feature"], rule=parameters["rule"]
                 )
             },
         )
@@ -662,6 +707,129 @@ def _ema_sma_seed(values: list[float], window: int) -> list[float | None]:
         ema = alpha * values[index] + (1 - alpha) * ema
         result[index] = ema
     return result
+
+
+def threshold_state(
+    values: Mapping[PanelKey, Decimal | None], *, rule: object
+) -> Panel:
+    parsed = _threshold_rule(rule)
+    operator, threshold, true_score, false_score = parsed
+    result: Panel = {}
+    for key, value in values.items():
+        result[key] = (
+            true_score if _compare(value, operator, threshold) else false_score
+        ) if value is not None else None
+    return result
+
+
+def crossover_event(
+    values: Mapping[PanelKey, Decimal | None], *, rule: object
+) -> Panel:
+    previous_operator, previous_threshold, current_operator, current_threshold, score = (
+        _crossover_rule(rule)
+    )
+    result: Panel = {key: None for key in values}
+    dates = sorted({key[1] for key in values if values[key] is not None})
+    for index in range(1, len(dates)):
+        previous_date = dates[index - 1]
+        current_date = dates[index]
+        assets = sorted(
+            key[0]
+            for key, value in values.items()
+            if key[1] == current_date and value is not None
+        )
+        for asset in assets:
+            previous = values.get((asset, previous_date))
+            current = values.get((asset, current_date))
+            if previous is None or current is None:
+                continue
+            occurred = _compare(
+                previous, previous_operator, previous_threshold
+            ) and _compare(current, current_operator, current_threshold)
+            result[(asset, current_date)] = score if occurred else Decimal(0)
+    return result
+
+
+def _signal_parameters(
+    parameters: Mapping[str, object], *, require_rule: bool
+) -> int:
+    expected_rule = "rule" in parameters
+    if expected_rule != require_rule or "direction" not in parameters:
+        raise ValueError("Signal parameters have an invalid rule/direction shape")
+    direction = parameters["direction"]
+    if type(direction) is not int or direction not in {-1, 1}:
+        raise ValueError("direction must be -1 or 1")
+    for key, value in parameters.items():
+        if key in {"direction", "rule"}:
+            continue
+        _positive_int(value, key)
+    return direction
+
+
+def _threshold_rule(
+    rule: object,
+) -> tuple[str, Decimal, Decimal, Decimal]:
+    if not isinstance(rule, dict) or set(rule) != {
+        "operator",
+        "threshold",
+        "true_score",
+        "false_score",
+    }:
+        raise ValueError("Threshold state requires its exact frozen rule")
+    operator = rule["operator"]
+    if operator not in {">", ">=", "<", "<="}:
+        raise ValueError("Unsupported threshold operator")
+    return (
+        str(operator),
+        Decimal(str(rule["threshold"])),
+        Decimal(str(rule["true_score"])),
+        Decimal(str(rule["false_score"])),
+    )
+
+
+def _crossover_rule(
+    rule: object,
+) -> tuple[str, Decimal, str, Decimal, Decimal]:
+    if not isinstance(rule, dict) or set(rule) != {
+        "previous",
+        "current",
+        "event_score",
+        "otherwise",
+    }:
+        raise ValueError("Crossover event requires its exact frozen rule")
+    if rule["otherwise"] != "neutral":
+        raise ValueError("Crossover non-events must be neutral")
+    previous_operator, previous_threshold = _condition(str(rule["previous"]))
+    current_operator, current_threshold = _condition(str(rule["current"]))
+    return (
+        previous_operator,
+        previous_threshold,
+        current_operator,
+        current_threshold,
+        Decimal(str(rule["event_score"])),
+    )
+
+
+def _condition(expression: str) -> tuple[str, Decimal]:
+    for operator in (">=", "<=", ">", "<"):
+        if expression.startswith(operator):
+            try:
+                return operator, Decimal(expression[len(operator) :])
+            except Exception as error:
+                raise ValueError("Invalid crossover threshold") from error
+    raise ValueError("Unsupported crossover condition")
+
+
+def _compare(value: Decimal, operator: str, threshold: Decimal) -> bool:
+    if operator == ">":
+        return value > threshold
+    if operator == ">=":
+        return value >= threshold
+    if operator == "<":
+        return value < threshold
+    if operator == "<=":
+        return value <= threshold
+    raise ValueError("Unsupported comparison operator")
 
 
 def cross_sectional_centered_rank(
