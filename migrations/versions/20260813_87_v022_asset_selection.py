@@ -141,6 +141,8 @@ def upgrade() -> None:
           BEFORE UPDATE OR DELETE ON workspace.v022_explicit_asset_selection_member
           FOR EACH ROW EXECUTE FUNCTION lineage.reject_record_mutation();
 
+        DROP TRIGGER IF EXISTS trg_v022_graph_draft_revision_append_only
+          ON workspace.v022_graph_draft_revision;
         ALTER TABLE workspace.v022_graph_draft_revision
           ADD COLUMN asset_context_fingerprint varchar(64) NULL,
           ADD COLUMN resolved_data_binding_fingerprint varchar(64) NULL,
@@ -166,6 +168,9 @@ def upgrade() -> None:
             CHECK (jsonb_typeof(asset_context_document)='object'),
           ADD CONSTRAINT ck_v022_graph_revision_binding_document
             CHECK (jsonb_typeof(resolved_data_binding_document)='object');
+        CREATE TRIGGER trg_v022_graph_draft_revision_append_only
+          BEFORE UPDATE OR DELETE ON workspace.v022_graph_draft_revision
+          FOR EACH ROW EXECUTE FUNCTION lineage.reject_record_mutation();
 
         ALTER TABLE workspace.v022_compiled_execution_data_context
           ALTER COLUMN asset_set_definition_id DROP NOT NULL,
