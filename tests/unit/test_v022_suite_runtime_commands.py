@@ -233,6 +233,24 @@ def test_result_item_exposes_frozen_metrics_quality_and_evidence() -> None:
                 "evidence_class": "locked_historical_test",
                 "common_evaluation_panel_id": uuid.uuid4(),
                 "common_evaluation_panel_fingerprint": "d" * 64,
+                "element_diagnostics": [
+                    {
+                        "result_element_diagnostic_id": str(uuid.uuid4()),
+                        "artifact_id": str(uuid.uuid4()),
+                        "diagnostic_fingerprint": "e" * 64,
+                        "diagnostic_document": {
+                            "feature_variant_key": "return_continuation__w20",
+                            "stage_no": 3,
+                            "metrics": [
+                                {
+                                    "metric_key": "mean_rank_ic",
+                                    "value": "0.08",
+                                    "reason_code": None,
+                                }
+                            ],
+                        },
+                    }
+                ],
             },
         )
     )
@@ -258,4 +276,7 @@ def test_result_item_exposes_frozen_metrics_quality_and_evidence() -> None:
     assert item["diagnostic"]["quality"]["path_session_count"] == 1
     assert item["diagnostic"]["execution"]["benchmark_asset_key"] == "spy"
     assert item["diagnostic"]["evidence"]["result_evidence_artifact_id"] == evidence_id
+    assert item["diagnostic"]["elements"][0]["diagnostic_document"][
+        "feature_variant_key"
+    ] == "return_continuation__w20"
     assert "result_evidence_artifact_id" not in item

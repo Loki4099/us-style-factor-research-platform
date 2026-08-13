@@ -101,7 +101,7 @@ CONTEXT = CatalogPublicationContext(
 
 class _Reader:
     def database_revision(self) -> str:
-        return "20260813_87_v022_asset_sel"
+        return "20260814_88_v022_element_diag"
 
 
 def _publish_workspace_context(engine: Engine) -> None:

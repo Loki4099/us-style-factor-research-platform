@@ -4750,6 +4750,203 @@
         "title": "GraphStrategyParameterPresetOption",
         "type": "object"
       },
+      "GraphSuiteElementDiagnostic": {
+        "additionalProperties": false,
+        "properties": {
+          "artifact_id": {
+            "format": "uuid",
+            "title": "Artifact Id",
+            "type": "string"
+          },
+          "diagnostic_document": {
+            "$ref": "#/components/schemas/GraphSuiteElementDiagnosticDocument"
+          },
+          "diagnostic_fingerprint": {
+            "title": "Diagnostic Fingerprint",
+            "type": "string"
+          },
+          "result_element_diagnostic_id": {
+            "format": "uuid",
+            "title": "Result Element Diagnostic Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "result_element_diagnostic_id",
+          "artifact_id",
+          "diagnostic_fingerprint",
+          "diagnostic_document"
+        ],
+        "title": "GraphSuiteElementDiagnostic",
+        "type": "object"
+      },
+      "GraphSuiteElementDiagnosticDocument": {
+        "additionalProperties": false,
+        "properties": {
+          "compiled_feature_occurrence_id": {
+            "format": "uuid",
+            "title": "Compiled Feature Occurrence Id",
+            "type": "string"
+          },
+          "coverage_end": {
+            "format": "date",
+            "title": "Coverage End",
+            "type": "string"
+          },
+          "coverage_start": {
+            "format": "date",
+            "title": "Coverage Start",
+            "type": "string"
+          },
+          "evaluation_period_count": {
+            "minimum": 0.0,
+            "title": "Evaluation Period Count",
+            "type": "integer"
+          },
+          "expected_observation_count": {
+            "minimum": 0.0,
+            "title": "Expected Observation Count",
+            "type": "integer"
+          },
+          "feature_variant_key": {
+            "title": "Feature Variant Key",
+            "type": "string"
+          },
+          "frequency": {
+            "enum": [
+              "weekly",
+              "monthly"
+            ],
+            "title": "Frequency",
+            "type": "string"
+          },
+          "manifest_artifact_id": {
+            "format": "uuid",
+            "title": "Manifest Artifact Id",
+            "type": "string"
+          },
+          "manifest_hash": {
+            "title": "Manifest Hash",
+            "type": "string"
+          },
+          "metrics": {
+            "items": {
+              "$ref": "#/components/schemas/GraphSuiteElementMetric"
+            },
+            "title": "Metrics",
+            "type": "array"
+          },
+          "missing_value_count": {
+            "minimum": 0.0,
+            "title": "Missing Value Count",
+            "type": "integer"
+          },
+          "observed_value_count": {
+            "minimum": 0.0,
+            "title": "Observed Value Count",
+            "type": "integer"
+          },
+          "payload_manifest_id": {
+            "format": "uuid",
+            "title": "Payload Manifest Id",
+            "type": "string"
+          },
+          "research_direction": {
+            "enum": [
+              "positive",
+              "negative"
+            ],
+            "title": "Research Direction",
+            "type": "string"
+          },
+          "stage_no": {
+            "maximum": 3.0,
+            "minimum": 1.0,
+            "title": "Stage No",
+            "type": "integer"
+          },
+          "target_key": {
+            "title": "Target Key",
+            "type": "string"
+          },
+          "target_version_artifact_id": {
+            "format": "uuid",
+            "title": "Target Version Artifact Id",
+            "type": "string"
+          },
+          "target_version_id": {
+            "format": "uuid",
+            "title": "Target Version Id",
+            "type": "string"
+          },
+          "valid_ic_count": {
+            "minimum": 0.0,
+            "title": "Valid Ic Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "compiled_feature_occurrence_id",
+          "feature_variant_key",
+          "stage_no",
+          "payload_manifest_id",
+          "manifest_artifact_id",
+          "manifest_hash",
+          "research_direction",
+          "target_key",
+          "target_version_id",
+          "target_version_artifact_id",
+          "frequency",
+          "coverage_start",
+          "coverage_end",
+          "expected_observation_count",
+          "observed_value_count",
+          "missing_value_count",
+          "evaluation_period_count",
+          "valid_ic_count",
+          "metrics"
+        ],
+        "title": "GraphSuiteElementDiagnosticDocument",
+        "type": "object"
+      },
+      "GraphSuiteElementMetric": {
+        "additionalProperties": false,
+        "properties": {
+          "metric_key": {
+            "title": "Metric Key",
+            "type": "string"
+          },
+          "reason_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason Code"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "metric_key",
+          "value",
+          "reason_code"
+        ],
+        "title": "GraphSuiteElementMetric",
+        "type": "object"
+      },
       "GraphSuiteEvidenceDiagnostic": {
         "additionalProperties": false,
         "properties": {
@@ -5123,6 +5320,13 @@
       "GraphSuiteResultDiagnostic": {
         "additionalProperties": false,
         "properties": {
+          "elements": {
+            "items": {
+              "$ref": "#/components/schemas/GraphSuiteElementDiagnostic"
+            },
+            "title": "Elements",
+            "type": "array"
+          },
           "evidence": {
             "$ref": "#/components/schemas/GraphSuiteEvidenceDiagnostic"
           },
@@ -5144,7 +5348,8 @@
           "metrics",
           "quality",
           "execution",
-          "evidence"
+          "evidence",
+          "elements"
         ],
         "title": "GraphSuiteResultDiagnostic",
         "type": "object"

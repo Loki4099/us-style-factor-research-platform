@@ -680,6 +680,7 @@ test("v0.22 experiment reads typed Suite results without querying the v0.21 over
           evidence_class: "locked_historical_test", common_evaluation_panel_id: "00000000-0000-4000-8000-000000000414",
           common_evaluation_panel_fingerprint: "1".repeat(64),
         },
+        elements: [],
       },
     }],
   };

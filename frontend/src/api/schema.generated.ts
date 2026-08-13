@@ -2966,6 +2966,99 @@ export interface components {
             /** Version Number */
             version_number: number;
         };
+        /** GraphSuiteElementDiagnostic */
+        GraphSuiteElementDiagnostic: {
+            /**
+             * Artifact Id
+             * Format: uuid
+             */
+            artifact_id: string;
+            diagnostic_document: components["schemas"]["GraphSuiteElementDiagnosticDocument"];
+            /** Diagnostic Fingerprint */
+            diagnostic_fingerprint: string;
+            /**
+             * Result Element Diagnostic Id
+             * Format: uuid
+             */
+            result_element_diagnostic_id: string;
+        };
+        /** GraphSuiteElementDiagnosticDocument */
+        GraphSuiteElementDiagnosticDocument: {
+            /**
+             * Compiled Feature Occurrence Id
+             * Format: uuid
+             */
+            compiled_feature_occurrence_id: string;
+            /**
+             * Coverage End
+             * Format: date
+             */
+            coverage_end: string;
+            /**
+             * Coverage Start
+             * Format: date
+             */
+            coverage_start: string;
+            /** Evaluation Period Count */
+            evaluation_period_count: number;
+            /** Expected Observation Count */
+            expected_observation_count: number;
+            /** Feature Variant Key */
+            feature_variant_key: string;
+            /**
+             * Frequency
+             * @enum {string}
+             */
+            frequency: "weekly" | "monthly";
+            /**
+             * Manifest Artifact Id
+             * Format: uuid
+             */
+            manifest_artifact_id: string;
+            /** Manifest Hash */
+            manifest_hash: string;
+            /** Metrics */
+            metrics: components["schemas"]["GraphSuiteElementMetric"][];
+            /** Missing Value Count */
+            missing_value_count: number;
+            /** Observed Value Count */
+            observed_value_count: number;
+            /**
+             * Payload Manifest Id
+             * Format: uuid
+             */
+            payload_manifest_id: string;
+            /**
+             * Research Direction
+             * @enum {string}
+             */
+            research_direction: "positive" | "negative";
+            /** Stage No */
+            stage_no: number;
+            /** Target Key */
+            target_key: string;
+            /**
+             * Target Version Artifact Id
+             * Format: uuid
+             */
+            target_version_artifact_id: string;
+            /**
+             * Target Version Id
+             * Format: uuid
+             */
+            target_version_id: string;
+            /** Valid Ic Count */
+            valid_ic_count: number;
+        };
+        /** GraphSuiteElementMetric */
+        GraphSuiteElementMetric: {
+            /** Metric Key */
+            metric_key: string;
+            /** Reason Code */
+            reason_code: string | null;
+            /** Value */
+            value: string | null;
+        };
         /** GraphSuiteEvidenceDiagnostic */
         GraphSuiteEvidenceDiagnostic: {
             /** Common Evaluation Panel Fingerprint */
@@ -3068,6 +3161,8 @@ export interface components {
         };
         /** GraphSuiteResultDiagnostic */
         GraphSuiteResultDiagnostic: {
+            /** Elements */
+            elements: components["schemas"]["GraphSuiteElementDiagnostic"][];
             evidence: components["schemas"]["GraphSuiteEvidenceDiagnostic"];
             execution: components["schemas"]["GraphSuiteExecutionDiagnostic"];
             /** Metrics */

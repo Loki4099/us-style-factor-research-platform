@@ -45,7 +45,7 @@ def test_mutation_admission_matrix_matches_cutover_contract() -> None:
 
 class _Reader:
     def database_revision(self) -> str:
-        return "20260813_87_v022_asset_sel"
+        return "20260814_88_v022_element_diag"
 
 
 class _Admission:
@@ -199,6 +199,7 @@ class _GraphSuites:
                             "common_evaluation_panel_id": None,
                             "common_evaluation_panel_fingerprint": None,
                         },
+                        "elements": [],
                     },
                 }
             ],

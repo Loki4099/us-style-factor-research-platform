@@ -433,7 +433,27 @@ class SuiteRuntimeCommandService:
                            evidence_artifact.artifact_id AS result_evidence_artifact_id,
                            evidence.evidence_fingerprint,evidence.evidence_class,
                            evidence.common_evaluation_panel_id,
-                           panel.panel_fingerprint AS common_evaluation_panel_fingerprint
+                           panel.panel_fingerprint AS common_evaluation_panel_fingerprint,
+                           COALESCE((
+                             SELECT jsonb_agg(
+                                      jsonb_build_object(
+                                        'result_element_diagnostic_id',
+                                          element.result_element_diagnostic_id,
+                                        'artifact_id',element.artifact_id,
+                                        'diagnostic_fingerprint',
+                                          element.diagnostic_fingerprint,
+                                        'diagnostic_document',
+                                          element.diagnostic_document
+                                      ) ORDER BY
+                                        element.diagnostic_document->>'stage_no',
+                                        element.diagnostic_document->>'feature_variant_key'
+                                    )
+                               FROM experiment.v022_result_element_diagnostic element
+                               JOIN lineage.artifact element_artifact
+                                 ON element_artifact.artifact_id=element.artifact_id
+                                AND element_artifact.status='published'
+                              WHERE element.result_artifact_id=result.artifact_id
+                           ),'[]'::jsonb) AS element_diagnostics
                       FROM selected_run selected
                       JOIN experiment.v022_suite_runtime_plan plan
                         ON plan.graph_run_id=selected.graph_run_id
@@ -682,6 +702,7 @@ def _result_item(row: RowMapping) -> dict[str, Any]:
                 else None
             ),
         },
+        "elements": list(item.pop("element_diagnostics", [])),
     }
     for key in (
         "result_evidence_snapshot_id",

@@ -1108,11 +1108,47 @@ class GraphSuiteEvidenceDiagnostic(ApiModel):
     common_evaluation_panel_fingerprint: str | None
 
 
+class GraphSuiteElementMetric(ApiModel):
+    metric_key: str
+    value: str | None
+    reason_code: str | None
+
+
+class GraphSuiteElementDiagnosticDocument(ApiModel):
+    compiled_feature_occurrence_id: UUID
+    feature_variant_key: str
+    stage_no: int = Field(ge=1, le=3)
+    payload_manifest_id: UUID
+    manifest_artifact_id: UUID
+    manifest_hash: str
+    research_direction: Literal["positive", "negative"]
+    target_key: str
+    target_version_id: UUID
+    target_version_artifact_id: UUID
+    frequency: Literal["weekly", "monthly"]
+    coverage_start: date
+    coverage_end: date
+    expected_observation_count: int = Field(ge=0)
+    observed_value_count: int = Field(ge=0)
+    missing_value_count: int = Field(ge=0)
+    evaluation_period_count: int = Field(ge=0)
+    valid_ic_count: int = Field(ge=0)
+    metrics: list[GraphSuiteElementMetric]
+
+
+class GraphSuiteElementDiagnostic(ApiModel):
+    result_element_diagnostic_id: UUID
+    artifact_id: UUID
+    diagnostic_fingerprint: str
+    diagnostic_document: GraphSuiteElementDiagnosticDocument
+
+
 class GraphSuiteResultDiagnostic(ApiModel):
     metrics: list[GraphSuiteMetricDiagnostic]
     quality: GraphSuiteQualityDiagnostic
     execution: GraphSuiteExecutionDiagnostic
     evidence: GraphSuiteEvidenceDiagnostic
+    elements: list[GraphSuiteElementDiagnostic]
 
 
 class GraphSuiteResultItem(ApiModel):
