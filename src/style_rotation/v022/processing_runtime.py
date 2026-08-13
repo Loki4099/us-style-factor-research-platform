@@ -11,12 +11,63 @@ from style_rotation.v022.aggregation_runtime import flat_equal_weight_mean
 PanelKey = tuple[str, date]
 Panel = dict[PanelKey, Decimal | None]
 QUANTUM = Decimal("1e-18")
+TOTAL_RETURN_IMPLEMENTATION = "style_rotation.v022.processing.total_return_v1"
+MOVING_AVERAGE_RATIO_IMPLEMENTATION = (
+    "style_rotation.v022.processing.moving_average_ratio_v1"
+)
 
 
 @dataclass(frozen=True, slots=True)
 class RepresentativeExecution:
     features: Mapping[str, Panel]
     aggregated_signal: Panel
+
+
+@dataclass(frozen=True, slots=True)
+class CatalogNodeExecution:
+    implementation_key: str
+    output_ports: Mapping[str, Panel]
+
+
+def execute_catalog_node(
+    implementation_key: str,
+    *,
+    parameters: Mapping[str, object],
+    input_ports: Mapping[str, Mapping[PanelKey, Decimal | None]],
+) -> CatalogNodeExecution:
+    """Execute one supported Catalog Node through its exact typed port boundary."""
+
+    if set(input_ports) != {"close_adj"}:
+        raise ValueError(f"{implementation_key} requires only the close_adj input port")
+    close = input_ports["close_adj"]
+    if implementation_key == TOTAL_RETURN_IMPLEMENTATION:
+        if set(parameters) != {"window"}:
+            raise ValueError("Total Return parameters must contain only window")
+        window = _positive_int(parameters["window"], "window")
+        return CatalogNodeExecution(
+            implementation_key,
+            {"total_return": total_return(close, window=window)},
+        )
+    if implementation_key == MOVING_AVERAGE_RATIO_IMPLEMENTATION:
+        if set(parameters) != {"short_window", "long_window"}:
+            raise ValueError(
+                "Moving-average parameters must contain short_window and long_window"
+            )
+        short_window = _positive_int(parameters["short_window"], "short_window")
+        long_window = _positive_int(parameters["long_window"], "long_window")
+        if short_window > long_window:
+            raise ValueError("short_window cannot exceed long_window")
+        return CatalogNodeExecution(
+            implementation_key,
+            {
+                "ma_ratio": moving_average_ratio(
+                    close,
+                    short_window=short_window,
+                    long_window=long_window,
+                )
+            },
+        )
+    raise ValueError(f"Unsupported v0.22 Processing implementation: {implementation_key}")
 
 
 def total_return(close: Mapping[PanelKey, Decimal | None], *, window: int) -> Panel:
@@ -118,8 +169,16 @@ def execute_representative_graph(
     close_raw: Mapping[PanelKey, Decimal | None],
     volume_raw: Mapping[PanelKey, Decimal | None],
 ) -> RepresentativeExecution:
-    return_120 = total_return(adjusted_close, window=120)
-    ma_ratio = moving_average_ratio(adjusted_close, short_window=1, long_window=200)
+    return_120 = execute_catalog_node(
+        TOTAL_RETURN_IMPLEMENTATION,
+        parameters={"window": 120},
+        input_ports={"close_adj": adjusted_close},
+    ).output_ports["total_return"]
+    ma_ratio = execute_catalog_node(
+        MOVING_AVERAGE_RATIO_IMPLEMENTATION,
+        parameters={"short_window": 1, "long_window": 200},
+        input_ports={"close_adj": adjusted_close},
+    ).output_ports["ma_ratio"]
     simple_return, dollar_volume, daily_impact = amihud_daily_primitives(
         adjusted_close, close_raw, volume_raw
     )
@@ -176,6 +235,12 @@ def _ratio_minus_one(
     if numerator is None or denominator is None or denominator == 0:
         return None
     return numerator / denominator - 1
+
+
+def _positive_int(value: object, label: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise ValueError(f"{label} must be a positive integer")
+    return value
 
 
 def _tie_groups(rows: list[tuple[PanelKey, Decimal]]) -> Iterable[tuple[int, int]]:
