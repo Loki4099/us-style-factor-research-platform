@@ -14,6 +14,11 @@ from style_rotation.catalog.asset_registry import (
     publish_asset_identities,
     publish_asset_registry,
 )
+from style_rotation.catalog.dynamic_universe import (
+    DynamicUniversePublicationService,
+    UniverseMemberSnapshotSeed,
+    UniverseSnapshotSeed,
+)
 from style_rotation.catalog.scope import publish_research_scope
 from style_rotation.data.bundle import (
     ReservePublicationService,
@@ -49,6 +54,60 @@ CATALOG_CONTEXT = CatalogPublicationContext(
     reviewer_actor="local_researcher",
     trusted_local_authorization_bootstrap=True,
 )
+ETF_ASSET_CONTEXT = "us_style_rotation_4_etf_sample_v1"
+LARGE_CAP_ASSET_CONTEXT = "us_liquid_large_cap_300_pit_v1"
+LARGE_CAP_SYMBOLS = (
+    "AAPL",
+    "MSFT",
+    "NVDA",
+    "AMZN",
+    "GOOGL",
+    "META",
+    "LLY",
+    "AVGO",
+    "JPM",
+    "V",
+    "XOM",
+    "UNH",
+    "MA",
+    "COST",
+    "WMT",
+    "HD",
+    "PG",
+    "JNJ",
+    "ORCL",
+    "ADBE",
+    "AMD",
+    "ABNB",
+    "ALNY",
+    "GOOG",
+    "AEP",
+    "AMGN",
+    "ADI",
+    "AMAT",
+    "APP",
+    "ADSK",
+    "ADP",
+    "AXON",
+    "BKR",
+    "BKNG",
+    "CDNS",
+    "CHTR",
+    "CTAS",
+    "CSCO",
+    "CCEP",
+    "CTSH",
+    "CMCSA",
+    "CEG",
+    "CPRT",
+    "CSGP",
+    "CRWD",
+    "CSX",
+    "DDOG",
+    "DXCM",
+    "FANG",
+    "DASH",
+)
 FIVE_DIMENSION_VOTE_FEATURES = (
     "return_continuation__w120",
     "lagged_return_continuation__l252_s20",
@@ -69,10 +128,11 @@ FIVE_DIMENSION_VOTE_FEATURES = (
 
 @pytest.mark.skipif(not DATABASE_URL, reason="STYLE_ROTATION_TEST_DATABASE_URL is not set")
 @pytest.mark.parametrize(
-    ("scenario_key", "selected_features", "configuration_events"),
+    ("scenario_key", "asset_context_key", "selected_features", "configuration_events"),
     (
         (
             "representative",
+            ETF_ASSET_CONTEXT,
             (
                 "return_continuation__w120",
                 "price_cross_above_ma__s1_l200",
@@ -82,6 +142,7 @@ FIVE_DIMENSION_VOTE_FEATURES = (
         ),
         (
             "catalog_parity",
+            ETF_ASSET_CONTEXT,
             (
                 "rsi_relative_strength__w14",
                 "high_skew_regime__w60",
@@ -91,6 +152,7 @@ FIVE_DIMENSION_VOTE_FEATURES = (
         ),
         (
             "single_signal_ma200",
+            ETF_ASSET_CONTEXT,
             ("rsi_relative_strength__w14",),
             (
                 ("select_aggregation_family", {"family_key": "single_signal_identity"}),
@@ -101,6 +163,7 @@ FIVE_DIMENSION_VOTE_FEATURES = (
         ),
         (
             "hierarchical_tail_distribution",
+            ETF_ASSET_CONTEXT,
             ("low_skew_premium__w60", "low_kurtosis_quality__w120"),
             (
                 ("select_aggregation_family", {"family_key": "hierarchical_weighted_mean"}),
@@ -116,6 +179,7 @@ FIVE_DIMENSION_VOTE_FEATURES = (
         ),
         (
             "directional_equal_vote",
+            ETF_ASSET_CONTEXT,
             FIVE_DIMENSION_VOTE_FEATURES,
             (
                 ("select_aggregation_family", {"family_key": "directional_weighted_vote"}),
@@ -131,6 +195,7 @@ FIVE_DIMENSION_VOTE_FEATURES = (
         ),
         (
             "directional_weighted_vote",
+            ETF_ASSET_CONTEXT,
             FIVE_DIMENSION_VOTE_FEATURES,
             (
                 ("select_aggregation_family", {"family_key": "directional_weighted_vote"}),
@@ -144,11 +209,33 @@ FIVE_DIMENSION_VOTE_FEATURES = (
                 ("deselect_aggregation_family", {"family_key": "flat_equal_weight_mean"}),
             ),
         ),
+        (
+            "large_cap_k10",
+            LARGE_CAP_ASSET_CONTEXT,
+            ("rsi_relative_strength__w14",),
+            (
+                (
+                    "set_strategy_parameter_presets",
+                    {
+                        "strategy_key": "cross_section_rank_top_k_large_cap_parity",
+                        "preset_keys": ["k10"],
+                    },
+                ),
+                (
+                    "set_strategy_parameter_presets",
+                    {
+                        "strategy_key": "cross_section_rank_top_k_parity",
+                        "preset_keys": [],
+                    },
+                ),
+            ),
+        ),
     ),
 )
 def test_graph_suite_reaches_typed_portfolio_result(
     tmp_path: Path,
     scenario_key: str,
+    asset_context_key: str,
     selected_features: tuple[str, ...],
     configuration_events: tuple[tuple[str, dict[str, object]], ...],
 ) -> None:
@@ -168,6 +255,7 @@ def test_graph_suite_reaches_typed_portfolio_result(
             draft_key=f"runtime_happy_path_{scenario_key}",
             name=f"v0.22 runtime happy path: {scenario_key}",
             idempotency_key=uuid.uuid4(),
+            asset_context_key=asset_context_key,
         )
         selected = drafts.apply_event(
             draft.graph_draft_id,
@@ -268,6 +356,37 @@ def _publish_runtime_inputs(engine: Engine) -> None:
     asset_catalog = PROJECT_ROOT / "v0.21/catalogs/assets.v0.21.1.json"
     publish_asset_registry(engine, asset_catalog)
     publish_asset_identities(engine, asset_catalog)
+    with engine.connect() as connection:
+        large_cap_security_ids = tuple(
+            connection.scalars(
+                text(
+                    "SELECT security_id FROM catalog.security "
+                    "WHERE security_key=ANY(:keys) ORDER BY array_position(:keys,security_key)"
+                ),
+                {"keys": [symbol.lower() for symbol in LARGE_CAP_SYMBOLS]},
+            )
+        )
+    assert len(large_cap_security_ids) == len(LARGE_CAP_SYMBOLS)
+    universe_time = datetime(2024, 1, 1, 22, tzinfo=UTC)
+    DynamicUniversePublicationService(engine).publish(
+        methodology_key=LARGE_CAP_ASSET_CONTEXT,
+        methodology_version=1,
+        history_version=1,
+        research_mode="exploratory",
+        parameters={"fixture": "v022_large_cap_k10"},
+        snapshots=(
+            UniverseSnapshotSeed(
+                rank_date=date(2024, 1, 1),
+                data_cutoff_at=universe_time,
+                published_at=universe_time,
+                effective_session=date(2024, 1, 2),
+                members=tuple(
+                    UniverseMemberSnapshotSeed(security_id)
+                    for security_id in large_cap_security_ids
+                ),
+            ),
+        ),
+    )
     publish_data_contracts(
         engine, PROJECT_ROOT / "v0.2/catalogs/data_contracts.v0.2.0.json"
     )
@@ -279,7 +398,18 @@ def _publish_runtime_inputs(engine: Engine) -> None:
     header = "session_date,Open,High,Low,Close,Adj Close,Volume,Dividends,Stock Splits\n"
     market_artifacts: list[uuid.UUID] = []
     for ordinal, symbol in enumerate(
-        ("IWF", "IWD", "IWO", "IWN", "SPY", "IEF", "TLT", "TIP", "IAU")
+        (
+            "IWF",
+            "IWD",
+            "IWO",
+            "IWN",
+            "SPY",
+            "IEF",
+            "TLT",
+            "TIP",
+            "IAU",
+            *LARGE_CAP_SYMBOLS,
+        )
     ):
         rows = []
         for index, session in enumerate(generated.sessions):

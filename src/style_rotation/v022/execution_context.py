@@ -249,9 +249,10 @@ class ExecutionDataContextService:
     def _validate_asset_context(
         connection: Connection, snapshot: AssetContextSnapshot
     ) -> _PublishedIdentity:
-        rows = connection.execute(
-            text(
-                """
+        if snapshot.selection_kind == "fixed_asset_set":
+            rows = connection.execute(
+                text(
+                    """
                 SELECT release.asset_registry_release_id,
                        release.artifact_id AS release_artifact_id,
                        release.catalog_version,definition.asset_set_definition_id,
@@ -277,15 +278,84 @@ class ExecutionDataContextService:
                    AND definition.asset_set_definition_id=:definition
                    AND definition.set_key=:context_key
                  ORDER BY member.ordinal
-                """
-            ),
-            {
-                "release": snapshot.asset_registry_release_id,
-                "artifact": snapshot.asset_registry_artifact_id,
-                "definition": snapshot.asset_set_definition_id,
-                "context_key": snapshot.asset_context_key,
-            },
-        ).mappings().all()
+                    """
+                ),
+                {
+                    "release": snapshot.asset_registry_release_id,
+                    "artifact": snapshot.asset_registry_artifact_id,
+                    "definition": snapshot.asset_set_definition_id,
+                    "context_key": snapshot.asset_context_key,
+                },
+            ).mappings().all()
+        else:
+            rows = connection.execute(
+                text(
+                    """
+                    SELECT release.asset_registry_release_id,
+                           release.artifact_id AS release_artifact_id,
+                           release.catalog_version,
+                           definition.asset_set_definition_id,
+                           definition.set_key,definition.set_type,member.ordinal,
+                           security.security_id,security.security_key,
+                           security.legacy_asset_id,profile.instrument_type,
+                           profile.tradability,artifact.artifact_type,artifact.status,
+                           artifact.semantic_fingerprint,
+                           methodology.universe_methodology_id,
+                           methodology.artifact_id AS methodology_artifact_id,
+                           history.universe_history_id,
+                           history.artifact_id AS history_artifact_id,
+                           universe.universe_snapshot_id,universe.effective_session
+                      FROM catalog.asset_registry_release release
+                      JOIN lineage.artifact artifact
+                        ON artifact.artifact_id=release.artifact_id
+                      JOIN catalog.asset_set_definition definition
+                        ON definition.asset_registry_release_id=
+                           release.asset_registry_release_id
+                      JOIN catalog.universe_methodology methodology
+                        ON methodology.methodology_key=definition.set_key
+                      JOIN lineage.artifact methodology_artifact
+                        ON methodology_artifact.artifact_id=methodology.artifact_id
+                       AND methodology_artifact.status='published'
+                      JOIN catalog.universe_history history
+                        ON history.universe_methodology_id=
+                           methodology.universe_methodology_id
+                      JOIN lineage.artifact history_artifact
+                        ON history_artifact.artifact_id=history.artifact_id
+                       AND history_artifact.status='published'
+                      JOIN catalog.universe_snapshot universe
+                        ON universe.universe_history_id=history.universe_history_id
+                      JOIN catalog.universe_snapshot_member member
+                        ON member.universe_snapshot_id=universe.universe_snapshot_id
+                      JOIN catalog.security security
+                        ON security.security_id=member.security_id
+                      JOIN catalog.security_profile profile
+                        ON profile.asset_registry_release_id=
+                           release.asset_registry_release_id
+                       AND profile.security_id=security.security_id
+                     WHERE release.asset_registry_release_id=:release
+                       AND release.artifact_id=:artifact
+                       AND definition.asset_set_definition_id=:definition
+                       AND definition.set_key=:context_key
+                       AND methodology.universe_methodology_id=:methodology
+                       AND methodology.artifact_id=:methodology_artifact
+                       AND history.universe_history_id=:history
+                       AND history.artifact_id=:history_artifact
+                       AND universe.universe_snapshot_id=:snapshot
+                     ORDER BY member.ordinal
+                    """
+                ),
+                {
+                    "release": snapshot.asset_registry_release_id,
+                    "artifact": snapshot.asset_registry_artifact_id,
+                    "definition": snapshot.asset_set_definition_id,
+                    "context_key": snapshot.asset_context_key,
+                    "methodology": snapshot.universe_methodology_id,
+                    "methodology_artifact": snapshot.universe_methodology_artifact_id,
+                    "history": snapshot.universe_history_id,
+                    "history_artifact": snapshot.universe_history_artifact_id,
+                    "snapshot": snapshot.universe_snapshot_id,
+                },
+            ).mappings().all()
         if (
             not rows
             or rows[0]["artifact_type"] != "asset_registry_release"
@@ -295,7 +365,12 @@ class ExecutionDataContextService:
             raise ValueError(
                 "execution_data_context_registry_unpublished: exact published Registry required"
             )
-        if rows[0]["set_type"] != "fixed" or any(
+        expected_set_type = (
+            "fixed"
+            if snapshot.selection_kind == "fixed_asset_set"
+            else "dynamic_methodology"
+        )
+        if rows[0]["set_type"] != expected_set_type or any(
             row["tradability"] == "reference_only" or row["legacy_asset_id"] is None
             for row in rows
         ):
@@ -305,12 +380,26 @@ class ExecutionDataContextService:
             )
         authoritative = {
             "contract_version": CONTRACT_VERSION,
-            "selection_kind": "fixed_asset_set",
+            "selection_kind": snapshot.selection_kind,
             "asset_context_key": rows[0]["set_key"],
             "asset_registry_release_id": str(rows[0]["asset_registry_release_id"]),
             "asset_registry_artifact_id": str(rows[0]["release_artifact_id"]),
             "asset_registry_catalog_version": rows[0]["catalog_version"],
             "asset_set_definition_id": str(rows[0]["asset_set_definition_id"]),
+            **(
+                {
+                    "universe_methodology_id": str(rows[0]["universe_methodology_id"]),
+                    "universe_methodology_artifact_id": str(
+                        rows[0]["methodology_artifact_id"]
+                    ),
+                    "universe_history_id": str(rows[0]["universe_history_id"]),
+                    "universe_history_artifact_id": str(rows[0]["history_artifact_id"]),
+                    "universe_snapshot_id": str(rows[0]["universe_snapshot_id"]),
+                    "universe_effective_session": rows[0]["effective_session"].isoformat(),
+                }
+                if snapshot.selection_kind == "dynamic_universe_snapshot"
+                else {}
+            ),
             "members": [
                 {
                     "ordinal": row["ordinal"],

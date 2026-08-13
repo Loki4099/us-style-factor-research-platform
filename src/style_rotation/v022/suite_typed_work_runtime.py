@@ -1275,6 +1275,7 @@ def _load_strategy_context(
                    preset.artifact_id AS preset_artifact_id,
                    snapshot.artifact_id AS snapshot_artifact_id,
                    execution_context.artifact_id AS execution_context_artifact_id,
+                   execution_context.asset_context_document,
                    aggregation_output.payload_manifest_id AS source_manifest_id,
                    source_manifest.manifest_hash AS source_manifest_hash,
                    source_manifest.artifact_id AS source_manifest_artifact_id
@@ -1322,23 +1323,12 @@ def _load_strategy_context(
         raise V022RuntimeContractError(
             "strategy_work_spec_missing", "Strategy Work lacks its exact frozen Spec"
         )
-    asset_rows = (
-        connection.execute(
-            text(
-                """
-            SELECT security.security_id,security.security_key
-              FROM workspace.v022_compiled_execution_data_context context
-              JOIN catalog.asset_set_member member
-                ON member.asset_set_definition_id=context.asset_set_definition_id
-              JOIN catalog.security security ON security.security_id=member.security_id
-             WHERE context.compiled_execution_data_context_id=:context
-             ORDER BY member.ordinal
-            """
-            ),
-            {"context": row["compiled_execution_data_context_id"]},
-        )
-        .mappings()
-        .all()
+    asset_rows = tuple(
+        {
+            "security_id": uuid.UUID(item["security_id"]),
+            "security_key": item["security_key"],
+        }
+        for item in row["asset_context_document"]["members"]
     )
     values: dict[str, object] = {
         "source_manifest_id": row["source_manifest_id"],

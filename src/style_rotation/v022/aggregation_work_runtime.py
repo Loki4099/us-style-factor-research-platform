@@ -1611,23 +1611,38 @@ def _execution_context_asset_keys(
         ),
         {"context": compiled_execution_data_context_id},
     ).mappings().one()
-    rows = connection.execute(
-        text(
-            """
-            SELECT member.ordinal,security.security_id,security.security_key
-              FROM catalog.asset_set_member member
-              JOIN catalog.security security
-                ON security.security_id=member.security_id
-             WHERE member.asset_set_definition_id=:definition
-             ORDER BY member.ordinal
-            """
-        ),
-        {"definition": context["asset_set_definition_id"]},
-    ).mappings().all()
+    document = context["asset_context_document"]
+    if document.get("selection_kind") == "fixed_asset_set":
+        rows = connection.execute(
+            text(
+                """
+                SELECT member.ordinal,security.security_id,security.security_key
+                  FROM catalog.asset_set_member member
+                  JOIN catalog.security security
+                    ON security.security_id=member.security_id
+                 WHERE member.asset_set_definition_id=:definition
+                 ORDER BY member.ordinal
+                """
+            ),
+            {"definition": context["asset_set_definition_id"]},
+        ).mappings().all()
+    else:
+        rows = connection.execute(
+            text(
+                """
+                SELECT member.ordinal,security.security_id,security.security_key
+                  FROM catalog.universe_snapshot_member member
+                  JOIN catalog.security security
+                    ON security.security_id=member.security_id
+                 WHERE member.universe_snapshot_id=:snapshot
+                 ORDER BY member.ordinal
+                """
+            ),
+            {"snapshot": uuid.UUID(document["universe_snapshot_id"])},
+        ).mappings().all()
     authoritative = tuple(
         (row["security_id"], row["security_key"]) for row in rows
     )
-    document = context["asset_context_document"]
     documented = tuple(
         (uuid.UUID(item["security_id"]), item["security_key"])
         for item in document.get("members", [])

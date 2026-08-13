@@ -38,27 +38,18 @@ class GraphWorkspaceContextResolver:
             raise ValueError(
                 "M3 Graph Workspace currently requires canonical_market_bars exactly"
             )
-        members = connection.execute(
+        definition = connection.execute(
             text(
                 """
                 SELECT release.asset_registry_release_id,release.artifact_id AS release_artifact_id,
                        release.catalog_version,definition.asset_set_definition_id,
-                       definition.set_key,definition.set_type,member.ordinal,
-                       security.security_id,security.security_key,security.legacy_asset_id,
-                       profile.instrument_type,profile.tradability,profile.maturity,
-                       profile.target_maturity
+                       definition.set_key,definition.set_type
                 FROM catalog.asset_registry_release release
                 JOIN lineage.artifact release_artifact
                   ON release_artifact.artifact_id=release.artifact_id
                  AND release_artifact.status='published'
                 JOIN catalog.asset_set_definition definition
                   ON definition.asset_registry_release_id=release.asset_registry_release_id
-                JOIN catalog.asset_set_member member
-                  ON member.asset_set_definition_id=definition.asset_set_definition_id
-                JOIN catalog.security security ON security.security_id=member.security_id
-                JOIN catalog.security_profile profile
-                  ON profile.asset_registry_release_id=release.asset_registry_release_id
-                 AND profile.security_id=security.security_id
                 WHERE definition.set_key=:context
                   AND release.version_number=(
                     SELECT max(latest.version_number)
@@ -67,15 +58,106 @@ class GraphWorkspaceContextResolver:
                       ON latest_artifact.artifact_id=latest.artifact_id
                      AND latest_artifact.status='published'
                   )
-                ORDER BY member.ordinal
                 """
             ),
             {"context": asset_context_key},
-        ).mappings().all()
+        ).mappings().one_or_none()
+        if definition is None:
+            raise LookupError(f"Published Asset Context not found: {asset_context_key}")
+        dynamic_identity: dict[str, Any] = {}
+        if definition["set_type"] == "fixed":
+            members = connection.execute(
+                text(
+                    """
+                    SELECT member.ordinal,security.security_id,security.security_key,
+                           security.legacy_asset_id,profile.instrument_type,
+                           profile.tradability
+                      FROM catalog.asset_set_member member
+                      JOIN catalog.security security
+                        ON security.security_id=member.security_id
+                      JOIN catalog.security_profile profile
+                        ON profile.asset_registry_release_id=:release
+                       AND profile.security_id=security.security_id
+                     WHERE member.asset_set_definition_id=:definition
+                     ORDER BY member.ordinal
+                    """
+                ),
+                {
+                    "release": definition["asset_registry_release_id"],
+                    "definition": definition["asset_set_definition_id"],
+                },
+            ).mappings().all()
+            selection_kind = "fixed_asset_set"
+        elif definition["set_type"] == "dynamic_methodology":
+            snapshot = connection.execute(
+                text(
+                    """
+                    SELECT methodology.universe_methodology_id,
+                           methodology.artifact_id AS methodology_artifact_id,
+                           history.universe_history_id,
+                           history.artifact_id AS history_artifact_id,
+                           snapshot.universe_snapshot_id,snapshot.effective_session
+                      FROM catalog.universe_methodology methodology
+                      JOIN lineage.artifact methodology_artifact
+                        ON methodology_artifact.artifact_id=methodology.artifact_id
+                       AND methodology_artifact.status='published'
+                      JOIN catalog.universe_history history
+                        ON history.universe_methodology_id=
+                           methodology.universe_methodology_id
+                      JOIN lineage.artifact history_artifact
+                        ON history_artifact.artifact_id=history.artifact_id
+                       AND history_artifact.status='published'
+                      JOIN catalog.universe_snapshot snapshot
+                        ON snapshot.universe_history_id=history.universe_history_id
+                     WHERE methodology.methodology_key=:context
+                     ORDER BY history_artifact.created_at DESC,
+                              snapshot.effective_session DESC,
+                              snapshot.universe_snapshot_id
+                     LIMIT 1
+                    """
+                ),
+                {"context": asset_context_key},
+            ).mappings().one_or_none()
+            if snapshot is None:
+                raise LookupError(
+                    f"Published Dynamic Universe Snapshot not found: {asset_context_key}"
+                )
+            members = connection.execute(
+                text(
+                    """
+                    SELECT member.ordinal,security.security_id,security.security_key,
+                           security.legacy_asset_id,profile.instrument_type,
+                           profile.tradability
+                      FROM catalog.universe_snapshot_member member
+                      JOIN catalog.security security
+                        ON security.security_id=member.security_id
+                      JOIN catalog.security_profile profile
+                        ON profile.asset_registry_release_id=:release
+                       AND profile.security_id=security.security_id
+                     WHERE member.universe_snapshot_id=:snapshot
+                     ORDER BY member.ordinal
+                    """
+                ),
+                {
+                    "release": definition["asset_registry_release_id"],
+                    "snapshot": snapshot["universe_snapshot_id"],
+                },
+            ).mappings().all()
+            selection_kind = "dynamic_universe_snapshot"
+            dynamic_identity = {
+                "universe_methodology_id": str(snapshot["universe_methodology_id"]),
+                "universe_methodology_artifact_id": str(
+                    snapshot["methodology_artifact_id"]
+                ),
+                "universe_history_id": str(snapshot["universe_history_id"]),
+                "universe_history_artifact_id": str(snapshot["history_artifact_id"]),
+                "universe_snapshot_id": str(snapshot["universe_snapshot_id"]),
+                "universe_effective_session": snapshot["effective_session"].isoformat(),
+            }
+        else:
+            raise ValueError("Asset Context type is not executable by v0.22")
         if not members:
-            raise LookupError(f"Published fixed Asset Context not found: {asset_context_key}")
-        if members[0]["set_type"] != "fixed":
-            raise ValueError("M3 Graph Workspace currently requires a fixed Asset Context")
+            raise LookupError(f"Asset Context has no frozen members: {asset_context_key}")
         if any(row["legacy_asset_id"] is None for row in members):
             raise LookupError("Asset Context contains a Security without canonical Asset identity")
         if any(row["tradability"] == "reference_only" for row in members):
@@ -116,12 +198,13 @@ class GraphWorkspaceContextResolver:
 
         asset_document: dict[str, Any] = {
             "contract_version": "v0.22.0",
-            "selection_kind": "fixed_asset_set",
+            "selection_kind": selection_kind,
             "asset_context_key": asset_context_key,
-            "asset_registry_release_id": str(members[0]["asset_registry_release_id"]),
-            "asset_registry_artifact_id": str(members[0]["release_artifact_id"]),
-            "asset_registry_catalog_version": members[0]["catalog_version"],
-            "asset_set_definition_id": str(members[0]["asset_set_definition_id"]),
+            "asset_registry_release_id": str(definition["asset_registry_release_id"]),
+            "asset_registry_artifact_id": str(definition["release_artifact_id"]),
+            "asset_registry_catalog_version": definition["catalog_version"],
+            "asset_set_definition_id": str(definition["asset_set_definition_id"]),
+            **dynamic_identity,
             "members": [
                 {
                     "ordinal": row["ordinal"],

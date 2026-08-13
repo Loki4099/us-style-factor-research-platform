@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from typing import Literal
 from uuid import UUID
 
-from pydantic import Field, model_validator
+from pydantic import Field, SerializerFunctionWrapHandler, model_serializer, model_validator
 
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.v022.contracts import Key, SemVer, StrictModel
@@ -41,12 +41,20 @@ class AssetContextMember(StrictModel):
 
 class AssetContextSnapshot(StrictModel):
     contract_version: Literal["v0.22.0"]
-    selection_kind: Literal["fixed_asset_set"]
+    selection_kind: Literal["fixed_asset_set", "dynamic_universe_snapshot"]
     asset_context_key: Key
     asset_registry_release_id: UUID
     asset_registry_artifact_id: UUID
     asset_registry_catalog_version: SemVer
     asset_set_definition_id: UUID
+    universe_methodology_id: UUID | None = None
+    universe_methodology_artifact_id: UUID | None = None
+    universe_history_id: UUID | None = None
+    universe_history_artifact_id: UUID | None = None
+    universe_snapshot_id: UUID | None = None
+    universe_effective_session: str | None = Field(
+        default=None, pattern=r"^\d{4}-\d{2}-\d{2}$"
+    )
     members: tuple[AssetContextMember, ...] = Field(min_length=1)
 
     @model_validator(mode="after")
@@ -55,7 +63,32 @@ class AssetContextSnapshot(StrictModel):
         _unique("Asset Context member Security", [item.security_id for item in self.members])
         if tuple(item.ordinal for item in self.members) != tuple(range(len(self.members))):
             raise ValueError("Asset Context members require canonical contiguous ordinals")
+        dynamic_identity = (
+            self.universe_methodology_id,
+            self.universe_methodology_artifact_id,
+            self.universe_history_id,
+            self.universe_history_artifact_id,
+            self.universe_snapshot_id,
+            self.universe_effective_session,
+        )
+        if self.selection_kind == "fixed_asset_set" and any(
+            item is not None for item in dynamic_identity
+        ):
+            raise ValueError("Fixed Asset Context cannot carry Dynamic Universe identity")
+        if self.selection_kind == "dynamic_universe_snapshot" and any(
+            item is None for item in dynamic_identity
+        ):
+            raise ValueError("Dynamic Asset Context requires its complete Universe Snapshot")
         return self
+
+    @model_serializer(mode="wrap")
+    def serialize_without_inapplicable_identity(
+        self, handler: SerializerFunctionWrapHandler
+    ) -> object:
+        document = handler(self)
+        if isinstance(document, dict):
+            return {key: value for key, value in document.items() if value is not None}
+        return document
 
 
 class DraftIntent(StrictModel):
