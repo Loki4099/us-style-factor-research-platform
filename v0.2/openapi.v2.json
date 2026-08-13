@@ -3809,7 +3809,8 @@
               "deselect_strategy",
               "select_defense",
               "deselect_defense",
-              "set_frequency"
+              "set_frequency",
+              "set_asset_selection"
             ],
             "title": "Event Type",
             "type": "string"

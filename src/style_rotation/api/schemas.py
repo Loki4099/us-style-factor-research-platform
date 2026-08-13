@@ -769,6 +769,7 @@ class GraphDraftEventRequest(ApiModel):
         "select_defense",
         "deselect_defense",
         "set_frequency",
+        "set_asset_selection",
     ]
     event: dict[str, Any]
 

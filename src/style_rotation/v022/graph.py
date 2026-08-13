@@ -41,12 +41,17 @@ class AssetContextMember(StrictModel):
 
 class AssetContextSnapshot(StrictModel):
     contract_version: Literal["v0.22.0"]
-    selection_kind: Literal["fixed_asset_set", "dynamic_universe_snapshot"]
+    selection_kind: Literal[
+        "fixed_asset_set", "dynamic_universe_snapshot", "explicit_security_selection"
+    ]
     asset_context_key: Key
     asset_registry_release_id: UUID
     asset_registry_artifact_id: UUID
     asset_registry_catalog_version: SemVer
-    asset_set_definition_id: UUID
+    asset_set_definition_id: UUID | None = None
+    explicit_asset_selection_id: UUID | None = None
+    explicit_asset_selection_artifact_id: UUID | None = None
+    selection_group: Literal["stock", "fund"] | None = None
     universe_methodology_id: UUID | None = None
     universe_methodology_artifact_id: UUID | None = None
     universe_history_id: UUID | None = None
@@ -79,6 +84,24 @@ class AssetContextSnapshot(StrictModel):
             item is None for item in dynamic_identity
         ):
             raise ValueError("Dynamic Asset Context requires its complete Universe Snapshot")
+        explicit_identity = (
+            self.explicit_asset_selection_id,
+            self.explicit_asset_selection_artifact_id,
+            self.selection_group,
+        )
+        if self.selection_kind == "explicit_security_selection":
+            if self.asset_set_definition_id is not None or any(
+                item is not None for item in dynamic_identity
+            ) or any(item is None for item in explicit_identity):
+                raise ValueError(
+                    "Explicit Asset Context requires only its complete Selection identity"
+                )
+        elif self.asset_set_definition_id is None or any(
+            item is not None for item in explicit_identity
+        ):
+            raise ValueError(
+                "Published Asset Set contexts require one Asset Set and no explicit Selection"
+            )
         return self
 
     @model_serializer(mode="wrap")

@@ -95,6 +95,12 @@ class _ValidatedInput:
     calendar: _PublishedIdentity | None
 
 
+@dataclass(frozen=True, slots=True)
+class _ValidatedAssetContext:
+    registry: _PublishedIdentity
+    selection: _PublishedIdentity | None = None
+
+
 class ExecutionDataContextService:
     """Publish exact immutable execution data identities for one compiled v0.22 Graph."""
 
@@ -128,13 +134,13 @@ class ExecutionDataContextService:
                     "execution_data_context_binding_fingerprint_mismatch: "
                     "document differs from Graph"
                 )
-            registry = self._validate_asset_context(connection, asset_context)
+            validated_context = self._validate_asset_context(connection, asset_context)
             inputs = tuple(
                 self._validate_input(connection, ordinal, item, asset_context)
                 for ordinal, item in enumerate(resolved_binding.bindings)
             )
 
-        dependencies = _dependencies(graph.artifact, registry, inputs)
+        dependencies = _dependencies(graph.artifact, validated_context, inputs)
         semantic_payload = {
             "contract_version": CONTRACT_VERSION,
             "compiled_research_graph_id": str(compiled_research_graph_id),
@@ -158,7 +164,7 @@ class ExecutionDataContextService:
             semantic_payload=semantic_payload,
             dependencies=dependencies,
             graph=graph,
-            registry=registry,
+            validated_context=validated_context,
             inputs=inputs,
         )
         context_id = uuid.uuid5(
@@ -248,7 +254,7 @@ class ExecutionDataContextService:
     @staticmethod
     def _validate_asset_context(
         connection: Connection, snapshot: AssetContextSnapshot
-    ) -> _PublishedIdentity:
+    ) -> _ValidatedAssetContext:
         if snapshot.selection_kind == "fixed_asset_set":
             rows = connection.execute(
                 text(
@@ -287,7 +293,7 @@ class ExecutionDataContextService:
                     "context_key": snapshot.asset_context_key,
                 },
             ).mappings().all()
-        else:
+        elif snapshot.selection_kind == "dynamic_universe_snapshot":
             rows = connection.execute(
                 text(
                     """
@@ -356,6 +362,52 @@ class ExecutionDataContextService:
                     "snapshot": snapshot.universe_snapshot_id,
                 },
             ).mappings().all()
+        else:
+            rows = connection.execute(
+                text(
+                    """
+                    SELECT release.asset_registry_release_id,
+                           release.artifact_id AS release_artifact_id,
+                           release.catalog_version,
+                           selection.explicit_asset_selection_id,
+                           selection.artifact_id AS selection_artifact_id,
+                           selection.selection_group,selection.selection_document,
+                           member.ordinal,
+                           member.security_id,member.security_key,
+                           security.legacy_asset_id,member.instrument_type,
+                           profile.tradability,registry_artifact.artifact_type,
+                           registry_artifact.status,
+                           registry_artifact.semantic_fingerprint,
+                           selection_artifact.status AS selection_status,
+                           selection_artifact.semantic_fingerprint AS selection_semantic_fingerprint
+                      FROM workspace.v022_explicit_asset_selection selection
+                      JOIN lineage.artifact selection_artifact
+                        ON selection_artifact.artifact_id=selection.artifact_id
+                      JOIN catalog.asset_registry_release release
+                        ON release.asset_registry_release_id=selection.asset_registry_release_id
+                      JOIN lineage.artifact registry_artifact
+                        ON registry_artifact.artifact_id=release.artifact_id
+                      JOIN workspace.v022_explicit_asset_selection_member member
+                        ON member.explicit_asset_selection_id=
+                           selection.explicit_asset_selection_id
+                      JOIN catalog.security security ON security.security_id=member.security_id
+                      JOIN catalog.security_profile profile
+                        ON profile.asset_registry_release_id=release.asset_registry_release_id
+                       AND profile.security_id=member.security_id
+                     WHERE selection.explicit_asset_selection_id=:selection
+                       AND selection.artifact_id=:selection_artifact
+                       AND release.asset_registry_release_id=:release
+                       AND release.artifact_id=:registry_artifact
+                     ORDER BY member.ordinal
+                    """
+                ),
+                {
+                    "selection": snapshot.explicit_asset_selection_id,
+                    "selection_artifact": snapshot.explicit_asset_selection_artifact_id,
+                    "release": snapshot.asset_registry_release_id,
+                    "registry_artifact": snapshot.asset_registry_artifact_id,
+                },
+            ).mappings().all()
         if (
             not rows
             or rows[0]["artifact_type"] != "asset_registry_release"
@@ -365,14 +417,21 @@ class ExecutionDataContextService:
             raise ValueError(
                 "execution_data_context_registry_unpublished: exact published Registry required"
             )
-        expected_set_type = (
-            "fixed"
-            if snapshot.selection_kind == "fixed_asset_set"
-            else "dynamic_methodology"
-        )
-        if rows[0]["set_type"] != expected_set_type or any(
+        expected_set_type = {
+            "fixed_asset_set": "fixed",
+            "dynamic_universe_snapshot": "dynamic_methodology",
+        }.get(snapshot.selection_kind)
+        if (
+            expected_set_type is not None and rows[0]["set_type"] != expected_set_type
+        ) or any(
             row["tradability"] == "reference_only" or row["legacy_asset_id"] is None
             for row in rows
+        ) or (
+            snapshot.selection_kind == "explicit_security_selection"
+            and (
+                rows[0]["selection_status"] != "published"
+                or rows[0]["selection_semantic_fingerprint"] is None
+            )
         ):
             raise ValueError(
                 "execution_data_context_asset_context_invalid: "
@@ -381,11 +440,23 @@ class ExecutionDataContextService:
         authoritative = {
             "contract_version": CONTRACT_VERSION,
             "selection_kind": snapshot.selection_kind,
-            "asset_context_key": rows[0]["set_key"],
+            "asset_context_key": snapshot.asset_context_key,
             "asset_registry_release_id": str(rows[0]["asset_registry_release_id"]),
             "asset_registry_artifact_id": str(rows[0]["release_artifact_id"]),
             "asset_registry_catalog_version": rows[0]["catalog_version"],
-            "asset_set_definition_id": str(rows[0]["asset_set_definition_id"]),
+            **(
+                {"asset_set_definition_id": str(rows[0]["asset_set_definition_id"])}
+                if snapshot.selection_kind != "explicit_security_selection"
+                else {
+                    "explicit_asset_selection_id": str(
+                        rows[0]["explicit_asset_selection_id"]
+                    ),
+                    "explicit_asset_selection_artifact_id": str(
+                        rows[0]["selection_artifact_id"]
+                    ),
+                    "selection_group": rows[0]["selection_group"],
+                }
+            ),
             **(
                 {
                     "universe_methodology_id": str(rows[0]["universe_methodology_id"]),
@@ -410,11 +481,25 @@ class ExecutionDataContextService:
                 for row in rows
             ],
         }
+        if snapshot.selection_kind == "explicit_security_selection":
+            authoritative = dict(rows[0]["selection_document"])
         if snapshot.model_dump(mode="json") != authoritative:
             raise ValueError(
                 "execution_data_context_registry_mismatch: document does not reproduce Registry"
             )
-        return _PublishedIdentity(rows[0]["release_artifact_id"], rows[0]["semantic_fingerprint"])
+        return _ValidatedAssetContext(
+            _PublishedIdentity(
+                rows[0]["release_artifact_id"], rows[0]["semantic_fingerprint"]
+            ),
+            (
+                _PublishedIdentity(
+                    rows[0]["selection_artifact_id"],
+                    rows[0]["selection_semantic_fingerprint"],
+                )
+                if snapshot.selection_kind == "explicit_security_selection"
+                else None
+            ),
+        )
 
     @staticmethod
     def _validate_input(
@@ -556,12 +641,14 @@ class ExecutionDataContextService:
                   compiled_execution_data_context_id,artifact_id,
                   compiled_research_graph_id,contract_version,
                   asset_registry_release_id,asset_registry_artifact_id,
-                  asset_set_definition_id,asset_context_fingerprint,
+                  asset_set_definition_id,explicit_asset_selection_id,
+                  explicit_asset_selection_artifact_id,asset_context_fingerprint,
                   resolved_data_binding_fingerprint,asset_context_document,
                   resolved_data_binding_document,input_count,context_fingerprint
                 ) VALUES (
                   :id,:artifact,:graph,:contract,:registry_release,
-                  :registry_artifact,:asset_set,:asset_fingerprint,
+                  :registry_artifact,:asset_set,:explicit_selection,
+                  :explicit_selection_artifact,:asset_fingerprint,
                   :binding_fingerprint,CAST(:asset_document AS jsonb),
                   CAST(:binding_document AS jsonb),:input_count,:context_fingerprint
                 )
@@ -575,6 +662,10 @@ class ExecutionDataContextService:
                 "registry_release": asset_context.asset_registry_release_id,
                 "registry_artifact": asset_context.asset_registry_artifact_id,
                 "asset_set": asset_context.asset_set_definition_id,
+                "explicit_selection": asset_context.explicit_asset_selection_id,
+                "explicit_selection_artifact": (
+                    asset_context.explicit_asset_selection_artifact_id
+                ),
                 "asset_fingerprint": asset_context_fingerprint,
                 "binding_fingerprint": resolved_data_binding_fingerprint,
                 "asset_document": _json(asset_context_document),
@@ -672,13 +763,17 @@ class ExecutionDataContextService:
 
 def _dependencies(
     graph: _PublishedIdentity,
-    registry: _PublishedIdentity,
+    validated_context: _ValidatedAssetContext,
     inputs: tuple[_ValidatedInput, ...],
 ) -> tuple[DependencyInput, ...]:
     result = [
         DependencyInput(graph.artifact_id, "compiled_graph", 0),
-        DependencyInput(registry.artifact_id, "asset_context", 0),
+        DependencyInput(validated_context.registry.artifact_id, "asset_context", 0),
     ]
+    if validated_context.selection is not None:
+        result.append(
+            DependencyInput(validated_context.selection.artifact_id, "asset_selection", 0)
+        )
     seen_datasets: set[uuid.UUID] = set()
     seen_calendars: set[uuid.UUID] = set()
     for item in inputs:
@@ -699,13 +794,18 @@ def _artifact_semantic_fingerprint(
     semantic_payload: object,
     dependencies: tuple[DependencyInput, ...],
     graph: _GraphIdentity,
-    registry: _PublishedIdentity,
+    validated_context: _ValidatedAssetContext,
     inputs: tuple[_ValidatedInput, ...],
 ) -> str:
     fingerprints: dict[uuid.UUID, str] = {
         graph.artifact.artifact_id: graph.artifact.semantic_fingerprint,
-        registry.artifact_id: registry.semantic_fingerprint,
+        validated_context.registry.artifact_id:
+            validated_context.registry.semantic_fingerprint,
     }
+    if validated_context.selection is not None:
+        fingerprints[validated_context.selection.artifact_id] = (
+            validated_context.selection.semantic_fingerprint
+        )
     for item in inputs:
         fingerprints[item.dataset.artifact_id] = item.dataset.semantic_fingerprint
         if item.calendar is not None:

@@ -1604,7 +1604,8 @@ def _execution_context_asset_keys(
     context = connection.execute(
         text(
             """
-            SELECT context.asset_context_document,context.asset_set_definition_id
+            SELECT context.asset_context_document,context.asset_set_definition_id,
+                   context.explicit_asset_selection_id
               FROM workspace.v022_compiled_execution_data_context context
              WHERE context.compiled_execution_data_context_id=:context
             """
@@ -1626,7 +1627,7 @@ def _execution_context_asset_keys(
             ),
             {"definition": context["asset_set_definition_id"]},
         ).mappings().all()
-    else:
+    elif document.get("selection_kind") == "dynamic_universe_snapshot":
         rows = connection.execute(
             text(
                 """
@@ -1639,6 +1640,19 @@ def _execution_context_asset_keys(
                 """
             ),
             {"snapshot": uuid.UUID(document["universe_snapshot_id"])},
+        ).mappings().all()
+    else:
+        rows = connection.execute(
+            text(
+                """
+                SELECT member.ordinal,security.security_id,security.security_key
+                  FROM workspace.v022_explicit_asset_selection_member member
+                  JOIN catalog.security security ON security.security_id=member.security_id
+                 WHERE member.explicit_asset_selection_id=:selection
+                 ORDER BY member.ordinal
+                """
+            ),
+            {"selection": context["explicit_asset_selection_id"]},
         ).mappings().all()
     authoritative = tuple(
         (row["security_id"], row["security_key"]) for row in rows

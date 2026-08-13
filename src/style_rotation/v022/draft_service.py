@@ -503,6 +503,8 @@ class GraphDraftService:
                 release_id,
                 intent,
                 derived,
+                resolved_context.asset_context_document,
+                resolved_context.resolved_data_binding_document,
                 researcher_key,
             )
             response = {"graph_draft_id": str(graph_draft_id), "revision": 1}
@@ -557,18 +559,6 @@ class GraphDraftService:
                 revision=source_revision,
                 lock=False,
             )
-            source_root = (
-                connection.execute(
-                    text(
-                        "SELECT asset_context_fingerprint,resolved_data_binding_fingerprint,"
-                        "asset_context_document,resolved_data_binding_document "
-                        "FROM workspace.v022_graph_draft WHERE graph_draft_id=:draft"
-                    ),
-                    {"draft": source_graph_draft_id},
-                )
-                .mappings()
-                .one()
-            )
             existing_id = connection.scalar(
                 text(
                     "SELECT graph_draft_id FROM workspace.v022_graph_draft "
@@ -607,13 +597,13 @@ class GraphDraftService:
                         "researcher": researcher_key,
                         "key": draft_key,
                         "name": name,
-                        "asset": source_root["asset_context_fingerprint"],
-                        "binding": source_root["resolved_data_binding_fingerprint"],
+                        "asset": sha256_hexdigest(source.asset_context),
+                        "binding": sha256_hexdigest(source.resolved_data_binding),
                         "asset_document": json.dumps(
-                            source_root["asset_context_document"], sort_keys=True
+                            source.asset_context, sort_keys=True
                         ),
                         "binding_document": json.dumps(
-                            source_root["resolved_data_binding_document"], sort_keys=True
+                            source.resolved_data_binding, sort_keys=True
                         ),
                         "source": source_graph_draft_id,
                         "source_revision": source_revision,
@@ -626,6 +616,8 @@ class GraphDraftService:
                     source.catalog_release_id,
                     source.intent,
                     source.derived_view,
+                    source.asset_context,
+                    source.resolved_data_binding,
                     researcher_key,
                 )
                 result = self._get(connection, graph_draft_id, lock=False)
@@ -655,25 +647,14 @@ class GraphDraftService:
         if not 1 <= limit <= 50:
             raise ValueError("Family page limit must be between 1 and 50")
         with self._engine.connect() as connection:
-            root = (
-                connection.execute(
-                    text(
-                        "SELECT resolved_data_binding_fingerprint "
-                        "FROM workspace.v022_graph_draft WHERE graph_draft_id=:draft"
-                    ),
-                    {"draft": graph_draft_id},
-                )
-                .mappings()
-                .one_or_none()
-            )
-            if root is None:
-                raise LookupError("Graph Draft not found")
             snapshot = self._get(connection, graph_draft_id, lock=False)
         token = sha256_hexdigest(
             {
                 "draft_revision": snapshot.revision,
                 "catalog_release_id": snapshot.catalog_release_id,
-                "data_availability_revision": root["resolved_data_binding_fingerprint"],
+                "data_availability_revision": sha256_hexdigest(
+                    snapshot.resolved_data_binding
+                ),
                 "derived_state_fingerprint": snapshot.derived_view["derived_state_fingerprint"],
             }
         )
@@ -777,7 +758,31 @@ class GraphDraftService:
                 raise GraphDraftRevisionConflict(current.revision)
             self._require_current_catalog(connection, current)
             next_intent = self._mutate(current, event_type, event)
-            if next_intent == current.intent:
+            next_context = None
+            if event_type == "set_asset_selection":
+                raw_ids = event.get("security_ids")
+                if not isinstance(raw_ids, list):
+                    raise ValueError("Asset Selection requires a Security id list")
+                next_context = self._context_resolver.resolve_explicit_selection(
+                    connection,
+                    asset_registry_release_id=uuid.UUID(
+                        str(current.asset_context["asset_registry_release_id"])
+                    ),
+                    security_ids=tuple(raw_ids),
+                    data_input_keys=(CANONICAL_MARKET_INPUT,),
+                    created_by=actor_key,
+                )
+            next_asset_context = (
+                next_context.asset_context_document
+                if next_context is not None
+                else current.asset_context
+            )
+            next_binding = (
+                next_context.resolved_data_binding_document
+                if next_context is not None
+                else current.resolved_data_binding
+            )
+            if next_intent == current.intent and next_asset_context == current.asset_context:
                 self._insert_event(
                     connection,
                     graph_draft_id,
@@ -792,7 +797,7 @@ class GraphDraftService:
                 )
                 return GraphDraftEventResult(current, False)
 
-            derived = self._derive(next_intent, current.asset_context)
+            derived = self._derive(next_intent, next_asset_context)
             self._reject_explicit_hard_incompatibility(derived)
             next_revision = current.revision + 1
             self._insert_revision(
@@ -802,14 +807,28 @@ class GraphDraftService:
                 current.catalog_release_id,
                 next_intent,
                 derived,
+                next_asset_context,
+                next_binding,
                 actor_key,
             )
             connection.execute(
                 text(
                     "UPDATE workspace.v022_graph_draft SET current_revision=:revision,"
-                    "updated_at=now() WHERE graph_draft_id=:draft"
+                    "asset_context_fingerprint=:asset_fingerprint,"
+                    "resolved_data_binding_fingerprint=:binding_fingerprint,"
+                    "asset_context_document=CAST(:asset_document AS jsonb),"
+                    "resolved_data_binding_document=CAST(:binding_document AS jsonb),"
+                    "last_compiled_research_graph_id=NULL,updated_at=now() "
+                    "WHERE graph_draft_id=:draft"
                 ),
-                {"revision": next_revision, "draft": graph_draft_id},
+                {
+                    "revision": next_revision,
+                    "asset_fingerprint": sha256_hexdigest(next_asset_context),
+                    "binding_fingerprint": sha256_hexdigest(next_binding),
+                    "asset_document": json.dumps(next_asset_context, sort_keys=True),
+                    "binding_document": json.dumps(next_binding, sort_keys=True),
+                    "draft": graph_draft_id,
+                },
             )
             self._insert_event(
                 connection,
@@ -1039,6 +1058,8 @@ class GraphDraftService:
                 revision_catalog_release_id,
                 next_intent,
                 derived,
+                current.asset_context,
+                current.resolved_data_binding,
                 actor_key,
             )
             connection.execute(
@@ -1147,38 +1168,24 @@ class GraphDraftService:
             blockers = tuple(cast(list[dict[str, Any]], derived["blockers"]))
             if blockers:
                 raise GraphDraftCompilationBlocked(blockers)
-            root = (
-                connection.execute(
-                    text(
-                        """
-                    SELECT catalog_release_id,asset_context_fingerprint,
-                           resolved_data_binding_fingerprint
-                    FROM workspace.v022_graph_draft WHERE graph_draft_id=:draft
-                    """
-                    ),
-                    {"draft": graph_draft_id},
-                )
-                .mappings()
-                .one()
-            )
             release_fingerprint = connection.scalar(
                 text(
                     "SELECT release_fingerprint FROM workspace.v022_catalog_release "
                     "WHERE catalog_release_id=:release"
                 ),
-                {"release": root["catalog_release_id"]},
+                {"release": snapshot.catalog_release_id},
             )
             intent = self._compiler_intent(
                 snapshot,
                 derived,
                 cast(str, release_fingerprint),
-                root["asset_context_fingerprint"],
-                root["resolved_data_binding_fingerprint"],
+                sha256_hexdigest(snapshot.asset_context),
+                sha256_hexdigest(snapshot.resolved_data_binding),
             )
             bridge = self._compiler.ensure_bridge_draft(
                 graph_draft_id=graph_draft_id,
                 graph_draft_revision=snapshot.revision,
-                catalog_release_id=root["catalog_release_id"],
+                catalog_release_id=snapshot.catalog_release_id,
                 intent=intent,
                 actor_key=actor_key,
             )
@@ -1435,6 +1442,9 @@ class GraphDraftService:
             if frequency not in {"weekly", "monthly"}:
                 raise ValueError("Frequency must be weekly or monthly")
             intent["frequency"] = frequency
+        elif event_type == "set_asset_selection":
+            # Asset identity is revision-scoped and resolved transactionally by apply_event.
+            pass
         else:
             raise ValueError(f"Unsupported Graph Draft event: {event_type}")
         return intent
@@ -1539,8 +1549,8 @@ class GraphDraftService:
             root["name"],
             int(revision["revision"]),
             root["status"],
-            cast(dict[str, Any], root["asset_context_document"]),
-            cast(dict[str, Any], root["resolved_data_binding_document"]),
+            cast(dict[str, Any], revision["asset_context_document"]),
+            cast(dict[str, Any], revision["resolved_data_binding_document"]),
             cast(dict[str, Any], revision["intent_document"]),
             cast(dict[str, Any], revision["derived_view_document"]),
             root["cloned_from_graph_draft_id"],
@@ -1555,6 +1565,8 @@ class GraphDraftService:
         catalog_release_id: uuid.UUID,
         intent: dict[str, Any],
         derived: dict[str, Any],
+        asset_context: dict[str, Any],
+        resolved_data_binding: dict[str, Any],
         actor_key: str,
     ) -> None:
         connection.execute(
@@ -1562,9 +1574,13 @@ class GraphDraftService:
                 """
                 INSERT INTO workspace.v022_graph_draft_revision (
                   graph_draft_id,revision,catalog_release_id,intent_document,selection_fingerprint,
-                  derived_state_fingerprint,derived_view_document,created_by
+                  derived_state_fingerprint,derived_view_document,
+                  asset_context_fingerprint,resolved_data_binding_fingerprint,
+                  asset_context_document,resolved_data_binding_document,created_by
                 ) VALUES (:draft,:revision,:release,CAST(:intent AS jsonb),:selection,
-                          :derived_fingerprint,CAST(:derived AS jsonb),:actor)
+                          :derived_fingerprint,CAST(:derived AS jsonb),
+                          :asset_fingerprint,:binding_fingerprint,
+                          CAST(:asset_document AS jsonb),CAST(:binding_document AS jsonb),:actor)
                 """
             ),
             {
@@ -1575,6 +1591,10 @@ class GraphDraftService:
                 "selection": derived["selection_fingerprint"],
                 "derived_fingerprint": derived["derived_state_fingerprint"],
                 "derived": json.dumps(derived, sort_keys=True),
+                "asset_fingerprint": sha256_hexdigest(asset_context),
+                "binding_fingerprint": sha256_hexdigest(resolved_data_binding),
+                "asset_document": json.dumps(asset_context, sort_keys=True),
+                "binding_document": json.dumps(resolved_data_binding, sort_keys=True),
                 "actor": actor_key,
             },
         )

@@ -101,7 +101,7 @@ CONTEXT = CatalogPublicationContext(
 
 class _Reader:
     def database_revision(self) -> str:
-        return "20260813_86_v021_shadow_replay"
+        return "20260813_87_v022_asset_sel"
 
 
 def _publish_workspace_context(engine: Engine) -> None:
@@ -343,6 +343,8 @@ def test_graph_draft_revision_idempotency_and_locked_cascade() -> None:
             event_type="set_frequency",
             event={"frequency": "monthly"},
         )
+
+
     with pytest.raises(GraphDraftIdempotencyConflict):
         service.apply_event(
             draft.graph_draft_id,
@@ -460,6 +462,81 @@ def test_graph_draft_revision_idempotency_and_locked_cascade() -> None:
     assert estimates["backtest_cells"] == (
         bridge["aggregation_instance_count"] + bridge["strategy_branch_count"] * 6
     )
+
+
+@pytest.mark.skipif(not DATABASE_URL, reason="STYLE_ROTATION_TEST_DATABASE_URL is not set")
+def test_explicit_asset_selection_is_revision_scoped_and_compilable() -> None:
+    assert DATABASE_URL is not None
+    reset_database(DATABASE_URL, "style_rotation_test", "test")
+    engine = create_postgres_engine(DATABASE_URL)
+    _publish_workspace_context(engine)
+    publish_catalog_release(engine, CURRENT_MANIFEST, context=CONTEXT)
+    service = GraphDraftService(
+        engine, GraphWorkspacePreviewService.from_manifest(CURRENT_MANIFEST)
+    )
+    draft = service.create(
+        researcher_key="asset_selection_researcher",
+        draft_key="explicit_asset_selection",
+        name="Explicit Asset Selection",
+        idempotency_key=uuid.uuid4(),
+    )
+    with engine.connect() as connection:
+        security_ids = tuple(
+            str(value)
+            for value in connection.scalars(
+                text(
+                    "SELECT DISTINCT security.security_id "
+                    "FROM catalog.security security JOIN data.daily_bar bar "
+                    "ON bar.asset_id=security.legacy_asset_id "
+                    "ORDER BY security.security_id LIMIT 2"
+                )
+            ).all()
+        )
+    selected = service.apply_event(
+        draft.graph_draft_id,
+        expected_revision=1,
+        actor_key="asset_selection_researcher",
+        idempotency_key=uuid.uuid4(),
+        event_type="set_asset_selection",
+        event={"security_ids": list(security_ids)},
+    )
+    assert selected.snapshot.asset_context["selection_kind"] == (
+        "explicit_security_selection"
+    )
+    feature = service.apply_event(
+        draft.graph_draft_id,
+        expected_revision=2,
+        actor_key="asset_selection_researcher",
+        idempotency_key=uuid.uuid4(),
+        event_type="select_feature_occurrence",
+        event={"feature_key": "return_continuation__w120", "stage_no": 3},
+    )
+    compiled = service.compile(
+        draft.graph_draft_id,
+        expected_revision=feature.snapshot.revision,
+        actor_key="asset_selection_researcher",
+        idempotency_key=uuid.uuid4(),
+    )
+    with engine.connect() as connection:
+        old_context = connection.scalar(
+            text(
+                "SELECT asset_context_document "
+                "FROM workspace.v022_graph_draft_revision "
+                "WHERE graph_draft_id=:draft AND revision=1"
+            ),
+            {"draft": draft.graph_draft_id},
+        )
+        execution_context = connection.execute(
+            text(
+                "SELECT asset_set_definition_id,explicit_asset_selection_id "
+                "FROM workspace.v022_compiled_execution_data_context "
+                "WHERE compiled_execution_data_context_id=:context"
+            ),
+            {"context": compiled.compiled_execution_data_context_id},
+        ).mappings().one()
+    assert old_context["selection_kind"] == "fixed_asset_set"
+    assert execution_context["asset_set_definition_id"] is None
+    assert execution_context["explicit_asset_selection_id"] is not None
 
 
 @pytest.mark.skipif(not DATABASE_URL, reason="STYLE_ROTATION_TEST_DATABASE_URL is not set")

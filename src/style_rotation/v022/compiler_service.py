@@ -1178,7 +1178,7 @@ def _validated_asset_context_artifact(
                 "context_key": snapshot.asset_context_key,
             },
         ).mappings().all()
-    else:
+    elif snapshot.selection_kind == "dynamic_universe_snapshot":
         rows = connection.execute(
             text(
                 """
@@ -1243,16 +1243,54 @@ def _validated_asset_context_artifact(
                 "snapshot": snapshot.universe_snapshot_id,
             },
         ).mappings().all()
+    else:
+        rows = connection.execute(
+            text(
+                """
+                SELECT release.asset_registry_release_id,release.artifact_id,
+                       release.catalog_version,selection.explicit_asset_selection_id,
+                       selection.artifact_id AS selection_artifact_id,
+                       selection.selection_group,selection.selection_document,
+                       member.ordinal,member.security_id,
+                       member.security_key,member.instrument_type,
+                       profile.tradability,selection_artifact.status AS selection_status
+                  FROM workspace.v022_explicit_asset_selection selection
+                  JOIN lineage.artifact selection_artifact
+                    ON selection_artifact.artifact_id=selection.artifact_id
+                  JOIN catalog.asset_registry_release release
+                    ON release.asset_registry_release_id=selection.asset_registry_release_id
+                  JOIN workspace.v022_explicit_asset_selection_member member
+                    ON member.explicit_asset_selection_id=
+                       selection.explicit_asset_selection_id
+                  JOIN catalog.security_profile profile
+                    ON profile.asset_registry_release_id=release.asset_registry_release_id
+                   AND profile.security_id=member.security_id
+                 WHERE selection.explicit_asset_selection_id=:selection
+                   AND selection.artifact_id=:selection_artifact
+                   AND release.artifact_id=:registry_artifact
+                 ORDER BY member.ordinal
+                """
+            ),
+            {
+                "selection": snapshot.explicit_asset_selection_id,
+                "selection_artifact": snapshot.explicit_asset_selection_artifact_id,
+                "registry_artifact": snapshot.asset_registry_artifact_id,
+            },
+        ).mappings().all()
     if not rows:
         raise ValueError(
             "asset_context_snapshot_unpublished: frozen Asset Context Registry "
             "identity is not published"
         )
-    expected_set_type = (
-        "fixed" if snapshot.selection_kind == "fixed_asset_set" else "dynamic_methodology"
-    )
-    if rows[0]["set_type"] != expected_set_type or any(
-        row["tradability"] == "reference_only" for row in rows
+    expected_set_type = {
+        "fixed_asset_set": "fixed",
+        "dynamic_universe_snapshot": "dynamic_methodology",
+    }.get(snapshot.selection_kind)
+    if (
+        expected_set_type is not None and rows[0]["set_type"] != expected_set_type
+    ) or any(row["tradability"] == "reference_only" for row in rows) or (
+        snapshot.selection_kind == "explicit_security_selection"
+        and rows[0]["selection_status"] != "published"
     ):
         raise ValueError(
             "asset_context_snapshot_invalid: compiler requires a tradable fixed Asset Context"
@@ -1260,11 +1298,27 @@ def _validated_asset_context_artifact(
     authoritative = {
         "contract_version": "v0.22.0",
         "selection_kind": snapshot.selection_kind,
-        "asset_context_key": rows[0]["set_key"],
+        "asset_context_key": (
+            snapshot.asset_context_key
+            if snapshot.selection_kind == "explicit_security_selection"
+            else rows[0]["set_key"]
+        ),
         "asset_registry_release_id": str(rows[0]["asset_registry_release_id"]),
         "asset_registry_artifact_id": str(rows[0]["artifact_id"]),
         "asset_registry_catalog_version": rows[0]["catalog_version"],
-        "asset_set_definition_id": str(rows[0]["asset_set_definition_id"]),
+        **(
+            {"asset_set_definition_id": str(rows[0]["asset_set_definition_id"])}
+            if snapshot.selection_kind != "explicit_security_selection"
+            else {
+                "explicit_asset_selection_id": str(
+                    rows[0]["explicit_asset_selection_id"]
+                ),
+                "explicit_asset_selection_artifact_id": str(
+                    rows[0]["selection_artifact_id"]
+                ),
+                "selection_group": rows[0]["selection_group"],
+            }
+        ),
         **(
             {
                 "universe_methodology_id": str(rows[0]["universe_methodology_id"]),
@@ -1289,12 +1343,18 @@ def _validated_asset_context_artifact(
             for row in rows
         ],
     }
+    if snapshot.selection_kind == "explicit_security_selection":
+        authoritative = dict(rows[0]["selection_document"])
     if snapshot.model_dump(mode="json") != authoritative:
         raise ValueError(
             "asset_context_snapshot_mismatch: frozen Asset Context does not "
             "reproduce the published Registry"
         )
-    return snapshot.asset_registry_artifact_id
+    return (
+        snapshot.explicit_asset_selection_artifact_id
+        if snapshot.selection_kind == "explicit_security_selection"
+        else snapshot.asset_registry_artifact_id
+    )
 
 
 def _requires_asset_context_snapshot(
