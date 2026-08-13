@@ -10,9 +10,11 @@ from sqlalchemy import Engine, text
 from sqlalchemy.engine import Connection
 
 from style_rotation.core.canonical import sha256_hexdigest
+from style_rotation.lineage.service import ArtifactService
 from style_rotation.v022.aggregation_work_runtime import AggregationWorkExecutor
 from style_rotation.v022.dag import GraphDagService
 from style_rotation.v022.payload_runtime import LocalPayloadObjectStore
+from style_rotation.v022.product_monitoring import OOSMonitoringService
 from style_rotation.v022.product_runtime import ProductDecisionService, RuntimeArtifactSet
 from style_rotation.v022.representative_pipeline_runtime import (
     materialize_representative_processing,
@@ -45,6 +47,7 @@ class ProductDecisionWorkerOutcome:
 class _DueDecision:
     product_enrollment_id: uuid.UUID
     execution_version_id: uuid.UUID
+    monitoring_policy_version_id: uuid.UUID
     configuration_snapshot_id: uuid.UUID
     compiled_research_graph_id: uuid.UUID
     decision_session_id: uuid.UUID
@@ -88,6 +91,7 @@ class ProductDecisionWorker:
             portfolio_input_loader=RepresentativePortfolioMarketInputLoader(engine),
         )
         self._decisions = ProductDecisionService(engine)
+        self._monitoring = OOSMonitoringService(engine)
 
         def materialize_sources(
             compiled_research_graph_id: uuid.UUID,
@@ -135,6 +139,7 @@ class ProductDecisionWorker:
                 quality_document={"state": "missing", "input_frozen": False},
                 reason_codes=("input_data_unavailable_at_cutoff",),
             )
+            self._publish_monitoring(due, signal_coverage="0")
             return ProductDecisionWorkerOutcome(
                 "missing",
                 due.product_enrollment_id,
@@ -178,6 +183,7 @@ class ProductDecisionWorker:
                     quality_document={"state": "missing", "input_frozen": True},
                     reason_codes=("scheduled_session_has_no_strategy_target",),
                 )
+                self._publish_monitoring(due, signal_coverage="0")
                 return ProductDecisionWorkerOutcome(
                     "missing",
                     due.product_enrollment_id,
@@ -204,6 +210,7 @@ class ProductDecisionWorker:
                 },
                 runtime_artifacts=outputs.artifacts,
             )
+            self._publish_monitoring(due, signal_coverage="1")
             return ProductDecisionWorkerOutcome(
                 "completed",
                 due.product_enrollment_id,
@@ -219,6 +226,36 @@ class ProductDecisionWorker:
                 due.decision_session_id,
                 reason=f"{type(error).__name__}: {error}",
             )
+
+    def _publish_monitoring(
+        self, due: _DueDecision, *, signal_coverage: str
+    ) -> None:
+        engine = ArtifactService(self._engine).publish(
+            artifact_type="v022_monitoring_engine_version",
+            artifact_key="v022_product_oos_monitoring_v1",
+            version_number=1,
+            semantic_payload={
+                "contract_version": "v0.22.0",
+                "engine_key": "product_oos_monitoring",
+                "version_number": 1,
+                "metric": "signal_coverage",
+            },
+            content_payload={
+                "contract_version": "v0.22.0",
+                "engine_key": "product_oos_monitoring",
+                "version_number": 1,
+                "metric": "signal_coverage",
+            },
+            reason="publish deterministic v0.22 Product monitoring engine",
+        )
+        self._monitoring.publish(
+            product_enrollment_id=due.product_enrollment_id,
+            monitoring_policy_version_id=due.monitoring_policy_version_id,
+            monitoring_engine_artifact_id=engine.artifact_id,
+            as_of_decision_session_id=due.decision_session_id,
+            known_at=due.decision_cutoff_at,
+            metrics_document={"signal_coverage": signal_coverage},
+        )
 
     def _requested_range(self, due: _DueDecision) -> dict[str, object] | None:
         with self._engine.connect() as connection:
@@ -383,6 +420,7 @@ def _next_due_decision(
         text(
             """
             SELECT enrollment.product_enrollment_id,enrollment.execution_version_id,
+                   enrollment.monitoring_policy_version_id,
                    execution.configuration_snapshot_id,
                    configuration.compiled_research_graph_id,
                    session.decision_session_id,session.session_date,
@@ -402,8 +440,17 @@ def _next_due_decision(
               JOIN product.v022_decision_schedule_session first_session
                 ON first_session.decision_session_id=
                    enrollment.first_eligible_decision_session_id
+              LEFT JOIN LATERAL (
+                SELECT event.to_lifecycle
+                  FROM product.v022_enrollment_lifecycle_event event
+                 WHERE event.product_enrollment_id=enrollment.product_enrollment_id
+                   AND event.effective_at<=:observed_at
+                 ORDER BY event.effective_at DESC,event.sequence_number DESC
+                 LIMIT 1
+              ) lifecycle ON true
              WHERE session.ordinal>=first_session.ordinal
                AND session.decision_cutoff_at<=:observed_at
+               AND coalesce(lifecycle.to_lifecycle,'active')='active'
                AND NOT EXISTS (
                  SELECT 1 FROM product.v022_product_decision decision
                   WHERE decision.execution_version_id=enrollment.execution_version_id
@@ -420,6 +467,7 @@ def _next_due_decision(
     return _DueDecision(
         row["product_enrollment_id"],
         row["execution_version_id"],
+        row["monitoring_policy_version_id"],
         row["configuration_snapshot_id"],
         row["compiled_research_graph_id"],
         row["decision_session_id"],

@@ -10,6 +10,7 @@ from sqlalchemy import Engine, text
 from sqlalchemy.engine import make_url
 
 from style_rotation.api.app import _production_graph_suite_commands
+from style_rotation.api.query import ArtifactQueryService
 from style_rotation.catalog.asset_registry import (
     publish_asset_identities,
     publish_asset_registry,
@@ -435,17 +436,35 @@ def test_graph_suite_reaches_typed_portfolio_result(
             assert product_worker.run_once(
                 observed_at=datetime(2025, 3, 31, 21, tzinfo=UTC)
             ).status == "idle"
+            missing_product_decision = product_worker.run_once(
+                observed_at=datetime(2025, 4, 7, 21, tzinfo=UTC)
+            )
+            assert missing_product_decision.status == "missing"
+            assert missing_product_decision.reason == "input_data_unavailable_at_cutoff"
+            assert product_worker.run_once(
+                observed_at=datetime(2025, 4, 7, 21, tzinfo=UTC)
+            ).status == "idle"
             with engine.connect() as connection:
                 assert connection.scalar(
                     text("SELECT count(*) FROM product.v022_product_enrollment")
                 ) == 1
-                decision = connection.execute(
+                decisions = connection.execute(
                     text(
                         "SELECT decision_status,evidence_class,oos_eligible,"
                         "defense_decision_artifact_id,decision_document,quality_document "
-                        "FROM product.v022_product_decision"
+                        "FROM product.v022_product_decision "
+                        "ORDER BY created_at"
                     )
-                ).mappings().one()
+                ).mappings().all()
+                monitoring = connection.execute(
+                    text(
+                        "SELECT health,eligible_decision_count,completed_decision_count,"
+                        "missing_decision_count FROM product.v022_oos_monitoring_snapshot "
+                        "ORDER BY known_at"
+                    )
+                ).mappings().all()
+            assert len(decisions) == 2
+            decision = decisions[0]
             assert decision["decision_status"] == "completed"
             assert decision["evidence_class"] == "prospective_oos"
             assert decision["oos_eligible"] is True
@@ -454,6 +473,22 @@ def test_graph_suite_reaches_typed_portfolio_result(
                 "raw_open_at_execution"
             )
             assert decision["quality_document"]["market_price_mapping_required"] is True
+            assert decisions[1]["decision_status"] == "missing"
+            assert decisions[1]["decision_document"] == {
+                "decision_session": "2025-04-07",
+                "decision_cutoff_at": "2025-04-07T20:00:00+00:00",
+            }
+            assert len(monitoring) == 2
+            assert monitoring[0]["health"] == "healthy"
+            assert monitoring[1]["eligible_decision_count"] == 2
+            assert monitoring[1]["completed_decision_count"] == 1
+            assert monitoring[1]["missing_decision_count"] == 1
+            detail = ArtifactQueryService(engine).v022_product_identity_detail(
+                uuid.UUID(enrollment["product_enrollment_id"])
+            )
+            assert len(detail["decisions"]) == 2
+            assert detail["decisions"][0]["decision_status"] == "missing"
+            assert len(detail["monitoring_snapshots"]) == 2
     finally:
         engine.dispose()
 

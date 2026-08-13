@@ -157,6 +157,7 @@ function ProductIdentityPanel({ chinese }: { chinese: boolean }) {
         <span>{chinese ? "健康状态" : "Health"}<strong>{selected.health}</strong></span>
         <span>{chinese ? "执行版本" : "Execution version"}<strong>v{selected.execution_version_number}</strong></span>
         <span>{chinese ? "监控快照" : "Monitoring snapshots"}<strong>{detail.data?.monitoring_snapshots.length ?? "—"}</strong></span>
+        <span>{chinese ? "OOS 决策" : "OOS decisions"}<strong>{detail.data?.decisions.length ?? "—"}</strong></span>
         <span>{chinese ? "最近决策" : "Latest decision"}<strong>{text(latestDecision.decision_status, chinese ? "尚无决策" : "No decision")}</strong></span>
         <span>OOS anchor<code>{new Date(selected.oos_anchor_cutoff_at).toLocaleDateString()}</code></span>
       </div>

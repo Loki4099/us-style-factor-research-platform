@@ -9813,6 +9813,14 @@
           "context": {
             "$ref": "#/components/schemas/ApiContext"
           },
+          "decisions": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Decisions",
+            "type": "array"
+          },
           "display": {
             "additionalProperties": true,
             "title": "Display",
@@ -9926,6 +9934,7 @@
           "monitoring_policy",
           "lifecycle_events",
           "monitoring_snapshots",
+          "decisions",
           "latest_decision"
         ],
         "title": "V022ProductIdentityDetailResponse",

@@ -5055,6 +5055,10 @@ export interface components {
              */
             configuration_snapshot_id: string;
             context: components["schemas"]["ApiContext"];
+            /** Decisions */
+            decisions: {
+                [key: string]: unknown;
+            }[];
             /** Display */
             display: {
                 [key: string]: unknown;

@@ -112,6 +112,10 @@ class ProductCandidateService:
                         "lifecycle": "not_enrolled",
                         "automatic_activation": False,
                         "required_next_step": "explicit_product_enrollment",
+                        "minimum_completed_decisions": 1,
+                        "maximum_missing_fraction": "0.50",
+                        "coverage_warning_floor": "0.80",
+                        "coverage_watch_floor": "0.90",
                     },
                 )
                 response = {

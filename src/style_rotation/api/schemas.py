@@ -166,6 +166,7 @@ class V022ProductIdentityDetailResponse(V022ProductIdentityItem):
     monitoring_policy: dict[str, Any]
     lifecycle_events: list[dict[str, Any]]
     monitoring_snapshots: list[dict[str, Any]]
+    decisions: list[dict[str, Any]]
     latest_decision: dict[str, Any] | None
 
 

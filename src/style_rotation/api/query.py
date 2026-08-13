@@ -1184,12 +1184,36 @@ class ArtifactQueryService:
                 .mappings()
                 .one_or_none()
             )
+            decisions = [
+                dict(item)
+                for item in connection.execute(
+                    text(
+                        "SELECT decision.product_decision_id,decision.artifact_id,"
+                        "decision.decision_status,decision.evidence_class,"
+                        "decision.oos_eligible,decision.input_manifest_artifact_id,"
+                        "decision.aggregation_run_artifact_id,"
+                        "decision.strategy_target_artifact_id,"
+                        "decision.defense_decision_artifact_id,"
+                        "decision.merged_target_artifact_id,decision.decision_document,"
+                        "decision.quality_document,decision.reason_codes,"
+                        "decision.decision_fingerprint,session.ordinal,"
+                        "session.session_date,session.decision_cutoff_at "
+                        "FROM product.v022_product_decision decision "
+                        "JOIN product.v022_decision_schedule_session session "
+                        "ON session.decision_session_id=decision.decision_session_id "
+                        "WHERE decision.product_enrollment_id=:enrollment "
+                        "ORDER BY session.ordinal DESC"
+                    ),
+                    {"enrollment": enrollment_id},
+                ).mappings()
+            ]
         return {
             **_v022_product_item(row),
             "qualification": dict(row["qualification_document"]),
             "monitoring_policy": dict(row["monitoring_policy_document"]),
             "lifecycle_events": lifecycle_events,
             "monitoring_snapshots": snapshots,
+            "decisions": decisions,
             "latest_decision": dict(latest_decision_row) if latest_decision_row else None,
         }
 
