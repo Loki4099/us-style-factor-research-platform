@@ -510,6 +510,24 @@ class UnifiedCliTests(unittest.TestCase):
         self.assertEqual(args.v022_capability_key, "v022-product")
         self.assertTrue(args.forever)
 
+    def test_v022_operations_probes_default_to_read_only_observation(self) -> None:
+        with patch(
+            "style_rotation.cli.main._operations_collect_v022_probes", return_value=0
+        ) as command:
+            result = main(
+                [
+                    "operations",
+                    "collect-v022-probes",
+                    "--window-start-at",
+                    "2026-08-01T00:00:00+08:00",
+                    "--window-end-at",
+                    "2026-08-08T00:00:00+08:00",
+                ]
+            )
+
+        self.assertEqual(result, 0)
+        self.assertFalse(command.call_args.args[2])
+
     def test_console_entry_converts_validation_error_to_clean_exit(self) -> None:
         error = StringIO()
         with (

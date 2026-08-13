@@ -140,6 +140,7 @@ from style_rotation.strategy.grid import publish_strategy_target_grid
 from style_rotation.strategy.product_service import publish_strategy_product
 from style_rotation.strategy.service import publish_strategy_catalog
 from style_rotation.strategy.target_publication import StrategyTargetPublicationService
+from style_rotation.v022.operations_probes import OperationsSLOProbeService
 from style_rotation.v022.payload_runtime import LocalPayloadObjectStore
 from style_rotation.v022.recovery_drill import RestoreDrillService, RollbackDrillService
 from style_rotation.v022.release_control import ReleaseControlService, TransitionTarget
@@ -1601,6 +1602,28 @@ def _run_api(host: str, port: int) -> int:
     return 0
 
 
+def _operations_collect_v022_probes(
+    window_start_at: datetime,
+    window_end_at: datetime,
+    publish: bool,
+) -> int:
+    service = OperationsSLOProbeService(
+        create_postgres_engine(get_settings().database_url)
+    )
+    if publish:
+        result = service.publish_window(
+            window_start_at=window_start_at,
+            window_end_at=window_end_at,
+        )
+    else:
+        result = service.observe(
+            window_start_at=window_start_at,
+            window_end_at=window_end_at,
+        )
+    print(json.dumps(asdict(result), indent=2, ensure_ascii=False, default=str))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="style-rotation",
@@ -1736,6 +1759,31 @@ def build_parser() -> argparse.ArgumentParser:
             args.reason,
             tuple(args.evidence),
             args.incident_file,
+        )
+    )
+
+    operations_parser = subparsers.add_parser(
+        "operations", help="Observe and publish v0.22 operational evidence"
+    )
+    operations_subparsers = operations_parser.add_subparsers(
+        dest="operations_command", required=True
+    )
+    operations_probe_parser = operations_subparsers.add_parser(
+        "collect-v022-probes",
+        help="Observe six frozen SLO domains, optionally publishing immutable Measurements",
+    )
+    operations_probe_parser.add_argument(
+        "--window-start-at", required=True, type=_parse_datetime
+    )
+    operations_probe_parser.add_argument(
+        "--window-end-at", required=True, type=_parse_datetime
+    )
+    operations_probe_parser.add_argument(
+        "--publish", action="store_true", help="Publish observed nonempty domain Measurements"
+    )
+    operations_probe_parser.set_defaults(
+        handler=lambda args: _operations_collect_v022_probes(
+            args.window_start_at, args.window_end_at, args.publish
         )
     )
 
