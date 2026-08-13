@@ -6,13 +6,14 @@ import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from functools import partial
-from typing import Literal
+from typing import Any, Literal
 
 from sqlalchemy import Engine, text
 from sqlalchemy.engine import Connection, RowMapping
 
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.lineage.service import ArtifactService, DependencyInput
+from style_rotation.v022.shadow_comparator import V021ShadowReferenceService
 
 RuntimeContract = Literal["v0.21", "v0.22"]
 _HASH = re.compile(r"^[0-9a-f]{64}$")
@@ -78,6 +79,13 @@ class ShadowV022DecisionOutcome:
     status: Literal["idle", "completed"]
     shadow_work_item_id: uuid.UUID | None = None
     product_decision_id: uuid.UUID | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ShadowV021ReferenceOutcome:
+    status: Literal["idle", "completed"]
+    shadow_work_item_id: uuid.UUID | None = None
+    reference_artifact_id: uuid.UUID | None = None
 
 
 class ShadowRuntimeBindingService:
@@ -511,6 +519,7 @@ class ShadowWorkerService:
         claimed_at: datetime | None = None,
         runtime_contract: RuntimeContract | None = None,
         require_v022_product_decision: bool = False,
+        require_v021_monitoring_snapshot: bool = False,
     ) -> ClaimedShadowWork | None:
         worker_id = worker_id.strip()
         known_at = claimed_at or datetime.now(UTC)
@@ -520,6 +529,8 @@ class ShadowWorkerService:
             raise ValueError(f"Unsupported Shadow claim runtime: {runtime_contract}")
         if require_v022_product_decision and runtime_contract != "v0.22":
             raise ValueError("Ready Product Decision filtering requires the v0.22 runtime")
+        if require_v021_monitoring_snapshot and runtime_contract != "v0.21":
+            raise ValueError("Ready monitoring Snapshot filtering requires the v0.21 runtime")
         with self._engine.begin() as connection:
             release_state = connection.scalar(
                 text(
@@ -567,6 +578,27 @@ class ShadowWorkerService:
                                   representative.product_enrollment_id
                               AND decision.decision_session_id=intent.decision_session_id
                          ))
+                         AND (NOT :require_v021_snapshot OR 1 = (
+                           SELECT count(*)
+                             FROM workspace.v022_shadow_runtime_binding binding
+                             JOIN workspace.v022_shadow_representative representative
+                               ON representative.shadow_representative_id=
+                                  binding.shadow_representative_id
+                              AND representative.representative_role='active_product_shadow'
+                             JOIN product.v022_decision_schedule_session session
+                               ON session.decision_session_id=intent.decision_session_id
+                             JOIN product.monitoring_snapshot snapshot
+                              ON snapshot.product_enrollment_id=
+                                  binding.v021_product_enrollment_id
+                              AND snapshot.as_of_session=session.session_date
+                              AND snapshot.known_at>=intent.decision_cutoff_at
+                              AND snapshot.known_at<=:known_at
+                             JOIN lineage.artifact snapshot_artifact
+                               ON snapshot_artifact.artifact_id=snapshot.artifact_id
+                              AND snapshot_artifact.status='published'
+                            WHERE binding.shadow_runtime_binding_id=
+                                  intent.shadow_runtime_binding_id
+                         ))
                        ORDER BY intent.decision_cutoff_at,work.runtime_contract
                        FOR UPDATE OF work SKIP LOCKED LIMIT 1
                     )
@@ -587,6 +619,7 @@ class ShadowWorkerService:
                     "lease_expires": known_at + timedelta(seconds=lease_seconds),
                     "runtime_contract": runtime_contract,
                     "require_v022_decision": require_v022_product_decision,
+                    "require_v021_snapshot": require_v021_monitoring_snapshot,
                 },
             ).mappings().one_or_none()
             if row is None:
@@ -765,6 +798,136 @@ class ShadowV022DecisionWorker:
         if not isinstance(decision_id, uuid.UUID):
             raise ValueError("Claimed v0.22 Shadow work lost its exact Product Decision")
         return decision_id
+
+
+class ShadowV021ReferenceWorker:
+    """Project exact formal v0.21 monitoring decisions into the Shadow contract."""
+
+    def __init__(
+        self,
+        engine: Engine,
+        *,
+        service_principal: str,
+        worker_id: str,
+        capability: RuntimeCapability,
+    ) -> None:
+        if capability.validated().runtime_contract != "v0.21":
+            raise ValueError("Shadow v0.21 Reference worker requires a v0.21 capability")
+        self._engine = engine
+        self._worker_id = worker_id.strip()
+        if not self._worker_id:
+            raise ValueError("Shadow v0.21 Reference worker id is required")
+        self._capability = capability
+        self._work = ShadowWorkerService(engine, service_principal=service_principal)
+        self._references = V021ShadowReferenceService(engine)
+
+    def run_once(self, *, observed_at: datetime | None = None) -> ShadowV021ReferenceOutcome:
+        known_at = observed_at or datetime.now(UTC)
+        if known_at.tzinfo is None:
+            raise ValueError("Shadow v0.21 Reference worker timestamp must be timezone-aware")
+        self._work.register(
+            worker_id=self._worker_id,
+            capabilities=(self._capability,),
+            ttl_seconds=300,
+            registered_at=known_at,
+        )
+        claim = self._work.claim(
+            worker_id=self._worker_id,
+            claimed_at=known_at,
+            runtime_contract="v0.21",
+            require_v021_monitoring_snapshot=True,
+        )
+        if claim is None:
+            return ShadowV021ReferenceOutcome("idle")
+        source = self._source_for_claim(claim, observed_at=known_at)
+        reference = self._references.publish(
+            shadow_runtime_binding_id=source["shadow_runtime_binding_id"],
+            decision_session_id=claim.decision_session_id,
+            decision_document=_v021_reference_document(source),
+            source_artifact_id=source["artifact_id"],
+            known_at=source["known_at"],
+        )
+        self._work.complete(
+            claim,
+            worker_id=self._worker_id,
+            v021_reference_artifact_id=reference.artifact_id,
+            completed_at=known_at,
+        )
+        return ShadowV021ReferenceOutcome(
+            "completed", claim.shadow_work_item_id, reference.artifact_id
+        )
+
+    def _source_for_claim(
+        self, claim: ClaimedShadowWork, *, observed_at: datetime
+    ) -> dict[str, Any]:
+        with self._engine.connect() as connection:
+            rows = connection.execute(
+                text(
+                    """
+                    SELECT binding.shadow_runtime_binding_id,snapshot.artifact_id,
+                           snapshot.data_bundle_artifact_id,snapshot.as_of_session,
+                           snapshot.known_at,snapshot.health,snapshot.metrics,
+                           snapshot.health_components,
+                           next_session.session_date AS recommended_execution_date
+                      FROM workspace.v022_shadow_dual_run_intent intent
+                      JOIN workspace.v022_shadow_runtime_binding binding
+                        ON binding.shadow_runtime_binding_id=intent.shadow_runtime_binding_id
+                      JOIN workspace.v022_shadow_representative representative
+                        ON representative.shadow_representative_id=
+                           binding.shadow_representative_id
+                       AND representative.representative_role='active_product_shadow'
+                      JOIN product.v022_decision_schedule_session session
+                        ON session.decision_session_id=intent.decision_session_id
+                      JOIN product.monitoring_snapshot snapshot
+                       ON snapshot.product_enrollment_id=binding.v021_product_enrollment_id
+                       AND snapshot.as_of_session=session.session_date
+                       AND snapshot.known_at>=intent.decision_cutoff_at
+                       AND snapshot.known_at<=:observed_at
+                      JOIN lineage.artifact snapshot_artifact
+                        ON snapshot_artifact.artifact_id=snapshot.artifact_id
+                       AND snapshot_artifact.status='published'
+                      JOIN data.data_bundle_version bundle
+                        ON bundle.artifact_id=snapshot.data_bundle_artifact_id
+                      JOIN data.data_bundle_member calendar
+                        ON calendar.data_bundle_version_id=bundle.data_bundle_version_id
+                       AND calendar.role='trading_calendar'
+                      LEFT JOIN LATERAL (
+                        SELECT calendar_session.session_date
+                          FROM catalog.calendar_session calendar_session
+                         WHERE calendar_session.calendar_version_id=
+                               calendar.calendar_version_id
+                           AND calendar_session.session_date>snapshot.as_of_session
+                         ORDER BY calendar_session.session_date LIMIT 1
+                      ) next_session ON true
+                     WHERE intent.shadow_dual_run_intent_id=:intent
+                    """
+                ),
+                {
+                    "intent": claim.shadow_dual_run_intent_id,
+                    "observed_at": observed_at,
+                },
+            ).mappings().all()
+        if len(rows) != 1:
+            raise ValueError("v0.21 Shadow work requires one exact monitoring Snapshot")
+        return dict(rows[0])
+
+
+def _v021_reference_document(source: dict[str, Any]) -> dict[str, object]:
+    metrics = dict(source["metrics"])
+    components = dict(source["health_components"])
+    session = source["as_of_session"]
+    completed = metrics.get("pending_decision_date") == session.isoformat()
+    execution = source["recommended_execution_date"] if completed else None
+    return {
+        "decision_status": "completed" if completed else "missing",
+        "decision_session": session.isoformat(),
+        "recommended_execution_date": execution.isoformat() if execution else None,
+        "positions": list(metrics.get("pending_target_holdings") or []),
+        "reason_codes": list(components.get("reason_codes") or []),
+        "source_monitoring_snapshot_artifact_id": str(source["artifact_id"]),
+        "source_data_bundle_artifact_id": str(source["data_bundle_artifact_id"]),
+        "source_known_at": source["known_at"].isoformat(),
+    }
 
 
 def worker_supports(

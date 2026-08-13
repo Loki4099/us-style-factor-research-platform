@@ -230,6 +230,7 @@ class V021ShadowReferenceService:
         shadow_runtime_binding_id: uuid.UUID,
         decision_session_id: uuid.UUID,
         decision_document: dict[str, object],
+        source_artifact_id: uuid.UUID | None = None,
         known_at: datetime | None = None,
     ) -> V021ReferencePublication:
         occurred_at = known_at or datetime.now(UTC)
@@ -261,7 +262,7 @@ class V021ShadowReferenceService:
             ).mappings().one_or_none()
         if identity is None or occurred_at < identity["decision_cutoff_at"]:
             raise ValueError("v0.21 Reference requires its exact due Binding Session")
-        semantic = {
+        semantic: dict[str, object] = {
             "contract_version": "v0.21-shadow-reference-v1",
             "shadow_runtime_binding_id": str(shadow_runtime_binding_id),
             "binding_fingerprint": identity["binding_fingerprint"],
@@ -270,6 +271,8 @@ class V021ShadowReferenceService:
             "decision_document": decision_document,
             "known_at": occurred_at,
         }
+        if source_artifact_id is not None:
+            semantic["source_artifact_id"] = str(source_artifact_id)
         fingerprint = sha256_hexdigest(semantic)
         existing = self._existing(identity["shadow_representative_id"], decision_session_id)
         if existing is not None:
@@ -279,18 +282,23 @@ class V021ShadowReferenceService:
         reference_id = uuid.uuid5(
             uuid.NAMESPACE_URL, f"bird:v0.22:v021-shadow-reference:{fingerprint}"
         )
+        dependencies = [
+            DependencyInput(identity["binding_artifact_id"], "shadow_runtime_binding", 0),
+            DependencyInput(
+                identity["v021_execution_spec_artifact_id"], "v021_execution_spec", 1
+            ),
+        ]
+        if source_artifact_id is not None:
+            dependencies.append(
+                DependencyInput(source_artifact_id, "v021_monitoring_snapshot", 2)
+            )
         publication = self._artifacts.publish(
             artifact_type="v021_shadow_reference_decision",
             artifact_key=fingerprint,
             version_number=1,
             semantic_payload=semantic,
             content_payload=semantic,
-            dependencies=(
-                DependencyInput(identity["binding_artifact_id"], "shadow_runtime_binding", 0),
-                DependencyInput(
-                    identity["v021_execution_spec_artifact_id"], "v021_execution_spec", 1
-                ),
-            ),
+            dependencies=tuple(dependencies),
             reason="publish exact-session v0.21 Shadow Reference Decision",
             draft_writer=partial(
                 self._write,

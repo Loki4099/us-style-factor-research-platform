@@ -1,10 +1,14 @@
 from __future__ import annotations
 
+import uuid
+from datetime import UTC, date, datetime
+
 import pytest
 
 from style_rotation.v022.shadow_dual_run import (
     RuntimeCapability,
     RuntimeContract,
+    _v021_reference_document,
     worker_supports,
 )
 
@@ -64,3 +68,47 @@ def test_one_worker_can_advertise_n_and_n_minus_one_without_cross_claiming() -> 
 def test_invalid_worker_capability_fails_closed(capability: RuntimeCapability) -> None:
     with pytest.raises(ValueError):
         worker_supports(capability, ())
+
+
+def test_v021_monitoring_snapshot_projects_an_exact_shadow_reference() -> None:
+    snapshot_id = uuid.uuid4()
+    bundle_id = uuid.uuid4()
+    document = _v021_reference_document(
+        {
+            "artifact_id": snapshot_id,
+            "data_bundle_artifact_id": bundle_id,
+            "as_of_session": date(2026, 8, 10),
+            "known_at": datetime(2026, 8, 10, 21, tzinfo=UTC),
+            "recommended_execution_date": date(2026, 8, 11),
+            "metrics": {
+                "pending_decision_date": "2026-08-10",
+                "pending_target_holdings": [
+                    {"asset_key": "iwf", "target_weight": "0.5"}
+                ],
+            },
+            "health_components": {"reason_codes": []},
+        }
+    )
+
+    assert document["decision_status"] == "completed"
+    assert document["recommended_execution_date"] == "2026-08-11"
+    assert document["source_monitoring_snapshot_artifact_id"] == str(snapshot_id)
+    assert document["source_data_bundle_artifact_id"] == str(bundle_id)
+
+
+def test_v021_monitoring_interruption_projects_missing_without_a_fake_target() -> None:
+    document = _v021_reference_document(
+        {
+            "artifact_id": uuid.uuid4(),
+            "data_bundle_artifact_id": uuid.uuid4(),
+            "as_of_session": date(2026, 8, 10),
+            "known_at": datetime(2026, 8, 10, 21, tzinfo=UTC),
+            "recommended_execution_date": date(2026, 8, 11),
+            "metrics": {"pending_target_holdings": []},
+            "health_components": {"reason_codes": ["data_contract_interrupted"]},
+        }
+    )
+
+    assert document["decision_status"] == "missing"
+    assert document["recommended_execution_date"] is None
+    assert document["reason_codes"] == ["data_contract_interrupted"]
