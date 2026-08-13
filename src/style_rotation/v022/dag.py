@@ -34,6 +34,7 @@ class PlannedGraphRun:
     graph_run_id: uuid.UUID
     run_fingerprint: str
     work_item_ids: tuple[uuid.UUID, ...]
+    reused: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -77,6 +78,62 @@ class GraphDagService:
         run_id = uuid.uuid4()
         item_ids: dict[str, uuid.UUID] = {}
         with self._engine.begin() as connection:
+            connection.execute(
+                text("SELECT pg_advisory_xact_lock(hashtextextended(:fingerprint,0))"),
+                {"fingerprint": run_fingerprint},
+            )
+            existing_run = (
+                connection.execute(
+                    text(
+                        """
+                        SELECT graph_run_id,compiled_research_graph_id,requested_range,
+                               environment_fingerprint
+                          FROM workspace.v022_graph_run
+                         WHERE run_fingerprint=:fingerprint
+                        """
+                    ),
+                    {"fingerprint": run_fingerprint},
+                )
+                .mappings()
+                .one_or_none()
+            )
+            if existing_run is not None:
+                existing_items = connection.execute(
+                    text(
+                        """
+                        SELECT consumer.occurrence_key,consumer.occurrence_kind,
+                               work.graph_work_item_id,work.execution_fingerprint
+                          FROM workspace.v022_graph_work_consumer consumer
+                          JOIN workspace.v022_graph_work_item work
+                            ON work.graph_work_item_id=consumer.graph_work_item_id
+                         WHERE consumer.graph_run_id=:run
+                        """
+                    ),
+                    {"run": existing_run["graph_run_id"]},
+                ).mappings().all()
+                stored = {item["occurrence_key"]: item for item in existing_items}
+                if (
+                    existing_run["compiled_research_graph_id"]
+                    != compiled_research_graph_id
+                    or existing_run["requested_range"] != requested_range
+                    or existing_run["environment_fingerprint"]
+                    != environment_fingerprint
+                    or set(stored) != set(keys)
+                    or any(
+                        stored[item.occurrence_key]["occurrence_kind"]
+                        != item.occurrence_kind
+                        or stored[item.occurrence_key]["execution_fingerprint"]
+                        != item.execution_fingerprint
+                        for item in work
+                    )
+                ):
+                    raise RuntimeError("Graph Run fingerprint collided with different semantics")
+                return PlannedGraphRun(
+                    existing_run["graph_run_id"],
+                    run_fingerprint,
+                    tuple(stored[key]["graph_work_item_id"] for key in keys),
+                    True,
+                )
             connection.execute(
                 text(
                     """
@@ -232,7 +289,9 @@ class GraphDagService:
                 text("SELECT workspace.v022_mark_graph_ready(:run,:count)"),
                 {"run": run_id, "count": len(work)},
             )
-        return PlannedGraphRun(run_id, run_fingerprint, tuple(item_ids[key] for key in keys))
+        return PlannedGraphRun(
+            run_id, run_fingerprint, tuple(item_ids[key] for key in keys), False
+        )
 
     def claim(
         self, graph_run_id: uuid.UUID, *, worker_key: str, lease_seconds: int = 120

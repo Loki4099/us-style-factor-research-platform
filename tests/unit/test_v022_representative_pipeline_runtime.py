@@ -20,6 +20,7 @@ from style_rotation.v022.representative_pipeline_runtime import (
     PublishedRawPayloadBundle,
     PublishedRepresentativeNodeOutputs,
     RawSnapshotPoint,
+    RepresentativeProcessingMaterialization,
     _CompiledTerminalNode,
     encode_representative_final_signal_parquet,
     execute_representative_snapshot,
@@ -198,6 +199,102 @@ def test_materialize_representative_processing_builds_three_real_node_targets(
     assert set(result.stage3_outputs) == set(FINAL_FEATURE_KEYS)
     assert set(recorded) == set(node_run_ids.values())
     assert set(finished) == set(work_ids)
+
+
+def test_materialize_representative_processing_replays_exact_completed_run(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    from style_rotation.v022 import representative_pipeline_runtime as runtime
+
+    graph_id = uuid.uuid4()
+    context_id = uuid.uuid4()
+    graph_run_id = uuid.uuid4()
+    raw_bundle = PublishedRawPayloadBundle(
+        compiled_execution_data_context_id=context_id,
+        dataset_publication_id=uuid.uuid4(),
+        snapshot_semantic_mode="back_adjusted_historical_research",
+        outputs=tuple(
+            PublishedRawPayload(
+                feature_variant_key=key,
+                feature_version_id=uuid.uuid4(),
+                payload_manifest_id=uuid.uuid4(),
+                manifest_artifact_id=uuid.uuid4(),
+                manifest_hash=character * 64,
+                reused_publication=True,
+            )
+            for key, character in zip(
+                ("adjusted_close", "close_raw", "volume_raw"),
+                ("a", "b", "c"),
+                strict=True,
+            )
+        ),
+    )
+    contract = IncrementalExecutionContract(
+        "full_recompute", ("session_date",), 0, 0, "same_cross_section"
+    )
+    compiled = tuple(
+        _CompiledTerminalNode(
+            feature_variant_key=key,
+            compiled_graph_node_id=uuid.uuid4(),
+            node_version_id=uuid.uuid4(),
+            node_version_artifact_id=uuid.uuid4(),
+            resolved_parameters={},
+            execution_contract=contract,
+            determinism_policy="deterministic",
+            cache_policy="content_addressed",
+            output_port_key="signal_score",
+            execution_fingerprint=character * 64,
+        )
+        for key, character in zip(FINAL_FEATURE_KEYS, ("d", "e", "f"), strict=True)
+    )
+    expected = RepresentativeProcessingMaterialization(
+        graph_run_id=graph_run_id,
+        compiled_research_graph_id=graph_id,
+        compiled_execution_data_context_id=context_id,
+        requested_range={"start": "2025-01-01", "end": "2025-01-02"},
+        raw_payloads=raw_bundle,
+        stage3_outputs={},
+    )
+
+    class FakeDag:
+        def __init__(self, _engine: object) -> None:
+            pass
+
+        def plan_run(self, **_kwargs: object) -> SimpleNamespace:
+            return SimpleNamespace(graph_run_id=graph_run_id, reused=True)
+
+    monkeypatch.setattr(runtime, "GraphDagService", FakeDag)
+    monkeypatch.setattr(
+        runtime, "_execution_context_for_graph", lambda *_: (context_id, uuid.uuid4())
+    )
+    monkeypatch.setattr(
+        runtime,
+        "publish_frozen_market_raw_payloads",
+        lambda *_args, **_kwargs: raw_bundle,
+    )
+    monkeypatch.setattr(
+        runtime,
+        "_load_compiled_terminal_nodes",
+        lambda *_args, **_kwargs: compiled,
+    )
+    monkeypatch.setattr(
+        runtime,
+        "_existing_representative_materialization",
+        lambda *_args, **_kwargs: expected,
+    )
+
+    result = materialize_representative_processing(
+        cast(Any, object()),
+        object_store=LocalPayloadObjectStore(tmp_path),
+        compiled_research_graph_id=graph_id,
+        requested_start=date(2025, 1, 1),
+        requested_end=date(2025, 1, 2),
+        requested_by="test",
+        executor_version="v022-first-slice-runtime-1",
+        environment_fingerprint="1" * 64,
+    )
+
+    assert result is expected
 
 
 def _raw_inputs() -> FrozenRawInputs:

@@ -541,6 +541,16 @@ def materialize_representative_processing(
         environment_fingerprint=environment_fingerprint,
         work=plans,
     )
+    if getattr(graph_run, "reused", False):
+        return _existing_representative_materialization(
+            engine,
+            graph_run_id=graph_run.graph_run_id,
+            compiled_research_graph_id=compiled_research_graph_id,
+            compiled_execution_data_context_id=context_id,
+            requested_range=requested_range,
+            raw_payloads=raw_payloads,
+            compiled=compiled,
+        )
     sessions = _requested_sessions(
         engine,
         dataset_publication_id=raw_payloads.dataset_publication_id,
@@ -669,6 +679,79 @@ def materialize_representative_processing(
         requested_range=requested_range,
         raw_payloads=raw_payloads,
         stage3_outputs=published,
+    )
+
+
+def _existing_representative_materialization(
+    engine: Engine,
+    *,
+    graph_run_id: uuid.UUID,
+    compiled_research_graph_id: uuid.UUID,
+    compiled_execution_data_context_id: uuid.UUID,
+    requested_range: Mapping[str, object],
+    raw_payloads: PublishedRawPayloadBundle,
+    compiled: tuple[_CompiledTerminalNode, ...],
+) -> RepresentativeProcessingMaterialization:
+    with engine.connect() as connection:
+        run = connection.execute(
+            text(
+                "SELECT status FROM workspace.v022_graph_run WHERE graph_run_id=:run"
+            ),
+            {"run": graph_run_id},
+        ).mappings().one()
+        if run["status"] != "completed":
+            raise V022RuntimeContractError(
+                "representative_processing_replay_incomplete",
+                "The exact representative Processing Run exists but is not complete",
+            )
+        bindings = connection.execute(
+            text(
+                """
+                SELECT binding.compiled_graph_node_id,binding.node_run_id,
+                       consumer.occurrence_key,work.execution_fingerprint,
+                       work.status,node.status AS node_status
+                  FROM workspace.v022_graph_work_consumer consumer
+                  JOIN workspace.v022_graph_work_item work
+                    ON work.graph_work_item_id=consumer.graph_work_item_id
+                  JOIN processing.graph_run_node_binding binding
+                    ON binding.graph_run_id=consumer.graph_run_id
+                   AND binding.graph_work_item_id=consumer.graph_work_item_id
+                  JOIN processing.node_run node ON node.node_run_id=binding.node_run_id
+                 WHERE consumer.graph_run_id=:run
+                """
+            ),
+            {"run": graph_run_id},
+        ).mappings().all()
+    expected = {
+        (f"representative:{item.compiled_graph_node_id}", item.execution_fingerprint): item
+        for item in compiled
+    }
+    actual = {(row["occurrence_key"], row["execution_fingerprint"]): row for row in bindings}
+    if set(actual) != set(expected) or any(
+        row["status"] not in {"completed", "reused"} or row["node_status"] != "completed"
+        for row in actual.values()
+    ):
+        raise V022RuntimeContractError(
+            "representative_processing_replay_incomplete",
+            "The exact representative Processing Run lacks its three completed outputs",
+        )
+    outputs = {
+        item.feature_variant_key: _existing_node_output(
+            engine,
+            actual[(f"representative:{item.compiled_graph_node_id}", item.execution_fingerprint)][
+                "node_run_id"
+            ],
+            item.output_port_key,
+        )
+        for item in compiled
+    }
+    return RepresentativeProcessingMaterialization(
+        graph_run_id=graph_run_id,
+        compiled_research_graph_id=compiled_research_graph_id,
+        compiled_execution_data_context_id=compiled_execution_data_context_id,
+        requested_range=requested_range,
+        raw_payloads=raw_payloads,
+        stage3_outputs=outputs,
     )
 
 
