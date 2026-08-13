@@ -134,6 +134,38 @@ class _GraphSuites:
             "suite_mode": "exploratory",
         }
 
+    def results(self, research_suite_id: uuid.UUID) -> dict[str, Any]:
+        assert research_suite_id == self.suite_id
+        return {
+            "research_suite_id": self.suite_id,
+            "compiled_research_graph_id": self.graph_id,
+            "status": "completed",
+            "complete": True,
+            "expected_result_count": 1,
+            "result_count": 1,
+            "results": [
+                {
+                    "research_cell_id": uuid.uuid4(),
+                    "research_suite_branch_id": uuid.uuid4(),
+                    "compiled_strategy_branch_id": uuid.uuid4(),
+                    "configuration_snapshot_id": uuid.uuid4(),
+                    "portfolio_evaluation_data_context_id": uuid.uuid4(),
+                    "result_artifact_id": uuid.uuid4(),
+                    "payload_manifest_id": uuid.uuid4(),
+                    "payload_manifest_artifact_id": uuid.uuid4(),
+                    "result_fingerprint": "c" * 64,
+                    "logical_payload_fingerprint": "d" * 64,
+                    "manifest_hash": "e" * 64,
+                    "outcome": "accepted",
+                    "quality_status": "passed",
+                    "effective_start": "2024-01-02",
+                    "effective_end": "2024-12-31",
+                    "metric_document": {"total_return": 0.1},
+                    "result_document": {"quality": {"outcome": "accepted"}},
+                }
+            ],
+        }
+
 
 class _GraphDrafts:
     def __init__(self, *, replay: bool) -> None:
@@ -259,6 +291,12 @@ def test_graph_suite_uses_v022_admission_and_replays_before_current_release_gate
     assert status.status_code == 200
     assert status.json()["research_suite_id"] == str(suites.suite_id)
     assert status.json()["status_counts"] == {"queued": 9}
+    results = client.get(
+        f"/api/v2/workspace/graph-suites/{suites.suite_id}/results"
+    )
+    assert results.status_code == 200
+    assert results.json()["result_count"] == 1
+    assert results.json()["results"][0]["quality_status"] == "passed"
 
     maintenance = _Admission("maintenance_read_only")
     replay_suites = _GraphSuites(replay=True)

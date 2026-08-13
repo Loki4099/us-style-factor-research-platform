@@ -395,6 +395,75 @@ class SuiteRuntimeCommandService:
             "suite_mode": row["suite_mode"],
         }
 
+    def results(self, research_suite_id: uuid.UUID) -> dict[str, Any]:
+        status = self.status(research_suite_id)
+        with self._engine.connect() as connection:
+            expected = connection.scalar(
+                text(
+                    "SELECT cell_count FROM experiment.v022_research_suite "
+                    "WHERE research_suite_id=:suite"
+                ),
+                {"suite": research_suite_id},
+            )
+            rows = connection.execute(
+                text(
+                    """
+                    WITH selected_run AS (
+                      SELECT binding.graph_run_id
+                        FROM experiment.v022_research_suite_graph_run_binding binding
+                        JOIN workspace.v022_graph_run run
+                          ON run.graph_run_id=binding.graph_run_id
+                       WHERE binding.research_suite_id=:suite
+                       ORDER BY binding.binding_ordinal DESC
+                       LIMIT 1
+                    )
+                    SELECT spec.research_cell_id,spec.research_suite_branch_id,
+                           spec.compiled_strategy_branch_id,
+                           spec.configuration_snapshot_id,
+                           spec.portfolio_evaluation_data_context_id,
+                           result.artifact_id AS result_artifact_id,
+                           result.payload_manifest_id,
+                           result.payload_manifest_artifact_id,
+                           result.result_fingerprint,
+                           result.logical_payload_fingerprint,
+                           result.manifest_hash,result.outcome,result.quality_status,
+                           result.effective_start,result.effective_end,
+                           result.metric_document,result.result_document
+                      FROM selected_run selected
+                      JOIN experiment.v022_suite_runtime_plan plan
+                        ON plan.graph_run_id=selected.graph_run_id
+                      JOIN experiment.v022_portfolio_cell_work_spec spec
+                        ON spec.suite_runtime_plan_id=plan.suite_runtime_plan_id
+                      JOIN experiment.v022_portfolio_cell_runtime_result result
+                        ON result.graph_work_item_id=spec.graph_work_item_id
+                      JOIN lineage.artifact result_artifact
+                        ON result_artifact.artifact_id=result.artifact_id
+                       AND result_artifact.status='published'
+                      JOIN lineage.artifact manifest_artifact
+                        ON manifest_artifact.artifact_id=
+                           result.payload_manifest_artifact_id
+                       AND manifest_artifact.status='published'
+                      JOIN data.payload_manifest manifest
+                        ON manifest.payload_manifest_id=result.payload_manifest_id
+                       AND manifest.materialization_state='materialized'
+                     ORDER BY spec.research_cell_id
+                    """
+                ),
+                {"suite": research_suite_id},
+            ).mappings().all()
+        if not isinstance(expected, int) or expected < 1:
+            raise RuntimeError(f"v0.22 Suite has invalid Cell count: {research_suite_id}")
+        results = [dict(row) for row in rows]
+        return {
+            "research_suite_id": status["research_suite_id"],
+            "compiled_research_graph_id": status["compiled_research_graph_id"],
+            "status": status["status"],
+            "complete": status["complete"],
+            "expected_result_count": expected,
+            "result_count": len(results),
+            "results": results,
+        }
+
 
 class GraphSuiteCommandsAdapter:
     """Structural adapter for ``api.app.GraphSuiteCommands``."""
@@ -410,6 +479,9 @@ class GraphSuiteCommandsAdapter:
 
     def status(self, research_suite_id: uuid.UUID) -> dict[str, Any]:
         return self._service.status(research_suite_id)
+
+    def results(self, research_suite_id: uuid.UUID) -> dict[str, Any]:
+        return self._service.results(research_suite_id)
 
 
 def _suite_key(actor_key: str, idempotency_key: uuid.UUID) -> str:

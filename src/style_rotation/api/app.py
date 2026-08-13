@@ -56,6 +56,7 @@ from style_rotation.api.schemas import (
     GraphDraftEventRequest,
     GraphDraftSnapshotResponse,
     GraphStageFamilyPageResponse,
+    GraphSuiteResultsResponse,
     GraphSuiteStatusResponse,
     GraphSuiteSubmitRequest,
     GraphSuiteSubmitResponse,
@@ -354,6 +355,8 @@ class GraphSuiteCommands(Protocol):
     ) -> dict[str, Any]: ...
 
     def status(self, research_suite_id: uuid.UUID) -> dict[str, Any]: ...
+
+    def results(self, research_suite_id: uuid.UUID) -> dict[str, Any]: ...
 
 
 def _production_graph_suite_commands(
@@ -1694,6 +1697,22 @@ def create_app(
         return GraphSuiteStatusResponse(
             context=_context(), quality=QualitySummary(state="ok"),
             **graph_suites.status(research_suite_id),
+        )
+
+    @app.get(
+        "/api/v2/workspace/graph-suites/{research_suite_id}/results",
+        response_model=GraphSuiteResultsResponse,
+        tags=["workspace-v022", "experiment-v022"],
+    )
+    def graph_suite_results(research_suite_id: uuid.UUID) -> GraphSuiteResultsResponse:
+        if graph_suites is None:
+            raise HTTPException(
+                status_code=503,
+                detail="v0.22 Strategy/Defense/Portfolio Suite runtime is not enabled",
+            )
+        return GraphSuiteResultsResponse(
+            context=_context(), quality=QualitySummary(state="ok"),
+            **graph_suites.results(research_suite_id),
         )
 
     @app.get(

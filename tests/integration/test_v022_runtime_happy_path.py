@@ -119,6 +119,11 @@ def test_representative_graph_suite_reaches_typed_portfolio_result(tmp_path: Pat
 
         assert status["status"] == "completed"
         assert status["terminal"] == status["total"]
+        public_results = commands.results(submitted["research_suite_id"])
+        assert public_results["complete"] is True
+        assert public_results["expected_result_count"] == 1
+        assert public_results["result_count"] == 1
+        assert public_results["results"][0]["quality_status"] == "passed"
         with engine.connect() as connection:
             result = connection.execute(
                 text(

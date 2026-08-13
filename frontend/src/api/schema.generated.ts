@@ -923,6 +923,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/workspace/graph-suites/{research_suite_id}/results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Graph Suite Results */
+        get: operations["graph_suite_results_api_v2_workspace_graph_suites__research_suite_id__results_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/workspace/options": {
         parameters: {
             query?: never;
@@ -2793,6 +2810,117 @@ export interface components {
             selected: boolean;
             /** Version Number */
             version_number: number;
+        };
+        /** GraphSuiteResultItem */
+        GraphSuiteResultItem: {
+            /**
+             * Compiled Strategy Branch Id
+             * Format: uuid
+             */
+            compiled_strategy_branch_id: string;
+            /**
+             * Configuration Snapshot Id
+             * Format: uuid
+             */
+            configuration_snapshot_id: string;
+            /**
+             * Effective End
+             * Format: date
+             */
+            effective_end: string;
+            /**
+             * Effective Start
+             * Format: date
+             */
+            effective_start: string;
+            /** Logical Payload Fingerprint */
+            logical_payload_fingerprint: string;
+            /** Manifest Hash */
+            manifest_hash: string;
+            /** Metric Document */
+            metric_document: {
+                [key: string]: unknown;
+            };
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "accepted" | "data_quality_failed" | "capacity_rejected";
+            /**
+             * Payload Manifest Artifact Id
+             * Format: uuid
+             */
+            payload_manifest_artifact_id: string;
+            /**
+             * Payload Manifest Id
+             * Format: uuid
+             */
+            payload_manifest_id: string;
+            /**
+             * Portfolio Evaluation Data Context Id
+             * Format: uuid
+             */
+            portfolio_evaluation_data_context_id: string;
+            /**
+             * Quality Status
+             * @enum {string}
+             */
+            quality_status: "passed" | "warning" | "failed";
+            /**
+             * Research Cell Id
+             * Format: uuid
+             */
+            research_cell_id: string;
+            /**
+             * Research Suite Branch Id
+             * Format: uuid
+             */
+            research_suite_branch_id: string;
+            /**
+             * Result Artifact Id
+             * Format: uuid
+             */
+            result_artifact_id: string;
+            /** Result Document */
+            result_document: {
+                [key: string]: unknown;
+            };
+            /** Result Fingerprint */
+            result_fingerprint: string;
+        };
+        /** GraphSuiteResultsResponse */
+        GraphSuiteResultsResponse: {
+            /**
+             * Compiled Research Graph Id
+             * Format: uuid
+             */
+            compiled_research_graph_id: string;
+            /** Complete */
+            complete: boolean;
+            context: components["schemas"]["ApiContext"];
+            /**
+             * Contract Version
+             * @default v0.22.0
+             * @constant
+             */
+            contract_version: "v0.22.0";
+            /** Expected Result Count */
+            expected_result_count: number;
+            quality: components["schemas"]["QualitySummary"];
+            /**
+             * Research Suite Id
+             * Format: uuid
+             */
+            research_suite_id: string;
+            /** Result Count */
+            result_count: number;
+            /** Results */
+            results: components["schemas"]["GraphSuiteResultItem"][];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "materializing" | "targeting" | "merging" | "evaluating" | "completed" | "failed" | "cancelled";
         };
         /** GraphSuiteStatusResponse */
         GraphSuiteStatusResponse: {
@@ -7198,6 +7326,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GraphSuiteStatusResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    graph_suite_results_api_v2_workspace_graph_suites__research_suite_id__results_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                research_suite_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphSuiteResultsResponse"];
                 };
             };
             /** @description Validation Error */

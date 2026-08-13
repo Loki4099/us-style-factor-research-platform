@@ -913,6 +913,47 @@ class GraphSuiteStatusResponse(ApiModel):
     suite_mode: Literal["exploratory"] = "exploratory"
 
 
+class GraphSuiteResultItem(ApiModel):
+    research_cell_id: UUID
+    research_suite_branch_id: UUID
+    compiled_strategy_branch_id: UUID
+    configuration_snapshot_id: UUID
+    portfolio_evaluation_data_context_id: UUID
+    result_artifact_id: UUID
+    payload_manifest_id: UUID
+    payload_manifest_artifact_id: UUID
+    result_fingerprint: str
+    logical_payload_fingerprint: str
+    manifest_hash: str
+    outcome: Literal["accepted", "data_quality_failed", "capacity_rejected"]
+    quality_status: Literal["passed", "warning", "failed"]
+    effective_start: date
+    effective_end: date
+    metric_document: dict[str, Any]
+    result_document: dict[str, Any]
+
+
+class GraphSuiteResultsResponse(ApiModel):
+    context: ApiContext
+    quality: QualitySummary
+    contract_version: Literal["v0.22.0"] = "v0.22.0"
+    research_suite_id: UUID
+    compiled_research_graph_id: UUID
+    status: Literal[
+        "materializing",
+        "targeting",
+        "merging",
+        "evaluating",
+        "completed",
+        "failed",
+        "cancelled",
+    ]
+    complete: bool
+    expected_result_count: int = Field(ge=1)
+    result_count: int = Field(ge=0)
+    results: list[GraphSuiteResultItem]
+
+
 class WorkspaceCompileRequest(ApiModel):
     frequency: Literal["weekly", "monthly"]
     asset_security_ids: list[UUID]

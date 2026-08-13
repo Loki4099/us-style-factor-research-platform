@@ -4540,6 +4540,196 @@
         "title": "GraphStrategyParameterPresetOption",
         "type": "object"
       },
+      "GraphSuiteResultItem": {
+        "additionalProperties": false,
+        "properties": {
+          "compiled_strategy_branch_id": {
+            "format": "uuid",
+            "title": "Compiled Strategy Branch Id",
+            "type": "string"
+          },
+          "configuration_snapshot_id": {
+            "format": "uuid",
+            "title": "Configuration Snapshot Id",
+            "type": "string"
+          },
+          "effective_end": {
+            "format": "date",
+            "title": "Effective End",
+            "type": "string"
+          },
+          "effective_start": {
+            "format": "date",
+            "title": "Effective Start",
+            "type": "string"
+          },
+          "logical_payload_fingerprint": {
+            "title": "Logical Payload Fingerprint",
+            "type": "string"
+          },
+          "manifest_hash": {
+            "title": "Manifest Hash",
+            "type": "string"
+          },
+          "metric_document": {
+            "additionalProperties": true,
+            "title": "Metric Document",
+            "type": "object"
+          },
+          "outcome": {
+            "enum": [
+              "accepted",
+              "data_quality_failed",
+              "capacity_rejected"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "payload_manifest_artifact_id": {
+            "format": "uuid",
+            "title": "Payload Manifest Artifact Id",
+            "type": "string"
+          },
+          "payload_manifest_id": {
+            "format": "uuid",
+            "title": "Payload Manifest Id",
+            "type": "string"
+          },
+          "portfolio_evaluation_data_context_id": {
+            "format": "uuid",
+            "title": "Portfolio Evaluation Data Context Id",
+            "type": "string"
+          },
+          "quality_status": {
+            "enum": [
+              "passed",
+              "warning",
+              "failed"
+            ],
+            "title": "Quality Status",
+            "type": "string"
+          },
+          "research_cell_id": {
+            "format": "uuid",
+            "title": "Research Cell Id",
+            "type": "string"
+          },
+          "research_suite_branch_id": {
+            "format": "uuid",
+            "title": "Research Suite Branch Id",
+            "type": "string"
+          },
+          "result_artifact_id": {
+            "format": "uuid",
+            "title": "Result Artifact Id",
+            "type": "string"
+          },
+          "result_document": {
+            "additionalProperties": true,
+            "title": "Result Document",
+            "type": "object"
+          },
+          "result_fingerprint": {
+            "title": "Result Fingerprint",
+            "type": "string"
+          }
+        },
+        "required": [
+          "research_cell_id",
+          "research_suite_branch_id",
+          "compiled_strategy_branch_id",
+          "configuration_snapshot_id",
+          "portfolio_evaluation_data_context_id",
+          "result_artifact_id",
+          "payload_manifest_id",
+          "payload_manifest_artifact_id",
+          "result_fingerprint",
+          "logical_payload_fingerprint",
+          "manifest_hash",
+          "outcome",
+          "quality_status",
+          "effective_start",
+          "effective_end",
+          "metric_document",
+          "result_document"
+        ],
+        "title": "GraphSuiteResultItem",
+        "type": "object"
+      },
+      "GraphSuiteResultsResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "compiled_research_graph_id": {
+            "format": "uuid",
+            "title": "Compiled Research Graph Id",
+            "type": "string"
+          },
+          "complete": {
+            "title": "Complete",
+            "type": "boolean"
+          },
+          "context": {
+            "$ref": "#/components/schemas/ApiContext"
+          },
+          "contract_version": {
+            "const": "v0.22.0",
+            "default": "v0.22.0",
+            "title": "Contract Version",
+            "type": "string"
+          },
+          "expected_result_count": {
+            "minimum": 1.0,
+            "title": "Expected Result Count",
+            "type": "integer"
+          },
+          "quality": {
+            "$ref": "#/components/schemas/QualitySummary"
+          },
+          "research_suite_id": {
+            "format": "uuid",
+            "title": "Research Suite Id",
+            "type": "string"
+          },
+          "result_count": {
+            "minimum": 0.0,
+            "title": "Result Count",
+            "type": "integer"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/GraphSuiteResultItem"
+            },
+            "title": "Results",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "materializing",
+              "targeting",
+              "merging",
+              "evaluating",
+              "completed",
+              "failed",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "context",
+          "quality",
+          "research_suite_id",
+          "compiled_research_graph_id",
+          "status",
+          "complete",
+          "expected_result_count",
+          "result_count",
+          "results"
+        ],
+        "title": "GraphSuiteResultsResponse",
+        "type": "object"
+      },
       "GraphSuiteStatusResponse": {
         "additionalProperties": false,
         "properties": {
@@ -13973,6 +14163,50 @@
           }
         },
         "summary": "Graph Suite Status",
+        "tags": [
+          "workspace-v022",
+          "experiment-v022"
+        ]
+      }
+    },
+    "/api/v2/workspace/graph-suites/{research_suite_id}/results": {
+      "get": {
+        "operationId": "graph_suite_results_api_v2_workspace_graph_suites__research_suite_id__results_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "research_suite_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Research Suite Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphSuiteResultsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Graph Suite Results",
         "tags": [
           "workspace-v022",
           "experiment-v022"
