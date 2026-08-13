@@ -15,6 +15,7 @@ from style_rotation.v022.payload_runtime import LocalPayloadObjectStore
 from style_rotation.v022.representative_pipeline_runtime import (
     materialize_representative_processing,
 )
+from style_rotation.v022.suite_result_evidence import SuiteResultEvidenceService
 from style_rotation.v022.suite_runtime_commands import SuiteRuntimeCommandService
 from style_rotation.v022.suite_typed_work_runtime import (
     RepresentativePortfolioMarketInputLoader,
@@ -66,6 +67,7 @@ class SuiteRuntimeWorker:
             object_root=object_root,
             portfolio_input_loader=RepresentativePortfolioMarketInputLoader(engine),
         )
+        self._evidence = SuiteResultEvidenceService(engine)
 
         def materialize_sources(
             compiled_research_graph_id: uuid.UUID,
@@ -103,6 +105,8 @@ class SuiteRuntimeWorker:
                 claim = self._dag.claim(run_id, worker_key=self._worker_key)
                 if claim is None:
                     status = _run_status(lock_connection, run_id)
+                    if status == "completed":
+                        self._evidence.publish(suite_id)
                     return SuiteRuntimeWorkerOutcome(
                         "completed" if status == "completed" else "processed",
                         suite_id,
@@ -144,6 +148,8 @@ class SuiteRuntimeWorker:
                         "failed", suite_id, run_id, claim.graph_work_item_id
                     )
                 status = _run_status(lock_connection, run_id)
+                if status == "completed":
+                    self._evidence.publish(suite_id)
                 return SuiteRuntimeWorkerOutcome(
                     "completed" if status == "completed" else "processed",
                     suite_id,
@@ -172,6 +178,20 @@ def _lock_next_suite(connection: Connection) -> uuid.UUID | None:
                 ON run.graph_run_id=binding.graph_run_id
              WHERE binding.graph_run_id IS NULL
                 OR run.status IN ('ready','running')
+                OR run.status='completed' AND EXISTS (
+                     SELECT 1
+                       FROM experiment.v022_suite_runtime_plan plan
+                       JOIN experiment.v022_portfolio_cell_work_spec spec
+                         ON spec.suite_runtime_plan_id=plan.suite_runtime_plan_id
+                       JOIN experiment.v022_portfolio_cell_runtime_result result
+                         ON result.graph_work_item_id=spec.graph_work_item_id
+                      WHERE plan.graph_run_id=run.graph_run_id
+                        AND NOT EXISTS (
+                          SELECT 1
+                            FROM experiment.v022_result_evidence_snapshot evidence
+                           WHERE evidence.result_artifact_id=result.artifact_id
+                        )
+                   )
              ORDER BY suite.created_at,suite.research_suite_id
              LIMIT 32
             """
@@ -200,7 +220,23 @@ def _latest_active_run(
                   JOIN workspace.v022_graph_run run
                     ON run.graph_run_id=binding.graph_run_id
                  WHERE binding.research_suite_id=:suite
-                   AND run.status IN ('ready','running')
+                   AND (
+                     run.status IN ('ready','running') OR
+                     run.status='completed' AND EXISTS (
+                       SELECT 1
+                         FROM experiment.v022_suite_runtime_plan plan
+                         JOIN experiment.v022_portfolio_cell_work_spec spec
+                           ON spec.suite_runtime_plan_id=plan.suite_runtime_plan_id
+                         JOIN experiment.v022_portfolio_cell_runtime_result result
+                           ON result.graph_work_item_id=spec.graph_work_item_id
+                        WHERE plan.graph_run_id=run.graph_run_id
+                          AND NOT EXISTS (
+                            SELECT 1
+                              FROM experiment.v022_result_evidence_snapshot evidence
+                             WHERE evidence.result_artifact_id=result.artifact_id
+                          )
+                     )
+                   )
                  ORDER BY run.created_at DESC LIMIT 1
                 """
             ),

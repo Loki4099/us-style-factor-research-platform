@@ -323,7 +323,8 @@ def test_graph_suite_reaches_typed_portfolio_result(
             result = connection.execute(
                 text(
                     """
-                    SELECT result.result_fingerprint,manifest.materialization_state,
+                    SELECT result.artifact_id AS result_artifact_id,
+                           result.result_fingerprint,manifest.materialization_state,
                            result.quality_status
                       FROM experiment.v022_research_suite suite
                       JOIN experiment.v022_research_suite_graph_run_binding binding
@@ -345,6 +346,15 @@ def test_graph_suite_reaches_typed_portfolio_result(
         assert len(result["result_fingerprint"]) == 64
         assert result["materialization_state"] == "materialized"
         assert result["quality_status"] == "passed"
+        with engine.connect() as connection:
+            evidence_count = connection.scalar(
+                text(
+                    "SELECT count(*) FROM experiment.v022_result_evidence_snapshot "
+                    "WHERE result_artifact_id=:result"
+                ),
+                {"result": result["result_artifact_id"]},
+            )
+        assert evidence_count == 1
     finally:
         engine.dispose()
 
