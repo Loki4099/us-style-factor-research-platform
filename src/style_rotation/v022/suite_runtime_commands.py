@@ -30,6 +30,7 @@ BACK_ADJUSTED_RESEARCH_SEMANTICS: dict[str, object] = {
     "known_at_rule": "xnys_session_close_at_utc",
     "product_warning_required": True,
 }
+RESEARCH_DATA_BUNDLE_KEY = "us_style_daily_research_bundle"
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,6 +70,15 @@ class _EvaluationInput:
     calendar_artifact_id: uuid.UUID | None
     coverage_start: date
     coverage_end: date
+
+
+@dataclass(frozen=True, slots=True)
+class _EvaluationBundle:
+    data_bundle_version_id: uuid.UUID
+    data_bundle_artifact_id: uuid.UUID
+    reserve: _EvaluationInput
+    reserve_return_model_version_id: uuid.UUID
+    reserve_return_model_artifact_id: uuid.UUID
 
 
 @dataclass(frozen=True, slots=True)
@@ -485,8 +495,8 @@ def _publish_evaluation_contexts(
     if not policy:
         raise ValueError("Suite evaluation policy is empty")
     benchmark = _benchmark_input(connection, research_suite_id)
-    reserve, reserve_model_id, reserve_model_artifact_id = _reserve_input(
-        connection, research_suite_id
+    bundle = _reserve_input(
+        connection, research_suite_id, benchmark=benchmark
     )
     benchmark_asset_id = cast(
         uuid.UUID,
@@ -502,9 +512,7 @@ def _publish_evaluation_contexts(
             policy_context_fingerprint=row["context_fingerprint"],
             benchmark_asset_id=benchmark_asset_id,
             benchmark=benchmark,
-            reserve=reserve,
-            reserve_model_id=reserve_model_id,
-            reserve_model_artifact_id=reserve_model_artifact_id,
+            bundle=bundle,
         )
         cells = connection.scalars(
             text(
@@ -534,10 +542,10 @@ def _publish_evaluation_contexts(
 def _benchmark_input(
     connection: Connection, research_suite_id: uuid.UUID
 ) -> _EvaluationInput:
-    row = connection.execute(
+    rows = connection.execute(
         text(
             """
-            SELECT input.dataset_publication_id,input.dataset_artifact_id,
+            SELECT DISTINCT input.dataset_publication_id,input.dataset_artifact_id,
                    artifact.semantic_fingerprint AS dataset_fingerprint,
                    input.calendar_version_id,input.calendar_artifact_id,
                    publication.coverage_start,publication.coverage_end
@@ -551,71 +559,130 @@ def _benchmark_input(
               JOIN data.dataset_publication publication
                 ON publication.dataset_publication_id=
                    input.dataset_publication_id
+               AND publication.artifact_id=input.dataset_artifact_id
                AND publication.value_kind='daily_bar'
               JOIN lineage.artifact artifact
                 ON artifact.artifact_id=input.dataset_artifact_id
                AND artifact.status='published'
-              JOIN catalog.security spy_security
-                ON spy_security.security_key='spy'
+              JOIN catalog.calendar_version calendar
+                ON calendar.calendar_version_id=input.calendar_version_id
+               AND calendar.artifact_id=input.calendar_artifact_id
+              JOIN lineage.artifact calendar_artifact
+                ON calendar_artifact.artifact_id=calendar.artifact_id
+               AND calendar_artifact.status='published'
               JOIN catalog.asset spy
-                ON spy.asset_id=spy_security.legacy_asset_id
-               AND spy.asset_key='spy'
+                ON spy.asset_key='spy'
              WHERE suite.research_suite_id=:suite
-               AND input.security_ids ? spy_security.security_id::text
+               AND input.input_key='canonical_market_bars'
                AND EXISTS (
                  SELECT 1 FROM data.daily_bar bar
                   WHERE bar.dataset_publication_id=input.dataset_publication_id
                     AND bar.asset_id=spy.asset_id
                )
-             ORDER BY input.ordinal
-             LIMIT 1
-            """
-        ),
-        {"suite": research_suite_id},
-    ).mappings().one_or_none()
-    if row is None:
-        raise ValueError("Suite requires one exact SPY daily-bar evaluation input")
-    return _evaluation_input(row)
-
-
-def _reserve_input(
-    connection: Connection, research_suite_id: uuid.UUID
-) -> tuple[_EvaluationInput, uuid.UUID, uuid.UUID]:
-    rows = connection.execute(
-        text(
-            """
-            SELECT DISTINCT input.dataset_publication_id,input.dataset_artifact_id,
-                   dataset.semantic_fingerprint AS dataset_fingerprint,
-                   input.calendar_version_id,input.calendar_artifact_id,
-                   publication.coverage_start,publication.coverage_end,
-                   context.reserve_return_model_version_id,
-                   context.reserve_return_model_artifact_id
-              FROM experiment.v022_research_suite_branch suite_branch
-              JOIN experiment.v022_configuration_execution_context_binding binding
-                ON binding.configuration_snapshot_id=
-                   suite_branch.configuration_snapshot_id
-              JOIN defense.v022_compiled_defense_execution_context context
-                ON context.compiled_defense_execution_context_id=
-                   binding.compiled_defense_execution_context_id
-              JOIN defense.v022_compiled_defense_execution_data_input input
-                ON input.compiled_defense_execution_context_id=
-                   context.compiled_defense_execution_context_id
-               AND input.input_role='reserve_accrual'
-              JOIN data.dataset_publication publication
-                ON publication.dataset_publication_id=input.dataset_publication_id
-               AND publication.value_kind='reserve_return'
-              JOIN lineage.artifact dataset
-                ON dataset.artifact_id=input.dataset_artifact_id
-               AND dataset.status='published'
-             WHERE suite_branch.research_suite_id=:suite
             """
         ),
         {"suite": research_suite_id},
     ).mappings().all()
     if len(rows) != 1:
-        raise ValueError("Suite requires one exact shared Reserve evaluation input")
+        raise ValueError(
+            "Suite requires one unambiguous exact SPY daily-bar evaluation input"
+        )
+    return _evaluation_input(rows[0])
+
+
+def _reserve_input(
+    connection: Connection,
+    research_suite_id: uuid.UUID,
+    *,
+    benchmark: _EvaluationInput,
+) -> _EvaluationBundle:
+    rows = connection.execute(
+        text(
+            """
+            SELECT bundle.data_bundle_version_id,
+                   bundle.artifact_id AS bundle_artifact_id,
+                   publication.dataset_publication_id,
+                   publication.artifact_id AS dataset_artifact_id,
+                   dataset.semantic_fingerprint AS dataset_fingerprint,
+                   publication.calendar_version_id,
+                   calendar.artifact_id AS calendar_artifact_id,
+                   publication.coverage_start,publication.coverage_end,
+                   model.reserve_return_model_version_id,
+                   model.artifact_id AS reserve_return_model_artifact_id
+              FROM experiment.v022_research_suite suite
+              JOIN workspace.v022_compiled_execution_data_context risk_context
+                ON risk_context.compiled_research_graph_id=
+                   suite.compiled_research_graph_id
+              JOIN workspace.v022_compiled_execution_data_input risk_input
+                ON risk_input.compiled_execution_data_context_id=
+                   risk_context.compiled_execution_data_context_id
+               AND risk_input.input_key='canonical_market_bars'
+              JOIN data.data_bundle_member market_member
+                ON market_member.dataset_publication_id=
+                   risk_input.dataset_publication_id
+               AND market_member.role='canonical_market'
+              JOIN data.data_bundle_version bundle
+                ON bundle.data_bundle_version_id=
+                   market_member.data_bundle_version_id
+              JOIN data.data_bundle_definition definition
+                ON definition.data_bundle_definition_id=
+                   bundle.data_bundle_definition_id
+               AND definition.bundle_key=:bundle_key
+              JOIN lineage.artifact bundle_artifact
+                ON bundle_artifact.artifact_id=bundle.artifact_id
+               AND bundle_artifact.status='published'
+              JOIN data.data_bundle_member reserve_member
+                ON reserve_member.data_bundle_version_id=
+                   bundle.data_bundle_version_id
+               AND reserve_member.role='reserve_return'
+              JOIN data.dataset_publication publication
+                ON publication.dataset_publication_id=
+                   reserve_member.dataset_publication_id
+               AND publication.dataset_key='dgs3mo_reserve_return'
+               AND publication.value_kind='reserve_return'
+              JOIN lineage.artifact dataset
+                ON dataset.artifact_id=publication.artifact_id
+               AND dataset.status='published'
+              JOIN catalog.calendar_version calendar
+                ON calendar.calendar_version_id=
+                   publication.calendar_version_id
+              JOIN lineage.artifact calendar_artifact
+                ON calendar_artifact.artifact_id=calendar.artifact_id
+               AND calendar_artifact.status='published'
+              JOIN lineage.artifact_dependency model_dependency
+                ON model_dependency.artifact_id=publication.artifact_id
+               AND model_dependency.role='reserve_model'
+               AND model_dependency.ordinal=2
+              JOIN experiment.reserve_return_model_version model
+                ON model.artifact_id=
+                   model_dependency.depends_on_artifact_id
+              JOIN lineage.artifact model_artifact
+                ON model_artifact.artifact_id=model.artifact_id
+               AND model_artifact.status='published'
+             WHERE suite.research_suite_id=:suite
+               AND risk_input.dataset_publication_id=:benchmark_publication
+               AND EXISTS (
+                 SELECT 1 FROM data.reserve_return reserve
+                  WHERE reserve.dataset_publication_id=
+                        publication.dataset_publication_id
+               )
+            """
+        ),
+        {
+            "suite": research_suite_id,
+            "bundle_key": RESEARCH_DATA_BUNDLE_KEY,
+            "benchmark_publication": benchmark.dataset_publication_id,
+        },
+    ).mappings().all()
+    if len(rows) != 1:
+        raise ValueError(
+            "Suite requires one unambiguous published Bundle with the exact "
+            "market, Calendar, Reserve, and Reserve Model identities"
+        )
     row = rows[0]
-    return (
+    return _EvaluationBundle(
+        row["data_bundle_version_id"],
+        row["bundle_artifact_id"],
         _evaluation_input(row),
         row["reserve_return_model_version_id"],
         row["reserve_return_model_artifact_id"],
@@ -644,10 +711,11 @@ def _publish_evaluation_context(
     policy_context_fingerprint: str,
     benchmark_asset_id: uuid.UUID,
     benchmark: _EvaluationInput,
-    reserve: _EvaluationInput,
-    reserve_model_id: uuid.UUID,
-    reserve_model_artifact_id: uuid.UUID,
+    bundle: _EvaluationBundle,
 ) -> _EvaluationContextPublication:
+    reserve = bundle.reserve
+    reserve_model_id = bundle.reserve_return_model_version_id
+    reserve_model_artifact_id = bundle.reserve_return_model_artifact_id
     coverage_start = max(benchmark.coverage_start, reserve.coverage_start)
     coverage_end = min(benchmark.coverage_end, reserve.coverage_end)
     if coverage_start > coverage_end:
@@ -656,6 +724,8 @@ def _publish_evaluation_context(
         "policy_key": "point_in_time_known_at_v1",
         **BACK_ADJUSTED_RESEARCH_SEMANTICS,
         "benchmark_dataset_publication_id": str(benchmark.dataset_publication_id),
+        "data_bundle_version_id": str(bundle.data_bundle_version_id),
+        "data_bundle_artifact_id": str(bundle.data_bundle_artifact_id),
         "reserve_dataset_publication_id": str(reserve.dataset_publication_id),
         "reserve_return_model_version_id": str(reserve_model_id),
     }
@@ -679,6 +749,8 @@ def _publish_evaluation_context(
         "evaluation_policy_context_fingerprint": policy_context_fingerprint,
         "benchmark_asset_id": str(benchmark_asset_id),
         "benchmark_dataset_publication_id": str(benchmark.dataset_publication_id),
+        "data_bundle_version_id": str(bundle.data_bundle_version_id),
+        "data_bundle_artifact_id": str(bundle.data_bundle_artifact_id),
         "reserve_dataset_publication_id": str(reserve.dataset_publication_id),
         "reserve_return_model_version_id": str(reserve_model_id),
         "coverage_start": coverage_start,
@@ -697,10 +769,11 @@ def _publish_evaluation_context(
         DependencyInput(reserve_model_artifact_id, "reserve_return_model", 2),
         DependencyInput(reserve.dataset_artifact_id, "reserve_dataset", 3),
         DependencyInput(policy_artifact_id, "evaluation_policy", 4),
+        DependencyInput(bundle.data_bundle_artifact_id, "evaluation_data_bundle", 5),
     ]
     if reserve.calendar_artifact_id is not None:
         dependencies.append(
-            DependencyInput(reserve.calendar_artifact_id, "reserve_calendar", 5)
+            DependencyInput(reserve.calendar_artifact_id, "reserve_calendar", 6)
         )
 
     def write(
@@ -715,6 +788,7 @@ def _publish_evaluation_context(
                   benchmark_asset_id,benchmark_asset_key,
                   benchmark_dataset_publication_id,benchmark_dataset_artifact_id,
                   benchmark_calendar_version_id,benchmark_calendar_artifact_id,
+                  data_bundle_version_id,data_bundle_artifact_id,
                   reserve_return_model_version_id,reserve_return_model_artifact_id,
                   reserve_dataset_publication_id,reserve_dataset_artifact_id,
                   reserve_calendar_version_id,reserve_calendar_artifact_id,
@@ -723,7 +797,8 @@ def _publish_evaluation_context(
                 ) VALUES (
                   :id,:artifact,:policy,:ordinal,:benchmark_asset,'spy',
                   :benchmark_publication,:benchmark_artifact,:benchmark_calendar,
-                  :benchmark_calendar_artifact,:reserve_model,:reserve_model_artifact,
+                  :benchmark_calendar_artifact,:bundle_version,:bundle_artifact,
+                  :reserve_model,:reserve_model_artifact,
                   :reserve_publication,:reserve_artifact,:reserve_calendar,
                   :reserve_calendar_artifact,:coverage_start,:coverage_end,
                   CAST(:pit AS jsonb),CAST(:common AS jsonb),:fingerprint,
@@ -741,6 +816,8 @@ def _publish_evaluation_context(
                 "benchmark_artifact": benchmark.dataset_artifact_id,
                 "benchmark_calendar": benchmark.calendar_version_id,
                 "benchmark_calendar_artifact": benchmark.calendar_artifact_id,
+                "bundle_version": bundle.data_bundle_version_id,
+                "bundle_artifact": bundle.data_bundle_artifact_id,
                 "reserve_model": reserve_model_id,
                 "reserve_model_artifact": reserve_model_artifact_id,
                 "reserve_publication": reserve.dataset_publication_id,

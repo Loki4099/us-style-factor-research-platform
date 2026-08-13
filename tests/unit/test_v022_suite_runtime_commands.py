@@ -1,14 +1,18 @@
 from __future__ import annotations
 
 import uuid
+from datetime import date
 from typing import Any, cast
 
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.v022.suite_runtime_commands import (
     BACK_ADJUSTED_RESEARCH_SEMANTICS,
+    RESEARCH_DATA_BUNDLE_KEY,
     SuiteRuntimeCommandService,
     SuiteRuntimeSubmission,
+    _benchmark_input,
     _public_status,
+    _reserve_input,
 )
 
 
@@ -23,6 +27,37 @@ class _ConnectionContext:
 class _Engine:
     def connect(self) -> _ConnectionContext:
         return _ConnectionContext()
+
+
+class _Rows:
+    def __init__(self, rows: list[dict[str, object]]) -> None:
+        self._rows = rows
+
+    def mappings(self) -> _Rows:
+        return self
+
+    def all(self) -> list[dict[str, object]]:
+        return self._rows
+
+
+class _EvaluationIdentityConnection:
+    def __init__(
+        self,
+        benchmark: dict[str, object],
+        reserve: dict[str, object],
+    ) -> None:
+        self._benchmark = benchmark
+        self._reserve = reserve
+        self.queries: list[tuple[str, dict[str, object]]] = []
+
+    def execute(self, statement: object, parameters: dict[str, object]) -> _Rows:
+        sql = str(statement)
+        self.queries.append((sql, parameters))
+        if "JOIN catalog.asset spy" in sql:
+            return _Rows([self._benchmark])
+        if "JOIN data.data_bundle_member market_member" in sql:
+            return _Rows([self._reserve])
+        raise AssertionError(f"Unexpected evaluation identity query: {sql}")
 
 
 def test_public_submit_graph_uses_server_owned_runtime_identity(monkeypatch: Any) -> None:
@@ -83,3 +118,60 @@ def test_suite_runtime_uses_back_adjusted_product_warning_semantics() -> None:
     }
     assert "evidence_mode" not in BACK_ADJUSTED_RESEARCH_SEMANTICS
     assert "historical_pit_claimed" not in BACK_ADJUSTED_RESEARCH_SEMANTICS
+
+
+def test_none_branch_resolves_exact_benchmark_and_reserve_bundle_identities() -> None:
+    suite_id = uuid.uuid4()
+    market_publication_id = uuid.uuid4()
+    market_artifact_id = uuid.uuid4()
+    calendar_id = uuid.uuid4()
+    calendar_artifact_id = uuid.uuid4()
+    reserve_publication_id = uuid.uuid4()
+    reserve_artifact_id = uuid.uuid4()
+    reserve_model_id = uuid.uuid4()
+    reserve_model_artifact_id = uuid.uuid4()
+    connection = _EvaluationIdentityConnection(
+        {
+            "dataset_publication_id": market_publication_id,
+            "dataset_artifact_id": market_artifact_id,
+            "dataset_fingerprint": "1" * 64,
+            "calendar_version_id": calendar_id,
+            "calendar_artifact_id": calendar_artifact_id,
+            "coverage_start": date(2020, 1, 2),
+            "coverage_end": date(2025, 12, 31),
+        },
+        {
+            "data_bundle_version_id": uuid.uuid4(),
+            "bundle_artifact_id": uuid.uuid4(),
+            "dataset_publication_id": reserve_publication_id,
+            "dataset_artifact_id": reserve_artifact_id,
+            "dataset_fingerprint": "2" * 64,
+            "calendar_version_id": calendar_id,
+            "calendar_artifact_id": calendar_artifact_id,
+            "coverage_start": date(2020, 1, 2),
+            "coverage_end": date(2025, 12, 31),
+            "reserve_return_model_version_id": reserve_model_id,
+            "reserve_return_model_artifact_id": reserve_model_artifact_id,
+        },
+    )
+
+    benchmark = _benchmark_input(cast(Any, connection), suite_id)
+    bundle = _reserve_input(
+        cast(Any, connection), suite_id, benchmark=benchmark
+    )
+
+    assert benchmark.dataset_publication_id == market_publication_id
+    assert bundle.reserve.dataset_publication_id == reserve_publication_id
+    assert bundle.reserve_return_model_version_id == reserve_model_id
+    assert bundle.reserve_return_model_artifact_id == reserve_model_artifact_id
+    benchmark_sql, _ = connection.queries[0]
+    reserve_sql, reserve_parameters = connection.queries[1]
+    assert "input.security_ids" not in benchmark_sql
+    assert "bar.asset_id=spy.asset_id" in benchmark_sql
+    assert "market_member.dataset_publication_id=" in reserve_sql
+    assert "model_dependency.role='reserve_model'" in reserve_sql
+    assert reserve_parameters == {
+        "suite": suite_id,
+        "bundle_key": RESEARCH_DATA_BUNDLE_KEY,
+        "benchmark_publication": market_publication_id,
+    }

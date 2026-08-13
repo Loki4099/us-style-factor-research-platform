@@ -1291,6 +1291,8 @@ def _load_runtime_cells(
                    context.artifact_id,
                    context.context_fingerprint,context.coverage_start,
                    context.coverage_end,context_artifact.status AS context_status,
+                   context.data_bundle_version_id,context.data_bundle_artifact_id,
+                   bundle_artifact.status AS data_bundle_status,
                    context.artifact_semantic_fingerprint,
                    context_artifact.semantic_fingerprint,
                    count(input.ordinal) AS input_count
@@ -1307,6 +1309,8 @@ def _load_runtime_cells(
                    cell.evaluation_context_ordinal
               JOIN lineage.artifact context_artifact
                 ON context_artifact.artifact_id=context.artifact_id
+              JOIN lineage.artifact bundle_artifact
+                ON bundle_artifact.artifact_id=context.data_bundle_artifact_id
               LEFT JOIN experiment.v022_portfolio_evaluation_data_input input
                 ON input.portfolio_evaluation_data_context_id=
                    context.portfolio_evaluation_data_context_id
@@ -1317,7 +1321,8 @@ def _load_runtime_cells(
                       context.portfolio_evaluation_data_context_id,
                       context.artifact_id,context.context_fingerprint,
                       context.coverage_start,context.coverage_end,
-                      context_artifact.status,
+                      context_artifact.status,context.data_bundle_version_id,
+                      context.data_bundle_artifact_id,bundle_artifact.status,
                       context.artifact_semantic_fingerprint,
                       context_artifact.semantic_fingerprint
              ORDER BY cell.ordinal
@@ -1327,13 +1332,16 @@ def _load_runtime_cells(
     ).mappings().all()
     if len(rows) != header["cell_count"] or any(
         row["context_status"] != "published"
+        or row["data_bundle_version_id"] is None
+        or row["data_bundle_status"] != "published"
         or row["artifact_semantic_fingerprint"] != row["semantic_fingerprint"]
         or row["input_count"] != 2
         for row in rows
     ):
         _fail(
             "v022_runtime_cell_evaluation_context_invalid",
-            "Every Cell requires one exact published two-input Evaluation Data Context",
+            "Every Cell requires one exact published Bundle-backed two-input "
+            "Evaluation Data Context",
         )
     return tuple(
         RuntimeCell(
