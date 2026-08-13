@@ -7,7 +7,7 @@ from collections.abc import Mapping
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
-from decimal import Decimal
+from decimal import ROUND_HALF_EVEN, Decimal
 from functools import partial
 from typing import Any, cast
 
@@ -41,7 +41,11 @@ from style_rotation.v022.payload_runtime import (
     PublishedNodeOutput,
     publish_node_output,
 )
-from style_rotation.v022.processing_runtime import Panel, execute_representative_graph
+from style_rotation.v022.processing_runtime import (
+    Panel,
+    execute_catalog_node,
+    execute_representative_graph,
+)
 from style_rotation.v022.runtime_contract import V022RuntimeContractError, V022RuntimeDataError
 
 RAW_FEATURE_KEYS = ("adjusted_close", "close_raw", "volume_raw")
@@ -122,6 +126,17 @@ class RepresentativeNodePublicationTarget:
     feature_variant_key: str
     node_run_id: uuid.UUID
     output_port_key: str
+    plan: IncrementalRunPlan
+
+
+@dataclass(frozen=True, slots=True)
+class CatalogStage1PublicationTarget:
+    feature_variant_key: str
+    implementation_key: str
+    parameters: Mapping[str, object]
+    node_run_id: uuid.UUID
+    output_port_key: str
+    output_unit: str
     plan: IncrementalRunPlan
 
 
@@ -367,6 +382,64 @@ def encode_representative_final_signal_parquet(
             for item in points
         )
     )
+
+
+def encode_intermediate_numeric_parquet(
+    points: tuple[RepresentativeFeaturePoint, ...], *, unit: str
+) -> bytes:
+    """Encode the frozen intermediate_numeric_feature v1 contract."""
+
+    if not points:
+        raise V022RuntimeDataError(
+            "processing_intermediate_payload_empty",
+            "An intermediate Processing Payload cannot be empty",
+        )
+    if not unit.strip():
+        raise V022RuntimeContractError(
+            "processing_intermediate_unit_missing",
+            "An intermediate Processing Payload requires its frozen unit",
+        )
+    ordered = tuple(sorted(points, key=lambda item: (item.session_date, str(item.asset_id))))
+    if ordered != points:
+        raise V022RuntimeContractError(
+            "processing_intermediate_payload_not_canonical",
+            "Intermediate points must use canonical session-date Asset order",
+        )
+    try:
+        table = pa.Table.from_pylist(
+            [
+                {
+                    "session_date": item.session_date,
+                    "asset_id": str(item.asset_id),
+                    "feature_value": (
+                        item.value.quantize(Decimal("1e-18"), rounding=ROUND_HALF_EVEN)
+                        if item.value is not None
+                        else None
+                    ),
+                    "known_at": item.known_at.astimezone(UTC),
+                    "input_revision": item.input_revision,
+                    "missing_reason": item.missing_reason,
+                    "unit": unit,
+                }
+                for item in points
+            ],
+            schema=_intermediate_numeric_arrow_schema(),
+        )
+    except (pa.ArrowInvalid, pa.ArrowTypeError) as error:
+        raise V022RuntimeDataError(
+            "processing_intermediate_payload_schema_invalid",
+            "Processing output cannot satisfy intermediate_numeric_feature v1",
+        ) from error
+    buffer = io.BytesIO()
+    pq.write_table(
+        table,
+        buffer,
+        compression="zstd",
+        use_dictionary=False,
+        version="2.6",
+        write_statistics=True,
+    )
+    return buffer.getvalue()
 
 
 def publish_frozen_market_raw_payloads(
@@ -778,6 +851,111 @@ def publish_representative_stage3_node_outputs(
     return _publish_representative_node_targets(
         engine, object_store=object_store, raw=raw, targets=targets
     )
+
+
+def publish_catalog_stage1_node_outputs(
+    engine: Engine,
+    *,
+    object_store: LocalPayloadObjectStore,
+    raw: FrozenRawInputs,
+    targets: tuple[CatalogStage1PublicationTarget, ...],
+) -> PublishedRepresentativeNodeOutputs:
+    """Execute supported Catalog Stage-1 Nodes and publish their exact Node outputs.
+
+    The caller owns Graph Work, Node Run, and partition-plan creation.  This boundary
+    owns typed Catalog dispatch, intermediate Payload encoding, and atomic publication.
+    """
+
+    if not targets or len({item.feature_variant_key for item in targets}) != len(targets):
+        raise V022RuntimeContractError(
+            "catalog_stage1_targets_invalid",
+            "Stage-1 publication targets must be non-empty and variant-unique",
+        )
+    indexed = _index_raw_points(raw.adjusted_close, "adjusted_close")
+    close_panel: Panel = {
+        (point.asset_key, identity[1]): point.value
+        for identity, point in indexed.items()
+    }
+    input_revision = sha256_hexdigest(
+        tuple(
+            (str(identity[0]), identity[1], point.vintage_id)
+            for identity, point in sorted(
+                indexed.items(), key=lambda item: (item[0][1], str(item[0][0]))
+            )
+        )
+    )
+    identity_by_key_session = {
+        (point.asset_key, identity[1]): (identity[0], point)
+        for identity, point in indexed.items()
+    }
+    published: dict[str, PublishedNodeOutput] = {}
+    for target in sorted(targets, key=lambda item: item.feature_variant_key):
+        execution = execute_catalog_node(
+            target.implementation_key,
+            parameters=target.parameters,
+            input_ports={"close_adj": close_panel},
+        )
+        if set(execution.output_ports) != {target.output_port_key}:
+            raise V022RuntimeContractError(
+                "catalog_stage1_output_port_mismatch",
+                "Catalog execution output does not match the frozen Node output port",
+            )
+        values = execution.output_ports[target.output_port_key]
+        points = tuple(
+            sorted(
+                (
+                    RepresentativeFeaturePoint(
+                        asset_id=identity_by_key_session[key][0],
+                        asset_key=key[0],
+                        session_date=key[1],
+                        value=value,
+                        known_at=identity_by_key_session[key][1].known_at,
+                        input_revision=input_revision,
+                        missing_reason="insufficient_history" if value is None else None,
+                    )
+                    for key, value in values.items()
+                ),
+                key=lambda item: (item.session_date, str(item.asset_id)),
+            )
+        )
+        payloads: list[ExecutedPartitionPayload] = []
+        for work in target.plan.partitions:
+            if work.disposition != "execute":
+                raise V022RuntimeContractError(
+                    "catalog_stage1_reuse_unsupported",
+                    "The initial Catalog Stage-1 publisher requires fresh partitions",
+                )
+            selected = tuple(
+                point for point in points if point.session_date in work.output_sessions
+            )
+            if not selected:
+                raise V022RuntimeDataError(
+                    "catalog_stage1_partition_empty",
+                    "A planned Stage-1 partition has no calculated feature rows",
+                )
+            payloads.append(
+                ExecutedPartitionPayload(
+                    partition_key_hash=work.partition_key_hash,
+                    content=encode_intermediate_numeric_parquet(
+                        selected, unit=target.output_unit
+                    ),
+                    statistics={
+                        "feature_variant_key": target.feature_variant_key,
+                        "missing_count": sum(point.value is None for point in selected),
+                        "finite_count": sum(point.value is not None for point in selected),
+                    },
+                )
+            )
+        published[target.feature_variant_key] = publish_node_output(
+            engine,
+            object_store=object_store,
+            node_run_id=target.node_run_id,
+            output_port_key=target.output_port_key,
+            plan=target.plan,
+            executed_payloads=tuple(payloads),
+            retention_class="research",
+        )
+    return PublishedRepresentativeNodeOutputs(published)
 
 
 def _publish_representative_node_targets(
@@ -1338,6 +1516,20 @@ def _raw_arrow_schema() -> pa.Schema:
             pa.field("value", pa.decimal128(38, 18), nullable=False),
             pa.field("known_at", pa.timestamp("us", tz="UTC"), nullable=False),
             pa.field("vintage_id", pa.string(), nullable=False),
+            pa.field("missing_reason", pa.string(), nullable=True),
+            pa.field("unit", pa.string(), nullable=False),
+        ]
+    )
+
+
+def _intermediate_numeric_arrow_schema() -> pa.Schema:
+    return pa.schema(
+        [
+            pa.field("session_date", pa.date32(), nullable=False),
+            pa.field("asset_id", pa.string(), nullable=False),
+            pa.field("feature_value", pa.decimal128(38, 18), nullable=True),
+            pa.field("known_at", pa.timestamp("us", tz="UTC"), nullable=False),
+            pa.field("input_revision", pa.string(), nullable=False),
             pa.field("missing_reason", pa.string(), nullable=True),
             pa.field("unit", pa.string(), nullable=False),
         ]

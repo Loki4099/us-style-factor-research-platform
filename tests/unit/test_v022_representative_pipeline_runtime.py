@@ -11,10 +11,15 @@ import pyarrow.parquet as pq  # type: ignore[import-untyped]
 import pytest
 
 from style_rotation.v022.dag import ClaimedGraphWork
-from style_rotation.v022.incremental_runtime import IncrementalExecutionContract
+from style_rotation.v022.incremental_runtime import (
+    IncrementalExecutionContract,
+    IncrementalRunPlan,
+    PartitionWork,
+)
 from style_rotation.v022.payload_runtime import LocalPayloadObjectStore, PublishedNodeOutput
 from style_rotation.v022.representative_pipeline_runtime import (
     FINAL_FEATURE_KEYS,
+    CatalogStage1PublicationTarget,
     FrozenRawInputs,
     PublishedRawPayload,
     PublishedRawPayloadBundle,
@@ -25,6 +30,7 @@ from style_rotation.v022.representative_pipeline_runtime import (
     encode_representative_final_signal_parquet,
     execute_representative_snapshot,
     materialize_representative_processing,
+    publish_catalog_stage1_node_outputs,
 )
 from style_rotation.v022.runtime_contract import V022RuntimeDataError
 
@@ -63,6 +69,108 @@ def test_representative_snapshot_fails_closed_when_one_raw_input_is_missing() ->
         execute_representative_snapshot(
             FrozenRawInputs(complete.adjusted_close, complete.close_raw, ())
         )
+
+
+def test_catalog_stage1_nodes_publish_intermediate_payloads(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    from style_rotation.v022 import representative_pipeline_runtime as runtime
+
+    raw = _raw_inputs()
+    sessions = tuple(sorted({point.session_date for point in raw.adjusted_close}))
+    plan = IncrementalRunPlan(
+        IncrementalExecutionContract(
+            "full_recompute", ("session_date",), 200, 0, "windowed_forward"
+        ),
+        sessions,
+        (
+            PartitionWork(
+                "a" * 64,
+                {"session_date": "all"},
+                sessions,
+                sessions,
+                "b" * 64,
+                "execute",
+                None,
+            ),
+        ),
+    )
+    targets = (
+        CatalogStage1PublicationTarget(
+            "total_return__w120",
+            "style_rotation.v022.processing.total_return_v1",
+            {"window": 120},
+            uuid.uuid4(),
+            "total_return",
+            "decimal_return",
+            plan,
+        ),
+        CatalogStage1PublicationTarget(
+            "moving_average_ratio__s1_l200",
+            "style_rotation.v022.processing.moving_average_ratio_v1",
+            {"short_window": 1, "long_window": 200},
+            uuid.uuid4(),
+            "ma_ratio",
+            "ratio_minus_one",
+            plan,
+        ),
+    )
+    observed: dict[str, list[str]] = {}
+
+    def publish(_engine: object, **kwargs: Any) -> PublishedNodeOutput:
+        payload = kwargs["executed_payloads"][0]
+        table = pq.read_table(io.BytesIO(payload.content))
+        observed[kwargs["output_port_key"]] = table.column_names
+        assert table.num_rows == len(raw.adjusted_close)
+        assert set(table.column("unit").to_pylist()) == {
+            next(
+                item.output_unit
+                for item in targets
+                if item.output_port_key == kwargs["output_port_key"]
+            )
+        }
+        return PublishedNodeOutput(
+            kwargs["node_run_id"],
+            uuid.uuid4(),
+            uuid.uuid4(),
+            (uuid.uuid4(),),
+            1,
+            0,
+            False,
+        )
+
+    monkeypatch.setattr(runtime, "publish_node_output", publish)
+    result = publish_catalog_stage1_node_outputs(
+        cast(Any, object()),
+        object_store=LocalPayloadObjectStore(tmp_path),
+        raw=raw,
+        targets=targets,
+    )
+
+    assert set(result.outputs) == {
+        "total_return__w120",
+        "moving_average_ratio__s1_l200",
+    }
+    assert observed == {
+        "total_return": [
+            "session_date",
+            "asset_id",
+            "feature_value",
+            "known_at",
+            "input_revision",
+            "missing_reason",
+            "unit",
+        ],
+        "ma_ratio": [
+            "session_date",
+            "asset_id",
+            "feature_value",
+            "known_at",
+            "input_revision",
+            "missing_reason",
+            "unit",
+        ],
+    }
 
 
 def test_materialize_representative_processing_builds_three_real_node_targets(
