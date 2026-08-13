@@ -52,6 +52,8 @@ from style_rotation.v022.processing_runtime import (
     MOVING_AVERAGE_RATIO_IMPLEMENTATION,
     REALIZED_VOLATILITY_IMPLEMENTATION,
     RELATIVE_DOLLAR_VOLUME_IMPLEMENTATION,
+    RETURN_EXCESS_KURTOSIS_IMPLEMENTATION,
+    RETURN_SKEWNESS_IMPLEMENTATION,
     TOTAL_RETURN_IMPLEMENTATION,
     Panel,
     execute_catalog_node,
@@ -80,6 +82,8 @@ CATALOG_STAGE1_RAW_INPUTS = {
         "close_raw": "close_raw",
         "volume_raw": "volume_raw",
     },
+    RETURN_SKEWNESS_IMPLEMENTATION: {"adjusted_close": "close_adj"},
+    RETURN_EXCESS_KURTOSIS_IMPLEMENTATION: {"adjusted_close": "close_adj"},
 }
 CATALOG_SINGLE_OUTPUT_STAGE1_IMPLEMENTATIONS = frozenset(CATALOG_STAGE1_RAW_INPUTS)
 AMIHUD_STAGE1_WORK_KEY = "amihud_daily_primitives__canonical"

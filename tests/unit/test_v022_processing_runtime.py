@@ -16,6 +16,8 @@ from style_rotation.v022.processing_runtime import (
     PRICE_CROSS_ABOVE_MA_IMPLEMENTATION,
     REALIZED_VOLATILITY_IMPLEMENTATION,
     RELATIVE_DOLLAR_VOLUME_IMPLEMENTATION,
+    RETURN_EXCESS_KURTOSIS_IMPLEMENTATION,
+    RETURN_SKEWNESS_IMPLEMENTATION,
     TOTAL_RETURN_IMPLEMENTATION,
     Panel,
     cross_sectional_centered_rank,
@@ -278,4 +280,34 @@ def test_catalog_relative_dollar_volume_variants_use_typed_dispatch() -> None:
         )
         assert execution.output_ports["factor_value"][
             ("A", start + timedelta(days=79))
+        ] is not None
+
+
+def test_catalog_return_distribution_variants_use_typed_dispatch() -> None:
+    catalog = load_catalog_release(
+        PROJECT_ROOT / "v0.22/catalogs/releases/catalog_release.v0.22.6.json"
+    ).bundle.processing
+    supported = tuple(
+        node
+        for node in catalog.nodes
+        if node.implementation_key
+        in {RETURN_SKEWNESS_IMPLEMENTATION, RETURN_EXCESS_KURTOSIS_IMPLEMENTATION}
+    )
+    assert len(supported) == 4
+    start = date(2024, 1, 1)
+    close: Panel = {
+        ("A", start + timedelta(days=offset)): Decimal(
+            100 + offset + (offset % 11) ** 2 / 10
+        )
+        for offset in range(280)
+    }
+
+    for node in supported:
+        execution = execute_catalog_node(
+            node.implementation_key,
+            parameters=node.parameters,
+            input_ports={"close_adj": close},
+        )
+        assert execution.output_ports["factor_value"][
+            ("A", start + timedelta(days=279))
         ] is not None

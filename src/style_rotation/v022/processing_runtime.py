@@ -42,6 +42,12 @@ DOWNSIDE_DEVIATION_IMPLEMENTATION = (
 RELATIVE_DOLLAR_VOLUME_IMPLEMENTATION = (
     "style_rotation.v022.processing.compat.relative_dollar_volume_v1"
 )
+RETURN_SKEWNESS_IMPLEMENTATION = (
+    "style_rotation.v022.processing.compat.return_skewness_fisher_pearson_v1"
+)
+RETURN_EXCESS_KURTOSIS_IMPLEMENTATION = (
+    "style_rotation.v022.processing.compat.return_excess_kurtosis_fisher_v1"
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -250,6 +256,38 @@ def execute_catalog_node(
                 )
             },
         )
+    if implementation_key == RETURN_SKEWNESS_IMPLEMENTATION:
+        if set(input_ports) != {"close_adj"}:
+            raise ValueError("Return skewness requires only the close_adj input port")
+        if set(parameters) != {"window"}:
+            raise ValueError("Return skewness parameters must contain only window")
+        window = _positive_int(parameters["window"], "window")
+        return CatalogNodeExecution(
+            implementation_key,
+            {
+                "factor_value": return_skewness(
+                    input_ports["close_adj"], window=window
+                )
+            },
+        )
+    if implementation_key == RETURN_EXCESS_KURTOSIS_IMPLEMENTATION:
+        if set(input_ports) != {"close_adj"}:
+            raise ValueError(
+                "Return excess kurtosis requires only the close_adj input port"
+            )
+        if set(parameters) != {"window"}:
+            raise ValueError(
+                "Return excess kurtosis parameters must contain only window"
+            )
+        window = _positive_int(parameters["window"], "window")
+        return CatalogNodeExecution(
+            implementation_key,
+            {
+                "factor_value": return_excess_kurtosis(
+                    input_ports["close_adj"], window=window
+                )
+            },
+        )
     raise ValueError(f"Unsupported v0.22 Processing implementation: {implementation_key}")
 
 
@@ -400,7 +438,7 @@ def _rolling_log_return_statistic(
     close: Mapping[PanelKey, Decimal | None],
     *,
     window: int,
-    statistic: Callable[[list[float]], float],
+    statistic: Callable[[list[float]], float | None],
 ) -> Panel:
     result: Panel = {}
     for rows in _by_asset(close).values():
@@ -425,7 +463,11 @@ def _rolling_log_return_statistic(
                 result[key] = None
                 continue
             value = statistic([item for item in sample if item is not None])
-            result[key] = Decimal(str(value)) if math.isfinite(value) else None
+            result[key] = (
+                Decimal(str(value))
+                if value is not None and math.isfinite(value)
+                else None
+            )
     return result
 
 
@@ -449,6 +491,49 @@ def relative_dollar_volume(
             average = _complete_mean(ordered, index, window)
             result[key] = _ratio_minus_one(current, average)
     return result
+
+
+def return_skewness(
+    close: Mapping[PanelKey, Decimal | None], *, window: int
+) -> Panel:
+    if window < 3:
+        raise ValueError("window must contain at least three returns")
+
+    def adjusted(values: list[float]) -> float | None:
+        count = len(values)
+        mean = statistics.fmean(values)
+        sample_stdev = statistics.stdev(values)
+        if sample_stdev == 0:
+            return None
+        standardized_cube_sum = sum(
+            ((value - mean) / sample_stdev) ** 3 for value in values
+        )
+        return count * standardized_cube_sum / ((count - 1) * (count - 2))
+
+    return _rolling_log_return_statistic(close, window=window, statistic=adjusted)
+
+
+def return_excess_kurtosis(
+    close: Mapping[PanelKey, Decimal | None], *, window: int
+) -> Panel:
+    if window < 4:
+        raise ValueError("window must contain at least four returns")
+
+    def adjusted(values: list[float]) -> float | None:
+        count = len(values)
+        mean = statistics.fmean(values)
+        deviations = [value - mean for value in values]
+        second = statistics.fmean(value**2 for value in deviations)
+        if second == 0:
+            return None
+        biased_excess = (
+            statistics.fmean(value**4 for value in deviations) / second**2 - 3
+        )
+        return (count - 1) * ((count + 1) * biased_excess + 6) / (
+            (count - 2) * (count - 3)
+        )
+
+    return _rolling_log_return_statistic(close, window=window, statistic=adjusted)
 
 
 def cross_sectional_centered_rank(
