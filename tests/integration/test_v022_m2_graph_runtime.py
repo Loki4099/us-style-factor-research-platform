@@ -172,7 +172,7 @@ def test_m1_database_upgrades_additively_to_m2_runtime() -> None:
         )
     engine.dispose()
     assert preserved == 1
-    assert revision == "20260814_92_v022_ctx_payload"
+    assert revision == "20260814_93_v022_diag_lineage"
     assert runtime_tables == 3
 
 
