@@ -38,6 +38,8 @@ test("mutation actor claims come from the trusted session and are cached", async
   await api.submitGraphSuite(
     "44444444-4444-4444-8444-444444444444",
     "99999999-9999-4999-8999-999999999999",
+    "33333333-3333-4333-8333-333333333333",
+    7,
   );
   await api.graphSuites(25, 50);
   await api.graphSuiteResults("44444444-4444-4444-8444-444444444444");
@@ -51,6 +53,8 @@ test("mutation actor claims come from the trusted session and are cached", async
     .toMatchObject({
       actor_key: "trusted-researcher",
       compiled_research_graph_id: "44444444-4444-4444-8444-444444444444",
+      graph_draft_id: "33333333-3333-4333-8333-333333333333",
+      graph_draft_revision: 7,
       idempotency_key: "99999999-9999-4999-8999-999999999999",
       suite_mode: "exploratory",
     });

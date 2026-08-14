@@ -813,6 +813,12 @@ class GraphDraftEventRequest(ApiModel):
     event: dict[str, Any]
 
 
+class GraphDraftResetRequest(ApiModel):
+    expected_revision: int = Field(ge=1)
+    actor_key: str
+    idempotency_key: UUID
+
+
 class GraphDraftSnapshotResponse(ApiModel):
     context: ApiContext
     quality: QualitySummary
@@ -983,6 +989,8 @@ class GraphSuiteSubmitRequest(ApiModel):
     """Submit one immutable v0.22 Compiled Graph; never reinterpret a Draft."""
 
     compiled_research_graph_id: UUID
+    graph_draft_id: UUID
+    graph_draft_revision: int = Field(ge=1)
     actor_key: str
     idempotency_key: UUID
     suite_mode: Literal["exploratory"] = "exploratory"

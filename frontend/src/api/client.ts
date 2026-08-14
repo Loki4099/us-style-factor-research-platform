@@ -241,6 +241,15 @@ export const api = {
     getJson<GraphDraftSnapshotResponse>(
       `/api/v2/workspace/graph-drafts/${encodeURIComponent(graphDraftId)}`,
     ),
+  resetGraphDraft: async (graphDraftId: string, expectedRevision: number) =>
+    postJson<GraphDraftSnapshotResponse>(
+      `/api/v2/workspace/graph-drafts/${encodeURIComponent(graphDraftId)}/reset`,
+      {
+        expected_revision: expectedRevision,
+        actor_key: await authenticatedActorKey(),
+        idempotency_key: crypto.randomUUID(),
+      },
+    ),
   cloneGraphDraftRevision: async (graphDraftId: string, input: {
     sourceRevision: number;
     draftKey: string;
@@ -384,10 +393,14 @@ export const api = {
   submitGraphSuite: async (
     compiledResearchGraphId: string,
     idempotencyKey: string,
+    graphDraftId: string,
+    graphDraftRevision: number,
   ) => postJson<GraphSuiteSubmitResponse>("/api/v2/workspace/graph-suites", {
     actor_key: await authenticatedActorKey(),
     idempotency_key: idempotencyKey,
     compiled_research_graph_id: compiledResearchGraphId,
+    graph_draft_id: graphDraftId,
+    graph_draft_revision: graphDraftRevision,
     suite_mode: "exploratory",
   }),
   graphSuiteStatus: (suiteId: string) =>

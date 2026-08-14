@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Callable
+from dataclasses import replace
 from typing import Any
 
 from fastapi.testclient import TestClient
@@ -236,6 +237,7 @@ class _GraphDrafts:
     def __init__(self, *, replay: bool) -> None:
         self.should_replay = replay
         self.compile_calls = 0
+        self.lock_calls = 0
         self.draft_id = uuid.uuid4()
         self.result = GraphDraftCompileResult(
             graph_draft_id=self.draft_id,
@@ -265,6 +267,15 @@ class _GraphDrafts:
         assert graph_draft_id == self.draft_id
         self.compile_calls += 1
         return self.result
+
+    def lock_for_experiment(
+        self, graph_draft_id: uuid.UUID, **kwargs: object
+    ) -> object:
+        assert graph_draft_id == self.draft_id
+        assert kwargs["expected_revision"] == 3
+        assert kwargs["compiled_research_graph_id"] == self.result.compiled_research_graph_id
+        self.lock_calls += 1
+        return object()
 
 
 def _selection() -> dict[str, object]:
@@ -334,15 +345,22 @@ def test_api_guard_blocks_new_write_but_preserves_exact_idempotency_replay() -> 
 def test_graph_suite_uses_v022_admission_and_replays_before_current_release_gate() -> None:
     admission = _Admission("explicit_eligible")
     suites = _GraphSuites(replay=False)
+    drafts = _GraphDrafts(replay=False)
+    drafts.result = replace(
+        drafts.result, compiled_research_graph_id=suites.graph_id
+    )
     client = TestClient(
         create_app(
             _Reader(),
             graph_suites=suites,
+            graph_drafts=drafts,  # type: ignore[arg-type]
             mutation_admission=admission,  # type: ignore[arg-type]
         )
     )
     request = {
         "compiled_research_graph_id": str(suites.graph_id),
+        "graph_draft_id": str(drafts.draft_id),
+        "graph_draft_revision": 3,
         "actor_key": "local",
         "idempotency_key": str(uuid.uuid4()),
         "suite_mode": "exploratory",
@@ -352,6 +370,7 @@ def test_graph_suite_uses_v022_admission_and_replays_before_current_release_gate
     assert submitted.json()["compiled_research_graph_id"] == str(suites.graph_id)
     assert admission.calls == ["v022_research"]
     assert suites.submit_calls == 1
+    assert drafts.lock_calls == 1
     status = client.get(f"/api/v2/workspace/graph-suites/{suites.suite_id}")
     assert status.status_code == 200
     assert status.json()["research_suite_id"] == str(suites.suite_id)
@@ -369,14 +388,20 @@ def test_graph_suite_uses_v022_admission_and_replays_before_current_release_gate
 
     maintenance = _Admission("maintenance_read_only")
     replay_suites = _GraphSuites(replay=True)
+    replay_drafts = _GraphDrafts(replay=True)
+    replay_drafts.result = replace(
+        replay_drafts.result, compiled_research_graph_id=replay_suites.graph_id
+    )
     replay_request = {
         **request,
         "compiled_research_graph_id": str(replay_suites.graph_id),
+        "graph_draft_id": str(replay_drafts.draft_id),
     }
     replay_client = TestClient(
         create_app(
             _Reader(),
             graph_suites=replay_suites,
+            graph_drafts=replay_drafts,  # type: ignore[arg-type]
             mutation_admission=maintenance,  # type: ignore[arg-type]
         )
     )
@@ -385,6 +410,7 @@ def test_graph_suite_uses_v022_admission_and_replays_before_current_release_gate
     assert replayed.json()["reused"] is True
     assert maintenance.calls == []
     assert replay_suites.submit_calls == 0
+    assert replay_drafts.lock_calls == 1
 
 
 def test_graph_compile_exact_replay_precedes_maintenance_admission() -> None:
@@ -441,6 +467,8 @@ def test_graph_suite_runtime_is_fail_closed_and_never_falls_back_to_v021() -> No
         "/api/v2/workspace/graph-suites",
         json={
             "compiled_research_graph_id": str(uuid.uuid4()),
+            "graph_draft_id": str(uuid.uuid4()),
+            "graph_draft_revision": 1,
             "actor_key": "local",
             "idempotency_key": str(uuid.uuid4()),
             "suite_mode": "exploratory",

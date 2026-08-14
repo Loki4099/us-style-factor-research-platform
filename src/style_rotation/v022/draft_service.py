@@ -74,6 +74,12 @@ class GraphWorkspaceViewIncompatible(RuntimeError):
         super().__init__("The saved Workspace view cannot be rendered safely")
 
 
+class GraphDraftLocked(RuntimeError):
+    def __init__(self, revision: int) -> None:
+        self.revision = revision
+        super().__init__("The current research is locked by an experiment; reset it to edit")
+
+
 class GraphCatalogRebaseRequired(RuntimeError):
     def __init__(self, current_catalog_release_id: uuid.UUID) -> None:
         self.current_catalog_release_id = current_catalog_release_id
@@ -457,23 +463,7 @@ class GraphDraftService:
                 data_input_keys=data_input_keys,
             )
             graph_draft_id = uuid.uuid4()
-            intent = {
-                "explicit_features": [],
-                "aggregation_family_keys": ["flat_equal_weight_mean"],
-                "aggregation_parameter_preset_keys": {
-                    "flat_equal_weight_mean": ["signal_equal_v1"]
-                },
-                "frequency": frequency,
-                "strategy_keys": ["cross_section_rank_top_k_parity"],
-                "strategy_parameter_preset_keys": {
-                    "cross_section_rank_top_k_parity": list(
-                        self._workspace.initial_strategy_parameter_preset_keys(
-                            "cross_section_rank_top_k_parity"
-                        )
-                    )
-                },
-                "defense_keys": ["none"],
-            }
+            intent = self._initial_intent(frequency)
             derived = self._derive(intent, resolved_context.asset_context_document)
             connection.execute(
                 text(
@@ -527,6 +517,177 @@ class GraphDraftService:
 
     def get(self, graph_draft_id: uuid.UUID) -> GraphDraftSnapshot:
         with self._engine.connect() as connection:
+            return self._get(connection, graph_draft_id, lock=False)
+
+    def lock_for_experiment(
+        self,
+        graph_draft_id: uuid.UUID,
+        *,
+        expected_revision: int,
+        actor_key: str,
+        compiled_research_graph_id: uuid.UUID,
+    ) -> GraphDraftSnapshot:
+        with self._engine.begin() as connection:
+            snapshot = self._get(connection, graph_draft_id, lock=True)
+            self._require_owner(connection, graph_draft_id, actor_key)
+            if snapshot.revision != expected_revision:
+                raise GraphDraftRevisionConflict(snapshot.revision)
+            compiled_graph_id = connection.scalar(
+                text(
+                    "SELECT last_compiled_research_graph_id "
+                    "FROM workspace.v022_graph_draft WHERE graph_draft_id=:draft"
+                ),
+                {"draft": graph_draft_id},
+            )
+            if compiled_graph_id != compiled_research_graph_id:
+                raise GraphDraftCompilationBlocked(
+                    (
+                        {
+                            "layer": "experiment",
+                            "object_key": "compiled_research_graph",
+                            "reason_codes": ["current_revision_compile_required"],
+                        },
+                    )
+                )
+            if snapshot.status == "archived":
+                return snapshot
+            connection.execute(
+                text(
+                    "UPDATE workspace.v022_graph_draft "
+                    "SET status='archived',updated_at=now() WHERE graph_draft_id=:draft"
+                ),
+                {"draft": graph_draft_id},
+            )
+            return self._get(connection, graph_draft_id, lock=False)
+
+    def reset_current_research(
+        self,
+        graph_draft_id: uuid.UUID,
+        *,
+        expected_revision: int,
+        actor_key: str,
+        idempotency_key: uuid.UUID,
+    ) -> GraphDraftSnapshot:
+        request = {
+            "graph_draft_id": graph_draft_id,
+            "expected_revision": expected_revision,
+        }
+        request_fingerprint = sha256_hexdigest(request)
+        event_type = "reset_current_research"
+        with self._engine.begin() as connection:
+            current = self._get(connection, graph_draft_id, lock=True)
+            replay = (
+                connection.execute(
+                    text(
+                        "SELECT request_fingerprint,response_document "
+                        "FROM workspace.v022_graph_draft_event "
+                        "WHERE graph_draft_id=:draft AND actor_key=:actor "
+                        "AND idempotency_key=:key"
+                    ),
+                    {"draft": graph_draft_id, "actor": actor_key, "key": idempotency_key},
+                )
+                .mappings()
+                .one_or_none()
+            )
+            if replay is not None:
+                if replay["request_fingerprint"] != request_fingerprint:
+                    raise GraphDraftIdempotencyConflict(
+                        "Idempotency key was already used for another research reset"
+                    )
+                return self._get(
+                    connection,
+                    graph_draft_id,
+                    revision=int(replay["response_document"]["revision"]),
+                    lock=False,
+                )
+            self._require_owner(connection, graph_draft_id, actor_key)
+            if current.revision != expected_revision:
+                raise GraphDraftRevisionConflict(current.revision)
+
+            run_ids = connection.scalars(
+                text(
+                    """
+                    SELECT DISTINCT binding.graph_run_id
+                      FROM workspace.v022_graph_draft_compile_binding bridge
+                      JOIN workspace.v022_compile_attempt attempt
+                        ON attempt.draft_intent_id=bridge.draft_intent_id
+                       AND attempt.draft_revision=bridge.graph_draft_revision
+                       AND attempt.status='succeeded'
+                      JOIN experiment.v022_research_suite suite
+                        ON suite.compiled_research_graph_id=
+                           attempt.compiled_research_graph_id
+                      JOIN experiment.v022_research_suite_graph_run_binding binding
+                        ON binding.research_suite_id=suite.research_suite_id
+                     WHERE bridge.graph_draft_id=:draft
+                    """
+                ),
+                {"draft": graph_draft_id},
+            ).all()
+            for graph_run_id in run_ids:
+                connection.execute(
+                    text("SELECT workspace.v022_release_graph_run(:run)"),
+                    {"run": graph_run_id},
+                )
+
+            release_id = self._catalog_release_id(connection)
+            resolved_context = self._context_resolver.resolve(
+                connection,
+                asset_context_key=DEFAULT_ASSET_CONTEXT_KEY,
+                data_input_keys=(CANONICAL_MARKET_INPUT,),
+            )
+            intent = self._initial_intent("weekly")
+            derived = self._derive(intent, resolved_context.asset_context_document)
+            next_revision = current.revision + 1
+            self._insert_revision(
+                connection,
+                graph_draft_id,
+                next_revision,
+                release_id,
+                intent,
+                derived,
+                resolved_context.asset_context_document,
+                resolved_context.resolved_data_binding_document,
+                actor_key,
+            )
+            connection.execute(
+                text(
+                    """
+                    UPDATE workspace.v022_graph_draft
+                       SET catalog_release_id=:release,current_revision=:revision,
+                           status='draft',asset_context_fingerprint=:asset,
+                           resolved_data_binding_fingerprint=:binding,
+                           asset_context_document=CAST(:asset_document AS jsonb),
+                           resolved_data_binding_document=CAST(:binding_document AS jsonb),
+                           last_compiled_research_graph_id=NULL,updated_at=now()
+                     WHERE graph_draft_id=:draft
+                    """
+                ),
+                {
+                    "release": release_id,
+                    "revision": next_revision,
+                    "asset": resolved_context.asset_context_fingerprint,
+                    "binding": resolved_context.resolved_data_binding_fingerprint,
+                    "asset_document": json.dumps(
+                        resolved_context.asset_context_document, sort_keys=True
+                    ),
+                    "binding_document": json.dumps(
+                        resolved_context.resolved_data_binding_document, sort_keys=True
+                    ),
+                    "draft": graph_draft_id,
+                },
+            )
+            self._insert_event(
+                connection,
+                graph_draft_id,
+                current.revision,
+                next_revision,
+                actor_key,
+                idempotency_key,
+                request_fingerprint,
+                event_type,
+                {"released_graph_run_count": len(run_ids)},
+                applied=True,
+            )
             return self._get(connection, graph_draft_id, lock=False)
 
     def clone_revision(
@@ -796,6 +957,7 @@ class GraphDraftService:
 
             if current.revision != expected_revision:
                 raise GraphDraftRevisionConflict(current.revision)
+            self._require_editable(current)
             self._require_current_catalog(connection, current)
             next_intent = self._mutate(current, event_type, event)
             next_context = None
@@ -898,6 +1060,7 @@ class GraphDraftService:
             current = self._get(connection, graph_draft_id, lock=True)
             if current.revision != expected_revision:
                 raise GraphDraftRevisionConflict(current.revision)
+            self._require_editable(current)
             self._require_current_catalog(connection, current)
             occurrence = self._occurrence(current.derived_view, feature_key, stage_no)
             locked_by = tuple(cast(list[str], occurrence["locked_by"]))
@@ -966,6 +1129,7 @@ class GraphDraftService:
             current = self._get(connection, graph_draft_id, lock=True)
             if current.revision != expected_revision:
                 raise GraphDraftRevisionConflict(current.revision)
+            self._require_editable(current)
             target_release_id = self._catalog_release_id(connection)
             if current.catalog_release_id == target_release_id:
                 raise ValueError("Graph Draft already uses the current Catalog Release")
@@ -1073,6 +1237,7 @@ class GraphDraftService:
             preview_revision_matches = current.revision == preview["base_revision"]
             if current.revision != expected_revision or not preview_revision_matches:
                 raise GraphDraftRevisionConflict(current.revision)
+            self._require_editable(current)
             preview_request = cast(dict[str, Any], preview["request_document"])
             change_type = preview_request.get("change_type", "cascade_deselect")
             revision_catalog_release_id = current.catalog_release_id
@@ -1197,6 +1362,7 @@ class GraphDraftService:
             snapshot = self._get(connection, graph_draft_id, lock=True)
             if snapshot.revision != expected_revision:
                 raise GraphDraftRevisionConflict(snapshot.revision)
+            self._require_editable(snapshot)
             self._require_current_catalog(connection, snapshot)
 
             derived = self._derive(snapshot.intent, snapshot.asset_context)
@@ -1520,6 +1686,46 @@ class GraphDraftService:
             ),
             asset_context=asset_context,
         )
+
+    def _initial_intent(
+        self, frequency: Literal["weekly", "monthly"]
+    ) -> dict[str, Any]:
+        return {
+            "explicit_features": [],
+            "aggregation_family_keys": ["flat_equal_weight_mean"],
+            "aggregation_parameter_preset_keys": {
+                "flat_equal_weight_mean": ["signal_equal_v1"]
+            },
+            "frequency": frequency,
+            "strategy_keys": ["cross_section_rank_top_k_parity"],
+            "strategy_parameter_preset_keys": {
+                "cross_section_rank_top_k_parity": list(
+                    self._workspace.initial_strategy_parameter_preset_keys(
+                        "cross_section_rank_top_k_parity"
+                    )
+                )
+            },
+            "defense_keys": ["none"],
+        }
+
+    @staticmethod
+    def _require_editable(snapshot: GraphDraftSnapshot) -> None:
+        if snapshot.status != "draft":
+            raise GraphDraftLocked(snapshot.revision)
+
+    @staticmethod
+    def _require_owner(
+        connection: Connection, graph_draft_id: uuid.UUID, actor_key: str
+    ) -> None:
+        owner = connection.scalar(
+            text(
+                "SELECT researcher_key FROM workspace.v022_graph_draft "
+                "WHERE graph_draft_id=:draft"
+            ),
+            {"draft": graph_draft_id},
+        )
+        if owner != actor_key:
+            raise ValueError("Graph Draft actor does not own the current research")
 
     def _catalog_release_id(self, connection: Connection) -> uuid.UUID:
         identity = self._workspace.catalog_identity()

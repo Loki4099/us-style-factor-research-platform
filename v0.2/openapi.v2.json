@@ -3988,6 +3988,32 @@
         "title": "GraphDraftEventRequest",
         "type": "object"
       },
+      "GraphDraftResetRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "actor_key": {
+            "title": "Actor Key",
+            "type": "string"
+          },
+          "expected_revision": {
+            "minimum": 1.0,
+            "title": "Expected Revision",
+            "type": "integer"
+          },
+          "idempotency_key": {
+            "format": "uuid",
+            "title": "Idempotency Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expected_revision",
+          "actor_key",
+          "idempotency_key"
+        ],
+        "title": "GraphDraftResetRequest",
+        "type": "object"
+      },
       "GraphDraftSnapshotResponse": {
         "additionalProperties": false,
         "properties": {
@@ -5641,6 +5667,16 @@
             "title": "Compiled Research Graph Id",
             "type": "string"
           },
+          "graph_draft_id": {
+            "format": "uuid",
+            "title": "Graph Draft Id",
+            "type": "string"
+          },
+          "graph_draft_revision": {
+            "minimum": 1.0,
+            "title": "Graph Draft Revision",
+            "type": "integer"
+          },
           "idempotency_key": {
             "format": "uuid",
             "title": "Idempotency Key",
@@ -5655,6 +5691,8 @@
         },
         "required": [
           "compiled_research_graph_id",
+          "graph_draft_id",
+          "graph_draft_revision",
           "actor_key",
           "idempotency_key"
         ],
@@ -15412,6 +15450,59 @@
           }
         },
         "summary": "Preview Graph Catalog Rebase",
+        "tags": [
+          "workspace-v022"
+        ]
+      }
+    },
+    "/api/v2/workspace/graph-drafts/{graph_draft_id}/reset": {
+      "post": {
+        "operationId": "reset_graph_draft_api_v2_workspace_graph_drafts__graph_draft_id__reset_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "graph_draft_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Graph Draft Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GraphDraftResetRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphDraftSnapshotResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reset Graph Draft",
         "tags": [
           "workspace-v022"
         ]

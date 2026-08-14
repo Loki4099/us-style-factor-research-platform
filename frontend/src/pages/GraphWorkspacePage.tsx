@@ -106,6 +106,7 @@ export function GraphWorkspacePage({ view }: { view: GraphWorkspaceView }) {
   const navigate = useNavigate();
   const graph = useGraphDraft();
   const [inspected, setInspected] = useState<Occurrence | null>(null);
+  const [resetOpen, setResetOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [availability, setAvailability] = useState<
@@ -218,6 +219,12 @@ export function GraphWorkspacePage({ view }: { view: GraphWorkspaceView }) {
     </header>
 
     <section className="graph-context-strip">
+      <button
+        type="button"
+        className="danger"
+        disabled={graph.busy || graph.pendingCommandCount > 0 || !graph.snapshot}
+        onClick={() => setResetOpen(true)}
+      >{chinese ? "重置当前研究" : "Reset current research"}</button>
       <button type="button" disabled={graph.busy || graph.pendingCommandCount > 0 || !graph.snapshot} onClick={() => void graph.cloneRevision()}>
         Clone current revision
       </button>
@@ -245,6 +252,13 @@ export function GraphWorkspacePage({ view }: { view: GraphWorkspaceView }) {
         value={String(graph.snapshot?.asset_context.asset_context_key ?? "—")}
       />
     </section>
+
+    {graph.locked ? <section className="graph-message">
+      <strong>{chinese ? "当前研究已由实验冻结" : "Current research locked by an experiment"}</strong>
+      <span>{chinese
+        ? "资产、加工层、聚合与策略设置现在只读。需要更换配置时，请重置当前研究。"
+        : "Assets, processing, aggregation, and strategy settings are read-only. Reset the current research to change them."}</span>
+    </section> : null}
 
     {graph.error ? <section className="graph-message error">
       <strong>{chinese ? "Graph Draft 命令失败" : "Graph Draft command failed"}</strong>
@@ -295,7 +309,7 @@ export function GraphWorkspacePage({ view }: { view: GraphWorkspaceView }) {
           params.set("contract", "v0.22");
           navigate(`/experiments?${params.toString()}`);
         })}
-        disabled={graph.busy || graph.pendingCommandCount > 0 || graph.queuePaused || Boolean(graph.pendingImpact)}
+        disabled={graph.locked || graph.busy || graph.pendingCommandCount > 0 || graph.queuePaused || Boolean(graph.pendingImpact)}
         compiledFingerprint={currentCompileFingerprint}
         submittedSuiteId={graph.lastSuite?.research_suite_id ?? null}
       />
@@ -307,6 +321,12 @@ export function GraphWorkspacePage({ view }: { view: GraphWorkspaceView }) {
       busy={graph.busy}
       onCancel={graph.cancelImpact}
       onConfirm={() => void graph.confirmImpact()}
+    /> : null}
+    {resetOpen ? <ResetResearchDialog
+      chinese={chinese}
+      busy={graph.busy}
+      onCancel={() => setResetOpen(false)}
+      onConfirm={() => void graph.resetCurrentResearch().then(() => setResetOpen(false))}
     /> : null}
   </div>;
 }
@@ -1026,6 +1046,17 @@ function CascadeDialog({ preview, chinese, busy, onCancel, onConfirm }: { previe
     return <div className="graph-drawer-backdrop"><aside ref={dialogRef} className="graph-lineage-drawer" role="dialog" aria-modal="true" aria-label="Confirm Catalog rebase"><header><div><p className="eyebrow">CATALOG REBASE PREVIEW</p><h2>Catalog rebase preview</h2></div></header><p><code>{String(preview.impact.from_catalog_release_id)}</code> → <code>{String(preview.impact.to_catalog_release_id)}</code></p>{removed?.map((item) => <code key={item}>{item}</code>)}<div className="graph-variant-actions"><button type="button" disabled={busy} onClick={onCancel}>Keep current Catalog</button><button type="button" disabled={busy} onClick={onConfirm}>Confirm rebase</button></div></aside></div>;
   }
   return <div className="graph-drawer-backdrop"><aside ref={dialogRef} className="graph-lineage-drawer" role="dialog" aria-modal="true" aria-label={chinese ? "级联取消确认" : "Confirm cascade deselection"}><header><div><p className="eyebrow">CASCADE CHANGE PREVIEW</p><h2>{chinese ? "该上游仍被下游使用" : "This ancestor is still in use"}</h2></div></header><p>{chinese ? "确认后，下列显式下游选择也会一并取消：" : "Confirming also removes these explicit downstream selections:"}</p>{removed?.map((item) => <code key={item}>{item}</code>)}<div className="graph-variant-actions"><button type="button" disabled={busy} onClick={onCancel}>{chinese ? "保留当前血缘" : "Keep current lineage"}</button><button type="button" disabled={busy} onClick={onConfirm}>{chinese ? "确认级联取消" : "Confirm cascade"}</button></div></aside></div>;
+}
+
+function ResetResearchDialog({ chinese, busy, onCancel, onConfirm }: { chinese: boolean; busy: boolean; onCancel: () => void; onConfirm: () => void }) {
+  const dialogRef = useDialogFocus(() => { if (!busy) onCancel(); });
+  return <div className="graph-drawer-backdrop"><aside ref={dialogRef} className="graph-lineage-drawer" role="dialog" aria-modal="true" aria-label={chinese ? "确认重置当前研究" : "Confirm research reset"}>
+    <header><div><p className="eyebrow">CURRENT RESEARCH RESET</p><h2>{chinese ? "确认清空这一轮研究？" : "Reset this research round?"}</h2></div></header>
+    <p>{chinese
+      ? "确认后将终止尚未完成的实验，放弃未晋升为 Product 的当前结果，并清空资产、加工层、聚合、策略和防御选择。已发布 Product 及其完整血缘不受影响。"
+      : "This stops unfinished experiments, abandons current results not promoted to Product, and clears asset, processing, aggregation, strategy, and defense selections. Published Products and their lineage are not affected."}</p>
+    <div className="graph-variant-actions"><button type="button" disabled={busy} onClick={onCancel}>{chinese ? "保留当前研究" : "Keep current research"}</button><button type="button" className="danger" disabled={busy} onClick={onConfirm}>{chinese ? "确认重置" : "Confirm reset"}</button></div>
+  </aside></div>;
 }
 
 function LineageDrawer({ item, chinese, onClose }: { item: Occurrence; chinese: boolean; onClose: () => void }) {

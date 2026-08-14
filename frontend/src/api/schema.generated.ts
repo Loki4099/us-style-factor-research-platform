@@ -906,6 +906,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/workspace/graph-drafts/{graph_draft_id}/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reset Graph Draft */
+        post: operations["reset_graph_draft_api_v2_workspace_graph_drafts__graph_draft_id__reset_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/workspace/graph-drafts/{graph_draft_id}/stages/{stage_no}/families": {
         parameters: {
             query?: never;
@@ -2675,6 +2692,18 @@ export interface components {
              */
             idempotency_key: string;
         };
+        /** GraphDraftResetRequest */
+        GraphDraftResetRequest: {
+            /** Actor Key */
+            actor_key: string;
+            /** Expected Revision */
+            expected_revision: number;
+            /**
+             * Idempotency Key
+             * Format: uuid
+             */
+            idempotency_key: string;
+        };
         /** GraphDraftSnapshotResponse */
         GraphDraftSnapshotResponse: {
             /** Applied */
@@ -3335,6 +3364,13 @@ export interface components {
              * Format: uuid
              */
             compiled_research_graph_id: string;
+            /**
+             * Graph Draft Id
+             * Format: uuid
+             */
+            graph_draft_id: string;
+            /** Graph Draft Revision */
+            graph_draft_revision: number;
             /**
              * Idempotency Key
              * Format: uuid
@@ -7944,6 +7980,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GraphChangePreviewResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reset_graph_draft_api_v2_workspace_graph_drafts__graph_draft_id__reset_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                graph_draft_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GraphDraftResetRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphDraftSnapshotResponse"];
                 };
             };
             /** @description Validation Error */

@@ -43,6 +43,7 @@ interface GraphDraftContextValue {
   pendingCommandCount: number;
   pendingOccurrences: string[];
   queuePaused: boolean;
+  locked: boolean;
   error: string | null;
   toggleFeature: (featureKey: string, stageNo: StageNo, selected: boolean) => Promise<void>;
   selectFeatureBatch: (
@@ -61,6 +62,7 @@ interface GraphDraftContextValue {
   cancelImpact: () => void;
   compile: () => Promise<void>;
   submitSuite: () => Promise<GraphSuiteSubmitResponse | undefined>;
+  resetCurrentResearch: () => Promise<void>;
   reload: () => Promise<void>;
 }
 
@@ -228,6 +230,11 @@ export function GraphDraftProvider({ children }: { children: ReactNode }) {
     event: Record<string, unknown>,
     occurrenceLabels: string[] = [],
   ) => new Promise<void>((resolve) => {
+    if (current()?.status !== "draft") {
+      setError("The current research is locked; reset it before changing upstream settings");
+      resolve();
+      return;
+    }
     if (exclusiveChange.current || pendingImpact || pausedQueue.current) {
       setError("Workspace mutation queue is paused by an exclusive change");
       resolve();
@@ -294,6 +301,7 @@ export function GraphDraftProvider({ children }: { children: ReactNode }) {
     pendingCommandCount,
     pendingOccurrences,
     queuePaused,
+    locked: query.data?.status !== "draft",
     error: error ?? (query.error instanceof Error ? query.error.message : null),
     toggleFeature: (featureKey, stageNo, selected) => enqueueEvent(
       selected ? "deselect_feature_occurrence" : "select_feature_occurrence",
@@ -436,8 +444,11 @@ export function GraphDraftProvider({ children }: { children: ReactNode }) {
         const submitted = await api.submitGraphSuite(
           compiled.compiled_research_graph_id,
           idempotencyKey,
+          snapshot.graph_draft_id,
+          snapshot.revision,
         );
         setLastSuite(submitted);
+        await reloadAfterConflict();
         return submitted;
       } catch (caught) {
         invalidateReleaseAdmission(caught);
@@ -448,6 +459,21 @@ export function GraphDraftProvider({ children }: { children: ReactNode }) {
         exclusiveChange.current = false;
       }
     },
+    resetCurrentResearch: () => runExclusive(async () => {
+      const snapshot = current();
+      if (!snapshot) return;
+      const next = await api.resetGraphDraft(
+        snapshot.graph_draft_id,
+        snapshot.revision,
+      );
+      window.sessionStorage.removeItem(
+        `v022-suite-command:${lastCompile?.compiled_research_graph_id ?? ""}`,
+      );
+      storeSnapshot(next);
+      setPendingImpact(null);
+      setLastCompile(null);
+      setLastSuite(null);
+    }),
     reload: () => run(queuePaused ? resumeQueue : reloadAfterConflict),
   // Functions intentionally close over the current query-cache helpers.
   // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -54,6 +54,7 @@ from style_rotation.api.schemas import (
     GraphDraftCompileResponse,
     GraphDraftCreateRequest,
     GraphDraftEventRequest,
+    GraphDraftResetRequest,
     GraphDraftSnapshotResponse,
     GraphStageFamilyPageResponse,
     GraphSuiteListResponse,
@@ -127,6 +128,7 @@ from style_rotation.v022.draft_service import (
     GraphCatalogRebaseRequired,
     GraphDraftCompilationBlocked,
     GraphDraftIdempotencyConflict,
+    GraphDraftLocked,
     GraphDraftRevisionConflict,
     GraphDraftService,
     GraphDraftSnapshot,
@@ -595,6 +597,19 @@ def create_app(
                 code="draft_revision_conflict",
                 message=str(error),
                 details={"current_revision": error.current_revision},
+            ).model_dump(),
+        )
+
+    @app.exception_handler(GraphDraftLocked)
+    async def graph_draft_locked(
+        _request: Request, error: GraphDraftLocked
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=423,
+            content=ApiError(
+                code="current_research_locked",
+                message=str(error),
+                details={"revision": error.revision},
             ).model_dump(),
         )
 
@@ -1680,6 +1695,27 @@ def create_app(
         return graph_draft_response(result.snapshot, applied=result.applied)
 
     @app.post(
+        "/api/v2/workspace/graph-drafts/{graph_draft_id}/reset",
+        response_model=GraphDraftSnapshotResponse,
+        tags=["workspace-v022"],
+    )
+    def reset_graph_draft(
+        graph_draft_id: uuid.UUID, request: GraphDraftResetRequest
+    ) -> GraphDraftSnapshotResponse:
+        if graph_drafts is None:
+            raise HTTPException(status_code=503, detail="Graph Draft commands unavailable")
+        actor_key = authenticated_actor(request.actor_key)
+        require_mutation("v022_research")
+        return graph_draft_response(
+            graph_drafts.reset_current_research(
+                graph_draft_id,
+                expected_revision=request.expected_revision,
+                actor_key=actor_key,
+                idempotency_key=request.idempotency_key,
+            )
+        )
+
+    @app.post(
         "/api/v2/workspace/graph-drafts/{graph_draft_id}/change-previews",
         response_model=GraphChangePreviewResponse,
         tags=["workspace-v022"],
@@ -1797,10 +1833,26 @@ def create_app(
             suite_mode=request.suite_mode,
         )
         if replayed is not None:
+            if graph_drafts is None:
+                raise HTTPException(status_code=503, detail="Graph Draft commands unavailable")
+            graph_drafts.lock_for_experiment(
+                request.graph_draft_id,
+                expected_revision=request.graph_draft_revision,
+                actor_key=actor_key,
+                compiled_research_graph_id=request.compiled_research_graph_id,
+            )
             return GraphSuiteSubmitResponse(
                 context=_context(), quality=QualitySummary(state="ok"), **replayed
             )
         require_mutation("v022_research")
+        if graph_drafts is None:
+            raise HTTPException(status_code=503, detail="Graph Draft commands unavailable")
+        graph_drafts.lock_for_experiment(
+            request.graph_draft_id,
+            expected_revision=request.graph_draft_revision,
+            actor_key=actor_key,
+            compiled_research_graph_id=request.compiled_research_graph_id,
+        )
         submitted = graph_suites.submit(
             actor_key=actor_key,
             idempotency_key=request.idempotency_key,
