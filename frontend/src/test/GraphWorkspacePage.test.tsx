@@ -543,6 +543,17 @@ beforeEach(async () => {
   vi.spyOn(api, "currentGraphDraftCompile").mockRejectedValue(
     new ApiClientError("Current compile not found", 404, "current_compile_not_found"),
   );
+  vi.spyOn(api, "graphSuiteRuntimeReadiness").mockResolvedValue({
+    context: { api_version: "v2", system_version: "0.22.0", read_only: false },
+    quality: { state: "ok", codes: [] },
+    contract_version: "v0.22.0",
+    ready: true,
+    state: "ready",
+    worker_key: "test-suite-worker",
+    process_id: 1234,
+    heartbeat_at: "2026-08-14T00:00:00Z",
+    max_age_seconds: 10,
+  });
   vi.spyOn(api, "createGraphDraft").mockResolvedValue(snapshot(false));
   vi.spyOn(api, "applyGraphDraftEvent").mockImplementation(async () => {
     selectedState = true;
@@ -1016,7 +1027,58 @@ test("a successful compile navigates directly to experiment confirmation", async
   expect(await screen.findByRole("heading", {
     name: "Confirm configuration and start",
   })).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Start experiment" })).toBeEnabled();
+  await waitFor(() => expect(
+    screen.getByRole("button", { name: "Start experiment" }),
+  ).toBeEnabled());
+});
+
+test("experiment launch cannot create a Suite while the runtime is unavailable", async () => {
+  await i18n.changeLanguage("en");
+  vi.mocked(api.createGraphDraft).mockResolvedValue(snapshot(true));
+  vi.mocked(api.graphSuiteRuntimeReadiness).mockResolvedValue({
+    context: { api_version: "v2", system_version: "0.22.0", read_only: false },
+    quality: { state: "warning", codes: ["suite_worker.unavailable"] },
+    contract_version: "v0.22.0",
+    ready: false,
+    state: "unavailable",
+    worker_key: null,
+    process_id: null,
+    heartbeat_at: null,
+    max_age_seconds: 10,
+  });
+  selectedState = true;
+  vi.spyOn(api, "currentGraphDraftCompile").mockResolvedValue({
+    context: { api_version: "v2", system_version: "0.22.0", read_only: false },
+    quality: { state: "ok", codes: [] },
+    compile_attempt_id: "33333333-3333-4333-8333-333333333333",
+    compiled_execution_data_context_id: "77777777-7777-4777-8777-777777777777",
+    compiled_research_graph_id: "44444444-4444-4444-8444-444444444444",
+    draft_intent_id: "55555555-5555-4555-8555-555555555555",
+    execution_data_context_artifact_id: "88888888-8888-4888-8888-888888888888",
+    execution_data_context_fingerprint: "e".repeat(64),
+    execution_data_context_reused: false,
+    graph_artifact_id: "66666666-6666-4666-8666-666666666666",
+    graph_draft_id: "11111111-1111-4111-8111-111111111111",
+    graph_draft_revision: 2,
+    graph_fingerprint: "f".repeat(64),
+    selection_fingerprint: "b".repeat(64),
+    reused: true,
+  });
+  const submit = vi.spyOn(api, "submitGraphSuite");
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={["/experiment-launch"]}>
+        <GraphDraftProvider><GraphWorkspacePage view="launch" /></GraphDraftProvider>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+  expect(await screen.findByText("Backtest runtime is not ready")).toBeInTheDocument();
+  const start = screen.getByRole("button", { name: "Start experiment" });
+  expect(start).toBeDisabled();
+  fireEvent.click(start);
+  expect(submit).not.toHaveBeenCalled();
 });
 
 test("a partial execution-context identity never marks a compile as current", async () => {

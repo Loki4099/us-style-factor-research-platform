@@ -991,6 +991,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/workspace/graph-suite-runtime/readiness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Graph Suite Runtime Readiness */
+        get: operations["graph_suite_runtime_readiness_api_v2_workspace_graph_suite_runtime_readiness_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/workspace/graph-suites": {
         parameters: {
             query?: never;
@@ -3369,6 +3386,32 @@ export interface components {
              * @enum {string}
              */
             status: "materializing" | "targeting" | "merging" | "evaluating" | "completed" | "failed" | "cancelled";
+        };
+        /** GraphSuiteRuntimeReadinessResponse */
+        GraphSuiteRuntimeReadinessResponse: {
+            context: components["schemas"]["ApiContext"];
+            /**
+             * Contract Version
+             * @default v0.22.0
+             * @constant
+             */
+            contract_version: "v0.22.0";
+            /** Heartbeat At */
+            heartbeat_at: string | null;
+            /** Max Age Seconds */
+            max_age_seconds: number;
+            /** Process Id */
+            process_id: number | null;
+            quality: components["schemas"]["QualitySummary"];
+            /** Ready */
+            ready: boolean;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "ready" | "working" | "stopped" | "stale" | "unavailable" | "error";
+            /** Worker Key */
+            worker_key: string | null;
         };
         /** GraphSuiteStatusResponse */
         GraphSuiteStatusResponse: {
@@ -8217,6 +8260,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    graph_suite_runtime_readiness_api_v2_workspace_graph_suite_runtime_readiness_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphSuiteRuntimeReadinessResponse"];
                 };
             };
         };

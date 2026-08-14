@@ -60,6 +60,7 @@ from style_rotation.api.schemas import (
     GraphStageFamilyPageResponse,
     GraphSuiteListResponse,
     GraphSuiteResultsResponse,
+    GraphSuiteRuntimeReadinessResponse,
     GraphSuiteStatusResponse,
     GraphSuiteSubmitRequest,
     GraphSuiteSubmitResponse,
@@ -159,6 +160,7 @@ from style_rotation.v022.suite_runtime_commands import (
     GraphSuiteCommandsAdapter,
     SuiteRuntimeCommandService,
 )
+from style_rotation.v022.suite_worker_readiness import LocalSuiteWorkerHeartbeat
 from style_rotation.v022.workspace_view import (
     ExplicitFeature,
     GraphWorkspacePreviewService,
@@ -412,6 +414,7 @@ def create_app(
     mutation_admission: MutationAdmissionService | None = None,
     release_control: ReleaseControlService | None = None,
     actor_context: ActorContext | None = None,
+    suite_worker_heartbeat: LocalSuiteWorkerHeartbeat | None = None,
 ) -> FastAPI:
     application_engine = None
     if reader is None:
@@ -427,11 +430,13 @@ def create_app(
         graph_workspace = representative_workspace_service()
     if graph_drafts is None and application_engine is not None:
         graph_drafts = GraphDraftService(application_engine, graph_workspace)
+    enforce_suite_worker_readiness = graph_suites is None and application_engine is not None
     if graph_suites is None and application_engine is not None:
         graph_suites = _production_graph_suite_commands(
             application_engine,
             payload_directory=get_settings().v022_payload_directory,
         )
+    runtime_heartbeat = suite_worker_heartbeat or LocalSuiteWorkerHeartbeat()
     if v022_product_candidates is None and application_engine is not None:
         v022_product_candidates = ProductCandidateService(application_engine)
     if v022_product_enrollments is None and application_engine is not None:
@@ -1906,6 +1911,16 @@ def create_app(
             return GraphSuiteSubmitResponse(
                 context=_context(), quality=QualitySummary(state="ok"), **replayed
             )
+        if enforce_suite_worker_readiness:
+            readiness = runtime_heartbeat.read()
+            if not readiness.ready:
+                raise HTTPException(
+                    status_code=503,
+                    detail=(
+                        "v0.22 backtest runtime is not ready "
+                        f"(suite_worker.{readiness.state})"
+                    ),
+                )
         require_mutation("v022_research")
         if graph_drafts is None:
             raise HTTPException(status_code=503, detail="Graph Draft commands unavailable")
@@ -1942,6 +1957,27 @@ def create_app(
         return GraphSuiteListResponse(
             context=_context(), quality=QualitySummary(state="ok"),
             **graph_suites.list_suites(limit=limit, offset=offset),
+        )
+
+    @app.get(
+        "/api/v2/workspace/graph-suite-runtime/readiness",
+        response_model=GraphSuiteRuntimeReadinessResponse,
+        tags=["workspace-v022", "experiment-v022"],
+    )
+    def graph_suite_runtime_readiness() -> GraphSuiteRuntimeReadinessResponse:
+        readiness = runtime_heartbeat.read()
+        return GraphSuiteRuntimeReadinessResponse(
+            context=_context(),
+            quality=QualitySummary(
+                state="ok" if readiness.ready else "warning",
+                codes=[] if readiness.ready else [f"suite_worker.{readiness.state}"],
+            ),
+            ready=readiness.ready,
+            state=readiness.state,
+            worker_key=readiness.worker_key,
+            process_id=readiness.process_id,
+            heartbeat_at=readiness.heartbeat_at,
+            max_age_seconds=readiness.max_age_seconds,
         )
 
     @app.get(

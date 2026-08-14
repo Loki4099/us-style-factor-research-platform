@@ -7,6 +7,7 @@ import {
   api,
   ApiClientError,
   type GraphChangePreviewResponse,
+  type GraphSuiteRuntimeReadinessResponse,
 } from "../api/client";
 import {
   FormulaDisplay,
@@ -141,6 +142,13 @@ export function GraphWorkspacePage({ view }: { view: GraphWorkspaceView }) {
     || graph.pendingCommandCount > 0
     || graph.queuePaused
     || Boolean(graph.pendingImpact);
+  const runtimeReadiness = useQuery({
+    queryKey: ["v022", "graph-suite-runtime", "readiness"],
+    queryFn: api.graphSuiteRuntimeReadiness,
+    enabled: view === "launch",
+    refetchInterval: view === "launch" ? 3_000 : false,
+    retry: false,
+  });
   const stageNo: StageNo = view === "context" ? 0 : typeof view === "number" ? view : 3;
   const pageCopy = graphPageCopy(view, chinese);
   const navigateToView = (target: StageTab) => {
@@ -335,6 +343,11 @@ export function GraphWorkspacePage({ view }: { view: GraphWorkspaceView }) {
       chinese={chinese}
       compiledFingerprint={currentCompileFingerprint}
       busy={graph.busy}
+      runtimeReadiness={runtimeReadiness.data ?? null}
+      runtimeReadinessLoading={runtimeReadiness.isLoading}
+      runtimeReadinessError={runtimeReadiness.error instanceof Error
+        ? runtimeReadiness.error.message
+        : null}
       onBack={() => navigate(location.pathname.startsWith("/workspace-v022/")
         ? `/workspace-v022/strategy${location.search}`
         : `/strategy-configuration${location.search}`)}
@@ -1139,7 +1152,7 @@ function ReviewPanel({ data, chinese, onNavigate, onCompile, onProceed, disabled
   </section>;
 }
 
-function ExperimentLaunchPanel({ data, chinese, compiledFingerprint, busy, onBack, onStart }: { data: GraphDerivedView; chinese: boolean; compiledFingerprint: string | null; busy: boolean; onBack: () => void; onStart: () => void }) {
+function ExperimentLaunchPanel({ data, chinese, compiledFingerprint, busy, runtimeReadiness, runtimeReadinessLoading, runtimeReadinessError, onBack, onStart }: { data: GraphDerivedView; chinese: boolean; compiledFingerprint: string | null; busy: boolean; runtimeReadiness: GraphSuiteRuntimeReadinessResponse | null; runtimeReadinessLoading: boolean; runtimeReadinessError: string | null; onBack: () => void; onStart: () => void }) {
   const selectedAggregations = data.aggregations.filter((item) => item.selected);
   const selectedDefenses = data.defenses.filter((item) => item.selected);
   return <section className="graph-stage-panel experiment-launch-panel">
@@ -1157,7 +1170,18 @@ function ExperimentLaunchPanel({ data, chinese, compiledFingerprint, busy, onBac
         <article><span>{chinese ? "策略分支 / 结果单元" : "Branches / cells"}</span><strong>{data.summary.strategy_branch_count} / {data.summary.backtest_cell_count}</strong><small>{data.frequency}</small></article>
         <article><span>{chinese ? "防御方案" : "Defense"}</span><strong>{selectedDefenses.length}</strong>{selectedDefenses.map((item) => <code key={item.variant_key}>{researchLabel(item.variant_key, chinese ? "zh-CN" : "en")}</code>)}</article>
       </div>
-      <div className="graph-ready experiment-launch-actions"><button type="button" onClick={onBack}>{chinese ? "返回修改" : "Back"}</button><button type="button" disabled={busy} onClick={onStart}>{busy ? (chinese ? "正在启动…" : "Starting…") : (chinese ? "启动实验" : "Start experiment")}</button></div>
+      {runtimeReadiness?.ready ? <div className="graph-message success">
+        <strong>{chinese ? "回测运行服务已就绪" : "Backtest runtime is ready"}</strong>
+        <span>{chinese ? "启动后，实验会进入持久队列并由本地运行服务继续处理。" : "After submission, the durable local runtime will continue processing the experiment."}</span>
+      </div> : <div className="graph-message error">
+        <strong>{chinese ? "回测运行服务尚未就绪" : "Backtest runtime is not ready"}</strong>
+        <span>{runtimeReadinessLoading
+          ? (chinese ? "正在检查本地运行服务……" : "Checking the local runtime…")
+          : runtimeReadinessError
+          ? runtimeReadinessError
+          : `${chinese ? "当前状态" : "Current state"}: ${runtimeReadiness?.state ?? "unavailable"}`}</span>
+      </div>}
+      <div className="graph-ready experiment-launch-actions"><button type="button" onClick={onBack}>{chinese ? "返回修改" : "Back"}</button><button type="button" disabled={busy || !runtimeReadiness?.ready} onClick={onStart}>{busy ? (chinese ? "正在启动…" : "Starting…") : (chinese ? "启动实验" : "Start experiment")}</button></div>
     </>}
   </section>;
 }

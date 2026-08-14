@@ -1053,6 +1053,18 @@ class GraphSuiteStatusResponse(ApiModel):
     suite_mode: Literal["exploratory"] = "exploratory"
 
 
+class GraphSuiteRuntimeReadinessResponse(ApiModel):
+    context: ApiContext
+    quality: QualitySummary
+    contract_version: Literal["v0.22.0"] = "v0.22.0"
+    ready: bool
+    state: Literal["ready", "working", "stopped", "stale", "unavailable", "error"]
+    worker_key: str | None
+    process_id: int | None
+    heartbeat_at: datetime | None
+    max_age_seconds: int = Field(ge=1)
+
+
 class GraphSuiteSummary(ApiModel):
     research_suite_id: UUID
     compiled_research_graph_id: UUID

@@ -5675,6 +5675,90 @@
         "title": "GraphSuiteResultsResponse",
         "type": "object"
       },
+      "GraphSuiteRuntimeReadinessResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "context": {
+            "$ref": "#/components/schemas/ApiContext"
+          },
+          "contract_version": {
+            "const": "v0.22.0",
+            "default": "v0.22.0",
+            "title": "Contract Version",
+            "type": "string"
+          },
+          "heartbeat_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Heartbeat At"
+          },
+          "max_age_seconds": {
+            "minimum": 1.0,
+            "title": "Max Age Seconds",
+            "type": "integer"
+          },
+          "process_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Process Id"
+          },
+          "quality": {
+            "$ref": "#/components/schemas/QualitySummary"
+          },
+          "ready": {
+            "title": "Ready",
+            "type": "boolean"
+          },
+          "state": {
+            "enum": [
+              "ready",
+              "working",
+              "stopped",
+              "stale",
+              "unavailable",
+              "error"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "worker_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Worker Key"
+          }
+        },
+        "required": [
+          "context",
+          "quality",
+          "ready",
+          "state",
+          "worker_key",
+          "process_id",
+          "heartbeat_at",
+          "max_age_seconds"
+        ],
+        "title": "GraphSuiteRuntimeReadinessResponse",
+        "type": "object"
+      },
       "GraphSuiteStatusResponse": {
         "additionalProperties": false,
         "properties": {
@@ -15860,6 +15944,28 @@
         "summary": "Graph Workspace Preview",
         "tags": [
           "workspace-v022"
+        ]
+      }
+    },
+    "/api/v2/workspace/graph-suite-runtime/readiness": {
+      "get": {
+        "operationId": "graph_suite_runtime_readiness_api_v2_workspace_graph_suite_runtime_readiness_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphSuiteRuntimeReadinessResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Graph Suite Runtime Readiness",
+        "tags": [
+          "workspace-v022",
+          "experiment-v022"
         ]
       }
     },

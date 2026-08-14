@@ -25,6 +25,7 @@ export type GraphSuiteSubmitResponse = components["schemas"]["GraphSuiteSubmitRe
 export type GraphSuiteStatusResponse = components["schemas"]["GraphSuiteStatusResponse"];
 export type GraphSuiteListResponse = components["schemas"]["GraphSuiteListResponse"];
 export type GraphSuiteResultsResponse = components["schemas"]["GraphSuiteResultsResponse"];
+export type GraphSuiteRuntimeReadinessResponse = components["schemas"]["GraphSuiteRuntimeReadinessResponse"];
 export type GraphStageFamilyPageResponse = components["schemas"]["GraphStageFamilyPageResponse"];
 export type PromotionQualificationResponse = components["schemas"]["PromotionQualificationResponse"];
 export type ProductPromotionResponse = components["schemas"]["ProductPromotionResponse"];
@@ -418,6 +419,10 @@ export const api = {
   }),
   graphSuiteStatus: (suiteId: string) =>
     getJson<GraphSuiteStatusResponse>(`/api/v2/workspace/graph-suites/${suiteId}`),
+  graphSuiteRuntimeReadiness: () =>
+    getJson<GraphSuiteRuntimeReadinessResponse>(
+      "/api/v2/workspace/graph-suite-runtime/readiness",
+    ),
   graphSuites: (limit = 50, offset = 0) =>
     getJson<GraphSuiteListResponse>(
       `/api/v2/workspace/graph-suites?${new URLSearchParams({
