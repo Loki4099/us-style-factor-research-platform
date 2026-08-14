@@ -397,6 +397,8 @@ class SuiteRuntimeCommandService:
 
     def results(self, research_suite_id: uuid.UUID) -> dict[str, Any]:
         status = self.status(research_suite_id)
+        if not status["complete"]:
+            raise GraphSuiteResultsNotReady(status)
         with self._engine.connect() as connection:
             expected = connection.scalar(
                 text(
@@ -643,6 +645,17 @@ class GraphSuiteCommandsAdapter:
 
     def list_suites(self, *, limit: int, offset: int) -> dict[str, Any]:
         return self._service.list_suites(limit=limit, offset=offset)
+
+
+class GraphSuiteResultsNotReady(RuntimeError):
+    def __init__(self, status: dict[str, Any]) -> None:
+        self.status = str(status["status"])
+        self.total = int(status["total"])
+        self.terminal = int(status["terminal"])
+        super().__init__(
+            "v0.22 Graph Suite results are not ready: "
+            f"status={self.status}, terminal={self.terminal}/{self.total}"
+        )
 
 
 def _result_item(row: RowMapping) -> dict[str, Any]:

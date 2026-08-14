@@ -16,6 +16,7 @@ from style_rotation.v022.mutation_admission import (
     MutationScope,
     decide_mutation_admission,
 )
+from style_rotation.v022.suite_runtime_commands import GraphSuiteResultsNotReady
 
 
 def test_mutation_admission_matrix_matches_cutover_contract() -> None:
@@ -233,6 +234,18 @@ class _GraphSuites:
         }
 
 
+class _PendingGraphSuites(_GraphSuites):
+    def results(self, research_suite_id: uuid.UUID) -> dict[str, Any]:
+        assert research_suite_id == self.suite_id
+        raise GraphSuiteResultsNotReady(
+            {
+                "status": "not_started",
+                "total": 0,
+                "terminal": 0,
+            }
+        )
+
+
 class _GraphDrafts:
     def __init__(self, *, replay: bool) -> None:
         self.should_replay = replay
@@ -347,6 +360,25 @@ def test_api_guard_blocks_new_write_but_preserves_exact_idempotency_replay() -> 
     assert replay.json()["revision"] == 1
     assert replay_admission.calls == []
     assert replay_commands.save_calls == 0
+
+
+def test_graph_suite_results_not_ready_is_a_structured_conflict() -> None:
+    suites = _PendingGraphSuites(replay=False)
+    client = TestClient(create_app(_Reader(), graph_suites=suites))  # type: ignore[arg-type]
+
+    response = client.get(
+        f"/api/v2/workspace/graph-suites/{suites.suite_id}/results"
+    )
+
+    assert response.status_code == 409
+    assert response.json() == {
+        "code": "graph_suite_results_not_ready",
+        "message": (
+            "v0.22 Graph Suite results are not ready: "
+            "status=not_started, terminal=0/0"
+        ),
+        "details": {"status": "not_started", "total": 0, "terminal": 0},
+    }
 
 
 def test_graph_suite_uses_v022_admission_and_replays_before_current_release_gate() -> None:

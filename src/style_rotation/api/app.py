@@ -158,6 +158,7 @@ from style_rotation.v022.release_control import (
 )
 from style_rotation.v022.suite_runtime_commands import (
     GraphSuiteCommandsAdapter,
+    GraphSuiteResultsNotReady,
     SuiteRuntimeCommandService,
 )
 from style_rotation.v022.suite_worker_readiness import LocalSuiteWorkerHeartbeat
@@ -694,6 +695,23 @@ def create_app(
                 code="selection_conflict",
                 message=str(error),
                 details={"blockers": list(error.blockers)},
+            ).model_dump(),
+        )
+
+    @app.exception_handler(GraphSuiteResultsNotReady)
+    async def graph_suite_results_not_ready(
+        _request: Request, error: GraphSuiteResultsNotReady
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=409,
+            content=ApiError(
+                code="graph_suite_results_not_ready",
+                message=str(error),
+                details={
+                    "status": error.status,
+                    "total": error.total,
+                    "terminal": error.terminal,
+                },
             ).model_dump(),
         )
 
