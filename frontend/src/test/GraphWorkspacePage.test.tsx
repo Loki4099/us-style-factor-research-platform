@@ -973,7 +973,8 @@ test("configuration blockers keep whole-graph compilation visibly disabled", asy
   expect(await screen.findByRole("heading", { level: 1, name: "加工层 3" })).toBeInTheDocument();
 });
 
-test("strategy changes disable compile while queued and stale compile fingerprints disappear", async () => {
+test("a successful compile navigates directly to experiment confirmation", async () => {
+  await i18n.changeLanguage("en");
   vi.mocked(api.createGraphDraft).mockResolvedValue(snapshot(true));
   selectedState = true;
   vi.spyOn(api, "compileGraphDraft").mockResolvedValue({
@@ -993,28 +994,29 @@ test("strategy changes disable compile while queued and stale compile fingerprin
     selection_fingerprint: "b".repeat(64),
     reused: false,
   });
-  let resolveMutation!: (snapshot: GraphDraftSnapshotResponse) => void;
-  vi.mocked(api.applyGraphDraftEvent).mockImplementation(() => new Promise((resolve) => {
-    resolveMutation = resolve;
-  }));
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter><GraphDraftProvider><GraphWorkspacePage view="strategy" /></GraphDraftProvider></MemoryRouter>
+      <MemoryRouter initialEntries={["/strategy-configuration"]}>
+        <GraphDraftProvider>
+          <Routes>
+            <Route path="/strategy-configuration" element={<GraphWorkspacePage view="strategy" />} />
+            <Route path="/experiment-launch" element={<GraphWorkspacePage view="launch" />} />
+          </Routes>
+        </GraphDraftProvider>
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 
-  const compile = await screen.findByRole("button", { name: "编译整个研究图" });
+  const compile = await screen.findByRole("button", {
+    name: "Compile the whole research graph",
+  });
   await waitFor(() => expect(compile).toBeEnabled());
   fireEvent.click(compile);
-  expect(await screen.findByText("f".repeat(64))).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "前往实验确认" })).toBeEnabled();
-
-  fireEvent.click(screen.getAllByRole("button", { name: "加入防御分支" })[0]);
-  await waitFor(() => expect(compile).toBeDisabled());
-  resolveMutation({ ...snapshot(true), revision: 3 });
-  await waitFor(() => expect(compile).toBeEnabled());
-  expect(screen.queryByText("f".repeat(64))).not.toBeInTheDocument();
+  expect(await screen.findByRole("heading", {
+    name: "Confirm configuration and start",
+  })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Start experiment" })).toBeEnabled();
 });
 
 test("a partial execution-context identity never marks a compile as current", async () => {

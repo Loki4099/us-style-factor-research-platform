@@ -67,7 +67,7 @@ interface GraphDraftContextValue {
   previewCatalogRebase: () => Promise<void>;
   confirmImpact: () => Promise<void>;
   cancelImpact: () => void;
-  compile: () => Promise<void>;
+  compile: () => Promise<GraphDraftCompileResponse | undefined>;
   submitSuite: () => Promise<GraphSuiteSubmitResponse | undefined>;
   resetCurrentResearch: () => Promise<void>;
   reload: () => Promise<void>;
@@ -472,13 +472,34 @@ export function GraphDraftProvider({ children }: { children: ReactNode }) {
       setQueuePaused(false);
       void processCommandQueue();
     },
-    compile: () => runExclusive(async () => {
+    compile: async () => {
       const snapshot = current();
-      if (!snapshot) return;
-      const compiled = await api.compileGraphDraft(snapshot.graph_draft_id, snapshot.revision);
-      window.sessionStorage.setItem(COMPILE_STORAGE_KEY, JSON.stringify(compiled));
-      setLastCompile(compiled);
-    }),
+      if (!snapshot) return undefined;
+      if (processingQueue.current || commandQueue.current.length) {
+        setError("Wait for queued Workspace commands before compiling");
+        return undefined;
+      }
+      if (exclusiveChange.current) return undefined;
+      exclusiveChange.current = true;
+      setBusy(true);
+      setError(null);
+      try {
+        const compiled = await api.compileGraphDraft(
+          snapshot.graph_draft_id,
+          snapshot.revision,
+        );
+        window.sessionStorage.setItem(COMPILE_STORAGE_KEY, JSON.stringify(compiled));
+        setLastCompile(compiled);
+        return compiled;
+      } catch (caught) {
+        invalidateReleaseAdmission(caught);
+        setError(caught instanceof Error ? caught.message : String(caught));
+        return undefined;
+      } finally {
+        setBusy(false);
+        exclusiveChange.current = false;
+      }
+    },
     submitSuite: async () => {
       const snapshot = current();
       const compiled = lastCompile;

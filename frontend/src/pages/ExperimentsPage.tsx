@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router-dom";
 
-import { api } from "../api/client";
+import { api, ApiClientError } from "../api/client";
 import { EmptyState, ErrorState, LoadingState, QualityBadge } from "../components/QueryState";
 import { DecisionExplorer } from "../components/DecisionExplorer";
 import { ResearchKey, researchLabel } from "../components/ResearchText";
@@ -92,9 +92,72 @@ function V022ExperimentIndex() {
       ? 3_000
       : false,
   });
+  const currentDraft = useQuery({
+    queryKey: ["v022", "current-graph-draft"],
+    queryFn: async () => {
+      try {
+        return await api.graphDraftByKey("browser_default_v1");
+      } catch (caught) {
+        if (caught instanceof ApiClientError && caught.status === 404) return null;
+        throw caught;
+      }
+    },
+    retry: false,
+  });
+  const currentCompile = useQuery({
+    queryKey: [
+      "v022",
+      "current-graph-draft",
+      currentDraft.data?.graph_draft_id,
+      currentDraft.data?.revision,
+      "compile",
+    ],
+    queryFn: async () => {
+      const draft = currentDraft.data;
+      if (!draft) return null;
+      try {
+        return await api.currentGraphDraftCompile(draft.graph_draft_id);
+      } catch (caught) {
+        if (caught instanceof ApiClientError && caught.status === 404) return null;
+        throw caught;
+      }
+    },
+    enabled: Boolean(currentDraft.data),
+    retry: false,
+  });
   return <div className="page experiment-page">
     <header className="page-heading"><div><p className="eyebrow">V0.22 GRAPH SUITES / PORTFOLIO CELLS</p><h1>{chinese ? "策略实验与可追溯绩效" : "Strategy experiments and traceable performance"}</h1><p>{chinese ? "从已编译研究图查看实验进度、不可变结果和精确血缘。" : "Track experiments, immutable results and exact lineage from compiled research graphs."}</p></div></header>
     <V022IdentityPanel kind="experiment" />
+    <section className="catalog-section current-research-launch">
+      <div className="section-heading"><div>
+        <p className="eyebrow">CURRENT RESEARCH / COMPILE / START</p>
+        <h2>{chinese ? "启动当前研究" : "Start the current research"}</h2>
+        <p>{chinese
+          ? "编译只冻结配置，不会自动运行回测。确认当前编译身份后，再明确启动一次实验。"
+          : "Compilation freezes the configuration but does not run a backtest. Review the current compile, then explicitly start one experiment."}</p>
+      </div></div>
+      {(currentDraft.isLoading || currentCompile.isLoading) && <LoadingState />}
+      {(currentDraft.error || currentCompile.error) && <ErrorState
+        error={currentDraft.error ?? currentCompile.error!}
+        retry={() => {
+          void currentDraft.refetch();
+          void currentCompile.refetch();
+        }}
+      />}
+      {!currentDraft.isLoading && !currentDraft.error && !currentDraft.data && <div className="factor-empty-note">
+        <p>{chinese ? "还没有当前研究，请先选择资产和因子。" : "There is no current research yet. Select assets and factors first."}</p>
+        <Link className="arrow-link" to="/research-context">{chinese ? "开始研究" : "Start research"} →</Link>
+      </div>}
+      {currentDraft.data && !currentCompile.isLoading && !currentCompile.error && !currentCompile.data && <div className="factor-empty-note">
+        <p>{chinese ? "当前研究尚未编译。请在策略页顶部完成配置检查与编译。" : "The current research has not been compiled. Review and compile it at the top of the Strategy page."}</p>
+        <Link className="arrow-link" to="/strategy-configuration">{chinese ? "前往配置检查" : "Open configuration review"} →</Link>
+      </div>}
+      {currentDraft.data && currentCompile.data && <div className="graph-ready">
+        <strong>{chinese ? "当前修订已经编译，可以进入实验确认" : "The current revision is compiled and ready for experiment confirmation"}</strong>
+        <code>{currentCompile.data.graph_fingerprint}</code>
+        <Link className="arrow-link" to="/experiment-launch">{chinese ? "确认并启动实验" : "Review and start experiment"} →</Link>
+      </div>}
+    </section>
     {suites.isLoading && <LoadingState />}
     {suites.error && <ErrorState error={suites.error} retry={() => void suites.refetch()} />}
     {suites.data && <section className="catalog-section">

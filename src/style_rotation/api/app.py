@@ -1909,17 +1909,17 @@ def create_app(
         require_mutation("v022_research")
         if graph_drafts is None:
             raise HTTPException(status_code=503, detail="Graph Draft commands unavailable")
-        graph_drafts.lock_for_experiment(
-            request.graph_draft_id,
-            expected_revision=request.graph_draft_revision,
-            actor_key=actor_key,
-            compiled_research_graph_id=request.compiled_research_graph_id,
-        )
         submitted = graph_suites.submit(
             actor_key=actor_key,
             idempotency_key=request.idempotency_key,
             compiled_research_graph_id=request.compiled_research_graph_id,
             suite_mode=request.suite_mode,
+        )
+        graph_drafts.lock_for_experiment(
+            request.graph_draft_id,
+            expected_revision=request.graph_draft_revision,
+            actor_key=actor_key,
+            compiled_research_graph_id=request.compiled_research_graph_id,
         )
         return GraphSuiteSubmitResponse(
             context=_context(), quality=QualitySummary(state="ok"), **submitted

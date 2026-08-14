@@ -488,6 +488,41 @@ def test_current_graph_compile_is_read_only_and_actor_scoped() -> None:
     assert admission.calls == []
 
 
+def test_failed_suite_submission_does_not_lock_the_current_research() -> None:
+    drafts = _GraphDrafts(replay=False)
+    suites = _GraphSuites(replay=False)
+    suites.graph_id = drafts.result.compiled_research_graph_id
+
+    def fail_submit(**_kwargs: object) -> dict[str, Any]:
+        raise RuntimeError("suite identity publication failed")
+
+    suites.submit = fail_submit  # type: ignore[method-assign]
+    client = TestClient(
+        create_app(
+            _Reader(),
+            graph_drafts=drafts,  # type: ignore[arg-type]
+            graph_suites=suites,  # type: ignore[arg-type]
+            mutation_admission=_Admission("explicit_eligible"),  # type: ignore[arg-type]
+        ),
+        raise_server_exceptions=False,
+    )
+
+    response = client.post(
+        "/api/v2/workspace/graph-suites",
+        json={
+            "compiled_research_graph_id": str(drafts.result.compiled_research_graph_id),
+            "graph_draft_id": str(drafts.draft_id),
+            "graph_draft_revision": 3,
+            "actor_key": "local",
+            "idempotency_key": str(uuid.uuid4()),
+            "suite_mode": "exploratory",
+        },
+    )
+
+    assert response.status_code == 500
+    assert drafts.lock_calls == 0
+
+
 def test_graph_suite_runtime_is_fail_closed_and_never_falls_back_to_v021() -> None:
     admission = _Admission("explicit_eligible")
     client = TestClient(

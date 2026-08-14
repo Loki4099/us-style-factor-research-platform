@@ -306,7 +306,12 @@ export function GraphWorkspacePage({ view }: { view: GraphWorkspaceView }) {
         data={data}
         chinese={chinese}
         onNavigate={navigateToView}
-        onCompile={() => void graph.compile()}
+        onCompile={() => void graph.compile().then((compiled) => {
+          if (!compiled) return;
+          navigate(location.pathname.startsWith("/workspace-v022/")
+            ? `/workspace-v022/launch${location.search}`
+            : `/experiment-launch${location.search}`);
+        })}
         onProceed={() => navigate(location.pathname.startsWith("/workspace-v022/")
           ? `/workspace-v022/launch${location.search}`
           : `/experiment-launch${location.search}`)}
