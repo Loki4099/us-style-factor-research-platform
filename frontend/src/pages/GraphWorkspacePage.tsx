@@ -1005,7 +1005,7 @@ function StrategyDefensePanel({
               </div>
               {item.timing_policy ? <section className="defense-policy-card">
                 <small>{chinese ? "择时政策" : "Timing policy"}</small>
-                <strong>{item.timing_policy.name}</strong>
+                <strong>{researchLabel(item.timing_policy.variant_key, chinese ? "zh-CN" : "en")}</strong>
                 <code>{item.timing_policy.variant_key}@v{item.timing_policy.version_number}</code>
                 {item.timing_policy.research_hypothesis ? <p>{researchRationale(item.timing_policy.research_hypothesis, chinese ? "zh-CN" : "en")}</p> : null}
                 <span>{item.timing_policy.supported_frequencies.map((value) => researchLabel(value, chinese ? "zh-CN" : "en")).join(" · ")}</span>
@@ -1014,7 +1014,7 @@ function StrategyDefensePanel({
               </section> : null}
               {item.allocation_policy ? <section className="defense-policy-card">
                 <small>{chinese ? "防守配置" : "Defensive allocation"}</small>
-                <strong>{item.allocation_policy.name}</strong>
+                <strong>{researchLabel(item.allocation_policy.variant_key, chinese ? "zh-CN" : "en")}</strong>
                 <code>{item.allocation_policy.variant_key}@v{item.allocation_policy.version_number}</code>
                 {item.allocation_policy.research_hypothesis ? <p>{researchRationale(item.allocation_policy.research_hypothesis, chinese ? "zh-CN" : "en")}</p> : null}
                 {item.allocation_policy.formula_identity ? <FormulaDisplay factorKey={item.allocation_policy.variant_key} formula={item.allocation_policy.formula_identity} /> : null}

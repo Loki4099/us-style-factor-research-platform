@@ -80,7 +80,7 @@ type GraphWorkspacePreviewFixture = Omit<GraphWorkspacePreviewResponse, "strateg
 function derivedView(
   selected: boolean,
   selectedInvalidStrategyPreset = false,
-  selectedDefense: "none" | "fixed20_defense" = "none",
+  selectedDefense: "none" | "fixed20_defense" | "ma200_tiered_defense" = "none",
 ): GraphWorkspacePreviewFixture {
   const emptyStage = (stage_no: 0 | 1 | 2) => ({
     stage_no,
@@ -287,10 +287,55 @@ function derivedView(
       input_policy: {},
       allocation_policy_document: {},
       supported_asset_context_keys: ["us_style_rotation_4_etf_sample_v1"],
-      selected: false,
-      compatible: false,
-      composed: false,
-      reason_codes: ["frequency_unsupported"],
+      selected: selectedDefense === "ma200_tiered_defense",
+      compatible: true,
+      composed: true,
+      version_number: 2,
+      research_status: "parity",
+      timing_policy: {
+        family_key: "market_moving_average_tiered_budget",
+        variant_key: "spy_ma200_tiered_budget",
+        name: "Market moving-average tiered budget",
+        formula_identity: "market_adjusted_close_div_session_sma_minus_one_to_published_budget_tiers",
+        research_hypothesis: "The frozen v0.21 SPY MA200 tiers provide an explicit market-regime parity baseline.",
+        version_number: 1,
+        research_status: "parity",
+        supported_frequencies: ["weekly", "monthly"],
+        input_policy: { market_timing_signal_required: true, known_at_required: true, missing_input: "fail" },
+        rule: {
+          rule_type: "moving_average_tiered_budget",
+          reference_asset_key: "spy",
+          price_field: "adjusted_close",
+          moving_average_window_sessions: 200,
+          indicator_key: "spy_close_div_sma200_minus_one",
+          upper_threshold: "0.020000000000000000",
+          lower_threshold: "-0.020000000000000000",
+          boundary_policy: "strict_outer_inclusive_middle",
+        },
+      },
+      allocation_policy: {
+        family_key: "standard_fixed_defensive_basket",
+        variant_key: "standard_defensive_basket_long_history_v1",
+        name: "Standard fixed defensive basket",
+        formula_identity: "standard_defensive_basket_long_history_v1",
+        research_hypothesis: "The frozen v0.21 long-history defensive basket provides a parity allocation for researching a defensive sleeve.",
+        version_number: 1,
+        asset_registry_catalog_version: "0.21.1",
+        asset_set_key: "standard_defensive_basket_long_history_v1",
+        research_status: "exploratory",
+        formal_eligible: false,
+        missing_member_policy: "fail",
+        reserve_fallback_policy: "forbidden",
+        rebalance_policy: "with_strategy",
+        reserve_return_model: { model_key: "dgs3mo_cash_accrual_proxy", version_number: 1 },
+        members: [
+          { ordinal: 0, asset_key: "synthetic_reserve", component_role: "reserve", sleeve_weight: "0.400000000000000000" },
+          { ordinal: 1, asset_key: "ief", component_role: "defensive_asset", sleeve_weight: "0.250000000000000000" },
+          { ordinal: 2, asset_key: "tlt", component_role: "defensive_asset", sleeve_weight: "0.100000000000000000" },
+          { ordinal: 3, asset_key: "tip", component_role: "defensive_asset", sleeve_weight: "0.150000000000000000" },
+          { ordinal: 4, asset_key: "iau", component_role: "defensive_asset", sleeve_weight: "0.100000000000000000" },
+        ],
+      },
     }],
     stages: [
       emptyStage(0),
@@ -374,7 +419,7 @@ function derivedView(
 function snapshot(
   selected: boolean,
   selectedInvalidStrategyPreset = false,
-  selectedDefense: "none" | "fixed20_defense" = "none",
+  selectedDefense: "none" | "fixed20_defense" | "ma200_tiered_defense" = "none",
 ): GraphDraftSnapshotResponse {
   const view = derivedView(selected, selectedInvalidStrategyPreset, selectedDefense);
   return {
@@ -724,7 +769,7 @@ test("strategy page embeds structural resource admission before compile", async 
   expect(screen.getByText("1 / 7")).toBeInTheDocument();
 });
 
-test("defense packages expose timing and allocation while illegal choices stay disabled", async () => {
+test("defense packages localize composed timing and allocation definitions", async () => {
   vi.mocked(api.createGraphDraft).mockResolvedValue(snapshot(true));
   selectedState = true;
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -734,17 +779,23 @@ test("defense packages expose timing and allocation while illegal choices stay d
     </QueryClientProvider>,
   );
 
-  expect(await screen.findByText("Fixed defensive budget")).toBeInTheDocument();
-  expect(screen.getByText("standard_defensive_basket_long_history_v1")).toBeInTheDocument();
-  expect(screen.getByText("合成现金储备 · 40%")).toBeInTheDocument();
-  expect(screen.getByText("仅探索 / 对齐研究")).toBeInTheDocument();
+  expect(await screen.findByText("固定防御预算")).toBeInTheDocument();
+  expect(screen.getByText("标普 500 二百日均线分档防御")).toBeInTheDocument();
+  expect(screen.getByText("标普 500 二百日均线分档预算")).toBeInTheDocument();
+  expect(screen.getAllByText("标准长历史防御篮子", { selector: "strong" })).toHaveLength(2);
+  expect(screen.getByText("外侧严格、中间区间含边界", { exact: false })).toBeInTheDocument();
+  expect(screen.getByText("用标普 500 复权收盘价相对 200 日均线的位置判断市场状态", { exact: false })).toBeInTheDocument();
+  expect(screen.getAllByText("standard_defensive_basket_long_history_v1").length).toBeGreaterThan(0);
+  expect(screen.getAllByText("合成现金储备 · 40%")).toHaveLength(2);
+  expect(screen.getAllByText("仅探索 / 对齐研究")).toHaveLength(2);
   const cards = result.container.querySelectorAll(".defense-package-card");
   expect(cards[0]).toHaveTextContent("不启用防御");
-  const unavailable = Array.from(cards).find((card) => card.textContent?.includes(
+  const ma200 = Array.from(cards).find((card) => card.textContent?.includes(
     "ma200_tiered_defense",
   ));
-  expect(unavailable).toHaveTextContent("当前研究频率不受支持");
-  expect(unavailable?.querySelector("button")).toBeDisabled();
+  expect(ma200).not.toHaveTextContent("Ma200 Tiered Defense");
+  expect(ma200).not.toHaveTextContent("Market moving-average tiered budget");
+  expect(ma200?.querySelector("button")).toBeEnabled();
 });
 
 test("strategy families show selected presets first and persist one exact preset-set event", async () => {
