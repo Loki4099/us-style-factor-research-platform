@@ -46,7 +46,7 @@ def test_mutation_admission_matrix_matches_cutover_contract() -> None:
 
 class _Reader:
     def database_revision(self) -> str:
-        return "20260814_89_v022_def_cap"
+        return "20260814_90_v022_compile_ptr"
 
 
 class _Admission:
@@ -268,6 +268,13 @@ class _GraphDrafts:
         self.compile_calls += 1
         return self.result
 
+    def current_compile(
+        self, graph_draft_id: uuid.UUID, **kwargs: object
+    ) -> GraphDraftCompileResult | None:
+        assert graph_draft_id == self.draft_id
+        assert kwargs["actor_key"] == "local"
+        return self.result if self.should_replay else None
+
     def lock_for_experiment(
         self, graph_draft_id: uuid.UUID, **kwargs: object
     ) -> object:
@@ -456,6 +463,29 @@ def test_graph_compile_exact_replay_precedes_maintenance_admission() -> None:
     )
     assert replay_admission.calls == []
     assert replay_drafts.compile_calls == 0
+
+
+def test_current_graph_compile_is_read_only_and_actor_scoped() -> None:
+    drafts = _GraphDrafts(replay=True)
+    admission = _Admission("maintenance_read_only")
+    client = TestClient(
+        create_app(
+            _Reader(),
+            graph_drafts=drafts,  # type: ignore[arg-type]
+            mutation_admission=admission,  # type: ignore[arg-type]
+            actor_context=TrustedLocalActorContext(
+                actor_key="local", operator_enabled=False
+            ),
+        )
+    )
+
+    response = client.get(
+        f"/api/v2/workspace/graph-drafts/{drafts.draft_id}/current-compile"
+    )
+
+    assert response.status_code == 200
+    assert response.json()["compile_attempt_id"] == str(drafts.result.compile_attempt_id)
+    assert admission.calls == []
 
 
 def test_graph_suite_runtime_is_fail_closed_and_never_falls_back_to_v021() -> None:

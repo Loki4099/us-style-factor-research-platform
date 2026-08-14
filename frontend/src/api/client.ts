@@ -246,6 +246,10 @@ export const api = {
     getJson<GraphDraftSnapshotResponse>(
       `/api/v2/workspace/graph-drafts/by-key/${encodeURIComponent(draftKey)}`,
     ),
+  currentGraphDraftCompile: (graphDraftId: string) =>
+    getJson<GraphDraftCompileResponse>(
+      `/api/v2/workspace/graph-drafts/${encodeURIComponent(graphDraftId)}/current-compile`,
+    ),
   resetGraphDraft: async (graphDraftId: string, expectedRevision: number) =>
     postJson<GraphDraftSnapshotResponse>(
       `/api/v2/workspace/graph-drafts/${encodeURIComponent(graphDraftId)}/reset`,

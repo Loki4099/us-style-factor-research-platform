@@ -543,6 +543,64 @@ class GraphDraftService:
                 connection, self._get(connection, draft_ids[0], lock=False)
             )
 
+    def current_compile(
+        self,
+        graph_draft_id: uuid.UUID,
+        *,
+        actor_key: str,
+    ) -> GraphDraftCompileResult | None:
+        """Return the exact compile bound to the current immutable revision."""
+
+        with self._engine.connect() as connection:
+            self._require_owner(connection, graph_draft_id, actor_key)
+            root = (
+                connection.execute(
+                    text(
+                        """
+                        SELECT current_revision,last_compiled_research_graph_id,
+                               last_compile_command_result_id
+                          FROM workspace.v022_graph_draft
+                         WHERE graph_draft_id=:draft
+                        """
+                    ),
+                    {"draft": graph_draft_id},
+                )
+                .mappings()
+                .one_or_none()
+            )
+            if root is None:
+                raise LookupError("Graph Draft not found")
+            command_result_id = root["last_compile_command_result_id"]
+            compiled_graph_id = root["last_compiled_research_graph_id"]
+            if command_result_id is None or compiled_graph_id is None:
+                return None
+            document = connection.scalar(
+                text(
+                    """
+                    SELECT response_document
+                      FROM workspace.v022_command_result
+                     WHERE command_result_id=:command
+                       AND actor_key=:actor
+                       AND command_kind='compile_graph_draft'
+                    """
+                ),
+                {"command": command_result_id, "actor": actor_key},
+            )
+            if document is None:
+                raise GraphDraftIdempotencyConflict(
+                    "Current Graph Draft compile binding is incomplete"
+                )
+            result = self._compile_result(cast(dict[str, Any], document))
+            if (
+                result.graph_draft_id != graph_draft_id
+                or result.graph_draft_revision != int(root["current_revision"])
+                or result.compiled_research_graph_id != compiled_graph_id
+            ):
+                raise GraphDraftIdempotencyConflict(
+                    "Current Graph Draft compile binding does not reproduce"
+                )
+            return result
+
     def lock_for_experiment(
         self,
         graph_draft_id: uuid.UUID,
@@ -682,7 +740,8 @@ class GraphDraftService:
                            resolved_data_binding_fingerprint=:binding,
                            asset_context_document=CAST(:asset_document AS jsonb),
                            resolved_data_binding_document=CAST(:binding_document AS jsonb),
-                           last_compiled_research_graph_id=NULL,updated_at=now()
+                           last_compiled_research_graph_id=NULL,
+                           last_compile_command_result_id=NULL,updated_at=now()
                      WHERE graph_draft_id=:draft
                     """
                 ),
@@ -1064,7 +1123,8 @@ class GraphDraftService:
                     "resolved_data_binding_fingerprint=:binding_fingerprint,"
                     "asset_context_document=CAST(:asset_document AS jsonb),"
                     "resolved_data_binding_document=CAST(:binding_document AS jsonb),"
-                    "last_compiled_research_graph_id=NULL,updated_at=now() "
+                    "last_compiled_research_graph_id=NULL,"
+                    "last_compile_command_result_id=NULL,updated_at=now() "
                     "WHERE graph_draft_id=:draft"
                 ),
                 {
@@ -1474,21 +1534,26 @@ class GraphDraftService:
                 ),
                 cast(str, snapshot.derived_view["selection_fingerprint"]),
             )
-            connection.execute(
-                text(
-                    "UPDATE workspace.v022_graph_draft "
-                    "SET last_compiled_research_graph_id=:graph,updated_at=now() "
-                    "WHERE graph_draft_id=:draft"
-                ),
-                {"graph": outcome.compiled_research_graph_id, "draft": graph_draft_id},
-            )
-            self._insert_command_result(
+            command_result_id = self._insert_command_result(
                 connection,
                 actor_key,
                 "compile_graph_draft",
                 idempotency_key,
                 fingerprint,
                 result.to_dict(),
+            )
+            connection.execute(
+                text(
+                    "UPDATE workspace.v022_graph_draft "
+                    "SET last_compiled_research_graph_id=:graph,"
+                    "last_compile_command_result_id=:command,updated_at=now() "
+                    "WHERE graph_draft_id=:draft"
+                ),
+                {
+                    "graph": outcome.compiled_research_graph_id,
+                    "command": command_result_id,
+                    "draft": graph_draft_id,
+                },
             )
             return result
 
@@ -1717,8 +1782,8 @@ class GraphDraftService:
                 ]
                 selections.pop(strategy_key, None)
         elif event_type == "select_all_compatible_strategy_presets":
-            selected_strategies: list[str] = []
-            selections: dict[str, list[str]] = {}
+            compatible_strategies: list[str] = []
+            compatible_selections: dict[str, list[str]] = {}
             for strategy in current.derived_view["strategies"]:
                 selectable_presets = sorted(
                     str(preset["preset_key"])
@@ -1728,12 +1793,12 @@ class GraphDraftService:
                 if not selectable_presets:
                     continue
                 strategy_key = str(strategy["variant_key"])
-                if strategy_key not in selected_strategies:
-                    selected_strategies.append(strategy_key)
-                selections[strategy_key] = selectable_presets
-            selected_strategies.sort()
-            intent["strategy_keys"] = selected_strategies
-            intent["strategy_parameter_preset_keys"] = selections
+                if strategy_key not in compatible_strategies:
+                    compatible_strategies.append(strategy_key)
+                compatible_selections[strategy_key] = selectable_presets
+            compatible_strategies.sort()
+            intent["strategy_keys"] = compatible_strategies
+            intent["strategy_parameter_preset_keys"] = compatible_selections
         elif event_type == "clear_strategy_presets":
             intent["strategy_keys"] = []
             intent["strategy_parameter_preset_keys"] = {}
@@ -2045,7 +2110,8 @@ class GraphDraftService:
         idempotency_key: uuid.UUID,
         request_fingerprint: str,
         response: dict[str, Any],
-    ) -> None:
+    ) -> uuid.UUID:
+        command_result_id = uuid.uuid4()
         connection.execute(
             text(
                 """
@@ -2056,7 +2122,7 @@ class GraphDraftService:
                 """
             ),
             {
-                "id": uuid.uuid4(),
+                "id": command_result_id,
                 "actor": actor_key,
                 "kind": command_kind,
                 "key": idempotency_key,
@@ -2064,6 +2130,7 @@ class GraphDraftService:
                 "response": json.dumps(response, sort_keys=True),
             },
         )
+        return command_result_id
 
     @staticmethod
     def _occurrence(derived: dict[str, Any], feature_key: str, stage_no: int) -> dict[str, Any]:

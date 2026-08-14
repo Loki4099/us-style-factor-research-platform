@@ -889,6 +889,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/workspace/graph-drafts/{graph_draft_id}/current-compile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Current Graph Draft Compile */
+        get: operations["get_current_graph_draft_compile_api_v2_workspace_graph_drafts__graph_draft_id__current_compile_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/workspace/graph-drafts/{graph_draft_id}/events": {
         parameters: {
             query?: never;
@@ -7976,6 +7993,37 @@ export interface operations {
                 "application/json": components["schemas"]["GraphDraftCompileRequest"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphDraftCompileResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_current_graph_draft_compile_api_v2_workspace_graph_drafts__graph_draft_id__current_compile_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                graph_draft_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

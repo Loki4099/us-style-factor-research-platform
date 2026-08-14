@@ -540,6 +540,9 @@ beforeEach(async () => {
   vi.spyOn(api, "graphDraftByKey").mockRejectedValue(
     new ApiClientError("Graph Draft not found", 404, "not_found"),
   );
+  vi.spyOn(api, "currentGraphDraftCompile").mockRejectedValue(
+    new ApiClientError("Current compile not found", 404, "current_compile_not_found"),
+  );
   vi.spyOn(api, "createGraphDraft").mockResolvedValue(snapshot(false));
   vi.spyOn(api, "applyGraphDraftEvent").mockImplementation(async () => {
     selectedState = true;
@@ -564,6 +567,44 @@ test("a clean browser restores the server Draft by stable key before creating", 
   expect(api.createGraphDraft).not.toHaveBeenCalled();
   expect(JSON.parse(window.localStorage.getItem("style-rotation-v022-graph-draft") ?? "{}"))
     .toMatchObject({ graphDraftId: "11111111-1111-4111-8111-111111111111" });
+});
+
+test("a clean browser restores the current compile from the server", async () => {
+  const restored = snapshot(true);
+  const compiled = {
+    context: restored.context,
+    quality: { state: "ok" as const, codes: [] },
+    graph_draft_id: restored.graph_draft_id,
+    graph_draft_revision: restored.revision,
+    draft_intent_id: "22222222-2222-4222-8222-222222222222",
+    compile_attempt_id: "33333333-3333-4333-8333-333333333333",
+    compiled_research_graph_id: "44444444-4444-4444-8444-444444444444",
+    graph_artifact_id: "55555555-5555-4555-8555-555555555555",
+    graph_fingerprint: "a".repeat(64),
+    reused: true,
+    compiled_execution_data_context_id: "66666666-6666-4666-8666-666666666666",
+    execution_data_context_artifact_id: "77777777-7777-4777-8777-777777777777",
+    execution_data_context_fingerprint: "b".repeat(64),
+    execution_data_context_reused: true,
+    defense_execution_contexts: [],
+    selection_fingerprint: restored.derived_view.selection_fingerprint,
+  };
+  vi.mocked(api.graphDraftByKey).mockResolvedValue(restored);
+  vi.mocked(api.currentGraphDraftCompile).mockResolvedValue(compiled);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter><GraphDraftProvider><GraphWorkspacePage view="strategy" /></GraphDraftProvider></MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+  await waitFor(() => expect(api.currentGraphDraftCompile).toHaveBeenCalledWith(
+    restored.graph_draft_id,
+  ));
+  await waitFor(() => expect(
+    JSON.parse(window.sessionStorage.getItem("style-rotation-v022-last-compile") ?? "null"),
+  ).toMatchObject({ compiled_research_graph_id: compiled.compiled_research_graph_id }));
 });
 
 function universeAssetCatalog(): AssetCatalogResponse {

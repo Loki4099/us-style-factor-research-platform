@@ -148,3 +148,16 @@ test("graph Draft recovery uses the stable server key endpoint", async () => {
     expect.any(Object),
   );
 });
+
+test("current Graph Draft compile is restored through a read-only endpoint", async () => {
+  const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({}), {
+    status: 200,
+    headers: { "Content-Type": "application/json" },
+  }));
+
+  await api.currentGraphDraftCompile("draft-1");
+  expect(fetch).toHaveBeenCalledWith(
+    "/api/v2/workspace/graph-drafts/draft-1/current-compile",
+    expect.any(Object),
+  );
+});

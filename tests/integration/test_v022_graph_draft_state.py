@@ -101,7 +101,7 @@ CONTEXT = CatalogPublicationContext(
 
 class _Reader:
     def database_revision(self) -> str:
-        return "20260814_89_v022_def_cap"
+        return "20260814_90_v022_compile_ptr"
 
 
 def _publish_workspace_context(engine: Engine) -> None:
@@ -303,6 +303,13 @@ def test_graph_draft_revision_idempotency_and_locked_cascade() -> None:
     )
     assert reused_compile.compile_attempt_id != uuid.UUID(compiled_payload["compile_attempt_id"])
     assert reused_compile.reused is True
+    current_compile = client.get(
+        f"/api/v2/workspace/graph-drafts/{draft.graph_draft_id}/current-compile"
+    )
+    assert current_compile.status_code == 200
+    assert current_compile.json()["compile_attempt_id"] == str(
+        reused_compile.compile_attempt_id
+    )
 
     clone_key = uuid.uuid4()
     clone_response = client.post(
@@ -382,6 +389,9 @@ def test_graph_draft_revision_idempotency_and_locked_cascade() -> None:
     )
     assert confirmed.revision == 3
     assert confirmed.intent["explicit_features"] == []
+    assert client.get(
+        f"/api/v2/workspace/graph-drafts/{draft.graph_draft_id}/current-compile"
+    ).status_code == 404
     assert service.get(uuid.UUID(clone_payload["graph_draft_id"])).intent == (
         selected.snapshot.intent
     )

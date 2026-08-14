@@ -1645,6 +1645,35 @@ def create_app(
             raise HTTPException(status_code=503, detail="Graph Draft commands unavailable")
         return graph_draft_response(graph_drafts.get(graph_draft_id))
 
+    @app.get(
+        "/api/v2/workspace/graph-drafts/{graph_draft_id}/current-compile",
+        response_model=GraphDraftCompileResponse,
+        tags=["workspace-v022"],
+    )
+    def get_current_graph_draft_compile(
+        graph_draft_id: uuid.UUID,
+    ) -> GraphDraftCompileResponse:
+        if graph_drafts is None:
+            raise HTTPException(status_code=503, detail="Graph Draft commands unavailable")
+        if actor_context is None:
+            raise HTTPException(status_code=503, detail="Actor context unavailable")
+        actor_key = require_actor_role(actor_context, required_role="researcher")
+        outcome = graph_drafts.current_compile(
+            graph_draft_id,
+            actor_key=actor_key,
+        )
+        if outcome is None:
+            raise HTTPException(
+                status_code=404,
+                detail={
+                    "code": "current_compile_not_found",
+                    "message": "The current Graph Draft revision has not been compiled",
+                },
+            )
+        return GraphDraftCompileResponse(
+            context=_context(), quality=QualitySummary(state="ok"), **outcome.to_dict()
+        )
+
     @app.post(
         "/api/v2/workspace/graph-drafts/{graph_draft_id}/clones",
         response_model=GraphDraftSnapshotResponse,

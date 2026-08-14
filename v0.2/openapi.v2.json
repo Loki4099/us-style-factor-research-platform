@@ -15495,6 +15495,49 @@
         ]
       }
     },
+    "/api/v2/workspace/graph-drafts/{graph_draft_id}/current-compile": {
+      "get": {
+        "operationId": "get_current_graph_draft_compile_api_v2_workspace_graph_drafts__graph_draft_id__current_compile_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "graph_draft_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Graph Draft Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphDraftCompileResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Current Graph Draft Compile",
+        "tags": [
+          "workspace-v022"
+        ]
+      }
+    },
     "/api/v2/workspace/graph-drafts/{graph_draft_id}/events": {
       "post": {
         "operationId": "apply_graph_draft_event_api_v2_workspace_graph_drafts__graph_draft_id__events_post",

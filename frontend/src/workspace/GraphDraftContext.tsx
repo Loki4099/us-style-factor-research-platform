@@ -279,6 +279,32 @@ export function GraphDraftProvider({ children }: { children: ReactNode }) {
   }, [query.error]);
 
   useEffect(() => {
+    const snapshot = query.data;
+    if (!snapshot) return undefined;
+    let cancelled = false;
+    void api.currentGraphDraftCompile(snapshot.graph_draft_id).then((compiled) => {
+      if (
+        cancelled
+        || compiled.graph_draft_id !== snapshot.graph_draft_id
+        || compiled.graph_draft_revision !== snapshot.revision
+      ) return;
+      window.sessionStorage.setItem(COMPILE_STORAGE_KEY, JSON.stringify(compiled));
+      setLastCompile(compiled);
+    }).catch((caught: unknown) => {
+      if (cancelled) return;
+      if (caught instanceof ApiClientError && caught.status === 404) {
+        window.sessionStorage.removeItem(COMPILE_STORAGE_KEY);
+        setLastCompile(null);
+        return;
+      }
+      setError(caught instanceof Error ? caught.message : String(caught));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [query.data]);
+
+  useEffect(() => {
     if (!("BroadcastChannel" in window)) return undefined;
     const channel = new BroadcastChannel(REVISION_CHANNEL);
     revisionChannel.current = channel;
