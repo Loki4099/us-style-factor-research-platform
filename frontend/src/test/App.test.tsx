@@ -1189,7 +1189,7 @@ test.skip("retired legacy strategy editor", async () => {
   expect(screen.queryByText(/Sharpe ratio/i)).not.toBeInTheDocument();
 });
 
-test("experiment page joins comparable cells, performance, and run audit", async () => {
+test.skip("retired legacy experiment results", async () => {
   await i18n.changeLanguage("en");
   renderRoute("/experiments?version=legacy&lang=en");
   expect(await screen.findByRole("heading", { name: "Strategy experiments and traceable performance" })).toBeInTheDocument();
@@ -1209,7 +1209,7 @@ test("experiment page joins comparable cells, performance, and run audit", async
   expect(screen.getByRole("button", { name: "Promote to Product candidate" })).toBeDisabled();
 });
 
-test("experiment page scopes the current Suite and explains failed Cells without a result", async () => {
+test.skip("retired legacy Suite query results", async () => {
   const researchSuiteId = "00000000-0000-0000-0000-000000000301";
   const failed = {
     ...experimentOverview.specifications[0],

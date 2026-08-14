@@ -70,11 +70,6 @@ export function ExperimentsPage() {
   const [searchParams] = useSearchParams();
   const graphSuiteId = searchParams.get("graph_suite") ?? "";
   if (graphSuiteId) return <V022GraphSuiteExperiment suiteId={graphSuiteId} />;
-  if (
-    searchParams.get("version") === "legacy"
-    || searchParams.has("suite")
-    || searchParams.has("result")
-  ) return <LegacyExperimentsPage />;
   return <V022ExperimentIndex />;
 }
 
@@ -89,7 +84,7 @@ function V022ExperimentIndex() {
       : false,
   });
   return <div className="page experiment-page">
-    <header className="page-heading"><div><p className="eyebrow">V0.22 GRAPH SUITES / PORTFOLIO CELLS</p><h1>{chinese ? "策略实验与可追溯绩效" : "Strategy experiments and traceable performance"}</h1><p>{chinese ? "从已编译研究图查看实验进度、不可变结果和精确血缘。" : "Track experiments, immutable results and exact lineage from compiled research graphs."}</p></div><Link className="arrow-link" to="/experiments?version=legacy">{chinese ? "查看历史 v0.21 结果" : "Open historical v0.21 results"} →</Link></header>
+    <header className="page-heading"><div><p className="eyebrow">V0.22 GRAPH SUITES / PORTFOLIO CELLS</p><h1>{chinese ? "策略实验与可追溯绩效" : "Strategy experiments and traceable performance"}</h1><p>{chinese ? "从已编译研究图查看实验进度、不可变结果和精确血缘。" : "Track experiments, immutable results and exact lineage from compiled research graphs."}</p></div></header>
     <V022IdentityPanel kind="experiment" />
     {suites.isLoading && <LoadingState />}
     {suites.error && <ErrorState error={suites.error} retry={() => void suites.refetch()} />}
@@ -255,7 +250,7 @@ const formatElementMetric = (metric: GraphSuiteResult["diagnostic"]["elements"][
   return elementPercentageMetrics.has(metric.metric_key) ? ratio(value) : decimal(value);
 };
 
-function LegacyExperimentsPage() {
+export function LegacyExperimentsPage() {
   const { t, i18n } = useTranslation();
   const chinese = i18n.resolvedLanguage === "zh-CN";
   const [searchParams, setSearchParams] = useSearchParams();
