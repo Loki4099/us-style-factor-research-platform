@@ -1135,7 +1135,7 @@ class GraphSuiteElementDiagnosticDocument(ApiModel):
     payload_manifest_id: UUID
     manifest_artifact_id: UUID
     manifest_hash: str
-    research_direction: Literal["positive", "negative"]
+    research_direction: Literal["positive", "negative", "unsigned"]
     target_key: str
     target_version_id: UUID
     target_version_artifact_id: UUID

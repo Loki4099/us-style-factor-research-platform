@@ -196,13 +196,12 @@ def _lock_next_suite(connection: Connection) -> uuid.UUID | None:
                           SELECT 1
                             FROM experiment.v022_result_evidence_snapshot evidence
                            WHERE evidence.result_artifact_id=result.artifact_id
-                        ) OR (SELECT count(*)
-                                FROM experiment.v022_result_element_diagnostic diagnostic
-                               WHERE diagnostic.result_artifact_id=result.artifact_id)
-                             <> (SELECT count(*)
-                                   FROM experiment.v022_configuration_direct_input input
-                                  WHERE input.configuration_snapshot_id=
-                                        result.configuration_snapshot_id))
+                        ) OR NOT EXISTS (
+                          SELECT 1
+                            FROM experiment.v022_result_element_diagnostic diagnostic
+                           WHERE diagnostic.result_artifact_id=result.artifact_id
+                             AND (diagnostic.diagnostic_document->>'stage_no')::integer < 3
+                        )
                    )
              ORDER BY suite.created_at,suite.research_suite_id
              LIMIT 32
@@ -246,13 +245,12 @@ def _latest_active_run(
                             SELECT 1
                               FROM experiment.v022_result_evidence_snapshot evidence
                              WHERE evidence.result_artifact_id=result.artifact_id
-                          ) OR (SELECT count(*)
-                                  FROM experiment.v022_result_element_diagnostic diagnostic
-                                 WHERE diagnostic.result_artifact_id=result.artifact_id)
-                               <> (SELECT count(*)
-                                     FROM experiment.v022_configuration_direct_input input
-                                    WHERE input.configuration_snapshot_id=
-                                          result.configuration_snapshot_id))
+                          ) OR NOT EXISTS (
+                            SELECT 1
+                              FROM experiment.v022_result_element_diagnostic diagnostic
+                             WHERE diagnostic.result_artifact_id=result.artifact_id
+                               AND (diagnostic.diagnostic_document->>'stage_no')::integer < 3
+                          )
                      )
                    )
                  ORDER BY run.created_at DESC LIMIT 1

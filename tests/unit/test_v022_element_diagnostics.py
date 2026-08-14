@@ -170,3 +170,57 @@ def test_element_diagnostic_applies_negative_research_direction() -> None:
 
     metrics = {item.metric_key: item for item in result.metrics}
     assert metrics["mean_rank_ic"].value == "1"
+
+
+def test_unsigned_element_reports_distribution_without_predictive_metrics() -> None:
+    assets = tuple((uuid.uuid4(), key) for key in ("a", "b", "c"))
+    decision_date = date(2025, 1, 3)
+    signals = tuple(
+        SignalManifestPoint(
+            asset_id,
+            asset_key,
+            decision_date,
+            Decimal(score),
+            datetime(2025, 1, 3, tzinfo=UTC),
+            "frozen-input",
+            None,
+        )
+        for (asset_id, asset_key), score in zip(assets, (1, 2, 3), strict=True)
+    )
+    returns = tuple(
+        ForwardReturnPoint(
+            asset_id,
+            asset_key,
+            decision_date,
+            decision_date,
+            decision_date,
+            Decimal(outcome),
+        )
+        for (asset_id, asset_key), outcome in zip(
+            assets, ("0.01", "0.02", "0.03"), strict=True
+        )
+    )
+
+    result = calculate_element_diagnostic(
+        compiled_feature_occurrence_id=uuid.uuid4(),
+        feature_variant_key="intermediate_value",
+        stage_no=1,
+        payload_manifest_id=uuid.uuid4(),
+        manifest_artifact_id=uuid.uuid4(),
+        manifest_hash="d" * 64,
+        research_direction="unsigned",
+        target_key="weekly_next_open_to_next_open",
+        target_version_id=uuid.uuid4(),
+        target_version_artifact_id=uuid.uuid4(),
+        frequency="weekly",
+        signal_points=signals,
+        forward_returns=returns,
+        candidate_asset_ids=frozenset(item[0] for item in assets),
+    )
+
+    metrics = {item.metric_key: item for item in result.metrics}
+    assert result.valid_ic_count == 0
+    assert metrics["coverage_ratio"].value == "1"
+    assert metrics["value_volatility"].value is not None
+    assert metrics["mean_rank_ic"].value is None
+    assert metrics["mean_rank_ic"].reason_code == "rank_ic_unavailable"

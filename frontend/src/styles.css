@@ -52,6 +52,8 @@
 .v022-diagnostic-grid strong, .v022-diagnostic-grid a { overflow-wrap: anywhere; }
 .v022-element-diagnostics { display: grid; gap: .85rem; }
 .v022-diagnostic-note { border-left: 3px solid var(--accent); color: var(--muted); margin: 0; padding: .6rem .8rem; }
+.v022-diagnostic-stage { border-top: 1px solid var(--line); display: grid; gap: .75rem; padding-top: 1rem; }
+.v022-diagnostic-stage > .section-heading { margin: 0; }
 .v022-element-diagnostic-card { border: 1px solid var(--line); border-radius: 12px; display: grid; gap: .8rem; padding: 1rem; }
 .v022-element-diagnostic-card > header { align-items: start; display: flex; justify-content: space-between; gap: 1rem; }
 .v022-element-diagnostic-card h4 { margin: .2rem 0 0; }

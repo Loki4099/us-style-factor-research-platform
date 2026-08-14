@@ -24,6 +24,11 @@ from style_rotation.v022.element_diagnostic_publication import (
     ElementDiagnosticPublicationService,
 )
 from style_rotation.v022.element_diagnostics import calculate_element_diagnostic
+from style_rotation.v022.payload_runtime import LocalPayloadObjectStore
+from style_rotation.v022.representative_pipeline_runtime import (
+    PublishedFeatureManifest,
+    read_intermediate_numeric_manifest,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,11 +38,12 @@ class SuiteElementDiagnosticPublication:
 
 
 class SuiteElementDiagnosticService:
-    """Calculate and freeze diagnostics for exact direct Stage 3 inputs."""
+    """Calculate and freeze diagnostics for every materialized lineage element."""
 
     def __init__(self, engine: Engine, *, object_root: Path) -> None:
         self._engine = engine
         self._reader = VerifiedSignalManifestReader(engine, object_root.resolve())
+        self._object_store = LocalPayloadObjectStore(object_root.resolve())
         self._publisher = ElementDiagnosticPublicationService(engine)
 
     def publish(self, research_suite_id: uuid.UUID) -> SuiteElementDiagnosticPublication:
@@ -52,13 +58,7 @@ class SuiteElementDiagnosticService:
             candidate_ids = frozenset(members)
             signal_points = signal_cache.get(row["payload_manifest_id"])
             if signal_points is None:
-                signal_points = self._reader.read(
-                    payload_manifest_id=row["payload_manifest_id"],
-                    expected_manifest_hash=row["manifest_hash"],
-                    expected_artifact_id=row["payload_manifest_artifact_id"],
-                    catalog_release_id=row["catalog_release_id"],
-                    allowed_asset_keys=members,
-                )
+                signal_points = self._signal_points(row, members)
                 signal_cache[row["payload_manifest_id"]] = signal_points
             target = _target(row)
             cache_key = (
@@ -113,26 +113,99 @@ class SuiteElementDiagnosticService:
             )
         return SuiteElementDiagnosticPublication(research_suite_id, tuple(publications))
 
+    def _signal_points(
+        self, row: RowMapping, members: dict[uuid.UUID, str]
+    ) -> tuple[SignalManifestPoint, ...]:
+        if row["payload_contract_key"] == "final_signal_numeric":
+            return self._reader.read(
+                payload_manifest_id=row["payload_manifest_id"],
+                expected_manifest_hash=row["manifest_hash"],
+                expected_artifact_id=row["payload_manifest_artifact_id"],
+                catalog_release_id=row["catalog_release_id"],
+                allowed_asset_keys=members,
+            )
+        if row["payload_contract_key"] != "intermediate_numeric_feature":
+            raise ValueError("Element Diagnostic payload contract is unsupported")
+        points = read_intermediate_numeric_manifest(
+            self._engine,
+            object_store=self._object_store,
+            manifest=PublishedFeatureManifest(
+                row["feature_variant_key"],
+                row["payload_manifest_id"],
+                row["payload_manifest_artifact_id"],
+                row["manifest_hash"],
+            ),
+            asset_keys=members,
+        )
+        return tuple(
+            SignalManifestPoint(
+                item.asset_id,
+                item.asset_key,
+                item.session_date,
+                item.value,
+                item.known_at,
+                item.input_revision,
+                item.missing_reason,
+            )
+            for item in points
+        )
+
     def _rows(self, research_suite_id: uuid.UUID) -> list[RowMapping]:
         with self._engine.connect() as connection:
             rows = connection.execute(
                 text(
                     """
-                    WITH selected_run AS (
+                    WITH RECURSIVE selected_run AS (
                       SELECT binding.graph_run_id
                         FROM experiment.v022_research_suite_graph_run_binding binding
                        WHERE binding.research_suite_id=:suite
                        ORDER BY binding.binding_ordinal DESC
                        LIMIT 1
+                    ), direct_manifest AS (
+                      SELECT result.artifact_id AS result_artifact_id,
+                             result.configuration_snapshot_id,
+                             input.payload_manifest_id
+                        FROM selected_run selected
+                        JOIN experiment.v022_suite_runtime_plan plan
+                          ON plan.graph_run_id=selected.graph_run_id
+                        JOIN experiment.v022_portfolio_cell_work_spec cell_spec
+                          ON cell_spec.suite_runtime_plan_id=plan.suite_runtime_plan_id
+                        JOIN experiment.v022_portfolio_cell_runtime_result result
+                          ON result.graph_work_item_id=cell_spec.graph_work_item_id
+                        JOIN strategy.v022_strategy_target_work_spec strategy_spec
+                          ON strategy_spec.suite_runtime_plan_id=plan.suite_runtime_plan_id
+                         AND strategy_spec.research_suite_branch_id=
+                             cell_spec.research_suite_branch_id
+                        JOIN aggregation.graph_run_aggregation_binding aggregation_binding
+                          ON aggregation_binding.graph_run_id=selected.graph_run_id
+                         AND aggregation_binding.graph_work_item_id=
+                             strategy_spec.source_aggregation_work_item_id
+                        JOIN aggregation.aggregation_run_input input
+                          ON input.aggregation_run_id=aggregation_binding.aggregation_run_id
+                    ), manifest_lineage AS (
+                      SELECT result_artifact_id,configuration_snapshot_id,
+                             payload_manifest_id
+                        FROM direct_manifest
+                      UNION
+                      SELECT lineage.result_artifact_id,
+                             lineage.configuration_snapshot_id,
+                             node_input.payload_manifest_id
+                        FROM manifest_lineage lineage
+                        JOIN processing.node_run_output node_output
+                          ON node_output.payload_manifest_id=lineage.payload_manifest_id
+                        JOIN processing.node_run_input node_input
+                          ON node_input.node_run_id=node_output.node_run_id
                     )
-                    SELECT result.artifact_id AS result_artifact_id,
-                           result.configuration_snapshot_id,
+                    SELECT DISTINCT lineage.result_artifact_id,
+                           lineage.configuration_snapshot_id,
                            result.effective_start,result.effective_end,
                            graph.frequency,graph.catalog_release_id,
                            occurrence.compiled_feature_occurrence_id,
                            occurrence.stage_no,variant.variant_key AS feature_variant_key,
-                           family.direction,input.payload_manifest_id,input.manifest_hash,
+                           family.direction,lineage.payload_manifest_id,
+                           manifest.manifest_hash,
                            manifest.artifact_id AS payload_manifest_artifact_id,
+                           contract_family.contract_key AS payload_contract_key,
                            context.asset_context_document,
                            context_input.dataset_publication_id AS market_dataset_publication_id,
                            context_input.dataset_artifact_id AS market_dataset_artifact_id,
@@ -149,30 +222,24 @@ class SuiteElementDiagnosticService:
                       JOIN selected_run selected ON true
                       JOIN workspace.v022_graph_run run
                         ON run.graph_run_id=selected.graph_run_id AND run.status='completed'
-                      JOIN experiment.v022_suite_runtime_plan plan
-                        ON plan.graph_run_id=run.graph_run_id
-                      JOIN experiment.v022_portfolio_cell_work_spec cell_spec
-                        ON cell_spec.suite_runtime_plan_id=plan.suite_runtime_plan_id
+                      JOIN manifest_lineage lineage ON true
                       JOIN experiment.v022_portfolio_cell_runtime_result result
-                        ON result.graph_work_item_id=cell_spec.graph_work_item_id
-                      JOIN strategy.v022_strategy_target_work_spec strategy_spec
-                        ON strategy_spec.suite_runtime_plan_id=plan.suite_runtime_plan_id
-                       AND strategy_spec.research_suite_branch_id=
-                           cell_spec.research_suite_branch_id
-                      JOIN aggregation.graph_run_aggregation_binding aggregation_binding
-                        ON aggregation_binding.graph_run_id=run.graph_run_id
-                       AND aggregation_binding.graph_work_item_id=
-                           strategy_spec.source_aggregation_work_item_id
-                      JOIN aggregation.aggregation_run_input input
-                        ON input.aggregation_run_id=aggregation_binding.aggregation_run_id
-                      JOIN workspace.compiled_aggregation_input compiled_input
-                        ON compiled_input.compiled_aggregation_instance_id=
-                           aggregation_binding.compiled_aggregation_instance_id
-                       AND compiled_input.slot_key=input.slot_key
-                       AND compiled_input.ordinal=input.ordinal
+                        ON result.artifact_id=lineage.result_artifact_id
+                       AND result.configuration_snapshot_id=
+                           lineage.configuration_snapshot_id
+                      JOIN processing.node_run_output node_output
+                        ON node_output.payload_manifest_id=lineage.payload_manifest_id
+                      JOIN processing.node_run node_run
+                        ON node_run.node_run_id=node_output.node_run_id
+                       AND node_run.status='completed'
+                      JOIN processing.graph_run_node_binding node_binding
+                        ON node_binding.node_run_id=node_run.node_run_id
                       JOIN workspace.compiled_feature_occurrence occurrence
-                        ON occurrence.compiled_feature_occurrence_id=
-                           compiled_input.compiled_feature_occurrence_id
+                        ON occurrence.compiled_graph_node_id=
+                           node_binding.compiled_graph_node_id
+                       AND occurrence.output_port_key=node_output.output_port_key
+                       AND occurrence.compiled_research_graph_id=
+                           suite.compiled_research_graph_id
                       JOIN processing.feature_version feature
                         ON feature.feature_version_id=occurrence.feature_version_id
                       JOIN processing.feature_variant variant
@@ -180,7 +247,13 @@ class SuiteElementDiagnosticService:
                       JOIN processing.feature_family family
                         ON family.feature_family_id=variant.feature_family_id
                       JOIN data.payload_manifest manifest
-                        ON manifest.payload_manifest_id=input.payload_manifest_id
+                        ON manifest.payload_manifest_id=lineage.payload_manifest_id
+                      JOIN data.payload_contract_version contract_version
+                        ON contract_version.payload_contract_version_id=
+                           manifest.payload_contract_version_id
+                      JOIN data.payload_contract_family contract_family
+                        ON contract_family.payload_contract_family_id=
+                           contract_version.payload_contract_family_id
                       JOIN experiment.v022_configuration_execution_context_binding binding
                         ON binding.configuration_snapshot_id=result.configuration_snapshot_id
                       JOIN workspace.v022_compiled_execution_data_context context
@@ -191,7 +264,8 @@ class SuiteElementDiagnosticService:
                            context.compiled_execution_data_context_id
                        AND context_input.input_key='canonical_market_bars'
                       JOIN workspace.compiled_research_graph graph
-                        ON graph.compiled_research_graph_id=occurrence.compiled_research_graph_id
+                        ON graph.compiled_research_graph_id=
+                           suite.compiled_research_graph_id
                       JOIN data.forward_return_definition definition
                         ON definition.target_key=CASE graph.frequency
                           WHEN 'weekly' THEN 'weekly_next_open_to_next_open'
@@ -204,8 +278,10 @@ class SuiteElementDiagnosticService:
                         ON target_artifact.artifact_id=target.artifact_id
                        AND target_artifact.status='published'
                      WHERE suite.research_suite_id=:suite
-                       AND occurrence.stage_no=3
-                     ORDER BY result.artifact_id,input.slot_key,input.ordinal
+                       AND occurrence.stage_no BETWEEN 1 AND 3
+                     ORDER BY lineage.result_artifact_id,occurrence.stage_no,
+                              variant.variant_key,
+                              occurrence.compiled_feature_occurrence_id
                     """
                 ),
                 {"suite": research_suite_id},
@@ -306,9 +382,13 @@ def _target(row: RowMapping) -> ForwardReturnSeed:
     return target
 
 
-def _research_direction(value: str) -> Literal["positive", "negative"]:
+def _research_direction(
+    value: str,
+) -> Literal["positive", "negative", "unsigned"]:
     if value in {"higher_is_better", "higher_is_bullish"}:
         return "positive"
     if value in {"lower_is_better", "higher_is_bearish"}:
         return "negative"
+    if value == "not_applicable":
+        return "unsigned"
     raise ValueError(f"Direct Element has no predictive research direction: {value}")

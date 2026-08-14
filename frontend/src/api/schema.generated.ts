@@ -3061,7 +3061,7 @@ export interface components {
              * Research Direction
              * @enum {string}
              */
-            research_direction: "positive" | "negative";
+            research_direction: "positive" | "negative" | "unsigned";
             /** Stage No */
             stage_no: number;
             /** Target Key */

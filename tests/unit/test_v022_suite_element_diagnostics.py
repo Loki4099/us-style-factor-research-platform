@@ -31,6 +31,7 @@ def test_asset_members_preserve_exact_security_identity() -> None:
         ("higher_is_bullish", "positive"),
         ("lower_is_better", "negative"),
         ("higher_is_bearish", "negative"),
+        ("not_applicable", "unsigned"),
     ),
 )
 def test_research_direction_maps_catalog_semantics(
@@ -39,6 +40,6 @@ def test_research_direction_maps_catalog_semantics(
     assert _research_direction(catalog_direction) == expected
 
 
-def test_non_predictive_direct_element_is_rejected() -> None:
+def test_unknown_research_direction_is_rejected() -> None:
     with pytest.raises(ValueError, match="no predictive research direction"):
-        _research_direction("not_applicable")
+        _research_direction("unknown")

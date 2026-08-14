@@ -697,7 +697,7 @@ test("strategy page embeds structural resource admission before compile", async 
   );
 
   await waitFor(() => expect(
-    screen.getByRole("button", { name: "Clone current revision" }),
+    screen.getByRole("button", { name: "重置当前研究" }),
   ).toBeEnabled());
   expect(screen.getByText("v022-m0-policy-v0.22.0")).toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "配置检查与编译" })).toBeInTheDocument();
@@ -835,7 +835,7 @@ test("configuration review displays the exact strategy preset identity and param
   expect(await screen.findByText(
     "cross_section_rank_top_k_parity · k2@v1",
   )).toBeInTheDocument();
-  expect(screen.getAllByText("Target K=2").length).toBeGreaterThan(0);
+  expect(screen.getAllByText("目标持仓数=2").length).toBeGreaterThan(0);
 });
 
 test("configuration blockers keep whole-graph compilation visibly disabled", async () => {
@@ -1081,7 +1081,7 @@ test("aggregation presets and defense variants are persisted as explicit events"
     </QueryClientProvider>,
   );
   await waitFor(() => expect(
-    screen.getByRole("button", { name: "Clone current revision" }),
+    screen.getByRole("button", { name: "重置当前研究" }),
   ).toBeEnabled());
 
   fireEvent.click(screen.getByRole("checkbox", { name: "signal_equal_v1" }));

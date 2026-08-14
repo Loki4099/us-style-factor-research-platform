@@ -153,6 +153,12 @@ function V022TypedResults({ data, chinese }: { data: GraphSuiteResults; chinese:
 function V022ResultCard({ result, chinese }: { result: GraphSuiteResult; chinese: boolean }) {
   const [view, setView] = useState<"overview" | "elements" | "quality" | "lineage">("overview");
   const diagnostic = result.diagnostic;
+  const diagnosticStages = ([1, 2, 3] as const).map((stageNo) => ({
+    stageNo,
+    elements: diagnostic.elements.filter(
+      (element) => element.diagnostic_document.stage_no === stageNo,
+    ),
+  })).filter((stage) => stage.elements.length > 0);
   return <article className="catalog-card v022-result-card">
       <div className="section-heading"><div><p className="eyebrow">{result.outcome} / {result.quality_status}</p><h3>{result.effective_start} → {result.effective_end}</h3></div><Link className="arrow-link" to={`/artifacts/${result.result_artifact_id}`}>{chinese ? "查看血缘" : "Open lineage"} →</Link></div>
       <div className="experiment-detail-strip">
@@ -181,9 +187,17 @@ function V022ResultCard({ result, chinese }: { result: GraphSuiteResult; chinese
       </div>}
       {view === "elements" && <div className="v022-element-diagnostics">
         <p className="v022-diagnostic-note">{chinese
-          ? "以下指标使用冻结的直接 Stage 3 输入与同一 Evaluation Target，仅用于辅助研究，不表示因果归因。"
-          : "Metrics use the frozen direct Stage 3 inputs and the same Evaluation Target. They support research diagnosis and are not causal attribution."}</p>
-        {diagnostic.elements.map((element) => {
+          ? "以下指标覆盖实际执行血缘中的加工层 1–3，并使用同一冻结样本与评价目标。它们只用于辅助研究，不表示因果归因；无预测方向的中间量只计算覆盖率与分布指标。"
+          : "Diagnostics cover processing stages 1–3 on the exact executed lineage and the same frozen sample and target. They are non-causal; unsigned intermediates only receive coverage and distribution metrics."}</p>
+        {diagnosticStages.map(({ stageNo, elements }) => <section className="v022-diagnostic-stage" key={stageNo}>
+          <div className="section-heading"><div>
+            <p className="eyebrow">PROCESSING STAGE {stageNo}</p>
+            <h3>{chinese ? `加工层 ${stageNo} 诊断` : `Processing stage ${stageNo} diagnostics`}</h3>
+            <p>{chinese
+              ? `本层共 ${elements.length} 个已执行元素；指标使用同一冻结样本和评价目标，仅用于辅助研究。`
+              : `${elements.length} executed elements on the same frozen sample and target; diagnostic only.`}</p>
+          </div></div>
+          {elements.map((element) => {
           const document = element.diagnostic_document;
           return <article className="v022-element-diagnostic-card" key={element.result_element_diagnostic_id}>
             <header><div><p className="eyebrow">STAGE {document.stage_no} / {document.research_direction}</p><h4><ResearchKey value={document.feature_variant_key} /></h4></div><Link className="arrow-link" to={`/artifacts/${element.artifact_id}`}>{chinese ? "诊断血缘" : "Diagnostic lineage"} →</Link></header>
@@ -199,7 +213,7 @@ function V022ResultCard({ result, chinese }: { result: GraphSuiteResult; chinese
               {metric.reason_code && <small>{metric.reason_code}</small>}
             </div>)}</div>
           </article>;
-        })}
+        })}</section>)}
         {!diagnostic.elements.length && <p className="factor-empty-note">{chinese
           ? "该结果的逐元素诊断尚未发布。"
           : "Direct-element diagnostics have not been published for this result yet."}</p>}

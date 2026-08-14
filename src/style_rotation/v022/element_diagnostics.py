@@ -29,7 +29,7 @@ class ElementDiagnostic:
     payload_manifest_id: uuid.UUID
     manifest_artifact_id: uuid.UUID
     manifest_hash: str
-    research_direction: Literal["positive", "negative"]
+    research_direction: Literal["positive", "negative", "unsigned"]
     target_key: str
     target_version_id: uuid.UUID
     target_version_artifact_id: uuid.UUID
@@ -71,7 +71,7 @@ def calculate_element_diagnostic(
     payload_manifest_id: uuid.UUID,
     manifest_artifact_id: uuid.UUID,
     manifest_hash: str,
-    research_direction: Literal["positive", "negative"],
+    research_direction: Literal["positive", "negative", "unsigned"],
     target_key: str,
     target_version_id: uuid.UUID,
     target_version_artifact_id: uuid.UUID,
@@ -86,7 +86,7 @@ def calculate_element_diagnostic(
         raise ValueError("Element diagnostic requires a processing stage and candidates")
     if frequency not in {"weekly", "monthly"}:
         raise ValueError("Element diagnostic frequency must be weekly or monthly")
-    if research_direction not in {"positive", "negative"}:
+    if research_direction not in {"positive", "negative", "unsigned"}:
         raise ValueError("Element diagnostic research direction is invalid")
     returns = _return_index(forward_returns, candidate_asset_ids)
     values = _signal_index(signal_points, candidate_asset_ids)
@@ -111,7 +111,7 @@ def calculate_element_diagnostic(
             if item.signal_value is not None
         ]
         observed.extend(value for _, value in present)
-        if len(present) < 3:
+        if research_direction == "unsigned" or len(present) < 3:
             continue
         scores = [value for _, value in present]
         outcomes = [returns[decision_date][asset_id] for asset_id, _ in present]
