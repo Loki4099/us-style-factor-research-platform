@@ -59,8 +59,13 @@ def decide_mutation_admission(
 class MutationAdmissionService:
     """Database-authoritative API mutation admission for release cutover states."""
 
-    def __init__(self, engine: Engine) -> None:
-        self._release = ReleaseControlService(engine)
+    def __init__(
+        self,
+        engine: Engine,
+        *,
+        release_control: ReleaseControlService | None = None,
+    ) -> None:
+        self._release = release_control or ReleaseControlService(engine)
 
     def decide(self, scope: MutationScope) -> MutationAdmissionDecision:
         return decide_mutation_admission(self._release.current().state, scope)

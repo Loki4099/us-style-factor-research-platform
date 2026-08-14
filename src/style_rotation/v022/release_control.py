@@ -146,7 +146,6 @@ class ReleaseControlService:
         return ReleaseControlStatus(
             row["to_state"], row["sequence_number"], row["artifact_id"]
         )
-
     def preflight(
         self,
         *,
@@ -453,6 +452,20 @@ class ReleaseControlService:
                 "fingerprint": fingerprint,
             },
         )
+
+
+class LocalDevelopmentReleaseControlService(ReleaseControlService):
+    """Expose v0.22 editing locally without publishing fake release evidence."""
+
+    def current(self) -> ReleaseControlStatus:
+        authoritative = super().current()
+        if authoritative.state in {"hidden", "shadow"}:
+            return ReleaseControlStatus(
+                "explicit_eligible",
+                authoritative.transition_sequence,
+                authoritative.transition_artifact_id,
+            )
+        return authoritative
 
 
 def _current_transition(connection: Connection) -> RowMapping | None:

@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     catalog_publisher_actor: str = "local_researcher"
     api_actor_key: str = "local"
     api_operator_enabled: bool = True
+    v022_local_development_enabled: bool = False
     cell_result_directory: str = "artifacts/cell_result_payloads"
     signal_export_directory: str = "artifacts/signal_research_exports"
     v022_payload_directory: str = "artifacts/v022_payloads"

@@ -150,7 +150,10 @@ from style_rotation.v022.product_monitoring import (
     LifecycleSequenceConflict,
 )
 from style_rotation.v022.product_runtime import DecisionSessionInput
-from style_rotation.v022.release_control import ReleaseControlService
+from style_rotation.v022.release_control import (
+    LocalDevelopmentReleaseControlService,
+    ReleaseControlService,
+)
 from style_rotation.v022.suite_runtime_commands import (
     GraphSuiteCommandsAdapter,
     SuiteRuntimeCommandService,
@@ -437,9 +440,17 @@ def create_app(
     if v022_command_idempotency is None and application_engine is not None:
         v022_command_idempotency = CommandIdempotencyService(application_engine)
     if release_control is None and application_engine is not None:
-        release_control = ReleaseControlService(application_engine)
+        settings = get_settings()
+        release_control = (
+            LocalDevelopmentReleaseControlService(application_engine)
+            if settings.environment == "local"
+            and settings.v022_local_development_enabled
+            else ReleaseControlService(application_engine)
+        )
     if mutation_admission is None and application_engine is not None:
-        mutation_admission = MutationAdmissionService(application_engine)
+        mutation_admission = MutationAdmissionService(
+            application_engine, release_control=release_control
+        )
     if actor_context is None and application_engine is not None:
         settings = get_settings()
         actor_context = TrustedLocalActorContext(
