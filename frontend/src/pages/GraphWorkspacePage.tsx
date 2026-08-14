@@ -114,7 +114,10 @@ export function GraphWorkspacePage({ view }: { view: GraphWorkspaceView }) {
   >("all");
   const handledViewConflict = useRef<unknown>(null);
   const data = graph.derived;
-  const frequency = graph.snapshot?.intent.frequency as "weekly" | "monthly" | undefined;
+  const frequencyValue = graph.snapshot?.intent?.frequency;
+  const frequency = frequencyValue === "weekly" || frequencyValue === "monthly"
+    ? frequencyValue
+    : undefined;
   const aggregations = data?.aggregations
     .filter((item) => item.selected)
     .map((item) => item.family_key) ?? [];
@@ -133,6 +136,11 @@ export function GraphWorkspacePage({ view }: { view: GraphWorkspaceView }) {
       === selectedComposedDefenseCount
     ? graph.lastCompile.graph_fingerprint
     : null;
+  const mutationDisabled = graph.locked
+    || graph.busy
+    || graph.pendingCommandCount > 0
+    || graph.queuePaused
+    || Boolean(graph.pendingImpact);
   const stageNo: StageNo = view === "context" ? 0 : typeof view === "number" ? view : 3;
   const pageCopy = graphPageCopy(view, chinese);
   const navigateToView = (target: StageTab) => {
@@ -166,7 +174,7 @@ export function GraphWorkspacePage({ view }: { view: GraphWorkspaceView }) {
         cursor: pageParam,
         // The v0.22 Catalog is intentionally compact. Load the complete stage so
         // classic signals are never hidden behind an unexplained first page.
-        limit: 100,
+        limit: 50,
       },
     ),
     initialPageParam: undefined as string | undefined,
@@ -190,15 +198,18 @@ export function GraphWorkspacePage({ view }: { view: GraphWorkspaceView }) {
   ) ?? [];
 
   const toggle = (item: Occurrence) => {
+    if (mutationDisabled) return;
     if (item.availability === "hard_incompatible" && !item.is_explicit) return;
     void graph.toggleFeature(item.feature_key, item.stage_no, item.is_explicit);
   };
   const changeAggregation = (next: string[]) => {
+    if (mutationDisabled) return;
     const changed = [...new Set([...aggregations, ...next])]
       .find((key) => aggregations.includes(key) !== next.includes(key));
     if (changed) void graph.toggleAggregation(changed, aggregations.includes(changed));
   };
   const changeAggregationPresets = (familyKey: string, next: string[]) => {
+    if (mutationDisabled) return;
     void graph.setAggregationPresets(familyKey, next);
   };
 
@@ -230,7 +241,7 @@ export function GraphWorkspacePage({ view }: { view: GraphWorkspaceView }) {
       <label>{chinese ? "频率" : "Frequency"}
         <select
           value={frequency ?? "weekly"}
-          disabled={!frequency || graph.busy}
+          disabled={!frequency || mutationDisabled}
           onChange={(event) => void graph.setFrequency(
             event.target.value as "weekly" | "monthly",
           )}
@@ -260,10 +271,10 @@ export function GraphWorkspacePage({ view }: { view: GraphWorkspaceView }) {
     {view === "context" ? <UniverseBuilder chinese={chinese} /> : null}
     {typeof view === "number" && data ? <>
       <div className="graph-variant-actions graph-page-bulk-actions">
-        <button type="button" onClick={() => void graph.selectAllStage(stageNo)}>
+        <button type="button" disabled={mutationDisabled} onClick={() => void graph.selectAllStage(stageNo)}>
           {chinese ? "全选本层合法项" : "Select all legal options"}
         </button>
-        <button type="button" onClick={() => void graph.clearStage(stageNo)}>
+        <button type="button" disabled={mutationDisabled} onClick={() => void graph.clearStage(stageNo)}>
           {chinese ? "清空本层主动选择" : "Clear explicit selections"}
         </button>
       </div>
@@ -299,7 +310,7 @@ export function GraphWorkspacePage({ view }: { view: GraphWorkspaceView }) {
         onProceed={() => navigate(location.pathname.startsWith("/workspace-v022/")
           ? `/workspace-v022/launch${location.search}`
           : `/experiment-launch${location.search}`)}
-        disabled={graph.locked || graph.busy || graph.pendingCommandCount > 0 || graph.queuePaused || Boolean(graph.pendingImpact)}
+        disabled={mutationDisabled}
         compiledFingerprint={currentCompileFingerprint}
       />
       <StrategyDefensePanel

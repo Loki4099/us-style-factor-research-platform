@@ -3935,6 +3935,102 @@
         "title": "GraphDraftDefenseExecutionContext",
         "type": "object"
       },
+      "GraphDraftDerivedViewResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "aggregation_inputs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Aggregation Inputs",
+            "type": "array"
+          },
+          "aggregations": {
+            "items": {
+              "$ref": "#/components/schemas/GraphAggregationOption"
+            },
+            "title": "Aggregations",
+            "type": "array"
+          },
+          "blockers": {
+            "items": {
+              "$ref": "#/components/schemas/GraphWorkspaceBlocker"
+            },
+            "title": "Blockers",
+            "type": "array"
+          },
+          "catalog_release": {
+            "$ref": "#/components/schemas/GraphCatalogRelease"
+          },
+          "defenses": {
+            "items": {
+              "$ref": "#/components/schemas/GraphDefenseOption"
+            },
+            "title": "Defenses",
+            "type": "array"
+          },
+          "derived_state_fingerprint": {
+            "title": "Derived State Fingerprint",
+            "type": "string"
+          },
+          "frequency": {
+            "enum": [
+              "weekly",
+              "monthly"
+            ],
+            "title": "Frequency",
+            "type": "string"
+          },
+          "resources": {
+            "$ref": "#/components/schemas/GraphResourceAdmission"
+          },
+          "selection_fingerprint": {
+            "title": "Selection Fingerprint",
+            "type": "string"
+          },
+          "stages": {
+            "items": {
+              "$ref": "#/components/schemas/GraphWorkspaceStage"
+            },
+            "title": "Stages",
+            "type": "array"
+          },
+          "strategies": {
+            "items": {
+              "$ref": "#/components/schemas/GraphStrategyOption"
+            },
+            "title": "Strategies",
+            "type": "array"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/GraphWorkspaceSummary"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "catalog_release",
+          "selection_fingerprint",
+          "derived_state_fingerprint",
+          "frequency",
+          "summary",
+          "aggregation_inputs",
+          "aggregations",
+          "strategies",
+          "defenses",
+          "stages",
+          "blockers",
+          "warnings",
+          "resources"
+        ],
+        "title": "GraphDraftDerivedViewResponse",
+        "type": "object"
+      },
       "GraphDraftEventRequest": {
         "additionalProperties": false,
         "properties": {
@@ -4071,9 +4167,7 @@
             "$ref": "#/components/schemas/ApiContext"
           },
           "derived_view": {
-            "additionalProperties": true,
-            "title": "Derived View",
-            "type": "object"
+            "$ref": "#/components/schemas/GraphDraftDerivedViewResponse"
           },
           "draft_key": {
             "title": "Draft Key",
@@ -5612,6 +5706,7 @@
           },
           "status": {
             "enum": [
+              "not_started",
               "materializing",
               "targeting",
               "merging",
@@ -5642,7 +5737,7 @@
             "type": "integer"
           },
           "total": {
-            "minimum": 1.0,
+            "minimum": 0.0,
             "title": "Total",
             "type": "integer"
           }
@@ -5746,6 +5841,7 @@
           },
           "status": {
             "enum": [
+              "not_started",
               "materializing",
               "targeting",
               "merging",
@@ -5827,6 +5923,7 @@
           },
           "status": {
             "enum": [
+              "not_started",
               "materializing",
               "targeting",
               "merging",
@@ -6071,8 +6168,6 @@
           }
         },
         "required": [
-          "context",
-          "quality",
           "catalog_release",
           "selection_fingerprint",
           "derived_state_fingerprint",
@@ -6085,7 +6180,9 @@
           "stages",
           "blockers",
           "warnings",
-          "resources"
+          "resources",
+          "context",
+          "quality"
         ],
         "title": "GraphWorkspacePreviewResponse",
         "type": "object"
@@ -15087,6 +15184,48 @@
           }
         },
         "summary": "Create Graph Draft",
+        "tags": [
+          "workspace-v022"
+        ]
+      }
+    },
+    "/api/v2/workspace/graph-drafts/by-key/{draft_key}": {
+      "get": {
+        "operationId": "get_graph_draft_by_key_api_v2_workspace_graph_drafts_by_key__draft_key__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "draft_key",
+            "required": true,
+            "schema": {
+              "title": "Draft Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphDraftSnapshotResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Graph Draft By Key",
         "tags": [
           "workspace-v022"
         ]

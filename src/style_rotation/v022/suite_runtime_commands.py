@@ -387,10 +387,10 @@ class SuiteRuntimeCommandService:
         return {
             "research_suite_id": row["research_suite_id"],
             "compiled_research_graph_id": row["compiled_research_graph_id"],
-            "status": _public_status(str(row["run_status"]), row["active_kinds"]),
+            "status": _public_status(row["run_status"], row["active_kinds"]),
             "total": total,
             "terminal": terminal,
-            "complete": has_run and terminal == total,
+            "complete": has_run and total > 0 and terminal == total,
             "status_counts": dict(row["status_counts"]),
             "suite_mode": row["suite_mode"],
         }
@@ -509,14 +509,6 @@ class SuiteRuntimeCommandService:
                       JOIN lineage.artifact artifact
                         ON artifact.artifact_id=suite.artifact_id
                        AND artifact.status='published'
-                     WHERE EXISTS (
-                       SELECT 1
-                         FROM experiment.v022_research_suite_graph_run_binding binding
-                         JOIN workspace.v022_graph_work_consumer consumer
-                           ON consumer.graph_run_id=binding.graph_run_id
-                          AND consumer.released_at IS NULL
-                        WHERE binding.research_suite_id=suite.research_suite_id
-                     )
                     """
                 )
             )
@@ -595,14 +587,6 @@ class SuiteRuntimeCommandService:
                          ORDER BY binding.binding_ordinal DESC
                          LIMIT 1
                       ) run ON true
-                     WHERE EXISTS (
-                       SELECT 1
-                         FROM experiment.v022_research_suite_graph_run_binding history_binding
-                         JOIN workspace.v022_graph_work_consumer history_consumer
-                           ON history_consumer.graph_run_id=history_binding.graph_run_id
-                          AND history_consumer.released_at IS NULL
-                        WHERE history_binding.research_suite_id=suite.research_suite_id
-                     )
                      ORDER BY suite.created_at DESC,suite.research_suite_id DESC
                      LIMIT :limit OFFSET :offset
                     """
@@ -620,10 +604,7 @@ class SuiteRuntimeCommandService:
                     "compiled_research_graph_id": row["compiled_research_graph_id"],
                     "graph_fingerprint": row["graph_fingerprint"],
                     "suite_fingerprint": row["suite_fingerprint"],
-                    "status": _public_status(
-                        str(row["run_status"]) if has_run else "queued",
-                        row["active_kinds"] or {},
-                    ),
+                    "status": _public_status(row["run_status"], row["active_kinds"] or {}),
                     "total": total,
                     "terminal": terminal,
                     "complete": has_run and total > 0 and terminal == total,
@@ -816,15 +797,16 @@ def _public_submit_document(row: RowMapping, *, reused: bool) -> dict[str, Any]:
         "suite_fingerprint": row["suite_fingerprint"],
         "strategy_branch_count": row["branch_count"],
         "backtest_cell_count": row["cell_count"],
-        "status": _public_status(
-            str(row["run_status"]) if row["run_status"] is not None else "queued", {}
-        ),
+        "status": _public_status(row["run_status"], {}),
         "reused": reused,
         "suite_mode": row["suite_mode"],
     }
 
 
-def _public_status(run_status: str, counts: Mapping[str, int]) -> str:
+def _public_status(run_status: object | None, counts: Mapping[str, int]) -> str:
+    if run_status is None:
+        return "not_started"
+    run_status = str(run_status)
     if run_status in {"completed", "failed", "cancelled"}:
         return run_status
     if counts.get("portfolio_cell", 0):

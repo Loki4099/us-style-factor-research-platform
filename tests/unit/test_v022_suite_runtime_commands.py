@@ -109,6 +109,7 @@ def test_public_submit_graph_uses_server_owned_runtime_identity(monkeypatch: Any
     assert _public_status("ready", {"strategy_target": 1}) == "targeting"
     assert _public_status("ready", {"portfolio_cell": 1}) == "evaluating"
     assert _public_status("completed", {}) == "completed"
+    assert _public_status(None, {}) == "not_started"
 
 
 def test_suite_runtime_uses_back_adjusted_product_warning_semantics() -> None:

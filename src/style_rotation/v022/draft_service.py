@@ -5,7 +5,7 @@ import binascii
 import json
 import uuid
 from copy import deepcopy
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal, cast
 
@@ -429,13 +429,14 @@ class GraphDraftService:
             )
             if existing_id is not None:
                 existing = self._get(connection, existing_id, lock=False)
+                created = self._get(connection, existing_id, revision=1, lock=False)
                 existing_inputs = tuple(
-                    item["input_key"] for item in existing.resolved_data_binding.get("bindings", [])
+                    item["input_key"] for item in created.resolved_data_binding.get("bindings", [])
                 )
                 same_identity = (
                     existing.name == name
-                    and existing.intent["frequency"] == frequency
-                    and existing.asset_context.get("asset_context_key") == asset_context_key
+                    and created.intent["frequency"] == frequency
+                    and created.asset_context.get("asset_context_key") == asset_context_key
                     and existing_inputs == data_input_keys
                 )
                 if not same_identity:
@@ -517,7 +518,30 @@ class GraphDraftService:
 
     def get(self, graph_draft_id: uuid.UUID) -> GraphDraftSnapshot:
         with self._engine.connect() as connection:
-            return self._get(connection, graph_draft_id, lock=False)
+            return self._presentation_snapshot(
+                connection, self._get(connection, graph_draft_id, lock=False)
+            )
+
+    def get_by_key(self, *, researcher_key: str, draft_key: str) -> GraphDraftSnapshot:
+        """Restore the actor-owned Draft without relying on browser-local identity."""
+
+        with self._engine.connect() as connection:
+            draft_ids = connection.scalars(
+                text(
+                    "SELECT graph_draft_id FROM workspace.v022_graph_draft "
+                    "WHERE researcher_key=:researcher AND draft_key=:key"
+                ),
+                {"researcher": researcher_key, "key": draft_key},
+            ).all()
+            if not draft_ids:
+                raise LookupError("Graph Draft not found")
+            if len(draft_ids) != 1:
+                raise GraphDraftIdempotencyConflict(
+                    "Graph Draft actor/key identity is not unique"
+                )
+            return self._presentation_snapshot(
+                connection, self._get(connection, draft_ids[0], lock=False)
+            )
 
     def lock_for_experiment(
         self,
@@ -811,11 +835,14 @@ class GraphDraftService:
         ] = "all",
         cursor: str | None = None,
         limit: int = 12,
+        actor_key: str | None = None,
     ) -> GraphStageFamilyPage:
         if not 1 <= limit <= 50:
             raise ValueError("Family page limit must be between 1 and 50")
         with self._engine.connect() as connection:
             snapshot = self._get(connection, graph_draft_id, lock=False)
+            if actor_key is not None:
+                self._require_owner(connection, graph_draft_id, actor_key)
             derived_view = snapshot.derived_view
             if not _has_stage_presentation_contract(derived_view):
                 derived_view = self._stage_derived_view(
@@ -891,9 +918,9 @@ class GraphDraftService:
     ) -> dict[str, Any]:
         """Enrich legacy presentation fields without mutating frozen Draft identity."""
 
-        if _has_stage_presentation_contract(snapshot.derived_view):
-            return snapshot.derived_view
         if snapshot.catalog_release_id != current_catalog_release_id:
+            if _has_stage_presentation_contract(snapshot.derived_view):
+                return snapshot.derived_view
             raise GraphCatalogRebaseRequired(current_catalog_release_id)
 
         rebuilt = self._derive(snapshot.intent, snapshot.asset_context)
@@ -909,6 +936,22 @@ class GraphDraftService:
                 "workspace_view_contract_unavailable",
             )
         return rebuilt
+
+    def _presentation_snapshot(
+        self, connection: Connection, snapshot: GraphDraftSnapshot
+    ) -> GraphDraftSnapshot:
+        """Refresh derivable UI facts without mutating the frozen revision record."""
+
+        if snapshot.catalog_release_id != self._catalog_release_id(connection):
+            return snapshot
+        rebuilt = self._derive(snapshot.intent, snapshot.asset_context)
+        for fingerprint_key in ("selection_fingerprint", "derived_state_fingerprint"):
+            if rebuilt.get(fingerprint_key) != snapshot.derived_view.get(fingerprint_key):
+                raise GraphWorkspaceViewIncompatible(
+                    snapshot.revision,
+                    "workspace_view_identity_mismatch",
+                )
+        return replace(snapshot, derived_view=rebuilt)
 
     def apply_event(
         self,
@@ -928,6 +971,7 @@ class GraphDraftService:
         request_fingerprint = sha256_hexdigest(request)
         with self._engine.begin() as connection:
             current = self._get(connection, graph_draft_id, lock=True)
+            self._require_owner(connection, graph_draft_id, actor_key)
             replay = (
                 connection.execute(
                     text(
@@ -1058,6 +1102,7 @@ class GraphDraftService:
     ) -> GraphChangePreview:
         with self._engine.begin() as connection:
             current = self._get(connection, graph_draft_id, lock=True)
+            self._require_owner(connection, graph_draft_id, actor_key)
             if current.revision != expected_revision:
                 raise GraphDraftRevisionConflict(current.revision)
             self._require_editable(current)
@@ -1127,6 +1172,7 @@ class GraphDraftService:
 
         with self._engine.begin() as connection:
             current = self._get(connection, graph_draft_id, lock=True)
+            self._require_owner(connection, graph_draft_id, actor_key)
             if current.revision != expected_revision:
                 raise GraphDraftRevisionConflict(current.revision)
             self._require_editable(current)
@@ -1201,6 +1247,7 @@ class GraphDraftService:
         }
         fingerprint = sha256_hexdigest(request)
         with self._engine.begin() as connection:
+            self._require_owner(connection, graph_draft_id, actor_key)
             self._lock_command_key(
                 connection, actor_key, "confirm_graph_change_preview", idempotency_key
             )
@@ -1324,6 +1371,7 @@ class GraphDraftService:
             }
         )
         with self._engine.connect() as connection:
+            self._require_owner(connection, graph_draft_id, actor_key)
             replay = self._command_replay(
                 connection,
                 actor_key,
@@ -1347,6 +1395,7 @@ class GraphDraftService:
         }
         fingerprint = sha256_hexdigest(request)
         with self._engine.begin() as connection:
+            self._require_owner(connection, graph_draft_id, actor_key)
             self._lock_command_key(
                 connection, actor_key, "compile_graph_draft", idempotency_key
             )

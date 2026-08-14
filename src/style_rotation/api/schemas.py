@@ -741,9 +741,7 @@ class GraphWorkspaceBlocker(ApiModel):
     feature_keys: list[str] = Field(default_factory=list)
 
 
-class GraphWorkspacePreviewResponse(ApiModel):
-    context: ApiContext
-    quality: QualitySummary
+class GraphDraftDerivedViewResponse(ApiModel):
     catalog_release: GraphCatalogRelease
     selection_fingerprint: str
     derived_state_fingerprint: str
@@ -757,6 +755,11 @@ class GraphWorkspacePreviewResponse(ApiModel):
     blockers: list[GraphWorkspaceBlocker]
     warnings: list[str]
     resources: GraphResourceAdmission
+
+
+class GraphWorkspacePreviewResponse(GraphDraftDerivedViewResponse):
+    context: ApiContext
+    quality: QualitySummary
 
 
 class GraphStageFamilyPageResponse(ApiModel):
@@ -837,7 +840,7 @@ class GraphDraftSnapshotResponse(ApiModel):
     asset_context: dict[str, Any]
     resolved_data_binding: dict[str, Any]
     intent: dict[str, Any]
-    derived_view: dict[str, Any]
+    derived_view: GraphDraftDerivedViewResponse
     cloned_from_graph_draft_id: UUID | None = None
     cloned_from_revision: int | None = None
     applied: bool | None = None
@@ -1014,6 +1017,7 @@ class GraphSuiteSubmitResponse(ApiModel):
     strategy_branch_count: int = Field(ge=1)
     backtest_cell_count: int = Field(ge=1)
     status: Literal[
+        "not_started",
         "materializing",
         "targeting",
         "merging",
@@ -1033,6 +1037,7 @@ class GraphSuiteStatusResponse(ApiModel):
     research_suite_id: UUID
     compiled_research_graph_id: UUID
     status: Literal[
+        "not_started",
         "materializing",
         "targeting",
         "merging",
@@ -1041,7 +1046,7 @@ class GraphSuiteStatusResponse(ApiModel):
         "failed",
         "cancelled",
     ]
-    total: int = Field(ge=1)
+    total: int = Field(ge=0)
     terminal: int = Field(ge=0)
     complete: bool
     status_counts: dict[str, int]
@@ -1054,6 +1059,7 @@ class GraphSuiteSummary(ApiModel):
     graph_fingerprint: str
     suite_fingerprint: str
     status: Literal[
+        "not_started",
         "materializing",
         "targeting",
         "merging",

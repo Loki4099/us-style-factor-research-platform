@@ -120,3 +120,31 @@ test("graph preview serializes strategy parameter preset selections exactly", as
     defense_keys: ["none"],
   });
 });
+
+test("graph stage pagination rejects values outside the backend contract", async () => {
+  const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({}), {
+    status: 200,
+    headers: { "Content-Type": "application/json" },
+  }));
+
+  await api.graphStageFamilies("draft-1", { stageNo: 1, limit: 50 });
+  expect(fetch).toHaveBeenCalledWith(
+    "/api/v2/workspace/graph-drafts/draft-1/stages/1/families?limit=50",
+    expect.any(Object),
+  );
+  expect(() => api.graphStageFamilies("draft-1", { stageNo: 1, limit: 51 }))
+    .toThrow("between 1 and 50");
+});
+
+test("graph Draft recovery uses the stable server key endpoint", async () => {
+  const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({}), {
+    status: 200,
+    headers: { "Content-Type": "application/json" },
+  }));
+
+  await api.graphDraftByKey("browser_default_v1");
+  expect(fetch).toHaveBeenCalledWith(
+    "/api/v2/workspace/graph-drafts/by-key/browser_default_v1",
+    expect.any(Object),
+  );
+});

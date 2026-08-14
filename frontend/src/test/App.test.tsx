@@ -523,6 +523,12 @@ beforeEach(async () => {
       }
       return new Response(JSON.stringify(releaseControlFixture), { status: 200, headers: { "Content-Type": "application/json" } });
     }
+    if (url.includes("/api/v2/workspace/graph-drafts/by-key/")) {
+      return new Response(JSON.stringify({
+        message: "Graph Draft key not found",
+        code: "graph_draft_key_not_found",
+      }), { status: 404, headers: { "Content-Type": "application/json" } });
+    }
     if (url.endsWith("/api/v2/workspace/graph-drafts") && init?.method === "POST") {
       return new Response(JSON.stringify(graphDraftSnapshot), { status: 200, headers: { "Content-Type": "application/json" } });
     }

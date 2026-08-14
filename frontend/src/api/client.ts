@@ -17,6 +17,7 @@ export type WorkspaceSuiteSubmitResponse = components["schemas"]["WorkspaceSuite
 export type WorkspaceSuiteStatusResponse = components["schemas"]["WorkspaceSuiteStatusResponse"];
 export type WorkspaceSuiteCancelResponse = components["schemas"]["WorkspaceSuiteCancelResponse"];
 export type GraphWorkspacePreviewResponse = components["schemas"]["GraphWorkspacePreviewResponse"];
+export type GraphDraftDerivedViewResponse = components["schemas"]["GraphDraftDerivedViewResponse"];
 export type GraphDraftSnapshotResponse = components["schemas"]["GraphDraftSnapshotResponse"];
 export type GraphChangePreviewResponse = components["schemas"]["GraphChangePreviewResponse"];
 export type GraphDraftCompileResponse = components["schemas"]["GraphDraftCompileResponse"];
@@ -241,6 +242,10 @@ export const api = {
     getJson<GraphDraftSnapshotResponse>(
       `/api/v2/workspace/graph-drafts/${encodeURIComponent(graphDraftId)}`,
     ),
+  graphDraftByKey: (draftKey: string) =>
+    getJson<GraphDraftSnapshotResponse>(
+      `/api/v2/workspace/graph-drafts/by-key/${encodeURIComponent(draftKey)}`,
+    ),
   resetGraphDraft: async (graphDraftId: string, expectedRevision: number) =>
     postJson<GraphDraftSnapshotResponse>(
       `/api/v2/workspace/graph-drafts/${encodeURIComponent(graphDraftId)}/reset`,
@@ -272,12 +277,16 @@ export const api = {
     cursor?: string;
     limit?: number;
   }) => {
+    const limit = input.limit ?? 12;
+    if (!Number.isInteger(limit) || limit < 1 || limit > 50) {
+      throw new RangeError("Graph Stage Family limit must be an integer between 1 and 50");
+    }
     const search = new URLSearchParams();
     if (input.search) search.set("search", input.search);
     if (input.selectionFilter) search.set("selection_filter", input.selectionFilter);
     if (input.availabilityFilter) search.set("availability_filter", input.availabilityFilter);
     if (input.cursor) search.set("cursor", input.cursor);
-    search.set("limit", String(input.limit ?? 12));
+    search.set("limit", String(limit));
     return getJson<GraphStageFamilyPageResponse>(
       `/api/v2/workspace/graph-drafts/${encodeURIComponent(graphDraftId)}`
       + `/stages/${input.stageNo}/families?${search.toString()}`,

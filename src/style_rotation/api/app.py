@@ -22,6 +22,7 @@ from style_rotation.api.actor_context import (
     ActorRoleDenied,
     TrustedLocalActorContext,
     require_actor_claim,
+    require_actor_role,
 )
 from style_rotation.api.commands import ApplicationCommandService
 from style_rotation.api.query import ArtifactQueryService
@@ -1620,6 +1621,21 @@ def create_app(
         return graph_draft_response(snapshot)
 
     @app.get(
+        "/api/v2/workspace/graph-drafts/by-key/{draft_key}",
+        response_model=GraphDraftSnapshotResponse,
+        tags=["workspace-v022"],
+    )
+    def get_graph_draft_by_key(draft_key: str) -> GraphDraftSnapshotResponse:
+        if graph_drafts is None:
+            raise HTTPException(status_code=503, detail="Graph Draft commands unavailable")
+        if actor_context is None:
+            raise HTTPException(status_code=503, detail="Actor context unavailable")
+        actor_key = require_actor_role(actor_context, required_role="researcher")
+        return graph_draft_response(
+            graph_drafts.get_by_key(researcher_key=actor_key, draft_key=draft_key)
+        )
+
+    @app.get(
         "/api/v2/workspace/graph-drafts/{graph_draft_id}",
         response_model=GraphDraftSnapshotResponse,
         tags=["workspace-v022"],
@@ -1670,6 +1686,11 @@ def create_app(
     ) -> GraphStageFamilyPageResponse:
         if graph_drafts is None:
             raise HTTPException(status_code=503, detail="Graph Draft commands unavailable")
+        actor_key = (
+            require_actor_role(actor_context, required_role="researcher")
+            if actor_context is not None
+            else None
+        )
         page = graph_drafts.stage_families(
             graph_draft_id,
             stage_no=cast(Literal[0, 1, 2, 3], stage_no),
@@ -1678,6 +1699,7 @@ def create_app(
             availability_filter=availability_filter,
             cursor=cursor,
             limit=limit,
+            actor_key=actor_key,
         )
         return GraphStageFamilyPageResponse(
             context=_context(), quality=QualitySummary(state="ok"), **page.to_dict()

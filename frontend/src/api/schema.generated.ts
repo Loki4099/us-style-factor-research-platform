@@ -787,6 +787,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/workspace/graph-drafts/by-key/{draft_key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Graph Draft By Key */
+        get: operations["get_graph_draft_by_key_api_v2_workspace_graph_drafts_by_key__draft_key__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/workspace/graph-drafts/{graph_draft_id}": {
         parameters: {
             query?: never;
@@ -2671,6 +2688,35 @@ export interface components {
             /** Reused */
             reused: boolean;
         };
+        /** GraphDraftDerivedViewResponse */
+        GraphDraftDerivedViewResponse: {
+            /** Aggregation Inputs */
+            aggregation_inputs: string[];
+            /** Aggregations */
+            aggregations: components["schemas"]["GraphAggregationOption"][];
+            /** Blockers */
+            blockers: components["schemas"]["GraphWorkspaceBlocker"][];
+            catalog_release: components["schemas"]["GraphCatalogRelease"];
+            /** Defenses */
+            defenses: components["schemas"]["GraphDefenseOption"][];
+            /** Derived State Fingerprint */
+            derived_state_fingerprint: string;
+            /**
+             * Frequency
+             * @enum {string}
+             */
+            frequency: "weekly" | "monthly";
+            resources: components["schemas"]["GraphResourceAdmission"];
+            /** Selection Fingerprint */
+            selection_fingerprint: string;
+            /** Stages */
+            stages: components["schemas"]["GraphWorkspaceStage"][];
+            /** Strategies */
+            strategies: components["schemas"]["GraphStrategyOption"][];
+            summary: components["schemas"]["GraphWorkspaceSummary"];
+            /** Warnings */
+            warnings: string[];
+        };
         /** GraphDraftEventRequest */
         GraphDraftEventRequest: {
             /** Actor Key */
@@ -2722,10 +2768,7 @@ export interface components {
             /** Cloned From Revision */
             cloned_from_revision?: number | null;
             context: components["schemas"]["ApiContext"];
-            /** Derived View */
-            derived_view: {
-                [key: string]: unknown;
-            };
+            derived_view: components["schemas"]["GraphDraftDerivedViewResponse"];
             /** Draft Key */
             draft_key: string;
             /**
@@ -3336,7 +3379,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "materializing" | "targeting" | "merging" | "evaluating" | "completed" | "failed" | "cancelled";
+            status: "not_started" | "materializing" | "targeting" | "merging" | "evaluating" | "completed" | "failed" | "cancelled";
             /** Status Counts */
             status_counts: {
                 [key: string]: number;
@@ -3413,7 +3456,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "materializing" | "targeting" | "merging" | "evaluating" | "completed" | "failed" | "cancelled";
+            status: "not_started" | "materializing" | "targeting" | "merging" | "evaluating" | "completed" | "failed" | "cancelled";
             /** Strategy Branch Count */
             strategy_branch_count: number;
             /**
@@ -3457,7 +3500,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "materializing" | "targeting" | "merging" | "evaluating" | "completed" | "failed" | "cancelled";
+            status: "not_started" | "materializing" | "targeting" | "merging" | "evaluating" | "completed" | "failed" | "cancelled";
             /** Status Counts */
             status_counts: {
                 [key: string]: number;
@@ -7730,6 +7773,37 @@ export interface operations {
                 "application/json": components["schemas"]["GraphDraftCreateRequest"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphDraftSnapshotResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_graph_draft_by_key_api_v2_workspace_graph_drafts_by_key__draft_key__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                draft_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

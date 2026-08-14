@@ -492,6 +492,9 @@ beforeEach(async () => {
   window.localStorage.clear();
   vi.restoreAllMocks();
   await i18n.changeLanguage("zh-CN");
+  vi.spyOn(api, "graphDraftByKey").mockRejectedValue(
+    new ApiClientError("Graph Draft not found", 404, "not_found"),
+  );
   vi.spyOn(api, "createGraphDraft").mockResolvedValue(snapshot(false));
   vi.spyOn(api, "applyGraphDraftEvent").mockImplementation(async () => {
     selectedState = true;
@@ -500,6 +503,22 @@ beforeEach(async () => {
   vi.spyOn(api, "graphStageFamilies").mockImplementation(
     async (_draftId, input) => familyPage(input.stageNo),
   );
+});
+
+test("a clean browser restores the server Draft by stable key before creating", async () => {
+  vi.mocked(api.graphDraftByKey).mockResolvedValue(snapshot(true));
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter><GraphDraftProvider><GraphWorkspacePage view={1} /></GraphDraftProvider></MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+  expect(await screen.findByRole("heading", { level: 1, name: "加工层 1" })).toBeInTheDocument();
+  expect(api.graphDraftByKey).toHaveBeenCalledWith("browser_default_v1");
+  expect(api.createGraphDraft).not.toHaveBeenCalled();
+  expect(JSON.parse(window.localStorage.getItem("style-rotation-v022-graph-draft") ?? "{}"))
+    .toMatchObject({ graphDraftId: "11111111-1111-4111-8111-111111111111" });
 });
 
 function universeAssetCatalog(): AssetCatalogResponse {
@@ -667,7 +686,7 @@ test("split processing routes share one Graph Draft provider and exact stage map
   expect(await screen.findByRole("heading", { level: 1, name: "加工层 1" })).toBeInTheDocument();
   await waitFor(() => expect(api.graphStageFamilies).toHaveBeenCalledWith(
     "11111111-1111-4111-8111-111111111111",
-    expect.objectContaining({ stageNo: 1 }),
+    expect.objectContaining({ limit: 50, stageNo: 1 }),
   ));
   fireEvent.click(screen.getByRole("link", { name: "Layer 2" }));
   expect(await screen.findByRole("heading", { level: 1, name: "加工层 2" })).toBeInTheDocument();

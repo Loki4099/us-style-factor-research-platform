@@ -28,6 +28,7 @@ type GraphSuiteResults = Awaited<ReturnType<typeof api.graphSuiteResults>>;
 type GraphSuiteResult = GraphSuiteResults["results"][number];
 
 interface SuiteProgressData {
+  status?: string;
   status_counts: Record<string, number>;
   total: number;
   terminal: number;
@@ -35,6 +36,12 @@ interface SuiteProgressData {
 }
 
 function SuiteProgress({ suite, chinese }: { suite: SuiteProgressData; chinese: boolean }) {
+  if (suite.status === "not_started") {
+    return <div className="experiment-not-started" role="status">
+      <strong>{chinese ? "实验身份已保存，尚未启动计算" : "Experiment identity saved; computation has not started"}</strong>
+      <p>{chinese ? "该记录尚未创建运行计划或工作项，不会显示为排队中。可以保留它作为历史身份，或从当前研究重新启动实验。" : "No runtime plan or work items exist yet, so this is not a queued run. Keep it as an identity record or start a new experiment from the current research."}</p>
+    </div>;
+  }
   const completed = suite.status_counts.completed ?? suite.status_counts.accepted ?? 0;
   const failed = suite.status_counts.failed ?? 0;
   const cancelled = suite.status_counts.cancelled ?? 0;
@@ -79,7 +86,9 @@ function V022ExperimentIndex() {
   const suites = useQuery({
     queryKey: ["v022", "graph-suites"],
     queryFn: () => api.graphSuites(),
-    refetchInterval: (query) => query.state.data?.items.some((item) => !item.complete)
+    refetchInterval: (query) => query.state.data?.items.some((item) => (
+      !item.complete && item.status !== "not_started"
+    ))
       ? 3_000
       : false,
   });
@@ -110,7 +119,8 @@ function V022GraphSuiteExperiment({ suiteId }: { suiteId: string }) {
   const suite = useQuery({
     queryKey: ["v022", "graph-suite", suiteId],
     queryFn: () => api.graphSuiteStatus(suiteId),
-    refetchInterval: (query) => query.state.data?.complete ? false : 2_000,
+    refetchInterval: (query) => query.state.data?.complete
+      || query.state.data?.status === "not_started" ? false : 2_000,
   });
   const results = useQuery({
     queryKey: ["v022", "graph-suite", suiteId, "results"],

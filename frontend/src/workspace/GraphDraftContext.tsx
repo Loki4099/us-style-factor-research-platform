@@ -14,9 +14,9 @@ import {
   ApiClientError,
   type GraphChangePreviewResponse,
   type GraphDraftCompileResponse,
+  type GraphDraftDerivedViewResponse,
   type GraphDraftSnapshotResponse,
   type GraphSuiteSubmitResponse,
-  type GraphWorkspacePreviewResponse,
 } from "../api/client";
 import { V022_RELEASE_CONTROL_QUERY_KEY } from "../release/useV022ReleaseControl";
 
@@ -25,7 +25,7 @@ const COMPILE_STORAGE_KEY = "style-rotation-v022-last-compile";
 const QUERY_KEY = ["v022-graph-draft", "browser_default_v1"] as const;
 const REVISION_CHANNEL = "style-rotation-v022-graph-revisions";
 
-export type GraphDerivedView = Omit<GraphWorkspacePreviewResponse, "context" | "quality">;
+export type GraphDerivedView = GraphDraftDerivedViewResponse;
 type StageNo = 0 | 1 | 2 | 3;
 
 interface StoredIdentity {
@@ -310,7 +310,7 @@ export function GraphDraftProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<GraphDraftContextValue>(() => ({
     snapshot: query.data,
-    derived: query.data?.derived_view as GraphDerivedView | undefined,
+    derived: query.data?.derived_view,
     pendingImpact,
     lastCompile,
     lastSuite,
@@ -533,6 +533,13 @@ async function restoreOrCreate(): Promise<GraphDraftSnapshotResponse> {
       if (!(caught instanceof ApiClientError) || caught.status !== 404) throw caught;
     }
   }
+  try {
+    const existing = await api.graphDraftByKey("browser_default_v1");
+    writeIdentity(existing.graph_draft_id, stored.createIdempotencyKey);
+    return existing;
+  } catch (caught) {
+    if (!(caught instanceof ApiClientError) || caught.status !== 404) throw caught;
+  }
   const identity = {
     createIdempotencyKey: stored.createIdempotencyKey || crypto.randomUUID(),
   };
@@ -540,11 +547,15 @@ async function restoreOrCreate(): Promise<GraphDraftSnapshotResponse> {
   const snapshot = await api.createGraphDraft({
     idempotencyKey: identity.createIdempotencyKey,
   });
-  window.localStorage.setItem(STORAGE_KEY, JSON.stringify({
-    ...identity,
-    graphDraftId: snapshot.graph_draft_id,
-  }));
+  writeIdentity(snapshot.graph_draft_id, identity.createIdempotencyKey);
   return snapshot;
+}
+
+function writeIdentity(graphDraftId: string, createIdempotencyKey: string) {
+  window.localStorage.setItem(STORAGE_KEY, JSON.stringify({
+    graphDraftId,
+    createIdempotencyKey,
+  }));
 }
 
 function readIdentity(): StoredIdentity {

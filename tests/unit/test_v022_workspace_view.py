@@ -109,6 +109,34 @@ def test_legacy_stage_presentation_is_enriched_without_identity_mutation() -> No
     assert "formula_identity" not in legacy_view["stages"][0]["families"][0]["variants"][0]
 
 
+def test_current_draft_refreshes_derivable_presentation_without_writing_revision() -> None:
+    workspace, current = _runtime_draft_snapshot()
+    stale_view = deepcopy(current.derived_view)
+    stale_view["defenses"][0]["compatible"] = False
+    stale_view["defenses"][0]["reason_codes"] = ["asset_context_unsupported"]
+    stale = GraphDraftSnapshot(
+        current.graph_draft_id,
+        current.catalog_release_id,
+        current.draft_key,
+        current.name,
+        current.revision,
+        current.status,
+        current.asset_context,
+        current.resolved_data_binding,
+        current.intent,
+        stale_view,
+    )
+    service = GraphDraftService(MagicMock(), workspace, compiler=MagicMock())
+    service._catalog_release_id = MagicMock(return_value=current.catalog_release_id)  # type: ignore[method-assign]
+    service._derive = MagicMock(return_value=current.derived_view)  # type: ignore[method-assign]
+
+    refreshed = service._presentation_snapshot(MagicMock(), stale)
+
+    assert refreshed.revision == stale.revision
+    assert refreshed.derived_view["defenses"][0]["compatible"] is True
+    assert stale.derived_view["defenses"][0]["compatible"] is False
+
+
 def test_legacy_stage_presentation_fails_closed_on_identity_or_catalog_drift() -> None:
     workspace, current = _runtime_draft_snapshot()
     legacy_view = _without_presentation_fields(current.derived_view)
