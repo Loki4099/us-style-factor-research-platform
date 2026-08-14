@@ -203,7 +203,7 @@ export function GraphWorkspacePage({ view }: { view: GraphWorkspaceView }) {
   return <div className="page graph-workspace-page">
     <header className="page-heading graph-workspace-heading">
       <div>
-        <p className="eyebrow">WORKSPACE / v0.22 PERSISTENT GRAPH DRAFT</p>
+        <p className="eyebrow">{chinese ? "当前研究 / 配置工作流" : "CURRENT RESEARCH / CONFIGURATION WORKFLOW"}</p>
         <h1>{pageCopy.title}</h1>
         <p>{pageCopy.subtitle}</p>
       </div>
@@ -214,7 +214,7 @@ export function GraphWorkspacePage({ view }: { view: GraphWorkspaceView }) {
           ? `${chinese ? "等待服务器确认" : "Pending commands"}: ${graph.pendingCommandCount}`
           : graph.loading || graph.busy
           ? (chinese ? "保存中" : "Saving")
-          : `${chinese ? "已保存" : "Saved"} · revision ${graph.snapshot?.revision ?? "—"}`}
+          : `${chinese ? "已保存" : "Saved"} · ${chinese ? "版本" : "revision"} ${graph.snapshot?.revision ?? "—"}`}
       </span>
     </header>
 
@@ -225,12 +225,6 @@ export function GraphWorkspacePage({ view }: { view: GraphWorkspaceView }) {
         disabled={graph.busy || graph.pendingCommandCount > 0 || !graph.snapshot}
         onClick={() => setResetOpen(true)}
       >{chinese ? "重置当前研究" : "Reset current research"}</button>
-      <button type="button" disabled={graph.busy || graph.pendingCommandCount > 0 || !graph.snapshot} onClick={() => void graph.cloneRevision()}>
-        Clone current revision
-      </button>
-      <button type="button" disabled={graph.busy || graph.pendingCommandCount > 0 || !graph.snapshot} onClick={() => void graph.previewCatalogRebase()}>
-        Check Catalog update
-      </button>
       <label>{chinese ? "频率" : "Frequency"}
         <select
           value={frequency ?? "weekly"}
@@ -239,18 +233,13 @@ export function GraphWorkspacePage({ view }: { view: GraphWorkspaceView }) {
             event.target.value as "weekly" | "monthly",
           )}
         >
-          <option value="weekly">Weekly</option>
-          <option value="monthly">Monthly</option>
+          <option value="weekly">{chinese ? "每周" : "Weekly"}</option>
+          <option value="monthly">{chinese ? "每月" : "Monthly"}</option>
         </select>
       </label>
-      <Metric label="Catalog" value={data?.catalog_release.catalog_version ?? "—"} />
-      <Metric label={chinese ? "主动选择" : "Explicit"} value={data?.summary.explicit_count ?? 0} />
-      <Metric label={chinese ? "自动血缘" : "Required"} value={data?.summary.required_count ?? 0} />
-      <Metric label={chinese ? "最终输入" : "Final inputs"} value={data?.summary.stage3_input_count ?? 0} />
-      <Metric
-        label={chinese ? "资产上下文" : "Asset context"}
-        value={String(graph.snapshot?.asset_context.asset_context_key ?? "—")}
-      />
+      <Metric label={chinese ? "候选资产" : "Candidate assets"} value={assetContextMemberIds(graph.snapshot?.asset_context).length} />
+      <Metric label={chinese ? "最终信号" : "Final signals"} value={data?.summary.stage3_input_count ?? 0} />
+      <Metric label={chinese ? "实验分支" : "Experiment branches"} value={data?.summary.strategy_branch_count ?? 0} />
     </section>
 
     {graph.locked ? <section className="graph-message">
@@ -261,11 +250,11 @@ export function GraphWorkspacePage({ view }: { view: GraphWorkspaceView }) {
     </section> : null}
 
     {graph.error ? <section className="graph-message error">
-      <strong>{chinese ? "Graph Draft 命令失败" : "Graph Draft command failed"}</strong>
+      <strong>{chinese ? "研究配置保存失败" : "Research configuration failed"}</strong>
       <span>{graph.error}</span>
       {graph.queuePaused ? <button type="button" onClick={() => void graph.reload()}>{chinese ? "重新加载并继续队列" : "Reload and resume queue"}</button> : null}
     </section> : null}
-    {graph.loading ? <section className="graph-message"><strong>{chinese ? "正在恢复草稿" : "Restoring Graph Draft"}</strong></section> : null}
+    {graph.loading ? <section className="graph-message"><strong>{chinese ? "正在恢复当前研究" : "Restoring current research"}</strong></section> : null}
     {view === "context" ? <UniverseBuilder chinese={chinese} /> : null}
     {typeof view === "number" && data ? <>
       <div className="graph-variant-actions graph-page-bulk-actions">
@@ -600,9 +589,14 @@ function explainReason(reason: string, chinese: boolean): string {
 }
 
 function DefinitionValues({ values, empty }: { values: Record<string, unknown> | undefined; empty: string }) {
+  const { i18n } = useTranslation();
   const entries = flattenDefinition(values ?? {});
+  const localize = (value: string) => value
+    .split(" · ")
+    .map((part) => researchLabel(part, i18n.resolvedLanguage))
+    .join(" · ");
   return <div>{entries.length
-    ? entries.map(([key, value]) => <code key={key}>{researchLabel(key)}={value}</code>)
+    ? entries.map(([key, value]) => <code key={key}>{key.split(".").map(localize).join(".")}={localize(value)}</code>)
     : <code>{empty}</code>}</div>;
 }
 
@@ -846,7 +840,7 @@ function StrategyDefensePanel({
           >
             <header>
               <small>STRATEGY FAMILY</small>
-              <h4>{family.name}</h4>
+              <h4>{researchLabel(family.familyKey, chinese ? "zh-CN" : "en")}</h4>
               <code>{family.familyKey}</code>
             </header>
             <div className="strategy-variant-list">
@@ -864,14 +858,14 @@ function StrategyDefensePanel({
                     <strong>{researchLabel(variant.variant_key, chinese ? "zh-CN" : "en")}</strong>
                     <code>{variant.variant_key}</code>
                   </legend>
-                  {variant.name !== researchLabel(variant.variant_key, chinese ? "zh-CN" : "en") ? <span>{variant.name}</span> : null}
+                  {!chinese && variant.name !== researchLabel(variant.variant_key, "en") ? <span>{variant.name}</span> : null}
                   <p>{variant.research_hypothesis
                     ? researchRationale(variant.research_hypothesis, chinese ? "zh-CN" : "en")
                     : (chinese ? "按综合信号在资产之间进行横截面排名，并等权持有排名靠前的资产。" : "Rank assets cross-sectionally by the composite signal and equal-weight the leaders.")}</p>
                   <div className="research-definition-grid strategy-rule-grid">
                     <section><span>{chinese ? "选择规则" : "Selection rule"}</span><DefinitionValues values={variant.selection_semantics} empty={chinese ? "按最终分数降序排名" : "Rank by final score descending"} /></section>
                     <section><span>{chinese ? "策略参数" : "Strategy parameters"}</span><DefinitionValues values={variant.parameters} empty={chinese ? "无固定参数" : "No fixed parameters"} /></section>
-                    <section><span>{chinese ? "调仓计划" : "Schedule"}</span><DefinitionValues values={variant.schedule_policy} empty={variant.supported_frequencies.join(" · ")} /></section>
+                    <section><span>{chinese ? "调仓计划" : "Schedule"}</span><DefinitionValues values={variant.schedule_policy} empty={variant.supported_frequencies.map((value) => researchLabel(value, chinese ? "zh-CN" : "en")).join(" · ")} /></section>
                     <section><span>{chinese ? "执行约束" : "Execution"}</span><DefinitionValues values={variant.execution_policy} empty={chinese ? "多头等权" : "Long-only equal weight"} /></section>
                   </div>
                   {variant.reason_codes.map((reason) => <small className="research-reason" key={reason}>{explainReason(reason, chinese)}</small>)}
@@ -899,9 +893,9 @@ function StrategyDefensePanel({
                           )}
                         />
                         <span className="strategy-preset-copy">
-                          <strong>{preset.name}</strong>
+                          <strong>{researchLabel(preset.preset_key, chinese ? "zh-CN" : "en")}</strong>
                           <code>{preset.preset_key}@v{preset.version_number}</code>
-                          <small>{preset.description}</small>
+                          {!chinese && preset.description ? <small>{preset.description}</small> : null}
                           <DefinitionValues values={preset.parameters} empty={chinese ? "无额外参数" : "No extra parameters"} />
                           {preset.reason_codes.length ? <small
                             className="strategy-preset-reasons"
@@ -940,14 +934,14 @@ function StrategyDefensePanel({
                 <h3>{researchLabel(item.variant_key, chinese ? "zh-CN" : "en")}</h3>
                 <code>{item.variant_key}{item.version_number ? `@v${item.version_number}` : ""}</code>
                 {item.research_status
-                  ? <span className="defense-status">{item.research_status}</span>
+                  ? <span className="defense-status">{researchLabel(item.research_status, chinese ? "zh-CN" : "en")}</span>
                   : null}
               </header>
               <p>{item.research_hypothesis
                 ? researchRationale(item.research_hypothesis, chinese ? "zh-CN" : "en")
                 : (item.variant_key === "none"
                   ? (chinese ? "全部资金保持在风险资产组合中，不创建防御资产袖套。" : "Keep the full portfolio in the risk sleeve; no defensive sleeve is created.")
-                  : item.name)}</p>
+                  : researchLabel(item.variant_key, chinese ? "zh-CN" : "en"))}</p>
               <div className="research-definition-grid defense-rule-grid">
                 <section><span>{chinese ? "风险预算" : "Risk budget"}</span><DefinitionValues values={item.allocation_semantics} empty={item.variant_key === "none" ? (chinese ? "风险 100% · 防御 0%" : "Risk 100% · defense 0%") : (chinese ? "由择时规则决定" : "Set by timing policy")} /></section>
                 <section><span>{chinese ? "输入要求" : "Inputs"}</span><DefinitionValues values={item.input_policy} empty={item.variant_key === "none" ? (chinese ? "不需要防御输入" : "No defense inputs") : (chinese ? "使用冻结的防御数据" : "Frozen defense inputs")} /></section>
@@ -957,7 +951,7 @@ function StrategyDefensePanel({
                 <strong>{item.timing_policy.name}</strong>
                 <code>{item.timing_policy.variant_key}@v{item.timing_policy.version_number}</code>
                 {item.timing_policy.research_hypothesis ? <p>{researchRationale(item.timing_policy.research_hypothesis, chinese ? "zh-CN" : "en")}</p> : null}
-                <span>{item.timing_policy.supported_frequencies.join(" · ")}</span>
+                <span>{item.timing_policy.supported_frequencies.map((value) => researchLabel(value, chinese ? "zh-CN" : "en")).join(" · ")}</span>
                 {item.timing_policy.formula_identity ? <FormulaDisplay factorKey={item.timing_policy.variant_key} formula={item.timing_policy.formula_identity} /> : null}
                 <DefinitionValues values={item.timing_policy.rule} empty={chinese ? "固定预算" : "Fixed budget"} />
               </section> : null}
