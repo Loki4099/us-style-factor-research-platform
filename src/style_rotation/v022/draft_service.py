@@ -67,6 +67,13 @@ class GraphViewTokenConflict(RuntimeError):
         super().__init__("Workspace view changed while paging; reload the current query")
 
 
+class GraphWorkspaceViewIncompatible(RuntimeError):
+    def __init__(self, revision: int, reason_code: str) -> None:
+        self.revision = revision
+        self.reason_code = reason_code
+        super().__init__("The saved Workspace view cannot be rendered safely")
+
+
 class GraphCatalogRebaseRequired(RuntimeError):
     def __init__(self, current_catalog_release_id: uuid.UUID) -> None:
         self.current_catalog_release_id = current_catalog_release_id
@@ -648,6 +655,12 @@ class GraphDraftService:
             raise ValueError("Family page limit must be between 1 and 50")
         with self._engine.connect() as connection:
             snapshot = self._get(connection, graph_draft_id, lock=False)
+            derived_view = snapshot.derived_view
+            if not _has_stage_presentation_contract(derived_view):
+                derived_view = self._stage_derived_view(
+                    snapshot,
+                    current_catalog_release_id=self._catalog_release_id(connection),
+                )
         token = sha256_hexdigest(
             {
                 "draft_revision": snapshot.revision,
@@ -655,7 +668,7 @@ class GraphDraftService:
                 "data_availability_revision": sha256_hexdigest(
                     snapshot.resolved_data_binding
                 ),
-                "derived_state_fingerprint": snapshot.derived_view["derived_state_fingerprint"],
+                "derived_state_fingerprint": derived_view["derived_state_fingerprint"],
             }
         )
         query = search.strip().casefold()
@@ -680,7 +693,7 @@ class GraphDraftService:
                 raise ValueError("Invalid Family page cursor offset")
             offset = cursor_offset
 
-        stage = snapshot.derived_view["stages"][stage_no]
+        stage = derived_view["stages"][stage_no]
         families = tuple(cast(dict[str, Any], item) for item in stage["families"])
         pinned = tuple(item for item in families if item["pinned"])
         catalog = tuple(
@@ -708,6 +721,33 @@ class GraphDraftService:
             next_cursor,
             len(catalog),
         )
+
+    def _stage_derived_view(
+        self,
+        snapshot: GraphDraftSnapshot,
+        *,
+        current_catalog_release_id: uuid.UUID,
+    ) -> dict[str, Any]:
+        """Enrich legacy presentation fields without mutating frozen Draft identity."""
+
+        if _has_stage_presentation_contract(snapshot.derived_view):
+            return snapshot.derived_view
+        if snapshot.catalog_release_id != current_catalog_release_id:
+            raise GraphCatalogRebaseRequired(current_catalog_release_id)
+
+        rebuilt = self._derive(snapshot.intent, snapshot.asset_context)
+        for fingerprint_key in ("selection_fingerprint", "derived_state_fingerprint"):
+            if rebuilt.get(fingerprint_key) != snapshot.derived_view.get(fingerprint_key):
+                raise GraphWorkspaceViewIncompatible(
+                    snapshot.revision,
+                    "workspace_view_identity_mismatch",
+                )
+        if not _has_stage_presentation_contract(rebuilt):
+            raise GraphWorkspaceViewIncompatible(
+                snapshot.revision,
+                "workspace_view_contract_unavailable",
+            )
+        return rebuilt
 
     def apply_event(
         self,
@@ -1760,6 +1800,42 @@ def _family_matches_search(family: dict[str, Any], query: str) -> bool:
             )
         )
     return any(query in str(value).casefold() for value in values)
+
+
+_STAGE_PRESENTATION_FIELDS = frozenset(
+    {
+        "formula_identity",
+        "semantic_role",
+        "unit",
+        "input_feature_keys",
+        "output_semantics",
+    }
+)
+
+
+def _has_stage_presentation_contract(derived_view: dict[str, Any]) -> bool:
+    stages = derived_view.get("stages")
+    if not isinstance(stages, list) or len(stages) != 4:
+        return False
+    for stage in stages:
+        if not isinstance(stage, dict):
+            return False
+        families = stage.get("families")
+        if not isinstance(families, list):
+            return False
+        for family in families:
+            if not isinstance(family, dict):
+                return False
+            variants = family.get("variants")
+            if not isinstance(variants, list):
+                return False
+            if any(
+                not isinstance(variant, dict)
+                or not _STAGE_PRESENTATION_FIELDS.issubset(variant)
+                for variant in variants
+            ):
+                return False
+    return True
 
 
 def _family_matches_selection(family: dict[str, Any], selection_filter: str) -> bool:

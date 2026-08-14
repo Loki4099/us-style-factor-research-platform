@@ -131,6 +131,7 @@ from style_rotation.v022.draft_service import (
     GraphDraftService,
     GraphDraftSnapshot,
     GraphViewTokenConflict,
+    GraphWorkspaceViewIncompatible,
 )
 from style_rotation.v022.mutation_admission import (
     MutationAdmissionDenied,
@@ -622,6 +623,22 @@ def create_app(
                 details={
                     "current_revision": error.current_revision,
                     "current_view_token": error.current_view_token,
+                },
+            ).model_dump(),
+        )
+
+    @app.exception_handler(GraphWorkspaceViewIncompatible)
+    async def graph_workspace_view_incompatible(
+        _request: Request, error: GraphWorkspaceViewIncompatible
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=409,
+            content=ApiError(
+                code="workspace_view_incompatible",
+                message=str(error),
+                details={
+                    "revision": error.revision,
+                    "reason_code": error.reason_code,
                 },
             ).model_dump(),
         )

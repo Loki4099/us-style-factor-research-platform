@@ -1,7 +1,19 @@
 from __future__ import annotations
 
+import uuid
+from copy import deepcopy
 from pathlib import Path
+from typing import Any
+from unittest.mock import MagicMock
 
+import pytest
+
+from style_rotation.v022.draft_service import (
+    GraphCatalogRebaseRequired,
+    GraphDraftService,
+    GraphDraftSnapshot,
+    GraphWorkspaceViewIncompatible,
+)
 from style_rotation.v022.workspace_view import (
     ExplicitFeature,
     GraphWorkspacePreviewService,
@@ -18,6 +30,115 @@ RUNTIME_MANIFEST = ROOT / "v0.22/catalogs/releases/catalog_release.v0.22.6.json"
 
 def _service() -> GraphWorkspacePreviewService:
     return GraphWorkspacePreviewService.from_manifest(MANIFEST)
+
+
+def _runtime_draft_snapshot() -> tuple[
+    GraphWorkspacePreviewService, GraphDraftSnapshot
+]:
+    workspace = GraphWorkspacePreviewService.from_manifest(RUNTIME_MANIFEST)
+    intent = {
+        "explicit_features": [],
+        "aggregation_family_keys": [],
+        "aggregation_parameter_preset_keys": {},
+        "strategy_keys": ["cross_section_rank_top_k_parity"],
+        "strategy_parameter_preset_keys": {},
+        "defense_keys": ["none"],
+        "frequency": "weekly",
+    }
+    derived = workspace.preview(
+        WorkspacePreviewIntent((), (), "weekly"),
+        asset_context={},
+    )
+    release_id = uuid.uuid4()
+    return workspace, GraphDraftSnapshot(
+        uuid.uuid4(),
+        release_id,
+        "legacy_presentation",
+        "Legacy presentation",
+        1,
+        "active",
+        {},
+        {},
+        intent,
+        derived,
+    )
+
+
+def _without_presentation_fields(derived: dict[str, Any]) -> dict[str, Any]:
+    legacy = deepcopy(derived)
+    for stage in legacy["stages"]:
+        for family in stage["families"]:
+            for variant in family["variants"]:
+                for key in (
+                    "formula_identity",
+                    "semantic_role",
+                    "unit",
+                    "input_feature_keys",
+                    "output_semantics",
+                ):
+                    variant.pop(key)
+    return legacy
+
+
+def test_legacy_stage_presentation_is_enriched_without_identity_mutation() -> None:
+    workspace, current = _runtime_draft_snapshot()
+    legacy_view = _without_presentation_fields(current.derived_view)
+    snapshot = GraphDraftSnapshot(
+        current.graph_draft_id,
+        current.catalog_release_id,
+        current.draft_key,
+        current.name,
+        current.revision,
+        current.status,
+        current.asset_context,
+        current.resolved_data_binding,
+        current.intent,
+        legacy_view,
+    )
+    service = GraphDraftService(MagicMock(), workspace, compiler=MagicMock())
+
+    enriched = service._stage_derived_view(
+        snapshot,
+        current_catalog_release_id=current.catalog_release_id,
+    )
+
+    first_variant = enriched["stages"][0]["families"][0]["variants"][0]
+    assert first_variant["formula_identity"]
+    assert enriched["selection_fingerprint"] == legacy_view["selection_fingerprint"]
+    assert enriched["derived_state_fingerprint"] == legacy_view["derived_state_fingerprint"]
+    assert "formula_identity" not in legacy_view["stages"][0]["families"][0]["variants"][0]
+
+
+def test_legacy_stage_presentation_fails_closed_on_identity_or_catalog_drift() -> None:
+    workspace, current = _runtime_draft_snapshot()
+    legacy_view = _without_presentation_fields(current.derived_view)
+    legacy_view["derived_state_fingerprint"] = "0" * 64
+    snapshot = GraphDraftSnapshot(
+        current.graph_draft_id,
+        current.catalog_release_id,
+        current.draft_key,
+        current.name,
+        current.revision,
+        current.status,
+        current.asset_context,
+        current.resolved_data_binding,
+        current.intent,
+        legacy_view,
+    )
+    service = GraphDraftService(MagicMock(), workspace, compiler=MagicMock())
+
+    with pytest.raises(GraphWorkspaceViewIncompatible) as mismatch:
+        service._stage_derived_view(
+            snapshot,
+            current_catalog_release_id=current.catalog_release_id,
+        )
+    assert mismatch.value.reason_code == "workspace_view_identity_mismatch"
+
+    with pytest.raises(GraphCatalogRebaseRequired):
+        service._stage_derived_view(
+            snapshot,
+            current_catalog_release_id=uuid.uuid4(),
+        )
 
 
 def test_production_workspace_uses_runtime_catalog_without_mutating_old_intent() -> None:
