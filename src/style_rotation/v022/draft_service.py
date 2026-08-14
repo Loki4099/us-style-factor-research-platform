@@ -1541,7 +1541,39 @@ class GraphDraftService:
             "batch_select_feature_occurrences",
             "batch_deselect_feature_occurrences",
         }
-        if event_type in feature_event_types:
+        if event_type in {
+            "select_all_legal_feature_occurrences",
+            "clear_stage_feature_occurrences",
+        }:
+            stage_no = int(event["stage_no"])
+            if stage_no not in {1, 2, 3}:
+                raise ValueError("Processing stage must be 1, 2, or 3")
+            if event_type == "clear_stage_feature_occurrences":
+                intent["explicit_features"] = [
+                    item
+                    for item in intent["explicit_features"]
+                    if int(item["stage_no"]) != stage_no
+                ]
+            else:
+                stage = next(
+                    item
+                    for item in current.derived_view["stages"]
+                    if int(item["stage_no"]) == stage_no
+                )
+                selected = intent["explicit_features"]
+                for family in stage["families"]:
+                    for occurrence in family["variants"]:
+                        candidate = {
+                            "feature_key": str(occurrence["feature_key"]),
+                            "stage_no": stage_no,
+                        }
+                        if (
+                            occurrence["availability"] != "hard_incompatible"
+                            and candidate not in selected
+                        ):
+                            selected.append(candidate)
+                selected.sort(key=lambda item: (item["stage_no"], item["feature_key"]))
+        elif event_type in feature_event_types:
             batch = event_type.startswith("batch_")
             raw_occurrences = event.get("occurrences") if batch else [event]
             if not isinstance(raw_occurrences, list) or not raw_occurrences:
@@ -1635,6 +1667,27 @@ class GraphDraftService:
                     item for item in selected_strategies if item != strategy_key
                 ]
                 selections.pop(strategy_key, None)
+        elif event_type == "select_all_compatible_strategy_presets":
+            selected_strategies: list[str] = []
+            selections: dict[str, list[str]] = {}
+            for strategy in current.derived_view["strategies"]:
+                selectable_presets = sorted(
+                    str(preset["preset_key"])
+                    for preset in strategy.get("parameter_presets", [])
+                    if preset.get("selectable")
+                )
+                if not selectable_presets:
+                    continue
+                strategy_key = str(strategy["variant_key"])
+                if strategy_key not in selected_strategies:
+                    selected_strategies.append(strategy_key)
+                selections[strategy_key] = selectable_presets
+            selected_strategies.sort()
+            intent["strategy_keys"] = selected_strategies
+            intent["strategy_parameter_preset_keys"] = selections
+        elif event_type == "clear_strategy_presets":
+            intent["strategy_keys"] = []
+            intent["strategy_parameter_preset_keys"] = {}
         elif event_type in {"select_defense", "deselect_defense"}:
             defense_key = str(event["defense_key"])
             selected_defenses = intent["defense_keys"]
@@ -1643,6 +1696,14 @@ class GraphDraftService:
                 selected_defenses.sort()
             elif event_type == "deselect_defense":
                 intent["defense_keys"] = [item for item in selected_defenses if item != defense_key]
+        elif event_type == "select_all_compatible_defenses":
+            intent["defense_keys"] = sorted(
+                str(defense["variant_key"])
+                for defense in current.derived_view["defenses"]
+                if defense.get("compatible")
+            )
+        elif event_type == "clear_defenses":
+            intent["defense_keys"] = ["none"]
         elif event_type == "set_frequency":
             frequency = str(event["frequency"])
             if frequency not in {"weekly", "monthly"}:

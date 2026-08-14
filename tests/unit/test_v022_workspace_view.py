@@ -592,3 +592,69 @@ def test_selected_composed_defense_is_blocked_by_exact_asset_context() -> None:
         "asset_context_unsupported",
         "asset_registry_version_mismatch",
     ]
+
+
+def test_bulk_selection_events_update_each_axis_in_one_intent_change() -> None:
+    workspace, snapshot = _runtime_draft_snapshot()
+    service = GraphDraftService(
+        MagicMock(),
+        workspace,
+        compiler=MagicMock(),
+        context_resolver=MagicMock(),
+    )
+    derived = deepcopy(snapshot.derived_view)
+    derived["strategies"] = [
+        {
+            "variant_key": "strategy_a",
+            "parameter_presets": [
+                {"preset_key": "a1", "selectable": True},
+                {"preset_key": "a2", "selectable": False},
+            ],
+        },
+        {
+            "variant_key": "strategy_b",
+            "parameter_presets": [{"preset_key": "b1", "selectable": True}],
+        },
+    ]
+    derived["defenses"] = [
+        {"variant_key": "none", "compatible": True},
+        {"variant_key": "fixed20", "compatible": True},
+        {"variant_key": "unsupported", "compatible": False},
+    ]
+    current = GraphDraftSnapshot(
+        snapshot.graph_draft_id,
+        snapshot.catalog_release_id,
+        snapshot.draft_key,
+        snapshot.name,
+        snapshot.revision,
+        "draft",
+        snapshot.asset_context,
+        snapshot.resolved_data_binding,
+        deepcopy(snapshot.intent),
+        derived,
+    )
+
+    strategies = service._mutate(
+        current, "select_all_compatible_strategy_presets", {}
+    )
+    assert strategies["strategy_keys"] == ["strategy_a", "strategy_b"]
+    assert strategies["strategy_parameter_preset_keys"] == {
+        "strategy_a": ["a1"],
+        "strategy_b": ["b1"],
+    }
+    defenses = service._mutate(current, "select_all_compatible_defenses", {})
+    assert defenses["defense_keys"] == ["fixed20", "none"]
+
+    selected = service._mutate(
+        current, "select_all_legal_feature_occurrences", {"stage_no": 1}
+    )
+    expected = {
+        (variant["feature_key"], 1)
+        for family in derived["stages"][1]["families"]
+        for variant in family["variants"]
+        if variant["availability"] != "hard_incompatible"
+    }
+    assert {
+        (item["feature_key"], item["stage_no"])
+        for item in selected["explicit_features"]
+    } == expected

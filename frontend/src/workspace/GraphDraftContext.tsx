@@ -49,10 +49,16 @@ interface GraphDraftContextValue {
   selectFeatureBatch: (
     occurrences: Array<{ featureKey: string; stageNo: StageNo }>,
   ) => Promise<void>;
+  selectAllStage: (stageNo: StageNo) => Promise<void>;
+  clearStage: (stageNo: StageNo) => Promise<void>;
   toggleAggregation: (familyKey: string, selected: boolean) => Promise<void>;
   setAggregationPresets: (familyKey: string, presetKeys: string[]) => Promise<void>;
   setStrategyPresets: (strategyKey: string, presetKeys: string[]) => Promise<void>;
+  selectAllStrategies: () => Promise<void>;
+  clearStrategies: () => Promise<void>;
   toggleDefense: (defenseKey: string, selected: boolean) => Promise<void>;
+  selectAllDefenses: () => Promise<void>;
+  clearDefenses: () => Promise<void>;
   setFrequency: (frequency: "weekly" | "monthly") => Promise<void>;
   setAssetSelection: (securityIds: string[]) => Promise<void>;
   loadRepresentative: () => Promise<void>;
@@ -318,6 +324,14 @@ export function GraphDraftProvider({ children }: { children: ReactNode }) {
       },
       occurrences.map((item) => `${item.featureKey}@${item.stageNo}`),
     ),
+    selectAllStage: (stageNo) => enqueueEvent(
+      "select_all_legal_feature_occurrences",
+      { stage_no: stageNo },
+    ),
+    clearStage: (stageNo) => enqueueEvent(
+      "clear_stage_feature_occurrences",
+      { stage_no: stageNo },
+    ),
     toggleAggregation: (familyKey, selected) => enqueueEvent(
         selected ? "deselect_aggregation_family" : "select_aggregation_family",
         { family_key: familyKey },
@@ -331,11 +345,18 @@ export function GraphDraftProvider({ children }: { children: ReactNode }) {
       { strategy_key: strategyKey, preset_keys: presetKeys },
       [`strategy:${strategyKey}`],
     ),
+    selectAllStrategies: () => enqueueEvent(
+      "select_all_compatible_strategy_presets",
+      {},
+    ),
+    clearStrategies: () => enqueueEvent("clear_strategy_presets", {}),
     toggleDefense: (defenseKey, selected) => enqueueEvent(
       selected ? "deselect_defense" : "select_defense",
       { defense_key: defenseKey },
       [`defense:${defenseKey}`],
     ),
+    selectAllDefenses: () => enqueueEvent("select_all_compatible_defenses", {}),
+    clearDefenses: () => enqueueEvent("clear_defenses", {}),
     setFrequency: async (frequency) => {
       const snapshot = current();
       if (!snapshot || snapshot.intent.frequency === frequency) return;

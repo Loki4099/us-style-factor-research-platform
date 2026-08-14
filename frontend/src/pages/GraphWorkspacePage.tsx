@@ -267,7 +267,16 @@ export function GraphWorkspacePage({ view }: { view: GraphWorkspaceView }) {
     </section> : null}
     {graph.loading ? <section className="graph-message"><strong>{chinese ? "正在恢复草稿" : "Restoring Graph Draft"}</strong></section> : null}
     {view === "context" ? <UniverseBuilder chinese={chinese} /> : null}
-    {typeof view === "number" && data ? <StagePanel
+    {typeof view === "number" && data ? <>
+      <div className="graph-variant-actions graph-page-bulk-actions">
+        <button type="button" onClick={() => void graph.selectAllStage(stageNo)}>
+          {chinese ? "全选本层合法项" : "Select all legal options"}
+        </button>
+        <button type="button" onClick={() => void graph.clearStage(stageNo)}>
+          {chinese ? "清空本层主动选择" : "Clear explicit selections"}
+        </button>
+      </div>
+      <StagePanel
       stage={data.stages[stageNo]}
       pinned={pinnedFamilies}
       catalog={catalogFamilies}
@@ -287,7 +296,8 @@ export function GraphWorkspacePage({ view }: { view: GraphWorkspaceView }) {
       onToggle={toggle}
       onBatchSelect={(items) => void graph.selectFeatureBatch(items.map((item) => ({ featureKey: item.feature_key, stageNo: item.stage_no })))}
       onInspect={setInspected}
-    /> : null}
+      />
+    </> : null}
     {view === "aggregation" && data ? <AggregationPanel data={data} selected={aggregations} onChange={changeAggregation} onPresetChange={changeAggregationPresets} chinese={chinese} /> : null}
     {view === "strategy" && data ? <div className="graph-strategy-flow">
       <StrategyDefensePanel
@@ -295,7 +305,11 @@ export function GraphWorkspacePage({ view }: { view: GraphWorkspaceView }) {
         chinese={chinese}
         pendingLabels={new Set(graph.pendingOccurrences)}
         onStrategyPresets={(key, presetKeys) => void graph.setStrategyPresets(key, presetKeys)}
+        onSelectAllStrategies={() => void graph.selectAllStrategies()}
+        onClearStrategies={() => void graph.clearStrategies()}
         onDefense={(key, selected) => void graph.toggleDefense(key, selected)}
+        onSelectAllDefenses={() => void graph.selectAllDefenses()}
+        onClearDefenses={() => void graph.clearDefenses()}
       />
       <ReviewPanel
         data={data}
@@ -371,6 +385,9 @@ function UniverseBuilder({ chinese }: { chinese: boolean }) {
     .map((item) => item && candidateGroup(item))
     .find((group): group is CandidateGroup => Boolean(group));
   const activeFilter = filter ?? selectedGroup ?? "eligible";
+  const activeCandidateGroup = activeFilter === "stock" || activeFilter === "fund"
+    ? activeFilter
+    : selectedGroup;
   const visible = items.filter((item) => {
     const group = candidateGroup(item);
     const eligible = isV022Candidate(item);
@@ -439,12 +456,24 @@ function UniverseBuilder({ chinese }: { chinese: boolean }) {
         >{label}</button>)}
       </nav>
       <div className="universe-actions">
+        <button
+          type="button"
+          disabled={!activeCandidateGroup || graph.busy || graph.locked}
+          onClick={() => setSelectedIds(items
+            .filter((item) => isV022Candidate(item) && candidateGroup(item) === activeCandidateGroup)
+            .map((item) => item.security_id))}
+        >{chinese ? "全选当前合法类别" : "Select all eligible in type"}</button>
+        <button
+          type="button"
+          disabled={!selectedIds.length || graph.busy || graph.locked}
+          onClick={() => setSelectedIds([])}
+        >{chinese ? "清空候选" : "Clear candidates"}</button>
         <button type="button" disabled={!changed || graph.busy} onClick={() => setSelectedIds(currentIds)}>
           {chinese ? "恢复当前修订" : "Reset revision"}
         </button>
         <button
           type="button"
-          disabled={!changed || selectedIds.length < 2 || graph.busy}
+          disabled={!changed || selectedIds.length < 2 || graph.busy || graph.locked}
           onClick={() => void graph.setAssetSelection(selectedIds)}
         >{graph.busy ? (chinese ? "正在冻结…" : "Freezing…") : (chinese ? "保存为新修订" : "Save as new revision")}</button>
       </div>
@@ -778,13 +807,21 @@ function StrategyDefensePanel({
   chinese,
   pendingLabels,
   onStrategyPresets,
+  onSelectAllStrategies,
+  onClearStrategies,
   onDefense,
+  onSelectAllDefenses,
+  onClearDefenses,
 }: {
   data: GraphDerivedView;
   chinese: boolean;
   pendingLabels: Set<string>;
   onStrategyPresets: (key: string, presetKeys: string[]) => void;
+  onSelectAllStrategies: () => void;
+  onClearStrategies: () => void;
   onDefense: (key: string, selected: boolean) => void;
+  onSelectAllDefenses: () => void;
+  onClearDefenses: () => void;
 }) {
   const families = strategyFamilies(data);
   return <section className="graph-stage-panel">
@@ -797,7 +834,11 @@ function StrategyDefensePanel({
     </header>
     <div className="strategy-defense-grid">
       <div>
-        <h3>Strategy</h3>
+        <div className="graph-variant-actions">
+          <h3>{chinese ? "策略" : "Strategy"}</h3>
+          <button type="button" onClick={onSelectAllStrategies}>{chinese ? "全选合法策略" : "Select all compatible"}</button>
+          <button type="button" onClick={onClearStrategies}>{chinese ? "清空策略" : "Clear strategies"}</button>
+        </div>
         <div className="strategy-family-list">
           {families.map((family) => <article
             className={`strategy-family-card${family.selected ? " selected" : ""}`}
@@ -877,7 +918,11 @@ function StrategyDefensePanel({
         </div>
       </div>
       <div>
-        <h3>Defense</h3>
+        <div className="graph-variant-actions">
+          <h3>{chinese ? "防御" : "Defense"}</h3>
+          <button type="button" onClick={onSelectAllDefenses}>{chinese ? "全选合法防御" : "Select all compatible"}</button>
+          <button type="button" onClick={onClearDefenses}>{chinese ? "仅保留无防御" : "Keep no defense"}</button>
+        </div>
         <div className="defense-package-list">
           {(data.defenses as ExplainedDefenseOption[]).map((item) => {
             const reasons = item.reason_codes ?? [];

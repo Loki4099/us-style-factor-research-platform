@@ -2683,7 +2683,7 @@ export interface components {
              * Event Type
              * @enum {string}
              */
-            event_type: "select_feature_occurrence" | "deselect_feature_occurrence" | "batch_select_feature_occurrences" | "batch_deselect_feature_occurrences" | "select_aggregation_family" | "deselect_aggregation_family" | "set_aggregation_parameter_presets" | "set_strategy_parameter_presets" | "select_strategy" | "deselect_strategy" | "select_defense" | "deselect_defense" | "set_frequency" | "set_asset_selection";
+            event_type: "select_feature_occurrence" | "deselect_feature_occurrence" | "batch_select_feature_occurrences" | "batch_deselect_feature_occurrences" | "select_all_legal_feature_occurrences" | "clear_stage_feature_occurrences" | "select_aggregation_family" | "deselect_aggregation_family" | "set_aggregation_parameter_presets" | "set_strategy_parameter_presets" | "select_all_compatible_strategy_presets" | "clear_strategy_presets" | "select_strategy" | "deselect_strategy" | "select_defense" | "deselect_defense" | "select_all_compatible_defenses" | "clear_defenses" | "set_frequency" | "set_asset_selection";
             /** Expected Revision */
             expected_revision: number;
             /**
