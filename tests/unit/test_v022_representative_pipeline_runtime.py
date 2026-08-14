@@ -36,6 +36,7 @@ from style_rotation.v022.representative_pipeline_runtime import (
     PublishedRepresentativeNodeOutputs,
     RawSnapshotPoint,
     _CompiledTerminalNode,
+    _resolve_asset_snapshot_proofs,
     encode_representative_final_signal_parquet,
     execute_representative_snapshot,
     materialize_representative_processing,
@@ -44,6 +45,34 @@ from style_rotation.v022.representative_pipeline_runtime import (
     publish_catalog_stage2_node_output,
 )
 from style_rotation.v022.runtime_contract import V022RuntimeDataError
+
+
+def test_snapshot_proof_resolves_provider_ticker_through_catalog_listing() -> None:
+    security_id = uuid.uuid4()
+    asset_id = uuid.uuid4()
+    artifact_id = uuid.uuid4()
+    observed_at = datetime(2026, 8, 6, 22, tzinfo=UTC)
+
+    resolved = _resolve_asset_snapshot_proofs(
+        assets={security_id: (asset_id, "brk_b")},
+        snapshot_rows=(
+            {
+                "asset_symbol": "BRK.B",
+                "artifact_id": artifact_id,
+                "fetched_at": observed_at,
+                "as_of_at": observed_at,
+                "status": "published",
+            },
+        ),
+        security_identifier_rows=(
+            {
+                "security_id": security_id,
+                "identifier_value": "BRK.B",
+            },
+        ),
+    )
+
+    assert resolved == {security_id: (artifact_id, observed_at, observed_at)}
 
 
 def test_representative_snapshot_reaches_three_stage3_signal_payloads() -> None:

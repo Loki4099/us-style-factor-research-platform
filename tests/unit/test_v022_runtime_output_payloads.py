@@ -223,6 +223,66 @@ def test_merged_adapter_preserves_sleeve_attribution_and_nets_once() -> None:
     ]
 
 
+def test_merged_adapter_accepts_sub_quantum_decimal_capital_residual() -> None:
+    repeating_weight = D("0.06666666666666666666666666667")
+    positions = tuple(
+        UnitRiskPosition(
+            uuid.UUID(int=index + 10),
+            f"asset_{index:02d}",
+            D(11 - index),
+            index + 1,
+            D(1),
+            repeating_weight if index < 3 else D("0.1"),
+            False,
+        )
+        for index in range(11)
+    )
+    strategy = StrategyUnitRiskTarget(
+        decision_date=DECISION_DATE,
+        decision_cutoff_at=CUTOFF,
+        input_known_at=CUTOFF - timedelta(hours=1),
+        eligible_count=11,
+        rankable_count=11,
+        coverage_ratio=D(1),
+        positions=positions,
+    )
+    fixed = evaluate_defense_timing(
+        "fixed20_budget", decision_date=DECISION_DATE, decision_cutoff_at=CUTOFF
+    )
+    merged = merge_sleeves(
+        strategy,
+        defense_decision=fixed,
+        allocation_members=(
+            DefenseAllocationMember(None, "reserve", "reserve", D("0.4"), 0),
+            DefenseAllocationMember(
+                uuid.UUID(int=30), "defense_a", "defensive_asset", D("0.25"), 1
+            ),
+            DefenseAllocationMember(
+                uuid.UUID(int=31), "defense_b", "defensive_asset", D("0.1"), 2
+            ),
+            DefenseAllocationMember(
+                uuid.UUID(int=32), "defense_c", "defensive_asset", D("0.15"), 3
+            ),
+            DefenseAllocationMember(
+                uuid.UUID(int=33), "defense_d", "defensive_asset", D("0.1"), 4
+            ),
+        ),
+    )
+    serialized_capital = sum(
+        (D(str(item.target_weight.normalize())) for item in merged.net_asset_weights),
+        D(str(merged.reserve_target_weight.normalize())),
+    )
+    assert serialized_capital == D("0.9999999999999999999999999999")
+
+    payload = adapt_merged_portfolio_targets(
+        (merged,),
+        work_execution_fingerprint=WORK_E,
+        compiled_strategy_branch_id=BRANCH,
+    )
+
+    validate_canonical_runtime_payload(payload)
+
+
 def test_merged_adapter_keeps_zero_budget_defense_attribution_out_of_net_targets() -> None:
     ma200_risk_on = DefenseDecision(
         decision_date=DECISION_DATE,

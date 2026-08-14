@@ -5687,6 +5687,17 @@
             "title": "Contract Version",
             "type": "string"
           },
+          "error_summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Summary"
+          },
           "heartbeat_at": {
             "anyOf": [
               {

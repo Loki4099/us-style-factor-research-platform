@@ -9,6 +9,16 @@ from pathlib import Path
 from typing import Literal, cast
 
 WorkerRuntimeState = Literal["ready", "working", "stopped", "error"]
+_MAX_ERROR_SUMMARY_LENGTH = 1000
+
+
+def _safe_error_summary(value: str | None) -> str | None:
+    if value is None:
+        return None
+    normalized = " ".join(value.split())
+    if not normalized:
+        return None
+    return normalized[:_MAX_ERROR_SUMMARY_LENGTH]
 
 
 def default_heartbeat_path() -> Path:
@@ -28,6 +38,7 @@ class SuiteWorkerReadiness:
     process_id: int | None
     heartbeat_at: datetime | None
     max_age_seconds: int
+    error_summary: str | None = None
 
     def to_dict(self) -> dict[str, object]:
         return {
@@ -39,6 +50,7 @@ class SuiteWorkerReadiness:
                 self.heartbeat_at.isoformat() if self.heartbeat_at is not None else None
             ),
             "max_age_seconds": self.max_age_seconds,
+            "error_summary": self.error_summary,
         }
 
 
@@ -48,7 +60,13 @@ class LocalSuiteWorkerHeartbeat:
     def __init__(self, path: Path | None = None) -> None:
         self.path = (path or default_heartbeat_path()).resolve()
 
-    def write(self, *, worker_key: str, state: WorkerRuntimeState) -> None:
+    def write(
+        self,
+        *,
+        worker_key: str,
+        state: WorkerRuntimeState,
+        error_summary: str | None = None,
+    ) -> None:
         if not worker_key.strip():
             raise ValueError("v0.22 Suite worker key is required")
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -58,6 +76,9 @@ class LocalSuiteWorkerHeartbeat:
             "process_id": os.getpid(),
             "state": state,
             "heartbeat_at": datetime.now(UTC).isoformat(),
+            "error_summary": (
+                _safe_error_summary(error_summary) if state == "error" else None
+            ),
         }
         temporary = self.path.with_suffix(f"{self.path.suffix}.tmp-{os.getpid()}")
         temporary.write_text(
@@ -83,6 +104,7 @@ class LocalSuiteWorkerHeartbeat:
             worker_key = document.get("worker_key")
             process_id = document.get("process_id")
             raw_state = document.get("state")
+            raw_error_summary = document.get("error_summary")
             heartbeat_at = datetime.fromisoformat(str(document["heartbeat_at"]))
             if heartbeat_at.tzinfo is None:
                 raise ValueError("Suite worker heartbeat must be timezone-aware")
@@ -92,6 +114,20 @@ class LocalSuiteWorkerHeartbeat:
                 raise ValueError("Suite worker heartbeat process id is invalid")
             if raw_state not in {"ready", "working", "stopped", "error"}:
                 raise ValueError("Suite worker heartbeat state is invalid")
+            if raw_error_summary is not None and not isinstance(raw_error_summary, str):
+                raise ValueError("Suite worker heartbeat error summary is invalid")
+            state = cast(WorkerRuntimeState, raw_state)
+            error_summary = _safe_error_summary(raw_error_summary)
+            if state in {"stopped", "error"}:
+                return SuiteWorkerReadiness(
+                    False,
+                    state,
+                    worker_key,
+                    process_id,
+                    heartbeat_at,
+                    max_age_seconds,
+                    error_summary if state == "error" else None,
+                )
             age = datetime.now(UTC) - heartbeat_at.astimezone(UTC)
             if age > timedelta(seconds=max_age_seconds):
                 return SuiteWorkerReadiness(
@@ -102,7 +138,6 @@ class LocalSuiteWorkerHeartbeat:
                     heartbeat_at,
                     max_age_seconds,
                 )
-            state = cast(WorkerRuntimeState, raw_state)
             return SuiteWorkerReadiness(
                 state in {"ready", "working"},
                 state,
@@ -110,6 +145,7 @@ class LocalSuiteWorkerHeartbeat:
                 process_id,
                 heartbeat_at,
                 max_age_seconds,
+                None,
             )
         except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError):
             return SuiteWorkerReadiness(

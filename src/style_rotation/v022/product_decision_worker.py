@@ -383,8 +383,10 @@ class ProductDecisionWorker:
                         ON input.compiled_execution_data_context_id=
                            context_binding.compiled_execution_data_context_id
                        AND input.input_key='canonical_market_bars'
-                      JOIN data.v022_dataset_payload_binding raw_binding
-                        ON raw_binding.dataset_publication_id=input.dataset_publication_id
+                      JOIN data.v022_execution_context_payload_binding raw_binding
+                        ON raw_binding.compiled_execution_data_context_id=
+                           input.compiled_execution_data_context_id
+                       AND raw_binding.dataset_publication_id=input.dataset_publication_id
                       JOIN processing.feature_version feature_version
                         ON feature_version.feature_version_id=raw_binding.feature_version_id
                       JOIN processing.feature_variant feature_variant

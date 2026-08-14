@@ -1479,8 +1479,10 @@ def _load_exact_source_materializations(
                              PARTITION BY manifest.payload_manifest_id
                            ) AS objects_verified
                       FROM workspace.v022_compiled_execution_data_input input
-                      JOIN data.v022_dataset_payload_binding binding
-                        ON binding.dataset_publication_id=input.dataset_publication_id
+                      JOIN data.v022_execution_context_payload_binding binding
+                        ON binding.compiled_execution_data_context_id=
+                           input.compiled_execution_data_context_id
+                       AND binding.dataset_publication_id=input.dataset_publication_id
                        AND binding.feature_version_id=:feature_version
                       JOIN data.payload_manifest manifest
                         ON manifest.payload_manifest_id=binding.payload_manifest_id

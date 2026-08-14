@@ -11,6 +11,7 @@ from style_rotation.v022.suite_runtime_commands import (
     SuiteRuntimeCommandService,
     SuiteRuntimeSubmission,
     _benchmark_input,
+    _default_requested_range,
     _public_status,
     _reserve_input,
     _result_item,
@@ -39,6 +40,43 @@ class _Rows:
 
     def all(self) -> list[dict[str, object]]:
         return self._rows
+
+    def one(self) -> dict[str, object]:
+        assert len(self._rows) == 1
+        return self._rows[0]
+
+
+class _RequestedRangeConnection:
+    def __init__(self) -> None:
+        self.sql = ""
+
+    def execute(self, statement: object, parameters: dict[str, object]) -> _Rows:
+        self.sql = str(statement)
+        assert parameters == {"graph": GRAPH_ID}
+        return _Rows(
+            [
+                {
+                    "coverage_start": date(2025, 2, 13),
+                    "coverage_end": date(2026, 7, 17),
+                }
+            ]
+        )
+
+
+GRAPH_ID = uuid.uuid4()
+
+
+def test_default_requested_range_intersects_member_defense_and_calendar_coverage() -> None:
+    connection = _RequestedRangeConnection()
+
+    result = _default_requested_range(cast(Any, connection), GRAPH_ID)
+
+    assert result == {"start": "2025-02-13", "end": "2026-07-17"}
+    assert "defense.v022_compiled_defense_execution_data_input" in connection.sql
+    assert "catalog.calendar_session" in connection.sql
+    assert "jsonb_array_elements_text(input.security_ids)" in connection.sql
+    assert "data.daily_bar" in connection.sql
+    assert "contiguous_run" in connection.sql
 
 
 class _EvaluationIdentityConnection:
@@ -99,11 +137,11 @@ def test_public_submit_graph_uses_server_owned_runtime_identity(monkeypatch: Any
         "start": "2020-01-01",
         "end": "2025-12-31",
     }
-    assert command.executor_version == "v022-first-slice-runtime-1"
+    assert command.executor_version == "v022-first-slice-runtime-4"
     assert command.environment_fingerprint == sha256_hexdigest(
         {
             "contract_version": "v0.22.0",
-            "runtime": "v022-first-slice-runtime-1",
+            "runtime": "v022-first-slice-runtime-4",
         }
     )
     assert _public_status("ready", {"strategy_target": 1}) == "targeting"

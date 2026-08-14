@@ -67,6 +67,18 @@ test("a submitted Suite with no work yet remains a waiting runtime state", async
     status_counts: {},
     suite_mode: "exploratory",
   });
+  vi.spyOn(api, "graphSuiteRuntimeReadiness").mockResolvedValue({
+    context: { api_version: "v2", system_version: "0.22.0", read_only: false },
+    quality: { state: "ok", codes: [] },
+    contract_version: "v0.22.0",
+    ready: true,
+    state: "working",
+    worker_key: "test-worker",
+    process_id: 1234,
+    heartbeat_at: "2026-08-14T00:00:00Z",
+    max_age_seconds: 10,
+    error_summary: null,
+  });
   const results = vi.spyOn(api, "graphSuiteResults");
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
@@ -82,5 +94,102 @@ test("a submitted Suite with no work yet remains a waiting runtime state", async
     "Experiment submitted; waiting for its runtime plan",
   )).toBeInTheDocument();
   expect(screen.getByText(/Closing the browser does not interrupt/)).toBeInTheDocument();
+  expect(await screen.findByText(
+    "The runtime is processing the experiment",
+  )).toBeInTheDocument();
   expect(results).not.toHaveBeenCalled();
+});
+
+test("a worker error replaces the misleading not-started waiting state", async () => {
+  const suiteId = "22222222-2222-4222-8222-222222222222";
+  vi.spyOn(api, "graphSuiteStatus").mockResolvedValue({
+    context: { api_version: "v2", system_version: "0.22.0", read_only: false },
+    quality: { state: "ok", codes: [] },
+    contract_version: "v0.22.0",
+    research_suite_id: suiteId,
+    compiled_research_graph_id: "33333333-3333-4333-8333-333333333333",
+    status: "not_started",
+    total: 0,
+    terminal: 0,
+    complete: false,
+    status_counts: {},
+    suite_mode: "exploratory",
+  });
+  vi.spyOn(api, "graphSuiteRuntimeReadiness").mockResolvedValue({
+    context: { api_version: "v2", system_version: "0.22.0", read_only: false },
+    quality: { state: "warning", codes: ["suite_worker.error"] },
+    contract_version: "v0.22.0",
+    ready: false,
+    state: "error",
+    worker_key: "test-worker",
+    process_id: 1234,
+    heartbeat_at: "2026-08-14T00:00:00Z",
+    max_age_seconds: 10,
+    error_summary: "ValueError: Artifact identity already exists with different semantics",
+  });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={[`/experiments?graph_suite=${suiteId}`]}>
+        <ExperimentsPage />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+  expect(await screen.findByText(
+    "The backtest runtime failed; the experiment cannot continue",
+  )).toBeInTheDocument();
+  expect(screen.getByText(
+    "ValueError: Artifact identity already exists with different semantics",
+  )).toBeInTheDocument();
+  expect(screen.queryByText(
+    "Experiment submitted; waiting for its runtime plan",
+  )).not.toBeInTheDocument();
+});
+
+test("a stale worker heartbeat is reported as uncertain rather than running", async () => {
+  const suiteId = "22222222-2222-4222-8222-222222222222";
+  vi.spyOn(api, "graphSuiteStatus").mockResolvedValue({
+    context: { api_version: "v2", system_version: "0.22.0", read_only: false },
+    quality: { state: "ok", codes: [] },
+    contract_version: "v0.22.0",
+    research_suite_id: suiteId,
+    compiled_research_graph_id: "33333333-3333-4333-8333-333333333333",
+    status: "not_started",
+    total: 0,
+    terminal: 0,
+    complete: false,
+    status_counts: {},
+    suite_mode: "exploratory",
+  });
+  vi.spyOn(api, "graphSuiteRuntimeReadiness").mockResolvedValue({
+    context: { api_version: "v2", system_version: "0.22.0", read_only: false },
+    quality: { state: "warning", codes: ["suite_worker.stale"] },
+    contract_version: "v0.22.0",
+    ready: false,
+    state: "stale",
+    worker_key: "test-worker",
+    process_id: 1234,
+    heartbeat_at: "2026-08-14T00:00:00Z",
+    max_age_seconds: 10,
+    error_summary: null,
+  });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={[`/experiments?graph_suite=${suiteId}`]}>
+        <ExperimentsPage />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+  expect(await screen.findByText(
+    "The runtime heartbeat is stale; processing cannot be confirmed",
+  )).toBeInTheDocument();
+  expect(screen.getByText(/Last heartbeat:/)).toBeInTheDocument();
+  expect(screen.queryByText(
+    "Experiment submitted; waiting for its runtime plan",
+  )).not.toBeInTheDocument();
 });

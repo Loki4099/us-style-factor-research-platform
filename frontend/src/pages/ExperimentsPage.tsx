@@ -26,6 +26,7 @@ const metricValue = (metric: { metric_key: string; value: number | null; value_s
 
 type GraphSuiteResults = Awaited<ReturnType<typeof api.graphSuiteResults>>;
 type GraphSuiteResult = GraphSuiteResults["results"][number];
+type GraphSuiteRuntimeReadiness = Awaited<ReturnType<typeof api.graphSuiteRuntimeReadiness>>;
 
 interface SuiteProgressData {
   status?: string;
@@ -71,6 +72,61 @@ function SuiteProgress({ suite, chinese }: { suite: SuiteProgressData; chinese: 
         : `Completed ${completed} · Running ${running} · Queued ${queued} · Failed ${failed} · Cancelled ${cancelled}`}
     </p>
   </>;
+}
+
+function SuiteRuntimeStatus({
+  readiness,
+  loading,
+  queryError,
+  chinese,
+}: {
+  readiness: GraphSuiteRuntimeReadiness | null;
+  loading: boolean;
+  queryError: string | null;
+  chinese: boolean;
+}) {
+  if (loading && !readiness) {
+    return <div className="graph-message" role="status">
+      <strong>{chinese ? "正在检查回测运行服务" : "Checking the backtest runtime"}</strong>
+    </div>;
+  }
+  if (queryError) {
+    return <div className="graph-message error" role="alert">
+      <strong>{chinese ? "无法确认回测运行服务状态" : "Unable to confirm the backtest runtime status"}</strong>
+      <span>{queryError}</span>
+    </div>;
+  }
+  if (!readiness) return null;
+
+  const heartbeat = readiness.heartbeat_at
+    ? new Intl.DateTimeFormat(chinese ? "zh-CN" : "en", {
+      dateStyle: "medium",
+      timeStyle: "medium",
+    }).format(new Date(readiness.heartbeat_at))
+    : null;
+  const title = readiness.state === "working"
+    ? (chinese ? "运行服务正在处理实验" : "The runtime is processing the experiment")
+    : readiness.state === "ready"
+      ? (chinese ? "运行服务在线，正在等待工作" : "The runtime is online and awaiting work")
+      : readiness.state === "error"
+        ? (chinese ? "回测运行服务异常，实验暂时无法继续" : "The backtest runtime failed; the experiment cannot continue")
+        : readiness.state === "stale"
+          ? (chinese ? "运行服务心跳已过期，无法确认实验是否仍在处理" : "The runtime heartbeat is stale; processing cannot be confirmed")
+          : readiness.state === "stopped"
+            ? (chinese ? "回测运行服务已停止" : "The backtest runtime has stopped")
+            : (chinese ? "未检测到回测运行服务" : "No backtest runtime was detected");
+  const detail = readiness.error_summary
+    ?? (readiness.state === "stale" && heartbeat
+      ? `${chinese ? "最后心跳" : "Last heartbeat"}: ${heartbeat}`
+      : `${chinese ? "当前状态" : "Current state"}: suite_worker.${readiness.state}`);
+
+  return <div
+    className={`graph-message ${readiness.ready ? "success" : "error"}`}
+    role={readiness.ready ? "status" : "alert"}
+  >
+    <strong>{title}</strong>
+    <span>{detail}</span>
+  </div>;
 }
 
 export function ExperimentsPage() {
@@ -187,6 +243,15 @@ function V022GraphSuiteExperiment({ suiteId }: { suiteId: string }) {
     queryFn: () => api.graphSuiteResults(suiteId),
     enabled: suite.data?.complete === true,
   });
+  const runtimeReadiness = useQuery({
+    queryKey: ["v022", "graph-suite-runtime", "readiness"],
+    queryFn: api.graphSuiteRuntimeReadiness,
+    enabled: suite.data?.complete === false,
+    refetchInterval: suite.data?.complete === false ? 2_000 : false,
+    retry: false,
+  });
+  const waitingRuntimeBlocked = suite.data?.status === "not_started"
+    && (Boolean(runtimeReadiness.error) || runtimeReadiness.data?.ready === false);
 
   return <div className="page experiment-page">
     <header className="page-heading"><div><p className="eyebrow">V0.22 GRAPH SUITE / TYPED PORTFOLIO RESULT</p><h1>{chinese ? "v0.22 策略实验" : "v0.22 strategy experiment"}</h1><p>{chinese ? "从不可变研究图运行到 Portfolio Cell 结果。" : "From an immutable research graph to Portfolio Cell results."}</p></div><Link className="arrow-link" to="/experiments">{chinese ? "返回实验历史" : "Back to experiment history"} →</Link></header>
@@ -194,7 +259,15 @@ function V022GraphSuiteExperiment({ suiteId }: { suiteId: string }) {
     <section className="workspace-release-gate experiment-progress" role="status">
       {suite.isLoading && <><strong>{chinese ? "正在读取实验队列" : "Loading experiment queue"}</strong><span>{suiteId}</span></>}
       {suite.error && <ErrorState error={suite.error} retry={() => void suite.refetch()} />}
-      {suite.data && <SuiteProgress suite={suite.data} chinese={chinese} />}
+      {suite.data && !waitingRuntimeBlocked && <SuiteProgress suite={suite.data} chinese={chinese} />}
+      {suite.data && !suite.data.complete && <SuiteRuntimeStatus
+        readiness={runtimeReadiness.data ?? null}
+        loading={runtimeReadiness.isLoading}
+        queryError={runtimeReadiness.error instanceof Error
+          ? runtimeReadiness.error.message
+          : null}
+        chinese={chinese}
+      />}
     </section>
     {suite.data?.complete && results.isLoading && <LoadingState />}
     {results.error && <ErrorState error={results.error} retry={() => void results.refetch()} />}

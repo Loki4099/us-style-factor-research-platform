@@ -88,6 +88,7 @@ _OBJECT_URI = re.compile(r"payload-object://sha256/([0-9a-f]{64})\.([a-z0-9][a-z
 @dataclass(frozen=True, slots=True)
 class PortfolioMarketInputRequest:
     portfolio_evaluation_data_context_id: uuid.UUID
+    compiled_execution_data_context_id: uuid.UUID
     canonical_market_dataset_publication_id: uuid.UUID
     benchmark_dataset_publication_id: uuid.UUID
     benchmark_calendar_version_id: uuid.UUID
@@ -139,7 +140,7 @@ class RepresentativePortfolioMarketInputLoader:
                     SELECT binding.snapshot_semantics,manifest.materialization_state,
                            manifest_artifact.status AS manifest_artifact_status,
                            dataset_artifact.status AS dataset_artifact_status
-                      FROM data.v022_dataset_payload_binding binding
+                      FROM data.v022_execution_context_payload_binding binding
                       JOIN processing.feature_version feature
                         ON feature.feature_version_id=binding.feature_version_id
                       JOIN processing.feature_variant variant
@@ -153,11 +154,15 @@ class RepresentativePortfolioMarketInputLoader:
                            binding.dataset_publication_id
                       JOIN lineage.artifact dataset_artifact
                         ON dataset_artifact.artifact_id=dataset.artifact_id
-                     WHERE binding.dataset_publication_id=:dataset AND
+                     WHERE binding.compiled_execution_data_context_id=:context AND
+                           binding.dataset_publication_id=:dataset AND
                            variant.variant_key='adjusted_close'
                     """
                     ),
-                    {"dataset": request.canonical_market_dataset_publication_id},
+                    {
+                        "context": request.compiled_execution_data_context_id,
+                        "dataset": request.canonical_market_dataset_publication_id,
+                    },
                 )
                 .mappings()
                 .one_or_none()
@@ -604,6 +609,9 @@ class TypedSuiteWorkExecutor:
         request = PortfolioMarketInputRequest(
             portfolio_evaluation_data_context_id=cast(
                 uuid.UUID, context.values["portfolio_evaluation_data_context_id"]
+            ),
+            compiled_execution_data_context_id=cast(
+                uuid.UUID, context.values["compiled_execution_data_context_id"]
             ),
             canonical_market_dataset_publication_id=cast(
                 uuid.UUID,
@@ -1507,6 +1515,7 @@ def _load_portfolio_context(
                    evaluation_context.reserve_dataset_publication_id,
                    market_input.dataset_publication_id AS
                      canonical_market_dataset_publication_id,
+                   strategy_spec.compiled_execution_data_context_id,
                    snapshot.artifact_id AS snapshot_artifact_id,
                    policy_context.semantic_context_document
               FROM experiment.v022_portfolio_cell_work_spec spec
@@ -1556,6 +1565,9 @@ def _load_portfolio_context(
     values: dict[str, object] = {
         "source_merge_work_item_id": row["source_merge_work_item_id"],
         "portfolio_evaluation_data_context_id": row["portfolio_evaluation_data_context_id"],
+        "compiled_execution_data_context_id": row[
+            "compiled_execution_data_context_id"
+        ],
         "compiled_strategy_branch_id": row["compiled_strategy_branch_id"],
         "configuration_snapshot_id": row["configuration_snapshot_id"],
         "evaluation_data_context_fingerprint": row["context_fingerprint"],

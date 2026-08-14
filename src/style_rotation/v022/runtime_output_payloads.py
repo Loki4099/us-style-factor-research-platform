@@ -10,7 +10,11 @@ from typing import Any, Literal, cast
 
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.metrics.types import MetricValue
-from style_rotation.v022.defense_runtime import DefenseDecision, MergedPortfolioTarget
+from style_rotation.v022.defense_runtime import (
+    INDICATOR_QUANTUM,
+    DefenseDecision,
+    MergedPortfolioTarget,
+)
 from style_rotation.v022.portfolio_runtime import PortfolioCellEvaluation
 from style_rotation.v022.runtime_contract import V022RuntimeContractError
 from style_rotation.v022.strategy_compat_runtime import StrategyUnitRiskTarget
@@ -982,7 +986,8 @@ def _validate_merged_document(document: Mapping[str, Any]) -> int:
             or totals["reserve"] != reserve
             or reserve_by_date.get(decision_key) != reserve
             or net_by_date.get(decision_key, {}) != positive_contribution_assets
-            or sum(net_by_date.get(decision_key, {}).values(), reserve) != ONE
+            or abs(sum(net_by_date.get(decision_key, {}).values(), reserve) - ONE)
+            > INDICATOR_QUANTUM
         ):
             raise V022RuntimeContractError(
                 "merged_output_attribution_mismatch",

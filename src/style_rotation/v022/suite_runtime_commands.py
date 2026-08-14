@@ -247,7 +247,7 @@ class SuiteRuntimeCommandService:
             requested_range = _default_requested_range(
                 connection, compiled_research_graph_id
             )
-        runtime_version = "v022-first-slice-runtime-1"
+        runtime_version = "v022-first-slice-runtime-4"
         return SuiteRuntimeSubmitCommand(
             compiled_research_graph_id=compiled_research_graph_id,
             submission_key=submission_key,
@@ -837,13 +837,121 @@ def _default_requested_range(
     row = connection.execute(
         text(
             """
-            SELECT max(input.coverage_start) AS coverage_start,
-                   min(input.coverage_end) AS coverage_end
-              FROM workspace.v022_compiled_execution_data_context context
-              JOIN workspace.v022_compiled_execution_data_input input
-                ON input.compiled_execution_data_context_id=
-                   context.compiled_execution_data_context_id
-             WHERE context.compiled_research_graph_id=:graph
+            WITH executable_input AS (
+              SELECT input.coverage_start,input.coverage_end,
+                     input.calendar_version_id,
+                     input.dataset_publication_id,input.security_ids
+                FROM workspace.v022_compiled_execution_data_context context
+                JOIN workspace.v022_compiled_execution_data_input input
+                  ON input.compiled_execution_data_context_id=
+                     context.compiled_execution_data_context_id
+               WHERE context.compiled_research_graph_id=:graph
+              UNION ALL
+              SELECT input.coverage_start,input.coverage_end,
+                     input.calendar_version_id,
+                     input.dataset_publication_id,input.security_ids
+                FROM workspace.v022_compiled_execution_data_context context
+                JOIN defense.v022_compiled_defense_execution_context defense_context
+                  ON defense_context.compiled_execution_data_context_id=
+                     context.compiled_execution_data_context_id
+                JOIN defense.v022_compiled_defense_execution_data_input input
+                  ON input.compiled_defense_execution_context_id=
+                     defense_context.compiled_defense_execution_context_id
+               WHERE context.compiled_research_graph_id=:graph
+            ), bounded_input AS (
+              SELECT
+                     CASE
+                       WHEN asset.security_count=0 THEN input.coverage_start
+                       WHEN asset.missing_security_count>0 THEN NULL
+                       ELSE greatest(
+                         input.coverage_start,asset.coverage_start
+                       )
+                     END AS data_start,
+                     CASE
+                       WHEN asset.security_count=0 THEN input.coverage_end
+                       WHEN asset.missing_security_count>0 THEN NULL
+                       ELSE least(input.coverage_end,asset.coverage_end)
+                     END AS data_end,
+                     coalesce(calendar.coverage_start,input.coverage_start)
+                       AS calendar_start,
+                     coalesce(calendar.coverage_end,input.coverage_end)
+                       AS calendar_end
+                FROM executable_input input
+                LEFT JOIN LATERAL (
+                  WITH member_asset AS (
+                    SELECT (member.security_id)::uuid AS security_id,
+                           security.legacy_asset_id
+                      FROM jsonb_array_elements_text(input.security_ids)
+                             member(security_id)
+                      LEFT JOIN catalog.security security
+                        ON security.security_id=(member.security_id)::uuid
+                  ), member_stats AS (
+                    SELECT count(*) AS security_count,
+                           count(*) FILTER (
+                             WHERE legacy_asset_id IS NULL
+                           ) AS missing_security_count
+                      FROM member_asset
+                  ), session_coverage AS (
+                    SELECT session.session_date,
+                           row_number() OVER (
+                             ORDER BY session.session_date
+                           ) AS session_ordinal,
+                           count(DISTINCT member.security_id) FILTER (
+                             WHERE bar.asset_id IS NOT NULL
+                           ) AS available_security_count
+                      FROM catalog.calendar_session session
+                      LEFT JOIN member_asset member ON true
+                      LEFT JOIN data.daily_bar bar
+                        ON bar.dataset_publication_id=
+                             input.dataset_publication_id
+                       AND bar.asset_id=member.legacy_asset_id
+                       AND bar.session_date=session.session_date
+                     WHERE session.calendar_version_id=
+                             input.calendar_version_id
+                       AND session.session_date BETWEEN
+                             input.coverage_start AND input.coverage_end
+                     GROUP BY session.session_date
+                  ), complete_session AS (
+                    SELECT session_date,session_ordinal,
+                           session_ordinal-row_number() OVER (
+                             ORDER BY session_ordinal
+                           ) AS contiguous_group
+                      FROM session_coverage,member_stats
+                     WHERE member_stats.security_count>0
+                       AND member_stats.missing_security_count=0
+                       AND available_security_count=
+                             member_stats.security_count
+                  ), contiguous_run AS (
+                    SELECT min(session_date) AS coverage_start,
+                           max(session_date) AS coverage_end,
+                           count(*) AS session_count
+                      FROM complete_session
+                     GROUP BY contiguous_group
+                     ORDER BY session_count DESC,coverage_end DESC
+                     LIMIT 1
+                  )
+                  SELECT member_stats.security_count,
+                         member_stats.missing_security_count,
+                         contiguous_run.coverage_start,
+                         contiguous_run.coverage_end
+                    FROM member_stats
+                    LEFT JOIN contiguous_run ON true
+                ) asset ON true
+                LEFT JOIN LATERAL (
+                  SELECT min(session.session_date) AS coverage_start,
+                         max(session.session_date) AS coverage_end
+                    FROM catalog.calendar_session session
+                   WHERE session.calendar_version_id=input.calendar_version_id
+                ) calendar ON true
+            )
+            SELECT
+              CASE WHEN bool_and(data_start IS NOT NULL) THEN
+                max(greatest(data_start,calendar_start))
+              END AS coverage_start,
+              CASE WHEN bool_and(data_end IS NOT NULL) THEN
+                min(least(data_end,calendar_end))
+              END AS coverage_end
+              FROM bounded_input
             """
         ),
         {"graph": compiled_research_graph_id},

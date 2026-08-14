@@ -161,7 +161,7 @@ class _RepresentativeConnection:
                     for index in range(200)
                 ]
             )
-        if "FROM data.v022_dataset_payload_binding" in query:
+        if "FROM data.v022_execution_context_payload_binding" in query:
             return _Rows(
                 [
                     {
@@ -307,6 +307,7 @@ def test_representative_four_etf_typed_chain_reaches_portfolio_result() -> None:
         uuid.uuid4(),
         uuid.uuid4(),
         uuid.uuid4(),
+        uuid.uuid4(),
         CALENDAR,
         uuid.uuid4(),
         SESSIONS[1],
@@ -419,6 +420,7 @@ def test_ma200_loader_reads_exact_defense_context_dataset_and_calendar() -> None
 
 def test_representative_production_loader_materializes_frozen_market_inputs() -> None:
     request = PortfolioMarketInputRequest(
+        uuid.uuid4(),
         uuid.uuid4(),
         uuid.uuid4(),
         uuid.uuid4(),

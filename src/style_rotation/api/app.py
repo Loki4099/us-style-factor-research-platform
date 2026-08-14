@@ -1996,6 +1996,7 @@ def create_app(
             process_id=readiness.process_id,
             heartbeat_at=readiness.heartbeat_at,
             max_age_seconds=readiness.max_age_seconds,
+            error_summary=readiness.error_summary,
         )
 
     @app.get(

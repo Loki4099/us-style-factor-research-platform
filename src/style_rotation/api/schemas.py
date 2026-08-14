@@ -1063,6 +1063,7 @@ class GraphSuiteRuntimeReadinessResponse(ApiModel):
     process_id: int | None
     heartbeat_at: datetime | None
     max_age_seconds: int = Field(ge=1)
+    error_summary: str | None = None
 
 
 class GraphSuiteSummary(ApiModel):

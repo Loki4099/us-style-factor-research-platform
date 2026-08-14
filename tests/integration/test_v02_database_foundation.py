@@ -267,8 +267,8 @@ def test_empty_database_migrates_to_one_clean_v022_m1_head() -> None:
     psycopg_url = _reset()
     assert DATABASE_URL is not None
     status = database_status(DATABASE_URL)
-    assert status.current_revision == "20260814_91_v022_def_coverage"
-    assert status.head_revisions == ("20260814_91_v022_def_coverage",)
+    assert status.current_revision == "20260814_92_v022_ctx_payload"
+    assert status.head_revisions == ("20260814_92_v022_ctx_payload",)
     assert status.present_schemas == SCHEMA_NAMES
     assert status.missing_schemas == ()
 
@@ -325,6 +325,13 @@ def test_empty_database_migrates_to_one_clean_v022_m1_head() -> None:
             "'v022_explicit_asset_selection_member')"
         ).fetchone()
         assert explicit_selection_tables == (2,)
+        context_payload_check = connection.execute(
+            "SELECT pg_get_constraintdef(oid) FROM pg_constraint "
+            "WHERE conrelid='data.v022_execution_context_payload_binding'::regclass "
+            "AND contype='c' AND pg_get_constraintdef(oid) LIKE '%snapshot_semantics%'"
+        ).fetchone()
+        assert context_payload_check is not None
+        assert "IS TRUE" in context_payload_check[0]
         defense_package_tables = connection.execute(
             "SELECT count(*) FROM information_schema.tables "
             "WHERE table_schema='defense' AND table_name IN ("
@@ -708,7 +715,7 @@ def test_m79_downgrade_fails_closed_with_evaluation_context_identity() -> None:
     with pytest.raises(Exception, match="published runtime identities exist"):
         downgrade_database(DATABASE_URL, "20260812_78_v022_snapshot_ctx")
     assert database_status(DATABASE_URL).current_revision == (
-        "20260814_91_v022_def_coverage"
+        "20260814_92_v022_ctx_payload"
     )
 
 
@@ -1299,7 +1306,7 @@ def test_migration_can_downgrade_to_base_and_upgrade_again() -> None:
 
     upgrade_database(DATABASE_URL)
     upgraded = database_status(DATABASE_URL)
-    assert upgraded.current_revision == "20260814_91_v022_def_coverage"
+    assert upgraded.current_revision == "20260814_92_v022_ctx_payload"
     assert upgraded.missing_schemas == ()
 
 

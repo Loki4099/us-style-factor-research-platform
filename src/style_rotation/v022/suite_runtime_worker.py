@@ -163,10 +163,13 @@ class SuiteRuntimeWorker:
                     claim.graph_work_item_id,
                 )
             finally:
+                if lock_connection.in_transaction():
+                    lock_connection.rollback()
                 lock_connection.execute(
                     text("SELECT pg_advisory_unlock(hashtextextended(:key,0))"),
                     {"key": f"v022-suite-runtime:{suite_id}"},
                 )
+                lock_connection.commit()
 
 
 def _lock_next_suite(connection: Connection) -> uuid.UUID | None:
@@ -254,6 +257,7 @@ def _latest_active_run(
                           )
                      )
                    )
+                )
                  ORDER BY run.created_at DESC LIMIT 1
                 """
             ),

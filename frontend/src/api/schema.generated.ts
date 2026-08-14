@@ -3396,6 +3396,8 @@ export interface components {
              * @constant
              */
             contract_version: "v0.22.0";
+            /** Error Summary */
+            error_summary?: string | null;
             /** Heartbeat At */
             heartbeat_at: string | null;
             /** Max Age Seconds */

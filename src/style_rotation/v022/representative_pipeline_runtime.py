@@ -304,6 +304,7 @@ class _RawFeatureContext:
 @dataclass(frozen=True, slots=True)
 class _DatasetSnapshotContext:
     compiled_execution_data_context_id: uuid.UUID
+    execution_data_context_artifact_id: uuid.UUID
     dataset_publication_id: uuid.UUID
     dataset_artifact_id: uuid.UUID
     catalog_release_id: uuid.UUID
@@ -315,6 +316,84 @@ class _DatasetSnapshotContext:
     features: tuple[_RawFeatureContext, ...]
     coverage_start: date
     coverage_end: date
+
+
+def _resolve_asset_snapshot_proofs(
+    *,
+    assets: Mapping[uuid.UUID, tuple[uuid.UUID, str]],
+    snapshot_rows: tuple[Mapping[str, object], ...],
+    security_identifier_rows: tuple[Mapping[str, object], ...],
+) -> dict[uuid.UUID, tuple[uuid.UUID, datetime, datetime]]:
+    snapshots_by_symbol: dict[str, tuple[uuid.UUID, datetime, datetime]] = {}
+    for row in snapshot_rows:
+        symbol = row["asset_symbol"]
+        artifact_id = row["artifact_id"]
+        fetched_at = row["fetched_at"]
+        as_of_at = row["as_of_at"]
+        if (
+            row["status"] != "published"
+            or not isinstance(symbol, str)
+            or not isinstance(artifact_id, uuid.UUID)
+            or not isinstance(fetched_at, datetime)
+            or not isinstance(as_of_at, datetime)
+        ):
+            raise V022RuntimeDataError(
+                "representative_snapshot_proof_ambiguous",
+                "Dataset source snapshots do not prove one published boundary per Asset",
+            )
+        canonical_symbol = symbol.strip().casefold()
+        proof = (artifact_id, fetched_at, as_of_at)
+        if not canonical_symbol or (
+            canonical_symbol in snapshots_by_symbol
+            and snapshots_by_symbol[canonical_symbol] != proof
+        ):
+            raise V022RuntimeDataError(
+                "representative_snapshot_proof_ambiguous",
+                "Dataset source snapshots do not prove one unique boundary per listing symbol",
+            )
+        snapshots_by_symbol[canonical_symbol] = proof
+    if len(snapshots_by_symbol) != len(snapshot_rows):
+        raise V022RuntimeDataError(
+            "representative_snapshot_proof_ambiguous",
+            "Dataset source snapshots do not prove one unique boundary per listing symbol",
+        )
+
+    symbols_by_security: dict[uuid.UUID, set[str]] = defaultdict(set)
+    for row in security_identifier_rows:
+        security_id = row["security_id"]
+        identifier = row["identifier_value"]
+        if (
+            isinstance(security_id, uuid.UUID)
+            and isinstance(identifier, str)
+            and identifier.strip()
+        ):
+            symbols_by_security[security_id].add(identifier.strip().casefold())
+
+    resolved: dict[uuid.UUID, tuple[uuid.UUID, datetime, datetime]] = {}
+    for security_id, (_, asset_key) in assets.items():
+        candidates = {
+            snapshots_by_symbol[symbol]
+            for symbol in symbols_by_security.get(security_id, set())
+            if symbol in snapshots_by_symbol
+        }
+        if len(candidates) != 1:
+            reason = (
+                "representative_snapshot_proof_missing"
+                if not candidates
+                else "representative_snapshot_proof_ambiguous"
+            )
+            raise V022RuntimeDataError(
+                reason,
+                f"Frozen Asset {asset_key!r} does not resolve to one source snapshot proof",
+            )
+        proof = candidates.pop()
+        if proof[1].utcoffset() is None or proof[2].utcoffset() is None:
+            raise V022RuntimeDataError(
+                "representative_snapshot_proof_missing",
+                f"Frozen Asset {asset_key!r} has no timezone-aware source snapshot proof",
+            )
+        resolved[security_id] = proof
+    return resolved
 
 
 @dataclass(frozen=True, slots=True)
@@ -715,8 +794,8 @@ def publish_frozen_market_raw_payloads(
     rows = _load_market_rows(
         engine,
         context=context,
-        requested_start=requested_start,
-        requested_end=requested_end,
+        requested_start=context.coverage_start,
+        requested_end=context.coverage_end,
     )
     prepared = tuple(
         _prepare_raw_payload(object_store, context, feature, rows)
@@ -726,6 +805,9 @@ def publish_frozen_market_raw_payloads(
     outputs: list[PublishedRawPayload] = []
     for item in prepared:
         semantic = {
+            "compiled_execution_data_context_id": (
+                context.compiled_execution_data_context_id
+            ),
             "dataset_publication_id": context.dataset_publication_id,
             "feature_version_id": item.context.feature_version_id,
             "feature_variant_key": item.context.feature_variant_key,
@@ -744,6 +826,7 @@ def publish_frozen_market_raw_payloads(
             artifact_type="v022_payload_manifest",
             artifact_key=(
                 f"dataset-output:{context.dataset_publication_id}:"
+                f"{context.compiled_execution_data_context_id}:"
                 f"{item.context.feature_variant_key}"
             ),
             version_number=1,
@@ -753,6 +836,11 @@ def publish_frozen_market_raw_payloads(
                 DependencyInput(context.dataset_artifact_id, "dataset_publication", 0),
                 DependencyInput(item.context.feature_artifact_id, "feature_version", 1),
                 DependencyInput(context.encoding_artifact_id, "physical_encoding", 2),
+                DependencyInput(
+                    context.execution_data_context_artifact_id,
+                    "compiled_execution_data_context",
+                    3,
+                ),
             ),
             reason=(
                 f"publish exploratory Dataset Raw Payload "
@@ -2900,6 +2988,7 @@ def _load_dataset_snapshot_context(
             text(
                 """
                 SELECT context.compiled_research_graph_id,
+                       context.artifact_id AS execution_data_context_artifact_id,
                        graph.catalog_release_id,input.dataset_publication_id,
                        input.dataset_artifact_id,input.calendar_version_id,
                        input.coverage_start,input.coverage_end,
@@ -2951,8 +3040,8 @@ def _load_dataset_snapshot_context(
             ),
             {
                 "calendar": header["calendar_version_id"],
-                "start": requested_start,
-                "end": requested_end,
+                "start": header["coverage_start"],
+                "end": header["coverage_end"],
             },
         ).mappings().all()
         if not session_rows or any(
@@ -2961,6 +3050,13 @@ def _load_dataset_snapshot_context(
             raise V022RuntimeDataError(
                 "representative_market_calendar_unavailable",
                 "The exact exchange Calendar has no timezone-aware session closes",
+            )
+        executable_start = session_rows[0]["session_date"]
+        executable_end = session_rows[-1]["session_date"]
+        if requested_start < executable_start or requested_end > executable_end:
+            raise V022RuntimeDataError(
+                "representative_market_calendar_unavailable",
+                "The requested interval falls outside the exact exchange Calendar",
             )
         session_closes = {
             row["session_date"]: row["close_at_utc"].astimezone(UTC)
@@ -2988,12 +3084,25 @@ def _load_dataset_snapshot_context(
             row["security_id"]: (row["legacy_asset_id"], row["security_key"])
             for row in asset_rows
         }
+        security_identifier_rows = connection.execute(
+            text(
+                """
+                SELECT identifier.security_id,identifier.identifier_value
+                  FROM catalog.security_identifier identifier
+                 WHERE identifier.security_id IN :security_ids
+                   AND identifier.identifier_type IN ('symbol','alias')
+                 ORDER BY identifier.security_id,identifier.identifier_type,
+                          identifier.identifier_value
+                """
+            ).bindparams(bindparam("security_ids", expanding=True)),
+            {"security_ids": list(assets)},
+        ).mappings().all()
         snapshot_rows = connection.execute(
             text(
                 """
                 SELECT snapshot.artifact_id,snapshot.fetched_at,snapshot.as_of_at,
                        lower(coalesce(snapshot.request_parameters->>'tickers',
-                                      snapshot.request_parameters->>'ticker')) AS asset_key,
+                                      snapshot.request_parameters->>'ticker')) AS asset_symbol,
                        artifact.status
                   FROM data.dataset_input input
                   JOIN data.source_snapshot snapshot
@@ -3006,29 +3115,13 @@ def _load_dataset_snapshot_context(
             ),
             {"dataset": header["dataset_publication_id"]},
         ).mappings().all()
-        snapshots_by_key = {
-            row["asset_key"]: (row["artifact_id"], row["fetched_at"], row["as_of_at"])
-            for row in snapshot_rows
-            if row["status"] == "published" and isinstance(row["asset_key"], str)
-        }
-        if len(snapshots_by_key) != len(snapshot_rows):
-            raise V022RuntimeDataError(
-                "representative_snapshot_proof_ambiguous",
-                "Dataset source snapshots do not prove one unique fetched-at boundary per Asset",
-            )
-        snapshots: dict[uuid.UUID, tuple[uuid.UUID, datetime, datetime]] = {}
-        for security_id, (_, asset_key) in assets.items():
-            snapshot = snapshots_by_key.get(asset_key.lower())
-            if (
-                snapshot is None
-                or snapshot[1].utcoffset() is None
-                or snapshot[2].utcoffset() is None
-            ):
-                raise V022RuntimeDataError(
-                    "representative_snapshot_proof_missing",
-                    "A frozen Asset has no timezone-aware source snapshot availability proof",
-                )
-            snapshots[security_id] = snapshot
+        snapshots = _resolve_asset_snapshot_proofs(
+            assets=assets,
+            snapshot_rows=cast(tuple[Mapping[str, object], ...], tuple(snapshot_rows)),
+            security_identifier_rows=cast(
+                tuple[Mapping[str, object], ...], tuple(security_identifier_rows)
+            ),
+        )
         feature_rows = connection.execute(
             text(
                 """
@@ -3093,6 +3186,9 @@ def _load_dataset_snapshot_context(
         ).mappings().one()
     return _DatasetSnapshotContext(
         compiled_execution_data_context_id=compiled_execution_data_context_id,
+        execution_data_context_artifact_id=header[
+            "execution_data_context_artifact_id"
+        ],
         dataset_publication_id=header["dataset_publication_id"],
         dataset_artifact_id=header["dataset_artifact_id"],
         catalog_release_id=header["catalog_release_id"],
@@ -3114,8 +3210,8 @@ def _load_dataset_snapshot_context(
             )
             for row in feature_rows
         ),
-        coverage_start=header["coverage_start"],
-        coverage_end=header["coverage_end"],
+        coverage_start=executable_start,
+        coverage_end=executable_end,
     )
 
 
@@ -3196,6 +3292,9 @@ def _prepare_raw_payload(
         "price_basis": "back_adjusted",
         "product_warning_required": True,
         "dataset_publication_id": str(context.dataset_publication_id),
+        "compiled_execution_data_context_id": str(
+            context.compiled_execution_data_context_id
+        ),
         "source_snapshot_provenance": [
             {
                 "security_id": str(security_id),
@@ -3416,11 +3515,13 @@ def _write_raw_payload(
     connection.execute(
         text(
             """
-            INSERT INTO data.v022_dataset_payload_binding (
-              dataset_payload_binding_id,dataset_publication_id,feature_version_id,
-              payload_manifest_id,known_at_start,known_at_end,snapshot_semantics
+            INSERT INTO data.v022_execution_context_payload_binding (
+              execution_context_payload_binding_id,
+              compiled_execution_data_context_id,dataset_publication_id,
+              feature_version_id,payload_manifest_id,known_at_start,known_at_end,
+              snapshot_semantics
             ) VALUES (
-              :id,:dataset,:feature,:manifest,:known_start,:known_end,
+              :id,:context,:dataset,:feature,:manifest,:known_start,:known_end,
               CAST(:semantics AS jsonb)
             )
             """
@@ -3428,9 +3529,11 @@ def _write_raw_payload(
         {
             "id": uuid.uuid5(
                 uuid.NAMESPACE_URL,
-                f"bird-v022:dataset-payload:{context.dataset_publication_id}:"
+                f"bird-v022:context-payload:"
+                f"{context.compiled_execution_data_context_id}:"
                 f"{prepared.context.feature_version_id}",
             ),
+            "context": context.compiled_execution_data_context_id,
             "dataset": context.dataset_publication_id,
             "feature": prepared.context.feature_version_id,
             "manifest": prepared.payload_manifest_id,
