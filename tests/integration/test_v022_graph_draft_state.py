@@ -101,7 +101,7 @@ CONTEXT = CatalogPublicationContext(
 
 class _Reader:
     def database_revision(self) -> str:
-        return "20260814_90_v022_compile_ptr"
+        return "20260814_91_v022_def_coverage"
 
 
 def _publish_workspace_context(engine: Engine) -> None:

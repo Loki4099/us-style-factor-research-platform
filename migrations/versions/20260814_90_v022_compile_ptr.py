@@ -27,7 +27,7 @@ def upgrade() -> None:
 
         WITH exact_candidates AS (
           SELECT draft.graph_draft_id,
-                 min(command.command_result_id) AS command_result_id
+                 min(command.command_result_id::text)::uuid AS command_result_id
             FROM workspace.v022_graph_draft draft
             JOIN workspace.v022_command_result command
               ON command.actor_key=draft.researcher_key

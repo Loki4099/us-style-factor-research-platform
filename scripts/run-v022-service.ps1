@@ -7,6 +7,8 @@ param(
 
 $ErrorActionPreference = "Stop"
 $env:PYTHONHOME = $null
+$env:STYLE_ROTATION_ENVIRONMENT = "local"
+$env:STYLE_ROTATION_V022_LOCAL_DEVELOPMENT_ENABLED = "true"
 $workspace = Split-Path -Parent $PSScriptRoot
 $runtimeDirectory = if ($env:LOCALAPPDATA) {
     Join-Path $env:LOCALAPPDATA "style-rotation\v022-services"
@@ -21,10 +23,12 @@ $exitRecord = Join-Path $runtimeDirectory ("{0}.exit.json" -f $Service)
 if ($PollSeconds -le 0) { throw "PollSeconds must be positive" }
 
 $pythonCandidates = @(
-    $env:STYLE_ROTATION_PYTHON,
-    (Join-Path $env:USERPROFILE ".cache\style-rotation\venv\Scripts\python.exe"),
-    (Join-Path $workspace ".venv\Scripts\python.exe")
-) | Where-Object { $_ -and (Test-Path -LiteralPath $_) }
+    @(
+        $env:STYLE_ROTATION_PYTHON,
+        (Join-Path $env:USERPROFILE ".cache\style-rotation\venv\Scripts\python.exe"),
+        (Join-Path $workspace ".venv\Scripts\python.exe")
+    ) | Where-Object { $_ -and (Test-Path -LiteralPath $_) }
+)
 if ($pythonCandidates.Count -eq 0) { throw "No v0.22 Python runtime was found" }
 $python = $pythonCandidates[0]
 

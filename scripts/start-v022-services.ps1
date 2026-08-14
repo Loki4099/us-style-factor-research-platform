@@ -19,18 +19,22 @@ if ($PollSeconds -le 0) { throw "PollSeconds must be positive" }
 if ($HealthTimeoutSeconds -lt 10) { throw "HealthTimeoutSeconds must be at least 10" }
 
 $pythonCandidates = @(
-    $env:STYLE_ROTATION_PYTHON,
-    (Join-Path $env:USERPROFILE ".cache\style-rotation\venv\Scripts\python.exe"),
-    (Join-Path $workspace ".venv\Scripts\python.exe")
-) | Where-Object { $_ -and (Test-Path -LiteralPath $_) }
+    @(
+        $env:STYLE_ROTATION_PYTHON,
+        (Join-Path $env:USERPROFILE ".cache\style-rotation\venv\Scripts\python.exe"),
+        (Join-Path $workspace ".venv\Scripts\python.exe")
+    ) | Where-Object { $_ -and (Test-Path -LiteralPath $_) }
+)
 if ($pythonCandidates.Count -eq 0) { throw "No v0.22 Python runtime was found" }
 $python = $pythonCandidates[0]
 
 if (-not $SkipFrontendBuild) {
     $pnpmCandidates = @(
-        $env:STYLE_ROTATION_PNPM,
-        (Join-Path $env:USERPROFILE ".cache\codex-runtimes\codex-primary-runtime\dependencies\bin\fallback\pnpm.cmd")
-    ) | Where-Object { $_ -and (Test-Path -LiteralPath $_) }
+        @(
+            $env:STYLE_ROTATION_PNPM,
+            (Join-Path $env:USERPROFILE ".cache\codex-runtimes\codex-primary-runtime\dependencies\bin\fallback\pnpm.cmd")
+        ) | Where-Object { $_ -and (Test-Path -LiteralPath $_) }
+    )
     if ($pnpmCandidates.Count -eq 0) { throw "No frontend pnpm runtime was found" }
     & $pnpmCandidates[0] --dir (Join-Path $workspace "frontend") build
     if ($LASTEXITCODE -ne 0) { throw "Frontend build failed" }
@@ -89,7 +93,12 @@ do {
     try {
         $health = Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/v2/health" -TimeoutSec 5
         $readiness = Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/v2/workspace/graph-suite-runtime/readiness" -TimeoutSec 5
-        if ($health.quality.state -eq "ok" -and $readiness.ready -eq $true) { break }
+        $releaseControl = Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/v2/release-control" -TimeoutSec 5
+        if (
+            $health.quality.state -eq "ok" -and
+            $readiness.ready -eq $true -and
+            $releaseControl.v022_explicit_creation_allowed -eq $true
+        ) { break }
     } catch { }
     Start-Sleep -Milliseconds 500
 } while ((Get-Date) -lt $deadline)

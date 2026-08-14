@@ -20,19 +20,24 @@ from style_rotation.v022.graph import AssetContextSnapshot
 
 
 class _Rows:
-    def __init__(self, rows: list[dict[str, Any]]) -> None:
+    def __init__(self, rows: list[Any]) -> None:
         self._rows = rows
 
     def mappings(self) -> _Rows:
         return self
 
-    def all(self) -> list[dict[str, Any]]:
+    def all(self) -> list[Any]:
         return self._rows
 
-    def one_or_none(self) -> dict[str, Any] | None:
+    def one_or_none(self) -> Any | None:
         if len(self._rows) > 1:
             raise AssertionError("fixture returned more than one row")
         return self._rows[0] if self._rows else None
+
+    def one(self) -> Any:
+        if len(self._rows) != 1:
+            raise AssertionError("fixture must return exactly one row")
+        return self._rows[0]
 
 
 class _CaptureConnection:
@@ -249,3 +254,31 @@ def test_ma200_context_requires_two_hundred_total_published_observations() -> No
             asset_ids[0],
             200,
         )
+
+
+def test_reserve_dataset_may_start_after_the_risk_history() -> None:
+    base = _base()
+    candidate = {
+        "dataset_publication_id": uuid.uuid4(),
+        "artifact_id": uuid.uuid4(),
+        "dataset_key": "reserve_return",
+        "version_number": 1,
+        "coverage_start": date(2020, 8, 3),
+        "coverage_end": base.coverage_end,
+        "calendar_version_id": uuid.uuid4(),
+        "dataset_fingerprint": "3" * 64,
+        "calendar_artifact_id": uuid.uuid4(),
+        "calendar_fingerprint": "4" * 64,
+    }
+    connection = _CaptureConnection(
+        [
+            _Rows([candidate]),
+            _Rows([(date(2020, 8, 3), base.coverage_end, 100)]),
+        ]
+    )
+
+    resolved = DefenseExecutionContextService._reserve_dataset(
+        cast(Connection, connection), base, _package()
+    )
+
+    assert resolved["dataset_publication_id"] == candidate["dataset_publication_id"]

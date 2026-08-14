@@ -606,6 +606,16 @@ class DefenseExecutionContextService:
             market_security_ids
         ):
             raise ValueError("Defense input Security resolution drifted")
+        common_start = max(
+            (base.coverage_start, *(binding.coverage_start for binding in bindings))
+        )
+        common_end = min(
+            (base.coverage_end, *(binding.coverage_end for binding in bindings))
+        )
+        if common_start > common_end:
+            raise ValueError(
+                "defense_context_common_coverage_missing: risk and Defense inputs do not overlap"
+            )
         return tuple(
             _ResolvedInput(
                 ordinal,
@@ -785,8 +795,8 @@ class DefenseExecutionContextService:
                    AND dataset.semantic_fingerprint IS NOT NULL
                    AND calendar_artifact.status='published'
                    AND calendar_artifact.semantic_fingerprint IS NOT NULL
-                   AND publication.coverage_start<=:start
-                   AND publication.coverage_end>=:end
+                   AND publication.coverage_start<=:end
+                   AND publication.coverage_end>=:start
                  ORDER BY dataset.created_at DESC,publication.version_number DESC,
                           publication.dataset_publication_id DESC
                 """
@@ -811,7 +821,7 @@ class DefenseExecutionContextService:
                 ),
                 {"publication": candidate["dataset_publication_id"]},
             ).one()
-            if actual[0] <= base.coverage_start and actual[1] >= base.coverage_end:
+            if actual[0] <= base.coverage_end and actual[1] >= base.coverage_start:
                 return dict(candidate)
         raise ValueError("defense_context_reserve_coverage_missing: exact Reserve Dataset required")
 

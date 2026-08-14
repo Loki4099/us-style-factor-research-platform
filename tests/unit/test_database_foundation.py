@@ -35,7 +35,7 @@ class DatabaseFoundationUnitTests(unittest.TestCase):
     def test_clean_database_migration_has_one_v022_m1_head(self) -> None:
         self.assertEqual(
             head_revisions(LOCAL_TEST_URL),
-            ("20260814_90_v022_compile_ptr",),
+            ("20260814_91_v022_def_coverage",),
         )
 
     def test_reset_requires_exact_local_project_database_confirmation(self) -> None:

@@ -20,7 +20,10 @@ foreach ($record in @($state.processes)) {
     if ([Math]::Abs(($process.StartTime.ToUniversalTime() - $expected).TotalSeconds) -gt 30) {
         throw "Refusing to stop PID $($record.pid): recorded start time does not match"
     }
-    Stop-Process -Id $process.Id
+    & taskkill.exe /PID $process.Id /T /F | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        throw "Failed to stop recorded v0.22 service tree for PID $($process.Id)"
+    }
     Write-Output ("Stopped {0} (PID {1})" -f $record.name, $process.Id)
 }
 

@@ -203,6 +203,7 @@ def _lock_next_suite(connection: Connection) -> uuid.UUID | None:
                              AND (diagnostic.diagnostic_document->>'stage_no')::integer < 3
                         )
                    )
+                )
              ORDER BY suite.created_at,suite.research_suite_id
              LIMIT 32
             """
