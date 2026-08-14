@@ -211,7 +211,7 @@ def test_reverse_stage3_selection_lights_ancestors_and_multi_outputs() -> None:
     assert sibling["is_present"] is True
     assert sibling["reason_codes"] == ["co_produced_output"]
     assert sibling["formula_identity"] == "close_raw[t]*volume_raw[t]"
-    assert sibling["input_feature_keys"] == ["close_raw", "volume_raw"]
+    assert sibling["input_feature_keys"] == ["adjusted_close", "close_raw", "volume_raw"]
     assert sibling["semantic_role"] == "trading_value"
     assert sibling["unit"] == "currency"
     assert sibling["output_semantics"] == {"continuous": True, "non_negative": True}
@@ -264,7 +264,7 @@ def test_upstream_selection_makes_reachable_downstream_ready_without_selecting_i
     assert after["is_present"] is False
 
 
-def test_aggregation_compatibility_disables_non_numeric_final_inputs() -> None:
+def test_unpublished_raw_projection_is_absent_from_final_signal_stage() -> None:
     view = _service().preview(
         WorkspacePreviewIntent(
             (),
@@ -273,11 +273,10 @@ def test_aggregation_compatibility_disables_non_numeric_final_inputs() -> None:
             (("flat_equal_weight_mean", ("signal_equal_v1",)),),
         )
     )
-    raw_at_stage3 = _variant(view, 3, "adjusted_close")
     final_signal = _variant(view, 3, "return_continuation__w120")
 
-    assert raw_at_stage3["availability"] == "hard_incompatible"
-    assert raw_at_stage3["reason_codes"] == ["aggregation_rejected:flat_equal_weight_mean"]
+    with pytest.raises(AssertionError, match="variant not found: adjusted_close@3"):
+        _variant(view, 3, "adjusted_close")
     assert final_signal["availability"] == "requires_ancestors"
 
 
@@ -543,7 +542,9 @@ def test_composed_defense_exposes_exact_policies_and_selected_first() -> None:
         "defense_budget": "0.200000000000000000",
     }
     allocation = selected["allocation_policy"]
-    assert allocation["formula_identity"] == "published_member_target_weights_sum_to_one"
+    assert allocation["formula_identity"] == (
+        "published_fixed_defense_sleeve_weights_with_frozen_reserve_accrual_model"
+    )
     assert allocation["asset_set_key"] == "standard_defensive_basket_long_history_v1"
     assert allocation["formal_eligible"] is False
     assert [item["asset_key"] for item in allocation["members"]] == [

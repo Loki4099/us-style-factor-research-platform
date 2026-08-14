@@ -42,7 +42,7 @@ const labels: Record<Language, Record<string, string>> = {
     split_ratio: "拆股比例",
     dgs3mo_rate: "三个月期美债利率",
     amihud_illiquidity: "Amihud 非流动性",
-    daily_price_impact: "单日价格冲击",
+    daily_price_impact: "Amihud 单日非流动性原始值",
     death_cross_event: "死亡交叉事件",
     deep_drawdown_reversal: "深度回撤反转",
     dollar_volume: "成交额",
@@ -333,6 +333,9 @@ const labels: Record<Language, Record<string, string>> = {
 };
 
 const formulaGuides: Record<string, { notation: string; zh: string; en: string }> = {
+  daily_price_impact: { notation: "|rₜ| ÷ (Pₜ × Vₜ)", zh: "Amihud 非流动性指标的单日原始值：单位成交额对应的绝对价格变动越大，流动性通常越差。", en: "Daily Amihud input: absolute return per unit of dollar volume; larger values generally indicate worse liquidity." },
+  dollar_volume: { notation: "Pₜ × Vₜ", zh: "收盘价与成交量的乘积，近似当日成交金额。", en: "Closing price times volume, an approximation of daily traded value." },
+  simple_return: { notation: "Pₜ ÷ Pₜ₋₁ − 1", zh: "相邻两个交易日之间的简单收益率。", en: "Simple return between consecutive trading sessions." },
   amihud_illiquidity: { notation: "mean(|rₜ| ÷ (Pₜ × Vₜ), w)", zh: "窗口内，单位成交额对应的绝对收益变动；数值越高通常表示越不易交易。", en: "Mean absolute return per unit of dollar volume; higher values generally indicate lower liquidity." },
   downside_deviation: { notation: "√(252 × mean(min(rₜ, 0)², w))", zh: "只保留负收益并年化，衡量投资者更关心的下行波动。", en: "Annualized volatility using negative returns only, focusing on downside risk." },
   lagged_return: { notation: "Pₜ₋ₛ ÷ Pₜ₋ₗ − 1", zh: "衡量较早区间的累计收益，并跳过最近一段时间以分离短期反转。", en: "Cumulative return over an older interval, skipping the most recent period to separate short-term reversal." },
@@ -345,6 +348,18 @@ const formulaGuides: Record<string, { notation: string; zh: string; en: string }
   return_skewness: { notation: "skewness(rₜ, w)", zh: "衡量窗口收益分布的不对称程度；正值表示右尾更长。", en: "Measures return-distribution asymmetry; positive values indicate a longer right tail." },
   rsi: { notation: "100 − 100 ÷ (1 + avg gain ÷ avg loss)", zh: "Wilder 平滑后的上涨与下跌强度比，常用于识别超买、超卖或趋势强弱。", en: "Wilder-smoothed ratio of gains to losses, commonly used for overbought, oversold, or trend-strength signals." },
   total_return: { notation: "Pₜ ÷ Pₜ₋w − 1", zh: "当前复权价格相对窗口起点的累计收益。", en: "Cumulative adjusted-price return from the start of the window." },
+  return_continuation: { notation: "rank(Pₜ ÷ Pₜ₋w − 1)", zh: "将区间累计收益转换为横截面连续强弱分数，用于比较资产的相对动量。", en: "Converts cumulative return into a continuous cross-sectional strength score." },
+  golden_cross_event: { notation: "SMA₅₀,t > SMA₂₀₀,t and SMA₅₀,t₋₁ ≤ SMA₂₀₀,t₋₁", zh: "短期均线从下方穿越长期均线，表示经典的趋势转强事件。", en: "The short moving average crosses above the long moving average, a classic strengthening event." },
+  death_cross_event: { notation: "SMA₅₀,t < SMA₂₀₀,t and SMA₅₀,t₋₁ ≥ SMA₂₀₀,t₋₁", zh: "短期均线从上方跌破长期均线，表示经典的趋势转弱事件。", en: "The short moving average crosses below the long moving average, a classic weakening event." },
+  price_cross_above_ma: { notation: "Pₜ > SMA(P,w) and Pₜ₋₁ ≤ SMA(P,w)ₜ₋₁", zh: "价格从下方上穿指定窗口均线。", en: "Price crosses above its selected-window moving average." },
+  price_cross_below_ma: { notation: "Pₜ < SMA(P,w) and Pₜ₋₁ ≥ SMA(P,w)ₜ₋₁", zh: "价格从上方下穿指定窗口均线。", en: "Price crosses below its selected-window moving average." },
+  price_above_ma_state: { notation: "1[Pₜ > SMA(P,w)]", zh: "价格是否位于均线上方的状态变量。", en: "State indicator for price being above its moving average." },
+  short_return_reversal: { notation: "−rank(Pₜ ÷ Pₜ₋w − 1)", zh: "对短期收益反向排序，用于研究短期超涨超跌后的均值回归。", en: "Reverse-ranks short-horizon returns to study mean reversion after temporary pressure." },
+  low_volatility: { notation: "−rank(stdev(rₜ,w) × √252)", zh: "对年化波动率反向排序，数值越高代表相对更低的波动风险。", en: "Reverse-ranks annualized volatility so higher scores represent lower relative risk." },
+  low_downside_risk: { notation: "−rank(DownsideDeviationₜ,w)", zh: "对下行波动率反向排序，偏好负收益波动更低的资产。", en: "Reverse-ranks downside deviation to prefer assets with lower negative-return volatility." },
+  drawdown_resilience: { notation: "−rank(MaxDrawdownₜ,w)", zh: "对最大回撤反向排序，分数更高表示历史回撤相对更轻。", en: "Reverse-ranks maximum drawdown; higher scores indicate milder historical drawdowns." },
+  low_illiquidity_quality: { notation: "−rank(Amihudₜ,w)", zh: "对 Amihud 非流动性反向排序，偏好交易冲击较低的资产。", en: "Reverse-ranks Amihud illiquidity to prefer lower-impact assets." },
+  illiquidity_premium: { notation: "rank(Amihudₜ,w)", zh: "正向排列非流动性，用于研究承担较差流动性是否获得补偿。", en: "Ranks illiquidity positively to study compensation for holding harder-to-trade assets." },
 };
 
 const chineseRationales: Record<string, string> = {

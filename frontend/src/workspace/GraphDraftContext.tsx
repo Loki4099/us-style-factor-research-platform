@@ -21,6 +21,7 @@ import {
 import { V022_RELEASE_CONTROL_QUERY_KEY } from "../release/useV022ReleaseControl";
 
 const STORAGE_KEY = "style-rotation-v022-graph-draft";
+const COMPILE_STORAGE_KEY = "style-rotation-v022-last-compile";
 const QUERY_KEY = ["v022-graph-draft", "browser_default_v1"] as const;
 const REVISION_CHANNEL = "style-rotation-v022-graph-revisions";
 
@@ -92,7 +93,14 @@ export function GraphDraftProvider({ children }: { children: ReactNode }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pendingImpact, setPendingImpact] = useState<GraphChangePreviewResponse | null>(null);
-  const [lastCompile, setLastCompile] = useState<GraphDraftCompileResponse | null>(null);
+  const [lastCompile, setLastCompile] = useState<GraphDraftCompileResponse | null>(() => {
+    try {
+      const stored = window.sessionStorage.getItem(COMPILE_STORAGE_KEY);
+      return stored ? JSON.parse(stored) as GraphDraftCompileResponse : null;
+    } catch {
+      return null;
+    }
+  });
   const [lastSuite, setLastSuite] = useState<GraphSuiteSubmitResponse | null>(null);
   const [pendingCommandCount, setPendingCommandCount] = useState(0);
   const [pendingOccurrences, setPendingOccurrences] = useState<string[]>([]);
@@ -117,11 +125,15 @@ export function GraphDraftProvider({ children }: { children: ReactNode }) {
   };
   const storeSnapshot = (snapshot: GraphDraftSnapshotResponse) => {
     queryClient.setQueryData(QUERY_KEY, snapshot);
-    setLastCompile((compiled) => compiled
-      && compiled.graph_draft_id === snapshot.graph_draft_id
-      && compiled.graph_draft_revision === snapshot.revision
-      ? compiled
-      : null);
+    setLastCompile((compiled) => {
+      const currentCompile = compiled
+        && compiled.graph_draft_id === snapshot.graph_draft_id
+        && compiled.graph_draft_revision === snapshot.revision
+        ? compiled
+        : null;
+      if (!currentCompile) window.sessionStorage.removeItem(COMPILE_STORAGE_KEY);
+      return currentCompile;
+    });
     setLastSuite(null);
     revisionChannel.current?.postMessage({
       sourceId: sourceId.current,
@@ -437,7 +449,9 @@ export function GraphDraftProvider({ children }: { children: ReactNode }) {
     compile: () => runExclusive(async () => {
       const snapshot = current();
       if (!snapshot) return;
-      setLastCompile(await api.compileGraphDraft(snapshot.graph_draft_id, snapshot.revision));
+      const compiled = await api.compileGraphDraft(snapshot.graph_draft_id, snapshot.revision);
+      window.sessionStorage.setItem(COMPILE_STORAGE_KEY, JSON.stringify(compiled));
+      setLastCompile(compiled);
     }),
     submitSuite: async () => {
       const snapshot = current();
@@ -493,6 +507,7 @@ export function GraphDraftProvider({ children }: { children: ReactNode }) {
       storeSnapshot(next);
       setPendingImpact(null);
       setLastCompile(null);
+      window.sessionStorage.removeItem(COMPILE_STORAGE_KEY);
       setLastSuite(null);
     }),
     reload: () => run(queuePaused ? resumeQueue : reloadAfterConflict),

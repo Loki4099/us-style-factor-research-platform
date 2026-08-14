@@ -20,7 +20,7 @@ import {
 
 type StageNo = 0 | 1 | 2 | 3;
 type StageTab = StageNo | "aggregation" | "strategy";
-export type GraphWorkspaceView = "context" | 1 | 2 | 3 | "aggregation" | "strategy";
+export type GraphWorkspaceView = "context" | 1 | 2 | 3 | "aggregation" | "strategy" | "launch";
 type StageView = GraphDerivedView["stages"][number];
 type Family = StageView["families"][number];
 type Occurrence = Family["variants"][number];
@@ -164,7 +164,9 @@ export function GraphWorkspacePage({ view }: { view: GraphWorkspaceView }) {
         search: debouncedSearch,
         availabilityFilter: availability,
         cursor: pageParam,
-        limit: view === 1 ? 24 : 12,
+        // The v0.22 Catalog is intentionally compact. Load the complete stage so
+        // classic signals are never hidden behind an unexplained first page.
+        limit: 100,
       },
     ),
     initialPageParam: undefined as string | undefined,
@@ -289,6 +291,17 @@ export function GraphWorkspacePage({ view }: { view: GraphWorkspaceView }) {
     </> : null}
     {view === "aggregation" && data ? <AggregationPanel data={data} selected={aggregations} onChange={changeAggregation} onPresetChange={changeAggregationPresets} chinese={chinese} /> : null}
     {view === "strategy" && data ? <div className="graph-strategy-flow">
+      <ReviewPanel
+        data={data}
+        chinese={chinese}
+        onNavigate={navigateToView}
+        onCompile={() => void graph.compile()}
+        onProceed={() => navigate(location.pathname.startsWith("/workspace-v022/")
+          ? `/workspace-v022/launch${location.search}`
+          : `/experiment-launch${location.search}`)}
+        disabled={graph.locked || graph.busy || graph.pendingCommandCount > 0 || graph.queuePaused || Boolean(graph.pendingImpact)}
+        compiledFingerprint={currentCompileFingerprint}
+      />
       <StrategyDefensePanel
         data={data}
         chinese={chinese}
@@ -300,23 +313,23 @@ export function GraphWorkspacePage({ view }: { view: GraphWorkspaceView }) {
         onSelectAllDefenses={() => void graph.selectAllDefenses()}
         onClearDefenses={() => void graph.clearDefenses()}
       />
-      <ReviewPanel
-        data={data}
-        chinese={chinese}
-        onNavigate={navigateToView}
-        onCompile={() => void graph.compile()}
-        onSubmit={() => void graph.submitSuite().then((suite) => {
-          if (!suite) return;
-          const params = new URLSearchParams(location.search);
-          params.set("graph_suite", suite.research_suite_id);
-          params.set("contract", "v0.22");
-          navigate(`/experiments?${params.toString()}`);
-        })}
-        disabled={graph.locked || graph.busy || graph.pendingCommandCount > 0 || graph.queuePaused || Boolean(graph.pendingImpact)}
-        compiledFingerprint={currentCompileFingerprint}
-        submittedSuiteId={graph.lastSuite?.research_suite_id ?? null}
-      />
     </div> : null}
+    {view === "launch" && data ? <ExperimentLaunchPanel
+      data={data}
+      chinese={chinese}
+      compiledFingerprint={currentCompileFingerprint}
+      busy={graph.busy}
+      onBack={() => navigate(location.pathname.startsWith("/workspace-v022/")
+        ? `/workspace-v022/strategy${location.search}`
+        : `/strategy-configuration${location.search}`)}
+      onStart={() => void graph.submitSuite().then((suite) => {
+        if (!suite) return;
+        const params = new URLSearchParams();
+        params.set("graph_suite", suite.research_suite_id);
+        params.set("contract", "v0.22");
+        navigate(`/experiments?${params.toString()}`);
+      })}
+    /> : null}
     {inspected ? <LineageDrawer item={inspected} chinese={chinese} onClose={() => setInspected(null)} /> : null}
     {graph.pendingImpact ? <CascadeDialog
       preview={graph.pendingImpact}
@@ -525,14 +538,14 @@ function graphPageCopy(view: GraphWorkspaceView, chinese: boolean) {
     if (view === 2) return { title: "加工层 2", subtitle: "上游选择约束当前可用节点；也可以直接选择下游结果并由系统反向点亮祖先。" };
     if (view === 3) return { title: "加工层 3", subtitle: "本层的显式选择构成最终信号输入；只有这些信号会进入唯一聚合层。" };
     if (view === "aggregation") return { title: "聚合层", subtitle: "选择一个能够完整接受全部最终信号的聚合器，并明确选择其参数预设。" };
-    return { title: "策略与防御", subtitle: "选择横截面策略及可选防御策略；页面底部会检查完整配置并编译整个研究图，它不是新的加工层。" };
+    return { title: "策略与防御", subtitle: "先在页面顶部检查并编译完整配置，再选择横截面策略与可选防御方案；编译不会自动启动实验。" };
   }
   if (view === "context") return { title: "Research assets", subtitle: "Choose candidate assets used for final-signal ranking and portfolio construction. Benchmarks, reference series and defensive assets remain independent." };
   if (view === 1) return { title: "Processing 1", subtitle: "Start from legal raw inputs and select the first published transformation or pass-through results." };
   if (view === 2) return { title: "Processing 2", subtitle: "Upstream choices constrain legal nodes, while downstream selection can resolve and illuminate its ancestors." };
   if (view === 3) return { title: "Processing 3", subtitle: "Explicit selections here are the final signals. Only this exact set enters the single aggregation layer." };
   if (view === "aggregation") return { title: "Aggregation", subtitle: "Choose one aggregator that accepts the complete final-signal set and select its explicit parameter presets." };
-  return { title: "Strategy and defense", subtitle: "Select cross-sectional and optional defensive policies. The bottom of this page validates the complete configuration and compiles the whole research graph; it is not another processing layer." };
+  return { title: "Strategy and defense", subtitle: "Review and compile the complete configuration at the top, then choose cross-sectional and optional defensive policies. Compilation does not start an experiment." };
 }
 
 function stageName(stageNo: StageNo, chinese: boolean) {
@@ -545,12 +558,45 @@ function StagePanel({ stage, pinned, catalog, totalCatalog, search, availability
     ? uniqueFamilies([...stage.families, ...pinned, ...catalog].filter((family) => family.variants.some((item) => item.origin_stage === 0)))
     : [];
   const pinnedProcessing = pinned.filter((family) => family.variants.some((item) => item.origin_stage !== 0));
-  const catalogProcessing = catalog.filter((family) => family.variants.some((item) => item.origin_stage !== 0));
+  const catalogProcessing = sortResearchFamilies(
+    catalog.filter((family) => family.variants.some((item) => item.origin_stage !== 0)),
+  );
   return <section className="graph-stage-panel"><header><div><p className="eyebrow">STAGE {stage.stage_no} / CONSISTENT CATALOG VIEW</p><h2>{stageName(stage.stage_no, chinese)}</h2></div><button type="button" onClick={() => downloadStageManifest({ ...stage, families: pinned })}>{chinese ? "导出本层血缘清单" : "Export lineage manifest"}</button></header>{rawFamilies.length ? <details className="raw-input-fold" open><summary><div><small>BOUND DATA INPUTS / STAGE 0 PROJECTIONS</small><strong>{chinese ? "自动数据输入与透传输出" : "Automatic data inputs and pass-through outputs"}</strong></div><span>{rawFamilies.length} {chinese ? "项" : "items"}</span></summary><p>{chinese ? "这些字段由所选研究资产的数据绑定自动提供，不是额外加工层。需要时可将原始输出作为加工层1的显式结果继续传递。" : "These fields are bound automatically from the selected research assets. They are not another processing layer; a raw output may be kept as an explicit Processing 1 result when needed."}</p><FamilySection title={chinese ? "已绑定字段" : "Bound fields"} families={rawFamilies} pendingLabels={pendingLabels} chinese={chinese} onToggle={onToggle} onBatchSelect={onBatchSelect} onInspect={onInspect} /></details> : null}{pinnedProcessing.length ? <FamilySection title={chinese ? "已选择与自动需要" : "Selected and required"} families={pinnedProcessing} pendingLabels={pendingLabels} chinese={chinese} onToggle={onToggle} onBatchSelect={onBatchSelect} onInspect={onInspect} /> : null}<div className="graph-catalog-toolbar"><label><span>{chinese ? "搜索目录" : "Search catalog"}</span><input type="search" value={search} placeholder={chinese ? "名称、Key 或经济含义" : "Name, key or research meaning"} onChange={(event) => onSearch(event.target.value)} /></label><label><span>{chinese ? "合法性" : "Availability"}</span><select value={availability} onChange={(event) => onAvailability(event.target.value as typeof availability)}><option value="all">{chinese ? "全部" : "All"}</option><option value="ready">Ready</option><option value="requires_ancestors">{chinese ? "需补齐祖先" : "Requires ancestors"}</option><option value="hard_incompatible">{chinese ? "不兼容" : "Incompatible"}</option></select></label><output aria-live="polite">{loading ? (chinese ? "正在加载…" : "Loading…") : `${catalogProcessing.length} / ${Math.max(0, totalCatalog - rawFamilies.length)}`}</output></div>{error ? <div className="graph-message error" role="alert"><span>{error}</span><button type="button" onClick={onRetry}>{chinese ? "重新载入" : "Retry"}</button></div> : null}{!loading && !error ? <FamilySection title={chinese ? "可选加工目录" : "Available transformations"} families={catalogProcessing} pendingLabels={pendingLabels} chinese={chinese} onToggle={onToggle} onBatchSelect={onBatchSelect} onInspect={onInspect} /> : null}{hasMore ? <button type="button" className="graph-load-more" disabled={loadingMore} onClick={onLoadMore}>{loadingMore ? (chinese ? "加载中…" : "Loading…") : (chinese ? "加载更多 Family" : "Load more families")}</button> : null}</section>;
 }
 
 function uniqueFamilies(families: Family[]): Family[] {
   return [...new Map(families.map((family) => [family.family_key, family])).values()];
+}
+
+const classicFamilyOrder = [
+  "total_return",
+  "lagged_return",
+  "return_continuation",
+  "realized_volatility",
+  "low_volatility",
+  "moving_average_ratio",
+  "golden_cross_event",
+  "death_cross_event",
+  "rsi",
+  "ppo_histogram",
+  "return_skewness",
+  "return_excess_kurtosis",
+  "maximum_drawdown",
+  "downside_deviation",
+  "relative_dollar_volume",
+  "amihud_illiquidity",
+  "daily_price_impact",
+] as const;
+
+function sortResearchFamilies(families: Family[]): Family[] {
+  const order = new Map<string, number>(
+    classicFamilyOrder.map((key, index) => [key, index]),
+  );
+  return [...families].sort((left, right) => {
+    const leftOrder = order.get(left.family_key) ?? classicFamilyOrder.length;
+    const rightOrder = order.get(right.family_key) ?? classicFamilyOrder.length;
+    return leftOrder - rightOrder || left.family_key.localeCompare(right.family_key);
+  });
 }
 
 function FamilySection({ title, families, pendingLabels, chinese, onToggle, onBatchSelect, onInspect }: { title: string; families: Family[]; pendingLabels: Set<string>; chinese: boolean; onToggle: (item: Occurrence) => void; onBatchSelect: (items: Occurrence[]) => void; onInspect: (item: Occurrence) => void }) {
@@ -991,7 +1037,7 @@ function StrategyDefensePanel({
   </section>;
 }
 
-function ReviewPanel({ data, chinese, onNavigate, onCompile, onSubmit, disabled, compiledFingerprint, submittedSuiteId }: { data: GraphDerivedView; chinese: boolean; onNavigate: (tab: StageTab) => void; onCompile: () => void; onSubmit: () => void; disabled: boolean; compiledFingerprint: string | null; submittedSuiteId: string | null }) {
+function ReviewPanel({ data, chinese, onNavigate, onCompile, onProceed, disabled, compiledFingerprint }: { data: GraphDerivedView; chinese: boolean; onNavigate: (tab: StageTab) => void; onCompile: () => void; onProceed: () => void; disabled: boolean; compiledFingerprint: string | null }) {
   const selectedAggregations = data.aggregations.filter((item) => item.selected);
   const selectedStrategyPresets = normalizeStrategies(data).flatMap((strategy) => (
     strategy.parameter_presets
@@ -1070,11 +1116,33 @@ function ReviewPanel({ data, chinese, onNavigate, onCompile, onSubmit, disabled,
       <strong>{chinese ? "派生状态与资源准入合法" : "Derived state and resource admission are valid"}</strong>
       <button type="button" disabled={disabled} onClick={onCompile}>{chinese ? "编译整个研究图" : "Compile the whole research graph"}</button>
       {compiledFingerprint ? <code>{compiledFingerprint}</code> : null}
-      {compiledFingerprint ? <button type="button" disabled={disabled} onClick={onSubmit}>
-        {chinese ? "创建探索性实验" : "Create exploratory experiment"}
+      {compiledFingerprint ? <button type="button" disabled={disabled} onClick={onProceed}>
+        {chinese ? "前往实验确认" : "Review and start experiment"}
       </button> : null}
-      {submittedSuiteId ? <code>{submittedSuiteId}</code> : null}
     </div>}
+  </section>;
+}
+
+function ExperimentLaunchPanel({ data, chinese, compiledFingerprint, busy, onBack, onStart }: { data: GraphDerivedView; chinese: boolean; compiledFingerprint: string | null; busy: boolean; onBack: () => void; onStart: () => void }) {
+  const selectedAggregations = data.aggregations.filter((item) => item.selected);
+  const selectedDefenses = data.defenses.filter((item) => item.selected);
+  return <section className="graph-stage-panel experiment-launch-panel">
+    <header><div>
+      <p className="eyebrow">COMPILED GRAPH / EXPERIMENT CONFIRMATION</p>
+      <h2>{chinese ? "确认实验配置并启动" : "Confirm configuration and start"}</h2>
+      <p>{chinese
+        ? "编译已经把当前修订冻结为不可变研究图。启动后，上游配置保持只读；如需更改，请先重置当前研究。"
+        : "Compilation froze the current revision as an immutable graph. Upstream configuration remains read-only after start; reset the research to change it."}</p>
+    </div>{compiledFingerprint ? <code>{compiledFingerprint}</code> : null}</header>
+    {!compiledFingerprint ? <div className="graph-message error"><strong>{chinese ? "当前修订尚未编译" : "Current revision is not compiled"}</strong><button type="button" onClick={onBack}>{chinese ? "返回策略页检查并编译" : "Return to review and compile"}</button></div> : <>
+      <div className="review-grid">
+        <article><span>{chinese ? "最终信号" : "Final signals"}</span><strong>{data.aggregation_inputs.length}</strong>{data.aggregation_inputs.map((key) => <code key={key}>{researchLabel(key, chinese ? "zh-CN" : "en")}</code>)}</article>
+        <article><span>{chinese ? "聚合方式" : "Aggregation"}</span><strong>{selectedAggregations.length}</strong>{selectedAggregations.map((item) => <code key={item.family_key}>{researchLabel(item.family_key, chinese ? "zh-CN" : "en")}</code>)}</article>
+        <article><span>{chinese ? "策略分支 / 结果单元" : "Branches / cells"}</span><strong>{data.summary.strategy_branch_count} / {data.summary.backtest_cell_count}</strong><small>{data.frequency}</small></article>
+        <article><span>{chinese ? "防御方案" : "Defense"}</span><strong>{selectedDefenses.length}</strong>{selectedDefenses.map((item) => <code key={item.variant_key}>{researchLabel(item.variant_key, chinese ? "zh-CN" : "en")}</code>)}</article>
+      </div>
+      <div className="graph-ready experiment-launch-actions"><button type="button" onClick={onBack}>{chinese ? "返回修改" : "Back"}</button><button type="button" disabled={busy} onClick={onStart}>{busy ? (chinese ? "正在启动…" : "Starting…") : (chinese ? "启动实验" : "Start experiment")}</button></div>
+    </>}
   </section>;
 }
 

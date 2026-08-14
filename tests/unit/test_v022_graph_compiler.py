@@ -239,6 +239,34 @@ def test_raw_feature_is_projected_through_every_layer_without_skipping() -> None
     ]
 
 
+def test_compiler_rejects_projection_not_authorized_by_published_catalog() -> None:
+    catalog = _catalog()
+    current = catalog.features["close_raw"]
+    catalog.features["close_raw"] = FeatureSpec(
+        current.feature_key,
+        current.version_id,
+        current.origin_stage,
+        current.payload_contract_key,
+        current.producer_node_key,
+        current.output_port_key,
+        1,
+    )
+
+    with pytest.raises(
+        ValueError,
+        match="close_raw is not published for projection to stage 3",
+    ):
+        compile_intent(
+            _intent(
+                aggregation_inputs=("close_raw",),
+                explicit_features=(
+                    FeatureSelection(feature_key="close_raw", visible_stage=3),
+                ),
+            ),
+            catalog,
+        )
+
+
 def test_deterministic_aggregation_rejects_target_axis() -> None:
     with pytest.raises(ValueError, match="cannot expand Target"):
         compile_intent(

@@ -49,6 +49,7 @@ export function AppRoutes() {
           <Route path="processing-3" element={lazyRoute(<GraphWorkspaceViewRoute view={3} />)} />
           <Route path="aggregation" element={lazyRoute(<GraphWorkspaceViewRoute view="aggregation" />)} />
           <Route path="strategy-configuration" element={lazyRoute(<GraphWorkspaceViewRoute view="strategy" />)} />
+          <Route path="experiment-launch" element={lazyRoute(<GraphWorkspaceViewRoute view="launch" />)} />
           <Route path="research-review" element={<RedirectWithSearch pathname="/strategy-configuration" hash="#configuration-review" />} />
         </Route>
         <Route path="workspace-v022" element={lazyRoute(<GraphWorkspaceRoute />)}>
@@ -59,6 +60,7 @@ export function AppRoutes() {
           <Route path="processing-3" element={lazyRoute(<GraphWorkspaceViewRoute view={3} />)} />
           <Route path="aggregation" element={lazyRoute(<GraphWorkspaceViewRoute view="aggregation" />)} />
           <Route path="strategy" element={lazyRoute(<GraphWorkspaceViewRoute view="strategy" />)} />
+          <Route path="launch" element={lazyRoute(<GraphWorkspaceViewRoute view="launch" />)} />
           <Route path="review" element={<RedirectWithSearch pathname="/workspace-v022/strategy" hash="#configuration-review" />} />
         </Route>
         <Route path="experiments" element={<ExperimentsPage />} />

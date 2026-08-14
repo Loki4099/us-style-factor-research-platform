@@ -5,7 +5,7 @@ import { GraphWorkspacePage } from "../pages/GraphWorkspacePage";
 import { useV022ReleaseControl } from "../release/useV022ReleaseControl";
 import { GraphDraftProvider } from "./GraphDraftContext";
 
-export type GraphWorkspaceRouteView = "context" | 1 | 2 | 3 | "aggregation" | "strategy";
+export type GraphWorkspaceRouteView = "context" | 1 | 2 | 3 | "aggregation" | "strategy" | "launch";
 
 export default function GraphWorkspaceRoute() {
   const { i18n } = useTranslation();

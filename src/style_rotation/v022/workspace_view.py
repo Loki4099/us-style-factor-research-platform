@@ -230,6 +230,24 @@ class GraphWorkspacePreviewService:
                 )
         self._features = features
         self._nodes = nodes
+        # Projection is a published Catalog capability, not an automatic property of
+        # every upstream value. Raw inputs remain visible in Processing 1, while a
+        # later stage is reachable only when a published node consumes the feature
+        # there or the feature is explicitly aggregation-ready.
+        projection_ceiling: dict[str, Stage] = {
+            key: _stage(max(feature.origin_stage, 1 if feature.origin_stage == 0 else 0))
+            for key, feature in features.items()
+        }
+        for published_node in nodes.values():
+            source_stage = _stage(published_node.stage_no - 1)
+            for source_key in published_node.inputs:
+                projection_ceiling[source_key] = _stage(
+                    max(projection_ceiling[source_key], source_stage)
+                )
+        for key, feature in features.items():
+            if feature.aggregation_readiness == "aggregation_ready":
+                projection_ceiling[key] = 3
+        self._projection_ceiling = projection_ceiling
         self._aggregations = {
             item.family_key: _Aggregation(
                 item.family_key,
@@ -859,7 +877,14 @@ class GraphWorkspacePreviewService:
         if asset_context is None or not asset_context.get("asset_context_key"):
             reasons.append("asset_context_required")
             return reasons
-        if asset_context["asset_context_key"] not in defense.supported_asset_context_keys:
+        explicit_selection = (
+            asset_context.get("selection_kind") == "explicit_security_selection"
+            and asset_context.get("selection_group") in {"stock", "fund"}
+        )
+        if (
+            not explicit_selection
+            and asset_context["asset_context_key"] not in defense.supported_asset_context_keys
+        ):
             reasons.append("asset_context_unsupported")
         registry_version = asset_context.get("asset_registry_catalog_version")
         if registry_version != defense.allocation_policy.asset_registry_catalog_version:
@@ -976,7 +1001,10 @@ class GraphWorkspacePreviewService:
     ) -> dict[str, Any]:
         variants: list[dict[str, Any]] = []
         for feature in self._features.values():
-            if feature.origin_stage > stage:
+            if (
+                feature.origin_stage > stage
+                or stage > self._projection_ceiling[feature.variant_key]
+            ):
                 continue
             key = (feature.variant_key, stage)
             candidate_present = set(present)
@@ -1077,6 +1105,10 @@ class GraphWorkspacePreviewService:
     ) -> None:
         feature = self._features[occurrence[0]]
         stage = occurrence[1]
+        if stage > self._projection_ceiling[feature.variant_key]:
+            raise ValueError(
+                f"Feature {feature.variant_key} is not published for projection to stage {stage}"
+            )
         present.add(occurrence)
         if stage > feature.origin_stage:
             source = (feature.variant_key, stage - 1)
@@ -1194,7 +1226,11 @@ class GraphWorkspacePreviewService:
         feature = self._features.get(occurrence[0])
         if feature is None:
             raise ValueError(f"Unknown Feature Variant: {occurrence[0]}")
-        if occurrence[1] < feature.origin_stage or occurrence[1] not in {0, 1, 2, 3}:
+        if (
+            occurrence[1] < feature.origin_stage
+            or occurrence[1] > self._projection_ceiling[feature.variant_key]
+            or occurrence[1] not in {0, 1, 2, 3}
+        ):
             raise ValueError(f"Feature {occurrence[0]} does not exist at stage {occurrence[1]}")
 
 

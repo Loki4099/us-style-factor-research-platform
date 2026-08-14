@@ -153,6 +153,7 @@ class FeatureSpec:
     payload_contract_key: str
     producer_node_key: str | None = None
     output_port_key: str | None = None
+    maximum_projection_stage: Stage = 3
 
 
 @dataclass(frozen=True, slots=True)
@@ -328,6 +329,10 @@ def compile_intent(
         feature = _required(catalog.features, feature_key, "feature")
         if stage < feature.origin_stage:
             raise ValueError(f"Feature {feature_key} does not exist at stage {stage}")
+        if stage > feature.maximum_projection_stage:
+            raise ValueError(
+                f"Feature {feature_key} is not published for projection to stage {stage}"
+            )
         visiting.add(occurrence_key)
         if stage > feature.origin_stage:
             source = expand(feature_key, stage - 1)
@@ -709,6 +714,14 @@ def _defense_supports_asset_context(
     supported: DefenseAssetContextSpec,
     snapshot: AssetContextSnapshot,
 ) -> bool:
+    if snapshot.selection_kind == "explicit_security_selection":
+        return (
+            snapshot.selection_group in {"stock", "fund"}
+            and supported.asset_registry_release_id
+            == str(snapshot.asset_registry_release_id)
+            and supported.asset_registry_artifact_id
+            == str(snapshot.asset_registry_artifact_id)
+        )
     return (
         supported.asset_context_key == snapshot.asset_context_key
         and supported.asset_registry_release_id == str(snapshot.asset_registry_release_id)

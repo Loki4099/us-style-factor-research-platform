@@ -768,7 +768,8 @@ def load_graph_catalog(connection: Connection, release_id: uuid.UUID) -> GraphCa
         connection.execute(
             text(
             """
-            SELECT fv.feature_version_id,v.variant_key,fv.origin_stage,c.contract_key,
+            SELECT fv.feature_version_id,v.variant_key,fv.origin_stage,
+                   fv.aggregation_readiness,c.contract_key,
                    nvar.variant_key AS producer_node_key,nv.node_version_id,nv.stage_no,
                    output_port.port_key AS output_port_key
             FROM processing.feature_version fv
@@ -785,13 +786,6 @@ def load_graph_catalog(connection: Connection, release_id: uuid.UUID) -> GraphCa
             {"release": release_id},
         ).mappings()
     )
-    features = {
-        row["variant_key"]: FeatureSpec(
-            row["variant_key"], str(row["feature_version_id"]), row["origin_stage"],
-            row["contract_key"], row["producer_node_key"], row["output_port_key"]
-        )
-        for row in feature_rows
-    }
     producer_rows = [row for row in feature_rows if row["producer_node_key"] is not None]
     node_outputs: dict[str, list[str]] = {}
     node_metadata: dict[str, tuple[str, int]] = {}
@@ -803,8 +797,8 @@ def load_graph_catalog(connection: Connection, release_id: uuid.UUID) -> GraphCa
         connection.execute(
             text(
                 """
-                SELECT nvar.variant_key AS producer_node_key,port.port_key,
-                       source_v.variant_key AS source_key,b.ordinal
+                SELECT nvar.variant_key AS producer_node_key,nv.stage_no,
+                       port.port_key,source_v.variant_key AS source_key,b.ordinal
                 FROM processing.node_version nv
                 JOIN processing.node_variant nvar ON nvar.node_variant_id=nv.node_variant_id
                 JOIN processing.node_input_binding b ON b.node_version_id=nv.node_version_id
@@ -819,11 +813,32 @@ def load_graph_catalog(connection: Connection, release_id: uuid.UUID) -> GraphCa
         ).mappings()
     )
     node_inputs: dict[str, tuple[NodeInputSpec, ...]] = {}
+    projection_ceiling = {
+        row["variant_key"]: max(row["origin_stage"], 1 if row["origin_stage"] == 0 else 0)
+        for row in feature_rows
+    }
     for row in binding_rows:
         key = row["producer_node_key"]
+        projection_ceiling[row["source_key"]] = max(
+            projection_ceiling[row["source_key"]], row["stage_no"] - 1
+        )
         node_inputs[key] = node_inputs.get(key, ()) + (
             NodeInputSpec(row["port_key"], row["source_key"], row["ordinal"]),
         )
+    features = {
+        row["variant_key"]: FeatureSpec(
+            row["variant_key"],
+            str(row["feature_version_id"]),
+            row["origin_stage"],
+            row["contract_key"],
+            row["producer_node_key"],
+            row["output_port_key"],
+            3
+            if row["aggregation_readiness"] == "aggregation_ready"
+            else projection_ceiling[row["variant_key"]],
+        )
+        for row in feature_rows
+    }
     nodes: dict[str, NodeSpec] = {}
     for key, outputs in node_outputs.items():
         version_id, stage_no = node_metadata[key]

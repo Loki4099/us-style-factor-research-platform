@@ -509,6 +509,14 @@ class SuiteRuntimeCommandService:
                       JOIN lineage.artifact artifact
                         ON artifact.artifact_id=suite.artifact_id
                        AND artifact.status='published'
+                     WHERE EXISTS (
+                       SELECT 1
+                         FROM experiment.v022_research_suite_graph_run_binding binding
+                         JOIN workspace.v022_graph_work_consumer consumer
+                           ON consumer.graph_run_id=binding.graph_run_id
+                          AND consumer.released_at IS NULL
+                        WHERE binding.research_suite_id=suite.research_suite_id
+                     )
                     """
                 )
             )
@@ -587,6 +595,14 @@ class SuiteRuntimeCommandService:
                          ORDER BY binding.binding_ordinal DESC
                          LIMIT 1
                       ) run ON true
+                     WHERE EXISTS (
+                       SELECT 1
+                         FROM experiment.v022_research_suite_graph_run_binding history_binding
+                         JOIN workspace.v022_graph_work_consumer history_consumer
+                           ON history_consumer.graph_run_id=history_binding.graph_run_id
+                          AND history_consumer.released_at IS NULL
+                        WHERE history_binding.research_suite_id=suite.research_suite_id
+                     )
                      ORDER BY suite.created_at DESC,suite.research_suite_id DESC
                      LIMIT :limit OFFSET :offset
                     """

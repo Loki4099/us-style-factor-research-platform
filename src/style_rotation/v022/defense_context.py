@@ -424,7 +424,7 @@ class DefenseExecutionContextService:
                   LEFT JOIN lineage.artifact reserve_artifact
                     ON reserve_artifact.artifact_id=
                        package.reserve_return_model_artifact_id
-                  JOIN defense.v022_defense_package_supported_asset_set supported
+                  LEFT JOIN defense.v022_defense_package_supported_asset_set supported
                     ON supported.defense_version_id=package.defense_version_id
                    AND supported.asset_context_key=:asset_context_key
                    AND supported.asset_registry_release_id=:registry_release
@@ -444,8 +444,21 @@ class DefenseExecutionContextService:
         )
         if (
             row is None
-            or row["supported_asset_set_definition_id"]
-            != base.asset_context.asset_set_definition_id
+            or (
+                base.asset_context.selection_kind != "explicit_security_selection"
+                and row["supported_asset_set_definition_id"]
+                != base.asset_context.asset_set_definition_id
+            )
+            or (
+                base.asset_context.selection_kind == "explicit_security_selection"
+                and (
+                    base.asset_context.selection_group not in {"stock", "fund"}
+                    or row["asset_registry_release_id"]
+                    != base.asset_context.asset_registry_release_id
+                    or row["asset_registry_artifact_id"]
+                    != base.asset_context.asset_registry_artifact_id
+                )
+            )
             or row["package_artifact_type"] != "v022_defense_version"
             or row["package_status"] != "published"
             or row["timing_status"] != "published"
@@ -462,7 +475,7 @@ class DefenseExecutionContextService:
         ):
             raise ValueError(
                 "defense_context_package_incompatible: exact published Package for "
-                "Asset Set required"
+                "risk universe required"
             )
         reserve = (
             None
