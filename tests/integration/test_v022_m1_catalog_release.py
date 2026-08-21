@@ -8,6 +8,8 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
+from style_rotation.catalog.asset_registry import publish_asset_registry
+from style_rotation.data.bundle import publish_reserve_model
 from style_rotation.lineage.service import ArtifactService
 from style_rotation.persistence.database import (
     downgrade_database,
@@ -25,11 +27,35 @@ pytestmark = pytest.mark.integration
 DATABASE_URL = os.getenv("STYLE_ROTATION_TEST_DATABASE_URL")
 PROJECT_ROOT = Path(__file__).parents[2]
 MANIFEST = PROJECT_ROOT / "v0.22" / "catalogs" / "releases" / "catalog_release.v0.22.0.json"
+CATALOG_7 = PROJECT_ROOT / "v0.22" / "catalogs" / "releases" / "catalog_release.v0.22.7.json"
+CATALOG_8 = PROJECT_ROOT / "v0.22" / "catalogs" / "releases" / "catalog_release.v0.22.8.json"
+ASSET_CATALOG = PROJECT_ROOT / "v0.21" / "catalogs" / "assets.v0.21.1.json"
+RESERVE_MODEL = PROJECT_ROOT / "v0.2" / "catalogs" / "reserve_model.v0.2.0.json"
 PUBLICATION_CONTEXT = CatalogPublicationContext(
     actor_key="local_researcher",
     reviewer_actor="local_researcher",
     trusted_local_authorization_bootstrap=True,
 )
+
+
+@pytest.mark.skipif(not DATABASE_URL, reason="STYLE_ROTATION_TEST_DATABASE_URL is not set")
+def test_native_taxonomy_release_publishes_after_previous_catalog() -> None:
+    assert DATABASE_URL is not None
+    reset_database(DATABASE_URL, "style_rotation_test", "test")
+    engine = create_postgres_engine(DATABASE_URL)
+    try:
+        publish_asset_registry(engine, ASSET_CATALOG)
+        publish_reserve_model(engine, RESERVE_MODEL)
+        previous = publish_catalog_release(engine, CATALOG_7, context=PUBLICATION_CONTEXT)
+        current = publish_catalog_release(engine, CATALOG_8, context=PUBLICATION_CONTEXT)
+        rebuilt = verify_published_catalog(engine, current.release_artifact_id)
+
+        assert previous.release_artifact_id != current.release_artifact_id
+        assert current.release_reused is False
+        assert rebuilt["status"] == "passed"
+        assert rebuilt["component_count"] == 507
+    finally:
+        engine.dispose()
 
 
 @pytest.mark.skipif(not DATABASE_URL, reason="STYLE_ROTATION_TEST_DATABASE_URL is not set")
@@ -229,4 +255,4 @@ def test_v021_database_upgrades_additively_to_m1() -> None:
         revision = connection.scalar(text("SELECT version_num FROM alembic_version"))
     engine.dispose()
     assert preserved == 1
-    assert revision == "20260814_93_v022_diag_lineage"
+    assert revision == "20260821_142_asset_export"

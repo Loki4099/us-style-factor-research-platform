@@ -326,14 +326,76 @@ class AggregationFamilySeed(StrictModel):
         return self
 
 
+class AggregationFeatureTaxonomyEntrySeed(StrictModel):
+    feature_family_key: Key
+    research_dimension_key: Key
+    accepted_units: list[Key] = Field(min_length=1)
+    accepted_directions: list[
+        Literal[
+            "higher_is_better",
+            "lower_is_better",
+            "higher_is_bullish",
+            "higher_is_bearish",
+        ]
+    ] = Field(min_length=1)
+    native_hierarchical_eligible: bool
+    calibration_key: Key | None = None
+
+    @model_validator(mode="after")
+    def validate_native_eligibility(self) -> AggregationFeatureTaxonomyEntrySeed:
+        _unique("taxonomy accepted unit", self.accepted_units)
+        _unique("taxonomy accepted direction", self.accepted_directions)
+        if self.native_hierarchical_eligible:
+            if self.accepted_units != ["centered_rank"]:
+                raise ValueError(
+                    "Native hierarchical inputs must use the centered_rank scale"
+                )
+            if self.accepted_directions != ["higher_is_better"]:
+                raise ValueError(
+                    "Native hierarchical inputs must use higher_is_better direction"
+                )
+            if self.calibration_key is not None:
+                raise ValueError(
+                    "Already comparable native inputs cannot declare calibration"
+                )
+        elif self.calibration_key is not None:
+            raise ValueError(
+                "A published calibration must be released as a comparable Feature Version"
+            )
+        return self
+
+
+class AggregationFeatureTaxonomySeed(StrictModel):
+    taxonomy_key: Key
+    version_number: int = Field(ge=1)
+    description: str = Field(min_length=1)
+    entries: list[AggregationFeatureTaxonomyEntrySeed] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def validate_entries(self) -> AggregationFeatureTaxonomySeed:
+        _unique(
+            "aggregation taxonomy feature family",
+            [item.feature_family_key for item in self.entries],
+        )
+        return self
+
+
 class AggregationCatalog(StrictModel):
     catalog_type: Literal["v022_aggregation"]
     catalog_version: SemVer
-    families: list[AggregationFamilySeed] = Field(min_length=1)
+    extends: list[str] = Field(default_factory=list)
+    feature_taxonomy: AggregationFeatureTaxonomySeed | None = None
+    families: list[AggregationFamilySeed] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def validate_catalog(self) -> AggregationCatalog:
         _unique("aggregation family", [item.family_key for item in self.families])
+        if not self.families and not self.extends:
+            raise ValueError("Aggregation Catalog requires families or an inherited Catalog")
+        for value in self.extends:
+            path = PurePosixPath(value)
+            if path.is_absolute() or ".." in path.parts or path.suffix != ".json":
+                raise ValueError("Aggregation Catalog extends must be a safe relative JSON path")
         return self
 
 

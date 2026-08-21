@@ -1,7 +1,8 @@
 param(
     [double]$PollSeconds = 1.0,
     [int]$HealthTimeoutSeconds = 120,
-    [switch]$SkipFrontendBuild
+    [switch]$SkipFrontendBuild,
+    [switch]$EnableProductWorker
 )
 
 $ErrorActionPreference = "Stop"
@@ -65,7 +66,14 @@ if (Test-Path -LiteralPath $stateFile) {
     } catch { $records = @{} }
 }
 
-foreach ($name in @("api", "suite-worker")) {
+if (-not $EnableProductWorker -and $records.ContainsKey("product-worker")) {
+    throw "A Product worker is already running; stop v0.22 services before starting the frozen build profile"
+}
+
+$requiredServices = @("api", "suite-worker", "asset-export-worker", "gc-worker")
+if ($EnableProductWorker) { $requiredServices += "product-worker" }
+
+foreach ($name in $requiredServices) {
     if (-not $records.ContainsKey($name)) {
         $arguments = @(
             "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
@@ -94,14 +102,20 @@ do {
         $health = Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/v2/health" -TimeoutSec 5
         $readiness = Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/v2/workspace/graph-suite-runtime/readiness" -TimeoutSec 5
         $releaseControl = Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/v2/release-control" -TimeoutSec 5
+        $servicesAlive = @(
+            $requiredServices | Where-Object {
+                $records.ContainsKey($_) -and (Test-RecordedProcess $records[$_])
+            }
+        ).Count -eq $requiredServices.Count
         if (
             $health.quality.state -eq "ok" -and
             $readiness.ready -eq $true -and
-            $releaseControl.v022_explicit_creation_allowed -eq $true
+            $releaseControl.v022_explicit_creation_allowed -eq $true -and
+            $servicesAlive
         ) { break }
     } catch { }
     Start-Sleep -Milliseconds 500
 } while ((Get-Date) -lt $deadline)
 
-if ((Get-Date) -ge $deadline) { throw "v0.22 API or Suite worker did not become ready" }
+if ((Get-Date) -ge $deadline) { throw "A required v0.22 API or worker service did not become ready" }
 Write-Output "v0.22 local services are ready at http://127.0.0.1:8000"

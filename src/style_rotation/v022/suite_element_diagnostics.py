@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -53,12 +54,32 @@ class SuiteElementDiagnosticService:
         publications: list[ElementDiagnosticPublication] = []
         return_cache: dict[tuple[object, ...], tuple[ForwardReturnPoint, ...]] = {}
         signal_cache: dict[uuid.UUID, tuple[SignalManifestPoint, ...]] = {}
+        mask_cache: dict[
+            tuple[object, ...], dict[date, frozenset[uuid.UUID]]
+        ] = {}
         for row in rows:
             members = _asset_members(row["asset_context_document"])
             candidate_ids = frozenset(members)
+            mask_key = (
+                row["evaluation_cohort_version_id"],
+                row["effective_start"],
+                row["effective_end"],
+                tuple(sorted(candidate_ids, key=str)),
+            )
+            candidate_mask = mask_cache.get(mask_key)
+            if candidate_mask is None:
+                candidate_mask = self._candidate_mask(
+                    evaluation_cohort_version_id=row["evaluation_cohort_version_id"],
+                    effective_start=row["effective_start"],
+                    effective_end=row["effective_end"],
+                    candidate_asset_ids=candidate_ids,
+                )
+                mask_cache[mask_key] = candidate_mask
             signal_points = signal_cache.get(row["payload_manifest_id"])
             if signal_points is None:
-                signal_points = self._signal_points(row, members)
+                signal_points = self._signal_points(
+                    row, members, decision_dates=frozenset(candidate_mask)
+                )
                 signal_cache[row["payload_manifest_id"]] = signal_points
             target = _target(row)
             cache_key = (
@@ -67,6 +88,7 @@ class SuiteElementDiagnosticService:
                 row["frequency"],
                 row["effective_start"],
                 row["effective_end"],
+                row["evaluation_cohort_version_id"],
                 tuple(sorted(candidate_ids, key=str)),
             )
             forward_returns = return_cache.get(cache_key)
@@ -75,6 +97,8 @@ class SuiteElementDiagnosticService:
                     market_dataset_publication_id=row["market_dataset_publication_id"],
                     calendar_version_id=row["calendar_version_id"],
                     members=members,
+                    decision_dates=frozenset(candidate_mask),
+                    execution_lag_sessions=target.execution_lag_sessions,
                 )
                 forward_returns = calculate_forward_returns(
                     target,
@@ -82,6 +106,8 @@ class SuiteElementDiagnosticService:
                     opens,
                     requested_start=row["effective_start"],
                     requested_end=row["effective_end"],
+                    candidate_asset_ids_by_date=candidate_mask,
+                    allow_missing_eligible_opens=True,
                 ).points
                 return_cache[cache_key] = forward_returns
             diagnostic = calculate_element_diagnostic(
@@ -99,6 +125,8 @@ class SuiteElementDiagnosticService:
                 signal_points=signal_points,
                 forward_returns=forward_returns,
                 candidate_asset_ids=candidate_ids,
+                candidate_asset_ids_by_date=candidate_mask,
+                allow_missing_forward_returns=True,
             )
             publications.append(
                 self._publisher.publish(
@@ -114,7 +142,11 @@ class SuiteElementDiagnosticService:
         return SuiteElementDiagnosticPublication(research_suite_id, tuple(publications))
 
     def _signal_points(
-        self, row: RowMapping, members: dict[uuid.UUID, str]
+        self,
+        row: RowMapping,
+        members: dict[uuid.UUID, str],
+        *,
+        decision_dates: frozenset[date],
     ) -> tuple[SignalManifestPoint, ...]:
         if row["payload_contract_key"] == "final_signal_numeric":
             return self._reader.read(
@@ -123,6 +155,7 @@ class SuiteElementDiagnosticService:
                 expected_artifact_id=row["payload_manifest_artifact_id"],
                 catalog_release_id=row["catalog_release_id"],
                 allowed_asset_keys=members,
+                decision_dates=decision_dates,
             )
         if row["payload_contract_key"] != "intermediate_numeric_feature":
             raise ValueError("Element Diagnostic payload contract is unsupported")
@@ -136,6 +169,7 @@ class SuiteElementDiagnosticService:
                 row["manifest_hash"],
             ),
             asset_keys=members,
+            session_dates=decision_dates,
         )
         return tuple(
             SignalManifestPoint(
@@ -198,6 +232,7 @@ class SuiteElementDiagnosticService:
                     )
                     SELECT DISTINCT lineage.result_artifact_id,
                            lineage.configuration_snapshot_id,
+                           cohort_binding.evaluation_cohort_version_id,
                            result.effective_start,result.effective_end,
                            graph.frequency,graph.catalog_release_id,
                            occurrence.compiled_feature_occurrence_id,
@@ -218,8 +253,13 @@ class SuiteElementDiagnosticService:
                            target.decision_time,target.execution_policy,target.start_price,
                            target.end_price,target.execution_lag_sessions,
                            target.overlap_policy,target.calendar_key,target.included_member_roles
-                      FROM experiment.v022_research_suite suite
+                       FROM experiment.v022_research_suite suite
+                       JOIN experiment.v022_research_suite_evaluation_cohort_binding
+                         cohort_binding
+                         ON cohort_binding.research_suite_id=suite.research_suite_id
                       JOIN selected_run selected ON true
+                      JOIN experiment.v022_suite_runtime_plan plan
+                        ON plan.graph_run_id=selected.graph_run_id
                       JOIN workspace.v022_graph_run run
                         ON run.graph_run_id=selected.graph_run_id AND run.status='completed'
                       JOIN manifest_lineage lineage ON true
@@ -254,11 +294,9 @@ class SuiteElementDiagnosticService:
                       JOIN data.payload_contract_family contract_family
                         ON contract_family.payload_contract_family_id=
                            contract_version.payload_contract_family_id
-                      JOIN experiment.v022_configuration_execution_context_binding binding
-                        ON binding.configuration_snapshot_id=result.configuration_snapshot_id
                       JOIN workspace.v022_compiled_execution_data_context context
                         ON context.compiled_execution_data_context_id=
-                           binding.compiled_execution_data_context_id
+                           plan.compiled_execution_data_context_id
                       JOIN workspace.v022_compiled_execution_data_input context_input
                         ON context_input.compiled_execution_data_context_id=
                            context.compiled_execution_data_context_id
@@ -288,12 +326,53 @@ class SuiteElementDiagnosticService:
             ).mappings().all()
         return list(rows)
 
+    def _candidate_mask(
+        self,
+        *,
+        evaluation_cohort_version_id: uuid.UUID,
+        effective_start: date,
+        effective_end: date,
+        candidate_asset_ids: frozenset[uuid.UUID],
+    ) -> dict[date, frozenset[uuid.UUID]]:
+        with self._engine.connect() as connection:
+            rows = connection.execute(
+                text(
+                    """
+                    SELECT session.session_date,eligibility.security_id
+                      FROM experiment.v022_evaluation_cohort_session session
+                      JOIN experiment.v022_cohort_eligibility_interval eligibility
+                        ON eligibility.evaluation_cohort_version_id=
+                           session.evaluation_cohort_version_id
+                       AND session.session_date BETWEEN
+                           eligibility.effective_start AND eligibility.effective_end
+                     WHERE session.evaluation_cohort_version_id=:cohort
+                       AND session.session_role='evaluation'
+                       AND session.is_decision_session
+                       AND eligibility.is_selectable
+                       AND eligibility.security_id IN :candidate_asset_ids
+                       AND session.session_date BETWEEN :effective_start AND :effective_end
+                     ORDER BY session.session_date,eligibility.security_id
+                    """
+                ).bindparams(bindparam("candidate_asset_ids", expanding=True)),
+                {
+                    "cohort": evaluation_cohort_version_id,
+                    "effective_start": effective_start,
+                    "effective_end": effective_end,
+                    "candidate_asset_ids": tuple(candidate_asset_ids),
+                },
+            ).mappings().all()
+        return _candidate_mask_from_rows(
+            cast(Sequence[Mapping[str, object]], rows), candidate_asset_ids
+        )
+
     def _market_inputs(
         self,
         *,
         market_dataset_publication_id: uuid.UUID,
         calendar_version_id: uuid.UUID,
         members: dict[uuid.UUID, str],
+        decision_dates: frozenset[date],
+        execution_lag_sessions: int,
     ) -> tuple[tuple[date, ...], tuple[ForwardOpen, ...]]:
         with self._engine.connect() as connection:
             sessions = tuple(
@@ -305,6 +384,15 @@ class SuiteElementDiagnosticService:
                     {"calendar": calendar_version_id},
                 ).all()
             )
+            session_index = {session: index for index, session in enumerate(sessions)}
+            required_open_dates: set[date] = set()
+            for decision_date in decision_dates:
+                index = session_index.get(decision_date)
+                if index is None or index + execution_lag_sessions >= len(sessions):
+                    raise ValueError(
+                        "Evaluation Cohort decision date lacks its execution session"
+                    )
+                required_open_dates.add(sessions[index + execution_lag_sessions])
             security_rows = connection.execute(
                 text(
                     "SELECT security_id,legacy_asset_id FROM catalog.security "
@@ -326,11 +414,16 @@ class SuiteElementDiagnosticService:
                 text(
                     "SELECT asset_id,session_date,open_adj FROM data.daily_bar "
                     "WHERE dataset_publication_id=:dataset AND asset_id IN :asset_ids "
+                    "AND session_date IN :session_dates "
                     "ORDER BY asset_id,session_date"
-                ).bindparams(bindparam("asset_ids", expanding=True)),
+                ).bindparams(
+                    bindparam("asset_ids", expanding=True),
+                    bindparam("session_dates", expanding=True),
+                ),
                 {
                     "dataset": market_dataset_publication_id,
                     "asset_ids": tuple(security_by_legacy),
+                    "session_dates": tuple(sorted(required_open_dates)),
                 },
             ).mappings().all()
         opens = tuple(
@@ -360,6 +453,25 @@ def _asset_members(value: object) -> dict[uuid.UUID, str]:
     if not result:
         raise ValueError("Element Diagnostic Asset Context is empty")
     return result
+
+
+def _candidate_mask_from_rows(
+    rows: Sequence[Mapping[str, object]],
+    candidate_asset_ids: frozenset[uuid.UUID],
+) -> dict[date, frozenset[uuid.UUID]]:
+    grouped: dict[date, set[uuid.UUID]] = {}
+    for row in rows:
+        session_date = cast(date, row["session_date"])
+        security_id = cast(uuid.UUID, row["security_id"])
+        if security_id not in candidate_asset_ids:
+            raise ValueError("Evaluation Cohort contains an unfrozen candidate")
+        assets = grouped.setdefault(session_date, set())
+        if security_id in assets:
+            raise ValueError("Evaluation Cohort contains a duplicate selectable candidate")
+        assets.add(security_id)
+    if not grouped:
+        raise ValueError("Evaluation Cohort has no selectable decision observations")
+    return {day: frozenset(assets) for day, assets in grouped.items()}
 
 
 def _target(row: RowMapping) -> ForwardReturnSeed:

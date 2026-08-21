@@ -11,7 +11,7 @@
 - `v0.1`、`v0.2`、`v0.21`、`v0.22` 中的计划与设计资料；
 - 用户创建的 DOCX、PDF 或其他原始资料；
 - `artifacts`、数据库 dump、外置研究结果和 `.codex_work`；
-- 项目外的 `C:\Users\17866\.codex`、Codex 缓存和任务历史。
+- 项目外的 `%USERPROFILE%\.codex`、Codex 缓存和任务历史。
 
 ## Git 安全检查点
 

@@ -224,3 +224,66 @@ def test_unsigned_element_reports_distribution_without_predictive_metrics() -> N
     assert metrics["value_volatility"].value is not None
     assert metrics["mean_rank_ic"].value is None
     assert metrics["mean_rank_ic"].reason_code == "rank_ic_unavailable"
+
+
+def test_element_diagnostic_uses_the_frozen_daily_selectable_mask() -> None:
+    assets = tuple((uuid.uuid4(), key) for key in ("a", "b", "c", "ipo"))
+    dates = (date(2025, 1, 3), date(2025, 1, 10))
+    signals = tuple(
+        SignalManifestPoint(
+            asset_id,
+            asset_key,
+            decision_date,
+            None if asset_key == "ipo" and decision_date == dates[0] else Decimal(index),
+            datetime.combine(decision_date, datetime.min.time(), UTC),
+            "frozen-input",
+            "not_yet_selectable" if asset_key == "ipo" and decision_date == dates[0] else None,
+        )
+        for decision_date in dates
+        for index, (asset_id, asset_key) in enumerate(assets, start=1)
+    )
+    selectable = {
+        dates[0]: frozenset(asset_id for asset_id, key in assets if key != "ipo"),
+        dates[1]: frozenset(asset_id for asset_id, _ in assets),
+    }
+    returns = tuple(
+        ForwardReturnPoint(
+            asset_id,
+            asset_key,
+            decision_date,
+            decision_date,
+            decision_date,
+            Decimal(index) / Decimal("100"),
+        )
+        for decision_date in dates
+        for index, (asset_id, asset_key) in enumerate(assets, start=1)
+        if asset_id in selectable[decision_date]
+        and not (asset_key == "ipo" and decision_date == dates[1])
+    )
+
+    result = calculate_element_diagnostic(
+        compiled_feature_occurrence_id=uuid.uuid4(),
+        feature_variant_key="dynamic_membership",
+        stage_no=3,
+        payload_manifest_id=uuid.uuid4(),
+        manifest_artifact_id=uuid.uuid4(),
+        manifest_hash="e" * 64,
+        research_direction="positive",
+        target_key="weekly_next_open_to_next_open",
+        target_version_id=uuid.uuid4(),
+        target_version_artifact_id=uuid.uuid4(),
+        frequency="weekly",
+        signal_points=signals,
+        forward_returns=returns,
+        candidate_asset_ids=frozenset(asset_id for asset_id, _ in assets),
+        candidate_asset_ids_by_date=selectable,
+        allow_missing_forward_returns=True,
+    )
+
+    assert result.expected_observation_count == 7
+    assert result.observed_value_count == 7
+    assert result.missing_value_count == 0
+    assert result.valid_ic_count == 2
+    metrics = {item.metric_key: item for item in result.metrics}
+    assert metrics["target_coverage_ratio"].value == "0.8571428571428571"
+    assert metrics["target_missing_observation_count"].value == "1"

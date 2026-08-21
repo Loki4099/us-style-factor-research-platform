@@ -9,6 +9,8 @@ import pytest
 from sqlalchemy import Engine, text
 from sqlalchemy.engine import make_url
 
+import style_rotation.v022.draft_service as draft_service_module
+import style_rotation.v022.workspace_context as workspace_context
 from style_rotation.catalog.asset_registry import (
     publish_asset_identities,
     publish_asset_registry,
@@ -38,6 +40,7 @@ from style_rotation.v022.suite_identity import (
     EXPLORATORY_EXECUTION_POLICY,
     GraphSuiteIdentityService,
 )
+from style_rotation.v022.workspace_context import ActiveV022WorkspaceIdentity
 from style_rotation.v022.workspace_view import GraphWorkspacePreviewService
 
 pytestmark = pytest.mark.integration
@@ -58,8 +61,58 @@ CONTEXT = CatalogPublicationContext(
 )
 
 
+@pytest.fixture(autouse=True)
+def _use_fixture_workspace_identity(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Bind this focused ETF fixture to the strict active-context seam."""
+
+    def resolve(connection) -> ActiveV022WorkspaceIdentity:
+        registry = connection.execute(
+            text(
+                "SELECT asset_registry_release_id,artifact_id,version_number,"
+                "catalog_version,as_of_date FROM catalog.asset_registry_release "
+                "ORDER BY version_number DESC LIMIT 1"
+            )
+        ).mappings().one()
+        dataset = connection.execute(
+            text(
+                "SELECT dataset_publication_id,artifact_id,dataset_key,version_number "
+                "FROM data.dataset_publication WHERE value_kind='daily_bar' "
+                "ORDER BY version_number DESC LIMIT 1"
+            )
+        ).mappings().one()
+        return ActiveV022WorkspaceIdentity(
+            asset_registry_release_id=registry["asset_registry_release_id"],
+            asset_registry_artifact_id=registry["artifact_id"],
+            asset_registry_version_number=registry["version_number"],
+            asset_registry_catalog_version=registry["catalog_version"],
+            asset_registry_as_of_date=registry["as_of_date"],
+            universe_history_id=uuid.UUID(int=1),
+            risk_dataset_publication_id=dataset["dataset_publication_id"],
+            risk_dataset_artifact_id=dataset["artifact_id"],
+            risk_dataset_key=dataset["dataset_key"],
+            risk_dataset_version_number=dataset["version_number"],
+            benchmark_dataset_publication_id=dataset["dataset_publication_id"],
+            benchmark_dataset_artifact_id=dataset["artifact_id"],
+            benchmark_dataset_key=dataset["dataset_key"],
+            benchmark_dataset_version_number=dataset["version_number"],
+            dataset_gate_assessment_id=uuid.UUID(int=2),
+            dataset_gate_artifact_id=uuid.UUID(int=3),
+        )
+
+    monkeypatch.setattr(
+        workspace_context,
+        "require_active_v022_workspace_identity",
+        resolve,
+    )
+    monkeypatch.setattr(
+        draft_service_module,
+        "require_active_v022_workspace_identity",
+        resolve,
+    )
+
+
 @pytest.mark.skipif(not DATABASE_URL, reason="STYLE_ROTATION_TEST_DATABASE_URL is not set")
-def test_composed_snapshot_and_suite_bind_exact_execution_contexts() -> None:
+def test_snapshot_and_suite_bind_exact_no_defense_execution_context() -> None:
     assert DATABASE_URL is not None
     database_name = make_url(DATABASE_URL).database
     assert database_name is not None
@@ -77,6 +130,8 @@ def test_composed_snapshot_and_suite_bind_exact_execution_contexts() -> None:
             draft_key="snapshot_context_composed_v5",
             name="Snapshot execution context integration fixture",
             idempotency_key=uuid.uuid4(),
+            asset_context_key="us_style_rotation_4_etf_sample_v1",
+            data_input_keys=("canonical_market_bars",),
         )
         selected = drafts.apply_event(
             draft.graph_draft_id,
@@ -86,14 +141,34 @@ def test_composed_snapshot_and_suite_bind_exact_execution_contexts() -> None:
             event_type="select_feature_occurrence",
             event={"feature_key": "return_continuation__w120", "stage_no": 3},
         ).snapshot
-        selected = drafts.apply_event(
-            draft.graph_draft_id,
-            expected_revision=selected.revision,
-            actor_key="snapshot_context_researcher",
-            idempotency_key=uuid.uuid4(),
-            event_type="select_defense",
-            event={"defense_key": "fixed20_defense"},
-        ).snapshot
+        events: tuple[tuple[str, dict[str, object]], ...] = (
+            ("select_aggregation_family", {"family_key": "flat_equal_weight_mean"}),
+            (
+                "set_aggregation_parameter_presets",
+                {
+                    "family_key": "flat_equal_weight_mean",
+                    "preset_keys": ["signal_equal_v1"],
+                },
+            ),
+            ("select_strategy", {"strategy_key": "cross_section_rank_top_k_parity"}),
+            (
+                "set_strategy_parameter_presets",
+                {
+                    "strategy_key": "cross_section_rank_top_k_parity",
+                    "preset_keys": ["k1"],
+                },
+            ),
+            ("select_defense", {"defense_key": "none"}),
+        )
+        for event_type, event in events:
+            selected = drafts.apply_event(
+                draft.graph_draft_id,
+                expected_revision=selected.revision,
+                actor_key="snapshot_context_researcher",
+                idempotency_key=uuid.uuid4(),
+                event_type=event_type,
+                event=event,
+            ).snapshot
         compiled = drafts.compile(
             draft.graph_draft_id,
             expected_revision=selected.revision,
@@ -101,8 +176,7 @@ def test_composed_snapshot_and_suite_bind_exact_execution_contexts() -> None:
             idempotency_key=uuid.uuid4(),
         )
         assert compiled.compiled_execution_data_context_id is not None
-        assert len(compiled.defense_execution_contexts) == 1
-        fixed_context = compiled.defense_execution_contexts[0]
+        assert compiled.defense_execution_contexts == ()
 
         submission_key = uuid.uuid4()
         suites = GraphSuiteIdentityService(engine)
@@ -146,8 +220,8 @@ def test_composed_snapshot_and_suite_bind_exact_execution_contexts() -> None:
                 ).mappings()
             )
             assert len(rows) == suite.strategy_branch_count
-            fixed_row = next(row for row in rows if row["defense_version_id"] is not None)
-            none_row = next(row for row in rows if row["defense_version_id"] is None)
+            assert len(rows) == 1
+            none_row = rows[0]
             assert all(
                 row["compiled_execution_data_context_id"]
                 == compiled.compiled_execution_data_context_id
@@ -155,11 +229,7 @@ def test_composed_snapshot_and_suite_bind_exact_execution_contexts() -> None:
             )
             assert none_row["compiled_defense_execution_context_id"] is None
             assert none_row["binding_document"]["defense"] is None
-            assert (
-                fixed_row["compiled_defense_execution_context_id"]
-                == fixed_context.compiled_defense_execution_context_id
-            )
-            assert fixed_row["defense_version_id"] == fixed_context.defense_version_id
+            assert none_row["defense_version_id"] is None
             for row in rows:
                 assert (
                     row["semantic_identity_document"]["execution_contexts"]
@@ -175,42 +245,27 @@ def test_composed_snapshot_and_suite_bind_exact_execution_contexts() -> None:
                     )
                 )
                 expected = (
-                    (
-                        "compiled_execution_data_context",
-                        "compiled_graph",
-                        "strategy_parameter_preset",
-                    )
-                    if row["defense_version_id"] is None
-                    else (
-                        "compiled_defense_execution_context",
-                        "compiled_execution_data_context",
-                        "compiled_graph",
-                        "defense_allocation_policy_version",
-                        "defense_package",
-                        "defense_timing_policy_version",
-                        "strategy_parameter_preset",
-                    )
+                    "compiled_execution_data_context",
+                    "compiled_graph",
+                    "strategy_parameter_preset",
                 )
                 assert roles == tuple(sorted(expected))
 
         configurations = ConfigurationSnapshotService(engine)
         replay = configurations.publish(
-            compiled_strategy_branch_id=fixed_row["compiled_strategy_branch_id"],
+            compiled_strategy_branch_id=none_row["compiled_strategy_branch_id"],
             execution_policy_document=EXPLORATORY_EXECUTION_POLICY,
             provenance_document={"source": "replay_must_not_replace_frozen_identity"},
             compiled_execution_data_context_id=(
                 compiled.compiled_execution_data_context_id
             ),
-            compiled_defense_execution_context_id=(
-                fixed_context.compiled_defense_execution_context_id
-            ),
         )
         assert replay.reused is True
-        assert replay.execution_context_binding == fixed_row["binding_document"]
+        assert replay.execution_context_binding == none_row["binding_document"]
 
         with pytest.raises(ValueError, match="exact Risk Execution Context"):
             configurations.publish(
-                compiled_strategy_branch_id=fixed_row[
+                compiled_strategy_branch_id=none_row[
                     "compiled_strategy_branch_id"
                 ],
                 execution_policy_document={"policy_key": "missing_context_negative"},
@@ -218,15 +273,12 @@ def test_composed_snapshot_and_suite_bind_exact_execution_contexts() -> None:
             )
         with pytest.raises(LookupError, match="Risk Execution Context not found"):
             configurations.publish(
-                compiled_strategy_branch_id=fixed_row[
+                compiled_strategy_branch_id=none_row[
                     "compiled_strategy_branch_id"
                 ],
                 execution_policy_document={"policy_key": "wrong_risk_negative"},
                 provenance_document={"source": "negative"},
                 compiled_execution_data_context_id=uuid.uuid4(),
-                compiled_defense_execution_context_id=(
-                    fixed_context.compiled_defense_execution_context_id
-                ),
             )
         with pytest.raises(ValueError, match="No-defense.*forbids"):
             configurations.publish(
@@ -236,17 +288,20 @@ def test_composed_snapshot_and_suite_bind_exact_execution_contexts() -> None:
                 compiled_execution_data_context_id=(
                     compiled.compiled_execution_data_context_id
                 ),
-                compiled_defense_execution_context_id=(
-                    fixed_context.compiled_defense_execution_context_id
-                ),
+                compiled_defense_execution_context_id=uuid.uuid4(),
             )
         with pytest.raises(
             Exception,
-            match="Cannot downgrade Snapshot Context identity while exact bindings exist",
+            # The current schema's Research Round identity is the outermost
+            # immutable owner of this Draft and therefore blocks the multi-
+            # revision downgrade before the older Snapshot Context guard is
+            # reached.  The migration-specific precondition is covered in the
+            # database-foundation integration tests.
+            match="Cannot downgrade nonempty v0.22 Research Round identities",
         ):
             downgrade_database(DATABASE_URL, "20260812_77_v022_defense_package")
         assert database_status(DATABASE_URL).current_revision == (
-            "20260814_93_v022_diag_lineage"
+            "20260821_142_asset_export"
         )
     finally:
         engine.dispose()

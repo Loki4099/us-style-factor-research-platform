@@ -172,7 +172,7 @@ def test_m1_database_upgrades_additively_to_m2_runtime() -> None:
         )
     engine.dispose()
     assert preserved == 1
-    assert revision == "20260814_93_v022_diag_lineage"
+    assert revision == "20260821_142_asset_export"
     assert runtime_tables == 3
 
 
@@ -200,7 +200,10 @@ def test_draft_compile_rejection_is_audited_and_raw_is_not_silently_aggregated()
         intent=intent,
         actor_key="m2_test",
     )
-    with pytest.raises(ValueError, match="rejects payload"):
+    with pytest.raises(
+        ValueError,
+        match="Feature adjusted_close is not published for projection to stage 3",
+    ):
         service.compile(draft.draft_intent_id)
     with engine.connect() as connection:
         attempt = connection.execute(

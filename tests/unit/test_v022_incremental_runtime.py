@@ -9,6 +9,7 @@ from style_rotation.v022.incremental_runtime import (
     IncrementalExecutionContract,
     OutputPartition,
     PriorPartition,
+    partition_sessions_by_calendar_year,
     plan_incremental_run,
 )
 
@@ -221,3 +222,57 @@ def test_partition_contract_rejects_overlaps_and_wrong_keys() -> None:
             partitions=(OutputPartition({"session_date": "2026-01"}, sessions),),
             source_revisions=revisions,
         )
+
+
+def test_calendar_year_partitions_are_canonical_and_non_overlapping() -> None:
+    sessions = (
+        date(2025, 12, 30),
+        date(2025, 12, 31),
+        date(2026, 1, 2),
+        date(2026, 1, 5),
+        date(2027, 1, 4),
+    )
+
+    partitions = partition_sessions_by_calendar_year(
+        partition_key=("asset_id",), sessions=sessions
+    )
+
+    assert tuple(item.partition_key for item in partitions) == (
+        {"asset_id": "calendar_year:2025"},
+        {"asset_id": "calendar_year:2026"},
+        {"asset_id": "calendar_year:2027"},
+    )
+    assert tuple(item.sessions for item in partitions) == (
+        sessions[:2],
+        sessions[2:4],
+        sessions[4:],
+    )
+    assert tuple(session for item in partitions for session in item.sessions) == sessions
+
+
+def test_calendar_year_partition_preserves_window_halo_across_year_boundary() -> None:
+    sessions = (
+        date(2025, 12, 29),
+        date(2025, 12, 30),
+        date(2025, 12, 31),
+        date(2026, 1, 2),
+        date(2026, 1, 5),
+        date(2026, 1, 6),
+    )
+    partitions = partition_sessions_by_calendar_year(
+        partition_key=("asset_id",), sessions=sessions
+    )
+
+    plan = plan_incremental_run(
+        contract=IncrementalExecutionContract(
+            "windowed", ("asset_id",), lookback=2
+        ),
+        partitions=partitions,
+        source_revisions=_revisions(sessions),
+    )
+
+    assert plan.partitions[0].output_sessions == sessions[:3]
+    assert plan.partitions[0].calculation_sessions == sessions[:3]
+    assert plan.partitions[1].output_sessions == sessions[3:]
+    assert plan.partitions[1].calculation_sessions == sessions[1:]
+    assert plan.partitions[1].calculation_sessions[:2] == sessions[1:3]

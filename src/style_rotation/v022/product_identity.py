@@ -5,7 +5,7 @@ import json
 import uuid
 from dataclasses import dataclass
 from functools import partial
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 from sqlalchemy import Engine, text
 from sqlalchemy.engine import Connection, RowMapping
@@ -104,7 +104,7 @@ class ProductIdentityService:
             evidence = _evidence_identity(connection, promotion_result_evidence_snapshot_id)
         if evidence["configuration_snapshot_id"] != configuration_snapshot_id:
             raise ValueError("Execution Version Evidence must bind the exact Configuration")
-        semantic = {
+        semantic: dict[str, Any] = {
             "contract_version": "v0.22.0",
             "product_key": definition["product_key"],
             "version_number": version_number,
@@ -112,6 +112,9 @@ class ProductIdentityService:
             "promotion_evidence_fingerprint": evidence["evidence_fingerprint"],
             "runtime_policy": runtime_policy_document,
         }
+        ensemble_fingerprint = _configuration_ensemble_fingerprint(configuration)
+        if ensemble_fingerprint is not None:
+            semantic["trainable_ensemble_fingerprint"] = ensemble_fingerprint
         return self._publish_version(
             kind="execution",
             product_definition_id=product_definition_id,
@@ -466,6 +469,26 @@ def _configuration_identity(connection: Connection, configuration_id: uuid.UUID)
         configuration_id,
         "Research Configuration Snapshot",
     )
+
+
+def _configuration_ensemble_fingerprint(configuration: RowMapping) -> str | None:
+    semantic = cast(dict[str, Any], configuration["semantic_identity_document"])
+    aggregation = cast(dict[str, Any], semantic.get("aggregation", {}))
+    ensemble = aggregation.get("trainable_ensemble")
+    if ensemble is None:
+        return None
+    if not isinstance(ensemble, dict):
+        raise ValueError("Configuration Trainable Ensemble identity must be an object")
+    fingerprint = ensemble.get("ensemble_fingerprint")
+    specification = ensemble.get("specification")
+    if (
+        not isinstance(fingerprint, str)
+        or len(fingerprint) != 64
+        or not isinstance(specification, dict)
+        or fingerprint != sha256_hexdigest(specification)
+    ):
+        raise ValueError("Configuration Trainable Ensemble identity drifted")
+    return fingerprint
 
 
 def _evidence_identity(connection: Connection, evidence_id: uuid.UUID) -> RowMapping:

@@ -16,13 +16,25 @@
 ## 2. 备份与联合恢复演练
 
 ```powershell
-style-rotation backup create --output artifacts/backups/v022.dump --git-commit <GIT_COMMIT> --docker-service postgres
-style-rotation backup restore-test --backup-record-id <BACKUP_RECORD_ID> --docker-service postgres
-style-rotation recovery publish-restore-evidence --backup-record-id <BACKUP_RECORD_ID> --restored-object-root <RESTORED_OBJECT_ROOT> --started-at <ISO_OFFSET_DATETIME> --completed-at <ISO_OFFSET_DATETIME>
+style-rotation backup create --output D:\BirdBackups\v022\database.dump --git-commit <GIT_COMMIT> --docker-service postgres
+style-rotation backup object-create --backup-record-id <BACKUP_RECORD_ID> --bundle-root D:\BirdBackups\v022\strong-objects
+style-rotation backup restore-joint --backup-record-id <BACKUP_RECORD_ID> --docker-service postgres --bundle-root D:\BirdBackups\v022\strong-objects --restored-object-root D:\BirdRestoreDrill\v022\objects
 ```
 
 Restore Evidence 必须覆盖当下所有 `product | evidence | export | legal_hold` 的已发布物化强根。任何对象缺失、
 hash/大小不同，或 Evidence 发布后强根集合变化，default preflight 都会失败。
+
+数据库 dump、对象复制与 restore 均使用文件流，不会把大型备份一次性载入内存。`restore-joint` 除核对 Alembic
+revision 和全部项目 schema 外，还会在受限 `search_path = pg_catalog` 下执行 canonical fingerprint
+探针，并在临时恢复数据库删除前，将其中的强根 Manifest 闭包与对象包逐项精确比对；PostgreSQL
+扩展、函数 schema、对象 hash/大小或联合身份不完整时必须失败。对象包是确定性的目录结构，包含
+`strong-root-bundle.json` 与 `sha256/` 内容寻址文件，可迁移到非 OneDrive 存储；恢复目标必须是独立目录，
+不得覆盖生产 Object Store。`restore-joint` 成功后会自动发布 Restore Evidence。
+
+创建数据库 dump 与对象包期间必须保持写入静止（通常先进入维护只读窗口）。若两次快照之间强根发生
+变化，联合恢复的数据库闭包比对会 fail closed；不得通过修改 Manifest 或复制“最新”对象绕过。
+单独的 `restore-test`、`object-restore` 与 `recovery publish-restore-evidence` 仍保留用于故障定位，不能替代
+最终一次完整 `restore-joint`。
 
 ## 3. 正常晋级
 

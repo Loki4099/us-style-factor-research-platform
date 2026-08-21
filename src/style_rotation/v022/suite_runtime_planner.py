@@ -15,7 +15,14 @@ from style_rotation.v022.dag import WorkKind
 from style_rotation.v022.runtime_contract import V022RuntimeContractError
 
 CONTRACT_VERSION = "v0.22.0"
-RUNTIME_CATALOG_VERSION = semantic_version_number("0.22.6")
+RUNTIME_CATALOG_VERSION = semantic_version_number("0.22.13")
+PROCESSING_RUNTIME_EXECUTOR_VERSION = "v022-first-slice-runtime-20"
+PROCESSING_RUNTIME_ENVIRONMENT_FINGERPRINT = sha256_hexdigest(
+    {
+        "contract_version": CONTRACT_VERSION,
+        "runtime": PROCESSING_RUNTIME_EXECUTOR_VERSION,
+    }
+)
 
 ProductionKind = Literal["raw_input", "node_output", "layer_projection"]
 
@@ -27,6 +34,10 @@ class SuiteRuntimePlanRequest:
     requested_range: dict[str, object]
     executor_version: str
     environment_fingerprint: str
+    evaluation_cohort_version_id: uuid.UUID | None = None
+    materialization_range: dict[str, object] | None = None
+    source_executor_version: str | None = None
+    source_environment_fingerprint: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -91,6 +102,21 @@ class RuntimeAggregationInput:
 
 
 @dataclass(frozen=True, slots=True)
+class RuntimeAggregationEnsembleMember:
+    ordinal: int
+    target_group_ordinal: int
+    member_ordinal_within_target: int
+    target_version_id: uuid.UUID
+    target_version_artifact_id: uuid.UUID
+    target_key: str
+    target_semantics: dict[str, object]
+    training_preset_version_id: uuid.UUID
+    training_preset_version_artifact_id: uuid.UUID
+    training_preset_key: str
+    training_preset_semantics: dict[str, object]
+
+
+@dataclass(frozen=True, slots=True)
 class RuntimeAggregation:
     compiled_aggregation_instance_id: uuid.UUID
     aggregation_version_id: uuid.UUID
@@ -100,6 +126,18 @@ class RuntimeAggregation:
     resolved_parameters: dict[str, object]
     output_payload_contract_version_id: uuid.UUID
     inputs: tuple[RuntimeAggregationInput, ...]
+    execution_mode: Literal["deterministic", "supervised"] = "deterministic"
+    implementation_key: str | None = None
+    target_version_id: uuid.UUID | None = None
+    target_version_artifact_id: uuid.UUID | None = None
+    target_semantics: dict[str, object] | None = None
+    training_preset_version_id: uuid.UUID | None = None
+    training_preset_version_artifact_id: uuid.UUID | None = None
+    ensemble_spec_id: uuid.UUID | None = None
+    ensemble_spec_artifact_id: uuid.UUID | None = None
+    ensemble_fingerprint: str | None = None
+    ensemble_document: dict[str, object] | None = None
+    ensemble_members: tuple[RuntimeAggregationEnsembleMember, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -158,6 +196,12 @@ class VerifiedSuiteRuntimeFacts:
     compiled_execution_data_context_id: uuid.UUID
     execution_data_context_artifact_id: uuid.UUID
     execution_data_context_fingerprint: str
+    evaluation_cohort_version_id: uuid.UUID | None
+    evaluation_cohort_artifact_id: uuid.UUID | None
+    evaluation_cohort_fingerprint: str | None
+    evaluation_cohort_research_tier: str | None
+    evaluation_cohort_frequency: str | None
+    evaluation_cohort_warmup_range: dict[str, object] | None
     expected_branch_count: int
     expected_cell_count: int
     effective_range: dict[str, object]
@@ -167,6 +211,10 @@ class VerifiedSuiteRuntimeFacts:
     aggregations: tuple[RuntimeAggregation, ...]
     branches: tuple[RuntimeBranch, ...]
     cells: tuple[RuntimeCell, ...]
+    evaluation_cohort_runtime_contract_id: uuid.UUID | None = None
+    evaluation_cohort_runtime_fingerprint: str | None = None
+    dataset_gate_assessment_id: uuid.UUID | None = None
+    dataset_gate_fingerprint: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -222,7 +270,7 @@ def load_verified_facts(
 ) -> VerifiedSuiteRuntimeFacts:
     """Load one exact published Suite closure without selecting a latest identity."""
 
-    header = _load_suite_header(connection, request.research_suite_id)
+    header = _load_suite_header(connection, request)
     pins = _load_runtime_payload_pins(connection, header["catalog_release_id"])
     occurrences = _load_runtime_occurrences(
         connection, header["compiled_research_graph_id"]
@@ -254,8 +302,16 @@ def load_verified_facts(
         occurrences=occurrences,
         required_terminal_ids=required_terminal_ids,
     )
-    effective_range = _effective_range(
+    effective_range = _exact_runtime_range(
         request.requested_range,
+        cohort_warmup_range=(
+            {
+                "start": header["cohort_warmup_start"].isoformat(),
+                "end": header["cohort_evaluation_end"].isoformat(),
+            }
+            if header["evaluation_cohort_version_id"] is not None
+            else None
+        ),
         execution_inputs=tuple(
             (row["coverage_start"], row["coverage_end"])
             for row in execution_inputs
@@ -281,6 +337,19 @@ def load_verified_facts(
         execution_data_context_fingerprint=header[
             "execution_data_context_fingerprint"
         ],
+        evaluation_cohort_version_id=header["evaluation_cohort_version_id"],
+        evaluation_cohort_artifact_id=header["evaluation_cohort_artifact_id"],
+        evaluation_cohort_fingerprint=header["evaluation_cohort_fingerprint"],
+        evaluation_cohort_research_tier=header["evaluation_cohort_research_tier"],
+        evaluation_cohort_frequency=header["evaluation_cohort_frequency"],
+        evaluation_cohort_warmup_range=(
+            {
+                "start": header["cohort_warmup_start"].isoformat(),
+                "end": header["cohort_evaluation_end"].isoformat(),
+            }
+            if header["evaluation_cohort_version_id"] is not None
+            else None
+        ),
         expected_branch_count=header["branch_count"],
         expected_cell_count=header["cell_count"],
         effective_range=effective_range,
@@ -290,6 +359,14 @@ def load_verified_facts(
         aggregations=aggregations,
         branches=branches,
         cells=cells,
+        evaluation_cohort_runtime_contract_id=header.get(
+            "evaluation_cohort_runtime_contract_id"
+        ),
+        evaluation_cohort_runtime_fingerprint=header.get(
+            "evaluation_cohort_runtime_fingerprint"
+        ),
+        dataset_gate_assessment_id=header.get("dataset_gate_assessment_id"),
+        dataset_gate_fingerprint=header.get("dataset_gate_fingerprint"),
     )
 
 
@@ -492,6 +569,8 @@ def build_suite_runtime_preflight(
         semantic: dict[str, object] = {
             "contract_version": CONTRACT_VERSION,
             "work_kind": "aggregation",
+            "execution_mode": aggregation.execution_mode,
+            "implementation_key": aggregation.implementation_key,
             "aggregation_version_id": str(aggregation.aggregation_version_id),
             "parameter_preset_version_id": (
                 str(aggregation.parameter_preset_version_id)
@@ -500,6 +579,42 @@ def build_suite_runtime_preflight(
             ),
             "instance_fingerprint": aggregation.instance_fingerprint,
             "resolved_parameters": aggregation.resolved_parameters,
+            "target_version_id": (
+                str(aggregation.target_version_id)
+                if aggregation.target_version_id is not None
+                else None
+            ),
+            "target_semantics": aggregation.target_semantics,
+            "training_preset_version_id": (
+                str(aggregation.training_preset_version_id)
+                if aggregation.training_preset_version_id is not None
+                else None
+            ),
+            "ensemble_spec_id": (
+                str(aggregation.ensemble_spec_id)
+                if aggregation.ensemble_spec_id is not None
+                else None
+            ),
+            "ensemble_fingerprint": aggregation.ensemble_fingerprint,
+            "ensemble_document": aggregation.ensemble_document,
+            "ensemble_members": [
+                {
+                    "ordinal": member.ordinal,
+                    "target_group_ordinal": member.target_group_ordinal,
+                    "member_ordinal_within_target": (
+                        member.member_ordinal_within_target
+                    ),
+                    "target_version_id": str(member.target_version_id),
+                    "target_semantics": member.target_semantics,
+                    "training_preset_version_id": str(
+                        member.training_preset_version_id
+                    ),
+                    "training_preset_semantics": (
+                        member.training_preset_semantics
+                    ),
+                }
+                for member in aggregation.ensemble_members
+            ],
             "ordered_input_manifests": input_semantics,
             "output_payload_contract_version_id": str(
                 aggregation.output_payload_contract_version_id
@@ -536,6 +651,26 @@ def build_suite_runtime_preflight(
             "branch_fingerprint": branch.branch_fingerprint,
             "configuration_fingerprint": branch.configuration_fingerprint,
             "effective_range": facts.effective_range,
+            "evaluation_cohort_version_id": (
+                str(facts.evaluation_cohort_version_id)
+                if facts.evaluation_cohort_version_id is not None
+                else None
+            ),
+            "evaluation_cohort_fingerprint": facts.evaluation_cohort_fingerprint,
+            "evaluation_cohort_runtime_contract_id": (
+                str(facts.evaluation_cohort_runtime_contract_id)
+                if facts.evaluation_cohort_runtime_contract_id is not None
+                else None
+            ),
+            "evaluation_cohort_runtime_fingerprint": (
+                facts.evaluation_cohort_runtime_fingerprint
+            ),
+            "dataset_gate_assessment_id": (
+                str(facts.dataset_gate_assessment_id)
+                if facts.dataset_gate_assessment_id is not None
+                else None
+            ),
+            "dataset_gate_fingerprint": facts.dataset_gate_fingerprint,
         }
         strategy_semantic: dict[str, object] = {
             "contract_version": CONTRACT_VERSION,
@@ -664,6 +799,26 @@ def build_suite_runtime_preflight(
             "evaluation_data_coverage_start": cell.evaluation_data_coverage_start,
             "evaluation_data_coverage_end": cell.evaluation_data_coverage_end,
             "effective_range": facts.effective_range,
+            "evaluation_cohort_version_id": (
+                str(facts.evaluation_cohort_version_id)
+                if facts.evaluation_cohort_version_id is not None
+                else None
+            ),
+            "evaluation_cohort_fingerprint": facts.evaluation_cohort_fingerprint,
+            "evaluation_cohort_runtime_contract_id": (
+                str(facts.evaluation_cohort_runtime_contract_id)
+                if facts.evaluation_cohort_runtime_contract_id is not None
+                else None
+            ),
+            "evaluation_cohort_runtime_fingerprint": (
+                facts.evaluation_cohort_runtime_fingerprint
+            ),
+            "dataset_gate_assessment_id": (
+                str(facts.dataset_gate_assessment_id)
+                if facts.dataset_gate_assessment_id is not None
+                else None
+            ),
+            "dataset_gate_fingerprint": facts.dataset_gate_fingerprint,
             "source_merge_execution_fingerprint": merge.execution_fingerprint,
             "output_payload_contract_version_id": str(
                 facts.payload_pins.portfolio_cell_payload_contract_version_id
@@ -699,6 +854,16 @@ def build_suite_runtime_preflight(
             "compiled_graph_fingerprint": facts.graph_fingerprint,
             "requested_range": request.requested_range,
             "environment_fingerprint": request.environment_fingerprint,
+            "evaluation_cohort_version_id": (
+                str(facts.evaluation_cohort_version_id)
+                if facts.evaluation_cohort_version_id is not None
+                else None
+            ),
+            "evaluation_cohort_fingerprint": facts.evaluation_cohort_fingerprint,
+            "evaluation_cohort_runtime_fingerprint": (
+                facts.evaluation_cohort_runtime_fingerprint
+            ),
+            "dataset_gate_fingerprint": facts.dataset_gate_fingerprint,
             "work": [
                 {
                     "occurrence_kind": item.occurrence_kind,
@@ -718,6 +883,26 @@ def build_suite_runtime_preflight(
             "catalog_release_id": facts.catalog_release_id,
             "execution_data_context_fingerprint": facts.execution_data_context_fingerprint,
             "effective_range": facts.effective_range,
+            "evaluation_cohort_version_id": (
+                str(facts.evaluation_cohort_version_id)
+                if facts.evaluation_cohort_version_id is not None
+                else None
+            ),
+            "evaluation_cohort_fingerprint": facts.evaluation_cohort_fingerprint,
+            "evaluation_cohort_runtime_contract_id": (
+                str(facts.evaluation_cohort_runtime_contract_id)
+                if facts.evaluation_cohort_runtime_contract_id is not None
+                else None
+            ),
+            "evaluation_cohort_runtime_fingerprint": (
+                facts.evaluation_cohort_runtime_fingerprint
+            ),
+            "dataset_gate_assessment_id": (
+                str(facts.dataset_gate_assessment_id)
+                if facts.dataset_gate_assessment_id is not None
+                else None
+            ),
+            "dataset_gate_fingerprint": facts.dataset_gate_fingerprint,
             "payload_pins": facts.payload_pins,
             "typed_work_count": typed_count,
             "graph_consumer_count": len(work),
@@ -737,7 +922,7 @@ def build_suite_runtime_preflight(
 
 
 def _load_suite_header(
-    connection: Connection, research_suite_id: uuid.UUID
+    connection: Connection, request: SuiteRuntimePlanRequest
 ) -> RowMapping:
     rows = connection.execute(
         text(
@@ -755,7 +940,7 @@ def _load_suite_header(
                    suite_artifact.semantic_fingerprint
                      AS suite_artifact_semantic_fingerprint,
                    graph.artifact_id AS compiled_graph_artifact_id,
-                   graph.graph_fingerprint,graph.catalog_release_id,
+                   graph.graph_fingerprint,graph.catalog_release_id,graph.frequency,
                    graph.contract_version AS graph_contract_version,
                    graph.strategy_branch_count,graph.aggregation_instance_count,
                    graph.occurrence_count,graph_artifact.artifact_type
@@ -773,7 +958,23 @@ def _load_suite_header(
                    risk.input_count AS execution_input_count,
                    risk.contract_version AS risk_contract_version,
                    risk_artifact.artifact_type AS risk_artifact_type,
-                   risk_artifact.status AS risk_artifact_status
+                   risk_artifact.status AS risk_artifact_status,
+                   cohort.evaluation_cohort_version_id,
+                   cohort.artifact_id AS evaluation_cohort_artifact_id,
+                   cohort.cohort_fingerprint AS evaluation_cohort_fingerprint,
+                   cohort.research_tier AS evaluation_cohort_research_tier,
+                   cohort.frequency AS evaluation_cohort_frequency,
+                   cohort.warmup_start AS cohort_warmup_start,
+                   cohort.evaluation_start AS cohort_evaluation_start,
+                   cohort.evaluation_end AS cohort_evaluation_end,
+                   cohort_artifact.status AS evaluation_cohort_artifact_status,
+                   runtime_contract.evaluation_cohort_runtime_contract_id,
+                   runtime_contract.runtime_fingerprint AS
+                     evaluation_cohort_runtime_fingerprint,
+                   runtime_contract.dataset_gate_assessment_id,
+                   runtime_contract.dataset_gate_fingerprint,
+                   runtime_contract.ranking_eligibility AS runtime_ranking_eligibility,
+                   runtime_artifact.status AS cohort_runtime_artifact_status
               FROM experiment.v022_research_suite suite
               JOIN lineage.artifact suite_artifact
                 ON suite_artifact.artifact_id=suite.artifact_id
@@ -789,16 +990,29 @@ def _load_suite_header(
                 ON risk.compiled_research_graph_id=graph.compiled_research_graph_id
               JOIN lineage.artifact risk_artifact
                 ON risk_artifact.artifact_id=risk.artifact_id
+              LEFT JOIN experiment.v022_research_suite_evaluation_cohort_binding
+                suite_cohort
+                ON suite_cohort.research_suite_id=suite.research_suite_id
+              LEFT JOIN experiment.v022_evaluation_cohort_version cohort
+                ON cohort.evaluation_cohort_version_id=
+                   suite_cohort.evaluation_cohort_version_id
+              LEFT JOIN lineage.artifact cohort_artifact
+                ON cohort_artifact.artifact_id=cohort.artifact_id
+              LEFT JOIN experiment.v022_evaluation_cohort_runtime_contract runtime_contract
+                ON runtime_contract.evaluation_cohort_version_id=
+                   cohort.evaluation_cohort_version_id
+              LEFT JOIN lineage.artifact runtime_artifact
+                ON runtime_artifact.artifact_id=runtime_contract.artifact_id
              WHERE suite.research_suite_id=:suite
             """
         ),
-        {"suite": research_suite_id},
+        {"suite": request.research_suite_id},
     ).mappings().all()
     if len(rows) != 1:
         _fail(
             "v022_suite_runtime_identity_not_unique",
             "Runtime request requires exactly one immutable Suite closure",
-            research_suite_id=research_suite_id,
+            research_suite_id=request.research_suite_id,
             match_count=len(rows),
         )
     row = rows[0]
@@ -827,11 +1041,46 @@ def _load_suite_header(
         or row["aggregation_instance_count"] < 1
         or row["occurrence_count"] < 1
         or row["execution_input_count"] < 1
+        or (
+            row["evaluation_cohort_version_id"] is not None
+            and (
+                row["evaluation_cohort_artifact_status"] != "published"
+                or row["evaluation_cohort_frequency"] != row["frequency"]
+                or row["cohort_evaluation_start"] > row["cohort_evaluation_end"]
+                 or row["cohort_warmup_start"] >= row["cohort_evaluation_start"]
+                 or row["cohort_runtime_artifact_status"] != "published"
+                 or row["evaluation_cohort_runtime_contract_id"] is None
+                 or row["runtime_ranking_eligibility"]
+                    != row["evaluation_cohort_research_tier"]
+                 or not _is_hash(row["evaluation_cohort_runtime_fingerprint"])
+                 or not _is_hash(row["dataset_gate_fingerprint"])
+             )
+        )
     ):
         _fail(
             "v022_suite_runtime_identity_invalid",
             "Suite, Graph, Catalog .6, or Risk Context is not exact and published",
         )
+    if (
+        request.evaluation_cohort_version_id
+        != row["evaluation_cohort_version_id"]
+    ):
+        _fail(
+            "v022_suite_evaluation_cohort_binding_mismatch",
+            "Runtime request must name the exact Evaluation Cohort bound to the Suite",
+        )
+    if row["evaluation_cohort_version_id"] is not None:
+        requested_start, requested_end = _strict_range(
+            request.requested_range, label="requested"
+        )
+        if (
+            requested_start != row["cohort_evaluation_start"]
+            or requested_end != row["cohort_evaluation_end"]
+        ):
+            _fail(
+                "v022_evaluation_cohort_range_mismatch",
+                "Runtime requested range must exactly equal the bound Cohort evaluation range",
+            )
     return row
 
 
@@ -1003,12 +1252,36 @@ def _load_runtime_aggregations(
                    instance.aggregation_version_id,
                    version.artifact_id AS aggregation_version_artifact_id,
                    instance.parameter_preset_version_id,
+                   instance.target_version_id,
+                   target.artifact_id AS target_version_artifact_id,
+                   target.semantics AS target_semantics,
+                   instance.training_preset_version_id,
+                   training.artifact_id AS training_preset_version_artifact_id,
+                   ensemble_binding.ensemble_spec_id,
+                   ensemble.artifact_id AS ensemble_spec_artifact_id,
+                   ensemble.ensemble_fingerprint,
+                   ensemble.ensemble_document,
                    instance.instance_fingerprint,
                    instance.output_payload_contract_version_id,
-                   version.execution_mode,version_artifact.status AS version_status,
+                   version.execution_mode,version.implementation_key,
+                   version.aggregation_family_id,
+                   version_artifact.status AS version_status,
                    component.component_artifact_id,
-                   coalesce(preset.semantics,'{}'::jsonb) AS resolved_parameters,
-                   preset_artifact.status AS preset_status
+                   CASE WHEN version.execution_mode='supervised' AND
+                                  ensemble.ensemble_spec_id IS NOT NULL
+                        THEN ensemble.ensemble_document
+                        WHEN version.execution_mode='supervised'
+                        THEN coalesce(training.semantics,'{}'::jsonb)
+                        ELSE coalesce(preset.semantics,'{}'::jsonb)
+                    END AS resolved_parameters,
+                   preset_artifact.status AS preset_status,
+                   target_artifact.status AS target_status,
+                   target_definition.aggregation_family_id AS target_family_id,
+                   target_component.component_artifact_id AS target_component_id,
+                   training_artifact.status AS training_status,
+                   training_definition.aggregation_family_id AS training_family_id,
+                   training_component.component_artifact_id AS training_component_id,
+                   ensemble_artifact.status AS ensemble_status
               FROM workspace.compiled_aggregation_instance instance
               JOIN workspace.compiled_research_graph graph
                 ON graph.compiled_research_graph_id=
@@ -1026,24 +1299,48 @@ def _load_runtime_aggregations(
                    instance.parameter_preset_version_id
               LEFT JOIN lineage.artifact preset_artifact
                 ON preset_artifact.artifact_id=preset.artifact_id
+              LEFT JOIN aggregation.target_version target
+                ON target.target_version_id=instance.target_version_id
+              LEFT JOIN aggregation.target_definition target_definition
+                ON target_definition.target_definition_id=
+                   target.target_definition_id
+              LEFT JOIN lineage.artifact target_artifact
+                ON target_artifact.artifact_id=target.artifact_id
+              LEFT JOIN workspace.v022_catalog_release_component target_component
+                ON target_component.catalog_release_id=graph.catalog_release_id
+               AND target_component.component_artifact_id=target.artifact_id
+               AND target_component.component_kind='aggregation_target_version'
+              LEFT JOIN aggregation.training_preset_version training
+                ON training.training_preset_version_id=
+                   instance.training_preset_version_id
+              LEFT JOIN aggregation.training_preset_definition training_definition
+                ON training_definition.training_preset_definition_id=
+                   training.training_preset_definition_id
+              LEFT JOIN lineage.artifact training_artifact
+                ON training_artifact.artifact_id=training.artifact_id
+              LEFT JOIN workspace.v022_catalog_release_component training_component
+                ON training_component.catalog_release_id=graph.catalog_release_id
+               AND training_component.component_artifact_id=training.artifact_id
+               AND training_component.component_kind=
+                   'aggregation_training_preset_version'
+              LEFT JOIN workspace.v022_compiled_trainable_ensemble_binding
+                ensemble_binding
+                ON ensemble_binding.compiled_aggregation_instance_id=
+                   instance.compiled_aggregation_instance_id
+              LEFT JOIN aggregation.v022_trainable_ensemble_spec ensemble
+                ON ensemble.ensemble_spec_id=ensemble_binding.ensemble_spec_id
+              LEFT JOIN lineage.artifact ensemble_artifact
+                ON ensemble_artifact.artifact_id=ensemble.artifact_id
              WHERE instance.compiled_research_graph_id=:graph
              ORDER BY instance.compiled_aggregation_instance_id
             """
         ),
         {"graph": compiled_research_graph_id},
     ).mappings().all()
-    if not rows or any(
-        row["execution_mode"] != "deterministic"
-        or row["version_status"] != "published"
-        or (
-            row["parameter_preset_version_id"] is not None
-            and row["preset_status"] != "published"
-        )
-        for row in rows
-    ):
+    if not rows or any(not _runtime_aggregation_row_valid(row) for row in rows):
         _fail(
             "v022_runtime_aggregation_catalog_invalid",
-            "Runtime Aggregations must be exact published deterministic .6 components",
+            "Runtime Aggregations are not exact published Catalog components",
         )
     contract_count = connection.scalar(
         text(
@@ -1099,6 +1396,121 @@ def _load_runtime_aggregations(
             "Compiled Aggregation output is not exact final_signal_numeric v1",
         )
     instance_ids = tuple(row["compiled_aggregation_instance_id"] for row in rows)
+    member_rows = connection.execute(
+        text(
+            """
+            SELECT binding.compiled_aggregation_instance_id,
+                   member.ordinal,member.target_group_ordinal,
+                   member.member_ordinal_within_target,
+                   member.target_version_id,target.artifact_id AS target_artifact_id,
+                   target_definition.target_key,target.semantics AS target_semantics,
+                   target_artifact.status AS target_status,
+                   target_definition.aggregation_family_id AS target_family_id,
+                   target_component.component_artifact_id AS target_component_id,
+                   member.training_preset_version_id,
+                   training.artifact_id AS training_artifact_id,
+                   training_definition.training_preset_key,
+                   training.semantics AS training_semantics,
+                   training_artifact.status AS training_status,
+                   training_definition.aggregation_family_id AS training_family_id,
+                   training_component.component_artifact_id AS training_component_id,
+                   version.aggregation_family_id
+              FROM workspace.v022_compiled_trainable_ensemble_binding binding
+              JOIN workspace.compiled_aggregation_instance instance
+                ON instance.compiled_aggregation_instance_id=
+                   binding.compiled_aggregation_instance_id
+              JOIN workspace.compiled_research_graph graph
+                ON graph.compiled_research_graph_id=instance.compiled_research_graph_id
+              JOIN aggregation.aggregation_version version
+                ON version.aggregation_version_id=instance.aggregation_version_id
+              JOIN aggregation.v022_trainable_ensemble_member member
+                ON member.ensemble_spec_id=binding.ensemble_spec_id
+              JOIN aggregation.target_version target
+                ON target.target_version_id=member.target_version_id
+              JOIN aggregation.target_definition target_definition
+                ON target_definition.target_definition_id=target.target_definition_id
+              JOIN lineage.artifact target_artifact
+                ON target_artifact.artifact_id=target.artifact_id
+              JOIN workspace.v022_catalog_release_component target_component
+                ON target_component.catalog_release_id=graph.catalog_release_id
+               AND target_component.component_artifact_id=target.artifact_id
+               AND target_component.component_kind='aggregation_target_version'
+              JOIN aggregation.training_preset_version training
+                ON training.training_preset_version_id=
+                   member.training_preset_version_id
+              JOIN aggregation.training_preset_definition training_definition
+                ON training_definition.training_preset_definition_id=
+                   training.training_preset_definition_id
+              JOIN lineage.artifact training_artifact
+                ON training_artifact.artifact_id=training.artifact_id
+              JOIN workspace.v022_catalog_release_component training_component
+                ON training_component.catalog_release_id=graph.catalog_release_id
+               AND training_component.component_artifact_id=training.artifact_id
+               AND training_component.component_kind=
+                   'aggregation_training_preset_version'
+             WHERE binding.compiled_aggregation_instance_id IN :instances
+             ORDER BY binding.compiled_aggregation_instance_id,member.ordinal
+            """
+        ).bindparams(bindparam("instances", expanding=True)),
+        {"instances": instance_ids},
+    ).mappings().all()
+    grouped_members: dict[
+        uuid.UUID, list[RuntimeAggregationEnsembleMember]
+    ] = {item: [] for item in instance_ids}
+    for member in member_rows:
+        if (
+            member["target_status"] != "published"
+            or member["training_status"] != "published"
+            or member["target_family_id"] != member["aggregation_family_id"]
+            or member["training_family_id"] != member["aggregation_family_id"]
+            or member["target_component_id"] is None
+            or member["training_component_id"] is None
+        ):
+            _fail(
+                "v022_runtime_aggregation_ensemble_member_invalid",
+                "Trainable Ensemble member is not an exact published Catalog component",
+            )
+        grouped_members[member["compiled_aggregation_instance_id"]].append(
+            RuntimeAggregationEnsembleMember(
+                ordinal=member["ordinal"],
+                target_group_ordinal=member["target_group_ordinal"],
+                member_ordinal_within_target=member[
+                    "member_ordinal_within_target"
+                ],
+                target_version_id=member["target_version_id"],
+                target_version_artifact_id=member["target_artifact_id"],
+                target_key=member["target_key"],
+                target_semantics=member["target_semantics"],
+                training_preset_version_id=member[
+                    "training_preset_version_id"
+                ],
+                training_preset_version_artifact_id=member[
+                    "training_artifact_id"
+                ],
+                training_preset_key=member["training_preset_key"],
+                training_preset_semantics=member["training_semantics"],
+            )
+        )
+    for row in rows:
+        members = grouped_members[row["compiled_aggregation_instance_id"]]
+        if row["ensemble_spec_id"] is None:
+            if members:
+                _fail(
+                    "v022_runtime_aggregation_ensemble_member_invalid",
+                    "Direct Aggregation cannot load internal Ensemble members",
+                )
+            continue
+        document = row["ensemble_document"]
+        expected_count = document.get("member_count") if isinstance(document, dict) else None
+        if (
+            not 2 <= len(members) <= 12
+            or tuple(item.ordinal for item in members) != tuple(range(len(members)))
+            or expected_count != len(members)
+        ):
+            _fail(
+                "v022_runtime_aggregation_ensemble_member_invalid",
+                "Trainable Ensemble member closure is incomplete or non-contiguous",
+            )
     input_rows = connection.execute(
         text(
             """
@@ -1137,9 +1549,66 @@ def _load_runtime_aggregations(
             row["resolved_parameters"],
             row["output_payload_contract_version_id"],
             tuple(grouped[row["compiled_aggregation_instance_id"]]),
+            execution_mode=row["execution_mode"],
+            implementation_key=row["implementation_key"],
+            target_version_id=row["target_version_id"],
+            target_version_artifact_id=row["target_version_artifact_id"],
+            target_semantics=row["target_semantics"],
+            training_preset_version_id=row["training_preset_version_id"],
+            training_preset_version_artifact_id=row[
+                "training_preset_version_artifact_id"
+            ],
+            ensemble_spec_id=row["ensemble_spec_id"],
+            ensemble_spec_artifact_id=row["ensemble_spec_artifact_id"],
+            ensemble_fingerprint=row["ensemble_fingerprint"],
+            ensemble_document=row["ensemble_document"],
+            ensemble_members=tuple(
+                grouped_members[row["compiled_aggregation_instance_id"]]
+            ),
         )
         for row in rows
     )
+
+
+def _runtime_aggregation_row_valid(row: RowMapping) -> bool:
+    if row["version_status"] != "published":
+        return False
+    if row["execution_mode"] == "deterministic":
+        return (
+            row["target_version_id"] is None
+            and row["training_preset_version_id"] is None
+            and row["ensemble_spec_id"] is None
+            and (
+                row["parameter_preset_version_id"] is None
+                or row["preset_status"] == "published"
+            )
+        )
+    if row["execution_mode"] == "supervised":
+        if row["ensemble_spec_id"] is not None:
+            return (
+                row["parameter_preset_version_id"] is None
+                and row["target_version_id"] is None
+                and row["training_preset_version_id"] is None
+                and row["ensemble_spec_artifact_id"] is not None
+                and row["ensemble_status"] == "published"
+                and row["ensemble_fingerprint"] is not None
+                and row["ensemble_document"] is not None
+            )
+        return (
+            row["parameter_preset_version_id"] is None
+            and row["target_version_id"] is not None
+            and row["target_version_artifact_id"] is not None
+            and row["target_status"] == "published"
+            and row["target_family_id"] == row["aggregation_family_id"]
+            and row["target_component_id"] is not None
+            and row["training_preset_version_id"] is not None
+            and row["training_preset_version_artifact_id"] is not None
+            and row["training_status"] == "published"
+            and row["training_family_id"] == row["aggregation_family_id"]
+            and row["training_component_id"] is not None
+            and row["ensemble_spec_id"] is None
+        )
+    return False
 
 
 def _load_runtime_branches(
@@ -1167,6 +1636,9 @@ def _load_runtime_branches(
                    binding.compiled_defense_execution_context_id,
                    binding.defense_execution_context_artifact_id,
                    binding.defense_execution_context_fingerprint,
+                   experiment.v022_graph_uses_composed_defense(
+                     branch.compiled_research_graph_id
+                   ) AS uses_composed_defense,
                    defense_context_artifact.status AS defense_context_status,
                    package_artifact.status AS defense_package_status
               FROM experiment.v022_research_suite_branch suite_branch
@@ -1186,7 +1658,7 @@ def _load_runtime_branches(
                    preset.strategy_parameter_preset_version_id
               JOIN lineage.artifact preset_artifact
                 ON preset_artifact.artifact_id=preset_version.artifact_id
-              JOIN experiment.v022_configuration_execution_context_binding binding
+              LEFT JOIN experiment.v022_configuration_execution_context_binding binding
                 ON binding.configuration_snapshot_id=
                    suite_branch.configuration_snapshot_id
               LEFT JOIN lineage.artifact defense_context_artifact
@@ -1207,16 +1679,7 @@ def _load_runtime_branches(
         )
     result: list[RuntimeBranch] = []
     for row in rows:
-        if (
-            row["snapshot_status"] != "published"
-            or row["preset_status"] != "published"
-            or row["compiled_execution_data_context_id"]
-            != header["compiled_execution_data_context_id"]
-            or row["execution_data_context_artifact_id"]
-            != header["execution_data_context_artifact_id"]
-            or row["execution_data_context_fingerprint"]
-            != header["execution_data_context_fingerprint"]
-        ):
+        if not _runtime_branch_risk_context_valid(row, header):
             _fail(
                 "v022_runtime_branch_context_invalid",
                 "Suite Branch Snapshot, Preset, or Risk Context is not exact and published",
@@ -1277,6 +1740,32 @@ def _load_runtime_branches(
             )
         )
     return tuple(result)
+
+
+def _runtime_branch_risk_context_valid(
+    row: RowMapping | Mapping[str, object],
+    header: RowMapping | Mapping[str, object],
+) -> bool:
+    if row["snapshot_status"] != "published" or row["preset_status"] != "published":
+        return False
+    binding_keys = (
+        "compiled_execution_data_context_id",
+        "execution_data_context_artifact_id",
+        "execution_data_context_fingerprint",
+    )
+    if not row["uses_composed_defense"]:
+        # Legacy/simple Defense Catalogs deliberately publish configuration
+        # snapshots without an execution-context binding.  The Suite header
+        # still freezes the exact risk context used by all runtime work.
+        return all(row[key] is None for key in binding_keys)
+    return (
+        row["compiled_execution_data_context_id"]
+        == header["compiled_execution_data_context_id"]
+        and row["execution_data_context_artifact_id"]
+        == header["execution_data_context_artifact_id"]
+        and row["execution_data_context_fingerprint"]
+        == header["execution_data_context_fingerprint"]
+    )
 
 
 def _load_runtime_cells(
@@ -1676,9 +2165,16 @@ def _load_exact_source_materializations(
             {
                 "node": occurrence.compiled_graph_node_id,
                 "output_port": occurrence.output_port_key,
-                "requested_range": _plain_json(request.requested_range),
-                "executor": request.executor_version,
-                "environment": request.environment_fingerprint,
+                "requested_range": _plain_json(
+                    request.materialization_range or request.requested_range
+                ),
+                "executor": (
+                    request.source_executor_version or request.executor_version
+                ),
+                "environment": (
+                    request.source_environment_fingerprint
+                    or request.environment_fingerprint
+                ),
                 "contract": occurrence.payload_contract_version_id,
                 "encoding": payload_pins.physical_encoding_version_id,
                 "release": header["catalog_release_id"],
@@ -1773,9 +2269,10 @@ def _validate_manifest_structure_row(
         )
 
 
-def _effective_range(
+def _exact_runtime_range(
     requested_range: dict[str, object],
     *,
+    cohort_warmup_range: dict[str, object] | None,
     execution_inputs: tuple[tuple[date, date], ...],
     cells: tuple[RuntimeCell, ...],
     materializations: tuple[ExactSourceMaterialization, ...],
@@ -1783,24 +2280,60 @@ def _effective_range(
     requested_start, requested_end = _strict_range(
         requested_range, label="requested"
     )
-    starts = [requested_start]
-    ends = [requested_end]
-    starts.extend(item[0] for item in execution_inputs)
-    ends.extend(item[1] for item in execution_inputs)
-    starts.extend(item.evaluation_data_coverage_start for item in cells)
-    ends.extend(item.evaluation_data_coverage_end for item in cells)
-    starts.extend(item.coverage_start for item in materializations)
-    ends.extend(item.coverage_end for item in materializations)
-    effective_start = max(starts)
-    effective_end = min(ends)
-    if effective_start > effective_end:
+    required_input_start = requested_start
+    if cohort_warmup_range is not None:
+        warmup_start, warmup_end = _strict_range(
+            cohort_warmup_range, label="cohort_warmup"
+        )
+        if warmup_end != requested_end or warmup_start >= requested_start:
+            _fail(
+                "v022_evaluation_cohort_range_invalid",
+                "Evaluation Cohort warmup and evaluation boundaries are inconsistent",
+            )
+        required_input_start = warmup_start
+    insufficient_inputs = [
+        (start, end)
+        for start, end in execution_inputs
+        if start > required_input_start or end < requested_end
+    ]
+    if insufficient_inputs:
         _fail(
-            "v022_suite_runtime_common_interval_empty",
-            "Requested, Risk, source, and evaluation inputs have no common interval",
+            "v022_evaluation_input_coverage_insufficient",
+            "Execution inputs do not cover the frozen warmup and evaluation interval",
+            required_start=required_input_start,
+            required_end=requested_end,
+            insufficient_count=len(insufficient_inputs),
+        )
+    insufficient_cells = [
+        item
+        for item in cells
+        if item.evaluation_data_coverage_start > requested_start
+        or item.evaluation_data_coverage_end < requested_end
+    ]
+    if insufficient_cells:
+        _fail(
+            "v022_evaluation_context_coverage_insufficient",
+            "Portfolio evaluation inputs do not cover the frozen evaluation interval",
+            required_start=requested_start,
+            required_end=requested_end,
+            insufficient_count=len(insufficient_cells),
+        )
+    insufficient_sources = [
+        item
+        for item in materializations
+        if item.coverage_start > requested_start or item.coverage_end < requested_end
+    ]
+    if insufficient_sources:
+        _fail(
+            "v022_source_materialization_coverage_insufficient",
+            "Source materializations do not cover the frozen evaluation interval",
+            required_start=requested_start,
+            required_end=requested_end,
+            insufficient_count=len(insufficient_sources),
         )
     return {
-        "start": effective_start.isoformat(),
-        "end": effective_end.isoformat(),
+        "start": requested_start.isoformat(),
+        "end": requested_end.isoformat(),
     }
 
 
@@ -1863,6 +2396,11 @@ def _new_work(
         {
             "work_semantic_identity": semantic,
             "requested_range": request.requested_range,
+            "evaluation_cohort_version_id": (
+                str(request.evaluation_cohort_version_id)
+                if request.evaluation_cohort_version_id is not None
+                else None
+            ),
             "executor_version": request.executor_version,
             "environment_fingerprint": request.environment_fingerprint,
         }
@@ -1979,10 +2517,10 @@ def _validate_request(
     effective_start, effective_end = _strict_range(
         facts.effective_range, label="effective"
     )
-    if effective_start < requested_start or effective_end > requested_end:
+    if effective_start != requested_start or effective_end != requested_end:
         _fail(
-            "v022_suite_runtime_effective_range_outside_request",
-            "Effective range must be fully contained by the requested range",
+            "v022_suite_runtime_effective_range_mismatch",
+            "Effective range must exactly equal the frozen requested range",
             requested_start=requested_start,
             requested_end=requested_end,
             effective_start=effective_start,
@@ -1990,6 +2528,7 @@ def _validate_request(
         )
     for value in (
         request.environment_fingerprint,
+        request.source_environment_fingerprint or request.environment_fingerprint,
         facts.suite_fingerprint,
         facts.graph_fingerprint,
         facts.execution_data_context_fingerprint,
@@ -1998,6 +2537,35 @@ def _validate_request(
             _fail(
                 "v022_suite_runtime_fingerprint_invalid",
                 "Runtime immutable fingerprints must be lowercase SHA-256 values",
+            )
+    if facts.evaluation_cohort_version_id is not None:
+        if (
+            request.evaluation_cohort_version_id
+            != facts.evaluation_cohort_version_id
+            or facts.evaluation_cohort_research_tier
+            not in {"rankable_research", "exploratory_only"}
+            or facts.evaluation_cohort_frequency not in {"weekly", "monthly"}
+            or facts.evaluation_cohort_fingerprint is None
+            or not _is_hash(facts.evaluation_cohort_fingerprint)
+            or facts.evaluation_cohort_runtime_contract_id is None
+            or facts.evaluation_cohort_runtime_fingerprint is None
+            or not _is_hash(facts.evaluation_cohort_runtime_fingerprint)
+            or facts.dataset_gate_assessment_id is None
+            or facts.dataset_gate_fingerprint is None
+            or not _is_hash(facts.dataset_gate_fingerprint)
+        ):
+            _fail(
+                "v022_evaluation_cohort_identity_invalid",
+                "Runtime requires one exact published Evaluation Cohort identity",
+            )
+        if (
+            request.materialization_range is None
+            or request.materialization_range
+            != facts.evaluation_cohort_warmup_range
+        ):
+            _fail(
+                "v022_evaluation_cohort_materialization_range_mismatch",
+                "Source materialization must use the exact Cohort warmup interval",
             )
     if facts.expected_branch_count < 1 or facts.expected_cell_count < 1:
         _fail(

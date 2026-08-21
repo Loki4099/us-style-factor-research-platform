@@ -77,6 +77,13 @@ class _ConfigurationExecutionContextBinding:
         return tuple(result)
 
 
+@dataclass(frozen=True, slots=True)
+class _ConfigurationEnsembleBinding:
+    artifact_id: uuid.UUID
+    semantic_document: dict[str, Any]
+    display_document: dict[str, Any]
+
+
 EvidenceClass = Literal[
     "walk_forward_backtest",
     "locked_historical_test",
@@ -133,6 +140,7 @@ class ConfigurationSnapshotService:
         with self._engine.connect() as connection:
             branch = _branch(connection, compiled_strategy_branch_id)
             direct_inputs = _direct_inputs(connection, compiled_strategy_branch_id)
+            ensemble = _configuration_ensemble_binding(connection, branch)
             composed = _graph_uses_composed_defense(
                 connection, cast(uuid.UUID, branch["compiled_research_graph_id"])
             )
@@ -145,7 +153,12 @@ class ConfigurationSnapshotService:
                     compiled_defense_execution_context_id
                 ),
             )
-        semantic = _semantic_document(branch, direct_inputs, execution_policy_document)
+        semantic = _semantic_document(
+            branch,
+            direct_inputs,
+            execution_policy_document,
+            ensemble=ensemble,
+        )
         if binding is not None:
             semantic["execution_contexts"] = binding.document
         fingerprint = sha256_hexdigest(semantic)
@@ -157,7 +170,7 @@ class ConfigurationSnapshotService:
                 "New Configuration Snapshots require an exact Strategy "
                 "Parameter Preset binding"
             )
-        display = _display_document(branch, direct_inputs)
+        display = _display_document(branch, direct_inputs, ensemble=ensemble)
         snapshot_id = uuid.uuid5(
             uuid.NAMESPACE_URL,
             f"bird:v0.22:research-configuration:{fingerprint}",
@@ -175,6 +188,11 @@ class ConfigurationSnapshotService:
             )
         if binding is not None:
             dependencies.extend(binding.dependencies())
+        # The compiled Graph Artifact already owns the exact Ensemble Spec as
+        # a direct dependency.  Keep the Configuration Snapshot's historic
+        # dependency closure exact (Graph + Strategy preset + execution
+        # contexts); the Snapshot semantic document freezes the Ensemble ID,
+        # Artifact ID, fingerprint, and complete member specification.
         publication = ArtifactService(self._engine).publish(
             artifact_type="v022_research_configuration_snapshot",
             artifact_key=fingerprint,
@@ -377,6 +395,8 @@ class CommonEvaluationPanelService:
         observations: Sequence[PanelObservation],
         panel_document: dict[str, Any],
         dependencies: tuple[DependencyInput, ...] = (),
+        evaluation_cohort_version_id: uuid.UUID | None = None,
+        evaluation_cohort_fingerprint: str | None = None,
     ) -> CommonPanelPublication:
         members = tuple(observations)
         _validate_evidence_class(evidence_class)
@@ -388,6 +408,10 @@ class CommonEvaluationPanelService:
             raise ValueError("Common Evaluation Panel observations must use canonical order")
         if len(members) != len(set(members)):
             raise ValueError("Common Evaluation Panel observations must be unique")
+        if (evaluation_cohort_version_id is None) != (
+            evaluation_cohort_fingerprint is None
+        ):
+            raise ValueError("Evaluation Cohort identity must be complete")
         semantic = {
             "contract_version": "v0.22.0",
             "evidence_class": evidence_class,
@@ -400,6 +424,11 @@ class CommonEvaluationPanelService:
                 for item in members
             ],
         }
+        if evaluation_cohort_version_id is not None:
+            semantic["evaluation_cohort"] = {
+                "evaluation_cohort_version_id": evaluation_cohort_version_id,
+                "cohort_fingerprint": evaluation_cohort_fingerprint,
+            }
         fingerprint = sha256_hexdigest(semantic)
         existing = self._existing(fingerprint)
         if existing is not None:
@@ -420,6 +449,8 @@ class CommonEvaluationPanelService:
                 evidence_class=evidence_class,
                 observations=members,
                 panel_document=panel_document,
+                evaluation_cohort_version_id=evaluation_cohort_version_id,
+                evaluation_cohort_fingerprint=evaluation_cohort_fingerprint,
             ),
         )
         if publication.reused:
@@ -435,6 +466,45 @@ class CommonEvaluationPanelService:
             members,
             panel_document,
             False,
+        )
+
+    def existing_for_evaluation_cohort(
+        self,
+        *,
+        evaluation_cohort_version_id: uuid.UUID,
+        evaluation_cohort_fingerprint: str,
+    ) -> CommonPanelPublication | None:
+        """Resolve a published Cohort Panel without scanning its member rows."""
+
+        with self._engine.connect() as connection:
+            row = (
+                connection.execute(
+                    text(
+                        "SELECT panel.*,artifact.status "
+                        "FROM experiment.v022_common_evaluation_panel panel "
+                        "JOIN lineage.artifact artifact "
+                        "ON artifact.artifact_id=panel.artifact_id "
+                        "WHERE panel.evaluation_cohort_version_id=:cohort"
+                    ),
+                    {"cohort": evaluation_cohort_version_id},
+                )
+                .mappings()
+                .one_or_none()
+            )
+        if row is None:
+            return None
+        if row["status"] != "published":
+            raise ValueError("Common Evaluation Panel Artifact is not published")
+        if row["evaluation_cohort_fingerprint"] != evaluation_cohort_fingerprint:
+            raise ValueError("Common Evaluation Panel Cohort fingerprint differs")
+        return CommonPanelPublication(
+            row["common_evaluation_panel_id"],
+            row["artifact_id"],
+            row["panel_fingerprint"],
+            cast(EvidenceClass, row["evidence_class"]),
+            (),
+            cast(dict[str, Any], row["panel_document"]),
+            True,
         )
 
     def _existing(self, fingerprint: str) -> CommonPanelPublication | None:
@@ -486,14 +556,18 @@ class CommonEvaluationPanelService:
         evidence_class: EvidenceClass,
         observations: tuple[PanelObservation, ...],
         panel_document: dict[str, Any],
+        evaluation_cohort_version_id: uuid.UUID | None,
+        evaluation_cohort_fingerprint: str | None,
     ) -> None:
         connection.execute(
             text(
                 """
                 INSERT INTO experiment.v022_common_evaluation_panel (
                   common_evaluation_panel_id,artifact_id,panel_fingerprint,evidence_class,
-                  observation_count,panel_document
-                ) VALUES (:id,:artifact,:fingerprint,:evidence_class,:count,CAST(:document AS jsonb))
+                  observation_count,panel_document,evaluation_cohort_version_id,
+                  evaluation_cohort_fingerprint
+                ) VALUES (:id,:artifact,:fingerprint,:evidence_class,:count,
+                          CAST(:document AS jsonb),:cohort,:cohort_fingerprint)
                 """
             ),
             {
@@ -503,21 +577,31 @@ class CommonEvaluationPanelService:
                 "evidence_class": evidence_class,
                 "count": len(observations),
                 "document": _json(panel_document),
+                "cohort": evaluation_cohort_version_id,
+                "cohort_fingerprint": evaluation_cohort_fingerprint,
             },
         )
-        for ordinal, item in enumerate(observations):
+        member_statement = text(
+            "INSERT INTO experiment.v022_common_evaluation_panel_member "
+            "(common_evaluation_panel_id,ordinal,decision_session,asset_key) "
+            "VALUES (:panel,:ordinal,:session,:asset)"
+        )
+        # A frozen S&P panel contains millions of members.  Preserve the exact
+        # canonical ordinals while avoiding one database round-trip per row.
+        batch_size = 10_000
+        for start in range(0, len(observations), batch_size):
+            batch = observations[start : start + batch_size]
             connection.execute(
-                text(
-                    "INSERT INTO experiment.v022_common_evaluation_panel_member "
-                    "(common_evaluation_panel_id,ordinal,decision_session,asset_key) "
-                    "VALUES (:panel,:ordinal,:session,:asset)"
-                ),
-                {
-                    "panel": panel_id,
-                    "ordinal": ordinal,
-                    "session": item.decision_session,
-                    "asset": item.asset_key,
-                },
+                member_statement,
+                [
+                    {
+                        "panel": panel_id,
+                        "ordinal": start + offset,
+                        "session": item.decision_session,
+                        "asset": item.asset_key,
+                    }
+                    for offset, item in enumerate(batch)
+                ],
             )
 
 
@@ -537,8 +621,14 @@ class ResultEvidenceService:
         quality_document: dict[str, Any],
         common_evaluation_panel_id: uuid.UUID | None = None,
         runtime_dependencies: tuple[DependencyInput, ...] = (),
+        evaluation_cohort_version_id: uuid.UUID | None = None,
+        evaluation_cohort_fingerprint: str | None = None,
     ) -> ResultEvidencePublication:
         _validate_evidence_class(evidence_class)
+        if (evaluation_cohort_version_id is None) != (
+            evaluation_cohort_fingerprint is None
+        ):
+            raise ValueError("Evaluation Cohort identity must be complete")
         with self._engine.connect() as connection:
             result = _published_artifact(connection, result_artifact_id, "Result")
             configuration = _configuration_identity(connection, configuration_snapshot_id)
@@ -575,6 +665,11 @@ class ResultEvidenceService:
                 for item, artifact in runtime
             ],
         }
+        if evaluation_cohort_version_id is not None:
+            semantic["evaluation_cohort"] = {
+                "evaluation_cohort_version_id": evaluation_cohort_version_id,
+                "cohort_fingerprint": evaluation_cohort_fingerprint,
+            }
         fingerprint = sha256_hexdigest(semantic)
         existing = self._existing(result_artifact_id)
         if existing is not None:
@@ -610,6 +705,8 @@ class ResultEvidenceService:
                 fingerprint=fingerprint,
                 evidence_document=evidence_document,
                 quality_document=quality_document,
+                evaluation_cohort_version_id=evaluation_cohort_version_id,
+                evaluation_cohort_fingerprint=evaluation_cohort_fingerprint,
             ),
         )
         if publication.reused:
@@ -675,6 +772,8 @@ class ResultEvidenceService:
         fingerprint: str,
         evidence_document: dict[str, Any],
         quality_document: dict[str, Any],
+        evaluation_cohort_version_id: uuid.UUID | None,
+        evaluation_cohort_fingerprint: str | None,
     ) -> None:
         connection.execute(
             text(
@@ -682,9 +781,11 @@ class ResultEvidenceService:
                 INSERT INTO experiment.v022_result_evidence_snapshot (
                   result_evidence_snapshot_id,artifact_id,result_artifact_id,
                   configuration_snapshot_id,common_evaluation_panel_id,evidence_class,
-                  evidence_fingerprint,evidence_document,quality_document
+                  evidence_fingerprint,evidence_document,quality_document,
+                  evaluation_cohort_version_id,evaluation_cohort_fingerprint
                 ) VALUES (:id,:artifact,:result,:configuration,:panel,:evidence_class,
-                          :fingerprint,CAST(:evidence AS jsonb),CAST(:quality AS jsonb))
+                          :fingerprint,CAST(:evidence AS jsonb),CAST(:quality AS jsonb),
+                          :cohort,:cohort_fingerprint)
                 """
             ),
             {
@@ -697,6 +798,8 @@ class ResultEvidenceService:
                 "fingerprint": fingerprint,
                 "evidence": _json(evidence_document),
                 "quality": _json(quality_document),
+                "cohort": evaluation_cohort_version_id,
+                "cohort_fingerprint": evaluation_cohort_fingerprint,
             },
         )
 
@@ -1026,10 +1129,126 @@ def _direct_inputs(connection: Connection, branch_id: uuid.UUID) -> tuple[RowMap
     )
 
 
+def _configuration_ensemble_binding(
+    connection: Connection,
+    branch: RowMapping,
+) -> _ConfigurationEnsembleBinding | None:
+    rows = tuple(
+        connection.execute(
+            text(
+                """
+                SELECT spec.ensemble_spec_id,spec.artifact_id,
+                       spec.ensemble_fingerprint,spec.artifact_semantic_fingerprint,
+                       spec.member_count,spec.target_group_count,spec.ensemble_document,
+                       artifact.semantic_fingerprint AS artifact_fingerprint,
+                       artifact.status AS artifact_status,
+                       member.ordinal,member.target_group_ordinal,
+                       member.member_ordinal_within_target,
+                       target_definition.target_key,target_definition.name AS target_name,
+                       target_version.version_number AS target_version_number,
+                       target_version.semantics AS target_semantics,
+                       training_definition.training_preset_key,
+                       training_definition.name AS training_preset_name,
+                       training_version.version_number AS training_preset_version_number,
+                       training_version.semantics AS training_preset_semantics
+                  FROM workspace.v022_compiled_trainable_ensemble_binding binding
+                  JOIN aggregation.v022_trainable_ensemble_spec spec
+                    ON spec.ensemble_spec_id=binding.ensemble_spec_id
+                  JOIN lineage.artifact artifact ON artifact.artifact_id=spec.artifact_id
+                  JOIN aggregation.v022_trainable_ensemble_member member
+                    ON member.ensemble_spec_id=spec.ensemble_spec_id
+                  JOIN aggregation.target_version target_version
+                    ON target_version.target_version_id=member.target_version_id
+                  JOIN aggregation.target_definition target_definition
+                    ON target_definition.target_definition_id=
+                       target_version.target_definition_id
+                  JOIN aggregation.training_preset_version training_version
+                    ON training_version.training_preset_version_id=
+                       member.training_preset_version_id
+                  JOIN aggregation.training_preset_definition training_definition
+                    ON training_definition.training_preset_definition_id=
+                       training_version.training_preset_definition_id
+                 WHERE binding.compiled_aggregation_instance_id=:instance
+                 ORDER BY member.ordinal
+                """
+            ),
+            {"instance": branch["compiled_aggregation_instance_id"]},
+        ).mappings()
+    )
+    if not rows:
+        return None
+    first = rows[0]
+    if first["artifact_status"] != "published":
+        raise ValueError("Trainable Ensemble Spec Artifact must be published")
+    document = cast(dict[str, Any], first["ensemble_document"])
+    if (
+        first["ensemble_fingerprint"] != sha256_hexdigest(document)
+        or first["artifact_semantic_fingerprint"] != first["artifact_fingerprint"]
+    ):
+        raise ValueError("Trainable Ensemble Spec identity drifted")
+    if (
+        len(rows) != first["member_count"]
+        or len({row["target_group_ordinal"] for row in rows})
+        != first["target_group_count"]
+        or tuple(row["ordinal"] for row in rows) != tuple(range(len(rows)))
+    ):
+        raise ValueError("Trainable Ensemble Spec member closure is incomplete")
+    semantic = {
+        "ensemble_spec_id": str(first["ensemble_spec_id"]),
+        "artifact_id": str(first["artifact_id"]),
+        "ensemble_fingerprint": first["ensemble_fingerprint"],
+        "specification": document,
+    }
+    display_groups: list[dict[str, Any]] = []
+    for target_ordinal in range(first["target_group_count"]):
+        members = tuple(
+            row for row in rows if row["target_group_ordinal"] == target_ordinal
+        )
+        if tuple(row["member_ordinal_within_target"] for row in members) != tuple(
+            range(len(members))
+        ):
+            raise ValueError("Trainable Ensemble Target member order is incomplete")
+        target = members[0]
+        display_groups.append(
+            {
+                "target_key": target["target_key"],
+                "target_name": target["target_name"],
+                "target_version_number": target["target_version_number"],
+                "target_semantics": target["target_semantics"],
+                "members": [
+                    {
+                        "training_preset_key": row["training_preset_key"],
+                        "training_preset_name": row["training_preset_name"],
+                        "training_preset_version_number": row[
+                            "training_preset_version_number"
+                        ],
+                        "training_preset_semantics": row[
+                            "training_preset_semantics"
+                        ],
+                    }
+                    for row in members
+                ],
+            }
+        )
+    return _ConfigurationEnsembleBinding(
+        artifact_id=cast(uuid.UUID, first["artifact_id"]),
+        semantic_document=semantic,
+        display_document={
+            "ensemble_fingerprint": first["ensemble_fingerprint"],
+            "member_count": first["member_count"],
+            "target_group_count": first["target_group_count"],
+            "combination_policy": document["combination_policy"],
+            "target_groups": display_groups,
+        },
+    )
+
+
 def _semantic_document(
     branch: RowMapping,
     inputs: tuple[RowMapping, ...],
     execution_policy: dict[str, Any],
+    *,
+    ensemble: _ConfigurationEnsembleBinding | None = None,
 ) -> dict[str, Any]:
     strategy = {
         "family_key": branch["strategy_family_key"],
@@ -1051,22 +1270,25 @@ def _semantic_document(
             "parameter_fingerprint": branch["strategy_parameter_fingerprint"],
             "resolved_parameters": branch["resolved_strategy_parameters"],
         }
+    aggregation: dict[str, Any] = {
+        "family_key": branch["aggregation_family_key"],
+        "version_id": str(branch["aggregation_version_id"]),
+        "version_fingerprint": branch["aggregation_version_fingerprint"],
+        "instance_fingerprint": branch["instance_fingerprint"],
+        "execution_mode": branch["execution_mode"],
+        "parameter_preset_version_id": _uuid(branch["parameter_preset_version_id"]),
+        "target_version_id": _uuid(branch["target_version_id"]),
+        "training_preset_version_id": _uuid(branch["training_preset_version_id"]),
+    }
+    if ensemble is not None:
+        aggregation["trainable_ensemble"] = ensemble.semantic_document
     return {
         "contract_version": "v0.22.0",
         "compiled_graph_fingerprint": branch["graph_fingerprint"],
         "asset_context_fingerprint": branch["asset_context_fingerprint"],
         "resolved_data_binding_fingerprint": branch["resolved_data_binding_fingerprint"],
         "frequency": branch["frequency"],
-        "aggregation": {
-            "family_key": branch["aggregation_family_key"],
-            "version_id": str(branch["aggregation_version_id"]),
-            "version_fingerprint": branch["aggregation_version_fingerprint"],
-            "instance_fingerprint": branch["instance_fingerprint"],
-            "execution_mode": branch["execution_mode"],
-            "parameter_preset_version_id": _uuid(branch["parameter_preset_version_id"]),
-            "target_version_id": _uuid(branch["target_version_id"]),
-            "training_preset_version_id": _uuid(branch["training_preset_version_id"]),
-        },
+        "aggregation": aggregation,
         "direct_inputs": [_input_semantic(item) for item in inputs],
         "strategy": strategy,
         "defense": (
@@ -1086,7 +1308,12 @@ def _semantic_document(
     }
 
 
-def _display_document(branch: RowMapping, inputs: tuple[RowMapping, ...]) -> dict[str, Any]:
+def _display_document(
+    branch: RowMapping,
+    inputs: tuple[RowMapping, ...],
+    *,
+    ensemble: _ConfigurationEnsembleBinding | None = None,
+) -> dict[str, Any]:
     strategy = {
         "name": branch["strategy_name"],
         "family_key": branch["strategy_family_key"],
@@ -1102,12 +1329,15 @@ def _display_document(branch: RowMapping, inputs: tuple[RowMapping, ...]) -> dic
             ],
             "parameters": branch["resolved_strategy_parameters"],
         }
+    aggregation: dict[str, Any] = {
+        "name": branch["aggregation_name"],
+        "family_key": branch["aggregation_family_key"],
+        "version_number": branch["aggregation_version_number"],
+    }
+    if ensemble is not None:
+        aggregation["trainable_ensemble"] = ensemble.display_document
     return {
-        "aggregation": {
-            "name": branch["aggregation_name"],
-            "family_key": branch["aggregation_family_key"],
-            "version_number": branch["aggregation_version_number"],
-        },
+        "aggregation": aggregation,
         "direct_inputs": [_input_display(item) for item in inputs],
         "strategy": strategy,
         "defense": (

@@ -35,16 +35,258 @@ from style_rotation.v022.representative_pipeline_runtime import (
     PublishedRawPayloadBundle,
     PublishedRepresentativeNodeOutputs,
     RawSnapshotPoint,
+    RepresentativeProcessingMaterialization,
     _CompiledTerminalNode,
+    _DatasetSnapshotContext,
+    _prepare_raw_payload,
+    _product_executable_assets,
+    _RawFeatureContext,
     _resolve_asset_snapshot_proofs,
+    _write_raw_payload,
     encode_representative_final_signal_parquet,
     execute_representative_snapshot,
+    materialize_product_representative_processing,
     materialize_representative_processing,
     publish_catalog_multi_output_stage1_node,
     publish_catalog_stage1_node_outputs,
     publish_catalog_stage2_node_output,
+    publish_partitioned_catalog_stage1_node_output,
 )
-from style_rotation.v022.runtime_contract import V022RuntimeDataError
+from style_rotation.v022.runtime_contract import (
+    V022RuntimeContractError,
+    V022RuntimeDataError,
+)
+
+
+def test_product_raw_payload_uses_snapshot_semantics_and_binding(tmp_path: Any) -> None:
+    security_id = uuid.uuid4()
+    asset_id = uuid.uuid4()
+    snapshot_id = uuid.uuid4()
+    feature = _RawFeatureContext(
+        feature_variant_key="adjusted_close",
+        source_field="adj_close",
+        unit="price",
+        feature_version_id=uuid.uuid4(),
+        feature_artifact_id=uuid.uuid4(),
+        payload_contract_version_id=uuid.uuid4(),
+        payload_contract_artifact_id=uuid.uuid4(),
+        output_port_key="raw_numeric",
+    )
+    session = date(2025, 1, 2)
+    close_at = datetime(2025, 1, 2, 21, tzinfo=UTC)
+    context = _DatasetSnapshotContext(
+        compiled_execution_data_context_id=uuid.uuid4(),
+        execution_data_context_artifact_id=uuid.uuid4(),
+        dataset_publication_id=uuid.uuid4(),
+        dataset_artifact_id=uuid.uuid4(),
+        catalog_release_id=uuid.uuid4(),
+        encoding_id=uuid.uuid4(),
+        encoding_artifact_id=uuid.uuid4(),
+        assets={security_id: (asset_id, "aapl")},
+        snapshots={security_id: (uuid.uuid4(), close_at, close_at)},
+        session_closes={session: close_at},
+        features=(feature,),
+        coverage_start=session,
+        coverage_end=session,
+        product_input_snapshot_id=snapshot_id,
+        product_input_snapshot_artifact_id=uuid.uuid4(),
+    )
+    prepared = _prepare_raw_payload(
+        LocalPayloadObjectStore(tmp_path),
+        context,
+        feature,
+        (
+            cast(
+                Any,
+                {
+                    "asset_id": asset_id,
+                    "session_date": session,
+                    "adj_close": Decimal("100"),
+                },
+            ),
+        ),
+    )
+    assert prepared.snapshot_semantics["product_input_snapshot_id"] == str(snapshot_id)
+    assert "compiled_execution_data_context_id" not in prepared.snapshot_semantics
+
+    executed: list[tuple[str, dict[str, object] | None]] = []
+
+    class RecordingConnection:
+        def execute(
+            self, statement: object, parameters: dict[str, object] | None = None
+        ) -> None:
+            executed.append((str(statement), parameters))
+
+    _write_raw_payload(
+        cast(Any, RecordingConnection()),
+        uuid.uuid4(),
+        context=context,
+        prepared=prepared,
+    )
+
+    sql = "\n".join(item[0] for item in executed)
+    assert "data.v022_product_input_payload_binding" in sql
+    assert "data.v022_execution_context_payload_binding" not in sql
+    binding_parameters = executed[-1][1]
+    assert binding_parameters is not None
+    assert binding_parameters["snapshot"] == snapshot_id
+
+
+def test_existing_raw_bundle_skips_full_market_history_reload(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    from style_rotation.v022 import representative_pipeline_runtime as runtime
+
+    context = cast(Any, SimpleNamespace())
+    bundle = PublishedRawPayloadBundle(
+        compiled_execution_data_context_id=uuid.uuid4(),
+        dataset_publication_id=uuid.uuid4(),
+        snapshot_semantic_mode="back_adjusted_historical_research",
+        outputs=(),
+    )
+    monkeypatch.setattr(
+        runtime, "_existing_raw_payload_bundle", lambda *_args, **_kwargs: bundle
+    )
+    monkeypatch.setattr(
+        runtime,
+        "_load_market_rows",
+        lambda *_args, **_kwargs: pytest.fail("cache hit must not load daily bars"),
+    )
+
+    assert runtime._publish_market_raw_payloads(
+        cast(Any, object()),
+        object_store=LocalPayloadObjectStore(tmp_path),
+        context=context,
+    ) is bundle
+
+
+def test_frozen_raw_inputs_stream_rows_without_materializing_query_result(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from style_rotation.v022 import representative_pipeline_runtime as runtime
+
+    security_id = uuid.uuid4()
+    legacy_asset_id = uuid.uuid4()
+    session = date(2025, 1, 2)
+    close_at = datetime(2025, 1, 2, 21, tzinfo=UTC)
+    context = cast(
+        Any,
+        SimpleNamespace(
+            assets={security_id: (legacy_asset_id, "aapl")},
+            session_closes={session: close_at},
+            dataset_publication_id=uuid.uuid4(),
+        ),
+    )
+    monkeypatch.setattr(runtime, "_load_dataset_snapshot_context", lambda *_a, **_k: context)
+    monkeypatch.setattr(
+        runtime,
+        "_load_market_rows",
+        lambda *_args, **_kwargs: pytest.fail("Processing must use the streaming reader"),
+    )
+    monkeypatch.setattr(
+        runtime,
+        "_iter_market_rows",
+        lambda *_args, **_kwargs: iter(
+            (
+                {
+                    "asset_id": legacy_asset_id,
+                    "session_date": session,
+                    "adj_close": Decimal("101"),
+                    "close_raw": Decimal("102"),
+                    "volume_raw": Decimal("1000"),
+                },
+            )
+        ),
+    )
+
+    raw = runtime._load_frozen_raw_inputs(
+        cast(Any, object()),
+        compiled_execution_data_context_id=uuid.uuid4(),
+        requested_start=session,
+        requested_end=session,
+    )
+
+    assert [item.value for item in raw.adjusted_close] == [Decimal("101")]
+    assert [item.value for item in raw.close_raw] == [Decimal("102")]
+    assert [item.value for item in raw.volume_raw] == [Decimal("1000")]
+
+
+def test_product_processing_rejects_range_drift_before_publishing(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    from style_rotation.v022 import representative_pipeline_runtime as runtime
+
+    published: list[object] = []
+    snapshot_id = uuid.uuid4()
+    graph_id = uuid.uuid4()
+    monkeypatch.setattr(
+        runtime,
+        "_execution_context_for_graph",
+        lambda *_args, **_kwargs: (uuid.uuid4(), uuid.uuid4()),
+    )
+    monkeypatch.setattr(
+        runtime,
+        "_product_input_range",
+        lambda *_args, **_kwargs: (date(2025, 1, 1), date(2025, 1, 31)),
+    )
+    monkeypatch.setattr(
+        runtime,
+        "publish_product_market_raw_payloads",
+        lambda *_args, **_kwargs: published.append(object()),
+    )
+
+    with pytest.raises(V022RuntimeContractError) as error:
+        materialize_representative_processing(
+            cast(Any, object()),
+            object_store=LocalPayloadObjectStore(tmp_path),
+            compiled_research_graph_id=graph_id,
+            requested_start=date(2025, 1, 2),
+            requested_end=date(2025, 1, 31),
+            requested_by="test",
+            executor_version="product-runtime-1",
+            environment_fingerprint="1" * 64,
+            product_input_snapshot_id=snapshot_id,
+        )
+
+    assert error.value.reason_code == "product_processing_range_mismatch"
+    assert published == []
+
+
+def test_product_processing_wrapper_uses_snapshot_range(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    from style_rotation.v022 import representative_pipeline_runtime as runtime
+
+    snapshot_id = uuid.uuid4()
+    graph_id = uuid.uuid4()
+    captured: dict[str, object] = {}
+    expected = cast(Any, object())
+    monkeypatch.setattr(
+        runtime,
+        "_product_input_range",
+        lambda *_args, **_kwargs: (date(2025, 1, 1), date(2025, 2, 3)),
+    )
+
+    def materialize(_engine: object, **kwargs: object) -> object:
+        captured.update(kwargs)
+        return expected
+
+    monkeypatch.setattr(runtime, "materialize_representative_processing", materialize)
+
+    result = materialize_product_representative_processing(
+        cast(Any, object()),
+        object_store=LocalPayloadObjectStore(tmp_path),
+        product_input_snapshot_id=snapshot_id,
+        compiled_research_graph_id=graph_id,
+        requested_by="product-worker",
+        executor_version="product-runtime-1",
+        environment_fingerprint="1" * 64,
+    )
+
+    assert result is expected
+    assert captured["requested_start"] == date(2025, 1, 1)
+    assert captured["requested_end"] == date(2025, 2, 3)
+    assert captured["product_input_snapshot_id"] == snapshot_id
 
 
 def test_snapshot_proof_resolves_provider_ticker_through_catalog_listing() -> None:
@@ -73,6 +315,55 @@ def test_snapshot_proof_resolves_provider_ticker_through_catalog_listing() -> No
     )
 
     assert resolved == {security_id: (artifact_id, observed_at, observed_at)}
+
+
+def test_snapshot_proof_prefers_exact_source_subject_identity() -> None:
+    security_id = uuid.uuid4()
+    artifact_id = uuid.uuid4()
+    observed_at = datetime(2026, 8, 6, 22, tzinfo=UTC)
+
+    resolved = _resolve_asset_snapshot_proofs(
+        assets={security_id: (uuid.uuid4(), "nktr")},
+        snapshot_rows=(
+            {
+                "asset_symbol": "NKTR",
+                "artifact_id": artifact_id,
+                "fetched_at": observed_at,
+                "as_of_at": observed_at,
+                "status": "published",
+                "subject_security_id": security_id,
+                "subject_fetch_status": "fetched",
+            },
+        ),
+        security_identifier_rows=(),
+    )
+
+    assert resolved == {security_id: (artifact_id, observed_at, observed_at)}
+
+
+def test_product_market_inputs_preserve_but_do_not_execute_uniform_exclusions() -> None:
+    executable_security = uuid.uuid4()
+    excluded_security = uuid.uuid4()
+    executable_asset = uuid.uuid4()
+
+    assets = _product_executable_assets(
+        (
+            {
+                "security_id": executable_security,
+                "legacy_asset_id": executable_asset,
+                "asset_key": "aapl",
+                "is_uniformly_excluded": False,
+            },
+            {
+                "security_id": excluded_security,
+                "legacy_asset_id": uuid.uuid4(),
+                "asset_key": "fdxf",
+                "is_uniformly_excluded": True,
+            },
+        )
+    )
+
+    assert assets == {executable_security: (executable_asset, "aapl")}
 
 
 def test_representative_snapshot_reaches_three_stage3_signal_payloads() -> None:
@@ -195,12 +486,19 @@ def test_catalog_stage1_nodes_publish_intermediate_payloads(
         raw=raw,
         targets=targets,
     )
+    adjusted_only = publish_catalog_stage1_node_outputs(
+        cast(Any, object()),
+        object_store=LocalPayloadObjectStore(tmp_path),
+        raw=FrozenRawInputs(raw.adjusted_close, (), ()),
+        targets=(targets[0],),
+    )
 
     assert set(result.outputs) == {
         "total_return__w120",
         "moving_average_ratio__s1_l200",
         "relative_dollar_volume__w20",
     }
+    assert set(adjusted_only.outputs) == {"total_return__w120"}
     assert observed == {
         "total_return": [
             "session_date",
@@ -230,6 +528,102 @@ def test_catalog_stage1_nodes_publish_intermediate_payloads(
             "unit",
         ],
     }
+
+
+def test_partitioned_catalog_stage1_loads_only_one_halo_partition_at_a_time(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    from style_rotation.v022 import representative_pipeline_runtime as runtime
+
+    first_sessions = (date(2024, 12, 30), date(2024, 12, 31))
+    second_sessions = (date(2024, 12, 31), date(2025, 1, 2))
+    plan = IncrementalRunPlan(
+        IncrementalExecutionContract(
+            "full_recompute", ("session_date",), 1, 0, "windowed_forward"
+        ),
+        (date(2024, 12, 30), date(2024, 12, 31), date(2025, 1, 2)),
+        (
+            PartitionWork(
+                "a" * 64,
+                {"session_date": "calendar_year:2024"},
+                first_sessions,
+                first_sessions,
+                "b" * 64,
+                "execute",
+                None,
+            ),
+            PartitionWork(
+                "c" * 64,
+                {"session_date": "calendar_year:2025"},
+                (date(2025, 1, 2),),
+                second_sessions,
+                "d" * 64,
+                "execute",
+                None,
+            ),
+        ),
+    )
+    target = CatalogStage1PublicationTarget(
+        "total_return__w60",
+        "style_rotation.v022.processing.total_return_v1",
+        {"window": 60},
+        uuid.uuid4(),
+        "total_return",
+        "decimal_return",
+        plan,
+    )
+    loads: list[tuple[date, date, frozenset[str], bool]] = []
+
+    def load(_engine: object, **kwargs: Any) -> FrozenRawInputs:
+        loads.append(
+            (
+                kwargs["requested_start"],
+                kwargs["requested_end"],
+                kwargs["required_features"],
+                kwargs["require_all_assets"],
+            )
+        )
+        return _raw_inputs()
+
+    monkeypatch.setattr(
+        runtime,
+        "_load_dataset_snapshot_context",
+        lambda *_args, **_kwargs: object(),
+    )
+    monkeypatch.setattr(runtime, "_load_raw_inputs_from_context", load)
+    monkeypatch.setattr(
+        runtime,
+        "_execute_catalog_stage1_partition",
+        lambda **kwargs: runtime.ExecutedPartitionPayload(
+            kwargs["partition_key_hash"], b"partition", {}
+        ),
+    )
+    monkeypatch.setattr(
+        runtime,
+        "publish_node_output",
+        lambda _engine, **kwargs: PublishedNodeOutput(
+            kwargs["node_run_id"],
+            uuid.uuid4(),
+            uuid.uuid4(),
+            (uuid.uuid4(), uuid.uuid4()),
+            2,
+            0,
+            False,
+        ),
+    )
+
+    result = publish_partitioned_catalog_stage1_node_output(
+        cast(Any, object()),
+        object_store=LocalPayloadObjectStore(tmp_path),
+        compiled_execution_data_context_id=uuid.uuid4(),
+        target=target,
+    )
+
+    assert set(result.outputs) == {"total_return__w60"}
+    assert loads == [
+        (first_sessions[0], first_sessions[-1], frozenset({"adjusted_close"}), False),
+        (second_sessions[0], second_sessions[-1], frozenset({"adjusted_close"}), False),
+    ]
 
 
 def test_catalog_amihud_node_publishes_three_outputs_atomically(
@@ -427,7 +821,11 @@ def test_representative_stage2_plans_two_manifest_backed_node_runs(
         def finish(self, claim: ClaimedGraphWork, **_kwargs: Any) -> None:
             finished.append(claim.graph_work_item_id)
 
+        def renew(self, _claim: ClaimedGraphWork, **_kwargs: Any) -> None:
+            return None
+
     monkeypatch.setattr(runtime, "GraphDagService", FakeDag)
+    monkeypatch.setattr(runtime, "_graph_work_status", lambda *_args: "queued")
     monkeypatch.setattr(
         runtime, "_load_compiled_manifest_nodes", lambda *_args, **_kwargs: compiled
     )
@@ -450,7 +848,9 @@ def test_representative_stage2_plans_two_manifest_backed_node_runs(
         )
         return PublishedRepresentativeNodeOutputs({target.feature_variant_key: output})
 
-    monkeypatch.setattr(runtime, "execute_catalog_stage2_from_manifest", execute)
+    monkeypatch.setattr(
+        runtime, "execute_partitioned_catalog_stage2_from_manifest", execute
+    )
     sources = {
         key: runtime.PublishedFeatureManifest(
             key, uuid.uuid4(), uuid.uuid4(), character * 64
@@ -464,7 +864,8 @@ def test_representative_stage2_plans_two_manifest_backed_node_runs(
         cast(Any, object()),
         object_store=LocalPayloadObjectStore(tmp_path),
         compiled_research_graph_id=uuid.uuid4(),
-        context_artifact_id=uuid.uuid4(),
+        processing_context_artifact_id=uuid.uuid4(),
+        processing_context_role="processing_calculation_context",
         requested_range={"start": "2025-01-01", "end": "2025-01-02"},
         requested_by="test",
         executor_version="test-runtime",
@@ -499,6 +900,8 @@ def test_materialize_representative_processing_builds_stage1_and_terminal_node_t
     graph_id = uuid.uuid4()
     context_id = uuid.uuid4()
     context_artifact_id = uuid.uuid4()
+    calculation_context_id = uuid.uuid4()
+    calculation_context_artifact_id = uuid.uuid4()
     additional_stage1_keys = (
         "lagged_return__l120_s20",
         "maximum_drawdown__w60",
@@ -528,6 +931,9 @@ def test_materialize_representative_processing_builds_stage1_and_terminal_node_t
                 strict=True,
             )
         ),
+        calculation_context_id=calculation_context_id,
+        calculation_context_artifact_id=calculation_context_artifact_id,
+        calculation_context_fingerprint="d" * 64,
     )
     contract = IncrementalExecutionContract(
         "full_recompute", ("session_date",), 0, 0, "same_cross_section"
@@ -626,6 +1032,9 @@ def test_materialize_representative_processing_builds_stage1_and_terminal_node_t
         def finish(self, claim: ClaimedGraphWork, **_kwargs: object) -> None:
             finished.append(claim.graph_work_item_id)
 
+        def renew(self, _claim: ClaimedGraphWork, **_kwargs: object) -> None:
+            return None
+
     monkeypatch.setattr(runtime, "GraphDagService", FakeDag)
     monkeypatch.setattr(
         runtime,
@@ -637,11 +1046,13 @@ def test_materialize_representative_processing_builds_stage1_and_terminal_node_t
         "publish_frozen_market_raw_payloads",
         lambda *_args, **_kwargs: raw_bundle,
     )
-    monkeypatch.setattr(
-        runtime,
-        "_load_compiled_terminal_nodes",
-        lambda *_args, **_kwargs: compiled,
-    )
+    processing_identity: dict[str, object] = {}
+
+    def load_nodes(*_args: object, **kwargs: object) -> tuple[_CompiledTerminalNode, ...]:
+        processing_identity.update(kwargs)
+        return compiled
+
+    monkeypatch.setattr(runtime, "_load_compiled_terminal_nodes", load_nodes)
     monkeypatch.setattr(runtime, "_graph_work_status", lambda *_args: "queued")
     sessions = (date(2025, 1, 1), date(2025, 1, 2))
     monkeypatch.setattr(runtime, "_requested_sessions", lambda *_args, **_kwargs: sessions)
@@ -658,8 +1069,13 @@ def test_materialize_representative_processing_builds_stage1_and_terminal_node_t
     )
 
     def publish_targets(
-        _engine: object, *, targets: tuple[Any, ...], **_kwargs: object
+        _engine: object,
+        *,
+        targets: tuple[Any, ...] | None = None,
+        target: Any | None = None,
+        **_kwargs: object,
     ) -> PublishedRepresentativeNodeOutputs:
+        resolved_targets = targets if targets is not None else (target,)
         return PublishedRepresentativeNodeOutputs(
             {
                 item.feature_variant_key: PublishedNodeOutput(
@@ -671,12 +1087,21 @@ def test_materialize_representative_processing_builds_stage1_and_terminal_node_t
                     reused_partition_count=0,
                     reused_publication=False,
                 )
-                for item in targets
+                for item in resolved_targets
             }
         )
 
     monkeypatch.setattr(runtime, "_publish_representative_node_targets", publish_targets)
-    monkeypatch.setattr(runtime, "publish_catalog_stage1_node_outputs", publish_targets)
+    monkeypatch.setattr(
+        runtime, "publish_partitioned_catalog_stage1_node_output", publish_targets
+    )
+    monkeypatch.setattr(
+        runtime,
+        "_execution_context_asset_keys",
+        lambda *_args, **_kwargs: {
+            point.asset_id: point.asset_key for point in _raw_inputs().adjusted_close
+        },
+    )
 
     def publish_multi(
         _engine: object, *, target: Any, **_kwargs: object
@@ -757,6 +1182,12 @@ def test_materialize_representative_processing_builds_stage1_and_terminal_node_t
     assert set(CATALOG_STAGE1_FEATURE_KEYS).isdisjoint(result.stage3_outputs)
     assert set(recorded) == set(node_run_ids.values())
     assert set(finished) == set(work_ids)
+    assert processing_identity["processing_context_artifact_id"] == (
+        calculation_context_artifact_id
+    )
+    assert processing_identity["processing_context_role"] == (
+        "processing_calculation_context"
+    )
 
 
 def test_empty_catalog_layer_reuses_predecessor_graph_run(tmp_path: Any) -> None:
@@ -767,7 +1198,8 @@ def test_empty_catalog_layer_reuses_predecessor_graph_run(tmp_path: Any) -> None
     common: dict[str, Any] = {
         "object_store": LocalPayloadObjectStore(tmp_path),
         "compiled_research_graph_id": uuid.uuid4(),
-        "context_artifact_id": uuid.uuid4(),
+        "processing_context_artifact_id": uuid.uuid4(),
+        "processing_context_role": "processing_calculation_context",
         "requested_range": {"start": "2025-01-01", "end": "2025-01-02"},
         "requested_by": "test",
         "executor_version": "test-runtime",
@@ -858,57 +1290,19 @@ def test_materialize_representative_processing_replays_exact_completed_run(
     monkeypatch.setattr(
         runtime,
         "_existing_representative_materialization",
-        lambda *_args, **_kwargs: None,
-    )
-    sessions = (date(2025, 1, 1), date(2025, 1, 2))
-    monkeypatch.setattr(runtime, "_requested_sessions", lambda *_args, **_kwargs: sessions)
-    monkeypatch.setattr(runtime, "_load_frozen_raw_inputs", lambda *_args, **_kwargs: _raw_inputs())
-    base_outputs = {
-        key: PublishedNodeOutput(
-            uuid.uuid4(), uuid.uuid4(), uuid.uuid4(), (uuid.uuid4(),), 0, 1, True
-        )
-        for key in FINAL_FEATURE_KEYS
-    }
-    monkeypatch.setattr(
-        runtime,
-        "_existing_materialized_outputs",
-        lambda *_args, **_kwargs: base_outputs,
-    )
-    monkeypatch.setattr(
-        runtime,
-        "_published_feature_manifest",
-        lambda _engine, key, output: runtime.PublishedFeatureManifest(
-            key, output.payload_manifest_id, output.manifest_artifact_id, "a" * 64
+        lambda *_args, **_kwargs: RepresentativeProcessingMaterialization(
+            graph_run_id=graph_run_id,
+            compiled_research_graph_id=graph_id,
+            compiled_execution_data_context_id=context_id,
+            requested_range={"start": "2025-01-01", "end": "2025-01-02"},
+            raw_payloads=raw_bundle,
+            stage3_outputs={},
         ),
     )
-    stage2_run_id = uuid.uuid4()
-    stage2_outputs = {
-        key: PublishedNodeOutput(
-            uuid.uuid4(), uuid.uuid4(), uuid.uuid4(), (uuid.uuid4(),), 0, 1, True
-        )
-        for key in runtime.STAGE2_FEATURE_KEYS
-    }
     monkeypatch.setattr(
         runtime,
-        "_materialize_representative_stage2",
-        lambda *_args, **_kwargs: (stage2_run_id, stage2_outputs),
-    )
-    stage3_run_id = uuid.uuid4()
-    stage3_outputs = {
-        key: PublishedNodeOutput(
-            uuid.uuid4(), uuid.uuid4(), uuid.uuid4(), (uuid.uuid4(),), 0, 1, True
-        )
-        for key in runtime.STAGE3_FEATURE_KEYS
-    }
-    monkeypatch.setattr(
-        runtime,
-        "_materialize_representative_stage3",
-        lambda *_args, **_kwargs: (stage3_run_id, stage3_outputs),
-    )
-    monkeypatch.setattr(
-        runtime,
-        "_aggregation_input_feature_keys",
-        lambda *_args, **_kwargs: FINAL_FEATURE_KEYS,
+        "_load_frozen_raw_inputs",
+        lambda *_args, **_kwargs: pytest.fail("replay must not reload daily bars"),
     )
 
     result = materialize_representative_processing(
@@ -922,8 +1316,8 @@ def test_materialize_representative_processing_replays_exact_completed_run(
         environment_fingerprint="1" * 64,
     )
 
-    assert result.graph_run_id == stage3_run_id
-    assert set(result.stage3_outputs) == set(FINAL_FEATURE_KEYS)
+    assert result.graph_run_id == graph_run_id
+    assert result.stage3_outputs == {}
 
 
 def _raw_inputs() -> FrozenRawInputs:

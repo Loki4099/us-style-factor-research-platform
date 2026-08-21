@@ -82,6 +82,12 @@ class ProductEnrollmentCommandService:
                 if replay is not None:
                     return {**replay, "reused": True}
                 lock_connection.commit()
+                _require_product_data_disclosure(
+                    lock_connection,
+                    execution_version_id=command.execution_version_id,
+                    qualification_version_id=command.qualification_version_id,
+                )
+                lock_connection.commit()
                 schedule = self._schedules.publish(
                     schedule_key=command.schedule_key,
                     version_number=command.schedule_version_number,
@@ -166,3 +172,29 @@ def _replay(
     if row["request_fingerprint"] != request_fingerprint:
         raise ValueError("Product Enrollment idempotency key has different semantics")
     return cast(dict[str, Any], row["response_document"])
+
+
+def _require_product_data_disclosure(
+    connection: Any,
+    *,
+    execution_version_id: uuid.UUID,
+    qualification_version_id: uuid.UUID,
+) -> None:
+    eligibility = connection.execute(
+        text(
+            """
+            SELECT disclosure.product_eligibility
+              FROM product.v022_product_data_disclosure disclosure
+              JOIN lineage.artifact artifact
+                ON artifact.artifact_id=disclosure.artifact_id
+               AND artifact.status='published'
+             WHERE disclosure.execution_version_id=:execution
+               AND disclosure.qualification_version_id=:qualification
+            """
+        ),
+        {"execution": execution_version_id, "qualification": qualification_version_id},
+    ).scalar_one_or_none()
+    if eligibility not in {"eligible", "eligible_with_warnings"}:
+        raise ValueError(
+            "Product Enrollment requires a published eligible Product Data Disclosure"
+        )

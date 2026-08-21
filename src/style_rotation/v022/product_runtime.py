@@ -54,6 +54,16 @@ class RuntimeArtifactSet:
 
 
 @dataclass(frozen=True, slots=True)
+class ProductRuntimeBindingIdentity:
+    product_input_snapshot_id: uuid.UUID
+    product_runtime_execution_id: uuid.UUID
+    aggregation_stage_id: uuid.UUID
+    strategy_stage_id: uuid.UUID
+    defense_stage_id: uuid.UUID | None
+    merge_stage_id: uuid.UUID
+
+
+@dataclass(frozen=True, slots=True)
 class DecisionPublication:
     product_decision_id: uuid.UUID
     artifact_id: uuid.UUID
@@ -415,6 +425,7 @@ class ProductDecisionService:
         decision_document: dict[str, Any],
         quality_document: dict[str, Any],
         runtime_artifacts: RuntimeArtifactSet | None = None,
+        product_runtime_binding: ProductRuntimeBindingIdentity | None = None,
         reason_codes: tuple[str, ...] = (),
     ) -> DecisionPublication:
         if evidence_class not in {"qualification_bridge", "historical_backfill", "prospective_oos"}:
@@ -433,7 +444,11 @@ class ProductDecisionService:
             or any(item is None for item in _required_runtime_ids(runtime_artifacts))
         ):
             raise ValueError("Completed Product Decision requires runtime Artifacts and no reasons")
-        if decision_status == "missing" and (runtime_artifacts is not None or not reason_codes):
+        if decision_status == "missing" and (
+            runtime_artifacts is not None
+            or product_runtime_binding is not None
+            or not reason_codes
+        ):
             raise ValueError("Missing Product Decision requires reasons and no runtime Artifacts")
         with self._engine.connect() as connection:
             enrollment = _business(
@@ -454,6 +469,19 @@ class ProductDecisionService:
                 _runtime_rows(connection, runtime_artifacts)
                 if runtime_artifacts is not None
                 else ()
+            )
+            binding_rows = (
+                _product_runtime_binding_rows(
+                    connection,
+                    product_runtime_binding,
+                    runtime_artifacts,
+                    product_enrollment_id=product_enrollment_id,
+                    execution_version_id=execution["execution_version_id"],
+                    configuration_snapshot_id=execution["configuration_snapshot_id"],
+                    decision_session_id=decision_session_id,
+                )
+                if product_runtime_binding is not None and runtime_artifacts is not None
+                else None
             )
             configuration = connection.execute(
                 text(
@@ -482,6 +510,17 @@ class ProductDecisionService:
             raise ValueError(
                 "Product Decision Defense Artifact must match its Configuration"
             )
+        uses_product_runtime = any(
+            role == "aggregation_run"
+            and row["artifact_type"] == "v022_product_aggregation_output"
+            for role, row in runtime_rows
+        )
+        if decision_status == "completed" and (
+            uses_product_runtime != (binding_rows is not None)
+        ):
+            raise ValueError(
+                "New Product Runtime Decision requires its exact Product Runtime binding"
+            )
         oos_eligible = (
             evidence_class == "prospective_oos" and session["ordinal"] >= first["ordinal"]
         )
@@ -502,6 +541,28 @@ class ProductDecisionService:
                 {"role": role, "fingerprint": row["semantic_fingerprint"]}
                 for role, row in runtime_rows
             ],
+            "product_runtime": (
+                None
+                if binding_rows is None
+                else {
+                    "product_input_snapshot_id": str(
+                        binding_rows["product_input_snapshot_id"]
+                    ),
+                    "product_input_snapshot_fingerprint": binding_rows[
+                        "snapshot_fingerprint"
+                    ],
+                    "product_runtime_execution_id": str(
+                        binding_rows["product_runtime_execution_id"]
+                    ),
+                    "product_runtime_execution_fingerprint": binding_rows[
+                        "execution_fingerprint"
+                    ],
+                    "aggregation_stage_id": str(binding_rows["aggregation_stage_id"]),
+                    "strategy_stage_id": str(binding_rows["strategy_stage_id"]),
+                    "defense_stage_id": _uuid(binding_rows["defense_stage_id"]),
+                    "merge_stage_id": str(binding_rows["merge_stage_id"]),
+                }
+            ),
             "decision": decision_document,
             "quality": quality_document,
             "reason_codes": list(reason_codes),
@@ -516,8 +577,27 @@ class ProductDecisionService:
             return existing
         decision_id = uuid.uuid5(uuid.NAMESPACE_URL, f"bird:v0.22:decision:{fingerprint}")
         dependencies = [DependencyInput(enrollment["artifact_id"], "enrollment", 0)]
+        runtime_dependency_offset = 1
+        if binding_rows is not None:
+            dependencies.extend(
+                (
+                    DependencyInput(
+                        binding_rows["product_input_snapshot_artifact_id"],
+                        "product_input_snapshot",
+                        1,
+                    ),
+                    DependencyInput(
+                        binding_rows["product_runtime_execution_artifact_id"],
+                        "product_runtime_execution",
+                        2,
+                    ),
+                )
+            )
+            runtime_dependency_offset = 3
         dependencies.extend(
-            DependencyInput(row["artifact_id"], role, ordinal + 1)
+            DependencyInput(
+                row["artifact_id"], role, ordinal + runtime_dependency_offset
+            )
             for ordinal, (role, row) in enumerate(runtime_rows)
         )
         publication = ArtifactService(self._engine).publish(
@@ -538,6 +618,7 @@ class ProductDecisionService:
                 evidence_class=evidence_class,
                 oos_eligible=oos_eligible,
                 runtime_artifacts=runtime_artifacts,
+                product_runtime_binding=product_runtime_binding,
                 decision_document=decision_document,
                 quality_document=quality_document,
                 reason_codes=reason_codes,
@@ -595,6 +676,7 @@ class ProductDecisionService:
         evidence_class: EvidenceClass,
         oos_eligible: bool,
         runtime_artifacts: RuntimeArtifactSet | None,
+        product_runtime_binding: ProductRuntimeBindingIdentity | None,
         decision_document: dict[str, Any],
         quality_document: dict[str, Any],
         reason_codes: tuple[str, ...],
@@ -634,6 +716,49 @@ class ProductDecisionService:
                 "fingerprint": fingerprint,
             },
         )
+        if product_runtime_binding is not None:
+            binding_document = {
+                "contract_version": "v0.22.product_decision_runtime_binding.v1",
+                "product_decision_id": str(decision_id),
+                "product_input_snapshot_id": str(
+                    product_runtime_binding.product_input_snapshot_id
+                ),
+                "product_runtime_execution_id": str(
+                    product_runtime_binding.product_runtime_execution_id
+                ),
+                "aggregation_stage_id": str(
+                    product_runtime_binding.aggregation_stage_id
+                ),
+                "strategy_stage_id": str(product_runtime_binding.strategy_stage_id),
+                "defense_stage_id": _uuid(product_runtime_binding.defense_stage_id),
+                "merge_stage_id": str(product_runtime_binding.merge_stage_id),
+            }
+            connection.execute(
+                text(
+                    """
+                    INSERT INTO product.v022_product_decision_runtime_binding (
+                      product_decision_id,product_input_snapshot_id,
+                      product_runtime_execution_id,aggregation_stage_id,
+                      strategy_stage_id,defense_stage_id,merge_stage_id,
+                      binding_document,binding_fingerprint
+                    ) VALUES (
+                      :decision,:snapshot,:execution,:aggregation,:strategy,:defense,:merge,
+                      CAST(:document AS jsonb),:fingerprint
+                    )
+                    """
+                ),
+                {
+                    "decision": decision_id,
+                    "snapshot": product_runtime_binding.product_input_snapshot_id,
+                    "execution": product_runtime_binding.product_runtime_execution_id,
+                    "aggregation": product_runtime_binding.aggregation_stage_id,
+                    "strategy": product_runtime_binding.strategy_stage_id,
+                    "defense": product_runtime_binding.defense_stage_id,
+                    "merge": product_runtime_binding.merge_stage_id,
+                    "document": json.dumps(binding_document, sort_keys=True),
+                    "fingerprint": sha256_hexdigest(binding_document),
+                },
+            )
 
 
 def _business(
@@ -704,6 +829,130 @@ def _runtime_rows(
     return tuple(rows)
 
 
+def _product_runtime_binding_rows(
+    connection: Connection,
+    identity: ProductRuntimeBindingIdentity,
+    artifacts: RuntimeArtifactSet,
+    *,
+    product_enrollment_id: uuid.UUID,
+    execution_version_id: uuid.UUID,
+    configuration_snapshot_id: uuid.UUID,
+    decision_session_id: uuid.UUID,
+) -> RowMapping:
+    row = (
+        connection.execute(
+            text(
+                """
+                SELECT snapshot.product_input_snapshot_id,snapshot.product_enrollment_id,
+                       snapshot.execution_version_id,snapshot.decision_session_id,
+                       snapshot.artifact_id AS product_input_snapshot_artifact_id,
+                       snapshot.snapshot_fingerprint,snapshot_artifact.status AS snapshot_status,
+                       execution.product_runtime_execution_id,
+                       execution.product_input_snapshot_id AS execution_snapshot_id,
+                       execution.configuration_snapshot_id,
+                       execution.decision_session_id AS execution_session_id,
+                       execution.artifact_id AS product_runtime_execution_artifact_id,
+                       execution.execution_fingerprint,
+                       execution_artifact.status AS execution_status,
+                       aggregation.product_runtime_stage_id AS aggregation_stage_id,
+                       aggregation.product_runtime_execution_id AS aggregation_execution_id,
+                       aggregation.stage_kind AS aggregation_kind,
+                       aggregation.artifact_id AS aggregation_artifact_id,
+                       strategy.product_runtime_stage_id AS strategy_stage_id,
+                       strategy.product_runtime_execution_id AS strategy_execution_id,
+                       strategy.stage_kind AS strategy_kind,
+                       strategy.artifact_id AS strategy_artifact_id,
+                       defense.product_runtime_stage_id AS defense_stage_id,
+                       defense.product_runtime_execution_id AS defense_execution_id,
+                       defense.stage_kind AS defense_kind,
+                       defense.artifact_id AS defense_artifact_id,
+                       merge.product_runtime_stage_id AS merge_stage_id,
+                       merge.product_runtime_execution_id AS merge_execution_id,
+                       merge.stage_kind AS merge_kind,
+                       merge.artifact_id AS merge_artifact_id,
+                       EXISTS (
+                         SELECT 1 FROM product.v022_product_runtime_stage_input input
+                          WHERE input.product_runtime_stage_id=
+                                aggregation.product_runtime_stage_id
+                            AND input.role='processing_manifest'
+                            AND input.input_artifact_id=:input_manifest
+                       ) AS input_manifest_bound,
+                       EXISTS (
+                         SELECT 1 FROM product.v022_product_runtime_stage_input input
+                          WHERE input.product_runtime_stage_id=
+                                aggregation.product_runtime_stage_id
+                            AND input.role='active_model_state'
+                            AND input.input_artifact_id=:active_model_state
+                       ) AS active_model_state_bound
+                  FROM product.v022_product_input_snapshot snapshot
+                  JOIN lineage.artifact snapshot_artifact
+                    ON snapshot_artifact.artifact_id=snapshot.artifact_id
+                  JOIN product.v022_product_runtime_execution execution
+                    ON execution.product_runtime_execution_id=:runtime_execution
+                  JOIN lineage.artifact execution_artifact
+                    ON execution_artifact.artifact_id=execution.artifact_id
+                  JOIN product.v022_product_runtime_stage aggregation
+                    ON aggregation.product_runtime_stage_id=:aggregation_stage
+                  JOIN product.v022_product_runtime_stage strategy
+                    ON strategy.product_runtime_stage_id=:strategy_stage
+                  LEFT JOIN product.v022_product_runtime_stage defense
+                    ON defense.product_runtime_stage_id=:defense_stage
+                  JOIN product.v022_product_runtime_stage merge
+                    ON merge.product_runtime_stage_id=:merge_stage
+                 WHERE snapshot.product_input_snapshot_id=:snapshot
+                """
+            ),
+            {
+                "snapshot": identity.product_input_snapshot_id,
+                "runtime_execution": identity.product_runtime_execution_id,
+                "aggregation_stage": identity.aggregation_stage_id,
+                "strategy_stage": identity.strategy_stage_id,
+                "defense_stage": identity.defense_stage_id,
+                "merge_stage": identity.merge_stage_id,
+                "input_manifest": artifacts.input_manifest_artifact_id,
+                "active_model_state": artifacts.active_model_state_artifact_id,
+            },
+        )
+        .mappings()
+        .one_or_none()
+    )
+    if row is None:
+        raise ValueError("Product Decision Product Runtime binding identities were not found")
+    if (
+        row["snapshot_status"] != "published"
+        or row["execution_status"] != "published"
+        or row["product_enrollment_id"] != product_enrollment_id
+        or row["execution_version_id"] != execution_version_id
+        or row["decision_session_id"] != decision_session_id
+        or row["execution_snapshot_id"] != identity.product_input_snapshot_id
+        or row["configuration_snapshot_id"] != configuration_snapshot_id
+        or row["execution_session_id"] != decision_session_id
+        or row["aggregation_execution_id"] != identity.product_runtime_execution_id
+        or row["aggregation_kind"] != "aggregation"
+        or row["aggregation_artifact_id"] != artifacts.aggregation_run_artifact_id
+        or row["strategy_execution_id"] != identity.product_runtime_execution_id
+        or row["strategy_kind"] != "strategy"
+        or row["strategy_artifact_id"] != artifacts.strategy_target_artifact_id
+        or row["merge_execution_id"] != identity.product_runtime_execution_id
+        or row["merge_kind"] != "merge"
+        or row["merge_artifact_id"] != artifacts.merged_target_artifact_id
+        or not row["input_manifest_bound"]
+        or row["active_model_state_bound"]
+        != (artifacts.active_model_state_artifact_id is not None)
+    ):
+        raise ValueError("Product Decision exact Product Runtime binding is inconsistent")
+    if identity.defense_stage_id is None:
+        if artifacts.defense_decision_artifact_id is not None:
+            raise ValueError("None Defense cannot bind a Defense Artifact")
+    elif (
+        row["defense_execution_id"] != identity.product_runtime_execution_id
+        or row["defense_kind"] != "defense"
+        or row["defense_artifact_id"] != artifacts.defense_decision_artifact_id
+    ):
+        raise ValueError("Product Decision Defense Stage binding is inconsistent")
+    return row
+
+
 def _required_runtime_ids(artifacts: RuntimeArtifactSet) -> tuple[uuid.UUID | None, ...]:
     return (
         artifacts.input_manifest_artifact_id,
@@ -711,3 +960,7 @@ def _required_runtime_ids(artifacts: RuntimeArtifactSet) -> tuple[uuid.UUID | No
         artifacts.strategy_target_artifact_id,
         artifacts.merged_target_artifact_id,
     )
+
+
+def _uuid(value: object) -> str | None:
+    return str(value) if value is not None else None

@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory = $true)]
-    [ValidateSet("api", "suite-worker")]
+    [ValidateSet("api", "suite-worker", "asset-export-worker", "product-worker", "gc-worker")]
     [string]$Service,
     [double]$PollSeconds = 1.0
 )
@@ -33,14 +33,37 @@ if ($pythonCandidates.Count -eq 0) { throw "No v0.22 Python runtime was found" }
 $python = $pythonCandidates[0]
 
 New-Item -ItemType Directory -Path $runtimeDirectory -Force | Out-Null
-$arguments = if ($Service -eq "api") {
-    @("-m", "uvicorn", "style_rotation.api.app:app", "--host", "127.0.0.1", "--port", "8000")
-} else {
-    @(
+$arguments = switch ($Service) {
+    "api" {
+        @("-m", "uvicorn", "style_rotation.api.app:app", "--host", "127.0.0.1", "--port", "8000")
+    }
+    "suite-worker" {
+        @(
         "-m", "style_rotation.cli.v022_suite_worker",
         "--worker-id", "v022-suite-worker-local",
         "--forever", "--poll-seconds", [string]$PollSeconds
-    )
+        )
+    }
+    "asset-export-worker" {
+        @(
+        "-m", "style_rotation.cli.v022_asset_data_export_worker",
+        "--worker-id", "v022-asset-data-export-worker-local",
+        "--forever", "--poll-seconds", [string]$PollSeconds
+        )
+    }
+    "product-worker" {
+        @(
+        "-m", "style_rotation.cli.v022_product_worker",
+        "--worker-id", "v022-product-worker-local",
+        "--forever", "--poll-seconds", [string]$PollSeconds
+        )
+    }
+    "gc-worker" {
+        @(
+        "-m", "style_rotation.cli.v022_research_round_gc",
+        "--forever", "--poll-seconds", [string][Math]::Max($PollSeconds, 5.0)
+        )
+    }
 }
 
 $startedAt = (Get-Date).ToUniversalTime().ToString("o")

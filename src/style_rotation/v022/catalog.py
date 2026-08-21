@@ -83,6 +83,10 @@ def load_catalog_release(manifest_path: Path) -> LoadedCatalogRelease:
             models[reference.component_group] = _resolve_payload_catalog(
                 raw_document, catalog_root, source_documents
             )
+        elif reference.component_group == "aggregation":
+            models[reference.component_group] = _resolve_aggregation_catalog(
+                raw_document, catalog_root, source_documents
+            )
         else:
             models[reference.component_group] = validators[
                 reference.component_group
@@ -136,6 +140,44 @@ def _resolve_payload_catalog(
         catalog_version=catalog.catalog_version,
         contracts=contracts,
         encodings=encodings,
+    )
+
+
+def _resolve_aggregation_catalog(
+    document: Any,
+    catalog_root: Path,
+    source_documents: dict[str, Any],
+) -> AggregationCatalog:
+    catalog = AggregationCatalog.model_validate(document)
+    families = list(catalog.families)
+    taxonomy = catalog.feature_taxonomy
+    visited: set[str] = set()
+    pending = list(catalog.extends)
+    while pending:
+        reference = pending.pop(0)
+        if reference in visited:
+            raise ValueError(f"Aggregation Catalog inheritance cycle or duplicate: {reference}")
+        visited.add(reference)
+        path = (catalog_root / Path(reference)).resolve()
+        if not path.is_relative_to(catalog_root):
+            raise ValueError(f"Aggregation Catalog extends escapes root: {reference}")
+        inherited_document = _read_json(path)
+        inherited = AggregationCatalog.model_validate(inherited_document)
+        source_documents[reference] = inherited_document
+        families = list(inherited.families) + families
+        if taxonomy is None:
+            taxonomy = inherited.feature_taxonomy
+        elif (
+            inherited.feature_taxonomy is not None
+            and inherited.feature_taxonomy != taxonomy
+        ):
+            raise ValueError("Aggregation Catalog inheritance changes Feature Taxonomy")
+        pending = list(inherited.extends) + pending
+    return AggregationCatalog(
+        catalog_type="v022_aggregation",
+        catalog_version=catalog.catalog_version,
+        feature_taxonomy=taxonomy,
+        families=families,
     )
 
 
@@ -283,6 +325,14 @@ def catalog_component_plan(bundle: CatalogBundle) -> tuple[CatalogComponentPlan,
                 preset.version_number,
                 preset.model_dump(mode="json"),
             )
+    if bundle.aggregation.feature_taxonomy is not None:
+        taxonomy = bundle.aggregation.feature_taxonomy
+        add(
+            "aggregation_feature_taxonomy_version",
+            taxonomy.taxonomy_key,
+            taxonomy.version_number,
+            taxonomy.model_dump(mode="json"),
+        )
     for strategy in bundle.strategy.strategies:
         payload = strategy.model_dump(mode="json")
         add("strategy_family", strategy.family_key, 1, _strategy_family_payload(payload))

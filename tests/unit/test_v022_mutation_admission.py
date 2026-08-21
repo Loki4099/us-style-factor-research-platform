@@ -47,7 +47,7 @@ def test_mutation_admission_matrix_matches_cutover_contract() -> None:
 
 class _Reader:
     def database_revision(self) -> str:
-        return "20260814_93_v022_diag_lineage"
+        return "20260821_142_asset_export"
 
 
 class _Admission:

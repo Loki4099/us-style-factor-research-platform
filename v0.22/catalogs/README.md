@@ -1,18 +1,23 @@
-# 候鸟 v0.22 Catalog
+# Migratory Bird v0.22 Catalog
 
-本目录是 v0.22.0 Catalog 的唯一机器可读源。Release Manifest 只引用明确进入发布的
-JSON 文件；目录中未来出现的研究草稿不会自动变成可见或可执行组件。
+This directory is the machine-readable source for published v0.22 Catalog releases. A release
+manifest references only the JSON files that passed review; draft files appearing beside them do
+not automatically become visible or executable.
 
-当前 `catalog_release.v0.22.0.json` 发布：
+The current release is `catalog_release.v0.22.13.json` (`catalog_version=0.22.13`). It publishes:
 
-- 5 个共享 Payload Contract 和 1 个 Physical Encoding；
-- 9 个 Raw Input；
-- 0 个 Processing Node（代表链从 M3 开始发布）；
-- 4 个确定性 Aggregation Family 及 6 个 legacy Preset；
-- 1 个横截面排名策略；
-- 2 个 v0.21 parity Defense；`none` 仍以不选择 Defense 表示。
+- 9 governed raw inputs;
+- 82 processing features implemented by 80 nodes across three processing stages;
+- 9 deterministic or trainable aggregation families;
+- 2 cross-sectional strategy variants and 5 parameter presets;
+- 13 payload contracts and 1 physical encoding.
 
-## 命令
+The manifest retains two legacy defense package identities for compatibility and historical
+evidence, but publishes no executable defense timing or allocation policies. The active v0.22
+research path therefore supports **no defense** only. Future defense research requires a new
+versioned contract and must not reinterpret these identities.
+
+## Commands
 
 ```text
 .venv/Scripts/python.exe -m style_rotation.cli.v022_catalog lint <release-manifest>
@@ -22,10 +27,14 @@ JSON 文件；目录中未来出现的研究草稿不会自动变成可见或可
 .venv/Scripts/python.exe -m style_rotation.cli.v022_catalog verify <release-artifact-id>
 ```
 
-`lint/diff/plan` 不写数据库。`publish/verify` 使用应用配置中的数据库；开发与测试只允许
-指向 `style_rotation_test`。Publisher/Reviewer 来自本地认证配置
-`STYLE_ROTATION_CATALOG_PUBLISHER_ACTOR`，不能由请求或临时参数自报。Catalog 文件中的
-actor 是预期发布政策，两者必须一致。
+`lint`, `diff`, and `plan` do not write to the database. `publish` and `verify` use the configured
+database. Development and test publication must target the isolated test database.
 
-已发布的组件、Release membership 与 Evidence 均为 append-only。同一身份、同一语义的
-重复发布必须完整复用；同一身份对应不同语义必须失败，不能自动修复或覆盖。
+Publisher and reviewer identities come from the local trusted configuration
+`STYLE_ROTATION_CATALOG_PUBLISHER_ACTOR`; a request or temporary parameter cannot self-assert them.
+The actors declared by a Catalog file are expected publication policy and must match the trusted
+configuration.
+
+Published components, release membership, and evidence are append-only. Re-publishing an identical
+identity with identical semantics must reuse it exactly. Reusing an identity for different semantics
+must fail rather than repair or overwrite history.

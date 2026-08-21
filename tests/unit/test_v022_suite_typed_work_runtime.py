@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import uuid
 from contextlib import nullcontext
+from dataclasses import replace
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Any, cast
 
+import pytest
 from sqlalchemy import Engine
 
 from style_rotation.experiment.contracts import (
@@ -17,6 +19,7 @@ from style_rotation.v022.defense_runtime import (
     DefenseAllocationMember,
     DefensePriceObservation,
 )
+from style_rotation.v022.runtime_contract import V022RuntimeDataError
 from style_rotation.v022.runtime_output_payloads import PortfolioExecutionIdentity
 from style_rotation.v022.suite_typed_work_runtime import (
     DefenseTimingWindow,
@@ -133,12 +136,16 @@ class _Rows:
 
 class _RepresentativeConnection:
     def __init__(self) -> None:
+        self.execute_count = 0
+        self.queries: list[str] = []
         self.legacy = tuple(
             uuid.UUID(f"00000000-0000-0000-0000-{ordinal:012d}") for ordinal in range(201, 205)
         )
 
     def execute(self, statement: object, _parameters: object = None) -> _Rows:
+        self.execute_count += 1
         query = str(statement)
+        self.queries.append(query)
         if "v022_compiled_defense_execution_data_input" in query:
             return _Rows(
                 [{
@@ -419,6 +426,7 @@ def test_ma200_loader_reads_exact_defense_context_dataset_and_calendar() -> None
 
 
 def test_representative_production_loader_materializes_frozen_market_inputs() -> None:
+    engine = _RepresentativeEngine()
     request = PortfolioMarketInputRequest(
         uuid.uuid4(),
         uuid.uuid4(),
@@ -433,18 +441,51 @@ def test_representative_production_loader_materializes_frozen_market_inputs() ->
         ASSETS,
         SESSIONS[:2],
     )
-    inputs = RepresentativePortfolioMarketInputLoader(cast(Engine, _RepresentativeEngine())).load(
-        request
-    )
+    inputs = RepresentativePortfolioMarketInputLoader(cast(Engine, engine)).load(request)
 
     assert inputs.common_sessions == SESSIONS
     assert len(inputs.bars) == len(SESSIONS) * 5
     assert len(inputs.reserve_intervals) == 3
-    assert tuple(item[0] for item in inputs.session_input_known_at) == SESSIONS[1:]
+    assert tuple(item[0] for item in inputs.session_input_known_at) == SESSIONS
     assert all(
         known_at == datetime.combine(session, time(21), tzinfo=UTC)
         for session, known_at in inputs.session_input_known_at
     )
+    proof_query = next(
+        query
+        for query in engine.connection.queries
+        if "v022_execution_context_payload_binding" in query
+    )
+    assert "v022_calculation_context_payload_binding" in proof_query
+    assert "v022_compiled_context_calculation_binding" in proof_query
+
+
+def test_representative_loader_reuses_exact_frozen_market_panel() -> None:
+    engine = _RepresentativeEngine()
+    loader = RepresentativePortfolioMarketInputLoader(cast(Engine, engine))
+    request = PortfolioMarketInputRequest(
+        uuid.uuid4(),
+        uuid.uuid4(),
+        uuid.uuid4(),
+        uuid.uuid4(),
+        CALENDAR,
+        uuid.uuid4(),
+        SESSIONS[0],
+        SESSIONS[-1],
+        SPY,
+        "spy",
+        ASSETS,
+        SESSIONS[:2],
+    )
+
+    first = loader.load(request)
+    query_count = engine.connection.execute_count
+    second = loader.load(
+        replace(request, compiled_execution_data_context_id=uuid.uuid4())
+    )
+
+    assert second is first
+    assert engine.connection.execute_count == query_count + 1
 
 
 def test_strategy_warmup_rows_begin_at_first_rankable_decision() -> None:
@@ -476,3 +517,34 @@ def test_strategy_warmup_rows_begin_at_first_rankable_decision() -> None:
     )
 
     assert {row["decision_date"] for row in payload.document["rows"]} == {"2025-01-02"}
+
+
+def test_strategy_requires_every_frozen_selectable_asset_on_each_decision() -> None:
+    decision = SESSIONS[0]
+    points = tuple(
+        SignalManifestPoint(
+            asset_id,
+            f"asset_{ordinal}",
+            decision,
+            D(10 - ordinal),
+            datetime.combine(decision, time(21), tzinfo=UTC),
+            f"revision-{decision}-{ordinal}",
+            None,
+        )
+        for ordinal, asset_id in enumerate(ASSETS[:-1])
+    )
+
+    with pytest.raises(V022RuntimeDataError) as error:
+        build_strategy_target_payload(
+            points,
+            variant_key="cross_section_rank_top_k_parity",
+            resolved_parameters={
+                "target_k": 2,
+                "selection_buffer": "none",
+                "sector_cap": "none",
+            },
+            research_mode="exploratory",
+            work_execution_fingerprint="0" * 64,
+            selectable_asset_ids_by_date={decision: frozenset(ASSETS)},
+        )
+    assert error.value.reason_code == "cohort_decision_signal_panel_mismatch"

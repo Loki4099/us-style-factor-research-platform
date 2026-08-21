@@ -11,7 +11,11 @@ from sqlalchemy import Engine, text
 from sqlalchemy.engine import Connection
 
 from style_rotation.core.canonical import sha256_hexdigest
-from style_rotation.lineage.service import ArtifactService, DependencyInput
+from style_rotation.lineage.service import (
+    ArtifactService,
+    DependencyInput,
+    PublicationResult,
+)
 from style_rotation.v022.defense_context import (
     DefenseExecutionContextPublication,
     DefenseExecutionContextService,
@@ -22,6 +26,8 @@ from style_rotation.v022.execution_context import (
     ResolvedDataBindingSnapshot,
 )
 from style_rotation.v022.graph import (
+    AggregationFeatureTaxonomyEntrySpec,
+    AggregationFeatureTaxonomySpec,
     AggregationSpec,
     AssetContextSnapshot,
     CompilationResult,
@@ -226,6 +232,14 @@ class GraphCompilerService:
                 .one()
             )
             intent = DraftIntent.model_validate(row["intent_document"])
+            retired_defenses = sorted(
+                defense_key for defense_key in intent.defense_keys if defense_key != "none"
+            )
+            if retired_defenses:
+                context_preflight_error = ValueError(
+                    "defense_retired: v0.22 currently supports only the no-defense "
+                    f"branch; remove {retired_defenses[0]} before compiling"
+                )
             catalog = load_graph_catalog(connection, row["catalog_release_id"])
             requires_asset_context = _requires_asset_context_snapshot(intent, catalog)
             requires_execution_context = bool(
@@ -340,9 +354,139 @@ class GraphCompilerService:
                 )
             raise
         service = ArtifactService(self._engine)
+        recipe_artifact_ids: dict[str, uuid.UUID] = {}
+        feature_schema_publications: dict[str, PublicationResult] = {}
+        ensemble_spec_publications: dict[str, PublicationResult] = {}
+        for instance in compiled.aggregation_instances:
+            if instance.recipe_document is None:
+                continue
+            if (
+                instance.recipe_fingerprint is None
+                or catalog.feature_taxonomy is None
+            ):
+                raise AssertionError("Native Recipe identity is incomplete")
+            recipe_publication = service.publish(
+                artifact_type="v022_compiled_aggregation_recipe",
+                artifact_key=instance.recipe_fingerprint,
+                version_number=1,
+                semantic_payload=instance.recipe_document,
+                content_payload=instance.recipe_document,
+                dependencies=(
+                    DependencyInput(
+                        uuid.UUID(catalog.feature_taxonomy.artifact_id),
+                        "feature_taxonomy",
+                        0,
+                    ),
+                ),
+                reason=(
+                    "publish immutable native hierarchical Aggregation Recipe"
+                ),
+            )
+            recipe_artifact_ids[instance.instance_key] = (
+                recipe_publication.artifact_id
+            )
+        for instance in compiled.aggregation_instances:
+            if instance.feature_schema_document is None:
+                continue
+            if instance.feature_schema_fingerprint is None:
+                raise AssertionError("Supervised Feature Schema identity is incomplete")
+            schema_publication = service.publish(
+                artifact_type="v022_feature_schema_version",
+                artifact_key=instance.feature_schema_fingerprint,
+                version_number=1,
+                semantic_payload=instance.feature_schema_document,
+                content_payload=instance.feature_schema_document,
+                dependencies=(
+                    DependencyInput(cast(uuid.UUID, release_artifact_id), "catalog_release", 0),
+                ),
+                reason="publish immutable supervised Aggregation Feature Schema",
+            )
+            feature_schema_publications[instance.instance_key] = schema_publication
+        for instance in compiled.aggregation_instances:
+            if instance.ensemble_spec_document is None:
+                continue
+            if (
+                instance.ensemble_spec_fingerprint is None
+                or instance.instance_key not in feature_schema_publications
+                or not instance.ensemble_members
+            ):
+                raise AssertionError("Trainable Ensemble Spec identity is incomplete")
+            with self._engine.connect() as connection:
+                axis_artifacts = tuple(
+                    (
+                        _axis_artifact_id(
+                            connection,
+                            instance.family_key,
+                            "target",
+                            member.target_key,
+                        ),
+                        _axis_artifact_id(
+                            connection,
+                            instance.family_key,
+                            "training_preset",
+                            member.training_preset_key,
+                        ),
+                    )
+                    for member in instance.ensemble_members
+                )
+            dependencies_for_ensemble = [
+                DependencyInput(
+                    feature_schema_publications[instance.instance_key].artifact_id,
+                    "feature_schema",
+                    0,
+                ),
+            ]
+            seen_axis_artifacts: set[tuple[str, uuid.UUID]] = set()
+            axis_role_ordinals = {"target_version": 0, "training_preset": 0}
+            for target_artifact_id, training_artifact_id in axis_artifacts:
+                for role, artifact_id in (
+                    ("target_version", target_artifact_id),
+                    ("training_preset", training_artifact_id),
+                ):
+                    identity = (role, artifact_id)
+                    if identity in seen_axis_artifacts:
+                        continue
+                    seen_axis_artifacts.add(identity)
+                    dependencies_for_ensemble.append(
+                        DependencyInput(
+                            artifact_id,
+                            role,
+                            axis_role_ordinals[role],
+                        )
+                    )
+                    axis_role_ordinals[role] += 1
+            ensemble_spec_publications[instance.instance_key] = service.publish(
+                artifact_type="v022_trainable_ensemble_spec",
+                artifact_key=instance.ensemble_spec_fingerprint,
+                version_number=1,
+                semantic_payload=instance.ensemble_spec_document,
+                content_payload=instance.ensemble_spec_document,
+                dependencies=tuple(dependencies_for_ensemble),
+                reason="publish immutable Trainable Ensemble Spec",
+            )
         dependencies = [
             DependencyInput(cast(uuid.UUID, release_artifact_id), "catalog_release", 0)
         ]
+        dependencies.extend(
+            DependencyInput(artifact_id, "aggregation_recipe", ordinal)
+            for ordinal, artifact_id in enumerate(
+                recipe_artifact_ids[key] for key in sorted(recipe_artifact_ids)
+            )
+        )
+        dependencies.extend(
+            DependencyInput(artifact_id, "trainable_ensemble_spec", ordinal)
+            for ordinal, artifact_id in enumerate(
+                ensemble_spec_publications[key].artifact_id
+                for key in sorted(ensemble_spec_publications)
+            )
+        )
+        dependencies.extend(
+            DependencyInput(artifact_id, "feature_schema", ordinal)
+            for ordinal, artifact_id in enumerate(
+                feature_schema_publications[key].artifact_id
+                for key in sorted(feature_schema_publications)
+            )
+        )
         # Keep pre-preset Graph Artifact lineage byte-for-byte compatible.  The
         # downstream Execution Data Context owns the complete Registry/Dataset/
         # Calendar closure; only parameterized Graphs already required the
@@ -378,6 +522,9 @@ class GraphCompilerService:
                 catalog_release_id=row["catalog_release_id"],
                 intent=intent,
                 compiled=compiled,
+                recipe_artifact_ids=recipe_artifact_ids,
+                feature_schema_publications=feature_schema_publications,
+                ensemble_spec_publications=ensemble_spec_publications,
             ),
         )
         with self._engine.connect() as connection:
@@ -561,6 +708,9 @@ class GraphCompilerService:
         catalog_release_id: uuid.UUID,
         intent: DraftIntent,
         compiled: CompilationResult,
+        recipe_artifact_ids: dict[str, uuid.UUID],
+        feature_schema_publications: dict[str, PublicationResult],
+        ensemble_spec_publications: dict[str, PublicationResult],
     ) -> None:
         graph_id = uuid.uuid4()
         connection.execute(
@@ -658,6 +808,7 @@ class GraphCompilerService:
                     },
                 )
         instance_ids: dict[str, uuid.UUID] = {}
+        feature_schema_version_ids: dict[str, uuid.UUID] = {}
         for instance in compiled.aggregation_instances:
             instance_id = uuid.uuid4()
             instance_ids[instance.instance_key] = instance_id
@@ -712,6 +863,213 @@ class GraphCompilerService:
                         "occurrence": occurrence_ids[occurrence_key],
                     },
                 )
+            if instance.recipe_document is not None:
+                if (
+                    instance.recipe_fingerprint is None
+                    or instance.instance_key not in recipe_artifact_ids
+                ):
+                    raise AssertionError("Native Recipe publication is incomplete")
+                taxonomy = _required_compiled_taxonomy(
+                    connection, catalog_release_id
+                )
+                connection.execute(
+                    text(
+                        """
+                        INSERT INTO workspace.v022_compiled_aggregation_recipe (
+                          compiled_aggregation_instance_id,artifact_id,
+                          feature_taxonomy_version_id,recipe_fingerprint,
+                          recipe_document
+                        ) VALUES (
+                          :instance,:artifact,:taxonomy,:fingerprint,
+                          CAST(:document AS jsonb)
+                        )
+                        """
+                    ),
+                    {
+                        "instance": instance_id,
+                        "artifact": recipe_artifact_ids[instance.instance_key],
+                        "taxonomy": taxonomy,
+                        "fingerprint": instance.recipe_fingerprint,
+                        "document": json.dumps(
+                            instance.recipe_document, sort_keys=True
+                        ),
+                    },
+                )
+            if instance.feature_schema_document is not None:
+                if (
+                    instance.feature_schema_fingerprint is None
+                    or instance.instance_key not in feature_schema_publications
+                ):
+                    raise AssertionError("Supervised Feature Schema publication is incomplete")
+                schema_publication = feature_schema_publications[
+                    instance.instance_key
+                ]
+                proposed_schema_version_id = uuid.uuid4()
+                connection.execute(
+                    text(
+                        """
+                        INSERT INTO aggregation.v022_feature_schema_version (
+                          feature_schema_version_id,artifact_id,version_number,
+                          ordered_feature_document,input_count,
+                          feature_schema_fingerprint,artifact_semantic_fingerprint
+                        ) VALUES (
+                          :id,:artifact,1,CAST(:document AS jsonb),:input_count,
+                          :fingerprint,:artifact_semantic_fingerprint
+                        )
+                        ON CONFLICT (artifact_id) DO NOTHING
+                        """
+                    ),
+                    {
+                        "id": proposed_schema_version_id,
+                        "artifact": schema_publication.artifact_id,
+                        "document": json.dumps(
+                            instance.feature_schema_document, sort_keys=True
+                        ),
+                        "input_count": len(instance.ordered_inputs),
+                        "fingerprint": instance.feature_schema_fingerprint,
+                        "artifact_semantic_fingerprint": (
+                            schema_publication.semantic_fingerprint
+                        ),
+                    },
+                )
+                schema_row = connection.execute(
+                    text(
+                        """
+                        SELECT feature_schema_version_id,
+                               ordered_feature_document,input_count,
+                               feature_schema_fingerprint,
+                               artifact_semantic_fingerprint
+                          FROM aggregation.v022_feature_schema_version
+                         WHERE artifact_id=:artifact
+                        """
+                    ),
+                    {"artifact": schema_publication.artifact_id},
+                ).mappings().one()
+                if (
+                    schema_row["ordered_feature_document"]
+                    != instance.feature_schema_document
+                    or schema_row["input_count"] != len(instance.ordered_inputs)
+                    or schema_row["feature_schema_fingerprint"]
+                    != instance.feature_schema_fingerprint
+                    or schema_row["artifact_semantic_fingerprint"]
+                    != schema_publication.semantic_fingerprint
+                ):
+                    raise AssertionError(
+                        "Reused supervised Feature Schema identity drifted"
+                    )
+                schema_version_id = schema_row["feature_schema_version_id"]
+                feature_schema_version_ids[instance.instance_key] = schema_version_id
+                connection.execute(
+                    text(
+                        """
+                        INSERT INTO workspace.v022_compiled_feature_schema_binding (
+                          compiled_aggregation_instance_id,
+                          feature_schema_version_id
+                        ) VALUES (:instance,:schema)
+                        """
+                    ),
+                    {"instance": instance_id, "schema": schema_version_id},
+                )
+            if instance.ensemble_spec_document is not None:
+                if (
+                    instance.ensemble_spec_fingerprint is None
+                    or instance.instance_key not in ensemble_spec_publications
+                    or not instance.ensemble_members
+                ):
+                    raise AssertionError("Trainable Ensemble Spec publication is incomplete")
+                schema_version_id = feature_schema_version_ids.get(
+                    instance.instance_key
+                )
+                if schema_version_id is None:
+                    raise AssertionError("Trainable Ensemble Feature Schema is missing")
+                ensemble_artifact_id = ensemble_spec_publications[
+                    instance.instance_key
+                ].artifact_id
+                ensemble_spec_id = connection.scalar(
+                    text(
+                        "SELECT ensemble_spec_id FROM "
+                        "aggregation.v022_trainable_ensemble_spec "
+                        "WHERE artifact_id=:artifact"
+                    ),
+                    {"artifact": ensemble_artifact_id},
+                )
+                if ensemble_spec_id is None:
+                    ensemble_spec_id = uuid.uuid4()
+                    connection.execute(
+                        text(
+                            """
+                            INSERT INTO aggregation.v022_trainable_ensemble_spec (
+                              ensemble_spec_id,artifact_id,aggregation_version_id,
+                              feature_schema_version_id,ensemble_fingerprint,
+                              artifact_semantic_fingerprint,member_count,
+                              target_group_count,ensemble_document
+                            ) VALUES (
+                              :id,:artifact,:version,:schema,:fingerprint,
+                              :artifact_semantic_fingerprint,:members,:targets,
+                              CAST(:document AS jsonb)
+                            )
+                            """
+                        ),
+                        {
+                            "id": ensemble_spec_id,
+                            "artifact": ensemble_artifact_id,
+                            "version": uuid.UUID(instance.aggregation_version_id),
+                            "schema": schema_version_id,
+                            "fingerprint": instance.ensemble_spec_fingerprint,
+                            "artifact_semantic_fingerprint": (
+                                ensemble_spec_publications[
+                                    instance.instance_key
+                                ].semantic_fingerprint
+                            ),
+                            "members": len(instance.ensemble_members),
+                            "targets": len(
+                                {member.target_key for member in instance.ensemble_members}
+                            ),
+                            "document": json.dumps(
+                                instance.ensemble_spec_document, sort_keys=True
+                            ),
+                        },
+                    )
+                    for member in instance.ensemble_members:
+                        member_axis_ids = _axis_ids(
+                            connection,
+                            instance.family_key,
+                            None,
+                            member.target_key,
+                            member.training_preset_key,
+                        )
+                        connection.execute(
+                            text(
+                                """
+                                INSERT INTO aggregation.v022_trainable_ensemble_member (
+                                  ensemble_spec_id,ordinal,target_group_ordinal,
+                                  member_ordinal_within_target,target_version_id,
+                                  training_preset_version_id
+                                ) VALUES (
+                                  :ensemble,:ordinal,:target_ordinal,:member_ordinal,
+                                  :target,:training
+                                )
+                                """
+                            ),
+                            {
+                                "ensemble": ensemble_spec_id,
+                                "ordinal": member.ordinal,
+                                "target_ordinal": member.target_group_ordinal,
+                                "member_ordinal": member.member_ordinal_within_target,
+                                "target": member_axis_ids[1],
+                                "training": member_axis_ids[2],
+                            },
+                        )
+                connection.execute(
+                    text(
+                        """
+                        INSERT INTO workspace.v022_compiled_trainable_ensemble_binding (
+                          compiled_aggregation_instance_id,ensemble_spec_id
+                        ) VALUES (:instance,:ensemble)
+                        """
+                    ),
+                    {"instance": instance_id, "ensemble": ensemble_spec_id},
+                )
         for branch in compiled.branches:
             branch_id = uuid.uuid4()
             branch_fingerprint = sha256_hexdigest(
@@ -763,17 +1121,50 @@ class GraphCompilerService:
                 )
 
 
+def _required_compiled_taxonomy(
+    connection: Connection,
+    catalog_release_id: uuid.UUID,
+) -> uuid.UUID:
+    taxonomy_ids = tuple(
+        connection.scalars(
+            text(
+                """
+                SELECT taxonomy.feature_taxonomy_version_id
+                  FROM aggregation.v022_feature_taxonomy_version taxonomy
+                  JOIN workspace.v022_catalog_release_component component
+                    ON component.component_artifact_id=taxonomy.artifact_id
+                 WHERE component.catalog_release_id=:release
+                   AND component.component_kind=
+                       'aggregation_feature_taxonomy_version'
+                """
+            ),
+            {"release": catalog_release_id},
+        )
+    )
+    if len(taxonomy_ids) != 1:
+        raise ValueError(
+            "aggregation_feature_taxonomy_not_unique: compiled native Recipe "
+            "requires one exact Catalog taxonomy"
+        )
+    return cast(uuid.UUID, taxonomy_ids[0])
+
+
 def load_graph_catalog(connection: Connection, release_id: uuid.UUID) -> GraphCatalog:
     feature_rows = list(
         connection.execute(
             text(
             """
-            SELECT fv.feature_version_id,v.variant_key,fv.origin_stage,
+            SELECT fv.feature_version_id,v.variant_key,family.family_key,
+                   fv.origin_stage,
                    fv.aggregation_readiness,c.contract_key,
+                   fv.execution_semantics->>'unit' AS unit,
+                   fv.execution_semantics->>'direction' AS direction,
                    nvar.variant_key AS producer_node_key,nv.node_version_id,nv.stage_no,
                    output_port.port_key AS output_port_key
             FROM processing.feature_version fv
             JOIN processing.feature_variant v ON v.feature_variant_id=fv.feature_variant_id
+            JOIN processing.feature_family family
+              ON family.feature_family_id=v.feature_family_id
             JOIN data.payload_contract_version cv ON cv.payload_contract_version_id=fv.payload_contract_version_id
             JOIN data.payload_contract_family c ON c.payload_contract_family_id=cv.payload_contract_family_id
             LEFT JOIN processing.feature_producer fp ON fp.feature_version_id=fv.feature_version_id
@@ -827,15 +1218,20 @@ def load_graph_catalog(connection: Connection, release_id: uuid.UUID) -> GraphCa
         )
     features = {
         row["variant_key"]: FeatureSpec(
-            row["variant_key"],
-            str(row["feature_version_id"]),
-            row["origin_stage"],
-            row["contract_key"],
-            row["producer_node_key"],
-            row["output_port_key"],
-            3
-            if row["aggregation_readiness"] == "aggregation_ready"
-            else projection_ceiling[row["variant_key"]],
+            feature_key=row["variant_key"],
+            version_id=str(row["feature_version_id"]),
+            origin_stage=row["origin_stage"],
+            payload_contract_key=row["contract_key"],
+            producer_node_key=row["producer_node_key"],
+            output_port_key=row["output_port_key"],
+            maximum_projection_stage=(
+                3
+                if row["aggregation_readiness"] == "aggregation_ready"
+                else projection_ceiling[row["variant_key"]]
+            ),
+            feature_family_key=row["family_key"],
+            unit=row["unit"],
+            direction=row["direction"],
         )
         for row in feature_rows
     }
@@ -904,10 +1300,51 @@ def load_graph_catalog(connection: Connection, release_id: uuid.UUID) -> GraphCa
         for row in strategy_rows
     }
     defenses = _load_defenses(connection, release_id)
+    feature_taxonomy = _load_feature_taxonomy(connection, release_id)
     return GraphCatalog(
         features, nodes, aggregations,
         strategies,
         defenses,
+        feature_taxonomy,
+    )
+
+
+def _load_feature_taxonomy(
+    connection: Connection,
+    release_id: uuid.UUID,
+) -> AggregationFeatureTaxonomySpec | None:
+    row = connection.execute(
+        text(
+            """
+            SELECT taxonomy.feature_taxonomy_version_id,taxonomy.artifact_id,
+                   taxonomy.taxonomy_fingerprint,taxonomy.taxonomy_document
+              FROM aggregation.v022_feature_taxonomy_version taxonomy
+              JOIN workspace.v022_catalog_release_component component
+                ON component.component_artifact_id=taxonomy.artifact_id
+             WHERE component.catalog_release_id=:release
+               AND component.component_kind=
+                   'aggregation_feature_taxonomy_version'
+            """
+        ),
+        {"release": release_id},
+    ).mappings().one_or_none()
+    if row is None:
+        return None
+    entries = {
+        item["feature_family_key"]: AggregationFeatureTaxonomyEntrySpec(
+            feature_family_key=item["feature_family_key"],
+            research_dimension_key=item["research_dimension_key"],
+            accepted_units=tuple(item["accepted_units"]),
+            accepted_directions=tuple(item["accepted_directions"]),
+            native_hierarchical_eligible=item["native_hierarchical_eligible"],
+        )
+        for item in row["taxonomy_document"]["entries"]
+    }
+    return AggregationFeatureTaxonomySpec(
+        version_id=str(row["feature_taxonomy_version_id"]),
+        artifact_id=str(row["artifact_id"]),
+        taxonomy_fingerprint=row["taxonomy_fingerprint"],
+        entries=entries,
     )
 
 
@@ -1527,6 +1964,28 @@ def _axis_id(
     )
     if value is None:
         raise ValueError(f"Published {prefix} not found: {family_key}/{axis_key}")
+    return cast(uuid.UUID, value)
+
+
+def _axis_artifact_id(
+    connection: Connection,
+    family_key: str,
+    prefix: str,
+    axis_key: str,
+) -> uuid.UUID:
+    value = connection.scalar(
+        text(
+            f"SELECT v.artifact_id FROM aggregation.{prefix}_version v "
+            f"JOIN aggregation.{prefix}_definition d "
+            f"ON d.{prefix}_definition_id=v.{prefix}_definition_id "
+            "JOIN aggregation.aggregation_family f "
+            "ON f.aggregation_family_id=d.aggregation_family_id "
+            f"WHERE f.family_key=:family AND d.{prefix}_key=:key"
+        ),
+        {"family": family_key, "key": f"{family_key}__{axis_key}"},
+    )
+    if value is None:
+        raise ValueError(f"Published {prefix} Artifact not found: {family_key}/{axis_key}")
     return cast(uuid.UUID, value)
 
 

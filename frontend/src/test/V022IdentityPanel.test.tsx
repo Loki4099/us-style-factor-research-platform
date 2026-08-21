@@ -58,6 +58,27 @@ test("uses the Result Evidence Snapshot identity for the detail request", async 
     evidence_quality: {},
     comparisons: [],
     matched_baselines: [],
+    comparison_context: null,
+    outcome: "accepted",
+    quality_status: "passed",
+    effective_start: "2026-01-02",
+    effective_end: "2026-07-17",
+    core_metrics: {
+      cagr: "0.12",
+      benchmark_cagr: "0.08",
+      cagr_spread: "0.04",
+      sharpe_ratio: "1.1",
+      maximum_drawdown: "-0.10",
+    },
+    metrics: {},
+    product: {
+      is_candidate: false,
+      is_enrolled: false,
+      product_candidate_definition_id: null,
+      execution_version_id: null,
+      qualification_version_id: null,
+      product_enrollment_id: null,
+    },
   });
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 

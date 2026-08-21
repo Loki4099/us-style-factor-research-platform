@@ -10,6 +10,7 @@ import pytest
 from sqlalchemy import Engine, text
 from sqlalchemy.exc import DBAPIError
 
+import style_rotation.v022.workspace_context as workspace_context
 from style_rotation.catalog.asset_registry import (
     publish_asset_identities,
     publish_asset_registry,
@@ -32,7 +33,7 @@ from style_rotation.v022.publication import CatalogPublicationContext, publish_c
 from style_rotation.v022.suite_identity import GraphSuiteIdentityService
 from style_rotation.v022.workspace_context import (
     CANONICAL_MARKET_INPUT,
-    DEFAULT_ASSET_CONTEXT_KEY,
+    ActiveV022WorkspaceIdentity,
     GraphWorkspaceContextResolver,
 )
 
@@ -56,15 +57,18 @@ DIRECT_INPUTS = (
     "price_cross_above_ma__s1_l200",
     "low_illiquidity_quality__w20",
 )
+FIXTURE_ASSET_CONTEXT_KEY = "us_style_rotation_4_etf_sample_v1"
 
 
 @pytest.mark.skipif(not DATABASE_URL, reason="STYLE_ROTATION_TEST_DATABASE_URL is not set")
-def test_compiled_graph_suite_identity_is_complete_idempotent_and_append_only() -> None:
+def test_compiled_graph_suite_identity_is_complete_idempotent_and_append_only(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     assert DATABASE_URL is not None
     reset_database(DATABASE_URL, "style_rotation_test", "test")
     engine = create_postgres_engine(DATABASE_URL)
     try:
-        asset_context, data_binding = _publish_execution_context(engine)
+        asset_context, data_binding = _publish_execution_context(engine, monkeypatch)
         release = publish_catalog_release(engine, MANIFEST, context=CONTEXT)
         assert release.component_count == 487
 
@@ -98,7 +102,7 @@ def test_compiled_graph_suite_identity_is_complete_idempotent_and_append_only() 
                 {"graph": first_graph.compiled_research_graph_id},
             )
             counts_before_suite = _identity_counts(connection)
-        assert graph_branch_count == 6
+        assert graph_branch_count == 3
         assert counts_before_suite == (0, 0, 0, 0, 0)
 
         submission_key = uuid.uuid4()
@@ -376,7 +380,7 @@ def _compile_graph(
                 (strategy_parameter_preset_key,),
             ),
         ),
-        defense_keys=("none", "fixed20_defense"),
+        defense_keys=("none",),
     )
     compiler = GraphCompilerService(engine, compiler_version="v022-suite-identity-test-v1")
     draft = compiler.create_draft(
@@ -394,6 +398,7 @@ def _compile_graph(
 
 def _publish_execution_context(
     engine: Engine,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> tuple[AssetContextSnapshot, ResolvedDataBindingSnapshot]:
     publish_research_scope(engine, PROJECT_ROOT / "v0.2/catalogs/research_scope.v0.2.0.json")
     asset_catalog = PROJECT_ROOT / "v0.21/catalogs/assets.v0.21.1.json"
@@ -401,7 +406,7 @@ def _publish_execution_context(
     publish_asset_identities(engine, asset_catalog)
     publish_data_contracts(engine, PROJECT_ROOT / "v0.2/catalogs/data_contracts.v0.2.0.json")
     calendar = CalendarPublicationService(engine).publish(
-        XNYSCalendarGenerator().generate(date(2026, 7, 30), date(2026, 7, 30))
+        XNYSCalendarGenerator().generate(date(2026, 7, 29), date(2026, 7, 30))
     )
     snapshots = SourceSnapshotService(engine)
     fetched = datetime(2026, 8, 3, 1, 0, tzinfo=UTC)
@@ -420,18 +425,59 @@ def _publish_execution_context(
                 request_parameters={"tickers": symbol},
                 response_metadata={"fixture": True},
                 raw_payload=(
-                    header + "2026-07-30,100,102,99,101,101,1000,0,0\n"
+                    header
+                    + "2026-07-29,99,101,98,100,100,900,0,0\n"
+                    + "2026-07-30,100,102,99,101,101,1000,0,0\n"
                 ).encode(),
             )
         )
         snapshot_ids.append(snapshot.artifact_id)
-    CanonicalDataPublicationService(engine).publish_market(
+    publications = CanonicalDataPublicationService(engine)
+    risk = publications.publish_market(
         tuple(snapshot_ids), calendar.artifact_id, version_number=1
     )
     with engine.connect() as connection:
+        risk_dataset = connection.execute(
+            text(
+                "SELECT dataset_publication_id,dataset_key,version_number "
+                "FROM data.dataset_publication WHERE artifact_id=:artifact"
+            ),
+            {"artifact": risk.artifact_id},
+        ).mappings().one()
+        registry = connection.execute(
+            text(
+                "SELECT asset_registry_release_id,artifact_id,version_number,"
+                "catalog_version,as_of_date FROM catalog.asset_registry_release"
+            )
+        ).mappings().one()
+        active_identity = ActiveV022WorkspaceIdentity(
+            asset_registry_release_id=registry["asset_registry_release_id"],
+            asset_registry_artifact_id=registry["artifact_id"],
+            asset_registry_version_number=registry["version_number"],
+            asset_registry_catalog_version=registry["catalog_version"],
+            asset_registry_as_of_date=registry["as_of_date"],
+            universe_history_id=uuid.uuid4(),
+            risk_dataset_publication_id=risk_dataset["dataset_publication_id"],
+            risk_dataset_artifact_id=risk.artifact_id,
+            risk_dataset_key=risk_dataset["dataset_key"],
+            risk_dataset_version_number=risk_dataset["version_number"],
+            benchmark_dataset_publication_id=risk_dataset["dataset_publication_id"],
+            benchmark_dataset_artifact_id=risk.artifact_id,
+            benchmark_dataset_key=risk_dataset["dataset_key"],
+            benchmark_dataset_version_number=risk_dataset["version_number"],
+            dataset_gate_assessment_id=uuid.uuid4(),
+            dataset_gate_artifact_id=uuid.uuid4(),
+        )
+        monkeypatch.setattr(
+            workspace_context,
+            "require_active_v022_workspace_identity",
+            lambda _connection: active_identity,
+        )
         resolved = GraphWorkspaceContextResolver().resolve(
             connection,
-            asset_context_key=DEFAULT_ASSET_CONTEXT_KEY,
+            # New Research Rounds are intentionally blank.  This low-level Suite
+            # identity test therefore opts into its fixture context explicitly.
+            asset_context_key=FIXTURE_ASSET_CONTEXT_KEY,
             data_input_keys=(CANONICAL_MARKET_INPUT,),
         )
     return (

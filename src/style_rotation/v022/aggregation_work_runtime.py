@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any, cast
 
 import pyarrow as pa  # type: ignore[import-untyped]
+import pyarrow.compute as pc  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
 from sqlalchemy import Engine, text
 from sqlalchemy.engine import Connection, RowMapping
@@ -124,6 +125,21 @@ class _AggregationInputBinding:
 
 
 @dataclass(frozen=True, slots=True)
+class _AggregationEnsembleMember:
+    ordinal: int
+    target_group_ordinal: int
+    member_ordinal_within_target: int
+    target_version_id: uuid.UUID
+    target_version_artifact_id: uuid.UUID
+    target_key: str
+    target_semantics: Mapping[str, object]
+    training_preset_version_id: uuid.UUID
+    training_preset_version_artifact_id: uuid.UUID
+    training_preset_key: str
+    training_preset_semantics: Mapping[str, object]
+
+
+@dataclass(frozen=True, slots=True)
 class _AggregationWorkContext:
     graph_run_id: uuid.UUID
     graph_work_item_id: uuid.UUID
@@ -135,6 +151,27 @@ class _AggregationWorkContext:
     aggregation_run_artifact_id: uuid.UUID
     aggregation_version_id: uuid.UUID
     aggregation_version_artifact_id: uuid.UUID
+    execution_mode: str
+    compiled_research_graph_id: uuid.UUID
+    compiled_execution_data_context_id: uuid.UUID
+    research_suite_id: uuid.UUID
+    target_version_id: uuid.UUID | None
+    target_version_artifact_id: uuid.UUID | None
+    target_key: str | None
+    target_semantics: Mapping[str, object] | None
+    training_preset_version_id: uuid.UUID | None
+    training_preset_version_artifact_id: uuid.UUID | None
+    training_preset_key: str | None
+    training_preset_semantics: Mapping[str, object] | None
+    ensemble_spec_id: uuid.UUID | None
+    ensemble_spec_artifact_id: uuid.UUID | None
+    ensemble_fingerprint: str | None
+    ensemble_document: Mapping[str, object] | None
+    ensemble_members: tuple[_AggregationEnsembleMember, ...]
+    feature_schema_version_id: uuid.UUID | None
+    feature_schema_artifact_id: uuid.UUID | None
+    feature_schema_document: Mapping[str, object] | None
+    feature_schema_fingerprint: str | None
     output_payload_contract_version_id: uuid.UUID
     physical_encoding_version_id: uuid.UUID
     family_key: str
@@ -144,7 +181,9 @@ class _AggregationWorkContext:
     executor_version: str
     environment_fingerprint: str
     asset_keys: Mapping[uuid.UUID, str]
+    decision_dates: frozenset[date]
     inputs: tuple[_AggregationInputBinding, ...]
+    compiled_recipe: Mapping[str, object] | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -236,14 +275,39 @@ class VerifiedSignalManifestReader:
         expected_artifact_id: uuid.UUID,
         catalog_release_id: uuid.UUID,
         allowed_asset_keys: Mapping[uuid.UUID, str],
+        decision_dates: frozenset[date] | None = None,
+        require_exact_asset_context: bool = True,
     ) -> tuple[SignalManifestPoint, ...]:
         with self._engine.connect() as connection:
             header = _manifest_header(connection, payload_manifest_id)
             partitions = _manifest_partitions(connection, payload_manifest_id)
-            contents = tuple(self._read_verified_object(row) for row in partitions)
+            _validate_manifest_header(
+                header,
+                expected_manifest_hash=expected_manifest_hash,
+                expected_artifact_id=expected_artifact_id,
+                partition_count=len(partitions),
+            )
+            _validate_manifest_partition_projection(header, partitions)
+            selected_partitions = (
+                partitions
+                if decision_dates is None
+                else tuple(
+                    row
+                    for row in partitions
+                    if _partition_intersects_dates(row, decision_dates)
+                )
+            )
+            if not selected_partitions:
+                raise V022RuntimeDataError(
+                    "aggregation_decision_partition_missing",
+                    "No Payload Partition covers the frozen decision-date panel",
+                )
+            contents = tuple(
+                self._read_verified_object(row) for row in selected_partitions
+            )
             asset_ids = {
                 asset_id
-                for row, content in zip(partitions, contents, strict=True)
+                for row, content in zip(selected_partitions, contents, strict=True)
                 for asset_id in _parquet_asset_ids(
                     content, row["file_extension"]
                 )
@@ -253,40 +317,42 @@ class VerifiedSignalManifestReader:
                 catalog_release_id=catalog_release_id,
                 header=header,
             )
-            validate_exact_asset_context(asset_ids, allowed_asset_keys)
-
-        _validate_manifest_header(
-            header,
-            expected_manifest_hash=expected_manifest_hash,
-            expected_artifact_id=expected_artifact_id,
-            partition_count=len(partitions),
-        )
+            # A date-pruned projection can legitimately omit Context members that
+            # list only outside the selected years.  The complete published
+            # Manifest identity remains exact; the physical projection must be a
+            # nonempty subset and can never introduce an outside Security.
+            if require_exact_asset_context and decision_dates is None:
+                validate_exact_asset_context(asset_ids, allowed_asset_keys)
+            else:
+                validate_asset_context_subset(asset_ids, allowed_asset_keys)
         points: list[SignalManifestPoint] = []
-        byte_size = 0
-        row_count = 0
-        for ordinal, (row, content) in enumerate(
-            zip(partitions, contents, strict=True)
-        ):
-            if row["ordinal"] != ordinal:
-                raise V022RuntimeDataError(
-                    "aggregation_manifest_partition_ordinal_gap",
-                    "Payload Manifest partitions require contiguous canonical ordinals",
-                )
+        for row, content in zip(selected_partitions, contents, strict=True):
             partition_points = parse_final_signal_numeric_parquet(
-                content, allowed_asset_keys
+                content, allowed_asset_keys, decision_dates=decision_dates
             )
-            _validate_partition_coverage(row, partition_points)
+            if decision_dates is None:
+                _validate_partition_coverage(row, partition_points)
+                partition_row_count = len(partition_points)
+            else:
+                partition_row_count, partition_dates = _parquet_date_coverage(
+                    content, "decision_date"
+                )
+                if (
+                    row["row_or_item_count"] != partition_row_count
+                    or row["coverage_document"]
+                    != _coverage_document_from_dates(partition_dates)
+                ):
+                    raise V022RuntimeDataError(
+                        "aggregation_partition_coverage_mismatch",
+                        "Payload Partition coverage differs from its canonical rows",
+                    )
             points.extend(partition_points)
-            byte_size += len(content)
-            row_count += len(partition_points)
-        if byte_size != header["byte_size"] or row_count != header["row_or_item_count"]:
-            raise V022RuntimeDataError(
-                "aggregation_manifest_totals_mismatch",
-                "Payload Manifest byte or row totals differ from verified partitions",
-            )
         ordered = tuple(points)
         _validate_canonical_point_order(ordered)
-        _validate_manifest_coverage(header["coverage_document"], ordered)
+        if decision_dates is None:
+            _validate_manifest_coverage(header["coverage_document"], ordered)
+        if decision_dates is not None:
+            validate_exact_decision_date_coverage(ordered, decision_dates)
         return ordered
 
     def _read_verified_object(self, row: RowMapping) -> bytes:
@@ -389,6 +455,7 @@ class AggregationWorkExecutor:
                     expected_artifact_id=item.manifest_artifact_id,
                     catalog_release_id=context.catalog_release_id,
                     allowed_asset_keys=context.asset_keys,
+                    decision_dates=context.decision_dates,
                 ),
             )
             for item in context.inputs
@@ -398,6 +465,7 @@ class AggregationWorkExecutor:
             parameter_preset_key=context.parameter_preset_key,
             inputs=verified_inputs,
             recipe_resolver=self._recipe_resolver,
+            compiled_recipe=context.compiled_recipe,
         )
         content = encode_final_signal_numeric_parquet(calculation.points)
         prepared = _prepare_aggregation_output(
@@ -417,6 +485,8 @@ class AggregationWorkExecutor:
 def parse_final_signal_numeric_parquet(
     content: bytes,
     asset_keys: Mapping[uuid.UUID, str],
+    *,
+    decision_dates: frozenset[date] | None = None,
 ) -> tuple[SignalManifestPoint, ...]:
     try:
         table = pq.read_table(io.BytesIO(content))
@@ -436,6 +506,13 @@ def parse_final_signal_numeric_parquet(
             "aggregation_payload_schema_mismatch",
             "final_signal_numeric requires date32/UUID-string/Decimal-Q18/UTC-us fields",
             details={"actual_schema": str(table.schema)},
+        )
+    if decision_dates is not None:
+        table = table.filter(
+            pc.is_in(
+                table.column("decision_date"),
+                value_set=pa.array(sorted(decision_dates), type=pa.date32()),
+            )
         )
     rows = table.to_pylist()
     points: list[SignalManifestPoint] = []
@@ -523,12 +600,173 @@ def validate_exact_asset_context(
         )
 
 
+def validate_asset_context_subset(
+    asset_ids: set[uuid.UUID],
+    allowed_asset_keys: Mapping[uuid.UUID, str],
+) -> None:
+    """Require a nonempty signal panel contained by its frozen Asset Context.
+
+    Trainable aggregations emit the exact frozen feature-complete candidate
+    panel, which can legitimately exclude Context members that never become
+    eligible during the evaluation window.  It must never introduce a member
+    outside the Context.  The stricter equality contract remains the default
+    for deterministic processing and aggregation outputs.
+    """
+
+    unexpected = asset_ids - set(allowed_asset_keys)
+    if not asset_ids or unexpected:
+        raise V022RuntimeDataError(
+            "aggregation_asset_context_mismatch",
+            "Aggregation input contains no assets or an asset outside the frozen Asset Context",
+            details={
+                "expected_asset_count": len(allowed_asset_keys),
+                "actual_asset_count": len(asset_ids),
+                "unexpected_asset_count": len(unexpected),
+            },
+        )
+
+
+def validate_exact_decision_date_coverage(
+    points: Sequence[SignalManifestPoint], decision_dates: frozenset[date]
+) -> None:
+    observed = frozenset(item.decision_date for item in points)
+    if observed != decision_dates:
+        raise V022RuntimeDataError(
+            "aggregation_decision_date_coverage_mismatch",
+            "Filtered Aggregation input does not cover every frozen decision date",
+            details={
+                "missing": [
+                    item.isoformat() for item in sorted(decision_dates.difference(observed))
+                ],
+                "unexpected": [
+                    item.isoformat() for item in sorted(observed.difference(decision_dates))
+                ],
+            },
+        )
+
+
+def _validate_native_recipe(
+    recipe: Mapping[str, object],
+    inputs: tuple[VerifiedAggregationInput, ...],
+) -> None:
+    expected_inputs = [item.feature_variant_key for item in inputs]
+    if (
+        recipe.get("recipe_kind") != "native_hierarchical_equal_v2"
+        or recipe.get("family_key") != "hierarchical_weighted_mean"
+        or recipe.get("parameter_preset_key")
+        != "active_dimension_equal_component_equal_v1"
+        or recipe.get("input_scale") != "centered_rank"
+        or recipe.get("direction") != "higher_is_better"
+        or recipe.get("missing_policy") != "fail_complete_case"
+        or recipe.get("ordered_inputs") != expected_inputs
+    ):
+        raise V022RuntimeContractError(
+            "aggregation_compiled_recipe_identity_invalid",
+            "Native hierarchical Recipe does not reproduce the compiled input identity",
+        )
+    dimensions = recipe.get("dimensions")
+    if not isinstance(dimensions, list) or not dimensions:
+        raise V022RuntimeContractError(
+            "aggregation_compiled_recipe_dimensions_invalid",
+            "Native hierarchical Recipe requires nonempty dimensions",
+        )
+    observed: list[str] = []
+    dimension_keys: set[str] = set()
+    for dimension in dimensions:
+        if not isinstance(dimension, dict):
+            raise V022RuntimeContractError(
+                "aggregation_compiled_recipe_dimensions_invalid",
+                "Native hierarchical dimension must be an object",
+            )
+        dimension_key = dimension.get("dimension_key")
+        components = dimension.get("components")
+        if (
+            not isinstance(dimension_key, str)
+            or not dimension_key
+            or dimension_key in dimension_keys
+            or not isinstance(components, list)
+            or not components
+        ):
+            raise V022RuntimeContractError(
+                "aggregation_compiled_recipe_dimensions_invalid",
+                "Native hierarchical dimensions must be unique and nonempty",
+            )
+        dimension_keys.add(dimension_key)
+        for component in components:
+            if not isinstance(component, dict) or not isinstance(
+                component.get("feature_key"), str
+            ):
+                raise V022RuntimeContractError(
+                    "aggregation_compiled_recipe_component_invalid",
+                    "Native hierarchical Recipe component identity is invalid",
+                )
+            observed.append(cast(str, component["feature_key"]))
+    if len(observed) != len(set(observed)) or set(observed) != set(expected_inputs):
+        raise V022RuntimeContractError(
+            "aggregation_compiled_recipe_input_closure_invalid",
+            "Native hierarchical Recipe must consume every compiled input exactly once",
+        )
+
+
+def _execute_native_recipe(
+    recipe: Mapping[str, object],
+    inputs: tuple[VerifiedAggregationInput, ...],
+    indexed: tuple[dict[tuple[date, uuid.UUID], SignalManifestPoint], ...],
+    complete: set[tuple[date, uuid.UUID]],
+) -> dict[tuple[date, uuid.UUID], Decimal]:
+    by_feature = {
+        input_.feature_variant_key: points
+        for input_, points in zip(inputs, indexed, strict=True)
+    }
+    dimensions_document = cast(list[dict[str, object]], recipe["dimensions"])
+    output: dict[tuple[date, uuid.UUID], Decimal] = {}
+    for identity in complete:
+        dimensions: list[AggregationDimension] = []
+        for dimension in dimensions_document:
+            components = cast(list[dict[str, object]], dimension["components"])
+            dimensions.append(
+                AggregationDimension(
+                    dimension_key=cast(str, dimension["dimension_key"]),
+                    weight=Decimal(cast(str, dimension["dimension_weight"])),
+                    inputs=tuple(
+                        WeightedAggregationInput(
+                            input_key=cast(str, component["feature_key"]),
+                            value=by_feature[
+                                cast(str, component["feature_key"])
+                            ][identity].signal_value,
+                            weight=Decimal(
+                                cast(str, component["component_weight"])
+                            ),
+                        )
+                        for component in components
+                    ),
+                )
+            )
+        try:
+            value = execute_deterministic_aggregation(
+                "hierarchical_weighted_mean", tuple(dimensions)
+            )
+        except (ArithmeticError, ValueError) as error:
+            raise V022RuntimeContractError(
+                "aggregation_compiled_recipe_weights_invalid",
+                "Native hierarchical Recipe weights are invalid",
+            ) from error
+        if value is None:
+            raise V022RuntimeDataError(
+                "aggregation_complete_point_missing",
+                "A complete native hierarchical Aggregation produced a missing value",
+            )
+        output[identity] = value
+    return output
+
+
 def execute_verified_aggregation(
     *,
     family_key: str,
     parameter_preset_key: str | None,
     inputs: tuple[VerifiedAggregationInput, ...],
     recipe_resolver: FrozenAggregationRecipeResolver | None = None,
+    compiled_recipe: Mapping[str, object] | None = None,
 ) -> AggregationCalculation:
     if not inputs:
         raise V022RuntimeContractError(
@@ -569,7 +807,19 @@ def execute_verified_aggregation(
             "single_signal_identity requires one exact Manifest",
         )
     recipe: Mapping[str, Any] | None = None
-    if family_key in {"hierarchical_weighted_mean", "directional_weighted_vote"}:
+    native_recipe: Mapping[str, object] | None = None
+    if (
+        family_key == "hierarchical_weighted_mean"
+        and parameter_preset_key == "active_dimension_equal_component_equal_v1"
+    ):
+        if compiled_recipe is None:
+            raise V022RuntimeContractError(
+                "aggregation_compiled_recipe_required",
+                "Native hierarchical Aggregation requires its compiled Recipe",
+            )
+        _validate_native_recipe(compiled_recipe, inputs)
+        native_recipe = compiled_recipe
+    elif family_key in {"hierarchical_weighted_mean", "directional_weighted_vote"}:
         if recipe_resolver is None:
             raise V022RuntimeContractError(
                 "aggregation_frozen_recipe_required",
@@ -592,7 +842,11 @@ def execute_verified_aggregation(
         if all(item[identity].signal_value is not None for item in indexed)
     }
     calculated: dict[tuple[date, uuid.UUID], Decimal] = {}
-    if recipe is not None and complete:
+    if native_recipe is not None and complete:
+        calculated = _execute_native_recipe(
+            native_recipe, inputs, indexed, complete
+        )
+    elif recipe is not None and complete:
         assert recipe_resolver is not None
         calculated = _execute_frozen_recipe(recipe_resolver, recipe, inputs, indexed, complete)
     elif recipe is None:
@@ -665,6 +919,7 @@ def execute_verified_aggregation(
                 }
                 for item in inputs
             ],
+            "compiled_recipe": compiled_recipe,
             "points": output,
         }
     )
@@ -691,35 +946,43 @@ def encode_final_signal_numeric_parquet(
             "Aggregation output must already use canonical decision-date Asset order",
         )
     schema = _final_signal_arrow_schema()
+    buffer = io.BytesIO()
+    writer: pq.ParquetWriter | None = None
     try:
-        table = pa.Table.from_pylist(
-            [
-                {
-                    "decision_date": item.decision_date,
-                    "asset_id": str(item.asset_id),
-                    "signal_value": item.signal_value,
-                    "known_at": item.known_at.astimezone(UTC),
-                    "input_revision": item.input_revision,
-                    "missing_reason": item.missing_reason,
-                }
-                for item in points
-            ],
-            schema=schema,
-        )
+        for offset in range(0, len(points), 50_000):
+            chunk = points[offset : offset + 50_000]
+            table = pa.Table.from_pylist(
+                [
+                    {
+                        "decision_date": item.decision_date,
+                        "asset_id": str(item.asset_id),
+                        "signal_value": item.signal_value,
+                        "known_at": item.known_at.astimezone(UTC),
+                        "input_revision": item.input_revision,
+                        "missing_reason": item.missing_reason,
+                    }
+                    for item in chunk
+                ],
+                schema=schema,
+            )
+            if writer is None:
+                writer = pq.ParquetWriter(
+                    buffer,
+                    schema,
+                    compression="zstd",
+                    use_dictionary=False,
+                    version="2.6",
+                    write_statistics=True,
+                )
+            writer.write_table(table)
     except (pa.ArrowInvalid, pa.ArrowTypeError) as error:
         raise V022RuntimeDataError(
             "aggregation_output_schema_invalid",
             "Aggregation output values cannot satisfy final_signal_numeric v1",
         ) from error
-    buffer = io.BytesIO()
-    pq.write_table(
-        table,
-        buffer,
-        compression="zstd",
-        use_dictionary=False,
-        version="2.6",
-        write_statistics=True,
-    )
+    finally:
+        if writer is not None:
+            writer.close()
     return buffer.getvalue()
 
 
@@ -936,6 +1199,78 @@ def _validate_manifest_header(
         )
 
 
+def _validate_manifest_partition_projection(
+    header: RowMapping, partitions: tuple[RowMapping, ...]
+) -> None:
+    """Validate the complete projection before pruning physical object reads."""
+
+    if any(row["ordinal"] != ordinal for ordinal, row in enumerate(partitions)):
+        raise V022RuntimeDataError(
+            "aggregation_manifest_partition_ordinal_gap",
+            "Payload Manifest partitions require contiguous canonical ordinals",
+        )
+    if (
+        sum(cast(int, row["partition_byte_size"]) for row in partitions)
+        != header["byte_size"]
+        or sum(cast(int, row["row_or_item_count"]) for row in partitions)
+        != header["row_or_item_count"]
+    ):
+        raise V022RuntimeDataError(
+            "aggregation_manifest_totals_mismatch",
+            "Payload Manifest byte or row totals differ from verified partitions",
+        )
+    coverage_rows = tuple(_partition_coverage(row) for row in partitions)
+    if any(
+        current[0] <= previous[1]
+        for previous, current in zip(coverage_rows, coverage_rows[1:], strict=False)
+    ):
+        raise V022RuntimeDataError(
+            "aggregation_manifest_partition_coverage_overlap",
+            "Payload Manifest partition coverage must be ordered and non-overlapping",
+        )
+    projected_coverage = {
+        "start": coverage_rows[0][0].isoformat(),
+        "end": coverage_rows[-1][1].isoformat(),
+        "session_count": sum(item[2] for item in coverage_rows),
+    }
+    if header["coverage_document"] != projected_coverage:
+        raise V022RuntimeDataError(
+            "aggregation_manifest_coverage_mismatch",
+            "Payload Manifest coverage differs from its partition projection",
+        )
+
+
+def _partition_intersects_dates(
+    row: RowMapping, decision_dates: frozenset[date]
+) -> bool:
+    start, end, _session_count = _partition_coverage(row)
+    return any(start <= item <= end for item in decision_dates)
+
+
+def _partition_coverage(row: RowMapping) -> tuple[date, date, int]:
+    document = row["coverage_document"]
+    if not isinstance(document, dict):
+        raise V022RuntimeDataError(
+            "aggregation_partition_coverage_mismatch",
+            "Payload Partition coverage is not a canonical document",
+        )
+    try:
+        start = date.fromisoformat(cast(str, document["start"]))
+        end = date.fromisoformat(cast(str, document["end"]))
+        session_count = cast(int, document["session_count"])
+    except (KeyError, TypeError, ValueError) as error:
+        raise V022RuntimeDataError(
+            "aggregation_partition_coverage_mismatch",
+            "Payload Partition coverage is not a canonical document",
+        ) from error
+    if start > end or not isinstance(session_count, int) or session_count < 1:
+        raise V022RuntimeDataError(
+            "aggregation_partition_coverage_mismatch",
+            "Payload Partition coverage is not a canonical document",
+        )
+    return start, end, session_count
+
+
 def _parquet_asset_ids(content: bytes, file_extension: str) -> set[uuid.UUID]:
     if file_extension != "parquet":
         raise V022RuntimeContractError(
@@ -944,11 +1279,26 @@ def _parquet_asset_ids(content: bytes, file_extension: str) -> set[uuid.UUID]:
         )
     try:
         table = pq.read_table(io.BytesIO(content), columns=["asset_id"])
-        return {uuid.UUID(str(value)) for value in table.column("asset_id").to_pylist()}
+        return {
+            uuid.UUID(str(value.as_py()))
+            for value in pc.unique(table.column("asset_id"))
+        }
     except Exception as error:
         raise V022RuntimeDataError(
             "aggregation_payload_asset_scan_failed",
             "Cannot resolve frozen Asset identities from Aggregation input",
+        ) from error
+
+
+def _parquet_date_coverage(content: bytes, column_name: str) -> tuple[int, set[date]]:
+    try:
+        table = pq.read_table(io.BytesIO(content), columns=[column_name])
+        dates = {cast(date, value.as_py()) for value in pc.unique(table.column(column_name))}
+        return table.num_rows, dates
+    except Exception as error:
+        raise V022RuntimeDataError(
+            "aggregation_payload_coverage_scan_failed",
+            "Cannot verify Payload date coverage from canonical Parquet",
         ) from error
 
 
@@ -1048,7 +1398,11 @@ def _validate_manifest_coverage(
 def _coverage_document(
     points: Sequence[SignalManifestPoint | AggregationOutputPoint],
 ) -> dict[str, object]:
-    sessions = sorted({item.decision_date for item in points})
+    return _coverage_document_from_dates({item.decision_date for item in points})
+
+
+def _coverage_document_from_dates(session_dates: set[date]) -> dict[str, object]:
+    sessions = sorted(session_dates)
     if not sessions:
         raise V022RuntimeDataError(
             "aggregation_payload_empty",
@@ -1067,6 +1421,7 @@ def _load_work_context(
     graph_run_id: uuid.UUID,
     claim: ClaimedGraphWork,
     worker_key: str,
+    execution_mode: str = "deterministic",
 ) -> _AggregationWorkContext:
     with engine.connect() as connection:
         row = connection.execute(
@@ -1077,7 +1432,8 @@ def _load_work_context(
                        graph_run.requested_range,
                        graph_run.environment_fingerprint AS graph_environment_fingerprint,
                        graph.catalog_release_id AS graph_catalog_release_id,
-                       plan.catalog_release_id,plan.compiled_execution_data_context_id,
+                        plan.research_suite_id,plan.catalog_release_id,
+                        plan.compiled_execution_data_context_id,
                        plan.physical_encoding_version_id AS plan_encoding_version_id,
                        plan.requested_range AS plan_requested_range,
                        plan.environment_fingerprint AS plan_environment_fingerprint,
@@ -1097,6 +1453,9 @@ def _load_work_context(
                        aggregation_run.artifact_id AS aggregation_run_artifact_id,
                        aggregation_run.aggregation_version_id,
                        aggregation_run.parameter_preset_version_id,
+                       aggregation_run.target_version_id,
+                       aggregation_run.training_preset_version_id,
+                       aggregation_run.ensemble_spec_id,
                        aggregation_run.execution_fingerprint
                          AS aggregation_execution_fingerprint,
                        aggregation_run.resolved_parameters,
@@ -1120,13 +1479,36 @@ def _load_work_context(
                        family.family_key,
                        preset_definition.parameter_preset_key,
                        preset_version.semantics AS parameter_preset_semantics,
+                       target_definition.target_key,
+                       target_version.semantics AS target_semantics,
+                       target_version.artifact_id AS target_version_artifact_id,
+                       target_artifact.status AS target_artifact_status,
+                       training_definition.training_preset_key,
+                       training_version.semantics AS training_preset_semantics,
+                       training_version.artifact_id
+                         AS training_preset_version_artifact_id,
+                       training_artifact.status AS training_artifact_status,
+                       compiled_ensemble.ensemble_spec_id
+                         AS compiled_ensemble_spec_id,
+                       ensemble.artifact_id AS ensemble_spec_artifact_id,
+                       ensemble.ensemble_fingerprint,
+                       ensemble.ensemble_document,
+                       ensemble_artifact.status AS ensemble_artifact_status,
+                       feature_schema.feature_schema_version_id,
+                       feature_schema.artifact_id AS feature_schema_artifact_id,
+                       feature_schema.ordered_feature_document
+                         AS feature_schema_document,
+                       feature_schema.feature_schema_fingerprint,
+                       feature_schema_artifact.status AS feature_schema_artifact_status,
                        contract_family.contract_key AS output_contract_key,
                        contract.version_number AS output_contract_version,
                        contract.artifact_id AS output_contract_artifact_id,
                        contract_artifact.status AS output_contract_artifact_status,
                        encoding.physical_encoding_version_id,
                        encoding.artifact_id AS encoding_artifact_id,
-                       encoding_artifact.status AS encoding_artifact_status
+                       encoding_artifact.status AS encoding_artifact_status,
+                       compiled_recipe.recipe_fingerprint,
+                       compiled_recipe.recipe_document
                   FROM workspace.v022_graph_work_consumer consumer
                   JOIN workspace.v022_graph_run graph_run
                     ON graph_run.graph_run_id=consumer.graph_run_id
@@ -1169,6 +1551,39 @@ def _load_work_context(
                   LEFT JOIN aggregation.parameter_preset_definition preset_definition
                     ON preset_definition.parameter_preset_definition_id=
                        preset_version.parameter_preset_definition_id
+                  LEFT JOIN aggregation.target_version target_version
+                    ON target_version.target_version_id=
+                       aggregation_run.target_version_id
+                  LEFT JOIN aggregation.target_definition target_definition
+                    ON target_definition.target_definition_id=
+                       target_version.target_definition_id
+                  LEFT JOIN lineage.artifact target_artifact
+                    ON target_artifact.artifact_id=target_version.artifact_id
+                  LEFT JOIN aggregation.training_preset_version training_version
+                    ON training_version.training_preset_version_id=
+                       aggregation_run.training_preset_version_id
+                  LEFT JOIN aggregation.training_preset_definition training_definition
+                    ON training_definition.training_preset_definition_id=
+                       training_version.training_preset_definition_id
+                  LEFT JOIN lineage.artifact training_artifact
+                    ON training_artifact.artifact_id=training_version.artifact_id
+                  LEFT JOIN workspace.v022_compiled_trainable_ensemble_binding
+                    compiled_ensemble
+                    ON compiled_ensemble.compiled_aggregation_instance_id=
+                       instance.compiled_aggregation_instance_id
+                  LEFT JOIN aggregation.v022_trainable_ensemble_spec ensemble
+                    ON ensemble.ensemble_spec_id=aggregation_run.ensemble_spec_id
+                  LEFT JOIN lineage.artifact ensemble_artifact
+                    ON ensemble_artifact.artifact_id=ensemble.artifact_id
+                  LEFT JOIN workspace.v022_compiled_feature_schema_binding
+                    feature_schema_binding
+                    ON feature_schema_binding.compiled_aggregation_instance_id=
+                       instance.compiled_aggregation_instance_id
+                  LEFT JOIN aggregation.v022_feature_schema_version feature_schema
+                    ON feature_schema.feature_schema_version_id=
+                       feature_schema_binding.feature_schema_version_id
+                  LEFT JOIN lineage.artifact feature_schema_artifact
+                    ON feature_schema_artifact.artifact_id=feature_schema.artifact_id
                   JOIN data.payload_contract_version contract
                     ON contract.payload_contract_version_id=
                        instance.output_payload_contract_version_id
@@ -1182,6 +1597,10 @@ def _load_work_context(
                    AND encoding.version_number=:encoding_version
                   JOIN lineage.artifact encoding_artifact
                     ON encoding_artifact.artifact_id=encoding.artifact_id
+                  LEFT JOIN workspace.v022_compiled_aggregation_recipe
+                    compiled_recipe
+                    ON compiled_recipe.compiled_aggregation_instance_id=
+                       instance.compiled_aggregation_instance_id
                  WHERE consumer.graph_run_id=:graph_run
                    AND consumer.graph_work_item_id=:work_item
                 """
@@ -1198,7 +1617,12 @@ def _load_work_context(
                 "aggregation_work_binding_missing",
                 "GraphWork lacks one exact Aggregation Run binding",
             )
-        _validate_work_context_row(row, claim=claim, worker_key=worker_key)
+        _validate_work_context_row(
+            row,
+            claim=claim,
+            worker_key=worker_key,
+            execution_mode=execution_mode,
+        )
         inputs = _load_aggregation_inputs(
             connection,
             graph_run_id=graph_run_id,
@@ -1208,11 +1632,19 @@ def _load_work_context(
             ],
             aggregation_run_id=row["aggregation_run_id"],
         )
+        ensemble_members = _load_aggregation_ensemble_members(
+            connection,
+            ensemble_spec_id=row["ensemble_spec_id"],
+            family_key=row["family_key"],
+        )
         asset_keys = _execution_context_asset_keys(
             connection,
             compiled_execution_data_context_id=row[
                 "compiled_execution_data_context_id"
             ],
+        )
+        decision_dates = _suite_cohort_decision_dates(
+            connection, research_suite_id=row["research_suite_id"]
         )
         _validate_work_catalog_membership(connection, row)
         _validate_aggregation_run_lineage(
@@ -1222,15 +1654,34 @@ def _load_work_context(
                 "aggregation_version_artifact_id"
             ],
             inputs=inputs,
+            target_version_artifact_id=row["target_version_artifact_id"],
+            training_preset_version_artifact_id=row[
+                "training_preset_version_artifact_id"
+            ],
+            ensemble_spec_artifact_id=row["ensemble_spec_artifact_id"],
         )
     parameter_preset_key = _local_preset_key(
         row["family_key"], row["parameter_preset_key"]
     )
-    expected_parameters: Mapping[str, object] = row["parameter_preset_semantics"] or {}
+    target_key = _local_axis_key(
+        row["family_key"], row["target_key"], axis_name="target"
+    )
+    training_preset_key = _local_axis_key(
+        row["family_key"],
+        row["training_preset_key"],
+        axis_name="training_preset",
+    )
+    expected_parameters: Mapping[str, object] = (
+        row["ensemble_document"]
+        if row["ensemble_spec_id"] is not None
+        else row["training_preset_semantics"]
+        if row["execution_mode"] == "supervised"
+        else row["parameter_preset_semantics"]
+    ) or {}
     if row["resolved_parameters"] != expected_parameters:
         raise V022RuntimeContractError(
             "aggregation_resolved_parameters_drift",
-            "Aggregation Run parameters differ from the exact compiled Preset",
+            "Aggregation Run parameters differ from the exact compiled axis",
         )
     return _AggregationWorkContext(
         graph_run_id=graph_run_id,
@@ -1243,6 +1694,31 @@ def _load_work_context(
         aggregation_run_artifact_id=row["aggregation_run_artifact_id"],
         aggregation_version_id=row["aggregation_version_id"],
         aggregation_version_artifact_id=row["aggregation_version_artifact_id"],
+        execution_mode=row["execution_mode"],
+        compiled_research_graph_id=row["compiled_research_graph_id"],
+        compiled_execution_data_context_id=row[
+            "compiled_execution_data_context_id"
+        ],
+        research_suite_id=row["research_suite_id"],
+        target_version_id=row["target_version_id"],
+        target_version_artifact_id=row["target_version_artifact_id"],
+        target_key=target_key,
+        target_semantics=row["target_semantics"],
+        training_preset_version_id=row["training_preset_version_id"],
+        training_preset_version_artifact_id=row[
+            "training_preset_version_artifact_id"
+        ],
+        training_preset_key=training_preset_key,
+        training_preset_semantics=row["training_preset_semantics"],
+        ensemble_spec_id=row["ensemble_spec_id"],
+        ensemble_spec_artifact_id=row["ensemble_spec_artifact_id"],
+        ensemble_fingerprint=row["ensemble_fingerprint"],
+        ensemble_document=row["ensemble_document"],
+        ensemble_members=ensemble_members,
+        feature_schema_version_id=row["feature_schema_version_id"],
+        feature_schema_artifact_id=row["feature_schema_artifact_id"],
+        feature_schema_document=row["feature_schema_document"],
+        feature_schema_fingerprint=row["feature_schema_fingerprint"],
         output_payload_contract_version_id=row[
             "output_payload_contract_version_id"
         ],
@@ -1254,7 +1730,9 @@ def _load_work_context(
         executor_version=row["executor_version"],
         environment_fingerprint=row["environment_fingerprint"],
         asset_keys=asset_keys,
+        decision_dates=decision_dates,
         inputs=inputs,
+        compiled_recipe=row["recipe_document"],
     )
 
 
@@ -1263,7 +1741,10 @@ def _validate_work_context_row(
     *,
     claim: ClaimedGraphWork,
     worker_key: str,
+    execution_mode: str,
 ) -> None:
+    if execution_mode not in {"deterministic", "supervised"}:
+        raise ValueError("Aggregation execution mode is invalid")
     expected_occurrence = f"aggregation:{row['compiled_aggregation_instance_id']}"
     active = (
         row["graph_run_status"] == "running"
@@ -1309,7 +1790,7 @@ def _validate_work_context_row(
         or row["aggregation_version_id"] != row["instance_aggregation_version_id"]
         or row["parameter_preset_version_id"]
         != row["instance_parameter_preset_version_id"]
-        or row["execution_mode"] != "deterministic"
+        or row["execution_mode"] != execution_mode
         or row["aggregation_version_artifact_status"] != "published"
         or row["output_contract_key"] != FINAL_SIGNAL_CONTRACT_KEY
         or row["output_contract_version"] != FINAL_SIGNAL_CONTRACT_VERSION
@@ -1320,22 +1801,142 @@ def _validate_work_context_row(
     ):
         raise V022RuntimeContractError(
             "aggregation_compiled_identity_mismatch",
-            "Aggregation Run differs from its exact compiled deterministic identity",
+            "Aggregation Run differs from its exact compiled identity",
+        )
+    if execution_mode == "supervised":
+        direct_bound = row["target_version_id"] is not None
+        ensemble_bound = row["ensemble_spec_id"] is not None
+        if direct_bound == ensemble_bound:
+            raise V022RuntimeContractError(
+                "aggregation_supervised_identity_incomplete",
+                "Supervised Aggregation must bind direct axes or one Ensemble Spec",
+            )
+        common_incomplete = (
+            row["feature_schema_version_id"] is None
+            or row["feature_schema_artifact_id"] is None
+            or row["feature_schema_artifact_status"] != "published"
+            or row["feature_schema_document"] is None
+            or row["feature_schema_fingerprint"] is None
+        )
+        direct_incomplete = direct_bound and (
+            row["target_version_artifact_id"] is None
+            or row["target_artifact_status"] != "published"
+            or row["target_key"] is None
+            or row["target_semantics"] is None
+            or row["training_preset_version_id"] is None
+            or row["training_preset_version_artifact_id"] is None
+            or row["training_artifact_status"] != "published"
+            or row["training_preset_key"] is None
+            or row["training_preset_semantics"] is None
+            or row["compiled_ensemble_spec_id"] is not None
+        )
+        ensemble_incomplete = ensemble_bound and (
+            row["target_version_id"] is not None
+            or row["training_preset_version_id"] is not None
+            or row["compiled_ensemble_spec_id"] != row["ensemble_spec_id"]
+            or row["ensemble_spec_artifact_id"] is None
+            or row["ensemble_artifact_status"] != "published"
+            or row["ensemble_fingerprint"] is None
+            or row["ensemble_document"] is None
+        )
+        if common_incomplete or direct_incomplete or ensemble_incomplete:
+            raise V022RuntimeContractError(
+                "aggregation_supervised_identity_incomplete",
+                "Supervised Aggregation lacks its exact published identity or Feature Schema",
+            )
+        if sha256_hexdigest(row["feature_schema_document"]) != row[
+            "feature_schema_fingerprint"
+        ]:
+            raise V022RuntimeContractError(
+                "aggregation_feature_schema_fingerprint_invalid",
+                "Supervised Feature Schema fingerprint differs from its document",
+            )
+        if ensemble_bound and sha256_hexdigest(row["ensemble_document"]) != row[
+            "ensemble_fingerprint"
+        ]:
+            raise V022RuntimeContractError(
+                "aggregation_ensemble_fingerprint_invalid",
+                "Trainable Ensemble fingerprint differs from its frozen document",
+            )
+    elif any(
+        row[key] is not None
+        for key in (
+            "target_version_id",
+            "training_preset_version_id",
+            "ensemble_spec_id",
+            "compiled_ensemble_spec_id",
+            "feature_schema_version_id",
+        )
+    ):
+        raise V022RuntimeContractError(
+            "aggregation_deterministic_axes_invalid",
+            "Deterministic Aggregation cannot bind supervised axes",
         )
     expected_implementation = {
         "single_signal_identity": "style_rotation.v022.aggregation.single_signal_identity_v1",
         "flat_equal_weight_mean": "style_rotation.v022.aggregation.flat_equal_weight_mean_v1",
-        "hierarchical_weighted_mean": (
-            "style_rotation.v022.aggregation.hierarchical_weighted_mean_v1"
-        ),
         "directional_weighted_vote": (
             "style_rotation.v022.aggregation.directional_weighted_vote_v1"
         ),
+        "ols_cross_sectional_regression": (
+            "style_rotation.v022.aggregation.ols_cross_sectional_regression_v1"
+        ),
+        "ridge_cross_sectional_regression": (
+            "style_rotation.v022.aggregation.ridge_cross_sectional_regression_v1"
+        ),
+        "random_forest_cross_sectional_regression": (
+            "style_rotation.v022.aggregation.random_forest_cross_sectional_regression_v1"
+        ),
+        "lightgbm_cross_sectional_regression": (
+            "style_rotation.v022.aggregation.lightgbm_cross_sectional_regression_v1"
+        ),
+        "xgboost_cross_sectional_regression": (
+            "style_rotation.v022.aggregation.xgboost_cross_sectional_regression_v1"
+        ),
     }.get(row["family_key"])
-    if expected_implementation is None or row["implementation_key"] != expected_implementation:
+    implementation_valid = (
+        row["implementation_key"] == expected_implementation
+        if expected_implementation is not None
+        else row["family_key"] == "hierarchical_weighted_mean"
+        and row["implementation_key"]
+        in {
+            "style_rotation.v022.aggregation.hierarchical_weighted_mean_v1",
+            "style_rotation.v022.aggregation.hierarchical_weighted_mean_v2",
+        }
+    )
+    if not implementation_valid:
         raise V022RuntimeContractError(
             "aggregation_implementation_not_frozen",
             "Aggregation Version implementation is not supported by this executor",
+        )
+    if execution_mode == "supervised":
+        if not implementation_valid:
+            raise V022RuntimeContractError(
+                "aggregation_implementation_not_frozen",
+                "Supervised Aggregation implementation is not supported",
+            )
+        if row["recipe_document"] is not None:
+            raise V022RuntimeContractError(
+                "aggregation_supervised_recipe_invalid",
+                "Supervised Aggregation cannot bind a deterministic Recipe",
+            )
+        return
+    native_recipe_selected = (
+        row["family_key"] == "hierarchical_weighted_mean"
+        and row["parameter_preset_key"]
+        == "hierarchical_weighted_mean__active_dimension_equal_component_equal_v1"
+    )
+    if native_recipe_selected != (row["recipe_document"] is not None):
+        raise V022RuntimeContractError(
+            "aggregation_compiled_recipe_binding_invalid",
+            "Native Recipe binding does not match the compiled Aggregation preset",
+        )
+    if row["recipe_document"] is not None and sha256_hexdigest(
+        row["recipe_document"]
+    ) != row["recipe_fingerprint"]:
+        raise V022RuntimeContractError(
+            "aggregation_compiled_recipe_fingerprint_invalid",
+            "Compiled Aggregation Recipe fingerprint does not match its document",
         )
 
 
@@ -1425,6 +2026,93 @@ def _load_aggregation_inputs(
             )
         )
     return tuple(result)
+
+
+def _load_aggregation_ensemble_members(
+    connection: Connection,
+    *,
+    ensemble_spec_id: uuid.UUID | None,
+    family_key: str,
+) -> tuple[_AggregationEnsembleMember, ...]:
+    if ensemble_spec_id is None:
+        return ()
+    rows = connection.execute(
+        text(
+            """
+            SELECT member.ordinal,member.target_group_ordinal,
+                   member.member_ordinal_within_target,
+                   member.target_version_id,target.artifact_id AS target_artifact_id,
+                   target_definition.target_key,target.semantics AS target_semantics,
+                   target_artifact.status AS target_status,
+                   member.training_preset_version_id,
+                   training.artifact_id AS training_artifact_id,
+                   training_definition.training_preset_key,
+                   training.semantics AS training_semantics,
+                   training_artifact.status AS training_status
+              FROM aggregation.v022_trainable_ensemble_member member
+              JOIN aggregation.target_version target
+                ON target.target_version_id=member.target_version_id
+              JOIN aggregation.target_definition target_definition
+                ON target_definition.target_definition_id=target.target_definition_id
+              JOIN lineage.artifact target_artifact
+                ON target_artifact.artifact_id=target.artifact_id
+              JOIN aggregation.training_preset_version training
+                ON training.training_preset_version_id=
+                   member.training_preset_version_id
+              JOIN aggregation.training_preset_definition training_definition
+                ON training_definition.training_preset_definition_id=
+                   training.training_preset_definition_id
+              JOIN lineage.artifact training_artifact
+                ON training_artifact.artifact_id=training.artifact_id
+             WHERE member.ensemble_spec_id=:ensemble
+             ORDER BY member.ordinal
+            """
+        ),
+        {"ensemble": ensemble_spec_id},
+    ).mappings().all()
+    if (
+        not 2 <= len(rows) <= 12
+        or tuple(row["ordinal"] for row in rows) != tuple(range(len(rows)))
+        or any(
+            row["target_status"] != "published"
+            or row["training_status"] != "published"
+            for row in rows
+        )
+    ):
+        raise V022RuntimeContractError(
+            "aggregation_ensemble_member_closure_invalid",
+            "Trainable Ensemble members are incomplete or unpublished",
+        )
+    return tuple(
+        _AggregationEnsembleMember(
+            ordinal=row["ordinal"],
+            target_group_ordinal=row["target_group_ordinal"],
+            member_ordinal_within_target=row["member_ordinal_within_target"],
+            target_version_id=row["target_version_id"],
+            target_version_artifact_id=row["target_artifact_id"],
+            target_key=cast(
+                str,
+                _local_axis_key(
+                    family_key,
+                    row["target_key"],
+                    axis_name="target",
+                ),
+            ),
+            target_semantics=row["target_semantics"],
+            training_preset_version_id=row["training_preset_version_id"],
+            training_preset_version_artifact_id=row["training_artifact_id"],
+            training_preset_key=cast(
+                str,
+                _local_axis_key(
+                    family_key,
+                    row["training_preset_key"],
+                    axis_name="training_preset",
+                ),
+            ),
+            training_preset_semantics=row["training_semantics"],
+        )
+        for row in rows
+    )
 
 
 def _expected_occurrence_manifest(
@@ -1566,6 +2254,9 @@ def _validate_aggregation_run_lineage(
     aggregation_run_artifact_id: uuid.UUID,
     aggregation_version_artifact_id: uuid.UUID,
     inputs: tuple[_AggregationInputBinding, ...],
+    target_version_artifact_id: uuid.UUID | None = None,
+    training_preset_version_artifact_id: uuid.UUID | None = None,
+    ensemble_spec_artifact_id: uuid.UUID | None = None,
 ) -> None:
     dependencies = connection.execute(
         text(
@@ -1585,6 +2276,27 @@ def _validate_aggregation_run_lineage(
             for item in inputs
         },
     }
+    next_ordinal = len(inputs) + 1
+    if target_version_artifact_id is not None:
+        expected.add((target_version_artifact_id, "target_version", next_ordinal))
+        next_ordinal += 1
+    if training_preset_version_artifact_id is not None:
+        expected.add(
+            (
+                training_preset_version_artifact_id,
+                "training_preset_version",
+                next_ordinal,
+            )
+        )
+        next_ordinal += 1
+    if ensemble_spec_artifact_id is not None:
+        expected.add(
+            (
+                ensemble_spec_artifact_id,
+                "trainable_ensemble_spec",
+                next_ordinal,
+            )
+        )
     actual = {
         (row["depends_on_artifact_id"], row["role"], row["ordinal"])
         for row in dependencies
@@ -1594,6 +2306,51 @@ def _validate_aggregation_run_lineage(
             "aggregation_run_lineage_invalid",
             "Aggregation Run Artifact does not freeze its exact Version and input Manifests",
         )
+
+
+def _suite_cohort_decision_dates(
+    connection: Connection, *, research_suite_id: uuid.UUID
+) -> frozenset[date]:
+    contracts = connection.execute(
+        text(
+            """
+            SELECT contract.evaluation_cohort_runtime_contract_id,
+                   contract.evaluation_cohort_version_id
+              FROM experiment.v022_research_suite_evaluation_cohort_binding binding
+              JOIN experiment.v022_evaluation_cohort_runtime_contract contract
+                ON contract.evaluation_cohort_version_id=
+                   binding.evaluation_cohort_version_id
+             WHERE binding.research_suite_id=:suite
+            """
+        ),
+        {"suite": research_suite_id},
+    ).mappings().all()
+    if len(contracts) != 1:
+        raise V022RuntimeContractError(
+            "aggregation_cohort_runtime_contract_missing",
+            "Aggregation Work requires one exact frozen Cohort Runtime Contract",
+            details={"contract_count": len(contracts)},
+        )
+    rows = connection.execute(
+        text(
+            """
+            SELECT session.session_date
+              FROM experiment.v022_evaluation_cohort_session session
+             WHERE session.evaluation_cohort_version_id=:cohort
+               AND session.session_role='evaluation'
+               AND session.is_decision_session=true
+             ORDER BY session.ordinal
+            """
+        ),
+        {"cohort": contracts[0]["evaluation_cohort_version_id"]},
+    ).scalars().all()
+    decision_dates = frozenset(cast(date, item) for item in rows)
+    if not decision_dates:
+        raise V022RuntimeDataError(
+            "aggregation_cohort_decision_dates_empty",
+            "Aggregation Work requires nonempty frozen Cohort decision dates",
+        )
+    return decision_dates
 
 
 def _execution_context_asset_keys(
@@ -1707,13 +2464,24 @@ def _validate_work_catalog_membership(
 
 
 def _local_preset_key(family_key: str, stored_key: str | None) -> str | None:
+    return _local_axis_key(
+        family_key, stored_key, axis_name="parameter_preset"
+    )
+
+
+def _local_axis_key(
+    family_key: str,
+    stored_key: str | None,
+    *,
+    axis_name: str,
+) -> str | None:
     if stored_key is None:
         return None
     prefix = f"{family_key}__"
     if not stored_key.startswith(prefix) or len(stored_key) == len(prefix):
         raise V022RuntimeContractError(
-            "aggregation_parameter_preset_identity_invalid",
-            "Aggregation Parameter Preset is not owned by its exact Family",
+            f"aggregation_{axis_name}_identity_invalid",
+            f"Aggregation {axis_name.replace('_', ' ').title()} is not owned by its exact Family",
         )
     return stored_key[len(prefix) :]
 
@@ -1798,13 +2566,19 @@ def _publish_aggregation_output(
     context: _AggregationWorkContext,
     calculation: AggregationCalculation,
     prepared: _PreparedAggregationOutput,
+    additional_dependencies: tuple[DependencyInput, ...] = (),
 ) -> PublishedAggregationOutput:
     semantic_payload: Mapping[str, object] = {
         "aggregation_run_id": context.aggregation_run_id,
         "graph_work_item_id": context.graph_work_item_id,
         "execution_fingerprint": context.execution_fingerprint,
         "family_key": context.family_key,
+        "execution_mode": context.execution_mode,
         "parameter_preset_key": context.parameter_preset_key,
+        "target_version_id": context.target_version_id,
+        "training_preset_version_id": context.training_preset_version_id,
+        "ensemble_spec_id": context.ensemble_spec_id,
+        "ensemble_fingerprint": context.ensemble_fingerprint,
         "payload_contract_version_id": context.output_payload_contract_version_id,
         "calculation_fingerprint": calculation.calculation_fingerprint,
         "logical_payload_fingerprint": prepared.logical_payload_fingerprint,
@@ -1827,6 +2601,7 @@ def _publish_aggregation_output(
             DependencyInput(item.manifest_artifact_id, "aggregation_input", item.ordinal + 1)
             for item in context.inputs
         ),
+        *additional_dependencies,
     )
     artifact_key = (
         f"aggregation-output:{context.aggregation_run_id}:{FINAL_SIGNAL_OUTPUT_PORT}"
@@ -1844,7 +2619,8 @@ def _publish_aggregation_output(
             semantic_payload=semantic_payload,
             content_payload=content_payload,
             dependencies=dependencies,
-            reason=f"publish deterministic Aggregation output {context.aggregation_run_id}",
+            reason=f"publish {context.execution_mode} Aggregation output "
+            f"{context.aggregation_run_id}",
             draft_writer=lambda draft_connection, artifact_id: _write_aggregation_manifest(
                 draft_connection,
                 artifact_id,
@@ -1979,7 +2755,7 @@ def _write_aggregation_manifest(
     statistics = {
         "missing_count": prepared.missing_count,
         "finite_count": prepared.row_count - prepared.missing_count,
-        "calculation_kind": "deterministic_aggregation",
+        "calculation_kind": f"{context.execution_mode}_aggregation",
     }
     connection.execute(
         text(

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
+from decimal import ROUND_HALF_EVEN, Decimal
 from typing import Literal
 from uuid import UUID
 
@@ -9,6 +10,10 @@ from pydantic import Field, SerializerFunctionWrapHandler, model_serializer, mod
 
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.v022.contracts import Key, SemVer, StrictModel
+from style_rotation.v022.trainable_ensemble import (
+    TrainableEnsembleMemberSpec,
+    compile_trainable_ensemble_spec,
+)
 
 Stage = Literal[0, 1, 2, 3]
 
@@ -154,6 +159,9 @@ class FeatureSpec:
     producer_node_key: str | None = None
     output_port_key: str | None = None
     maximum_projection_stage: Stage = 3
+    feature_family_key: str | None = None
+    unit: str | None = None
+    direction: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -183,6 +191,23 @@ class AggregationSpec:
     parameter_preset_keys: tuple[str, ...] = ()
     target_keys: tuple[str, ...] = ()
     training_preset_keys: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class AggregationFeatureTaxonomyEntrySpec:
+    feature_family_key: str
+    research_dimension_key: str
+    accepted_units: tuple[str, ...]
+    accepted_directions: tuple[str, ...]
+    native_hierarchical_eligible: bool
+
+
+@dataclass(frozen=True, slots=True)
+class AggregationFeatureTaxonomySpec:
+    version_id: str
+    artifact_id: str
+    taxonomy_fingerprint: str
+    entries: Mapping[str, AggregationFeatureTaxonomyEntrySpec]
 
 
 @dataclass(frozen=True, slots=True)
@@ -231,6 +256,7 @@ class GraphCatalog:
     # Composed Defense Packages are intentionally opt-in so legacy normalized
     # Graph documents and fingerprints never acquire synthetic null fields.
     defense_versions: Mapping[str, str | DefenseSpec]
+    feature_taxonomy: AggregationFeatureTaxonomySpec | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -264,6 +290,13 @@ class AggregationInstance:
     target_key: str | None
     training_preset_key: str | None
     ordered_inputs: tuple[tuple[str, int], ...]
+    recipe_document: Mapping[str, object] | None = None
+    recipe_fingerprint: str | None = None
+    feature_schema_document: Mapping[str, object] | None = None
+    feature_schema_fingerprint: str | None = None
+    ensemble_spec_document: Mapping[str, object] | None = None
+    ensemble_spec_fingerprint: str | None = None
+    ensemble_members: tuple[TrainableEnsembleMemberSpec, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -419,14 +452,74 @@ def compile_intent(
                     f"{feature.payload_contract_key}"
                 )
         axes = _conditional_axes(selection, specification)
+        ensemble_spec = (
+            compile_trainable_ensemble_spec(
+                selection.family_key,
+                selection.target_keys,
+                selection.training_preset_keys,
+            )
+            if specification.execution_mode == "supervised"
+            else None
+        )
+        if ensemble_spec is not None and len(ensemble_spec.members) > 1:
+            axes = tuple((parameter, None, None) for parameter, _target, _training in axes[:1])
         for parameter, target, training in axes:
             key = "__".join(
                 value for value in (selection.family_key, parameter, target, training) if value
             )
+            recipe_document: Mapping[str, object] | None = None
+            recipe_fingerprint: str | None = None
+            feature_schema_document: Mapping[str, object] | None = None
+            feature_schema_fingerprint: str | None = None
+            if (
+                selection.family_key == "hierarchical_weighted_mean"
+                and parameter == "active_dimension_equal_component_equal_v1"
+            ):
+                recipe_document = _native_hierarchical_recipe(
+                    ordered_aggregation_inputs, catalog
+                )
+                recipe_fingerprint = sha256_hexdigest(recipe_document)
+            if specification.execution_mode == "supervised":
+                feature_schema_document = {
+                    "version_number": 1,
+                    "ordered_feature_keys": [
+                        feature_key for feature_key, _stage_no in ordered_aggregation_inputs
+                    ],
+                    "missing_policy": "complete_case_fail_closed",
+                    "known_at_policy": "feature_known_at_not_after_decision_cutoff",
+                }
+                feature_schema_fingerprint = sha256_hexdigest(feature_schema_document)
+            ensemble_document: dict[str, object] | None = None
+            ensemble_fingerprint: str | None = None
+            if ensemble_spec is not None and len(ensemble_spec.members) > 1:
+                if feature_schema_fingerprint is None:
+                    raise AssertionError("Trainable Ensemble requires a Feature Schema")
+                ensemble_document = {
+                    **ensemble_spec.document,
+                    "aggregation_version_id": specification.version_id,
+                    "feature_schema_fingerprint": feature_schema_fingerprint,
+                }
+                ensemble_fingerprint = sha256_hexdigest(ensemble_document)
             instances.append(
                 AggregationInstance(
-                    key, selection.family_key, specification.version_id, parameter, target,
-                    training, ordered_aggregation_inputs,
+                    key,
+                    selection.family_key,
+                    specification.version_id,
+                    parameter,
+                    target,
+                    training,
+                    ordered_aggregation_inputs,
+                    recipe_document,
+                    recipe_fingerprint,
+                    feature_schema_document,
+                    feature_schema_fingerprint,
+                    ensemble_document,
+                    ensemble_fingerprint,
+                    (
+                        ensemble_spec.members
+                        if ensemble_spec is not None and len(ensemble_spec.members) > 1
+                        else ()
+                    ),
                 )
             )
 
@@ -645,9 +738,113 @@ def _normalized_graph(
             "target_key": item.target_key,
             "training_preset_key": item.training_preset_key,
             "ordered_inputs": item.ordered_inputs,
+            **(
+                {
+                    "recipe_fingerprint": item.recipe_fingerprint,
+                    "recipe_document": item.recipe_document,
+                }
+                if item.recipe_document is not None
+                else {}
+            ),
+            **(
+                {
+                    "feature_schema_fingerprint": item.feature_schema_fingerprint,
+                    "feature_schema_document": item.feature_schema_document,
+                }
+                if item.feature_schema_document is not None
+                else {}
+            ),
+            **(
+                {
+                    "ensemble_spec_fingerprint": item.ensemble_spec_fingerprint,
+                    "ensemble_spec_document": item.ensemble_spec_document,
+                }
+                if item.ensemble_spec_document is not None
+                else {}
+            ),
         } for item in instances],
         "branches": [strategy_branch_identity_document(item) for item in branches],
     }
+
+
+def _native_hierarchical_recipe(
+    ordered_inputs: tuple[tuple[str, int], ...],
+    catalog: GraphCatalog,
+) -> dict[str, object]:
+    if len(ordered_inputs) < 2:
+        raise ValueError(
+            "native_hierarchical_requires_multiple_inputs: select at least two signals"
+        )
+    taxonomy = catalog.feature_taxonomy
+    if taxonomy is None:
+        raise ValueError(
+            "aggregation_feature_taxonomy_required: native hierarchical recipe "
+            "requires a published taxonomy"
+        )
+    grouped: dict[str, list[str]] = {}
+    for feature_key, _stage_no in ordered_inputs:
+        feature = catalog.features[feature_key]
+        if feature.feature_family_key is None:
+            raise ValueError(
+                f"aggregation_taxonomy_feature_family_missing: {feature_key}"
+            )
+        entry = taxonomy.entries.get(feature.feature_family_key)
+        if entry is None:
+            raise ValueError(f"aggregation_taxonomy_entry_missing: {feature_key}")
+        if not entry.native_hierarchical_eligible:
+            raise ValueError(
+                f"aggregation_native_calibration_required: {feature_key}"
+            )
+        if feature.unit not in entry.accepted_units:
+            raise ValueError(f"aggregation_native_scale_incompatible: {feature_key}")
+        if feature.direction not in entry.accepted_directions:
+            raise ValueError(
+                f"aggregation_native_direction_incompatible: {feature_key}"
+            )
+        grouped.setdefault(entry.research_dimension_key, []).append(feature_key)
+    dimension_weight = _q18_equal_weight(len(grouped))
+    dimensions: list[dict[str, object]] = []
+    for dimension_key in sorted(grouped):
+        features = grouped[dimension_key]
+        component_weight = _q18_equal_weight(len(features))
+        dimensions.append(
+            {
+                "dimension_key": dimension_key,
+                "dimension_weight": dimension_weight,
+                "components": [
+                    {
+                        "feature_key": feature_key,
+                        "component_weight": component_weight,
+                    }
+                    for feature_key in features
+                ],
+            }
+        )
+    return {
+        "contract_version": "v0.22.0",
+        "recipe_kind": "native_hierarchical_equal_v2",
+        "family_key": "hierarchical_weighted_mean",
+        "parameter_preset_key": "active_dimension_equal_component_equal_v1",
+        "taxonomy_fingerprint": taxonomy.taxonomy_fingerprint,
+        "input_scale": "centered_rank",
+        "direction": "higher_is_better",
+        "missing_policy": "fail_complete_case",
+        "quantum": "1e-18",
+        "rounding": "half_even",
+        "ordered_inputs": [feature_key for feature_key, _ in ordered_inputs],
+        "dimensions": dimensions,
+    }
+
+
+def _q18_equal_weight(count: int) -> str:
+    if count < 1:
+        raise ValueError("Aggregation weight groups cannot be empty")
+    return format(
+        (Decimal(1) / Decimal(count)).quantize(
+            Decimal("1e-18"), rounding=ROUND_HALF_EVEN
+        ),
+        "f",
+    )
 
 
 def _required[T](values: Mapping[str, T], key: str, label: str) -> T:

@@ -11,11 +11,36 @@ from style_rotation.v022.suite_runtime_commands import (
     SuiteRuntimeCommandService,
     SuiteRuntimeSubmission,
     _benchmark_input,
-    _default_requested_range,
+    _bind_evaluation_cohort,
+    _default_evaluation_cohort,
+    _next_suite_run_binding_ordinal,
     _public_status,
     _reserve_input,
     _result_item,
 )
+
+
+class _BindingOrdinalConnection:
+    def __init__(self, value: int) -> None:
+        self.value = value
+        self.sql = ""
+        self.parameters: dict[str, object] = {}
+
+    def scalar(self, statement: object, parameters: dict[str, object]) -> int:
+        self.sql = str(statement)
+        self.parameters = parameters
+        return self.value
+
+
+def test_suite_run_retry_appends_the_next_binding_ordinal() -> None:
+    suite_id = uuid.uuid4()
+    connection = _BindingOrdinalConnection(2)
+
+    result = _next_suite_run_binding_ordinal(cast(Any, connection), suite_id)
+
+    assert result == 2
+    assert "COALESCE(MAX(binding_ordinal), -1) + 1" in connection.sql
+    assert connection.parameters == {"suite": suite_id}
 
 
 class _ConnectionContext:
@@ -45,19 +70,26 @@ class _Rows:
         assert len(self._rows) == 1
         return self._rows[0]
 
+    def one_or_none(self) -> dict[str, object] | None:
+        assert len(self._rows) <= 1
+        return self._rows[0] if self._rows else None
 
-class _RequestedRangeConnection:
+
+class _EvaluationCohortConnection:
     def __init__(self) -> None:
         self.sql = ""
 
     def execute(self, statement: object, parameters: dict[str, object]) -> _Rows:
         self.sql = str(statement)
-        assert parameters == {"graph": GRAPH_ID}
+        assert parameters == {"graph": GRAPH_ID, "cohort_version": 11}
         return _Rows(
             [
                 {
-                    "coverage_start": date(2025, 2, 13),
-                    "coverage_end": date(2026, 7, 17),
+                    "evaluation_cohort_version_id": uuid.uuid4(),
+                    "warmup_start": date(2004, 12, 31),
+                    "evaluation_start": date(2007, 1, 3),
+                    "evaluation_end": date(2026, 6, 30),
+                    "cohort_fingerprint": "a" * 64,
                 }
             ]
         )
@@ -66,17 +98,87 @@ class _RequestedRangeConnection:
 GRAPH_ID = uuid.uuid4()
 
 
-def test_default_requested_range_intersects_member_defense_and_calendar_coverage() -> None:
-    connection = _RequestedRangeConnection()
+def test_default_evaluation_cohort_requires_exact_rankable_frequency_match() -> None:
+    connection = _EvaluationCohortConnection()
 
-    result = _default_requested_range(cast(Any, connection), GRAPH_ID)
+    result = _default_evaluation_cohort(cast(Any, connection), GRAPH_ID)
 
-    assert result == {"start": "2025-02-13", "end": "2026-07-17"}
-    assert "defense.v022_compiled_defense_execution_data_input" in connection.sql
-    assert "catalog.calendar_session" in connection.sql
-    assert "jsonb_array_elements_text(input.security_ids)" in connection.sql
-    assert "data.daily_bar" in connection.sql
-    assert "contiguous_run" in connection.sql
+    assert result["evaluation_start"] == date(2007, 1, 3)
+    assert "cohort.frequency=graph.frequency" in connection.sql
+    assert "cohort.research_tier='rankable_research'" in connection.sql
+    assert "sp500_free_research_2007_2026_" in connection.sql
+    assert "v022_evaluation_cohort_runtime_contract" in connection.sql
+    assert "v022_dataset_gate_assessment" in connection.sql
+    assert "runtime_artifact.status='published'" in connection.sql
+    assert "gate_artifact.status='published'" in connection.sql
+    assert "ORDER BY" not in connection.sql
+
+
+class _SequencedConnection:
+    def __init__(self, rows: list[list[dict[str, object]]]) -> None:
+        self._rows = rows
+        self.queries: list[str] = []
+
+    def execute(self, statement: object, _parameters: dict[str, object]) -> _Rows:
+        self.queries.append(str(statement))
+        return _Rows(self._rows.pop(0))
+
+
+def test_existing_suite_binding_replays_without_selecting_new_default() -> None:
+    suite_id = uuid.uuid4()
+    cohort_id = uuid.uuid4()
+    fingerprint = sha256_hexdigest(
+        {
+            "contract_version": "v0.22.suite_evaluation_cohort_binding.v1",
+            "research_suite_id": str(suite_id),
+            "evaluation_cohort_version_id": str(cohort_id),
+            "frequency": "weekly",
+        }
+    )
+    connection = _SequencedConnection(
+        [
+            [
+                {
+                    "evaluation_cohort_version_id": cohort_id,
+                    "binding_fingerprint": fingerprint,
+                    "frequency": "weekly",
+                }
+            ]
+        ]
+    )
+
+    _bind_evaluation_cohort(
+        cast(Any, connection),
+        research_suite_id=suite_id,
+        evaluation_cohort_version_id=cohort_id,
+        bound_by="worker",
+    )
+
+    assert len(connection.queries) == 1
+    assert "v022_research_suite_evaluation_cohort_binding" in connection.queries[0]
+    assert "v022_evaluation_cohort_runtime_contract" not in connection.queries[0]
+
+
+def test_new_suite_binding_fails_closed_without_exact_runtime_and_gate() -> None:
+    connection = _SequencedConnection([[], []])
+
+    try:
+        _bind_evaluation_cohort(
+            cast(Any, connection),
+            research_suite_id=uuid.uuid4(),
+            evaluation_cohort_version_id=uuid.uuid4(),
+            bound_by="worker",
+        )
+    except ValueError as error:
+        assert "exact published runtime and Gate" in str(error)
+    else:
+        raise AssertionError("Half-published Cohort was admitted")
+
+    admission_sql = connection.queries[1]
+    assert "v022_evaluation_cohort_runtime_contract" in admission_sql
+    assert "v022_dataset_gate_assessment" in admission_sql
+    assert "runtime_artifact.status='published'" in admission_sql
+    assert "gate_artifact.status='published'" in admission_sql
 
 
 class _EvaluationIdentityConnection:
@@ -110,10 +212,12 @@ def test_public_submit_graph_uses_server_owned_runtime_identity(monkeypatch: Any
     service._engine = cast(Any, _Engine())
 
     monkeypatch.setattr(
-        "style_rotation.v022.suite_runtime_commands._default_requested_range",
+        "style_rotation.v022.suite_runtime_commands._default_evaluation_cohort",
         lambda _connection, _graph: {
-            "start": "2020-01-01",
-            "end": "2025-12-31",
+            "evaluation_cohort_version_id": uuid.UUID(int=9),
+            "warmup_start": date(2018, 1, 1),
+            "evaluation_start": date(2020, 1, 1),
+            "evaluation_end": date(2025, 12, 31),
         },
     )
 
@@ -137,11 +241,16 @@ def test_public_submit_graph_uses_server_owned_runtime_identity(monkeypatch: Any
         "start": "2020-01-01",
         "end": "2025-12-31",
     }
-    assert command.executor_version == "v022-first-slice-runtime-4"
+    assert command.evaluation_cohort_version_id == uuid.UUID(int=9)
+    assert command.materialization_range == {
+        "start": "2018-01-01",
+        "end": "2025-12-31",
+    }
+    assert command.executor_version == "v022-first-slice-runtime-37"
     assert command.environment_fingerprint == sha256_hexdigest(
         {
             "contract_version": "v0.22.0",
-            "runtime": "v022-first-slice-runtime-4",
+            "runtime": "v022-first-slice-runtime-37",
         }
     )
     assert _public_status("ready", {"strategy_target": 1}) == "targeting"
@@ -196,9 +305,7 @@ def test_none_branch_resolves_exact_benchmark_and_reserve_bundle_identities() ->
     )
 
     benchmark = _benchmark_input(cast(Any, connection), suite_id)
-    bundle = _reserve_input(
-        cast(Any, connection), suite_id, benchmark=benchmark
-    )
+    bundle = _reserve_input(cast(Any, connection), suite_id, benchmark=benchmark)
 
     assert benchmark.dataset_publication_id == market_publication_id
     assert bundle.reserve.dataset_publication_id == reserve_publication_id
@@ -315,7 +422,8 @@ def test_result_item_exposes_frozen_metrics_quality_and_evidence() -> None:
     assert item["diagnostic"]["quality"]["path_session_count"] == 1
     assert item["diagnostic"]["execution"]["benchmark_asset_key"] == "spy"
     assert item["diagnostic"]["evidence"]["result_evidence_artifact_id"] == evidence_id
-    assert item["diagnostic"]["elements"][0]["diagnostic_document"][
-        "feature_variant_key"
-    ] == "return_continuation__w20"
+    assert (
+        item["diagnostic"]["elements"][0]["diagnostic_document"]["feature_variant_key"]
+        == "return_continuation__w20"
+    )
     assert "result_evidence_artifact_id" not in item

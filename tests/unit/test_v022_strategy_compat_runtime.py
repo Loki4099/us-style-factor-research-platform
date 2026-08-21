@@ -172,6 +172,75 @@ def test_unit_risk_target_is_complete_before_any_defense_scaling() -> None:
     assert target.input_known_at == INPUT_KNOWN_AT
 
 
+def test_large_boundary_tie_conserves_unit_risk_in_canonical_output_order() -> None:
+    assets = (
+        StrategyAssetInput(uuid.UUID(int=1), "z_high", Decimal("1")),
+        *(
+            StrategyAssetInput(
+                uuid.UUID(int=index + 2),
+                f"a{index:03}",
+                Decimal("0.1"),
+            )
+            for index in range(621)
+        ),
+    )
+
+    target = build_unit_risk_topk_target(
+        assets,
+        decision_date=DECISION_DATE,
+        decision_cutoff_at=DECISION_CUTOFF,
+        input_known_at=INPUT_KNOWN_AT,
+        variant_key="cross_section_rank_top_k_large_cap_multi_frequency",
+        target_k=10,
+        research_mode="exploratory",
+        selection_buffer="half_k",
+        sector_cap="none",
+    )
+
+    assert len(target.positions) == 622
+    assert sum((item.unit_risk_weight for item in target.positions), Decimal()) == 1
+
+
+def test_k20_boundary_thirds_conserve_unit_risk_after_decimal_rounding() -> None:
+    assets = (
+        *(
+            StrategyAssetInput(
+                uuid.UUID(int=index + 1),
+                f"a{index:02}",
+                Decimal(100 - index),
+            )
+            for index in range(19)
+        ),
+        *(
+            StrategyAssetInput(uuid.UUID(int=100 + index), f"z{index}", Decimal(1))
+            for index in range(3)
+        ),
+        *(
+            StrategyAssetInput(
+                uuid.UUID(int=200 + index),
+                f"y{index:02}",
+                Decimal(-index - 1),
+            )
+            for index in range(28)
+        ),
+    )
+
+    target = build_unit_risk_topk_target(
+        assets,
+        decision_date=DECISION_DATE,
+        decision_cutoff_at=DECISION_CUTOFF,
+        input_known_at=INPUT_KNOWN_AT,
+        variant_key="cross_section_rank_top_k_large_cap_multi_frequency",
+        target_k=20,
+        research_mode="exploratory",
+        selection_buffer="half_k",
+        sector_cap="none",
+    )
+
+    assert len(target.positions) == 22
+    assert sum((item.unit_risk_weight for item in target.positions), Decimal()) == 1
+
+
 @pytest.mark.parametrize(
     ("decision_date", "decision_cutoff_at", "input_known_at", "reason_code"),
     [

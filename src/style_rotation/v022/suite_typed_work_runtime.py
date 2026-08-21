@@ -5,7 +5,7 @@ import io
 import json
 import re
 import uuid
-from collections import defaultdict
+from collections import OrderedDict, defaultdict
 from collections.abc import Mapping, Sequence
 from contextlib import nullcontext
 from dataclasses import dataclass
@@ -61,6 +61,10 @@ from style_rotation.v022.runtime_output_payloads import (
     adapt_strategy_unit_risk_targets,
     validate_canonical_runtime_payload,
 )
+from style_rotation.v022.settlement_accounting import (
+    RuntimeSettlementInstruction,
+    RuntimeSettlementLeg,
+)
 from style_rotation.v022.strategy_compat_runtime import (
     StrategyAssetInput,
     StrategyUnitRiskTarget,
@@ -99,6 +103,12 @@ class PortfolioMarketInputRequest:
     benchmark_asset_key: str
     investable_asset_ids: tuple[uuid.UUID, ...]
     decision_dates: tuple[date, ...]
+    cohort_common_sessions: tuple[date, ...] = ()
+    required_asset_sessions: tuple[tuple[uuid.UUID, tuple[date, ...]], ...] = ()
+    carry_forward_asset_sessions: tuple[
+        tuple[uuid.UUID, tuple[date, ...]], ...
+    ] = ()
+    settlements: tuple[RuntimeSettlementInstruction, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -108,6 +118,7 @@ class PortfolioMarketInputs:
     common_sessions: tuple[date, ...]
     evaluation_input_cutoff_at: datetime
     session_input_known_at: tuple[tuple[date, datetime], ...]
+    settlements: tuple[RuntimeSettlementInstruction, ...] = ()
 
 
 class PortfolioMarketInputLoader(Protocol):
@@ -119,8 +130,12 @@ class PortfolioMarketInputLoader(Protocol):
 class RepresentativePortfolioMarketInputLoader:
     """Load the exploratory 4-ETF/SPY/reserve portfolio slice from frozen identities."""
 
-    def __init__(self, engine: Engine) -> None:
+    def __init__(self, engine: Engine, *, max_cached_panels: int = 2) -> None:
+        if max_cached_panels < 1:
+            raise ValueError("Portfolio market panel cache must retain at least one panel")
         self._engine = engine
+        self._max_cached_panels = max_cached_panels
+        self._cache: OrderedDict[tuple[object, ...], PortfolioMarketInputs] = OrderedDict()
 
     def load(self, request: PortfolioMarketInputRequest) -> PortfolioMarketInputs:
         if (
@@ -132,31 +147,96 @@ class RepresentativePortfolioMarketInputLoader:
                 "representative_portfolio_request_invalid",
                 "Representative Portfolio request requires assets, decisions, and a range",
             )
+        cache_key = _portfolio_market_panel_cache_key(request)
+        cached = self._cache.get(cache_key)
         with self._engine.connect() as connection:
+            execution_anchor_session = (
+                connection.scalar(
+                    text(
+                        """
+                        SELECT max(session_date)
+                          FROM catalog.calendar_session
+                         WHERE calendar_version_id=:calendar AND session_date<:start
+                        """
+                    ),
+                    {
+                        "calendar": request.benchmark_calendar_version_id,
+                        "start": request.effective_start,
+                    },
+                )
+                if request.cohort_common_sessions
+                else None
+            )
+            if request.cohort_common_sessions and not isinstance(execution_anchor_session, date):
+                raise V022RuntimeDataError(
+                    "portfolio_execution_anchor_missing",
+                    "Frozen evaluation start requires its preceding common session",
+                )
+            load_start = (
+                execution_anchor_session
+                if request.cohort_common_sessions
+                else request.effective_start
+            )
             proof = (
                 connection.execute(
                     text(
                         """
-                    SELECT binding.snapshot_semantics,manifest.materialization_state,
-                           manifest_artifact.status AS manifest_artifact_status,
-                           dataset_artifact.status AS dataset_artifact_status
-                      FROM data.v022_execution_context_payload_binding binding
-                      JOIN processing.feature_version feature
-                        ON feature.feature_version_id=binding.feature_version_id
-                      JOIN processing.feature_variant variant
-                        ON variant.feature_variant_id=feature.feature_variant_id
-                      JOIN data.payload_manifest manifest
-                        ON manifest.payload_manifest_id=binding.payload_manifest_id
-                      JOIN lineage.artifact manifest_artifact
-                        ON manifest_artifact.artifact_id=manifest.artifact_id
-                      JOIN data.dataset_publication dataset
-                        ON dataset.dataset_publication_id=
-                           binding.dataset_publication_id
-                      JOIN lineage.artifact dataset_artifact
-                        ON dataset_artifact.artifact_id=dataset.artifact_id
-                     WHERE binding.compiled_execution_data_context_id=:context AND
-                           binding.dataset_publication_id=:dataset AND
-                           variant.variant_key='adjusted_close'
+                    SELECT proof.snapshot_semantics,proof.materialization_state,
+                           proof.manifest_artifact_status,
+                           proof.dataset_artifact_status
+                      FROM (
+                        SELECT binding.snapshot_semantics,
+                               manifest.materialization_state,
+                               manifest_artifact.status AS manifest_artifact_status,
+                               dataset_artifact.status AS dataset_artifact_status,
+                               1 AS proof_priority
+                          FROM data.v022_execution_context_payload_binding binding
+                          JOIN processing.feature_version feature
+                            ON feature.feature_version_id=binding.feature_version_id
+                          JOIN processing.feature_variant variant
+                            ON variant.feature_variant_id=feature.feature_variant_id
+                          JOIN data.payload_manifest manifest
+                            ON manifest.payload_manifest_id=binding.payload_manifest_id
+                          JOIN lineage.artifact manifest_artifact
+                            ON manifest_artifact.artifact_id=manifest.artifact_id
+                          JOIN data.dataset_publication dataset
+                            ON dataset.dataset_publication_id=
+                               binding.dataset_publication_id
+                          JOIN lineage.artifact dataset_artifact
+                            ON dataset_artifact.artifact_id=dataset.artifact_id
+                         WHERE binding.compiled_execution_data_context_id=:context AND
+                               binding.dataset_publication_id=:dataset AND
+                               variant.variant_key='adjusted_close'
+                        UNION ALL
+                        SELECT binding.snapshot_semantics,
+                               manifest.materialization_state,
+                               manifest_artifact.status AS manifest_artifact_status,
+                               dataset_artifact.status AS dataset_artifact_status,
+                               0 AS proof_priority
+                          FROM processing.v022_compiled_context_calculation_binding
+                               context_binding
+                          JOIN data.v022_calculation_context_payload_binding binding
+                            ON binding.calculation_context_id=
+                               context_binding.calculation_context_id
+                          JOIN processing.feature_version feature
+                            ON feature.feature_version_id=binding.feature_version_id
+                          JOIN processing.feature_variant variant
+                            ON variant.feature_variant_id=feature.feature_variant_id
+                          JOIN data.payload_manifest manifest
+                            ON manifest.payload_manifest_id=binding.payload_manifest_id
+                          JOIN lineage.artifact manifest_artifact
+                            ON manifest_artifact.artifact_id=manifest.artifact_id
+                          JOIN data.dataset_publication dataset
+                            ON dataset.dataset_publication_id=
+                               binding.dataset_publication_id
+                          JOIN lineage.artifact dataset_artifact
+                            ON dataset_artifact.artifact_id=dataset.artifact_id
+                         WHERE context_binding.compiled_execution_data_context_id=:context AND
+                               binding.dataset_publication_id=:dataset AND
+                               variant.variant_key='adjusted_close'
+                      ) proof
+                     ORDER BY proof.proof_priority
+                     LIMIT 1
                     """
                     ),
                     {
@@ -178,8 +258,11 @@ class RepresentativePortfolioMarketInputLoader:
             ):
                 raise V022RuntimeDataError(
                     "representative_market_snapshot_unpublished",
-                    "Portfolio input requires the M80 frozen canonical-market snapshot",
+                    "Portfolio input requires a published frozen canonical-market payload proof",
                 )
+            if cached is not None:
+                self._cache.move_to_end(cache_key)
+                return cached
             security_rows = (
                 connection.execute(
                     text(
@@ -216,7 +299,7 @@ class RepresentativePortfolioMarketInputLoader:
                     {
                         "dataset": request.canonical_market_dataset_publication_id,
                         "asset_ids": [row["legacy_asset_id"] for row in security_rows],
-                        "start": request.effective_start,
+                        "start": load_start,
                         "end": request.effective_end,
                     },
                 )
@@ -237,7 +320,7 @@ class RepresentativePortfolioMarketInputLoader:
                     {
                         "dataset": request.benchmark_dataset_publication_id,
                         "asset": request.benchmark_asset_id,
-                        "start": request.effective_start,
+                        "start": load_start,
                         "end": request.effective_end,
                     },
                 )
@@ -257,7 +340,7 @@ class RepresentativePortfolioMarketInputLoader:
                     ),
                     {
                         "calendar": request.benchmark_calendar_version_id,
-                        "start": request.effective_start,
+                        "start": load_start,
                         "end": request.effective_end,
                     },
                 )
@@ -315,20 +398,20 @@ class RepresentativePortfolioMarketInputLoader:
             target_dates: dict[uuid.UUID, set[date]] = {
                 row["security_id"]: set() for row in security_rows
             }
-            bars: list[AccountingMarketBar] = []
+            bars_by_security: dict[uuid.UUID, dict[date, AccountingMarketBar]] = {
+                row["security_id"]: {} for row in security_rows
+            }
             for row in market_rows:
                 identity = security_by_legacy.get(row["asset_id"])
                 if identity is None:
                     continue
                 target_dates[identity[0]].add(row["session_date"])
-                bars.append(
-                    AccountingMarketBar(
-                        identity[0],
-                        identity[1],
-                        row["session_date"],
-                        Decimal(row["open_adj"]),
-                        Decimal(row["adj_close"]),
-                    )
+                bars_by_security[identity[0]][row["session_date"]] = AccountingMarketBar(
+                    identity[0],
+                    identity[1],
+                    row["session_date"],
+                    Decimal(row["open_adj"]),
+                    Decimal(row["adj_close"]),
                 )
             benchmark_dates = {row["session_date"] for row in benchmark_rows}
             if not benchmark_dates or any(not dates for dates in target_dates.values()):
@@ -336,15 +419,38 @@ class RepresentativePortfolioMarketInputLoader:
                     "representative_portfolio_market_rows_missing",
                     "Frozen market inputs do not cover every Portfolio Asset",
                 )
-            common = set(benchmark_dates)
-            for dates in target_dates.values():
-                common.intersection_update(dates)
-            common_sessions = tuple(sorted(common))
+            required_by_asset = dict(request.required_asset_sessions)
+            carry_forward_by_asset = dict(request.carry_forward_asset_sessions)
+            if request.cohort_common_sessions:
+                common_sessions = (
+                    cast(date, execution_anchor_session),
+                ) + request.cohort_common_sessions
+                common = set(common_sessions)
+                bars = list(
+                    _masked_accounting_bars(
+                        bars_by_security,
+                        common_sessions=common_sessions,
+                        required_by_asset=required_by_asset,
+                        carry_forward_by_asset=carry_forward_by_asset,
+                    )
+                )
+            else:
+                common = set(benchmark_dates)
+                for dates in target_dates.values():
+                    common.intersection_update(dates)
+                common_sessions = tuple(sorted(common))
+                bars = [
+                    bar
+                    for security_bars in bars_by_security.values()
+                    for session, bar in security_bars.items()
+                    if session in common
+                ]
             if (
                 not common_sessions
-                or common_sessions[0] != request.effective_start
+                or request.effective_start not in common_sessions
                 or common_sessions[-1] != request.effective_end
                 or not set(request.decision_dates).issubset(common)
+                or not set(common_sessions).issubset(benchmark_dates)
                 or not set(common_sessions).issubset(session_closes)
             ):
                 raise V022RuntimeDataError(
@@ -401,9 +507,9 @@ class RepresentativePortfolioMarketInputLoader:
                 "representative_portfolio_reserve_intervals_missing",
                 "Reserve Dataset does not cover every exact common-session interval",
             )
-        first_decision_index = common_sessions.index(min(request.decision_dates))
-        path_sessions = common_sessions[first_decision_index + 1 :]
-        return PortfolioMarketInputs(
+        evaluation_start_index = common_sessions.index(request.effective_start)
+        path_sessions = common_sessions[evaluation_start_index:]
+        result = PortfolioMarketInputs(
             bars=tuple(sorted(bars, key=lambda item: (item.session_date, item.asset_key))),
             reserve_intervals=reserve,
             common_sessions=common_sessions,
@@ -411,7 +517,93 @@ class RepresentativePortfolioMarketInputLoader:
             session_input_known_at=tuple(
                 (session, session_closes[session]) for session in path_sessions
             ),
+            settlements=request.settlements,
         )
+        self._cache[cache_key] = result
+        self._cache.move_to_end(cache_key)
+        while len(self._cache) > self._max_cached_panels:
+            self._cache.popitem(last=False)
+        return result
+
+
+def _portfolio_market_panel_cache_key(
+    request: PortfolioMarketInputRequest,
+) -> tuple[object, ...]:
+    """Identify exact frozen market evidence independently of one compiled Graph."""
+
+    return (
+        request.portfolio_evaluation_data_context_id,
+        request.canonical_market_dataset_publication_id,
+        request.benchmark_dataset_publication_id,
+        request.benchmark_calendar_version_id,
+        request.reserve_dataset_publication_id,
+        request.effective_start,
+        request.effective_end,
+        request.benchmark_asset_id,
+        request.benchmark_asset_key,
+        request.investable_asset_ids,
+        request.decision_dates,
+        request.cohort_common_sessions,
+        request.required_asset_sessions,
+        request.carry_forward_asset_sessions,
+        request.settlements,
+    )
+
+
+def _masked_accounting_bars(
+    bars_by_security: Mapping[uuid.UUID, Mapping[date, AccountingMarketBar]],
+    *,
+    common_sessions: tuple[date, ...],
+    required_by_asset: Mapping[uuid.UUID, tuple[date, ...]],
+    carry_forward_by_asset: Mapping[uuid.UUID, tuple[date, ...]] | None = None,
+) -> tuple[AccountingMarketBar, ...]:
+    """Fill zero-weight or frozen non-tradable valuation dates only."""
+
+    result: list[AccountingMarketBar] = []
+    common = set(common_sessions)
+    for security_id, real_by_date in bars_by_security.items():
+        real_dates = tuple(sorted(set(real_by_date).intersection(common)))
+        if not real_dates:
+            raise V022RuntimeDataError(
+                "cohort_portfolio_market_history_missing",
+                "A Cohort Portfolio asset has no market history in the frozen interval",
+                details={"security_id": str(security_id)},
+            )
+        missing_required = set(required_by_asset.get(security_id, ())).difference(real_by_date)
+        allowed_carry = set((carry_forward_by_asset or {}).get(security_id, ()))
+        unsupported = missing_required.difference(allowed_carry)
+        first_real = real_dates[0]
+        unsupported.update(session for session in missing_required if session <= first_real)
+        if unsupported:
+            raise V022RuntimeDataError(
+                "cohort_position_market_bar_missing",
+                "A held or traded Cohort asset lacks a required market bar",
+                details={
+                    "security_id": str(security_id),
+                    "first_missing_session": min(unsupported).isoformat(),
+                    "missing_session_count": len(unsupported),
+                },
+            )
+        first = real_by_date[real_dates[0]]
+        prior_close = first.adjusted_open
+        for session in common_sessions:
+            real = real_by_date.get(session)
+            if real is not None:
+                result.append(real)
+                prior_close = real.adjusted_close
+                continue
+            # Accounting requires a rectangular matrix. This value is consumed only
+            # while the exact frozen target path holds zero units of this Security.
+            result.append(
+                AccountingMarketBar(
+                    security_id,
+                    first.asset_key,
+                    session,
+                    prior_close,
+                    prior_close,
+                )
+            )
+    return tuple(result)
 
 
 @dataclass(frozen=True, slots=True)
@@ -429,6 +621,16 @@ class PublishedTypedWorkOutput:
 class DefenseTimingWindow:
     observations: tuple[DefensePriceObservation, ...]
     expected_sessions: tuple[date, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class _CohortPortfolioRequirements:
+    common_sessions: tuple[date, ...]
+    required_asset_sessions: tuple[tuple[uuid.UUID, tuple[date, ...]], ...]
+    carry_forward_asset_sessions: tuple[
+        tuple[uuid.UUID, tuple[date, ...]], ...
+    ]
+    settlements: tuple[RuntimeSettlementInstruction, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -512,6 +714,15 @@ class TypedSuiteWorkExecutor:
                 expected_artifact_id=manifest_artifact_id,
                 catalog_release_id=cast(uuid.UUID, context.values["catalog_release_id"]),
                 allowed_asset_keys=cast(Mapping[uuid.UUID, str], context.values["asset_keys"]),
+                decision_dates=cast(
+                    frozenset[date], context.values["decision_dates"]
+                ),
+                # The frozen Cohort mask, not the global Asset Context union,
+                # defines the exact candidate panel for each decision date.
+                # A monthly grid can legitimately omit a Context member that
+                # is never selectable on a month-end.  The per-date equality
+                # guard in build_strategy_target_payload remains strict.
+                require_exact_asset_context=False,
             )
             return build_strategy_target_payload(
                 points,
@@ -521,6 +732,10 @@ class TypedSuiteWorkExecutor:
                 ),
                 research_mode=cast(Literal["formal", "exploratory"], context.values["suite_mode"]),
                 work_execution_fingerprint=context.execution_fingerprint,
+                selectable_asset_ids_by_date=cast(
+                    Mapping[date, frozenset[uuid.UUID]],
+                    context.values["selectable_asset_ids_by_date"],
+                ),
             )
         if context.work_kind == "defense_decision":
             strategy_payload = _read_runtime_payload(
@@ -606,6 +821,14 @@ class TypedSuiteWorkExecutor:
             source_work_item_id=cast(uuid.UUID, context.values["source_merge_work_item_id"]),
         )
         merged_targets = decode_merged_targets(merge_payload)
+        cohort_requirements = _validate_portfolio_cohort_mask(
+            self._engine,
+            cast(
+                uuid.UUID,
+                context.values["evaluation_cohort_runtime_contract_id"],
+            ),
+            merged_targets,
+        )
         request = PortfolioMarketInputRequest(
             portfolio_evaluation_data_context_id=cast(
                 uuid.UUID, context.values["portfolio_evaluation_data_context_id"]
@@ -636,11 +859,23 @@ class TypedSuiteWorkExecutor:
                         item.asset_id
                         for target in merged_targets
                         for item in target.net_asset_weights
+                    }
+                    | {
+                        leg.target_asset_id
+                        for instruction in cohort_requirements.settlements
+                        for leg in instruction.legs
+                        if leg.target_asset_id is not None
                     },
                     key=str,
                 )
             ),
             decision_dates=tuple(item.decision_date for item in merged_targets),
+            cohort_common_sessions=cohort_requirements.common_sessions,
+            required_asset_sessions=cohort_requirements.required_asset_sessions,
+            carry_forward_asset_sessions=(
+                cohort_requirements.carry_forward_asset_sessions
+            ),
+            settlements=cohort_requirements.settlements,
         )
         inputs = self._portfolio_input_loader.load(request)
         return build_portfolio_cell_payload(
@@ -701,10 +936,12 @@ def build_strategy_target_payload(
     resolved_parameters: Mapping[str, object],
     research_mode: Literal["formal", "exploratory"],
     work_execution_fingerprint: str,
+    selectable_asset_ids_by_date: Mapping[date, frozenset[uuid.UUID]] | None = None,
 ) -> CanonicalRuntimePayload:
     if variant_key not in {
         "cross_section_rank_top_k_parity",
         "cross_section_rank_top_k_large_cap_parity",
+        "cross_section_rank_top_k_large_cap_multi_frequency",
     }:
         raise V022RuntimeContractError(
             "strategy_runtime_variant_unsupported", "Strategy Variant is not executable"
@@ -716,7 +953,37 @@ def build_strategy_target_payload(
     target_k = _positive_int(resolved_parameters.get("target_k"), "target_k")
     decisions_started = False
     for decision_date in sorted(grouped):
-        current = sorted(grouped[decision_date], key=lambda item: item.asset_key)
+        if (
+            selectable_asset_ids_by_date is not None
+            and decision_date not in selectable_asset_ids_by_date
+        ):
+            continue
+        selectable = (
+            selectable_asset_ids_by_date[decision_date]
+            if selectable_asset_ids_by_date is not None
+            else None
+        )
+        current = sorted(
+            (
+                item
+                for item in grouped[decision_date]
+                if selectable is None or item.asset_id in selectable
+            ),
+            key=lambda item: item.asset_key,
+        )
+        if selectable is not None:
+            observed_asset_ids = {item.asset_id for item in current}
+            if observed_asset_ids != selectable:
+                raise V022RuntimeDataError(
+                    "cohort_decision_signal_panel_mismatch",
+                    "A frozen Cohort decision requires one signal row for every selectable asset",
+                    details={
+                        "decision_date": decision_date.isoformat(),
+                        "selectable_count": len(selectable),
+                        "observed_count": len(observed_asset_ids),
+                        "missing_count": len(selectable - observed_asset_ids),
+                    },
+                )
         rankable_count = sum(
             item.signal_value is not None and item.missing_reason is None for item in current
         )
@@ -724,6 +991,17 @@ def build_strategy_target_payload(
             target_k * 2 if variant_key == "cross_section_rank_top_k_parity" else target_k
         )
         if not decisions_started and rankable_count < minimum_start_count:
+            if selectable_asset_ids_by_date is not None:
+                raise V022RuntimeDataError(
+                    "cohort_first_decision_incomplete",
+                    "The first frozen Cohort decision does not contain enough selectable signals",
+                    details={
+                        "decision_date": decision_date.isoformat(),
+                        "selectable_count": len(selectable or ()),
+                        "rankable_count": rankable_count,
+                        "required_count": minimum_start_count,
+                    },
+                )
             continue
         known_at = max(item.known_at for item in current).astimezone(UTC)
         if known_at.date() != decision_date:
@@ -990,12 +1268,14 @@ def build_portfolio_cell_payload(
             initial_capital=identity.initial_capital_identity_only,
             benchmark_asset_id=identity.benchmark_asset_id,
             benchmark_asset_key=identity.benchmark_asset_key,
+            simulation_start=identity.effective_start,
             execution_delay_sessions=identity.execution_delay_sessions,
         ),
         targets=targets,
         bars=inputs.bars,
         reserve_intervals=inputs.reserve_intervals,
         common_sessions=inputs.common_sessions,
+        settlements=inputs.settlements,
     )
     pit = PortfolioEvaluationPitEvidence(
         evaluation_input_cutoff_at=inputs.evaluation_input_cutoff_at,
@@ -1009,6 +1289,270 @@ def build_portfolio_cell_payload(
         identity=identity,
         pit_evidence=pit,
         work_execution_fingerprint=work_execution_fingerprint,
+    )
+
+
+def _validate_portfolio_cohort_mask(
+    engine: Engine,
+    runtime_contract_id: uuid.UUID,
+    targets: tuple[MergedPortfolioTarget, ...],
+) -> _CohortPortfolioRequirements:
+    """Enforce the exact M106 candidate and execution mask before loading market data."""
+
+    with engine.connect() as connection:
+        cohort_range = connection.execute(
+            text(
+                """
+                SELECT cohort.evaluation_start,cohort.evaluation_end
+                  FROM experiment.v022_evaluation_cohort_runtime_contract contract
+                  JOIN experiment.v022_evaluation_cohort_version cohort
+                    ON cohort.evaluation_cohort_version_id=
+                       contract.evaluation_cohort_version_id
+                 WHERE contract.evaluation_cohort_runtime_contract_id=:contract
+                """
+            ),
+            {"contract": runtime_contract_id},
+        ).mappings().one_or_none()
+        sessions = tuple(
+            cast(date, value)
+            for value in connection.execute(
+                text(
+                    """
+                    SELECT session.session_date
+                      FROM experiment.v022_evaluation_cohort_runtime_contract contract
+                      JOIN experiment.v022_evaluation_cohort_session session
+                        ON session.evaluation_cohort_version_id=
+                           contract.evaluation_cohort_version_id
+                     WHERE contract.evaluation_cohort_runtime_contract_id=:contract
+                     ORDER BY session.ordinal
+                    """
+                ),
+                {"contract": runtime_contract_id},
+            ).scalars()
+        )
+        rows = connection.execute(
+            text(
+                """
+                SELECT security_id,effective_start,effective_end,is_selectable,is_tradable,
+                       valuation_state
+                  FROM experiment.v022_cohort_runtime_mask_interval
+                 WHERE evaluation_cohort_runtime_contract_id=:contract
+                 ORDER BY security_id,ordinal
+                """
+            ),
+            {"contract": runtime_contract_id},
+        ).mappings().all()
+        settlement_rows = connection.execute(
+            text(
+                """
+                SELECT instruction.security_id,security.security_key,
+                       instruction.event_type,instruction.settlement_session,
+                       instruction.legs_document
+                  FROM experiment.v022_cohort_settlement_instruction instruction
+                  JOIN catalog.security security
+                    ON security.security_id=instruction.security_id
+                 WHERE instruction.evaluation_cohort_runtime_contract_id=:contract
+                 ORDER BY instruction.ordinal
+                """
+            ),
+            {"contract": runtime_contract_id},
+        ).mappings().all()
+        target_security_ids = tuple(
+            sorted(
+                {
+                    uuid.UUID(cast(str, leg["target_security_id"]))
+                    for item in settlement_rows
+                    for leg in cast(list[dict[str, object]], item["legs_document"])
+                    if leg.get("target_security_id") is not None
+                },
+                key=str,
+            )
+        )
+        target_keys = (
+            {
+                cast(uuid.UUID, item["security_id"]): cast(str, item["security_key"])
+                for item in connection.execute(
+                    text(
+                        """
+                        SELECT security_id,security_key FROM catalog.security
+                         WHERE security_id IN :security_ids
+                        """
+                    ).bindparams(bindparam("security_ids", expanding=True)),
+                    {"security_ids": target_security_ids},
+                ).mappings()
+            }
+            if target_security_ids
+            else {}
+        )
+    if cohort_range is None or not sessions or not rows:
+        raise V022RuntimeContractError(
+            "cohort_runtime_mask_missing",
+            "Portfolio Work requires the exact published M106 runtime mask",
+        )
+    intervals: dict[uuid.UUID, list[RowMapping]] = defaultdict(list)
+    for row in rows:
+        intervals[cast(uuid.UUID, row["security_id"])].append(row)
+    session_index = {value: ordinal for ordinal, value in enumerate(sessions)}
+    settlements = tuple(
+        RuntimeSettlementInstruction(
+            source_asset_id=cast(uuid.UUID, item["security_id"]),
+            source_asset_key=cast(str, item["security_key"]),
+            event_type=cast(str, item["event_type"]),
+            settlement_session=cast(date, item["settlement_session"]),
+            legs=tuple(
+                _runtime_settlement_leg(leg, target_keys)
+                for leg in cast(list[dict[str, object]], item["legs_document"])
+            ),
+        )
+        for item in settlement_rows
+        if cast(date, item["settlement_session"]) >= cohort_range["evaluation_start"]
+    )
+
+    def state(asset_id: uuid.UUID, session: date) -> RowMapping | None:
+        return next(
+            (
+                row
+                for row in intervals.get(asset_id, ())
+                if row["effective_start"] <= session <= row["effective_end"]
+            ),
+            None,
+        )
+
+    positive_by_execution: dict[date, frozenset[uuid.UUID]] = {}
+    for target in targets:
+        index = session_index.get(target.decision_date)
+        if index is None or index + 1 >= len(sessions):
+            raise V022RuntimeDataError(
+                "cohort_execution_session_missing",
+                "A Portfolio decision is outside the frozen Cohort session path",
+                details={"decision_date": target.decision_date.isoformat()},
+            )
+        execution_date = sessions[index + 1]
+        positive = frozenset(
+            item.asset_id for item in target.net_asset_weights if item.target_weight > 0
+        )
+        positive_by_execution[execution_date] = positive
+        for weight in target.net_asset_weights:
+            if weight.target_weight <= 0:
+                continue
+            decision_state = state(weight.asset_id, target.decision_date)
+            execution_state = state(weight.asset_id, execution_date)
+            if decision_state is None or decision_state["is_selectable"] is not True:
+                raise V022RuntimeDataError(
+                    "cohort_target_not_selectable",
+                    "A positive Portfolio target is outside the frozen selectable mask",
+                    details={
+                        "asset_id": str(weight.asset_id),
+                        "decision_date": target.decision_date.isoformat(),
+                    },
+                )
+            if execution_state is None or execution_state["is_tradable"] is not True:
+                raise V022RuntimeDataError(
+                    "cohort_target_not_tradable",
+                    "A positive Portfolio target cannot execute under the frozen tradability mask",
+                    details={
+                        "asset_id": str(weight.asset_id),
+                        "execution_date": execution_date.isoformat(),
+                    },
+                )
+    required: dict[uuid.UUID, set[date]] = defaultdict(set)
+    carry_forward: dict[uuid.UUID, set[date]] = defaultdict(set)
+    current: frozenset[uuid.UUID] = frozenset()
+    applied_settlements: list[RuntimeSettlementInstruction] = []
+    settlements_by_date: dict[date, list[RuntimeSettlementInstruction]] = defaultdict(list)
+    for instruction in settlements:
+        settlements_by_date[instruction.settlement_session].append(instruction)
+    for session in sessions:
+        for instruction in settlements_by_date.get(session, ()):
+            if instruction.source_asset_id not in current:
+                continue
+            applied_settlements.append(instruction)
+            transformed = set(current)
+            if instruction.event_type != "spinoff":
+                transformed.discard(instruction.source_asset_id)
+            for leg in instruction.legs:
+                if leg.target_asset_id is not None:
+                    transformed.add(leg.target_asset_id)
+                    required[leg.target_asset_id].add(session)
+            current = frozenset(transformed)
+        next_target = positive_by_execution.get(session)
+        if next_target is not None:
+            closing = current.difference(next_target)
+            for asset_id in closing:
+                execution_state = state(asset_id, session)
+                if execution_state is None or execution_state["is_tradable"] is not True:
+                    raise V022RuntimeDataError(
+                        "cohort_close_not_tradable",
+                        "An existing Cohort holding cannot close under the frozen mask",
+                        details={
+                            "asset_id": str(asset_id),
+                            "execution_date": session.isoformat(),
+                        },
+                    )
+            for asset_id in current.union(next_target):
+                required[asset_id].add(session)
+            current = next_target
+        else:
+            for asset_id in current:
+                required[asset_id].add(session)
+                holding_state = state(asset_id, session)
+                if (
+                    holding_state is not None
+                    and holding_state["is_tradable"] is not True
+                    and holding_state["valuation_state"]
+                    in {"stale_confirmed", "unavailable"}
+                ):
+                    carry_forward[asset_id].add(session)
+    evaluation_sessions = tuple(
+        item
+        for item in sessions
+        if cohort_range["evaluation_start"] <= item <= cohort_range["evaluation_end"]
+    )
+    if not evaluation_sessions:
+        raise V022RuntimeContractError(
+            "cohort_evaluation_sessions_missing",
+            "Portfolio Work requires the exact frozen Cohort evaluation sessions",
+        )
+    return _CohortPortfolioRequirements(
+        evaluation_sessions,
+        tuple(
+            (asset_id, tuple(sorted(values)))
+            for asset_id, values in sorted(required.items(), key=lambda item: str(item[0]))
+        ),
+        tuple(
+            (asset_id, tuple(sorted(values)))
+            for asset_id, values in sorted(
+                carry_forward.items(), key=lambda item: str(item[0])
+            )
+        ),
+        tuple(applied_settlements),
+    )
+
+
+def _runtime_settlement_leg(
+    document: Mapping[str, object], target_keys: Mapping[uuid.UUID, str]
+) -> RuntimeSettlementLeg:
+    target_value = document.get("target_security_id")
+    target_id = uuid.UUID(cast(str, target_value)) if target_value is not None else None
+    if target_id is not None and target_id not in target_keys:
+        raise V022RuntimeContractError(
+            "cohort_settlement_target_identity_missing",
+            "Settlement target Security has no stable runtime identity",
+            details={"target_security_id": str(target_id)},
+        )
+    quantity = document.get("quantity_per_source_share")
+    cash = document.get("cash_amount_per_source_share")
+    return RuntimeSettlementLeg(
+        leg_kind=cast(Any, document["leg_kind"]),
+        target_asset_id=target_id,
+        target_asset_key=target_keys.get(target_id) if target_id is not None else None,
+        quantity_per_source_share=(
+            Decimal(cast(str, quantity)) if quantity is not None else None
+        ),
+        cash_amount_per_source_share=(
+            Decimal(cast(str, cash)) if cash is not None else None
+        ),
+        currency=cast(str | None, document.get("currency")),
     )
 
 
@@ -1269,6 +1813,34 @@ def _load_typed_work_context(
     )
 
 
+def _cohort_decision_dates(
+    connection: Connection, *, runtime_contract_id: uuid.UUID
+) -> frozenset[date]:
+    rows = connection.execute(
+        text(
+            """
+            SELECT session.session_date
+              FROM experiment.v022_evaluation_cohort_runtime_contract contract
+              JOIN experiment.v022_evaluation_cohort_session session
+                ON session.evaluation_cohort_version_id=
+                   contract.evaluation_cohort_version_id
+             WHERE contract.evaluation_cohort_runtime_contract_id=:contract
+               AND session.session_role='evaluation'
+               AND session.is_decision_session=true
+             ORDER BY session.ordinal
+            """
+        ),
+        {"contract": runtime_contract_id},
+    ).scalars().all()
+    decision_dates = frozenset(cast(date, item) for item in rows)
+    if not decision_dates:
+        raise V022RuntimeDataError(
+            "cohort_decision_dates_empty",
+            "Typed Suite Work requires nonempty frozen Cohort decision dates",
+        )
+    return decision_dates
+
+
 def _load_strategy_context(
     connection: Connection, graph_run_id: uuid.UUID, work_item_id: uuid.UUID
 ) -> tuple[dict[str, object], tuple[DependencyInput, ...], RowMapping]:
@@ -1277,6 +1849,8 @@ def _load_strategy_context(
             text(
                 """
             SELECT spec.*,plan.catalog_release_id,suite.suite_mode,
+                   runtime_contract.evaluation_cohort_runtime_contract_id,
+                   runtime_contract.artifact_id AS cohort_runtime_artifact_id,
                    variant.variant_key AS strategy_variant_key,
                    preset.resolved_parameters,
                    strategy_version.artifact_id AS strategy_version_artifact_id,
@@ -1286,12 +1860,18 @@ def _load_strategy_context(
                    execution_context.asset_context_document,
                    aggregation_output.payload_manifest_id AS source_manifest_id,
                    source_manifest.manifest_hash AS source_manifest_hash,
-                   source_manifest.artifact_id AS source_manifest_artifact_id
+                   source_manifest.artifact_id AS source_manifest_artifact_id,
+                   aggregation_version.execution_mode AS source_aggregation_execution_mode
               FROM strategy.v022_strategy_target_work_spec spec
               JOIN experiment.v022_suite_runtime_plan plan
                 ON plan.suite_runtime_plan_id=spec.suite_runtime_plan_id
               JOIN experiment.v022_research_suite suite
                 ON suite.research_suite_id=plan.research_suite_id
+              JOIN experiment.v022_research_suite_evaluation_cohort_binding
+                suite_cohort ON suite_cohort.research_suite_id=suite.research_suite_id
+              JOIN experiment.v022_evaluation_cohort_runtime_contract runtime_contract
+                ON runtime_contract.evaluation_cohort_version_id=
+                   suite_cohort.evaluation_cohort_version_id
               JOIN strategy.v022_compiled_strategy_branch branch
                 ON branch.compiled_strategy_branch_id=spec.compiled_strategy_branch_id
               JOIN strategy.v022_strategy_version strategy_version
@@ -1316,6 +1896,12 @@ def _load_strategy_context(
               JOIN aggregation.aggregation_run_output aggregation_output
                 ON aggregation_output.aggregation_run_id=
                    aggregation_binding.aggregation_run_id
+              JOIN aggregation.aggregation_run aggregation_run
+                ON aggregation_run.aggregation_run_id=
+                   aggregation_binding.aggregation_run_id
+              JOIN aggregation.aggregation_version aggregation_version
+                ON aggregation_version.aggregation_version_id=
+                   aggregation_run.aggregation_version_id
               JOIN data.payload_manifest source_manifest
                 ON source_manifest.payload_manifest_id=
                    aggregation_output.payload_manifest_id
@@ -1331,6 +1917,12 @@ def _load_strategy_context(
         raise V022RuntimeContractError(
             "strategy_work_spec_missing", "Strategy Work lacks its exact frozen Spec"
         )
+    decision_dates = _cohort_decision_dates(
+        connection,
+        runtime_contract_id=cast(
+            uuid.UUID, row["evaluation_cohort_runtime_contract_id"]
+        ),
+    )
     asset_rows = tuple(
         {
             "security_id": uuid.UUID(item["security_id"]),
@@ -1338,15 +1930,73 @@ def _load_strategy_context(
         }
         for item in row["asset_context_document"]["members"]
     )
+    selectable_rows = connection.execute(
+        text(
+            """
+            WITH ordered_sessions AS (
+              SELECT session.session_date,session.is_decision_session,
+                     lead(session.session_date) OVER (ORDER BY session.ordinal)
+                       AS execution_session
+                FROM experiment.v022_evaluation_cohort_runtime_contract contract
+                JOIN experiment.v022_evaluation_cohort_session session
+                  ON session.evaluation_cohort_version_id=
+                     contract.evaluation_cohort_version_id
+               WHERE contract.evaluation_cohort_runtime_contract_id=:contract
+                 AND session.session_role='evaluation'
+            )
+            SELECT session.session_date,decision_mask.security_id
+              FROM experiment.v022_evaluation_cohort_runtime_contract contract
+              JOIN ordered_sessions session
+                ON session.is_decision_session=true
+               AND session.execution_session IS NOT NULL
+              JOIN experiment.v022_cohort_runtime_mask_interval decision_mask
+                ON decision_mask.evaluation_cohort_runtime_contract_id=
+                   contract.evaluation_cohort_runtime_contract_id
+               AND decision_mask.is_selectable=true
+               AND session.session_date BETWEEN decision_mask.effective_start
+                                            AND decision_mask.effective_end
+              JOIN experiment.v022_cohort_runtime_mask_interval execution_mask
+                ON execution_mask.evaluation_cohort_runtime_contract_id=
+                   contract.evaluation_cohort_runtime_contract_id
+               AND execution_mask.security_id=decision_mask.security_id
+               AND execution_mask.is_tradable=true
+               AND session.execution_session BETWEEN execution_mask.effective_start
+                                                 AND execution_mask.effective_end
+             WHERE contract.evaluation_cohort_runtime_contract_id=:contract
+             ORDER BY session.session_date,decision_mask.security_id
+            """
+        ),
+        {"contract": row["evaluation_cohort_runtime_contract_id"]},
+    ).mappings().all()
+    selectable_by_date: dict[date, set[uuid.UUID]] = defaultdict(set)
+    for item in selectable_rows:
+        selectable_by_date[cast(date, item["session_date"])].add(
+            cast(uuid.UUID, item["security_id"])
+        )
+    if not selectable_by_date:
+        raise V022RuntimeDataError(
+            "cohort_decision_mask_empty",
+            "Strategy Work requires a nonempty M106 decision-session selection mask",
+        )
     values: dict[str, object] = {
         "source_manifest_id": row["source_manifest_id"],
         "source_manifest_hash": row["source_manifest_hash"],
         "source_manifest_artifact_id": row["source_manifest_artifact_id"],
+        "source_aggregation_execution_mode": row[
+            "source_aggregation_execution_mode"
+        ],
         "catalog_release_id": row["catalog_release_id"],
         "asset_keys": {item["security_id"]: item["security_key"] for item in asset_rows},
         "strategy_variant_key": row["strategy_variant_key"],
         "resolved_parameters": row["resolved_parameters"],
         "suite_mode": row["suite_mode"],
+        "evaluation_cohort_runtime_contract_id": row[
+            "evaluation_cohort_runtime_contract_id"
+        ],
+        "decision_dates": decision_dates,
+        "selectable_asset_ids_by_date": {
+            key: frozenset(value) for key, value in selectable_by_date.items()
+        },
     }
     dependencies = tuple(
         DependencyInput(cast(uuid.UUID, artifact_id), role, ordinal)
@@ -1506,6 +2156,7 @@ def _load_portfolio_context(
             text(
                 """
             SELECT spec.*,merge_output.artifact_id AS merge_artifact_id,
+                   runtime_contract.evaluation_cohort_runtime_contract_id,
                    evaluation_context.artifact_id AS evaluation_context_artifact_id,
                    evaluation_context.context_fingerprint,
                    evaluation_context.benchmark_asset_id,
@@ -1526,6 +2177,13 @@ def _load_portfolio_context(
                    spec.portfolio_evaluation_data_context_id
               JOIN experiment.v022_research_cell cell
                 ON cell.research_cell_id=spec.research_cell_id
+              JOIN experiment.v022_suite_runtime_plan plan
+                ON plan.suite_runtime_plan_id=spec.suite_runtime_plan_id
+              JOIN experiment.v022_research_suite_evaluation_cohort_binding
+                suite_cohort ON suite_cohort.research_suite_id=plan.research_suite_id
+              JOIN experiment.v022_evaluation_cohort_runtime_contract runtime_contract
+                ON runtime_contract.evaluation_cohort_version_id=
+                   suite_cohort.evaluation_cohort_version_id
               JOIN strategy.v022_sleeve_merge_work_spec merge_spec
                 ON merge_spec.graph_work_item_id=spec.source_merge_work_item_id
               JOIN strategy.v022_strategy_target_work_spec strategy_spec
@@ -1564,6 +2222,9 @@ def _load_portfolio_context(
     )
     values: dict[str, object] = {
         "source_merge_work_item_id": row["source_merge_work_item_id"],
+        "evaluation_cohort_runtime_contract_id": row[
+            "evaluation_cohort_runtime_contract_id"
+        ],
         "portfolio_evaluation_data_context_id": row["portfolio_evaluation_data_context_id"],
         "compiled_execution_data_context_id": row[
             "compiled_execution_data_context_id"

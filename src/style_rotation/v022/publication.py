@@ -432,6 +432,35 @@ def _publish_aggregation(
     contract_versions: dict[str, tuple[uuid.UUID, uuid.UUID]],
 ) -> list[PublishedCatalogComponent]:
     components: list[PublishedCatalogComponent] = []
+    taxonomy_artifact: uuid.UUID | None = None
+    taxonomy = loaded.bundle.aggregation.feature_taxonomy
+    if taxonomy is not None:
+        taxonomy_payload = taxonomy.model_dump(mode="json")
+        taxonomy_publication = service.publish(
+            artifact_type="v022_aggregation_feature_taxonomy_version",
+            artifact_key=taxonomy.taxonomy_key,
+            version_number=taxonomy.version_number,
+            semantic_payload=taxonomy_payload,
+            content_payload=taxonomy_payload,
+            reason=(
+                "publish Aggregation Feature Taxonomy "
+                f"{taxonomy.taxonomy_key} v{taxonomy.version_number}"
+            ),
+            draft_writer=partial(
+                _write_aggregation_feature_taxonomy,
+                taxonomy=taxonomy,
+                payload=taxonomy_payload,
+            ),
+        )
+        taxonomy_artifact = taxonomy_publication.artifact_id
+        components.append(
+            _component(
+                "aggregation_feature_taxonomy_version",
+                taxonomy.taxonomy_key,
+                taxonomy.version_number,
+                taxonomy_publication,
+            )
+        )
     for seed in loaded.bundle.aggregation.families:
         family_payload = {
             "family_key": seed.family_key,
@@ -463,17 +492,24 @@ def _publish_aggregation(
             seed.output_payload_contract_key
         ]
         version_payload = seed.model_dump(mode="json")
+        version_dependencies = [
+            DependencyInput(family.artifact_id, "aggregation_family", 0),
+            DependencyInput(input_contract_artifact, "input_payload_contract", 1),
+            DependencyInput(output_contract_artifact, "output_payload_contract", 2),
+        ]
+        if taxonomy_artifact is not None and seed.input_policy.get(
+            "taxonomy_artifact_required"
+        ):
+            version_dependencies.append(
+                DependencyInput(taxonomy_artifact, "feature_taxonomy", 3)
+            )
         version = service.publish(
             artifact_type="v022_aggregation_version",
             artifact_key=seed.family_key,
             version_number=seed.version_number,
             semantic_payload=version_payload,
             content_payload=version_payload,
-            dependencies=(
-                DependencyInput(family.artifact_id, "aggregation_family", 0),
-                DependencyInput(input_contract_artifact, "input_payload_contract", 1),
-                DependencyInput(output_contract_artifact, "output_payload_contract", 2),
-            ),
+            dependencies=tuple(version_dependencies),
             reason=f"publish Aggregation Version {seed.family_key} v{seed.version_number}",
             draft_writer=partial(
                 _write_aggregation_version,
@@ -2131,6 +2167,35 @@ def _write_aggregation_family(
             "algorithm_identity": payload["algorithm_identity"],
             "objective": _json(payload["objective_semantics"]),
             "output": _json(payload["output_semantics"]),
+        },
+    )
+
+
+def _write_aggregation_feature_taxonomy(
+    connection: Connection,
+    artifact_id: uuid.UUID,
+    *,
+    taxonomy: Any,
+    payload: dict[str, Any],
+) -> None:
+    connection.execute(
+        text(
+            """
+            INSERT INTO aggregation.v022_feature_taxonomy_version (
+              feature_taxonomy_version_id,artifact_id,taxonomy_key,version_number,
+              taxonomy_fingerprint,taxonomy_document
+            ) VALUES (
+              :id,:artifact,:key,:version,:fingerprint,CAST(:document AS jsonb)
+            )
+            """
+        ),
+        {
+            "id": uuid.uuid4(),
+            "artifact": artifact_id,
+            "key": taxonomy.taxonomy_key,
+            "version": taxonomy.version_number,
+            "fingerprint": sha256_hexdigest(payload),
+            "document": _json(payload),
         },
     )
 

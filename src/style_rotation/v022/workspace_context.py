@@ -2,15 +2,44 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
+from datetime import date
 from typing import Any
 
 from sqlalchemy import bindparam, text
-from sqlalchemy.engine import Connection
+from sqlalchemy.engine import Connection, RowMapping
 
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.v022.asset_selection import ExplicitAssetSelectionService
+from style_rotation.v022.frozen_sp500_environment import (
+    _BENCHMARK_DATASET_KEY as ACTIVE_BENCHMARK_DATASET_KEY,
+)
+from style_rotation.v022.frozen_sp500_environment import (
+    _BENCHMARK_DATASET_VERSION as ACTIVE_BENCHMARK_DATASET_VERSION,
+)
+from style_rotation.v022.frozen_sp500_environment import (
+    _DATASET_GATE_KEY as ACTIVE_DATASET_GATE_KEY,
+)
+from style_rotation.v022.frozen_sp500_environment import (
+    _DATASET_GATE_VERSION as ACTIVE_DATASET_GATE_VERSION,
+)
+from style_rotation.v022.frozen_sp500_environment import (
+    _RISK_DATASET_KEY as ACTIVE_RISK_DATASET_KEY,
+)
+from style_rotation.v022.frozen_sp500_environment import (
+    _RISK_DATASET_VERSION as ACTIVE_RISK_DATASET_VERSION,
+)
+from style_rotation.v022.frozen_sp500_environment import (
+    FROZEN_SP500_COHORT_VERSION,
+    frozen_sp500_cohort_key,
+)
+from style_rotation.v022.green_baseline_registry import (
+    GREEN_BASELINE_REGISTRY_CATALOG_VERSION as FROZEN_SP500_REGISTRY_CATALOG_VERSION,
+)
+from style_rotation.v022.green_baseline_registry import (
+    GREEN_BASELINE_REGISTRY_RELEASE_KEY as ACTIVE_ASSET_REGISTRY_RELEASE_KEY,
+)
 
-DEFAULT_ASSET_CONTEXT_KEY = "us_style_rotation_4_etf_sample_v1"
+UNCONFIGURED_ASSET_CONTEXT_KEY = "unconfigured"
 CANONICAL_MARKET_INPUT = "canonical_market_bars"
 
 
@@ -20,6 +49,273 @@ class ResolvedWorkspaceContext:
     resolved_data_binding_document: dict[str, Any]
     asset_context_fingerprint: str
     resolved_data_binding_fingerprint: str
+
+
+@dataclass(frozen=True, slots=True)
+class ActiveV022WorkspaceIdentity:
+    """One complete, published v0.22 Registry/Gate/runtime environment."""
+
+    asset_registry_release_id: uuid.UUID
+    asset_registry_artifact_id: uuid.UUID
+    asset_registry_version_number: int
+    asset_registry_catalog_version: str
+    asset_registry_as_of_date: date
+    universe_history_id: uuid.UUID
+    risk_dataset_publication_id: uuid.UUID
+    risk_dataset_artifact_id: uuid.UUID
+    risk_dataset_key: str
+    risk_dataset_version_number: int
+    benchmark_dataset_publication_id: uuid.UUID
+    benchmark_dataset_artifact_id: uuid.UUID
+    benchmark_dataset_key: str
+    benchmark_dataset_version_number: int
+    dataset_gate_assessment_id: uuid.UUID
+    dataset_gate_artifact_id: uuid.UUID
+
+
+def active_v022_workspace_identity(
+    connection: Connection,
+) -> ActiveV022WorkspaceIdentity | None:
+    """Return the sole complete v0.22 environment, never an arbitrary latest row.
+
+    Registry publication alone is insufficient.  New Drafts and the candidate
+    catalog become active only after the exact risk Dataset, Dataset Gate and both
+    frequency runtime contracts have all been published.  This prevents a larger
+    historical Dataset (for example v4) from winning a coverage-count tie-break.
+    """
+
+    rows = (
+        connection.execute(
+            text(
+                """
+                SELECT registry.asset_registry_release_id,
+                       registry.artifact_id AS asset_registry_artifact_id,
+                       registry.version_number AS asset_registry_version_number,
+                       registry.catalog_version AS asset_registry_catalog_version,
+                       registry.as_of_date AS asset_registry_as_of_date,
+                       gate.universe_history_id,
+                       risk.dataset_publication_id AS risk_dataset_publication_id,
+                       risk.artifact_id AS risk_dataset_artifact_id,
+                       risk.dataset_key AS risk_dataset_key,
+                       risk.version_number AS risk_dataset_version_number,
+                       benchmark.dataset_publication_id AS benchmark_dataset_publication_id,
+                       benchmark.artifact_id AS benchmark_dataset_artifact_id,
+                       benchmark.dataset_key AS benchmark_dataset_key,
+                       benchmark.version_number AS benchmark_dataset_version_number,
+                       gate.dataset_gate_assessment_id,
+                       gate.artifact_id AS dataset_gate_artifact_id
+                  FROM catalog.asset_registry_release registry
+                  JOIN lineage.artifact registry_artifact
+                    ON registry_artifact.artifact_id=registry.artifact_id
+                   AND registry_artifact.status='published'
+                  JOIN lineage.artifact_dependency risk_dependency
+                    ON risk_dependency.artifact_id=registry.artifact_id
+                   AND risk_dependency.role='canonical_market_dataset'
+                  JOIN data.dataset_publication risk
+                    ON risk.artifact_id=risk_dependency.depends_on_artifact_id
+                   AND risk.dataset_key=:risk_dataset_key
+                   AND risk.version_number=:risk_dataset_version
+                  JOIN lineage.artifact risk_artifact
+                    ON risk_artifact.artifact_id=risk.artifact_id
+                   AND risk_artifact.status='published'
+                  JOIN lineage.artifact_dependency gate_dependency
+                    ON gate_dependency.artifact_id=registry.artifact_id
+                   AND gate_dependency.role='dataset_gate_assessment'
+                  JOIN data.v022_dataset_gate_assessment gate
+                    ON gate.artifact_id=gate_dependency.depends_on_artifact_id
+                   AND gate.dataset_publication_id=risk.dataset_publication_id
+                   AND gate.gate_key=:dataset_gate_key
+                   AND gate.version_number=:dataset_gate_version
+                   AND gate.ranking_eligibility='rankable_research'
+                   AND gate.product_eligibility IN ('eligible','eligible_with_warnings')
+                  JOIN lineage.artifact gate_artifact
+                    ON gate_artifact.artifact_id=gate.artifact_id
+                   AND gate_artifact.status='published'
+                  JOIN experiment.v022_evaluation_cohort_version weekly_cohort
+                    ON weekly_cohort.universe_history_id=gate.universe_history_id
+                   AND weekly_cohort.dataset_publication_id=risk.dataset_publication_id
+                   AND weekly_cohort.cohort_key=:weekly_cohort_key
+                   AND weekly_cohort.version_number=:cohort_version
+                   AND weekly_cohort.frequency='weekly'
+                   AND weekly_cohort.research_tier='rankable_research'
+                  JOIN lineage.artifact weekly_cohort_artifact
+                    ON weekly_cohort_artifact.artifact_id=weekly_cohort.artifact_id
+                   AND weekly_cohort_artifact.status='published'
+                  JOIN experiment.v022_evaluation_cohort_runtime_contract weekly_runtime
+                    ON weekly_runtime.evaluation_cohort_version_id=
+                       weekly_cohort.evaluation_cohort_version_id
+                   AND weekly_runtime.dataset_gate_assessment_id=
+                       gate.dataset_gate_assessment_id
+                   AND weekly_runtime.ranking_eligibility='rankable_research'
+                  JOIN lineage.artifact weekly_runtime_artifact
+                    ON weekly_runtime_artifact.artifact_id=weekly_runtime.artifact_id
+                   AND weekly_runtime_artifact.status='published'
+                  JOIN experiment.v022_evaluation_cohort_version monthly_cohort
+                    ON monthly_cohort.universe_history_id=gate.universe_history_id
+                   AND monthly_cohort.dataset_publication_id=risk.dataset_publication_id
+                   AND monthly_cohort.cohort_key=:monthly_cohort_key
+                   AND monthly_cohort.benchmark_dataset_publication_id=
+                       weekly_cohort.benchmark_dataset_publication_id
+                   AND monthly_cohort.version_number=:cohort_version
+                   AND monthly_cohort.frequency='monthly'
+                   AND monthly_cohort.research_tier='rankable_research'
+                  JOIN lineage.artifact monthly_cohort_artifact
+                    ON monthly_cohort_artifact.artifact_id=monthly_cohort.artifact_id
+                   AND monthly_cohort_artifact.status='published'
+                  JOIN experiment.v022_evaluation_cohort_runtime_contract monthly_runtime
+                    ON monthly_runtime.evaluation_cohort_version_id=
+                       monthly_cohort.evaluation_cohort_version_id
+                   AND monthly_runtime.dataset_gate_assessment_id=
+                       gate.dataset_gate_assessment_id
+                   AND monthly_runtime.ranking_eligibility='rankable_research'
+                  JOIN lineage.artifact monthly_runtime_artifact
+                    ON monthly_runtime_artifact.artifact_id=monthly_runtime.artifact_id
+                   AND monthly_runtime_artifact.status='published'
+                  JOIN data.dataset_publication benchmark
+                    ON benchmark.dataset_publication_id=
+                       weekly_cohort.benchmark_dataset_publication_id
+                   AND benchmark.dataset_key=:benchmark_dataset_key
+                   AND benchmark.version_number=:benchmark_dataset_version
+                  JOIN lineage.artifact benchmark_artifact
+                    ON benchmark_artifact.artifact_id=benchmark.artifact_id
+                   AND benchmark_artifact.status='published'
+                 WHERE registry.release_key=:registry_release_key
+                   AND registry.catalog_version=:registry_catalog_version
+                """
+            ),
+            {
+                "registry_release_key": ACTIVE_ASSET_REGISTRY_RELEASE_KEY,
+                "registry_catalog_version": FROZEN_SP500_REGISTRY_CATALOG_VERSION,
+                "risk_dataset_key": ACTIVE_RISK_DATASET_KEY,
+                "risk_dataset_version": ACTIVE_RISK_DATASET_VERSION,
+                "benchmark_dataset_key": ACTIVE_BENCHMARK_DATASET_KEY,
+                "benchmark_dataset_version": ACTIVE_BENCHMARK_DATASET_VERSION,
+                "dataset_gate_key": ACTIVE_DATASET_GATE_KEY,
+                "dataset_gate_version": ACTIVE_DATASET_GATE_VERSION,
+                "cohort_version": FROZEN_SP500_COHORT_VERSION,
+                "weekly_cohort_key": frozen_sp500_cohort_key("weekly"),
+                "monthly_cohort_key": frozen_sp500_cohort_key("monthly"),
+            },
+        )
+        .mappings()
+        .all()
+    )
+    if not rows:
+        return None
+    if len(rows) != 1:
+        raise LookupError("Active v0.22 workspace environment identity is not unique")
+    row = rows[0]
+    return ActiveV022WorkspaceIdentity(
+        asset_registry_release_id=row["asset_registry_release_id"],
+        asset_registry_artifact_id=row["asset_registry_artifact_id"],
+        asset_registry_version_number=int(row["asset_registry_version_number"]),
+        asset_registry_catalog_version=str(row["asset_registry_catalog_version"]),
+        asset_registry_as_of_date=row["asset_registry_as_of_date"],
+        universe_history_id=row["universe_history_id"],
+        risk_dataset_publication_id=row["risk_dataset_publication_id"],
+        risk_dataset_artifact_id=row["risk_dataset_artifact_id"],
+        risk_dataset_key=str(row["risk_dataset_key"]),
+        risk_dataset_version_number=int(row["risk_dataset_version_number"]),
+        benchmark_dataset_publication_id=row["benchmark_dataset_publication_id"],
+        benchmark_dataset_artifact_id=row["benchmark_dataset_artifact_id"],
+        benchmark_dataset_key=str(row["benchmark_dataset_key"]),
+        benchmark_dataset_version_number=int(row["benchmark_dataset_version_number"]),
+        dataset_gate_assessment_id=row["dataset_gate_assessment_id"],
+        dataset_gate_artifact_id=row["dataset_gate_artifact_id"],
+    )
+
+
+def require_active_v022_workspace_identity(
+    connection: Connection,
+) -> ActiveV022WorkspaceIdentity:
+    identity = active_v022_workspace_identity(connection)
+    if identity is None:
+        raise LookupError(
+            "Complete published v0.22 Registry/Gate/weekly/monthly runtime environment "
+            "not found"
+        )
+    return identity
+
+
+def _resolve_active_market_dataset(
+    connection: Connection,
+    identity: ActiveV022WorkspaceIdentity,
+    legacy_asset_ids: tuple[uuid.UUID, ...],
+) -> RowMapping:
+    if not legacy_asset_ids or len(legacy_asset_ids) != len(set(legacy_asset_ids)):
+        raise ValueError("Workspace assets must contain unique canonical Asset identities")
+    rows = (
+        connection.execute(
+            text(
+                """
+                SELECT publication.dataset_publication_id,publication.artifact_id,
+                       publication.dataset_key,publication.version_number,
+                       publication.coverage_start,publication.coverage_end,
+                       publication.calendar_version_id,
+                       calendar.artifact_id AS calendar_artifact_id
+                  FROM data.dataset_publication publication
+                  JOIN lineage.artifact artifact
+                    ON artifact.artifact_id=publication.artifact_id
+                   AND artifact.status='published'
+                  LEFT JOIN catalog.calendar_version calendar
+                    ON calendar.calendar_version_id=publication.calendar_version_id
+                  JOIN data.dataset_coverage coverage
+                    ON coverage.dataset_publication_id=publication.dataset_publication_id
+                 WHERE publication.dataset_publication_id IN :dataset_ids
+                   AND publication.value_kind='daily_bar'
+                   AND coverage.asset_id IN :asset_ids
+                 GROUP BY publication.dataset_publication_id,publication.artifact_id,
+                          publication.dataset_key,publication.version_number,
+                          publication.coverage_start,publication.coverage_end,
+                          publication.calendar_version_id,calendar.artifact_id
+                HAVING count(DISTINCT coverage.asset_id)=:asset_count
+                """
+            ).bindparams(
+                bindparam("dataset_ids", expanding=True),
+                bindparam("asset_ids", expanding=True),
+            ),
+            {
+                "dataset_ids": (
+                    identity.risk_dataset_publication_id,
+                    identity.benchmark_dataset_publication_id,
+                ),
+                "asset_ids": legacy_asset_ids,
+                "asset_count": len(legacy_asset_ids),
+            },
+        )
+        .mappings()
+        .all()
+    )
+    if not rows:
+        raise LookupError(
+            "No active v0.22 canonical market dataset covers every selected Security"
+        )
+    if len(rows) != 1:
+        raise LookupError("Selected Securities match multiple active v0.22 market datasets")
+    return rows[0]
+
+
+def unconfigured_workspace_context() -> ResolvedWorkspaceContext:
+    """Return the honest empty state used by a new Research Round."""
+
+    asset_context = {
+        "contract_version": "v0.22.0",
+        "selection_kind": "unconfigured",
+        "asset_context_key": UNCONFIGURED_ASSET_CONTEXT_KEY,
+        "selection_group": "unconfigured",
+        "members": [],
+    }
+    data_binding = {
+        "contract_version": "v0.22.0",
+        "asset_context_key": UNCONFIGURED_ASSET_CONTEXT_KEY,
+        "bindings": [],
+    }
+    return ResolvedWorkspaceContext(
+        asset_context_document=asset_context,
+        resolved_data_binding_document=data_binding,
+        asset_context_fingerprint=sha256_hexdigest(asset_context),
+        resolved_data_binding_fingerprint=sha256_hexdigest(data_binding),
+    )
 
 
 class GraphWorkspaceContextResolver:
@@ -40,6 +336,7 @@ class GraphWorkspaceContextResolver:
             raise ValueError(
                 "M3 Graph Workspace currently requires canonical_market_bars exactly"
             )
+        active = require_active_v022_workspace_identity(connection)
         definition = connection.execute(
             text(
                 """
@@ -53,16 +350,13 @@ class GraphWorkspaceContextResolver:
                 JOIN catalog.asset_set_definition definition
                   ON definition.asset_registry_release_id=release.asset_registry_release_id
                 WHERE definition.set_key=:context
-                  AND release.version_number=(
-                    SELECT max(latest.version_number)
-                    FROM catalog.asset_registry_release latest
-                    JOIN lineage.artifact latest_artifact
-                      ON latest_artifact.artifact_id=latest.artifact_id
-                     AND latest_artifact.status='published'
-                  )
+                  AND release.asset_registry_release_id=:release
                 """
             ),
-            {"context": asset_context_key},
+            {
+                "context": asset_context_key,
+                "release": active.asset_registry_release_id,
+            },
         ).mappings().one_or_none()
         if definition is None:
             raise LookupError(f"Published Asset Context not found: {asset_context_key}")
@@ -112,13 +406,17 @@ class GraphWorkspaceContextResolver:
                       JOIN catalog.universe_snapshot snapshot
                         ON snapshot.universe_history_id=history.universe_history_id
                      WHERE methodology.methodology_key=:context
+                       AND history.universe_history_id=:history
                      ORDER BY history_artifact.created_at DESC,
                               snapshot.effective_session DESC,
                               snapshot.universe_snapshot_id
                      LIMIT 1
                     """
                 ),
-                {"context": asset_context_key},
+                {
+                    "context": asset_context_key,
+                    "history": active.universe_history_id,
+                },
             ).mappings().one_or_none()
             if snapshot is None:
                 raise LookupError(
@@ -166,37 +464,7 @@ class GraphWorkspaceContextResolver:
             raise ValueError("Asset Context contains a reference-only Security")
 
         legacy_asset_ids = tuple(row["legacy_asset_id"] for row in members)
-        publication = connection.execute(
-            text(
-                """
-                SELECT publication.dataset_publication_id,publication.artifact_id,
-                       publication.dataset_key,publication.version_number,
-                       publication.coverage_start,publication.coverage_end,
-                       publication.calendar_version_id,calendar.artifact_id AS calendar_artifact_id,
-                       artifact.created_at
-                FROM data.dataset_publication publication
-                JOIN lineage.artifact artifact ON artifact.artifact_id=publication.artifact_id
-                  AND artifact.status='published'
-                LEFT JOIN catalog.calendar_version calendar
-                  ON calendar.calendar_version_id=publication.calendar_version_id
-                JOIN data.daily_bar bar
-                  ON bar.dataset_publication_id=publication.dataset_publication_id
-                WHERE publication.value_kind='daily_bar' AND bar.asset_id IN :asset_ids
-                GROUP BY publication.dataset_publication_id,publication.artifact_id,
-                         publication.dataset_key,publication.version_number,
-                         publication.coverage_start,publication.coverage_end,
-                         publication.calendar_version_id,calendar.artifact_id,artifact.created_at
-                HAVING count(DISTINCT bar.asset_id)=:asset_count
-                ORDER BY artifact.created_at DESC,publication.version_number DESC
-                LIMIT 1
-                """
-            ).bindparams(bindparam("asset_ids", expanding=True)),
-            {"asset_ids": legacy_asset_ids, "asset_count": len(legacy_asset_ids)},
-        ).mappings().one_or_none()
-        if publication is None:
-            raise LookupError(
-                "No published canonical market dataset covers every Asset Context member"
-            )
+        publication = _resolve_active_market_dataset(connection, active, legacy_asset_ids)
 
         asset_document: dict[str, Any] = {
             "contract_version": "v0.22.0",
@@ -263,6 +531,12 @@ class GraphWorkspaceContextResolver:
             raise ValueError(
                 "Explicit Asset Selection currently requires canonical_market_bars exactly"
             )
+        active = require_active_v022_workspace_identity(connection)
+        if asset_registry_release_id != active.asset_registry_release_id:
+            raise LookupError(
+                "Graph Draft Asset Registry is not the active v0.22 Registry; "
+                "reset or explicitly rebase before changing assets"
+            )
         parsed_ids = tuple(
             value if isinstance(value, uuid.UUID) else uuid.UUID(str(value))
             for value in security_ids
@@ -285,40 +559,12 @@ class GraphWorkspaceContextResolver:
             ),
             {"selection": publication.selection_id},
         ).mappings().all()
+        if len(rows) != len(parsed_ids) or any(
+            row["legacy_asset_id"] is None for row in rows
+        ):
+            raise LookupError("Explicit Asset Selection has incomplete canonical identities")
         legacy_asset_ids = tuple(row["legacy_asset_id"] for row in rows)
-        dataset = connection.execute(
-            text(
-                """
-                SELECT publication.dataset_publication_id,publication.artifact_id,
-                       publication.dataset_key,publication.version_number,
-                       publication.coverage_start,publication.coverage_end,
-                       publication.calendar_version_id,
-                       calendar.artifact_id AS calendar_artifact_id,
-                       artifact.created_at
-                  FROM data.dataset_publication publication
-                  JOIN lineage.artifact artifact ON artifact.artifact_id=publication.artifact_id
-                   AND artifact.status='published'
-                  LEFT JOIN catalog.calendar_version calendar
-                    ON calendar.calendar_version_id=publication.calendar_version_id
-                  JOIN data.daily_bar bar
-                    ON bar.dataset_publication_id=publication.dataset_publication_id
-                 WHERE publication.value_kind='daily_bar' AND bar.asset_id IN :asset_ids
-                 GROUP BY publication.dataset_publication_id,publication.artifact_id,
-                          publication.dataset_key,publication.version_number,
-                          publication.coverage_start,publication.coverage_end,
-                          publication.calendar_version_id,calendar.artifact_id,
-                          artifact.created_at
-                HAVING count(DISTINCT bar.asset_id)=:asset_count
-                 ORDER BY artifact.created_at DESC,publication.version_number DESC
-                 LIMIT 1
-                """
-            ).bindparams(bindparam("asset_ids", expanding=True)),
-            {"asset_ids": legacy_asset_ids, "asset_count": len(rows)},
-        ).mappings().one_or_none()
-        if dataset is None:
-            raise LookupError(
-                "No published canonical market dataset covers every selected Security"
-            )
+        dataset = _resolve_active_market_dataset(connection, active, legacy_asset_ids)
         binding_document: dict[str, Any] = {
             "contract_version": "v0.22.0",
             "bindings": [

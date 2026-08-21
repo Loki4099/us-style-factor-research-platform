@@ -14,6 +14,7 @@ from style_rotation.v022.runtime_contract import (
 StrategyVariant = Literal[
     "cross_section_rank_top_k_parity",
     "cross_section_rank_top_k_large_cap_parity",
+    "cross_section_rank_top_k_large_cap_multi_frequency",
 ]
 DefenseVariant = Literal["none", "fixed20_defense", "ma200_tiered_defense"]
 
@@ -285,7 +286,10 @@ def build_cross_section_topk_decision(
         if target_k not in {1, 2, 3} or selection_buffer != "none":
             raise ValueError("ETF Top-K parameters violate the published Strategy Variant")
         etf_half_universe_limit = True
-    elif variant_key == "cross_section_rank_top_k_large_cap_parity":
+    elif variant_key in {
+        "cross_section_rank_top_k_large_cap_parity",
+        "cross_section_rank_top_k_large_cap_multi_frequency",
+    }:
         minimum_eligible = 100 if research_mode == "formal" else 50
         if target_k not in {10, 20} or selection_buffer != "half_k":
             raise ValueError(
@@ -374,13 +378,30 @@ def build_cross_section_topk_decision(
         )
 
     risk_budget = Decimal(1) - defense_budget
+    selected_assets = tuple(
+        asset
+        for asset in sorted(rankable, key=lambda item: item.asset_key)
+        if asset.asset_key in allocations
+    )
     weights = {
         asset_key: risk_budget * slots / Decimal(target_k)
         for asset_key, slots in allocations.items()
     }
-    weight_residual = risk_budget - sum(weights.values(), Decimal(0))
-    if weights and abs(weight_residual) <= Decimal("1e-18"):
-        weights[min(weights)] += weight_residual
+    # The output contract sums positions in canonical Asset-key order.  Decimal
+    # addition is precision bounded and therefore order dependent for a large
+    # boundary tie.  Apply the arithmetic residual to the final canonical
+    # position so the published tuple conserves unit risk under the same order
+    # used by StrategyUnitRiskTarget and every downstream accounting adapter.
+    if selected_assets:
+        residual_asset_key = selected_assets[-1].asset_key
+        canonical_prefix_total = sum(
+            (weights[asset.asset_key] for asset in selected_assets[:-1]), Decimal(0)
+        )
+        # Assign the final value from the already-rounded canonical prefix.  Adding
+        # a tiny residual to an existing Decimal can itself round back to the same
+        # value under the process precision (the real K20 boundary-tie path hit
+        # this at 4E-28), leaving the exact output contract unconserved.
+        weights[residual_asset_key] = risk_budget - canonical_prefix_total
     positions = tuple(
         TargetPosition(
             asset_key=asset.asset_key,
@@ -390,8 +411,7 @@ def build_cross_section_topk_decision(
             target_weight=weights[asset.asset_key],
             retained_by_buffer=asset.asset_key in retained,
         )
-        for asset in sorted(rankable, key=lambda item: item.asset_key)
-        if asset.asset_key in allocations
+        for asset in selected_assets
     )
     return TopKDecision(
         status="accepted",

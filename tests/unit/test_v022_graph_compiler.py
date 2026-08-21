@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from dataclasses import replace
 from decimal import Decimal
 
 import pytest
@@ -12,6 +13,8 @@ from style_rotation.v022.aggregation_runtime import (
 )
 from style_rotation.v022.dag import execution_fingerprint
 from style_rotation.v022.graph import (
+    AggregationFeatureTaxonomyEntrySpec,
+    AggregationFeatureTaxonomySpec,
     AggregationSelection,
     AggregationSpec,
     AssetContextSnapshot,
@@ -294,7 +297,210 @@ def test_supervised_axes_expand_only_when_declared() -> None:
         _catalog(),
     )
     assert len(result.aggregation_instances) == 1
-    assert result.aggregation_instances[0].target_key == "future_rank"
+    instance = result.aggregation_instances[0]
+    assert instance.target_key == "future_rank"
+    assert instance.feature_schema_document == {
+        "version_number": 1,
+        "ordered_feature_keys": ["ranked_return"],
+        "missing_policy": "complete_case_fail_closed",
+        "known_at_policy": "feature_known_at_not_after_decision_cutoff",
+    }
+    assert instance.feature_schema_fingerprint == sha256_hexdigest(
+        instance.feature_schema_document
+    )
+    normalized = result.normalized_graph["aggregation_instances"][0]
+    assert normalized["feature_schema_fingerprint"] == (
+        instance.feature_schema_fingerprint
+    )
+
+
+def test_supervised_multi_member_axes_compile_one_ensemble_branch() -> None:
+    catalog = _catalog()
+    current = catalog.aggregations["supervised"]
+    catalog.aggregations["supervised"] = AggregationSpec(
+        current.family_key,
+        current.version_id,
+        current.execution_mode,
+        current.input_payload_contract_key,
+        current.minimum_inputs,
+        current.maximum_inputs,
+        current.parameter_preset_keys,
+        ("h5", "h21"),
+        ("alpha1", "alpha10"),
+    )
+    result = compile_intent(
+        _intent(
+            aggregations=(
+                AggregationSelection(
+                    family_key="supervised",
+                    parameter_preset_keys=("default",),
+                    target_keys=("h21", "h5"),
+                    training_preset_keys=("alpha10", "alpha1"),
+                ),
+            )
+        ),
+        catalog,
+    )
+
+    assert len(result.aggregation_instances) == 1
+    assert len(result.branches) == 1
+    instance = result.aggregation_instances[0]
+    assert instance.target_key is None
+    assert instance.training_preset_key is None
+    assert [
+        (item.target_key, item.training_preset_key)
+        for item in instance.ensemble_members
+    ] == [
+        ("h21", "alpha1"),
+        ("h21", "alpha10"),
+        ("h5", "alpha1"),
+        ("h5", "alpha10"),
+    ]
+    assert instance.ensemble_spec_fingerprint == sha256_hexdigest(
+        instance.ensemble_spec_document
+    )
+    normalized = result.normalized_graph["aggregation_instances"][0]
+    assert normalized["ensemble_spec_fingerprint"] == (
+        instance.ensemble_spec_fingerprint
+    )
+
+
+def test_native_hierarchical_recipe_freezes_equal_dimensions_and_components() -> None:
+    features = {
+        "momentum_fast": FeatureSpec(
+            "momentum_fast", str(uuid.uuid4()), 0, "numeric", None, None, 3,
+            "return_continuation", "centered_rank", "higher_is_better",
+        ),
+        "momentum_slow": FeatureSpec(
+            "momentum_slow", str(uuid.uuid4()), 0, "numeric", None, None, 3,
+            "lagged_return_continuation", "centered_rank", "higher_is_better",
+        ),
+        "low_risk": FeatureSpec(
+            "low_risk", str(uuid.uuid4()), 0, "numeric", None, None, 3,
+            "low_volatility", "centered_rank", "higher_is_better",
+        ),
+    }
+    taxonomy = AggregationFeatureTaxonomySpec(
+        version_id=str(uuid.uuid4()),
+        artifact_id=str(uuid.uuid4()),
+        taxonomy_fingerprint="d" * 64,
+        entries={
+            "return_continuation": AggregationFeatureTaxonomyEntrySpec(
+                "return_continuation", "momentum_trend", ("centered_rank",),
+                ("higher_is_better",), True,
+            ),
+            "lagged_return_continuation": AggregationFeatureTaxonomyEntrySpec(
+                "lagged_return_continuation", "momentum_trend", ("centered_rank",),
+                ("higher_is_better",), True,
+            ),
+            "low_volatility": AggregationFeatureTaxonomyEntrySpec(
+                "low_volatility", "risk", ("centered_rank",),
+                ("higher_is_better",), True,
+            ),
+        },
+    )
+    catalog = GraphCatalog(
+        features,
+        {},
+        {
+            "hierarchical_weighted_mean": AggregationSpec(
+                "hierarchical_weighted_mean", str(uuid.uuid4()), "deterministic",
+                "numeric", 2, 128,
+                ("active_dimension_equal_component_equal_v1",),
+            )
+        },
+        {"topk": StrategySpec(str(uuid.uuid4()), ("daily",))},
+        {"none": str(uuid.uuid4())},
+        taxonomy,
+    )
+    intent = _intent(
+        aggregation_inputs=("momentum_fast", "momentum_slow", "low_risk"),
+        explicit_features=tuple(
+            FeatureSelection(feature_key=key, visible_stage=3) for key in features
+        ),
+        aggregations=(
+            AggregationSelection(
+                family_key="hierarchical_weighted_mean",
+                parameter_preset_keys=("active_dimension_equal_component_equal_v1",),
+            ),
+        ),
+    )
+
+    result = compile_intent(intent, catalog)
+
+    instance = result.aggregation_instances[0]
+    assert instance.recipe_fingerprint == sha256_hexdigest(instance.recipe_document)
+    assert instance.recipe_document == {
+        "contract_version": "v0.22.0",
+        "recipe_kind": "native_hierarchical_equal_v2",
+        "family_key": "hierarchical_weighted_mean",
+        "parameter_preset_key": "active_dimension_equal_component_equal_v1",
+        "taxonomy_fingerprint": "d" * 64,
+        "input_scale": "centered_rank",
+        "direction": "higher_is_better",
+        "missing_policy": "fail_complete_case",
+        "quantum": "1e-18",
+        "rounding": "half_even",
+        "ordered_inputs": ["momentum_fast", "momentum_slow", "low_risk"],
+        "dimensions": [
+            {
+                "dimension_key": "momentum_trend",
+                "dimension_weight": "0.500000000000000000",
+                "components": [
+                    {"feature_key": "momentum_fast", "component_weight": "0.500000000000000000"},
+                    {"feature_key": "momentum_slow", "component_weight": "0.500000000000000000"},
+                ],
+            },
+            {
+                "dimension_key": "risk",
+                "dimension_weight": "0.500000000000000000",
+                "components": [
+                    {"feature_key": "low_risk", "component_weight": "1.000000000000000000"},
+                ],
+            },
+        ],
+    }
+
+
+def test_native_hierarchical_recipe_rejects_uncalibrated_event_scores() -> None:
+    catalog = _catalog()
+    catalog.features["ranked_return"] = FeatureSpec(
+        "ranked_return", catalog.features["ranked_return"].version_id, 3, "numeric",
+        "rank_node", None, 3, "golden_cross_event", "event_score",
+        "higher_is_bullish",
+    )
+    catalog.aggregations["hierarchical_weighted_mean"] = AggregationSpec(
+        "hierarchical_weighted_mean", str(uuid.uuid4()), "deterministic", "numeric",
+        1, 128, ("active_dimension_equal_component_equal_v1",),
+    )
+    catalog = replace(
+        catalog,
+        feature_taxonomy=AggregationFeatureTaxonomySpec(
+            str(uuid.uuid4()), str(uuid.uuid4()), "d" * 64,
+            {
+                "golden_cross_event": AggregationFeatureTaxonomyEntrySpec(
+                    "golden_cross_event", "technical_event", ("event_score",),
+                    ("higher_is_bullish",), False,
+                )
+            },
+        ),
+    )
+
+    with pytest.raises(ValueError, match="aggregation_native_calibration_required"):
+        compile_intent(
+            _intent(
+                aggregation_inputs=("ranked_return", "smoothed_return"),
+                explicit_features=(
+                    FeatureSelection(feature_key="ranked_return", visible_stage=3),
+                    FeatureSelection(feature_key="smoothed_return", visible_stage=3),
+                ),
+                aggregations=(AggregationSelection(
+                    family_key="hierarchical_weighted_mean",
+                    parameter_preset_keys=("active_dimension_equal_component_equal_v1",),
+                ),),
+            ),
+            catalog,
+        )
 
 
 def test_strategy_parameter_presets_expand_exact_branches_and_change_identity() -> None:

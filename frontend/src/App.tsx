@@ -7,6 +7,7 @@ import { ApiPage } from "./pages/ApiPage";
 import { ArtifactDetailPage } from "./pages/ArtifactDetailPage";
 import { ArtifactsPage } from "./pages/ArtifactsPage";
 import { ExperimentsPage } from "./pages/ExperimentsPage";
+import { ExperimentResultPage } from "./pages/ExperimentResultPage";
 import { PlannedPage } from "./pages/PlannedPage";
 import { RunsPage } from "./pages/RunsPage";
 
@@ -14,8 +15,8 @@ const GraphWorkspaceRoute = lazy(() => import("./workspace/GraphWorkspaceRoute")
 const GraphWorkspaceViewRoute = lazy(() => import("./workspace/GraphWorkspaceRoute").then((module) => ({
   default: module.GraphWorkspaceViewRoute,
 })));
-const ProductsPage = lazy(() => import("./pages/ProductsPage").then((module) => ({
-  default: module.ProductsPage,
+const ProductsPage = lazy(() => import("./pages/V022ProductsPage").then((module) => ({
+  default: module.V022ProductsPage,
 })));
 
 function lazyRoute(element: React.ReactNode) {
@@ -64,6 +65,7 @@ export function AppRoutes() {
           <Route path="review" element={<RedirectWithSearch pathname="/workspace-v022/strategy" hash="#configuration-review" />} />
         </Route>
         <Route path="experiments" element={<ExperimentsPage />} />
+        <Route path="experiments/results/:evidenceId" element={<ExperimentResultPage />} />
         <Route path="products" element={lazyRoute(<ProductsPage />)} />
         <Route path="products/:enrollmentId" element={lazyRoute(<ProductsPage />)} />
         <Route path="compare" element={lazyRoute(<ProductsPage />)} />

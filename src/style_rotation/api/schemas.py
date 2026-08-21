@@ -70,13 +70,92 @@ class V022ExperimentIdentityCatalogResponse(ApiModel):
     items: list[V022ExperimentIdentityItem]
 
 
+class V022ExperimentComparisonContext(ApiModel):
+    evaluation_cohort_version_id: UUID
+    evaluation_cohort_fingerprint: str
+    cohort_key: str
+    frequency: Literal["weekly", "monthly"]
+    warmup_start: date
+    evaluation_start: date
+    evaluation_end: date
+    benchmark_key: Literal["spy"]
+    cost_bps_per_side: str
+    execution_delay_sessions: int = Field(ge=0)
+    price_semantics: str
+
+
+class V022LeaderboardContext(V022ExperimentComparisonContext):
+    ranking_cohort_release_id: UUID
+    ranking_cohort_artifact_id: UUID
+    ranking_version_number: int = Field(ge=1)
+    member_count: int = Field(ge=1)
+
+
+class V022LeaderboardRow(ApiModel):
+    rank: int = Field(ge=1)
+    result_evidence_snapshot_id: UUID
+    result_artifact_id: UUID
+    configuration_snapshot_id: UUID
+    configuration_fingerprint: str
+    configuration: dict[str, Any]
+    display: dict[str, Any]
+    cagr: str
+    benchmark_cagr: str
+    cagr_spread: str
+    sharpe_ratio: str
+    maximum_drawdown: str
+    product_candidate: bool
+    product_definition_id: UUID | None
+    execution_version_id: UUID | None
+    product_enrollment_id: UUID | None
+
+
+class V022ExperimentLeaderboardResponse(ApiModel):
+    context: ApiContext
+    quality: QualitySummary
+    comparison_context: V022LeaderboardContext
+    available_frequencies: list[Literal["weekly", "monthly"]]
+    sort: Literal["sharpe_ratio", "cagr", "cagr_spread", "maximum_drawdown"]
+    total: int = Field(ge=1)
+    limit: int = Field(ge=1)
+    offset: int = Field(ge=0)
+    rows: list[V022LeaderboardRow]
+
+
 class V022ExperimentIdentityDetailResponse(V022ExperimentIdentityItem):
     context: ApiContext
     quality: QualitySummary
+    comparison_context: V022ExperimentComparisonContext | None
+    outcome: str
+    quality_status: str
+    effective_start: date
+    effective_end: date
+    core_metrics: dict[str, str | None]
+    metrics: dict[str, Any]
+    product: dict[str, Any]
     evidence: dict[str, Any]
     evidence_quality: dict[str, Any]
     comparisons: list[dict[str, Any]]
     matched_baselines: list[dict[str, Any]]
+
+
+class V022ExperimentSeriesPoint(ApiModel):
+    session_date: date
+    strategy_nav: str
+    benchmark_nav: str
+    excess_nav: str
+    drawdown: str
+
+
+class V022ExperimentSeriesResponse(ApiModel):
+    context: ApiContext
+    quality: QualitySummary
+    result_evidence_snapshot_id: UUID
+    effective_start: date
+    effective_end: date
+    total_points: int = Field(ge=1)
+    returned_points: int = Field(ge=1)
+    points: list[V022ExperimentSeriesPoint] = Field(min_length=1)
 
 
 class V022ProductCandidateRequest(ApiModel):
@@ -102,6 +181,39 @@ class V022ProductCandidateResponse(ApiModel):
     monitoring_policy_version_artifact_id: UUID
     version_number: int = Field(ge=1)
     lifecycle: Literal["candidate"]
+    reused: bool
+
+
+class V022ProductPromotionResponse(ApiModel):
+    context: ApiContext
+    quality: QualitySummary
+    result_evidence_snapshot_id: UUID
+    product_definition_id: UUID
+    product_definition_artifact_id: UUID
+    execution_version_id: UUID
+    execution_version_artifact_id: UUID
+    qualification_version_id: UUID
+    qualification_version_artifact_id: UUID
+    monitoring_policy_version_id: UUID
+    monitoring_policy_version_artifact_id: UUID
+    product_data_disclosure_id: UUID
+    product_data_disclosure_artifact_id: UUID
+    product_data_disclosure_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
+    product_eligibility: Literal["eligible", "eligible_with_warnings"]
+    warning_codes: list[str]
+    product_enrollment_id: UUID
+    enrollment_artifact_id: UUID
+    decision_schedule_version_id: UUID
+    decision_schedule_artifact_id: UUID
+    first_eligible_decision_session_id: UUID
+    product_ensemble_state_id: UUID | None = None
+    product_ensemble_state_artifact_id: UUID | None = None
+    product_ensemble_state_fingerprint: str | None = Field(
+        default=None,
+        pattern=r"^[0-9a-f]{64}$",
+    )
+    version_number: int = Field(ge=1)
+    lifecycle: Literal["active"]
     reused: bool
 
 
@@ -166,6 +278,7 @@ class V022ProductIdentityItem(ApiModel):
     name: str
     execution_version_number: int
     execution_fingerprint: str
+    source_result_evidence_snapshot_id: UUID
     configuration_snapshot_id: UUID
     configuration_fingerprint: str
     configuration: dict[str, Any]
@@ -173,8 +286,32 @@ class V022ProductIdentityItem(ApiModel):
     lifecycle: str
     health: str
     first_eligible_decision_session_id: UUID
+    frequency: Literal["weekly", "monthly"]
+    first_eligible_decision_session: date
+    next_pending_decision_session: date | None
+    next_pending_decision_cutoff_at: datetime | None
+    decision_pipeline_state: Literal[
+        "inactive",
+        "scheduled",
+        "waiting_for_input",
+        "input_prepared",
+        "runtime_published",
+        "schedule_complete",
+    ]
+    next_product_input_snapshot_id: UUID | None
+    next_product_input_available_at: datetime | None
+    next_product_runtime_execution_id: UUID | None
+    decision_count: int = Field(ge=0)
+    completed_decision_count: int = Field(ge=0)
+    missing_decision_count: int = Field(ge=0)
+    latest_decision_session: date | None
+    latest_decision_status: Literal["completed", "missing"] | None
     oos_anchor_cutoff_at: datetime
     activation_effective_at: datetime
+    product_data_disclosure_id: UUID | None
+    product_data_disclosure_fingerprint: str | None
+    product_eligibility: Literal["eligible", "eligible_with_warnings"] | None
+    warning_codes: list[str]
 
 
 class V022ProductIdentityCatalogResponse(ApiModel):
@@ -192,6 +329,8 @@ class V022ProductIdentityDetailResponse(V022ProductIdentityItem):
     monitoring_snapshots: list[dict[str, Any]]
     decisions: list[dict[str, Any]]
     latest_decision: dict[str, Any] | None
+    data_disclosure: dict[str, Any]
+    active_ensemble_state: dict[str, Any] | None = None
 
 
 class DomainCapability(ApiModel):
@@ -315,6 +454,10 @@ class AssetCatalogItem(ApiModel):
     missing_requirements: list[str]
     canonical_data_available: bool
     selectable: bool
+    v022_candidate_selectable: bool = False
+    v022_candidate_reason_codes: list[str] = Field(default_factory=list)
+    v022_candidate_dataset_key: str | None = None
+    v022_candidate_dataset_version: int | None = None
     data_inputs: list[AssetDataInputOption] = Field(default_factory=list)
 
 
@@ -623,6 +766,17 @@ class GraphAggregationPresetOption(ApiModel):
     version_number: int
     semantics: dict[str, Any]
     selected: bool
+    selectable: bool
+    reason_codes: list[str]
+
+
+class GraphAggregationAxisOption(ApiModel):
+    key: str
+    name: str
+    description: str
+    version_number: int
+    semantics: dict[str, Any]
+    selected: bool
 
 
 class GraphAggregationOption(ApiModel):
@@ -645,6 +799,11 @@ class GraphAggregationOption(ApiModel):
     parameter_presets: list[str]
     parameter_preset_definitions: list[GraphAggregationPresetOption]
     selected_parameter_presets: list[str]
+    targets: list[GraphAggregationAxisOption] = Field(default_factory=list)
+    selected_targets: list[str] = Field(default_factory=list)
+    training_presets: list[GraphAggregationAxisOption] = Field(default_factory=list)
+    selected_training_presets: list[str] = Field(default_factory=list)
+    internal_member_count: int = Field(ge=0)
     accepted_input_count: int
 
 
@@ -781,8 +940,8 @@ class GraphDraftCreateRequest(ApiModel):
     name: str
     idempotency_key: UUID
     frequency: Literal["weekly", "monthly"] = "weekly"
-    asset_context_key: str = "us_style_rotation_4_etf_sample_v1"
-    data_input_keys: list[str] = Field(default_factory=lambda: ["canonical_market_bars"])
+    asset_context_key: str | None = None
+    data_input_keys: list[str] = Field(default_factory=list)
 
 
 class GraphDraftCloneRequest(ApiModel):
@@ -807,6 +966,8 @@ class GraphDraftEventRequest(ApiModel):
         "select_aggregation_family",
         "deselect_aggregation_family",
         "set_aggregation_parameter_presets",
+        "set_aggregation_targets",
+        "set_aggregation_training_presets",
         "set_strategy_parameter_presets",
         "select_all_compatible_strategy_presets",
         "clear_strategy_presets",
@@ -828,6 +989,81 @@ class GraphDraftResetRequest(ApiModel):
     idempotency_key: UUID
 
 
+class AssetDataExportPreviewRequest(ApiModel):
+    researcher_key: str
+    graph_draft_id: UUID
+    graph_draft_revision: int = Field(ge=1)
+    export_format: Literal["parquet", "csv"] = "parquet"
+    start_date: date | None = None
+    end_date: date | None = None
+    fields: list[str] = Field(
+        default_factory=lambda: [
+            "open_raw",
+            "high_raw",
+            "low_raw",
+            "close_raw",
+            "open_adj",
+            "high_adj",
+            "low_adj",
+            "close_adj",
+            "adjustment_factor",
+            "volume_raw",
+        ]
+    )
+
+
+class AssetDataExportPreviewResponse(ApiModel):
+    context: ApiContext
+    quality: QualitySummary
+    graph_draft_id: UUID
+    graph_draft_revision: int
+    asset_registry_release_id: UUID
+    dataset_publication_id: UUID
+    dataset_gate_assessment_id: UUID
+    dataset_key: str
+    dataset_version_number: int
+    price_semantics: str
+    asset_count: int = Field(ge=1)
+    start_date: date
+    end_date: date
+    row_count: int = Field(ge=1)
+    estimated_bytes: int = Field(ge=1)
+    export_format: Literal["parquet", "csv"]
+    fields: list[str]
+    warning_codes: list[str]
+    request_fingerprint: str
+
+
+class AssetDataExportJobResponse(ApiModel):
+    context: ApiContext
+    quality: QualitySummary
+    export_job_id: UUID
+    work_item_id: UUID
+    status: Literal["queued", "running", "completed", "failed", "cancelled"]
+    stage: str
+    processed_rows: int = Field(ge=0)
+    processed_bytes: int = Field(ge=0)
+    total_rows: int = Field(ge=0)
+    estimated_bytes: int = Field(ge=0)
+    request_fingerprint: str
+    status_url: str
+    download_url: str | None
+    content_hash: str | None
+    byte_size: int | None
+    filename: str | None
+    expires_at: datetime | None
+    local_delivery_path: str | None
+    error_code: str | None
+    error_message: str | None
+
+
+class GraphDraftResetSummaryResponse(ApiModel):
+    closed_research_round_id: UUID
+    opened_research_round_id: UUID
+    cancelled_graph_run_count: int = Field(ge=0)
+    ordinary_experiment_cleanup_state: Literal["gc_pending", "gc_complete"]
+
+
 class GraphDraftSnapshotResponse(ApiModel):
     context: ApiContext
     quality: QualitySummary
@@ -844,6 +1080,7 @@ class GraphDraftSnapshotResponse(ApiModel):
     cloned_from_graph_draft_id: UUID | None = None
     cloned_from_revision: int | None = None
     applied: bool | None = None
+    reset_summary: GraphDraftResetSummaryResponse | None = None
 
 
 class GraphChangePreviewRequest(ApiModel):
@@ -1028,6 +1265,81 @@ class GraphSuiteSubmitResponse(ApiModel):
     ]
     reused: bool
     suite_mode: Literal["exploratory"] = "exploratory"
+
+
+def _default_graph_suite_launch_frequencies() -> list[
+    Literal["weekly", "monthly"]
+]:
+    return ["weekly", "monthly"]
+
+
+class GraphSuiteLaunchBatchRequest(ApiModel):
+    source_graph_draft_id: UUID
+    source_graph_draft_revision: int = Field(ge=1)
+    source_compiled_research_graph_id: UUID
+    actor_key: str
+    idempotency_key: UUID
+    frequencies: list[Literal["weekly", "monthly"]] = Field(
+        default_factory=_default_graph_suite_launch_frequencies,
+        min_length=1,
+        max_length=2,
+    )
+    suite_mode: Literal["exploratory"] = "exploratory"
+
+    @model_validator(mode="after")
+    def validate_frequencies(self) -> GraphSuiteLaunchBatchRequest:
+        if len(self.frequencies) != len(set(self.frequencies)):
+            raise ValueError("Suite Launch Batch frequencies must be unique")
+        return self
+
+
+class GraphSuiteLaunchBatchChild(ApiModel):
+    frequency: Literal["weekly", "monthly"]
+    graph_draft_id: UUID | None
+    graph_draft_revision: int | None = Field(default=None, ge=1)
+    compiled_research_graph_id: UUID | None
+    research_suite_id: UUID | None
+    status: Literal[
+        "planning",
+        "not_started",
+        "materializing",
+        "targeting",
+        "merging",
+        "evaluating",
+        "completed",
+        "failed",
+        "cancelled",
+    ]
+    total: int = Field(ge=0)
+    terminal: int = Field(ge=0)
+    status_counts: dict[str, int] = Field(default_factory=dict)
+    complete: bool
+    stage: Literal[
+        "prepare_graph", "admit_graph", "submit_suite", "lock_source", "complete"
+    ] | None = None
+    failure_code: str | None = None
+    failure_summary: str | None = None
+
+
+class GraphSuiteLaunchBatchResponse(ApiModel):
+    context: ApiContext
+    quality: QualitySummary
+    contract_version: Literal["v0.22.0"] = "v0.22.0"
+    suite_launch_batch_id: UUID
+    source_graph_draft_id: UUID
+    source_graph_draft_revision: int = Field(ge=1)
+    batch_fingerprint: str
+    status: Literal[
+        "planning", "submitted", "running", "completed", "failed", "cancelled"
+    ]
+    stage: Literal[
+        "prepare_graph", "admit_graph", "submit_suite", "lock_source", "complete"
+    ] | None = None
+    failed_frequency: Literal["weekly", "monthly"] | None = None
+    failure_code: str | None = None
+    failure_summary: str | None = None
+    children: list[GraphSuiteLaunchBatchChild] = Field(min_length=1, max_length=2)
+    reused: bool
 
 
 class GraphSuiteStatusResponse(ApiModel):

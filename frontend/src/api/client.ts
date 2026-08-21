@@ -9,6 +9,8 @@ export type ArtifactDetailResponse = components["schemas"]["ArtifactDetailRespon
 export type LineageManifestResponse = components["schemas"]["LineageManifestResponse"];
 export type AssetCatalogResponse = components["schemas"]["AssetCatalogResponse"];
 export type AssetSeriesResponse = components["schemas"]["AssetSeriesResponse"];
+export type AssetDataExportPreviewResponse = components["schemas"]["AssetDataExportPreviewResponse"];
+export type AssetDataExportJobResponse = components["schemas"]["AssetDataExportJobResponse"];
 export type WorkspaceOptionsResponse = components["schemas"]["WorkspaceOptionsResponse"];
 export type WorkspaceCompilePreviewResponse = components["schemas"]["WorkspaceCompilePreviewResponse"];
 export type WorkspaceDraftResponse = components["schemas"]["WorkspaceDraftResponse"];
@@ -22,6 +24,7 @@ export type GraphDraftSnapshotResponse = components["schemas"]["GraphDraftSnapsh
 export type GraphChangePreviewResponse = components["schemas"]["GraphChangePreviewResponse"];
 export type GraphDraftCompileResponse = components["schemas"]["GraphDraftCompileResponse"];
 export type GraphSuiteSubmitResponse = components["schemas"]["GraphSuiteSubmitResponse"];
+export type GraphSuiteLaunchBatchResponse = components["schemas"]["GraphSuiteLaunchBatchResponse"];
 export type GraphSuiteStatusResponse = components["schemas"]["GraphSuiteStatusResponse"];
 export type GraphSuiteListResponse = components["schemas"]["GraphSuiteListResponse"];
 export type GraphSuiteResultsResponse = components["schemas"]["GraphSuiteResultsResponse"];
@@ -50,7 +53,10 @@ export type ProductCompareResponse = components["schemas"]["ProductCompareRespon
 export type DecisionExplorerResponse = components["schemas"]["DecisionExplorerResponse"];
 export type V022ExperimentIdentityCatalogResponse = components["schemas"]["V022ExperimentIdentityCatalogResponse"];
 export type V022ExperimentIdentityDetailResponse = components["schemas"]["V022ExperimentIdentityDetailResponse"];
+export type V022ExperimentLeaderboardResponse = components["schemas"]["V022ExperimentLeaderboardResponse"];
+export type V022ExperimentSeriesResponse = components["schemas"]["V022ExperimentSeriesResponse"];
 export type V022ProductCandidateResponse = components["schemas"]["V022ProductCandidateResponse"];
+export type V022ProductPromotionResponse = components["schemas"]["V022ProductPromotionResponse"];
 export type V022ProductEnrollmentResponse = components["schemas"]["V022ProductEnrollmentResponse"];
 export type V022ProductIdentityCatalogResponse = components["schemas"]["V022ProductIdentityCatalogResponse"];
 export type V022ProductIdentityDetailResponse = components["schemas"]["V022ProductIdentityDetailResponse"];
@@ -229,15 +235,14 @@ export const api = {
   createGraphDraft: async (input: {
     idempotencyKey: string;
     frequency?: "weekly" | "monthly";
-    assetContextKey?: string;
   }) => postJson<GraphDraftSnapshotResponse>("/api/v2/workspace/graph-drafts", {
     researcher_key: await authenticatedActorKey(),
     draft_key: "browser_default_v1",
     name: "v0.22 Graph Workspace",
     idempotency_key: input.idempotencyKey,
     frequency: input.frequency ?? "weekly",
-    asset_context_key: input.assetContextKey ?? "us_style_rotation_4_etf_sample_v1",
-    data_input_keys: ["canonical_market_bars"],
+    asset_context_key: null,
+    data_input_keys: [],
   }),
   graphDraft: (graphDraftId: string) =>
     getJson<GraphDraftSnapshotResponse>(
@@ -417,6 +422,28 @@ export const api = {
     graph_draft_revision: graphDraftRevision,
     suite_mode: "exploratory",
   }),
+  submitGraphSuiteLaunchBatch: async (input: {
+    compiledResearchGraphId: string;
+    idempotencyKey: string;
+    graphDraftId: string;
+    graphDraftRevision: number;
+    frequencies: Array<"weekly" | "monthly">;
+  }) => postJson<GraphSuiteLaunchBatchResponse>(
+    "/api/v2/workspace/graph-suite-launch-batches",
+    {
+      actor_key: await authenticatedActorKey(),
+      idempotency_key: input.idempotencyKey,
+      source_compiled_research_graph_id: input.compiledResearchGraphId,
+      source_graph_draft_id: input.graphDraftId,
+      source_graph_draft_revision: input.graphDraftRevision,
+      frequencies: input.frequencies,
+      suite_mode: "exploratory",
+    },
+  ),
+  graphSuiteLaunchBatchStatus: (batchId: string) =>
+    getJson<GraphSuiteLaunchBatchResponse>(
+      `/api/v2/workspace/graph-suite-launch-batches/${encodeURIComponent(batchId)}`,
+    ),
   graphSuiteStatus: (suiteId: string) =>
     getJson<GraphSuiteStatusResponse>(`/api/v2/workspace/graph-suites/${suiteId}`),
   graphSuiteRuntimeReadiness: () =>
@@ -432,6 +459,49 @@ export const api = {
   graphSuiteResults: (suiteId: string) =>
     getJson<GraphSuiteResultsResponse>(
       `/api/v2/workspace/graph-suites/${encodeURIComponent(suiteId)}/results`,
+    ),
+  previewAssetDataExport: async (input: {
+    graphDraftId: string;
+    graphDraftRevision: number;
+    exportFormat: "parquet" | "csv";
+    startDate?: string;
+    endDate?: string;
+  }) => postJson<AssetDataExportPreviewResponse>(
+    "/api/v2/v022/asset-data-exports/preview",
+    {
+      researcher_key: await authenticatedActorKey(),
+      graph_draft_id: input.graphDraftId,
+      graph_draft_revision: input.graphDraftRevision,
+      export_format: input.exportFormat,
+      start_date: input.startDate ?? null,
+      end_date: input.endDate ?? null,
+    },
+  ),
+  createAssetDataExport: async (input: {
+    graphDraftId: string;
+    graphDraftRevision: number;
+    exportFormat: "parquet" | "csv";
+    startDate?: string;
+    endDate?: string;
+  }) => postJson<AssetDataExportJobResponse>(
+    "/api/v2/v022/asset-data-exports",
+    {
+      researcher_key: await authenticatedActorKey(),
+      graph_draft_id: input.graphDraftId,
+      graph_draft_revision: input.graphDraftRevision,
+      export_format: input.exportFormat,
+      start_date: input.startDate ?? null,
+      end_date: input.endDate ?? null,
+    },
+  ),
+  assetDataExportStatus: (exportJobId: string) =>
+    getJson<AssetDataExportJobResponse>(
+      `/api/v2/v022/asset-data-exports/${encodeURIComponent(exportJobId)}`,
+    ),
+  cancelAssetDataExport: (exportJobId: string) =>
+    postJson<AssetDataExportJobResponse>(
+      `/api/v2/v022/asset-data-exports/${encodeURIComponent(exportJobId)}/cancel`,
+      {},
     ),
   exportSelectedSignals: (input: {
     frequency: "weekly" | "monthly";
@@ -459,6 +529,42 @@ export const api = {
     getJson<V022ExperimentIdentityCatalogResponse>("/api/v2/v022/experiments"),
   v022Experiment: (evidenceId: string) =>
     getJson<V022ExperimentIdentityDetailResponse>(`/api/v2/v022/experiments/${evidenceId}`),
+  v022ExperimentLeaderboard: (input: {
+    frequency: "weekly" | "monthly";
+    sort: "sharpe_ratio" | "cagr" | "cagr_spread" | "maximum_drawdown";
+    limit?: number;
+    offset?: number;
+  }) => getJson<V022ExperimentLeaderboardResponse>(
+    `/api/v2/v022/experiments/leaderboard?${new URLSearchParams({
+      frequency: input.frequency,
+      sort: input.sort,
+      limit: String(input.limit ?? 200),
+      offset: String(input.offset ?? 0),
+    })}`,
+  ),
+  v022ExperimentSeries: (evidenceId: string, maxPoints = 600) =>
+    getJson<V022ExperimentSeriesResponse>(
+      `/api/v2/v022/experiments/${encodeURIComponent(evidenceId)}/series?${new URLSearchParams({
+        max_points: String(maxPoints),
+      })}`,
+    ),
+  promoteAndEnrollV022Product: async (evidenceId: string, input: {
+    idempotencyKey: string;
+    productKey: string;
+    name: string;
+    description?: string;
+    versionNumber?: number;
+  }) => postJson<V022ProductPromotionResponse>(
+    `/api/v2/v022/experiment-results/${encodeURIComponent(evidenceId)}/promote-and-enroll`,
+    {
+      idempotency_key: input.idempotencyKey,
+      researcher_id: await authenticatedActorKey(),
+      product_key: input.productKey,
+      name: input.name,
+      description: input.description ?? "",
+      version_number: input.versionNumber ?? 1,
+    },
+  ),
   promoteV022ProductCandidate: async (evidenceId: string, input: {
     idempotencyKey: string;
     productKey: string;

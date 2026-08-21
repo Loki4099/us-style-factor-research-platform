@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from threading import Event
+from threading import Event, Thread
 from time import sleep
 from types import SimpleNamespace
 
@@ -62,6 +62,28 @@ def test_local_suite_worker_heartbeat_fails_closed_on_malformed_document(tmp_pat
     heartbeat = LocalSuiteWorkerHeartbeat(tmp_path / "suite-worker.json")
     heartbeat.path.write_text("not-json", encoding="utf-8")
     assert heartbeat.read().state == "error"
+
+
+def test_local_suite_worker_heartbeat_supports_concurrent_refreshes(tmp_path) -> None:
+    heartbeat = LocalSuiteWorkerHeartbeat(tmp_path / "suite-worker.json")
+    errors: list[Exception] = []
+
+    def write_many() -> None:
+        try:
+            for _ in range(40):
+                heartbeat.write(worker_key="worker-a", state="working")
+        except Exception as error:  # pragma: no cover - assertion reports the error
+            errors.append(error)
+
+    threads = [Thread(target=write_many) for _ in range(3)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert errors == []
+    assert heartbeat.read().state == "working"
+    assert list(tmp_path.glob(".suite-worker.json.tmp-*")) == []
 
 
 def test_runtime_readiness_api_uses_the_injected_heartbeat(tmp_path) -> None:

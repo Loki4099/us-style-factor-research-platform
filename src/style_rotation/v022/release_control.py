@@ -341,6 +341,9 @@ class ReleaseControlService:
                               SELECT DISTINCT manifest.payload_manifest_id,
                                      object.payload_object_id
                               FROM data.payload_manifest manifest
+                              JOIN data.v022_strong_payload_manifest strong_root
+                                ON strong_root.payload_manifest_id=
+                                   manifest.payload_manifest_id
                               JOIN lineage.artifact artifact
                                 ON artifact.artifact_id=manifest.artifact_id
                               JOIN data.payload_manifest_partition link
@@ -349,9 +352,7 @@ class ReleaseControlService:
                                 ON partition.payload_partition_id=link.payload_partition_id
                               JOIN data.payload_object object
                                 ON object.payload_object_id=partition.payload_object_id
-                              WHERE manifest.retention_class IN
-                                    ('product','evidence','export','legal_hold')
-                                AND manifest.materialization_state='materialized'
+                              WHERE manifest.materialization_state='materialized'
                                 AND artifact.status='published'
                             ) current_object
                             WHERE NOT EXISTS (
@@ -372,6 +373,9 @@ class ReleaseControlService:
                               SELECT DISTINCT manifest.payload_manifest_id,
                                      object.payload_object_id
                               FROM data.payload_manifest manifest
+                              JOIN data.v022_strong_payload_manifest strong_root
+                                ON strong_root.payload_manifest_id=
+                                   manifest.payload_manifest_id
                               JOIN lineage.artifact artifact
                                 ON artifact.artifact_id=manifest.artifact_id
                               JOIN data.payload_manifest_partition link
@@ -380,9 +384,7 @@ class ReleaseControlService:
                                 ON partition.payload_partition_id=link.payload_partition_id
                               JOIN data.payload_object object
                                 ON object.payload_object_id=partition.payload_object_id
-                              WHERE manifest.retention_class IN
-                                    ('product','evidence','export','legal_hold')
-                                AND manifest.materialization_state='materialized'
+                              WHERE manifest.materialization_state='materialized'
                                 AND artifact.status='published'
                             ) current_object
                             """

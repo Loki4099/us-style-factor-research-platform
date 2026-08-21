@@ -43,6 +43,32 @@ class UnifiedCliTests(unittest.TestCase):
         self.assertEqual(result, 0)
         command.assert_called_once_with("artifacts/v02.dump", "abcdef0", "postgres-test")
 
+    def test_joint_restore_requires_database_and_object_bundle_identity(self) -> None:
+        backup_id = "00000000-0000-0000-0000-000000000001"
+        with patch("style_rotation.cli.main._backup_restore_joint", return_value=0) as command:
+            result = main(
+                [
+                    "backup",
+                    "restore-joint",
+                    "--backup-record-id",
+                    backup_id,
+                    "--docker-service",
+                    "postgres",
+                    "--bundle-root",
+                    "D:/bird-backups/v022-objects",
+                    "--restored-object-root",
+                    "D:/bird-restore/v022-objects",
+                ]
+            )
+        self.assertEqual(result, 0)
+        command.assert_called_once_with(
+            backup_id,
+            "postgres",
+            "D:/bird-backups/v022-objects",
+            "D:/bird-restore/v022-objects",
+            None,
+        )
+
     def test_backup_command_fails_closed_without_operator_role(self) -> None:
         settings = Settings(
             _env_file=None,

@@ -33,6 +33,9 @@ from style_rotation.api.schemas import (
     ArtifactListResponse,
     ArtifactSummary,
     AssetCatalogResponse,
+    AssetDataExportJobResponse,
+    AssetDataExportPreviewRequest,
+    AssetDataExportPreviewResponse,
     AssetSeriesResponse,
     CapabilitiesResponse,
     CommandIdempotencyRequest,
@@ -56,8 +59,11 @@ from style_rotation.api.schemas import (
     GraphDraftCreateRequest,
     GraphDraftEventRequest,
     GraphDraftResetRequest,
+    GraphDraftResetSummaryResponse,
     GraphDraftSnapshotResponse,
     GraphStageFamilyPageResponse,
+    GraphSuiteLaunchBatchRequest,
+    GraphSuiteLaunchBatchResponse,
     GraphSuiteListResponse,
     GraphSuiteResultsResponse,
     GraphSuiteRuntimeReadinessResponse,
@@ -96,6 +102,8 @@ from style_rotation.api.schemas import (
     StrategyTargetPathResponse,
     V022ExperimentIdentityCatalogResponse,
     V022ExperimentIdentityDetailResponse,
+    V022ExperimentLeaderboardResponse,
+    V022ExperimentSeriesResponse,
     V022ProductCandidateRequest,
     V022ProductCandidateResponse,
     V022ProductEnrollmentRequest,
@@ -104,6 +112,7 @@ from style_rotation.api.schemas import (
     V022ProductIdentityDetailResponse,
     V022ProductLifecycleRequest,
     V022ProductLifecycleResponse,
+    V022ProductPromotionResponse,
     V022ReleaseControlResponse,
     WorkspaceCompilePreviewResponse,
     WorkspaceCompileRequest,
@@ -124,6 +133,11 @@ from style_rotation.persistence.session import create_postgres_engine
 from style_rotation.product.lifecycle_service import ProductRevisionConflict
 from style_rotation.product.recommendation import ProductRecommendationService
 from style_rotation.signal.export_jobs import SignalExportJob, SignalResearchExportJobService
+from style_rotation.v022.asset_data_export import (
+    AssetDataExportJob,
+    AssetDataExportPreview,
+    AssetDataExportService,
+)
 from style_rotation.v022.draft_service import (
     CascadeConfirmationRequired,
     ChangePreviewExpired,
@@ -151,10 +165,16 @@ from style_rotation.v022.product_monitoring import (
     EnrollmentLifecycleService,
     LifecycleSequenceConflict,
 )
+from style_rotation.v022.product_promotion import ProductPromotionService
 from style_rotation.v022.product_runtime import DecisionSessionInput
 from style_rotation.v022.release_control import (
     LocalDevelopmentReleaseControlService,
     ReleaseControlService,
+)
+from style_rotation.v022.suite_launch_batch import (
+    SuiteLaunchBatchRequest,
+    SuiteLaunchBatchService,
+    SuiteLaunchBatchStageError,
 )
 from style_rotation.v022.suite_runtime_commands import (
     GraphSuiteCommandsAdapter,
@@ -259,6 +279,18 @@ class ArtifactReader(Protocol):
     def experiment_result(self, artifact_id: uuid.UUID) -> dict[str, Any]: ...
     def v022_experiment_identity_catalog(self) -> dict[str, Any]: ...
     def v022_experiment_identity_detail(self, evidence_id: uuid.UUID) -> dict[str, Any]: ...
+    def v022_experiment_result_series(
+        self, evidence_id: uuid.UUID, *, max_points: int
+    ) -> dict[str, Any]: ...
+    def v022_experiment_leaderboard(
+        self,
+        *,
+        frequency: str,
+        ranking_cohort_release_id: uuid.UUID | None,
+        sort: str,
+        limit: int,
+        offset: int,
+    ) -> dict[str, Any]: ...
     def v022_product_identity_catalog(self) -> dict[str, Any]: ...
     def v022_product_identity_detail(self, enrollment_id: uuid.UUID) -> dict[str, Any]: ...
     def product_ranking(
@@ -324,7 +356,9 @@ def _signal_export_job_response(job: SignalExportJob) -> SignalResearchExportJob
         quality=QualitySummary(
             state=quality_state,
             codes=(
-                [f"signal.export_{job.status}"] if job.status in {"failed", "cancelled"} else []
+                [f"signal.export_{job.status}"]
+                if job.status in {"failed", "cancelled"}
+                else []
             ),
         ),
         export_job_id=job.export_job_id,
@@ -335,12 +369,83 @@ def _signal_export_job_response(job: SignalExportJob) -> SignalResearchExportJob
         attempt_count=job.attempt_count,
         max_attempts=job.max_attempts,
         status_url=status_url,
-        download_url=(f"{status_url}/download" if downloadable else None),
+        download_url=f"{status_url}/download" if downloadable else None,
         failure_class=job.failure_class,
         failure_details=job.failure_details,
         content_hash=job.content_hash,
         byte_size=job.byte_size,
         expires_at=job.expires_at,
+    )
+
+
+def _asset_data_export_job_response(job: AssetDataExportJob) -> AssetDataExportJobResponse:
+    status_url = f"/api/v2/v022/asset-data-exports/{job.export_job_id}"
+    downloadable = (
+        job.status == "completed"
+        and job.expires_at is not None
+        and job.expires_at > datetime.now(UTC)
+    )
+    quality_by_status: dict[str, QualityState] = {
+        "queued": "partial",
+        "running": "partial",
+        "completed": "ok",
+        "failed": "error",
+        "cancelled": "warning",
+    }
+    return AssetDataExportJobResponse(
+        context=_context(),
+        quality=QualitySummary(
+            state=quality_by_status[job.status],
+            codes=(
+                [f"asset.export_{job.status}"]
+                if job.status in {"failed", "cancelled"}
+                else []
+            ),
+        ),
+        export_job_id=job.export_job_id,
+        work_item_id=job.work_item_id,
+        status=job.status,
+        stage=job.stage,
+        processed_rows=job.processed_rows,
+        processed_bytes=job.processed_bytes,
+        total_rows=job.total_rows,
+        estimated_bytes=job.estimated_bytes,
+        request_fingerprint=job.request_fingerprint,
+        status_url=status_url,
+        download_url=f"{status_url}/download" if downloadable else None,
+        content_hash=job.content_hash,
+        byte_size=job.byte_size,
+        filename=job.filename,
+        expires_at=job.expires_at,
+        local_delivery_path=job.local_delivery_path,
+        error_code=job.error_code,
+        error_message=job.error_message,
+    )
+
+
+def _asset_data_export_preview_response(
+    preview: AssetDataExportPreview,
+) -> AssetDataExportPreviewResponse:
+    return AssetDataExportPreviewResponse(
+        context=_context(),
+        quality=QualitySummary(state="warning", codes=list(preview.warning_codes)),
+        graph_draft_id=preview.graph_draft_id,
+        graph_draft_revision=preview.graph_draft_revision,
+        asset_registry_release_id=preview.asset_registry_release_id,
+        dataset_publication_id=preview.dataset_publication_id,
+        dataset_gate_assessment_id=preview.dataset_gate_assessment_id,
+        dataset_key=preview.dataset_key,
+        dataset_version_number=preview.dataset_version_number,
+        price_semantics=preview.price_semantics,
+        asset_count=len(preview.security_ids),
+        start_date=preview.start_date,
+        end_date=preview.end_date,
+        row_count=preview.row_count,
+        estimated_bytes=preview.estimated_bytes,
+        export_format=preview.export_format,
+        fields=list(preview.fields),
+        warning_codes=list(preview.warning_codes),
+        request_fingerprint=preview.request_fingerprint,
     )
 
 
@@ -388,6 +493,12 @@ class GraphSuiteCommands(Protocol):
     def list_suites(self, *, limit: int, offset: int) -> dict[str, Any]: ...
 
 
+class GraphSuiteLaunchBatches(Protocol):
+    def submit(self, request: SuiteLaunchBatchRequest) -> dict[str, Any]: ...
+
+    def status(self, suite_launch_batch_id: uuid.UUID) -> dict[str, Any]: ...
+
+
 def _production_graph_suite_commands(
     engine: Any, *, payload_directory: str | Path
 ) -> GraphSuiteCommands:
@@ -405,11 +516,14 @@ def create_app(
     static_directory: Path | None = None,
     commands: ApplicationCommandService | None = None,
     signal_export_jobs: SignalResearchExportJobService | None = None,
+    asset_data_exports: AssetDataExportService | None = None,
     graph_workspace: GraphWorkspacePreviewService | None = None,
     graph_drafts: GraphDraftService | None = None,
     graph_suites: GraphSuiteCommands | None = None,
+    graph_suite_batches: GraphSuiteLaunchBatches | None = None,
     v022_product_candidates: ProductCandidateService | None = None,
     v022_product_enrollments: ProductEnrollmentCommandService | None = None,
+    v022_product_promotions: ProductPromotionService | None = None,
     v022_product_lifecycle: EnrollmentLifecycleService | None = None,
     v022_command_idempotency: CommandIdempotencyService | None = None,
     mutation_admission: MutationAdmissionService | None = None,
@@ -427,6 +541,8 @@ def create_app(
         signal_export_jobs = SignalResearchExportJobService(
             application_engine, directory=get_settings().signal_export_directory
         )
+    if asset_data_exports is None and application_engine is not None:
+        asset_data_exports = AssetDataExportService(application_engine)
     if graph_workspace is None:
         graph_workspace = representative_workspace_service()
     if graph_drafts is None and application_engine is not None:
@@ -437,11 +553,24 @@ def create_app(
             application_engine,
             payload_directory=get_settings().v022_payload_directory,
         )
+    if (
+        graph_suite_batches is None
+        and application_engine is not None
+        and graph_drafts is not None
+        and graph_suites is not None
+    ):
+        graph_suite_batches = SuiteLaunchBatchService(
+            application_engine,
+            graph_drafts=graph_drafts,
+            graph_suites=graph_suites,
+        )
     runtime_heartbeat = suite_worker_heartbeat or LocalSuiteWorkerHeartbeat()
     if v022_product_candidates is None and application_engine is not None:
         v022_product_candidates = ProductCandidateService(application_engine)
     if v022_product_enrollments is None and application_engine is not None:
         v022_product_enrollments = ProductEnrollmentCommandService(application_engine)
+    if v022_product_promotions is None and application_engine is not None:
+        v022_product_promotions = ProductPromotionService(application_engine)
     if v022_product_lifecycle is None and application_engine is not None:
         v022_product_lifecycle = EnrollmentLifecycleService(application_engine)
     if v022_command_idempotency is None and application_engine is not None:
@@ -515,6 +644,23 @@ def create_app(
         return JSONResponse(
             status_code=409,
             content=ApiError(code="idempotency_conflict", message=str(error)).model_dump(),
+        )
+
+    @app.exception_handler(SuiteLaunchBatchStageError)
+    async def suite_launch_batch_stage_error(
+        _request: Request, error: SuiteLaunchBatchStageError
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=409,
+            content=ApiError(
+                code=error.code,
+                message=str(error),
+                details={
+                    "stage": error.stage,
+                    "frequency": error.frequency,
+                    "summary": error.summary,
+                },
+            ).model_dump(),
         )
 
     @app.exception_handler(FormalSubmissionBlocked)
@@ -950,6 +1096,33 @@ def create_app(
         )
 
     @app.get(
+        "/api/v2/v022/experiments/leaderboard",
+        response_model=V022ExperimentLeaderboardResponse,
+        tags=["experiment", "v0.22"],
+    )
+    def v022_experiment_leaderboard(
+        frequency: Annotated[Literal["weekly", "monthly"], Query()] = "weekly",
+        ranking_cohort_release_id: uuid.UUID | None = None,
+        sort: Annotated[
+            Literal["sharpe_ratio", "cagr", "cagr_spread", "maximum_drawdown"],
+            Query(),
+        ] = "sharpe_ratio",
+        limit: Annotated[int, Query(ge=1, le=200)] = 50,
+        offset: Annotated[int, Query(ge=0)] = 0,
+    ) -> V022ExperimentLeaderboardResponse:
+        return V022ExperimentLeaderboardResponse(
+            context=_context(),
+            quality=QualitySummary(state="ok"),
+            **reader.v022_experiment_leaderboard(
+                frequency=frequency,
+                ranking_cohort_release_id=ranking_cohort_release_id,
+                sort=sort,
+                limit=limit,
+                offset=offset,
+            ),
+        )
+
+    @app.get(
         "/api/v2/v022/experiments/{evidence_id}",
         response_model=V022ExperimentIdentityDetailResponse,
         tags=["experiment", "v0.22"],
@@ -961,6 +1134,24 @@ def create_app(
             context=_context(),
             quality=QualitySummary(state="ok"),
             **reader.v022_experiment_identity_detail(evidence_id),
+        )
+
+    @app.get(
+        "/api/v2/v022/experiments/{evidence_id}/series",
+        response_model=V022ExperimentSeriesResponse,
+        tags=["experiment", "v0.22"],
+    )
+    def v022_experiment_series(
+        evidence_id: uuid.UUID,
+        max_points: Annotated[int, Query(ge=2, le=2000)] = 600,
+    ) -> V022ExperimentSeriesResponse:
+        return V022ExperimentSeriesResponse(
+            context=_context(),
+            quality=QualitySummary(state="ok"),
+            **reader.v022_experiment_result_series(
+                evidence_id,
+                max_points=max_points,
+            ),
         )
 
     @app.post(
@@ -991,6 +1182,41 @@ def create_app(
                 description=request.description,
                 version_number=request.version_number,
             ),
+        )
+
+    @app.post(
+        "/api/v2/v022/experiment-results/{evidence_id}/promote-and-enroll",
+        response_model=V022ProductPromotionResponse,
+        tags=["experiment", "product", "v0.22"],
+    )
+    def promote_and_enroll_v022_product(
+        evidence_id: uuid.UUID,
+        request: V022ProductCandidateRequest,
+    ) -> V022ProductPromotionResponse:
+        if v022_product_promotions is None:
+            raise HTTPException(status_code=503, detail="v0.22 Product promotion unavailable")
+        actor_key = authenticated_actor(request.researcher_id)
+        require_mutation("v022_research")
+        publication = v022_product_promotions.promote_and_enroll(
+            result_evidence_snapshot_id=evidence_id,
+            actor_key=actor_key,
+            idempotency_key=request.idempotency_key,
+            product_key=request.product_key,
+            name=request.name,
+            description=request.description,
+            version_number=request.version_number,
+        )
+        return V022ProductPromotionResponse(
+            context=_context(),
+            quality=QualitySummary(
+                state=(
+                    "warning"
+                    if publication["product_eligibility"] == "eligible_with_warnings"
+                    else "ok"
+                ),
+                codes=list(publication["warning_codes"]),
+            ),
+            **publication,
         )
 
     @app.post(
@@ -1603,7 +1829,10 @@ def create_app(
         )
 
     def graph_draft_response(
-        snapshot: GraphDraftSnapshot, *, applied: bool | None = None
+        snapshot: GraphDraftSnapshot,
+        *,
+        applied: bool | None = None,
+        reset_summary: dict[str, object] | None = None,
     ) -> GraphDraftSnapshotResponse:
         blockers = snapshot.derived_view["blockers"]
         payload = snapshot.to_dict()
@@ -1620,6 +1849,11 @@ def create_app(
             ),
             **payload,
             applied=applied,
+            reset_summary=(
+                GraphDraftResetSummaryResponse.model_validate(reset_summary)
+                if reset_summary is not None
+                else None
+            ),
         )
 
     @app.post(
@@ -1791,13 +2025,20 @@ def create_app(
             raise HTTPException(status_code=503, detail="Graph Draft commands unavailable")
         actor_key = authenticated_actor(request.actor_key)
         require_mutation("v022_research")
+        result = graph_drafts.reset_current_research(
+            graph_draft_id,
+            expected_revision=request.expected_revision,
+            actor_key=actor_key,
+            idempotency_key=request.idempotency_key,
+        )
         return graph_draft_response(
-            graph_drafts.reset_current_research(
-                graph_draft_id,
-                expected_revision=request.expected_revision,
-                actor_key=actor_key,
-                idempotency_key=request.idempotency_key,
-            )
+            result.snapshot,
+            reset_summary={
+                "closed_research_round_id": result.closed_research_round_id,
+                "opened_research_round_id": result.opened_research_round_id,
+                "cancelled_graph_run_count": result.cancelled_graph_run_count,
+                "ordinary_experiment_cleanup_state": "gc_pending",
+            },
         )
 
     @app.post(
@@ -1897,6 +2138,66 @@ def create_app(
         )
         return GraphDraftCompileResponse(
             context=_context(), quality=QualitySummary(state="ok"), **outcome.to_dict()
+        )
+
+    @app.post(
+        "/api/v2/workspace/graph-suite-launch-batches",
+        response_model=GraphSuiteLaunchBatchResponse,
+        tags=["workspace-v022", "experiment-v022"],
+    )
+    def submit_graph_suite_launch_batch(
+        request: GraphSuiteLaunchBatchRequest,
+    ) -> GraphSuiteLaunchBatchResponse:
+        actor_key = authenticated_actor(request.actor_key)
+        if graph_suite_batches is None:
+            raise HTTPException(
+                status_code=503,
+                detail="v0.22 dual-frequency Suite launch is not enabled",
+            )
+        if enforce_suite_worker_readiness:
+            readiness = runtime_heartbeat.read()
+            if not readiness.ready:
+                raise HTTPException(
+                    status_code=503,
+                    detail=(
+                        "v0.22 backtest runtime is not ready "
+                        f"(suite_worker.{readiness.state})"
+                    ),
+                )
+        require_mutation("v022_research")
+        submitted = graph_suite_batches.submit(
+            SuiteLaunchBatchRequest(
+                actor_key=actor_key,
+                idempotency_key=request.idempotency_key,
+                source_graph_draft_id=request.source_graph_draft_id,
+                source_graph_draft_revision=request.source_graph_draft_revision,
+                source_compiled_research_graph_id=(
+                    request.source_compiled_research_graph_id
+                ),
+                frequencies=tuple(request.frequencies),
+                suite_mode=request.suite_mode,
+            )
+        )
+        return GraphSuiteLaunchBatchResponse(
+            context=_context(), quality=QualitySummary(state="ok"), **submitted
+        )
+
+    @app.get(
+        "/api/v2/workspace/graph-suite-launch-batches/{suite_launch_batch_id}",
+        response_model=GraphSuiteLaunchBatchResponse,
+        tags=["workspace-v022", "experiment-v022"],
+    )
+    def graph_suite_launch_batch_status(
+        suite_launch_batch_id: uuid.UUID,
+    ) -> GraphSuiteLaunchBatchResponse:
+        if graph_suite_batches is None:
+            raise HTTPException(
+                status_code=503,
+                detail="v0.22 dual-frequency Suite launch is not enabled",
+            )
+        status = graph_suite_batches.status(suite_launch_batch_id)
+        return GraphSuiteLaunchBatchResponse(
+            context=_context(), quality=QualitySummary(state="ok"), **status
         )
 
     @app.post(
@@ -2427,6 +2728,107 @@ def create_app(
             headers={
                 "Content-Disposition": f'attachment; filename="{version_key}.csv"',
                 "X-Artifact-Content-Hash": str(dataset["content_hash"]),
+            },
+        )
+
+    def asset_export_preview(
+        request: AssetDataExportPreviewRequest,
+    ) -> tuple[str, AssetDataExportPreview]:
+        if asset_data_exports is None:
+            raise HTTPException(status_code=503, detail="Asset Data Export unavailable")
+        actor_key = authenticated_actor(request.researcher_key)
+        try:
+            preview = asset_data_exports.preview(
+                researcher_key=actor_key,
+                graph_draft_id=request.graph_draft_id,
+                graph_draft_revision=request.graph_draft_revision,
+                export_format=request.export_format,
+                start_date=request.start_date,
+                end_date=request.end_date,
+                fields=request.fields,
+            )
+        except ValueError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from error
+        return actor_key, preview
+
+    @app.post(
+        "/api/v2/v022/asset-data-exports/preview",
+        response_model=AssetDataExportPreviewResponse,
+        tags=["workspace-v022"],
+    )
+    def preview_asset_data_export(
+        request: AssetDataExportPreviewRequest,
+    ) -> AssetDataExportPreviewResponse:
+        _actor_key, preview = asset_export_preview(request)
+        return _asset_data_export_preview_response(preview)
+
+    @app.post(
+        "/api/v2/v022/asset-data-exports",
+        response_model=AssetDataExportJobResponse,
+        status_code=202,
+        tags=["workspace-v022"],
+    )
+    def create_asset_data_export(
+        request: AssetDataExportPreviewRequest,
+    ) -> AssetDataExportJobResponse:
+        if asset_data_exports is None:
+            raise HTTPException(status_code=503, detail="Asset Data Export unavailable")
+        require_mutation("historical_export")
+        _actor_key, preview = asset_export_preview(request)
+        try:
+            job = asset_data_exports.enqueue(preview)
+        except RuntimeError as error:
+            status_code = 507 if str(error) == "asset_export_insufficient_disk_space" else 409
+            raise HTTPException(status_code=status_code, detail=str(error)) from error
+        return _asset_data_export_job_response(job)
+
+    @app.get(
+        "/api/v2/v022/asset-data-exports/{export_job_id}",
+        response_model=AssetDataExportJobResponse,
+        tags=["workspace-v022"],
+    )
+    def asset_data_export_status(export_job_id: uuid.UUID) -> AssetDataExportJobResponse:
+        if asset_data_exports is None or actor_context is None:
+            raise HTTPException(status_code=503, detail="Asset Data Export unavailable")
+        actor_key = require_actor_role(actor_context, required_role="researcher")
+        return _asset_data_export_job_response(
+            asset_data_exports.get(export_job_id, researcher_key=actor_key)
+        )
+
+    @app.post(
+        "/api/v2/v022/asset-data-exports/{export_job_id}/cancel",
+        response_model=AssetDataExportJobResponse,
+        tags=["workspace-v022"],
+    )
+    def cancel_asset_data_export(export_job_id: uuid.UUID) -> AssetDataExportJobResponse:
+        if asset_data_exports is None or actor_context is None:
+            raise HTTPException(status_code=503, detail="Asset Data Export unavailable")
+        require_mutation("historical_export")
+        actor_key = require_actor_role(actor_context, required_role="researcher")
+        return _asset_data_export_job_response(
+            asset_data_exports.cancel(export_job_id, researcher_key=actor_key)
+        )
+
+    @app.get(
+        "/api/v2/v022/asset-data-exports/{export_job_id}/download",
+        response_class=FileResponse,
+        tags=["workspace-v022"],
+    )
+    def asset_data_export_download(export_job_id: uuid.UUID) -> FileResponse:
+        if asset_data_exports is None or actor_context is None:
+            raise HTTPException(status_code=503, detail="Asset Data Export unavailable")
+        actor_key = require_actor_role(actor_context, required_role="researcher")
+        artifact = asset_data_exports.validated_download(
+            export_job_id,
+            researcher_key=actor_key,
+        )
+        return FileResponse(
+            path=artifact.path,
+            media_type="application/zip",
+            filename=artifact.filename,
+            headers={
+                "X-Artifact-Content-Hash": artifact.content_hash,
+                "Cache-Control": "private, no-store",
             },
         )
 

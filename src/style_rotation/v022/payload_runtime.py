@@ -148,8 +148,13 @@ class LocalPayloadObjectStore:
         target = (self._root / "sha256" / f"{match.group(1)}.{match.group(2)}").resolve()
         if target.parent != (self._root / "sha256").resolve():
             raise ValueError("storage_uri escapes the Payload Object root")
-        content = target.read_bytes()
-        return hashlib.sha256(content).hexdigest(), len(content)
+        digest = hashlib.sha256()
+        byte_count = 0
+        with target.open("rb") as handle:
+            for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+                digest.update(chunk)
+                byte_count += len(chunk)
+        return digest.hexdigest(), byte_count
 
     def read(self, storage_uri: str) -> bytes:
         """Read exact content-addressed bytes from this configured object root."""
@@ -167,6 +172,39 @@ class LocalPayloadObjectStore:
         if hashlib.sha256(content).hexdigest() != match.group(1):
             raise ValueError("content-addressed object bytes do not match their URI")
         return content
+
+    def evict(
+        self,
+        storage_uri: str,
+        *,
+        expected_content_hash: str,
+        expected_byte_size: int,
+    ) -> bool:
+        """Remove one exact content-addressed object after verifying its identity.
+
+        A missing target is an idempotent replay.  Callers must independently prove
+        that the object is not reachable from a current strong root before invoking
+        this method; this class deliberately owns filesystem safety only.
+        """
+
+        match = re.fullmatch(
+            r"payload-object://sha256/([0-9a-f]{64})\.([a-z0-9][a-z0-9._-]{0,19})",
+            storage_uri,
+        )
+        if match is None:
+            raise ValueError("storage_uri is not a canonical Payload Object URI")
+        if match.group(1) != expected_content_hash:
+            raise ValueError("storage_uri hash does not match the GC plan")
+        target = (self._root / "sha256" / f"{match.group(1)}.{match.group(2)}").resolve()
+        if target.parent != (self._root / "sha256").resolve():
+            raise ValueError("storage_uri escapes the Payload Object root")
+        if not target.exists():
+            return False
+        actual_hash, actual_size = self.observe(storage_uri)
+        if actual_hash != expected_content_hash or actual_size != expected_byte_size:
+            raise ValueError("Payload Object changed after the GC plan was frozen")
+        target.unlink()
+        return True
 
 
 def publish_node_output(

@@ -16,6 +16,7 @@ import {
   type GraphDraftCompileResponse,
   type GraphDraftDerivedViewResponse,
   type GraphDraftSnapshotResponse,
+  type GraphSuiteLaunchBatchResponse,
   type GraphSuiteSubmitResponse,
 } from "../api/client";
 import { V022_RELEASE_CONTROL_QUERY_KEY } from "../release/useV022ReleaseControl";
@@ -39,6 +40,7 @@ interface GraphDraftContextValue {
   pendingImpact: GraphChangePreviewResponse | null;
   lastCompile: GraphDraftCompileResponse | null;
   lastSuite: GraphSuiteSubmitResponse | null;
+  lastLaunchBatch: GraphSuiteLaunchBatchResponse | null;
   loading: boolean;
   busy: boolean;
   pendingCommandCount: number;
@@ -54,6 +56,8 @@ interface GraphDraftContextValue {
   clearStage: (stageNo: StageNo) => Promise<void>;
   toggleAggregation: (familyKey: string, selected: boolean) => Promise<void>;
   setAggregationPresets: (familyKey: string, presetKeys: string[]) => Promise<void>;
+  setAggregationTargets: (familyKey: string, targetKeys: string[]) => Promise<void>;
+  setAggregationTrainingPresets: (familyKey: string, presetKeys: string[]) => Promise<void>;
   setStrategyPresets: (strategyKey: string, presetKeys: string[]) => Promise<void>;
   selectAllStrategies: () => Promise<void>;
   clearStrategies: () => Promise<void>;
@@ -61,7 +65,7 @@ interface GraphDraftContextValue {
   selectAllDefenses: () => Promise<void>;
   clearDefenses: () => Promise<void>;
   setFrequency: (frequency: "weekly" | "monthly") => Promise<void>;
-  setAssetSelection: (securityIds: string[]) => Promise<void>;
+  setAssetSelection: (securityIds: string[]) => Promise<boolean>;
   loadRepresentative: () => Promise<void>;
   cloneRevision: () => Promise<void>;
   previewCatalogRebase: () => Promise<void>;
@@ -69,6 +73,9 @@ interface GraphDraftContextValue {
   cancelImpact: () => void;
   compile: () => Promise<GraphDraftCompileResponse | undefined>;
   submitSuite: () => Promise<GraphSuiteSubmitResponse | undefined>;
+  submitLaunchBatch: (
+    frequencies: Array<"weekly" | "monthly">,
+  ) => Promise<GraphSuiteLaunchBatchResponse | undefined>;
   resetCurrentResearch: () => Promise<void>;
   reload: () => Promise<void>;
 }
@@ -102,6 +109,8 @@ export function GraphDraftProvider({ children }: { children: ReactNode }) {
     }
   });
   const [lastSuite, setLastSuite] = useState<GraphSuiteSubmitResponse | null>(null);
+  const [lastLaunchBatch, setLastLaunchBatch] =
+    useState<GraphSuiteLaunchBatchResponse | null>(null);
   const [pendingCommandCount, setPendingCommandCount] = useState(0);
   const [pendingOccurrences, setPendingOccurrences] = useState<string[]>([]);
   const [queuePaused, setQueuePaused] = useState(false);
@@ -135,6 +144,7 @@ export function GraphDraftProvider({ children }: { children: ReactNode }) {
       return currentCompile;
     });
     setLastSuite(null);
+    setLastLaunchBatch(null);
     revisionChannel.current?.postMessage({
       sourceId: sourceId.current,
       graphDraftId: snapshot.graph_draft_id,
@@ -340,6 +350,7 @@ export function GraphDraftProvider({ children }: { children: ReactNode }) {
     pendingImpact,
     lastCompile,
     lastSuite,
+    lastLaunchBatch,
     loading: query.isLoading,
     busy,
     pendingCommandCount,
@@ -378,6 +389,14 @@ export function GraphDraftProvider({ children }: { children: ReactNode }) {
       "set_aggregation_parameter_presets",
       { family_key: familyKey, preset_keys: presetKeys },
     ),
+    setAggregationTargets: (familyKey, targetKeys) => enqueueEvent(
+      "set_aggregation_targets",
+      { family_key: familyKey, target_keys: targetKeys },
+    ),
+    setAggregationTrainingPresets: (familyKey, presetKeys) => enqueueEvent(
+      "set_aggregation_training_presets",
+      { family_key: familyKey, preset_keys: presetKeys },
+    ),
     setStrategyPresets: (strategyKey, presetKeys) => enqueueEvent(
       "set_strategy_parameter_presets",
       { strategy_key: strategyKey, preset_keys: presetKeys },
@@ -400,13 +419,18 @@ export function GraphDraftProvider({ children }: { children: ReactNode }) {
       if (!snapshot || snapshot.intent.frequency === frequency) return;
       await enqueueEvent("set_frequency", { frequency });
     },
-    setAssetSelection: (securityIds) => runExclusive(async () => {
-      const snapshot = current();
-      if (!snapshot) return;
-      await applyDirect(snapshot, "set_asset_selection", {
-        security_ids: securityIds,
+    setAssetSelection: async (securityIds) => {
+      let saved = false;
+      await runExclusive(async () => {
+        const snapshot = current();
+        if (!snapshot) return;
+        await applyDirect(snapshot, "set_asset_selection", {
+          security_ids: securityIds,
+        });
+        saved = true;
       });
-    }),
+      return saved;
+    },
     loadRepresentative: () => runExclusive(async () => {
       let snapshot = current();
       if (!snapshot) return;
@@ -541,6 +565,54 @@ export function GraphDraftProvider({ children }: { children: ReactNode }) {
         exclusiveChange.current = false;
       }
     },
+    submitLaunchBatch: async (frequencies) => {
+      const snapshot = current();
+      const compiled = lastCompile;
+      if (
+        !snapshot
+        || !compiled
+        || compiled.graph_draft_id !== snapshot.graph_draft_id
+        || compiled.graph_draft_revision !== snapshot.revision
+      ) {
+        setError("Compile the current Graph Draft before creating an experiment");
+        return undefined;
+      }
+      if (exclusiveChange.current || processingQueue.current || commandQueue.current.length) {
+        setError("Wait for pending Workspace commands before creating an experiment");
+        return undefined;
+      }
+      exclusiveChange.current = true;
+      setBusy(true);
+      setError(null);
+      try {
+        const normalized = [...new Set(frequencies)].sort();
+        const storageKey = [
+          "v022-suite-launch-batch",
+          compiled.compiled_research_graph_id,
+          normalized.join("+"),
+        ].join(":");
+        const idempotencyKey = window.sessionStorage.getItem(storageKey)
+          ?? crypto.randomUUID();
+        window.sessionStorage.setItem(storageKey, idempotencyKey);
+        const submitted = await api.submitGraphSuiteLaunchBatch({
+          compiledResearchGraphId: compiled.compiled_research_graph_id,
+          idempotencyKey,
+          graphDraftId: snapshot.graph_draft_id,
+          graphDraftRevision: snapshot.revision,
+          frequencies,
+        });
+        setLastLaunchBatch(submitted);
+        await reloadAfterConflict();
+        return submitted;
+      } catch (caught) {
+        invalidateReleaseAdmission(caught);
+        setError(caught instanceof Error ? caught.message : String(caught));
+        return undefined;
+      } finally {
+        setBusy(false);
+        exclusiveChange.current = false;
+      }
+    },
     resetCurrentResearch: () => runExclusive(async () => {
       const snapshot = current();
       if (!snapshot) return;
@@ -556,11 +628,13 @@ export function GraphDraftProvider({ children }: { children: ReactNode }) {
       setLastCompile(null);
       window.sessionStorage.removeItem(COMPILE_STORAGE_KEY);
       setLastSuite(null);
+      setLastLaunchBatch(null);
+      await queryClient.invalidateQueries({ queryKey: ["v022"] });
     }),
     reload: () => run(queuePaused ? resumeQueue : reloadAfterConflict),
   // Functions intentionally close over the current query-cache helpers.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [query.data, query.error, query.isLoading, pendingImpact, lastCompile, lastSuite, busy, error, pendingCommandCount, pendingOccurrences, queuePaused]);
+  }), [query.data, query.error, query.isLoading, pendingImpact, lastCompile, lastSuite, lastLaunchBatch, busy, error, pendingCommandCount, pendingOccurrences, queuePaused]);
 
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

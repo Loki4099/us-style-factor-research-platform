@@ -8,6 +8,22 @@ const labels: Record<Language, Record<string, string>> = {
     flat_equal_weight_mean: "信号等权平均",
     hierarchical_weighted_mean: "分层加权平均",
     directional_weighted_vote: "方向加权投票",
+    ols_cross_sectional_regression: "OLS 横截面线性回归",
+    ridge_cross_sectional_regression: "Ridge 横截面回归",
+    random_forest_cross_sectional_regression: "随机森林横截面回归",
+    lightgbm_cross_sectional_regression: "LightGBM 横截面回归",
+    xgboost_cross_sectional_regression: "XGBoost 横截面回归",
+    forward_rank_h5: "未来 5 个交易日横截面排名",
+    forward_rank_h10: "未来 10 个交易日横截面排名",
+    forward_rank_h21: "未来 21 个交易日横截面排名",
+    expanding_daily_ols_v1: "扩展窗口日频 OLS",
+    expanding_daily_ridge_alpha1_v1: "扩展窗口日频 Ridge（α=1）",
+    expanding_daily_rf_balanced_v1: "随机森林稳健基线",
+    expanding_daily_rf_feature_subsample_v1: "随机森林特征采样",
+    expanding_daily_lightgbm_balanced_v1: "LightGBM 稳健基线",
+    expanding_daily_lightgbm_feature_subsample_v1: "LightGBM 特征采样",
+    expanding_daily_xgb_balanced_v1: "XGBoost 稳健基线",
+    expanding_daily_xgb_feature_subsample_v1: "XGBoost 特征采样",
     cross_section_rank_top_k_parity: "ETF 横截面 Top-K",
     cross_section_rank_top_k_large_cap_parity: "大盘股横截面 Top-K",
     fixed20_defense: "固定 20% 防御",
@@ -18,6 +34,15 @@ const labels: Record<Language, Record<string, string>> = {
     standard_defensive_basket_long_history_v1: "标准长历史防御篮子",
     none: "不启用防御",
     signal_equal_v1: "信号等权",
+    legacy_dimension_equal_v1: "旧版维度等权",
+    legacy_trend_tilt_v1: "旧版趋势倾斜",
+    legacy_defensive_tilt_v1: "旧版防御倾斜",
+    active_dimension_equal_component_equal_v1: "原生维度与维度内信号双层等权",
+    momentum_trend: "动量与趋势",
+    tail_shape: "收益分布形态",
+    technical_event: "技术事件",
+    technical_state: "技术状态",
+    relative_strength: "相对强弱",
     k1: "持有排名第 1 的资产",
     k2: "持有排名前 2 的资产",
     k3: "持有排名前 3 的资产",
@@ -157,7 +182,6 @@ const labels: Record<Language, Record<string, string>> = {
     artifact_published: "发布物已生成",
     quality_checks_completed: "质量检查完成",
     run_completed: "实验运行完成",
-    momentum_trend: "动量与趋势",
     trailing_10_years: "最近 10 年",
     trailing_5_years: "最近 5 年",
     trailing_3_years: "最近 3 年",
@@ -228,6 +252,22 @@ const labels: Record<Language, Record<string, string>> = {
     flat_equal_weight_mean: "Equal-weight signal mean",
     hierarchical_weighted_mean: "Hierarchical weighted mean",
     directional_weighted_vote: "Directional weighted vote",
+    ols_cross_sectional_regression: "OLS cross-sectional regression",
+    ridge_cross_sectional_regression: "Ridge cross-sectional regression",
+    random_forest_cross_sectional_regression: "Random-forest cross-sectional regression",
+    lightgbm_cross_sectional_regression: "LightGBM cross-sectional regression",
+    xgboost_cross_sectional_regression: "XGBoost cross-sectional regression",
+    forward_rank_h5: "Forward 5-session cross-sectional rank",
+    forward_rank_h10: "Forward 10-session cross-sectional rank",
+    forward_rank_h21: "Forward 21-session cross-sectional rank",
+    expanding_daily_ols_v1: "Expanding daily OLS",
+    expanding_daily_ridge_alpha1_v1: "Expanding daily Ridge (alpha 1)",
+    expanding_daily_rf_balanced_v1: "Random forest balanced baseline",
+    expanding_daily_rf_feature_subsample_v1: "Random forest feature subsampling",
+    expanding_daily_lightgbm_balanced_v1: "LightGBM balanced baseline",
+    expanding_daily_lightgbm_feature_subsample_v1: "LightGBM feature subsampling",
+    expanding_daily_xgb_balanced_v1: "XGBoost balanced baseline",
+    expanding_daily_xgb_feature_subsample_v1: "XGBoost feature subsampling",
     cross_section_rank_top_k_parity: "ETF cross-sectional Top-K",
     cross_section_rank_top_k_large_cap_parity: "Large-cap cross-sectional Top-K",
     fixed20_defense: "Fixed 20% defense",
@@ -238,6 +278,14 @@ const labels: Record<Language, Record<string, string>> = {
     standard_defensive_basket_long_history_v1: "Standard long-history defensive basket",
     none: "No defense",
     signal_equal_v1: "Signal equal weight",
+    legacy_dimension_equal_v1: "Legacy dimension equal weight",
+    active_dimension_equal_component_equal_v1: "Native equal dimensions and components",
+    tail_shape: "Return distribution shape",
+    technical_event: "Technical events",
+    technical_state: "Technical states",
+    relative_strength: "Relative strength",
+    legacy_trend_tilt_v1: "Legacy trend tilt",
+    legacy_defensive_tilt_v1: "Legacy defensive tilt",
     k1: "Hold the top-ranked asset",
     k2: "Hold the top 2 assets",
     k3: "Hold the top 3 assets",
@@ -336,7 +384,6 @@ const labels: Record<Language, Record<string, string>> = {
     artifact_published: "Artifact published",
     quality_checks_completed: "Quality checks completed",
     run_completed: "Experiment run completed",
-    momentum_trend: "Momentum and trend",
     trailing_10_years: "Trailing 10 years",
     trailing_5_years: "Trailing 5 years",
     trailing_3_years: "Trailing 3 years",
@@ -361,6 +408,11 @@ const labels: Record<Language, Record<string, string>> = {
 };
 
 const formulaGuides: Record<string, { notation: string; zh: string; en: string }> = {
+  ols_cross_sectional_regression: { notation: "β̂ = argminβ ‖y − Xβ‖²", zh: "用全部已选信号解释未来横截面收益排名；系数只使用当时已成熟的历史标签，在严格样本外窗口生成预测。", en: "Fits all selected signals to forward cross-sectional return ranks using matured labels only, then emits strict out-of-sample predictions." },
+  ridge_cross_sectional_regression: { notation: "β̂ = argminβ (‖y − Xβ‖² + α‖β‖²)", zh: "在线性回归上加入 L2 收缩，降低高度相关信号造成的系数不稳定；α 与训练窗口均作为冻结方案保存。", en: "Adds L2 shrinkage to stabilize coefficients when signals are correlated; alpha and the walk-forward recipe are frozen." },
+  random_forest_cross_sectional_regression: { notation: "ŷ = B⁻¹ Σᵦ Tᵦ(X)", zh: "对多棵回归树的样本外预测取平均，可表达非线性和信号交互；树深、特征采样与随机种子均被冻结。", en: "Averages out-of-sample predictions from regression trees to capture nonlinearities and interactions; depth, feature sampling, and seed are frozen." },
+  lightgbm_cross_sectional_regression: { notation: "ŷ = Σₘ η fₘ(X)", zh: "逐轮拟合残差的梯度提升树，输出未来横截面排名分数；只使用严格走步训练中当时已成熟的标签。", en: "Gradient-boosted trees fit residual structure and predict forward cross-sectional ranks using only labels matured at each walk-forward cutoff." },
+  xgboost_cross_sectional_regression: { notation: "ŷ = Σₘ η fₘ(X),  Ω(fₘ)", zh: "带显式正则项的梯度提升树，用于学习非线性横截面关系；深度、采样、正则化与线程设置均进入冻结身份。", en: "Regularized gradient-boosted trees learn nonlinear cross-sectional relationships; depth, sampling, regularization, and threading enter the frozen identity." },
   spy_ma200_tiered_budget: { notation: "dₜ = SPYₜ ÷ SMA₂₀₀,t − 1", zh: "用标普 500 复权收盘价相对 200 日均线的位置判断市场状态：高于 +2% 不配置防御，中间区间配置 20%，低于 −2% 配置 40%。", en: "Uses the S&P 500 adjusted close relative to its 200-session average: no defense above +2%, 20% defense in the middle tier, and 40% defense below −2%." },
   standard_defensive_basket_long_history_v1: { notation: "40% 现金储备 + 25% IEF + 10% TLT + 15% TIP + 10% IAU", zh: "防御袖套内部采用冻结的长历史配置；最终组合权重还会乘以当期防御预算。", en: "Frozen long-history weights inside the defensive sleeve; final portfolio weights are scaled by the current defensive budget." },
   daily_price_impact: { notation: "|rₜ| ÷ (Pₜ × Vₜ)", zh: "Amihud 非流动性指标的单日原始值：单位成交额对应的绝对价格变动越大，流动性通常越差。", en: "Daily Amihud input: absolute return per unit of dollar volume; larger values generally indicate worse liquidity." },
@@ -390,6 +442,20 @@ const formulaGuides: Record<string, { notation: string; zh: string; en: string }
   drawdown_resilience: { notation: "−rank(MaxDrawdownₜ,w)", zh: "对最大回撤反向排序，分数更高表示历史回撤相对更轻。", en: "Reverse-ranks maximum drawdown; higher scores indicate milder historical drawdowns." },
   low_illiquidity_quality: { notation: "−rank(Amihudₜ,w)", zh: "对 Amihud 非流动性反向排序，偏好交易冲击较低的资产。", en: "Reverse-ranks Amihud illiquidity to prefer lower-impact assets." },
   illiquidity_premium: { notation: "rank(Amihudₜ,w)", zh: "正向排列非流动性，用于研究承担较差流动性是否获得补偿。", en: "Ranks illiquidity positively to study compensation for holding harder-to-trade assets." },
+};
+
+const researchDescriptions: Record<string, { zh: string; en: string }> = {
+  forward_rank_h5: { zh: "从下一共同开盘开始，计算恰好 5 个完整交易日的复权开盘收益，再转换为每日居中的横截面排名。", en: "Adjusted-open return over exactly five complete sessions, transformed to a daily centered cross-sectional rank." },
+  forward_rank_h10: { zh: "从下一共同开盘开始，计算恰好 10 个完整交易日的复权开盘收益，再转换为每日居中的横截面排名。", en: "Adjusted-open return over exactly ten complete sessions, transformed to a daily centered cross-sectional rank." },
+  forward_rank_h21: { zh: "从下一共同开盘开始，计算恰好 21 个完整交易日的复权开盘收益，再转换为每日居中的横截面排名。", en: "Adjusted-open return over exactly twenty-one complete sessions, transformed to a daily centered cross-sectional rank." },
+  expanding_daily_ols_v1: { zh: "确定性的扩展窗口 OLS；仅使用已成熟标签，禁止随机切分，并生成严格样本外预测。", en: "Deterministic expanding walk-forward OLS with mature-label purge and no random split." },
+  expanding_daily_ridge_alpha1_v1: { zh: "确定性的扩展窗口 Ridge（α=1）；仅使用已成熟标签，禁止随机切分。", en: "Deterministic expanding walk-forward Ridge with alpha 1, mature-label purge, and no random split." },
+  expanding_daily_rf_balanced_v1: { zh: "受控深度与固定随机种子的随机森林稳健基线，采用成熟标签清除与严格样本外预测。", en: "Conservative deterministic random forest with bounded depth, mature-label purge, and strict out-of-sample prediction." },
+  expanding_daily_rf_feature_subsample_v1: { zh: "随机森林特征采样方案；在每棵树中采样部分信号，以降低树之间的相关性。", en: "Random forest with feature subsampling to reduce correlation between trees under the same strict walk-forward policy." },
+  expanding_daily_lightgbm_balanced_v1: { zh: "受控叶节点与深度的 LightGBM 稳健基线，采用成熟标签清除与严格样本外预测。", en: "Conservative deterministic LightGBM with bounded complexity, mature-label purge, and strict out-of-sample prediction." },
+  expanding_daily_lightgbm_feature_subsample_v1: { zh: "LightGBM 特征采样与更强正则化方案，用于降低多信号输入下的过拟合风险。", en: "LightGBM with feature subsampling and stronger regularization to reduce overfitting across many signals." },
+  expanding_daily_xgb_balanced_v1: { zh: "受控树深的确定性 CPU XGBoost 稳健基线，采用成熟标签清除与严格样本外预测。", en: "Conservative deterministic CPU histogram XGBoost with bounded depth, mature-label purge, and strict out-of-sample prediction." },
+  expanding_daily_xgb_feature_subsample_v1: { zh: "XGBoost 列采样与更强正则化方案，用于降低多信号输入下的过拟合风险。", en: "CPU histogram XGBoost with column subsampling and stronger regularization under the same strict walk-forward policy." },
 };
 
 const chineseRationales: Record<string, string> = {
@@ -464,6 +530,11 @@ export function researchLabel(value: string | null | undefined, resolvedLanguage
 
 export function researchRationale(value: string, resolvedLanguage?: string): string {
   return language(resolvedLanguage) === "zh-CN" ? chineseRationales[value] ?? value : value;
+}
+
+export function researchDescription(key: string, fallback: string, resolvedLanguage?: string): string {
+  const copy = researchDescriptions[key];
+  return copy ? copy[language(resolvedLanguage) === "zh-CN" ? "zh" : "en"] : fallback;
 }
 
 export function ResearchKey({ value, className = "" }: { value: string | null | undefined; className?: string }) {

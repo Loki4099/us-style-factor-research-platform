@@ -11,6 +11,8 @@ import pytest
 from sqlalchemy import Engine, text
 from sqlalchemy.exc import DBAPIError
 
+import style_rotation.v022.draft_service as draft_service_module
+import style_rotation.v022.workspace_context as workspace_context
 from style_rotation.catalog.asset_registry import (
     publish_asset_identities,
     publish_asset_registry,
@@ -32,6 +34,7 @@ from style_rotation.v022.draft_service import (
 from style_rotation.v022.execution_context import ExecutionDataContextService
 from style_rotation.v022.publication import CatalogPublicationContext, publish_catalog_release
 from style_rotation.v022.suite_identity import GraphSuiteIdentityService
+from style_rotation.v022.workspace_context import ActiveV022WorkspaceIdentity
 from style_rotation.v022.workspace_view import GraphWorkspacePreviewService
 
 pytestmark = pytest.mark.integration
@@ -72,6 +75,56 @@ class _MissingCalendarLineageContextService(ExecutionDataContextService):
         self._artifacts = _DroppingCalendarDependencyArtifactService(  # type: ignore[assignment]
             self._artifacts
         )
+
+
+@pytest.fixture(autouse=True)
+def _use_fixture_workspace_identity(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Bind this focused legacy ETF fixture to the active-context seam."""
+
+    def resolve(connection) -> ActiveV022WorkspaceIdentity:
+        registry = connection.execute(
+            text(
+                "SELECT asset_registry_release_id,artifact_id,version_number,"
+                "catalog_version,as_of_date FROM catalog.asset_registry_release "
+                "ORDER BY version_number DESC LIMIT 1"
+            )
+        ).mappings().one()
+        dataset = connection.execute(
+            text(
+                "SELECT dataset_publication_id,artifact_id,dataset_key,version_number "
+                "FROM data.dataset_publication WHERE value_kind='daily_bar' "
+                "ORDER BY version_number DESC LIMIT 1"
+            )
+        ).mappings().one()
+        return ActiveV022WorkspaceIdentity(
+            asset_registry_release_id=registry["asset_registry_release_id"],
+            asset_registry_artifact_id=registry["artifact_id"],
+            asset_registry_version_number=registry["version_number"],
+            asset_registry_catalog_version=registry["catalog_version"],
+            asset_registry_as_of_date=registry["as_of_date"],
+            universe_history_id=uuid.UUID(int=1),
+            risk_dataset_publication_id=dataset["dataset_publication_id"],
+            risk_dataset_artifact_id=dataset["artifact_id"],
+            risk_dataset_key=dataset["dataset_key"],
+            risk_dataset_version_number=dataset["version_number"],
+            benchmark_dataset_publication_id=dataset["dataset_publication_id"],
+            benchmark_dataset_artifact_id=dataset["artifact_id"],
+            benchmark_dataset_key=dataset["dataset_key"],
+            benchmark_dataset_version_number=dataset["version_number"],
+            dataset_gate_assessment_id=uuid.UUID(int=2),
+            dataset_gate_artifact_id=uuid.UUID(int=3),
+        )
+
+    monkeypatch.setattr(
+        workspace_context,
+        "require_active_v022_workspace_identity",
+        resolve,
+    )
+    monkeypatch.setattr(
+        draft_service_module,
+        "require_active_v022_workspace_identity",
+        resolve,
+    )
 
 
 @pytest.mark.skipif(not DATABASE_URL, reason="STYLE_ROTATION_TEST_DATABASE_URL is not set")
@@ -446,15 +499,45 @@ def _prepare_graph_draft(
         name="Execution Context integration fixture",
         idempotency_key=uuid.uuid4(),
         frequency=frequency,  # type: ignore[arg-type]
+        asset_context_key="us_style_rotation_4_etf_sample_v1",
+        data_input_keys=("canonical_market_bars",),
     )
     selected = service.apply_event(
         draft.graph_draft_id,
-        expected_revision=1,
+        expected_revision=draft.revision,
         actor_key="execution_context_researcher",
         idempotency_key=uuid.uuid4(),
         event_type="select_feature_occurrence",
         event={"feature_key": "return_continuation__w120", "stage_no": 3},
     ).snapshot
+    events: tuple[tuple[str, dict[str, object]], ...] = (
+        ("select_aggregation_family", {"family_key": "flat_equal_weight_mean"}),
+        (
+            "set_aggregation_parameter_presets",
+            {
+                "family_key": "flat_equal_weight_mean",
+                "preset_keys": ["signal_equal_v1"],
+            },
+        ),
+        ("select_strategy", {"strategy_key": "cross_section_rank_top_k_parity"}),
+        (
+            "set_strategy_parameter_presets",
+            {
+                "strategy_key": "cross_section_rank_top_k_parity",
+                "preset_keys": ["k1"],
+            },
+        ),
+        ("select_defense", {"defense_key": "none"}),
+    )
+    for event_type, event in events:
+        selected = service.apply_event(
+            draft.graph_draft_id,
+            expected_revision=selected.revision,
+            actor_key="execution_context_researcher",
+            idempotency_key=uuid.uuid4(),
+            event_type=event_type,
+            event=event,
+        ).snapshot
     return selected
 
 

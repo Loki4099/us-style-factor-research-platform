@@ -53,6 +53,30 @@ class OutputPartition:
             raise ValueError("partition sessions must be strictly increasing")
 
 
+def partition_sessions_by_calendar_year(
+    *, partition_key: tuple[str, ...], sessions: Sequence[date]
+) -> tuple[OutputPartition, ...]:
+    """Create canonical non-overlapping annual output partitions."""
+
+    ordered = tuple(sessions)
+    if not partition_key or any(not item for item in partition_key):
+        raise ValueError("partition_key must contain non-empty field names")
+    if not ordered:
+        raise ValueError("sessions must not be empty")
+    if tuple(sorted(set(ordered))) != ordered:
+        raise ValueError("sessions must be strictly increasing")
+    grouped: dict[int, list[date]] = {}
+    for session in ordered:
+        grouped.setdefault(session.year, []).append(session)
+    return tuple(
+        OutputPartition(
+            {key: f"calendar_year:{year}" for key in partition_key},
+            tuple(year_sessions),
+        )
+        for year, year_sessions in sorted(grouped.items())
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class PriorPartition:
     partition_key_hash: str

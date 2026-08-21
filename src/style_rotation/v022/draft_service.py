@@ -14,6 +14,7 @@ from sqlalchemy.engine import Connection, RowMapping
 
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.v022.compiler_service import GraphCompilerService
+from style_rotation.v022.dag import finalize_released_graph_run
 from style_rotation.v022.defense_context import DefenseExecutionContextPublication
 from style_rotation.v022.execution_context import ResolvedDataBindingSnapshot
 from style_rotation.v022.graph import (
@@ -24,8 +25,10 @@ from style_rotation.v022.graph import (
 )
 from style_rotation.v022.workspace_context import (
     CANONICAL_MARKET_INPUT,
-    DEFAULT_ASSET_CONTEXT_KEY,
+    UNCONFIGURED_ASSET_CONTEXT_KEY,
     GraphWorkspaceContextResolver,
+    require_active_v022_workspace_identity,
+    unconfigured_workspace_context,
 )
 from style_rotation.v022.workspace_view import (
     ExplicitFeature,
@@ -126,6 +129,18 @@ class GraphDraftSnapshot:
 class GraphDraftEventResult:
     snapshot: GraphDraftSnapshot
     applied: bool
+
+
+@dataclass(frozen=True, slots=True)
+class GraphDraftResetResult:
+    snapshot: GraphDraftSnapshot
+    closed_research_round_id: uuid.UUID
+    opened_research_round_id: uuid.UUID
+    cancelled_graph_run_count: int
+
+    def __post_init__(self) -> None:
+        if self.cancelled_graph_run_count < 0:
+            raise ValueError("cancelled_graph_run_count cannot be negative")
 
 
 @dataclass(frozen=True, slots=True)
@@ -380,7 +395,7 @@ class GraphDraftService:
         self._engine = engine
         self._workspace = workspace
         self._compiler = compiler or GraphCompilerService(
-            engine, compiler_version="v022-compiler-m3-v2"
+            engine, compiler_version="v022-compiler-native-recipe-v1"
         )
         self._context_resolver = context_resolver or GraphWorkspaceContextResolver()
 
@@ -392,8 +407,8 @@ class GraphDraftService:
         name: str,
         idempotency_key: uuid.UUID,
         frequency: Literal["weekly", "monthly"] = "weekly",
-        asset_context_key: str = DEFAULT_ASSET_CONTEXT_KEY,
-        data_input_keys: tuple[str, ...] = (CANONICAL_MARKET_INPUT,),
+        asset_context_key: str | None = None,
+        data_input_keys: tuple[str, ...] = (),
     ) -> GraphDraftSnapshot:
         request = {
             "researcher_key": researcher_key,
@@ -436,7 +451,8 @@ class GraphDraftService:
                 same_identity = (
                     existing.name == name
                     and created.intent["frequency"] == frequency
-                    and created.asset_context.get("asset_context_key") == asset_context_key
+                    and created.asset_context.get("asset_context_key")
+                    == (asset_context_key or UNCONFIGURED_ASSET_CONTEXT_KEY)
                     and existing_inputs == data_input_keys
                 )
                 if not same_identity:
@@ -458,10 +474,14 @@ class GraphDraftService:
                 return existing
 
             release_id = self._catalog_release_id(connection)
-            resolved_context = self._context_resolver.resolve(
-                connection,
-                asset_context_key=asset_context_key,
-                data_input_keys=data_input_keys,
+            resolved_context = (
+                self._context_resolver.resolve(
+                    connection,
+                    asset_context_key=asset_context_key,
+                    data_input_keys=data_input_keys,
+                )
+                if asset_context_key is not None
+                else unconfigured_workspace_context()
             )
             graph_draft_id = uuid.uuid4()
             intent = self._initial_intent(frequency)
@@ -494,6 +514,12 @@ class GraphDraftService:
                     ),
                 },
             )
+            research_round_id = self._create_research_round(
+                connection,
+                root_graph_draft_id=graph_draft_id,
+                ordinal=1,
+                actor_key=researcher_key,
+            )
             self._insert_revision(
                 connection,
                 graph_draft_id,
@@ -504,6 +530,7 @@ class GraphDraftService:
                 resolved_context.asset_context_document,
                 resolved_context.resolved_data_binding_document,
                 researcher_key,
+                research_round_id=research_round_id,
             )
             response = {"graph_draft_id": str(graph_draft_id), "revision": 1}
             self._insert_command_result(
@@ -649,7 +676,7 @@ class GraphDraftService:
         expected_revision: int,
         actor_key: str,
         idempotency_key: uuid.UUID,
-    ) -> GraphDraftSnapshot:
+    ) -> GraphDraftResetResult:
         request = {
             "graph_draft_id": graph_draft_id,
             "expected_revision": expected_revision,
@@ -676,50 +703,108 @@ class GraphDraftService:
                     raise GraphDraftIdempotencyConflict(
                         "Idempotency key was already used for another research reset"
                     )
-                return self._get(
-                    connection,
-                    graph_draft_id,
-                    revision=int(replay["response_document"]["revision"]),
-                    lock=False,
+                response_document = cast(dict[str, Any], replay["response_document"])
+                return GraphDraftResetResult(
+                    snapshot=self._get(
+                        connection,
+                        graph_draft_id,
+                        revision=int(response_document["revision"]),
+                        lock=False,
+                    ),
+                    closed_research_round_id=uuid.UUID(
+                        str(response_document["closed_research_round_id"])
+                    ),
+                    opened_research_round_id=uuid.UUID(
+                        str(response_document["opened_research_round_id"])
+                    ),
+                    cancelled_graph_run_count=int(
+                        response_document["cancelled_graph_run_count"]
+                    ),
                 )
             self._require_owner(connection, graph_draft_id, actor_key)
             if current.revision != expected_revision:
                 raise GraphDraftRevisionConflict(current.revision)
 
+            round_row = connection.execute(
+                text(
+                    "SELECT round.research_round_id,round.ordinal,round.status "
+                    "FROM workspace.v022_graph_draft_revision_round binding "
+                    "JOIN workspace.v022_research_round round "
+                    "ON round.research_round_id=binding.research_round_id "
+                    "WHERE binding.graph_draft_id=:draft "
+                    "AND binding.revision=:revision FOR UPDATE OF round"
+                ),
+                {"draft": graph_draft_id, "revision": current.revision},
+            ).mappings().one_or_none()
+            if round_row is None or round_row["status"] != "active":
+                raise RuntimeError("Current Graph Draft revision has no active Research Round")
+            current_round_id = cast(uuid.UUID, round_row["research_round_id"])
+
             run_ids = connection.scalars(
                 text(
                     """
+                    WITH round_suites AS (
+                      SELECT child.research_suite_id
+                        FROM experiment.v022_suite_launch_batch_round batch_round
+                        JOIN experiment.v022_suite_launch_batch_child child
+                          ON child.suite_launch_batch_id=
+                             batch_round.suite_launch_batch_id
+                       WHERE batch_round.research_round_id=:round
+                         AND child.research_suite_id IS NOT NULL
+                      UNION
+                      SELECT suite.research_suite_id
+                        FROM workspace.v022_graph_draft_revision_round revision_round
+                        JOIN workspace.v022_graph_draft_compile_binding bridge
+                          ON bridge.graph_draft_id=revision_round.graph_draft_id
+                         AND bridge.graph_draft_revision=revision_round.revision
+                        JOIN workspace.v022_compile_attempt attempt
+                          ON attempt.draft_intent_id=bridge.draft_intent_id
+                         AND attempt.draft_revision=bridge.graph_draft_revision
+                         AND attempt.status='succeeded'
+                        JOIN experiment.v022_research_suite suite
+                          ON suite.compiled_research_graph_id=
+                             attempt.compiled_research_graph_id
+                       WHERE revision_round.research_round_id=:round
+                    )
                     SELECT DISTINCT binding.graph_run_id
-                      FROM workspace.v022_graph_draft_compile_binding bridge
-                      JOIN workspace.v022_compile_attempt attempt
-                        ON attempt.draft_intent_id=bridge.draft_intent_id
-                       AND attempt.draft_revision=bridge.graph_draft_revision
-                       AND attempt.status='succeeded'
-                      JOIN experiment.v022_research_suite suite
-                        ON suite.compiled_research_graph_id=
-                           attempt.compiled_research_graph_id
+                      FROM round_suites suite
                       JOIN experiment.v022_research_suite_graph_run_binding binding
                         ON binding.research_suite_id=suite.research_suite_id
-                     WHERE bridge.graph_draft_id=:draft
+                      JOIN workspace.v022_graph_run run
+                        ON run.graph_run_id=binding.graph_run_id
+                     WHERE run.status NOT IN ('completed','failed','cancelled')
                     """
                 ),
-                {"draft": graph_draft_id},
+                {"round": current_round_id},
             ).all()
             for graph_run_id in run_ids:
                 connection.execute(
                     text("SELECT workspace.v022_release_graph_run(:run)"),
                     {"run": graph_run_id},
                 )
+                finalize_released_graph_run(connection, graph_run_id)
 
             release_id = self._catalog_release_id(connection)
-            resolved_context = self._context_resolver.resolve(
-                connection,
-                asset_context_key=DEFAULT_ASSET_CONTEXT_KEY,
-                data_input_keys=(CANONICAL_MARKET_INPUT,),
+            connection.execute(
+                text(
+                    "UPDATE workspace.v022_research_round "
+                    "SET status='gc_pending',closed_at=now(),"
+                    "close_reason='user_reset',reset_idempotency_key=:reset_key "
+                    "WHERE research_round_id=:round AND status='active'"
+                ),
+                {"round": current_round_id, "reset_key": idempotency_key},
             )
+            resolved_context = unconfigured_workspace_context()
             intent = self._initial_intent("weekly")
             derived = self._derive(intent, resolved_context.asset_context_document)
             next_revision = current.revision + 1
+            next_round_id = self._create_research_round(
+                connection,
+                root_graph_draft_id=graph_draft_id,
+                ordinal=int(round_row["ordinal"]) + 1,
+                actor_key=actor_key,
+                reset_idempotency_key=idempotency_key,
+            )
             self._insert_revision(
                 connection,
                 graph_draft_id,
@@ -730,6 +815,7 @@ class GraphDraftService:
                 resolved_context.asset_context_document,
                 resolved_context.resolved_data_binding_document,
                 actor_key,
+                research_round_id=next_round_id,
             )
             connection.execute(
                 text(
@@ -768,10 +854,24 @@ class GraphDraftService:
                 idempotency_key,
                 request_fingerprint,
                 event_type,
-                {"released_graph_run_count": len(run_ids)},
+                {
+                    "closed_research_round_id": str(current_round_id),
+                    "opened_research_round_id": str(next_round_id),
+                    "cancelled_graph_run_count": len(run_ids),
+                },
                 applied=True,
+                response_extra={
+                    "closed_research_round_id": str(current_round_id),
+                    "opened_research_round_id": str(next_round_id),
+                    "cancelled_graph_run_count": len(run_ids),
+                },
             )
-            return self._get(connection, graph_draft_id, lock=False)
+            return GraphDraftResetResult(
+                snapshot=self._get(connection, graph_draft_id, lock=False),
+                closed_research_round_id=current_round_id,
+                opened_research_round_id=next_round_id,
+                cancelled_graph_run_count=len(run_ids),
+            )
 
     def clone_revision(
         self,
@@ -810,6 +910,16 @@ class GraphDraftService:
                 revision=source_revision,
                 lock=False,
             )
+            source_round_id = connection.scalar(
+                text(
+                    "SELECT research_round_id "
+                    "FROM workspace.v022_graph_draft_revision_round "
+                    "WHERE graph_draft_id=:draft AND revision=:revision"
+                ),
+                {"draft": source_graph_draft_id, "revision": source_revision},
+            )
+            if source_round_id is None:
+                raise RuntimeError("Clone source revision has no Research Round")
             existing_id = connection.scalar(
                 text(
                     "SELECT graph_draft_id FROM workspace.v022_graph_draft "
@@ -870,6 +980,7 @@ class GraphDraftService:
                     source.asset_context,
                     source.resolved_data_binding,
                     researcher_key,
+                    research_round_id=cast(uuid.UUID, source_round_id),
                 )
                 result = self._get(connection, graph_draft_id, lock=False)
             self._insert_command_result(
@@ -1002,7 +1113,12 @@ class GraphDraftService:
         """Refresh derivable UI facts without mutating the frozen revision record."""
 
         if snapshot.catalog_release_id != self._catalog_release_id(connection):
-            return snapshot
+            return replace(
+                snapshot,
+                derived_view=_with_legacy_aggregation_presentation(
+                    snapshot.derived_view
+                ),
+            )
         rebuilt = self._derive(snapshot.intent, snapshot.asset_context)
         for fingerprint_key in ("selection_fingerprint", "derived_state_fingerprint"):
             if rebuilt.get(fingerprint_key) != snapshot.derived_view.get(fingerprint_key):
@@ -1068,11 +1184,16 @@ class GraphDraftService:
                 raw_ids = event.get("security_ids")
                 if not isinstance(raw_ids, list):
                     raise ValueError("Asset Selection requires a Security id list")
+                asset_registry_release_id = current.asset_context.get(
+                    "asset_registry_release_id"
+                )
+                if asset_registry_release_id is None:
+                    asset_registry_release_id = self._active_asset_registry_release_id(
+                        connection
+                    )
                 next_context = self._context_resolver.resolve_explicit_selection(
                     connection,
-                    asset_registry_release_id=uuid.UUID(
-                        str(current.asset_context["asset_registry_release_id"])
-                    ),
+                    asset_registry_release_id=uuid.UUID(str(asset_registry_release_id)),
                     security_ids=tuple(raw_ids),
                     data_input_keys=(CANONICAL_MARKET_INPUT,),
                     created_by=actor_key,
@@ -1377,7 +1498,9 @@ class GraphDraftService:
             connection.execute(
                 text(
                     "UPDATE workspace.v022_graph_draft SET current_revision=:revision,"
-                    "catalog_release_id=:release,updated_at=now() "
+                    "catalog_release_id=:release,"
+                    "last_compiled_research_graph_id=NULL,"
+                    "last_compile_command_result_id=NULL,updated_at=now() "
                     "WHERE graph_draft_id=:draft"
                 ),
                 {
@@ -1569,6 +1692,14 @@ class GraphDraftService:
             dict[str, list[str]],
             snapshot.intent.get("aggregation_parameter_preset_keys", {}),
         )
+        target_selections = cast(
+            dict[str, list[str]],
+            snapshot.intent.get("aggregation_target_keys", {}),
+        )
+        training_selections = cast(
+            dict[str, list[str]],
+            snapshot.intent.get("aggregation_training_preset_keys", {}),
+        )
         aggregations: list[AggregationSelection] = []
         for option in cast(list[dict[str, Any]], derived["aggregations"]):
             if not option["selected"]:
@@ -1589,6 +1720,10 @@ class GraphDraftService:
                 AggregationSelection(
                     family_key=option["family_key"],
                     parameter_preset_keys=selected,
+                    target_keys=tuple(target_selections.get(option["family_key"], [])),
+                    training_preset_keys=tuple(
+                        training_selections.get(option["family_key"], [])
+                    ),
                 )
             )
         return DraftIntent(
@@ -1741,6 +1876,10 @@ class GraphDraftService:
                     item for item in selected_families if item != family_key
                 ]
                 intent.setdefault("aggregation_parameter_preset_keys", {}).pop(family_key, None)
+                intent.setdefault("aggregation_target_keys", {}).pop(family_key, None)
+                intent.setdefault("aggregation_training_preset_keys", {}).pop(
+                    family_key, None
+                )
         elif event_type == "set_aggregation_parameter_presets":
             family_key = str(event["family_key"])
             if family_key not in intent["aggregation_family_keys"]:
@@ -1751,6 +1890,23 @@ class GraphDraftService:
             intent.setdefault("aggregation_parameter_preset_keys", {})[family_key] = sorted(
                 preset_keys
             )
+        elif event_type in {
+            "set_aggregation_targets",
+            "set_aggregation_training_presets",
+        }:
+            family_key = str(event["family_key"])
+            if family_key not in intent["aggregation_family_keys"]:
+                raise ValueError("Cannot configure an unselected Aggregation Family")
+            value_key = "target_keys" if event_type == "set_aggregation_targets" else "preset_keys"
+            values = [str(item) for item in event[value_key]]
+            if len(set(values)) != len(values):
+                raise ValueError("Duplicate Aggregation supervised axis value")
+            intent_key = (
+                "aggregation_target_keys"
+                if event_type == "set_aggregation_targets"
+                else "aggregation_training_preset_keys"
+            )
+            intent.setdefault(intent_key, {})[family_key] = sorted(values)
         elif event_type in {"select_strategy", "deselect_strategy"}:
             strategy_key = str(event["strategy_key"])
             selected_strategies = intent["strategy_keys"]
@@ -1804,19 +1960,17 @@ class GraphDraftService:
             intent["strategy_parameter_preset_keys"] = {}
         elif event_type in {"select_defense", "deselect_defense"}:
             defense_key = str(event["defense_key"])
+            if defense_key != "none":
+                raise ValueError(
+                    "defense_retired: v0.22 currently supports only the no-defense branch"
+                )
             selected_defenses = intent["defense_keys"]
             if event_type == "select_defense" and defense_key not in selected_defenses:
                 selected_defenses.append(defense_key)
                 selected_defenses.sort()
             elif event_type == "deselect_defense":
                 intent["defense_keys"] = [item for item in selected_defenses if item != defense_key]
-        elif event_type == "select_all_compatible_defenses":
-            intent["defense_keys"] = sorted(
-                str(defense["variant_key"])
-                for defense in current.derived_view["defenses"]
-                if defense.get("compatible")
-            )
-        elif event_type == "clear_defenses":
+        elif event_type in {"select_all_compatible_defenses", "clear_defenses"}:
             intent["defense_keys"] = ["none"]
         elif event_type == "set_frequency":
             frequency = str(event["frequency"])
@@ -1843,6 +1997,13 @@ class GraphDraftService:
             dict[str, list[str]],
             intent.get("strategy_parameter_preset_keys", {}),
         )
+        target_selections = cast(
+            dict[str, list[str]], intent.get("aggregation_target_keys", {})
+        )
+        training_selections = cast(
+            dict[str, list[str]],
+            intent.get("aggregation_training_preset_keys", {}),
+        )
         return self._workspace.preview(
             WorkspacePreviewIntent(
                 tuple(
@@ -1858,6 +2019,11 @@ class GraphDraftService:
                     (key, tuple(values))
                     for key, values in sorted(strategy_preset_selections.items())
                 ),
+                tuple((key, tuple(values)) for key, values in sorted(target_selections.items())),
+                tuple(
+                    (key, tuple(values))
+                    for key, values in sorted(training_selections.items())
+                ),
             ),
             asset_context=asset_context,
         )
@@ -1867,20 +2033,14 @@ class GraphDraftService:
     ) -> dict[str, Any]:
         return {
             "explicit_features": [],
-            "aggregation_family_keys": ["flat_equal_weight_mean"],
-            "aggregation_parameter_preset_keys": {
-                "flat_equal_weight_mean": ["signal_equal_v1"]
-            },
+            "aggregation_family_keys": [],
+            "aggregation_parameter_preset_keys": {},
+            "aggregation_target_keys": {},
+            "aggregation_training_preset_keys": {},
             "frequency": frequency,
-            "strategy_keys": ["cross_section_rank_top_k_parity"],
-            "strategy_parameter_preset_keys": {
-                "cross_section_rank_top_k_parity": list(
-                    self._workspace.initial_strategy_parameter_preset_keys(
-                        "cross_section_rank_top_k_parity"
-                    )
-                )
-            },
-            "defense_keys": ["none"],
+            "strategy_keys": [],
+            "strategy_parameter_preset_keys": {},
+            "defense_keys": [],
         }
 
     @staticmethod
@@ -1989,6 +2149,8 @@ class GraphDraftService:
         asset_context: dict[str, Any],
         resolved_data_binding: dict[str, Any],
         actor_key: str,
+        *,
+        research_round_id: uuid.UUID | None = None,
     ) -> None:
         connection.execute(
             text(
@@ -2019,6 +2181,63 @@ class GraphDraftService:
                 "actor": actor_key,
             },
         )
+        if research_round_id is None:
+            research_round_id = connection.scalar(
+                text(
+                    "SELECT research_round_id "
+                    "FROM workspace.v022_graph_draft_revision_round "
+                    "WHERE graph_draft_id=:draft AND revision<:revision "
+                    "ORDER BY revision DESC LIMIT 1"
+                ),
+                {"draft": graph_draft_id, "revision": revision},
+            )
+        if research_round_id is None:
+            raise RuntimeError("Graph Draft revision has no Research Round")
+        connection.execute(
+            text(
+                "INSERT INTO workspace.v022_graph_draft_revision_round ("
+                "graph_draft_id,revision,research_round_id) "
+                "VALUES (:draft,:revision,:round)"
+            ),
+            {
+                "draft": graph_draft_id,
+                "revision": revision,
+                "round": research_round_id,
+            },
+        )
+
+    @staticmethod
+    def _create_research_round(
+        connection: Connection,
+        *,
+        root_graph_draft_id: uuid.UUID,
+        ordinal: int,
+        actor_key: str,
+        reset_idempotency_key: uuid.UUID | None = None,
+    ) -> uuid.UUID:
+        research_round_id = uuid.uuid4()
+        connection.execute(
+            text(
+                "INSERT INTO workspace.v022_research_round ("
+                "research_round_id,root_graph_draft_id,ordinal,status,created_by,"
+                "reset_idempotency_key) VALUES (:round,:draft,:ordinal,'active',"
+                ":actor,:reset_key)"
+            ),
+            {
+                "round": research_round_id,
+                "draft": root_graph_draft_id,
+                "ordinal": ordinal,
+                "actor": actor_key,
+                "reset_key": reset_idempotency_key,
+            },
+        )
+        return research_round_id
+
+    @staticmethod
+    def _active_asset_registry_release_id(connection: Connection) -> uuid.UUID:
+        return require_active_v022_workspace_identity(
+            connection
+        ).asset_registry_release_id
 
     @staticmethod
     def _insert_event(
@@ -2033,8 +2252,11 @@ class GraphDraftService:
         event: dict[str, Any],
         *,
         applied: bool,
+        response_extra: dict[str, Any] | None = None,
     ) -> None:
         response = {"graph_draft_id": str(graph_draft_id), "revision": resulting_revision}
+        if response_extra:
+            response.update(response_extra)
         connection.execute(
             text(
                 """
@@ -2219,6 +2441,40 @@ def _has_stage_presentation_contract(derived_view: dict[str, Any]) -> bool:
             ):
                 return False
     return True
+
+
+def _with_legacy_aggregation_presentation(
+    derived_view: dict[str, Any],
+) -> dict[str, Any]:
+    """Project pre-ensemble deterministic views into the current API shape."""
+
+    aggregations = derived_view.get("aggregations")
+    if not isinstance(aggregations, list):
+        return derived_view
+    if all(
+        isinstance(option, dict)
+        and "internal_member_count" in option
+        and all(
+            isinstance(preset, dict)
+            and "selectable" in preset
+            and "reason_codes" in preset
+            for preset in option.get("parameter_preset_definitions", [])
+        )
+        for option in aggregations
+    ):
+        return derived_view
+
+    enriched = deepcopy(derived_view)
+    for option in enriched["aggregations"]:
+        if not isinstance(option, dict):
+            continue
+        option.setdefault("internal_member_count", 0)
+        for preset in option.get("parameter_preset_definitions", []):
+            if not isinstance(preset, dict):
+                continue
+            preset.setdefault("selectable", True)
+            preset.setdefault("reason_codes", [])
+    return enriched
 
 
 def _family_matches_selection(family: dict[str, Any], selection_filter: str) -> bool:

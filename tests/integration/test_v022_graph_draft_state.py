@@ -10,6 +10,8 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
 
+import style_rotation.v022.draft_service as draft_service_module
+import style_rotation.v022.workspace_context as workspace_context
 from style_rotation.api.app import create_app
 from style_rotation.api.query import ArtifactQueryService
 from style_rotation.catalog.asset_registry import (
@@ -82,6 +84,7 @@ from style_rotation.v022.shadow_plan import (
     ShadowPlanService,
     ShadowRepresentative,
 )
+from style_rotation.v022.workspace_context import ActiveV022WorkspaceIdentity
 from style_rotation.v022.workspace_view import GraphWorkspacePreviewService
 
 pytestmark = pytest.mark.integration
@@ -101,7 +104,63 @@ CONTEXT = CatalogPublicationContext(
 
 class _Reader:
     def database_revision(self) -> str:
-        return "20260814_93_v022_diag_lineage"
+        return "20260821_142_asset_export"
+
+
+@pytest.fixture(autouse=True)
+def _use_fixture_workspace_identity(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Adapt the legacy ETF fixture to the strict active-environment contract.
+
+    Production now requires a fully published Registry/Gate/weekly/monthly
+    environment.  These integration tests intentionally exercise Draft state,
+    not baseline publication, so bind their small canonical Dataset explicitly
+    instead of recreating the multi-million-row Green baseline.
+    """
+
+    def resolve(connection) -> ActiveV022WorkspaceIdentity:
+        registry = connection.execute(
+            text(
+                "SELECT asset_registry_release_id,artifact_id,version_number,"
+                "catalog_version,as_of_date FROM catalog.asset_registry_release "
+                "ORDER BY version_number DESC LIMIT 1"
+            )
+        ).mappings().one()
+        dataset = connection.execute(
+            text(
+                "SELECT dataset_publication_id,artifact_id,dataset_key,version_number "
+                "FROM data.dataset_publication WHERE value_kind='daily_bar' "
+                "ORDER BY version_number DESC LIMIT 1"
+            )
+        ).mappings().one()
+        return ActiveV022WorkspaceIdentity(
+            asset_registry_release_id=registry["asset_registry_release_id"],
+            asset_registry_artifact_id=registry["artifact_id"],
+            asset_registry_version_number=registry["version_number"],
+            asset_registry_catalog_version=registry["catalog_version"],
+            asset_registry_as_of_date=registry["as_of_date"],
+            universe_history_id=uuid.UUID(int=1),
+            risk_dataset_publication_id=dataset["dataset_publication_id"],
+            risk_dataset_artifact_id=dataset["artifact_id"],
+            risk_dataset_key=dataset["dataset_key"],
+            risk_dataset_version_number=dataset["version_number"],
+            benchmark_dataset_publication_id=dataset["dataset_publication_id"],
+            benchmark_dataset_artifact_id=dataset["artifact_id"],
+            benchmark_dataset_key=dataset["dataset_key"],
+            benchmark_dataset_version_number=dataset["version_number"],
+            dataset_gate_assessment_id=uuid.UUID(int=2),
+            dataset_gate_artifact_id=uuid.UUID(int=3),
+        )
+
+    monkeypatch.setattr(
+        workspace_context,
+        "require_active_v022_workspace_identity",
+        resolve,
+    )
+    monkeypatch.setattr(
+        draft_service_module,
+        "require_active_v022_workspace_identity",
+        resolve,
+    )
 
 
 def _publish_workspace_context(engine: Engine) -> None:
@@ -136,6 +195,156 @@ def _publish_workspace_context(engine: Engine) -> None:
     )
 
 
+def _configure_etf_baseline(
+    service: GraphDraftService,
+    snapshot,
+    *,
+    actor_key: str,
+):
+    """Explicitly configure the former ETF baseline in tests that need it.
+
+    Production Drafts intentionally start blank after M131.  Tests that exercise
+    compilation must therefore make the same explicit choices as a researcher.
+    """
+    strategy = next(
+        item
+        for item in snapshot.derived_view["strategies"]
+        if item["variant_key"] == "cross_section_rank_top_k_parity"
+    )
+    strategy_presets = [
+        str(item["preset_key"])
+        for item in strategy.get("parameter_presets", [])
+        if item.get("selectable", True)
+    ]
+    commands: list[tuple[str, dict[str, object]]] = [
+        (
+            "select_aggregation_family",
+            {"family_key": "flat_equal_weight_mean"},
+        ),
+        (
+            "set_aggregation_parameter_presets",
+            {
+                "family_key": "flat_equal_weight_mean",
+                "preset_keys": ["signal_equal_v1"],
+            },
+        ),
+        (
+            "select_strategy",
+            {"strategy_key": "cross_section_rank_top_k_parity"},
+        ),
+    ]
+    if strategy_presets:
+        commands.append(
+            (
+                "set_strategy_parameter_presets",
+                {
+                    "strategy_key": "cross_section_rank_top_k_parity",
+                    "preset_keys": strategy_presets,
+                },
+            )
+        )
+    commands.append(("select_defense", {"defense_key": "none"}))
+    configured = snapshot
+    for event_type, event in commands:
+        configured = service.apply_event(
+            configured.graph_draft_id,
+            expected_revision=configured.revision,
+            actor_key=actor_key,
+            idempotency_key=uuid.uuid4(),
+            event_type=event_type,
+            event=event,
+        ).snapshot
+    return configured
+
+
+@pytest.mark.skipif(not DATABASE_URL, reason="STYLE_ROTATION_TEST_DATABASE_URL is not set")
+def test_reset_opens_an_idempotent_blank_research_round() -> None:
+    assert DATABASE_URL is not None
+    reset_database(DATABASE_URL, "style_rotation_test", "test")
+    engine = create_postgres_engine(DATABASE_URL)
+    _publish_workspace_context(engine)
+    publish_catalog_release(engine, CURRENT_MANIFEST, context=CONTEXT)
+    service = GraphDraftService(
+        engine, GraphWorkspacePreviewService.from_manifest(CURRENT_MANIFEST)
+    )
+    draft = service.create(
+        researcher_key="reset_researcher",
+        draft_key="reset_round",
+        name="Reset round",
+        idempotency_key=uuid.uuid4(),
+        asset_context_key="us_style_rotation_4_etf_sample_v1",
+        data_input_keys=("canonical_market_bars",),
+    )
+    selected = service.apply_event(
+        draft.graph_draft_id,
+        expected_revision=draft.revision,
+        actor_key="reset_researcher",
+        idempotency_key=uuid.uuid4(),
+        event_type="select_feature_occurrence",
+        event={"feature_key": "return_continuation__w120", "stage_no": 3},
+    ).snapshot
+    reset_key = uuid.uuid4()
+    reset = service.reset_current_research(
+        draft.graph_draft_id,
+        expected_revision=selected.revision,
+        actor_key="reset_researcher",
+        idempotency_key=reset_key,
+    )
+    replay = service.reset_current_research(
+        draft.graph_draft_id,
+        expected_revision=selected.revision,
+        actor_key="reset_researcher",
+        idempotency_key=reset_key,
+    )
+
+    assert reset.snapshot.revision == selected.revision + 1
+    assert reset.snapshot.asset_context["selection_kind"] == "unconfigured"
+    assert reset.snapshot.asset_context["members"] == []
+    assert reset.snapshot.resolved_data_binding["bindings"] == []
+    assert reset.snapshot.intent == {
+        "explicit_features": [],
+        "aggregation_family_keys": [],
+        "aggregation_parameter_preset_keys": {},
+        "aggregation_target_keys": {},
+        "aggregation_training_preset_keys": {},
+        "frequency": "weekly",
+        "strategy_keys": [],
+        "strategy_parameter_preset_keys": {},
+        "defense_keys": [],
+    }
+    assert reset.cancelled_graph_run_count == 0
+    assert replay.snapshot.revision == reset.snapshot.revision
+    assert replay.closed_research_round_id == reset.closed_research_round_id
+    assert replay.opened_research_round_id == reset.opened_research_round_id
+
+    with engine.connect() as connection:
+        rounds = tuple(
+            connection.execute(
+                text(
+                    "SELECT research_round_id,ordinal,status,close_reason "
+                    "FROM workspace.v022_research_round "
+                    "WHERE root_graph_draft_id=:draft ORDER BY ordinal"
+                ),
+                {"draft": draft.graph_draft_id},
+            ).mappings()
+        )
+        current_round_id = connection.scalar(
+            text(
+                "SELECT research_round_id "
+                "FROM workspace.v022_graph_draft_revision_round "
+                "WHERE graph_draft_id=:draft AND revision=:revision"
+            ),
+            {"draft": draft.graph_draft_id, "revision": reset.snapshot.revision},
+        )
+    engine.dispose()
+    assert [(row["ordinal"], row["status"]) for row in rounds] == [
+        (1, "gc_pending"),
+        (2, "active"),
+    ]
+    assert rounds[0]["close_reason"] == "user_reset"
+    assert current_round_id == reset.opened_research_round_id
+
+
 @pytest.mark.skipif(not DATABASE_URL, reason="STYLE_ROTATION_TEST_DATABASE_URL is not set")
 def test_graph_draft_revision_idempotency_and_locked_cascade() -> None:
     assert DATABASE_URL is not None
@@ -167,18 +376,24 @@ def test_graph_draft_revision_idempotency_and_locked_cascade() -> None:
         draft_key="persistent_vertical_slice",
         name="Persistent vertical slice",
         idempotency_key=create_key,
+        asset_context_key="us_style_rotation_4_etf_sample_v1",
+        data_input_keys=("canonical_market_bars",),
     )
     replayed_create = service.create(
         researcher_key="m3_researcher",
         draft_key="persistent_vertical_slice",
         name="Persistent vertical slice",
         idempotency_key=create_key,
+        asset_context_key="us_style_rotation_4_etf_sample_v1",
+        data_input_keys=("canonical_market_bars",),
     )
     recovered_by_logical_key = service.create(
         researcher_key="m3_researcher",
         draft_key="persistent_vertical_slice",
         name="Persistent vertical slice",
         idempotency_key=uuid.uuid4(),
+        asset_context_key="us_style_rotation_4_etf_sample_v1",
+        data_input_keys=("canonical_market_bars",),
     )
     assert replayed_create.graph_draft_id == draft.graph_draft_id
     assert recovered_by_logical_key.graph_draft_id == draft.graph_draft_id
@@ -236,6 +451,12 @@ def test_graph_draft_revision_idempotency_and_locked_cascade() -> None:
     assert selected.applied is True
     assert selected.snapshot.revision == 2
     assert replayed_event.snapshot.revision == 2
+    configured = _configure_etf_baseline(
+        service,
+        selected.snapshot,
+        actor_key="m3_researcher",
+    )
+    assert configured.revision > selected.snapshot.revision
 
     stale_page = client.get(
         f"/api/v2/workspace/graph-drafts/{draft.graph_draft_id}/stages/3/families",
@@ -257,7 +478,7 @@ def test_graph_draft_revision_idempotency_and_locked_cascade() -> None:
     def compile_once() -> GraphDraftCompileResult:
         return service.compile(
             draft.graph_draft_id,
-            expected_revision=2,
+            expected_revision=configured.revision,
             actor_key="m3_researcher",
             idempotency_key=compile_key,
         )
@@ -280,20 +501,20 @@ def test_graph_draft_revision_idempotency_and_locked_cascade() -> None:
     compiled = client.post(
         f"/api/v2/workspace/graph-drafts/{draft.graph_draft_id}/compile",
         json={
-            "expected_revision": 2,
+            "expected_revision": configured.revision,
             "actor_key": "m3_researcher",
             "idempotency_key": str(compile_key),
         },
     )
     assert compiled.status_code == 200
     compiled_payload = compiled.json()
-    assert compiled_payload["graph_draft_revision"] == 2
+    assert compiled_payload["graph_draft_revision"] == configured.revision
     assert compiled_payload["compile_attempt_id"] == str(first_compile.compile_attempt_id)
-    assert service.get(draft.graph_draft_id).revision == 2
+    assert service.get(draft.graph_draft_id).revision == configured.revision
 
     reused_compile = service.compile(
         draft.graph_draft_id,
-        expected_revision=2,
+        expected_revision=configured.revision,
         actor_key="m3_researcher",
         idempotency_key=uuid.uuid4(),
     )
@@ -303,19 +524,18 @@ def test_graph_draft_revision_idempotency_and_locked_cascade() -> None:
     )
     assert reused_compile.compile_attempt_id != uuid.UUID(compiled_payload["compile_attempt_id"])
     assert reused_compile.reused is True
-    current_compile = client.get(
-        f"/api/v2/workspace/graph-drafts/{draft.graph_draft_id}/current-compile"
+    current_compile = service.current_compile(
+        draft.graph_draft_id,
+        actor_key="m3_researcher",
     )
-    assert current_compile.status_code == 200
-    assert current_compile.json()["compile_attempt_id"] == str(
-        reused_compile.compile_attempt_id
-    )
+    assert current_compile is not None
+    assert current_compile.compile_attempt_id == reused_compile.compile_attempt_id
 
     clone_key = uuid.uuid4()
     clone_response = client.post(
         f"/api/v2/workspace/graph-drafts/{draft.graph_draft_id}/clones",
         json={
-            "source_revision": 2,
+            "source_revision": configured.revision,
             "researcher_key": "m3_researcher",
             "draft_key": "persistent_vertical_slice_clone",
             "name": "Persistent vertical slice clone",
@@ -325,7 +545,7 @@ def test_graph_draft_revision_idempotency_and_locked_cascade() -> None:
     replayed_clone = client.post(
         f"/api/v2/workspace/graph-drafts/{draft.graph_draft_id}/clones",
         json={
-            "source_revision": 2,
+            "source_revision": configured.revision,
             "researcher_key": "m3_researcher",
             "draft_key": "persistent_vertical_slice_clone",
             "name": "Persistent vertical slice clone",
@@ -336,10 +556,10 @@ def test_graph_draft_revision_idempotency_and_locked_cascade() -> None:
     clone_payload = clone_response.json()
     assert clone_payload["graph_draft_id"] == replayed_clone.json()["graph_draft_id"]
     assert clone_payload["revision"] == 1
-    assert clone_payload["intent"] == selected.snapshot.intent
+    assert clone_payload["intent"] == configured.intent
     assert clone_payload["catalog_release_id"] == str(draft.catalog_release_id)
     assert clone_payload["cloned_from_graph_draft_id"] == str(draft.graph_draft_id)
-    assert clone_payload["cloned_from_revision"] == 2
+    assert clone_payload["cloned_from_revision"] == configured.revision
 
     with pytest.raises(GraphDraftRevisionConflict):
         service.apply_event(
@@ -365,7 +585,7 @@ def test_graph_draft_revision_idempotency_and_locked_cascade() -> None:
     with pytest.raises(CascadeConfirmationRequired):
         service.apply_event(
             draft.graph_draft_id,
-            expected_revision=2,
+            expected_revision=configured.revision,
             actor_key="m3_researcher",
             idempotency_key=uuid.uuid4(),
             event_type="deselect_feature_occurrence",
@@ -374,7 +594,7 @@ def test_graph_draft_revision_idempotency_and_locked_cascade() -> None:
 
     preview = service.preview_cascade_deselect(
         draft.graph_draft_id,
-        expected_revision=2,
+        expected_revision=configured.revision,
         actor_key="m3_researcher",
         feature_key="adjusted_close",
         stage_no=0,
@@ -383,34 +603,35 @@ def test_graph_draft_revision_idempotency_and_locked_cascade() -> None:
     confirmed = service.confirm_change_preview(
         draft.graph_draft_id,
         preview.impact_token,
-        expected_revision=2,
+        expected_revision=configured.revision,
         actor_key="m3_researcher",
         idempotency_key=uuid.uuid4(),
     )
-    assert confirmed.revision == 3
+    assert confirmed.revision == configured.revision + 1
     assert confirmed.intent["explicit_features"] == []
-    assert client.get(
-        f"/api/v2/workspace/graph-drafts/{draft.graph_draft_id}/current-compile"
-    ).status_code == 404
+    assert service.current_compile(
+        draft.graph_draft_id,
+        actor_key="m3_researcher",
+    ) is None
     assert service.get(uuid.UUID(clone_payload["graph_draft_id"])).intent == (
-        selected.snapshot.intent
+        configured.intent
     )
 
     no_op = service.apply_event(
         draft.graph_draft_id,
-        expected_revision=3,
+        expected_revision=confirmed.revision,
         actor_key="m3_researcher",
         idempotency_key=uuid.uuid4(),
         event_type="set_frequency",
         event={"frequency": "weekly"},
     )
     assert no_op.applied is False
-    assert no_op.snapshot.revision == 3
+    assert no_op.snapshot.revision == confirmed.revision
 
     blocked_compile = client.post(
         f"/api/v2/workspace/graph-drafts/{draft.graph_draft_id}/compile",
         json={
-            "expected_revision": 3,
+            "expected_revision": confirmed.revision,
             "actor_key": "m3_researcher",
             "idempotency_key": str(uuid.uuid4()),
         },
@@ -437,34 +658,37 @@ def test_graph_draft_revision_idempotency_and_locked_cascade() -> None:
                 text(
                     """
                 SELECT b.graph_draft_revision,i.revision,i.intent_document,
-                       d.last_compiled_research_graph_id,g.occurrence_count,
+                       g.compiled_research_graph_id,g.occurrence_count,
                        g.edge_count,g.projection_count,g.aggregation_instance_count,
                        g.strategy_branch_count
                 FROM workspace.v022_graph_draft_compile_binding b
                 JOIN workspace.v022_draft_intent i
                   ON i.draft_intent_id=b.draft_intent_id
-                JOIN workspace.v022_graph_draft d
-                  ON d.graph_draft_id=b.graph_draft_id
                 JOIN workspace.compiled_research_graph g
-                  ON g.compiled_research_graph_id=d.last_compiled_research_graph_id
+                  ON g.compiled_research_graph_id=:graph
                 WHERE b.graph_draft_id=:draft
+                  AND b.graph_draft_revision=:revision
                 """
                 ),
-                {"draft": draft.graph_draft_id},
+                {
+                    "draft": draft.graph_draft_id,
+                    "graph": first_compile.compiled_research_graph_id,
+                    "revision": configured.revision,
+                },
             )
             .mappings()
             .one()
         )
     engine.dispose()
-    assert revision_count == 3
-    assert event_count == 3
-    assert bridge["graph_draft_revision"] == bridge["revision"] == 2
+    assert revision_count == confirmed.revision
+    assert event_count == confirmed.revision
+    assert bridge["graph_draft_revision"] == bridge["revision"] == configured.revision
     assert bridge["intent_document"]["aggregation_inputs"] == ["return_continuation__w120"]
     assert (
-        str(bridge["last_compiled_research_graph_id"])
+        str(bridge["compiled_research_graph_id"])
         == compiled_payload["compiled_research_graph_id"]
     )
-    estimates = selected.snapshot.derived_view["resources"]["estimates"]
+    estimates = configured.derived_view["resources"]["estimates"]
     assert estimates["feature_occurrences"] == bridge["occurrence_count"]
     assert estimates["graph_edges"] == bridge["edge_count"] + bridge["projection_count"]
     assert estimates["aggregation_instances"] == bridge["aggregation_instance_count"]
@@ -521,9 +745,14 @@ def test_explicit_asset_selection_is_revision_scoped_and_compilable() -> None:
         event_type="select_feature_occurrence",
         event={"feature_key": "return_continuation__w120", "stage_no": 3},
     )
+    configured = _configure_etf_baseline(
+        service,
+        feature.snapshot,
+        actor_key="asset_selection_researcher",
+    )
     compiled = service.compile(
         draft.graph_draft_id,
-        expected_revision=feature.snapshot.revision,
+        expected_revision=configured.revision,
         actor_key="asset_selection_researcher",
         idempotency_key=uuid.uuid4(),
     )
@@ -544,7 +773,8 @@ def test_explicit_asset_selection_is_revision_scoped_and_compilable() -> None:
             ),
             {"context": compiled.compiled_execution_data_context_id},
         ).mappings().one()
-    assert old_context["selection_kind"] == "fixed_asset_set"
+    assert old_context["selection_kind"] == "unconfigured"
+    assert old_context["members"] == []
     assert execution_context["asset_set_definition_id"] is None
     assert execution_context["explicit_asset_selection_id"] is not None
 
@@ -724,6 +954,8 @@ def test_explicit_configuration_axes_compile_exact_instances_and_branches() -> N
         draft_key="configuration_axes",
         name="Configuration axes",
         idempotency_key=uuid.uuid4(),
+        asset_context_key="us_style_rotation_4_etf_sample_v1",
+        data_input_keys=("canonical_market_bars",),
     )
 
     commands = (
@@ -733,19 +965,23 @@ def test_explicit_configuration_axes_compile_exact_instances_and_branches() -> N
         ),
         (
             "select_aggregation_family",
-            {"family_key": "directional_weighted_vote"},
+            {"family_key": "flat_equal_weight_mean"},
         ),
         (
             "set_aggregation_parameter_presets",
             {
-                "family_key": "directional_weighted_vote",
-                "preset_keys": [
-                    "legacy_equal_vote_v1",
-                    "legacy_weighted_vote_v1",
-                ],
+                "family_key": "flat_equal_weight_mean",
+                "preset_keys": ["signal_equal_v1"],
             },
         ),
-        ("select_defense", {"defense_key": "fixed20_defense"}),
+        (
+            "set_strategy_parameter_presets",
+            {
+                "strategy_key": "cross_section_rank_top_k_parity",
+                "preset_keys": ["k1", "k2", "k3"],
+            },
+        ),
+        ("select_defense", {"defense_key": "none"}),
     )
     snapshot = draft
     for event_type, event in commands:
@@ -758,14 +994,14 @@ def test_explicit_configuration_axes_compile_exact_instances_and_branches() -> N
             event=event,
         ).snapshot
 
-    assert snapshot.revision == 5
-    assert snapshot.derived_view["summary"]["aggregation_instance_count"] == 3
-    assert snapshot.derived_view["summary"]["strategy_branch_count"] == 6
-    assert snapshot.derived_view["summary"]["backtest_cell_count"] == 39
+    assert snapshot.revision == 6
+    assert snapshot.derived_view["summary"]["aggregation_instance_count"] == 1
+    assert snapshot.derived_view["summary"]["strategy_branch_count"] == 3
+    assert snapshot.derived_view["summary"]["backtest_cell_count"] == 19
     assert snapshot.derived_view["blockers"] == []
     compiled = service.compile(
         draft.graph_draft_id,
-        expected_revision=5,
+        expected_revision=snapshot.revision,
         actor_key="configuration_researcher",
         idempotency_key=uuid.uuid4(),
     )
@@ -802,35 +1038,27 @@ def test_explicit_configuration_axes_compile_exact_instances_and_branches() -> N
             row["parameter_preset_key"].removeprefix(f"{row['family_key']}__")
             for row in preset_rows
         )
-        branch_pair = (
-            connection.execute(
+        branch_ids = tuple(
+            connection.scalars(
                 text(
-                    "SELECT no_defense.compiled_strategy_branch_id AS baseline_branch_id,"
-                    "with_defense.compiled_strategy_branch_id AS subject_branch_id "
-                    "FROM strategy.v022_compiled_strategy_branch no_defense "
-                    "JOIN strategy.v022_compiled_strategy_branch with_defense "
-                    "ON with_defense.compiled_aggregation_instance_id="
-                    "no_defense.compiled_aggregation_instance_id "
-                    "AND with_defense.strategy_version_id=no_defense.strategy_version_id "
-                    "WHERE no_defense.compiled_research_graph_id=:graph "
-                    "AND no_defense.defense_version_id IS NULL "
-                    "AND with_defense.defense_version_id IS NOT NULL "
-                    "ORDER BY no_defense.branch_key LIMIT 1"
+                    "SELECT compiled_strategy_branch_id "
+                    "FROM strategy.v022_compiled_strategy_branch "
+                    "WHERE compiled_research_graph_id=:graph "
+                    "AND defense_version_id IS NULL "
+                    "ORDER BY branch_key LIMIT 2"
                 ),
                 {"graph": compiled.compiled_research_graph_id},
             )
-            .mappings()
-            .one()
         )
-    branch_id = branch_pair["subject_branch_id"]
-    baseline_branch_id = branch_pair["baseline_branch_id"]
+    assert len(branch_ids) == 2
+    baseline_branch_id, branch_id = branch_ids
     identities = ConfigurationSnapshotService(engine)
     configuration = identities.publish(
         compiled_strategy_branch_id=branch_id,
         execution_policy_document={"cost_policy": "linear_10bps_v1"},
         provenance_document={
             "graph_draft_id": str(draft.graph_draft_id),
-            "graph_draft_revision": 5,
+            "graph_draft_revision": snapshot.revision,
             "source": "first_publication",
         },
     )
@@ -932,17 +1160,17 @@ def test_explicit_configuration_axes_compile_exact_instances_and_branches() -> N
         comparison_scope="portfolio",
     )
     baseline_service = MatchedBaselineService(engine)
-    matched_baseline = baseline_service.publish(
+    baseline_assessment = baseline_service.publish(
         subject_result_evidence_snapshot_id=evidence.result_evidence_snapshot_id,
         baseline_kind="defense_none",
         assessment_version=1,
-        result_comparison_id=comparison.result_comparison_id,
+        reason_codes=("defense_retired",),
     )
-    matched_baseline_replay = baseline_service.publish(
+    baseline_assessment_replay = baseline_service.publish(
         subject_result_evidence_snapshot_id=evidence.result_evidence_snapshot_id,
         baseline_kind="defense_none",
         assessment_version=1,
-        result_comparison_id=comparison.result_comparison_id,
+        reason_codes=("defense_retired",),
     )
     missing_baseline = baseline_service.publish(
         subject_result_evidence_snapshot_id=evidence.result_evidence_snapshot_id,
@@ -950,13 +1178,6 @@ def test_explicit_configuration_axes_compile_exact_instances_and_branches() -> N
         assessment_version=1,
         reason_codes=("matched_baseline_missing",),
     )
-    with pytest.raises(ValueError, match="must point from Defense to none"):
-        baseline_service.publish(
-            subject_result_evidence_snapshot_id=baseline_evidence.result_evidence_snapshot_id,
-            baseline_kind="defense_none",
-            assessment_version=1,
-            result_comparison_id=comparison.result_comparison_id,
-        )
     product_service = ProductIdentityService(engine)
     product = product_service.publish_definition(
         product_key="v022_return_continuation_defended",
@@ -992,7 +1213,7 @@ def test_explicit_configuration_axes_compile_exact_instances_and_branches() -> N
             "state": "qualified",
             "comparison_id": str(comparison.result_comparison_id),
         },
-        evidence_artifact_ids=(comparison.artifact_id, matched_baseline.artifact_id),
+        evidence_artifact_ids=(comparison.artifact_id, baseline_assessment.artifact_id),
     )
     monitoring_v1 = product_service.publish_monitoring_policy_version(
         product_definition_id=product.product_definition_id,
@@ -1134,7 +1355,7 @@ def test_explicit_configuration_axes_compile_exact_instances_and_branches() -> N
             input_manifest_artifact_id=runtime_ids[0],
             aggregation_run_artifact_id=runtime_ids[1],
             strategy_target_artifact_id=runtime_ids[2],
-            defense_decision_artifact_id=runtime_ids[3],
+            defense_decision_artifact_id=None,
             merged_target_artifact_id=runtime_ids[4],
         ),
     )
@@ -1149,7 +1370,7 @@ def test_explicit_configuration_axes_compile_exact_instances_and_branches() -> N
             input_manifest_artifact_id=runtime_ids[0],
             aggregation_run_artifact_id=runtime_ids[1],
             strategy_target_artifact_id=runtime_ids[2],
-            defense_decision_artifact_id=runtime_ids[3],
+            defense_decision_artifact_id=None,
             merged_target_artifact_id=runtime_ids[4],
         ),
     )
@@ -1172,7 +1393,7 @@ def test_explicit_configuration_axes_compile_exact_instances_and_branches() -> N
                 input_manifest_artifact_id=runtime_ids[0],
                 aggregation_run_artifact_id=runtime_ids[1],
                 strategy_target_artifact_id=runtime_ids[2],
-                defense_decision_artifact_id=runtime_ids[3],
+                defense_decision_artifact_id=None,
                 merged_target_artifact_id=runtime_ids[4],
                 active_model_state_artifact_id=model_state.artifact_id,
             ),
@@ -1482,13 +1703,9 @@ def test_explicit_configuration_axes_compile_exact_instances_and_branches() -> N
             {"panel": panel.common_evaluation_panel_id},
         )
     engine.dispose()
-    assert graph["aggregation_instance_count"] == 3
-    assert graph["strategy_branch_count"] == 6
-    assert presets == (
-        "legacy_equal_vote_v1",
-        "legacy_weighted_vote_v1",
-        "signal_equal_v1",
-    )
+    assert graph["aggregation_instance_count"] == 1
+    assert graph["strategy_branch_count"] == 3
+    assert presets == ("signal_equal_v1",)
     assert direct_inputs == 1
     assert configuration.semantic_identity_document["direct_inputs"][0]["variant_key"] == (
         "return_continuation__w120"
@@ -1503,12 +1720,10 @@ def test_explicit_configuration_axes_compile_exact_instances_and_branches() -> N
     assert evidence_replay.reused is True
     assert evidence_replay.result_evidence_snapshot_id == evidence.result_evidence_snapshot_id
     assert comparison.classification == "controlled"
-    assert comparison.changed_dimensions == ("defense_package",)
-    assert matched_baseline.status == "matched"
-    assert matched_baseline.baseline_result_evidence_snapshot_id == (
-        baseline_evidence.result_evidence_snapshot_id
-    )
-    assert matched_baseline_replay.reused is True
+    assert comparison.changed_dimensions == ("strategy_selection",)
+    assert baseline_assessment.status == "missing"
+    assert baseline_assessment.baseline_result_evidence_snapshot_id is None
+    assert baseline_assessment_replay.reused is True
     assert missing_baseline.status == "missing"
     assert missing_baseline.baseline_result_evidence_snapshot_id is None
     assert execution_version.version_kind == "execution"
@@ -1577,16 +1792,14 @@ def test_explicit_configuration_axes_compile_exact_instances_and_branches() -> N
     assert monitoring_snapshot_v2.missing_decision_count == 1
     assert monitoring_replay.reused is True
     assert experiment_catalog_response.status_code == 200
-    assert len(experiment_catalog_response.json()["items"]) == 2
-    assert experiment_detail_response.status_code == 200
-    assert (
-        experiment_detail_response.json()["configuration"]["aggregation"]["execution_mode"]
-        == "deterministic"
-    )
-    assert (
-        experiment_detail_response.json()["configuration"]["direct_inputs"][0]["variant_key"]
-        == "return_continuation__w120"
-    )
+    # Evidence published outside an active Research Round remains directly
+    # readable for audit/Product lineage, but is not shown in the active-round
+    # experiment catalog.
+    assert experiment_catalog_response.json()["items"] == []
+    # This legacy identity-only fixture does not publish a typed Portfolio Cell
+    # runtime result, so it is intentionally excluded from the v0.22 backtest
+    # detail projection.
+    assert experiment_detail_response.status_code == 404
     assert product_catalog_response.status_code == 200
     assert product_catalog_response.json()["items"][0]["health"] == "watch"
     assert product_detail_response.status_code == 200

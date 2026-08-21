@@ -30,6 +30,7 @@ function QueueHarness({ prefix = "" }: { prefix?: string }) {
 function GraphRouteHarness() {
   return <GraphDraftProvider>
     <nav>
+      <Link to="/context">Assets</Link>
       <Link to="/processing-1">Layer 1</Link>
       <Link to="/processing-2">Layer 2</Link>
       <Link to="/processing-3">Layer 3</Link>
@@ -131,8 +132,10 @@ function derivedView(
         preset_key: "signal_equal_v1", name: "Signal equal weight",
         description: "Every direct signal receives equal weight.", version_number: 1,
         semantics: { weight_policy: "equal_direct_inputs" }, selected: true,
+        selectable: true, reason_codes: [],
       }],
       selected_parameter_presets: ["signal_equal_v1"],
+      internal_member_count: 0,
       accepted_input_count: selected ? 1 : 0,
     }],
     strategies: [{
@@ -626,6 +629,7 @@ function universeAssetCatalog(): AssetCatalogResponse {
     instrumentType: string,
     categoryKey: string,
     selectable = true,
+    v022CandidateSelectable = selectable,
   ): AssetCatalogResponse["items"][number] => ({
     security_id: securityId,
     asset_id: securityId,
@@ -647,6 +651,16 @@ function universeAssetCatalog(): AssetCatalogResponse {
     missing_requirements: [],
     canonical_data_available: true,
     selectable,
+    v022_candidate_selectable: v022CandidateSelectable,
+    v022_candidate_reason_codes: v022CandidateSelectable
+      ? []
+      : ["outside_frozen_candidate_dataset"],
+    v022_candidate_dataset_key: v022CandidateSelectable
+      ? (categoryKey === "stocks"
+        ? "us_sp500_historical_daily_free_research_v1"
+        : "us_etf_daily_market_canonical")
+      : null,
+    v022_candidate_dataset_version: v022CandidateSelectable ? 1 : null,
     data_inputs: [],
   });
   const items = [
@@ -654,6 +668,7 @@ function universeAssetCatalog(): AssetCatalogResponse {
     item("00000000-0000-4000-8000-000000000012", "IWD", "iShares Russell 1000 Value", "Equity ETF", "equity_etfs"),
     item("00000000-0000-4000-8000-000000000021", "AAPL", "Apple", "Common Stock", "stocks"),
     item("00000000-0000-4000-8000-000000000022", "MSFT", "Microsoft", "Common Stock", "stocks"),
+    item("00000000-0000-4000-8000-000000000023", "ALNY", "Alnylam", "Common Stock", "stocks", true, false),
     item("00000000-0000-4000-8000-000000000031", "SPX", "S&P 500 Index", "Index", "indices", false),
   ];
   return {
@@ -672,21 +687,60 @@ function universeAssetCatalog(): AssetCatalogResponse {
   };
 }
 
-test("Universe Builder replaces the candidate universe with one homogeneous stock selection", async () => {
+function snapshotWithAssetSelection(securityIds: string[]): GraphDraftSnapshotResponse {
+  const next = snapshot(false);
+  const catalog = universeAssetCatalog();
+  const byId = new Map(catalog.items.map((item) => [item.security_id, item]));
+  next.revision = 2;
+  next.asset_context = {
+    asset_context_key: "explicit_test_selection",
+    selection_kind: "explicit_security_selection",
+    members: securityIds.map((securityId, ordinal) => {
+      const item = byId.get(securityId);
+      if (!item) throw new Error(`Missing test asset ${securityId}`);
+      return {
+        ordinal,
+        security_id: securityId,
+        security_key: item.asset_key,
+        instrument_type: item.instrument_type,
+      };
+    }),
+  };
+  return next;
+}
+
+test("Universe Builder preserves the exact saved assets across downstream navigation", async () => {
   vi.spyOn(api, "allAssets").mockResolvedValue(universeAssetCatalog());
+  const expectedSecurityIds = [
+    "00000000-0000-4000-8000-000000000021",
+    "00000000-0000-4000-8000-000000000022",
+  ];
+  vi.mocked(api.applyGraphDraftEvent).mockResolvedValueOnce(
+    snapshotWithAssetSelection(expectedSecurityIds),
+  );
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter><GraphDraftProvider><GraphWorkspacePage view="context" /></GraphDraftProvider></MemoryRouter>
+      <MemoryRouter initialEntries={["/context"]}>
+        <Routes>
+          <Route element={<GraphRouteHarness />}>
+            <Route path="context" element={<GraphWorkspacePage view="context" />} />
+            <Route path="processing-1" element={<GraphWorkspacePage view={1} />} />
+          </Route>
+        </Routes>
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 
   expect(await screen.findByRole("heading", { name: "选择参与信号排名与持仓构建的资产" })).toBeInTheDocument();
   fireEvent.click(await screen.findByRole("checkbox", { name: /IWF/ }));
   fireEvent.click(screen.getByRole("checkbox", { name: /IWD/ }));
-  fireEvent.click(screen.getByRole("checkbox", { name: /AAPL/ }));
-  fireEvent.click(screen.getByRole("checkbox", { name: /MSFT/ }));
-  fireEvent.click(screen.getByRole("button", { name: "保存为新修订" }));
+  fireEvent.click(screen.getByRole("button", { name: "股票 / ADR" }));
+  expect(screen.getByRole("checkbox", { name: /ALNY/ })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "全选当前共同数据集" }));
+  expect(screen.getByRole("button", { name: "导出全部已选资产数据" })).toBeDisabled();
+  expect(screen.getByText("请先保存资产选择")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "保存资产选择" }));
 
   await waitFor(() => expect(api.applyGraphDraftEvent).toHaveBeenCalledWith(
     "11111111-1111-4111-8111-111111111111",
@@ -694,13 +748,108 @@ test("Universe Builder replaces the candidate universe with one homogeneous stoc
       expectedRevision: 1,
       eventType: "set_asset_selection",
       event: {
-        security_ids: [
-          "00000000-0000-4000-8000-000000000021",
-          "00000000-0000-4000-8000-000000000022",
-        ],
+        security_ids: expectedSecurityIds,
       },
     },
   ));
+  expect(await screen.findByText("资产选择已保存到版本 2")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "导出全部已选资产数据" })).toBeEnabled();
+
+  fireEvent.click(screen.getByRole("link", { name: "Layer 1" }));
+  expect(await screen.findByRole("heading", { level: 1, name: "加工层 1" })).toBeInTheDocument();
+  expect(screen.getByText("候选资产").parentElement).toHaveTextContent("2");
+  expect(api.applyGraphDraftEvent).toHaveBeenCalledTimes(1);
+
+  fireEvent.click(screen.getByRole("link", { name: "Assets" }));
+  expect(await screen.findByRole("checkbox", { name: /AAPL/ })).toBeChecked();
+  expect(screen.getByRole("checkbox", { name: /MSFT/ })).toBeChecked();
+  fireEvent.click(screen.getByRole("button", { name: "ETF / ETP" }));
+  expect(screen.getByRole("checkbox", { name: /IWF/ })).not.toBeChecked();
+  expect(screen.getByRole("checkbox", { name: /IWD/ })).not.toBeChecked();
+  expect(api.applyGraphDraftEvent).toHaveBeenCalledTimes(1);
+});
+
+test("saved Universe exposes a top-level full export action and reuses the preview request", async () => {
+  const saved = snapshotWithAssetSelection([
+    "00000000-0000-4000-8000-000000000021",
+    "00000000-0000-4000-8000-000000000022",
+  ]);
+  vi.mocked(api.graphDraftByKey).mockResolvedValue(saved);
+  vi.spyOn(api, "allAssets").mockResolvedValue(universeAssetCatalog());
+  vi.spyOn(api, "previewAssetDataExport").mockResolvedValue({
+    context: saved.context,
+    quality: { state: "warning" as const, codes: ["free_source_retrospective_prices"] },
+    graph_draft_id: saved.graph_draft_id,
+    graph_draft_revision: 2,
+    asset_registry_release_id: "00000000-0000-4000-8000-000000000091",
+    dataset_publication_id: "00000000-0000-4000-8000-000000000092",
+    dataset_gate_assessment_id: "00000000-0000-4000-8000-000000000093",
+    dataset_key: "us_sp500_free_research_frozen_v5_baseline",
+    dataset_version_number: 1,
+    price_semantics: "split_normalized_ohlcv_dividends_backward_total_return_v2",
+    asset_count: 2,
+    start_date: "2007-01-03",
+    end_date: "2026-06-30",
+    row_count: 9806,
+    estimated_bytes: 549136,
+    export_format: "parquet",
+    fields: ["close_adj"],
+    warning_codes: ["free_source_retrospective_prices"],
+    request_fingerprint: "a".repeat(64),
+  });
+  const completedJob = {
+    context: saved.context,
+    quality: { state: "ok" as const, codes: [] },
+    export_job_id: "00000000-0000-4000-8000-000000000094",
+    work_item_id: "00000000-0000-4000-8000-000000000095",
+    status: "completed" as const,
+    stage: "completed",
+    processed_rows: 9806,
+    processed_bytes: 400000,
+    total_rows: 9806,
+    estimated_bytes: 549136,
+    request_fingerprint: "a".repeat(64),
+    status_url: "/api/v2/v022/asset-data-exports/job",
+    download_url: "/api/v2/v022/asset-data-exports/job/download",
+    content_hash: "b".repeat(64),
+    byte_size: 400000,
+    filename: "assets.zip",
+    expires_at: "2026-08-28T00:00:00Z",
+    local_delivery_path: "C:\\Users\\tester\\Downloads\\MigratoryBirdExports\\assets.zip",
+    error_code: null,
+    error_message: null,
+  };
+  vi.spyOn(api, "createAssetDataExport").mockResolvedValue(completedJob);
+  vi.spyOn(api, "assetDataExportStatus").mockResolvedValue(completedJob);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter><GraphDraftProvider><GraphWorkspacePage view="context" /></GraphDraftProvider></MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+  const fullExportButton = await screen.findByRole("button", { name: "导出全部已选资产数据" });
+  await waitFor(() => expect(fullExportButton).toBeEnabled());
+  expect(screen.getByText("已保存 2 项 · 完整日期 · Parquet ZIP")).toBeInTheDocument();
+  fireEvent.click(fullExportButton);
+  const exactRequest = {
+    graphDraftId: saved.graph_draft_id,
+    graphDraftRevision: 2,
+    exportFormat: "parquet" as const,
+    startDate: undefined,
+    endDate: undefined,
+  };
+  await waitFor(() => expect(api.previewAssetDataExport).toHaveBeenCalledWith(exactRequest));
+  expect(await screen.findByText("9,806")).toBeInTheDocument();
+  expect(screen.getByText(/free_source_retrospective_prices/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "开始后台导出" }));
+  await waitFor(() => expect(api.createAssetDataExport).toHaveBeenCalledWith(exactRequest));
+  expect(await screen.findByText("导出状态：completed")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "下载校验后的 ZIP" })).toHaveAttribute(
+    "href",
+    completedJob.download_url,
+  );
 });
 
 test("final signal selection is persisted as a draft event and pinned", async () => {
@@ -821,7 +970,7 @@ test("strategy page embeds structural resource admission before compile", async 
   expect(screen.getByText("1 / 7")).toBeInTheDocument();
 });
 
-test("defense packages localize composed timing and allocation definitions", async () => {
+test("retired defense packages stay hidden even in an older persisted projection", async () => {
   vi.mocked(api.createGraphDraft).mockResolvedValue(snapshot(true));
   selectedState = true;
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -831,23 +980,13 @@ test("defense packages localize composed timing and allocation definitions", asy
     </QueryClientProvider>,
   );
 
-  expect(await screen.findByText("固定防御预算")).toBeInTheDocument();
-  expect(screen.getByText("标普 500 二百日均线分档防御")).toBeInTheDocument();
-  expect(screen.getByText("标普 500 二百日均线分档预算")).toBeInTheDocument();
-  expect(screen.getAllByText("标准长历史防御篮子", { selector: "strong" })).toHaveLength(2);
-  expect(screen.getByText("外侧严格、中间区间含边界", { exact: false })).toBeInTheDocument();
-  expect(screen.getByText("用标普 500 复权收盘价相对 200 日均线的位置判断市场状态", { exact: false })).toBeInTheDocument();
-  expect(screen.getAllByText("standard_defensive_basket_long_history_v1").length).toBeGreaterThan(0);
-  expect(screen.getAllByText("合成现金储备 · 40%")).toHaveLength(2);
-  expect(screen.getAllByText("仅探索 / 对齐研究")).toHaveLength(2);
+  expect(await screen.findByRole("heading", { name: "不启用防御" })).toBeInTheDocument();
+  expect(screen.queryByText("固定防御预算")).not.toBeInTheDocument();
+  expect(screen.queryByText("标普 500 二百日均线分档防御")).not.toBeInTheDocument();
+  expect(screen.queryByText("standard_defensive_basket_long_history_v1")).not.toBeInTheDocument();
   const cards = result.container.querySelectorAll(".defense-package-card");
+  expect(cards).toHaveLength(1);
   expect(cards[0]).toHaveTextContent("不启用防御");
-  const ma200 = Array.from(cards).find((card) => card.textContent?.includes(
-    "ma200_tiered_defense",
-  ));
-  expect(ma200).not.toHaveTextContent("Ma200 Tiered Defense");
-  expect(ma200).not.toHaveTextContent("Market moving-average tiered budget");
-  expect(ma200?.querySelector("button")).toBeEnabled();
 });
 
 test("strategy families show selected presets first and persist one exact preset-set event", async () => {
@@ -1005,6 +1144,32 @@ test("a successful compile navigates directly to experiment confirmation", async
     selection_fingerprint: "b".repeat(64),
     reused: false,
   });
+  const submitBatch = vi.spyOn(api, "submitGraphSuiteLaunchBatch")
+    .mockResolvedValue({
+      context: { api_version: "v2", system_version: "0.22.0", read_only: false },
+      quality: { state: "ok", codes: [] },
+      contract_version: "v0.22.0",
+      suite_launch_batch_id: "99999999-9999-4999-8999-999999999999",
+      source_graph_draft_id: "11111111-1111-4111-8111-111111111111",
+      source_graph_draft_revision: 2,
+      batch_fingerprint: "9".repeat(64),
+      status: "submitted",
+      children: (["weekly", "monthly"] as const).map((frequency) => ({
+        frequency,
+        graph_draft_id: "11111111-1111-4111-8111-111111111111",
+        graph_draft_revision: 2,
+        compiled_research_graph_id: "44444444-4444-4444-8444-444444444444",
+        research_suite_id: frequency === "weekly"
+          ? "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+          : "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        status: "not_started" as const,
+        total: 0,
+        terminal: 0,
+        status_counts: {},
+        complete: false,
+      })),
+      reused: false,
+    });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
@@ -1028,8 +1193,19 @@ test("a successful compile navigates directly to experiment confirmation", async
     name: "Confirm configuration and start",
   })).toBeInTheDocument();
   await waitFor(() => expect(
-    screen.getByRole("button", { name: "Start experiment" }),
+    screen.getByRole("button", { name: "Start 2 frequency experiments" }),
   ).toBeEnabled());
+  expect(screen.getByRole("checkbox", { name: "Weekly" })).toBeChecked();
+  expect(screen.getByRole("checkbox", { name: "Monthly" })).toBeChecked();
+  fireEvent.click(screen.getByRole("button", {
+    name: "Start 2 frequency experiments",
+  }));
+  await waitFor(() => expect(submitBatch).toHaveBeenCalledWith(expect.objectContaining({
+    graphDraftId: "11111111-1111-4111-8111-111111111111",
+    graphDraftRevision: 2,
+    compiledResearchGraphId: "44444444-4444-4444-8444-444444444444",
+    frequencies: ["weekly", "monthly"],
+  })));
 });
 
 test("experiment launch cannot create a Suite while the runtime is unavailable", async () => {
@@ -1064,7 +1240,7 @@ test("experiment launch cannot create a Suite while the runtime is unavailable",
     selection_fingerprint: "b".repeat(64),
     reused: true,
   });
-  const submit = vi.spyOn(api, "submitGraphSuite");
+  const submit = vi.spyOn(api, "submitGraphSuiteLaunchBatch");
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
@@ -1075,7 +1251,9 @@ test("experiment launch cannot create a Suite while the runtime is unavailable",
   );
 
   expect(await screen.findByText("Backtest runtime is not ready")).toBeInTheDocument();
-  const start = screen.getByRole("button", { name: "Start experiment" });
+  const start = screen.getByRole("button", {
+    name: "Start 2 frequency experiments",
+  });
   expect(start).toBeDisabled();
   fireEvent.click(start);
   expect(submit).not.toHaveBeenCalled();
@@ -1115,7 +1293,7 @@ test("a partial execution-context identity never marks a compile as current", as
   expect(screen.queryByText("f".repeat(64))).not.toBeInTheDocument();
 });
 
-test("a composed defense compile is current only with its exact defense context", async () => {
+test("a stale selected defense must be cleared before compiling", async () => {
   await i18n.changeLanguage("en");
   vi.mocked(api.createGraphDraft).mockResolvedValue(snapshot(true, false, "fixed20_defense"));
   selectedState = true;
@@ -1147,10 +1325,17 @@ test("a composed defense compile is current only with its exact defense context"
   const compile = await screen.findByRole("button", {
     name: "Compile the whole research graph",
   });
+  expect(compile).toBeDisabled();
+  expect(screen.getByText("The prior defense package is retired")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Use no defense" }));
+  await waitFor(() => expect(api.applyGraphDraftEvent).toHaveBeenCalledWith(
+    "11111111-1111-4111-8111-111111111111",
+    expect.objectContaining({ eventType: "clear_defenses", event: {} }),
+  ));
   await waitFor(() => expect(compile).toBeEnabled());
   fireEvent.click(compile);
   await waitFor(() => expect(api.compileGraphDraft).toHaveBeenCalledTimes(1));
-  expect(screen.queryByText("f".repeat(64))).not.toBeInTheDocument();
+  expect(screen.queryByText("fixed20_defense")).not.toBeInTheDocument();
 });
 
 test("a paused mutation queue keeps whole-graph compilation disabled", async () => {
@@ -1167,7 +1352,7 @@ test("a paused mutation queue keeps whole-graph compilation disabled", async () 
 
   const compile = await screen.findByRole("button", { name: "编译整个研究图" });
   await waitFor(() => expect(compile).toBeEnabled());
-  fireEvent.click(screen.getAllByRole("button", { name: "加入防御分支" })[0]);
+  fireEvent.click(screen.getByRole("button", { name: "使用不防御" }));
   await waitFor(() => expect(compile).toBeDisabled());
   expect(await screen.findByText("stale revision")).toBeInTheDocument();
 });
@@ -1248,7 +1433,7 @@ test("a confirmed revision is broadcast and reloaded by another tab", async () =
   expect(api.graphDraft).toHaveBeenCalled();
 });
 
-test("aggregation presets and defense variants are persisted as explicit events", async () => {
+test("aggregation presets and the no-defense reset are persisted as explicit events", async () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const result = render(
     <QueryClientProvider client={client}>
@@ -1275,13 +1460,178 @@ test("aggregation presets and defense variants are persisted as explicit events"
     </QueryClientProvider>,
   );
   await screen.findByRole("heading", { name: "策略与防御" });
-  fireEvent.click(screen.getAllByRole("button", { name: "加入防御分支" })[0]);
+  fireEvent.click(screen.getByRole("button", { name: "使用不防御" }));
   await waitFor(() => expect(api.applyGraphDraftEvent).toHaveBeenCalledWith(
     "11111111-1111-4111-8111-111111111111",
     expect.objectContaining({
       expectedRevision: 2,
-      eventType: "select_defense",
-      event: { defense_key: "fixed20_defense" },
+      eventType: "clear_defenses",
+      event: {},
+    }),
+  ));
+});
+
+test("legacy hierarchical recipes are disabled before compile when inputs do not match", async () => {
+  const unavailable = snapshot(true);
+  const baseAggregation = unavailable.derived_view.aggregations[0];
+  unavailable.derived_view.aggregations = [{
+    ...baseAggregation,
+    family_key: "hierarchical_weighted_mean",
+    name: "Hierarchical weighted mean",
+    selected: true,
+    parameter_presets: ["legacy_dimension_equal_v1"],
+    selected_parameter_presets: [],
+    parameter_preset_definitions: [{
+      preset_key: "legacy_dimension_equal_v1",
+      name: "Legacy dimension equal weight",
+      description: "Only exact migrated signal sets are supported.",
+      version_number: 1,
+      semantics: { weight_policy: "dimension_equal" },
+      selected: false,
+      selectable: false,
+      reason_codes: ["aggregation_recipe_unavailable"],
+    }],
+  }];
+  unavailable.derived_view.blockers = [{
+    layer: "aggregation",
+    object_key: "hierarchical_weighted_mean:legacy_dimension_equal_v1",
+    reason_codes: ["aggregation_recipe_unavailable"],
+    feature_keys: ["return_continuation__w120"],
+  }];
+  vi.mocked(api.createGraphDraft).mockResolvedValue(unavailable);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter><GraphDraftProvider><GraphWorkspacePage view="aggregation" /></GraphDraftProvider></MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+  expect(await screen.findByRole("heading", { name: "分层加权平均" })).toBeInTheDocument();
+  expect(screen.getByRole("checkbox", { name: "legacy_dimension_equal_v1" })).toBeDisabled();
+  expect(screen.getByText("当前信号组合没有对应的已发布聚合方案")).toBeInTheDocument();
+  expect(screen.getByText("选择聚合方案（必选）")).toBeInTheDocument();
+});
+
+test("native hierarchical recipe is localized and selectable when taxonomy accepts inputs", async () => {
+  const available = snapshot(true);
+  const baseAggregation = available.derived_view.aggregations[0];
+  available.derived_view.aggregations = [{
+    ...baseAggregation,
+    family_key: "hierarchical_weighted_mean",
+    name: "Hierarchical weighted mean",
+    selected: true,
+    parameter_presets: ["active_dimension_equal_component_equal_v1"],
+    selected_parameter_presets: [],
+    parameter_preset_definitions: [{
+      preset_key: "active_dimension_equal_component_equal_v1",
+      name: "Native equal dimensions and components",
+      description: "Equal active dimensions and equal selected signals inside each dimension.",
+      version_number: 1,
+      semantics: {
+        dimension_weight_policy: "equal_active_dimensions",
+        component_weight_policy: "equal_selected_components",
+      },
+      selected: false,
+      selectable: true,
+      reason_codes: [],
+    }],
+  }];
+  vi.mocked(api.createGraphDraft).mockResolvedValue(available);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter><GraphDraftProvider><GraphWorkspacePage view="aggregation" /></GraphDraftProvider></MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+  expect(await screen.findByText("原生维度与维度内信号双层等权")).toBeInTheDocument();
+  const preset = screen.getByRole("checkbox", {
+    name: "active_dimension_equal_component_equal_v1",
+  });
+  expect(preset).toBeEnabled();
+  fireEvent.click(preset);
+  await waitFor(() => expect(api.applyGraphDraftEvent).toHaveBeenCalledWith(
+    "11111111-1111-4111-8111-111111111111",
+    expect.objectContaining({
+      eventType: "set_aggregation_parameter_presets",
+      event: {
+        family_key: "hierarchical_weighted_mean",
+        preset_keys: ["active_dimension_equal_component_equal_v1"],
+      },
+    }),
+  ));
+});
+
+test("supervised aggregation persists explicit target and training member selections", async () => {
+  const supervised = snapshot(true);
+  const baseAggregation = supervised.derived_view.aggregations[0];
+  supervised.derived_view.aggregations = [{
+    ...baseAggregation,
+    family_key: "ols_cross_sectional_regression",
+    name: "OLS cross-sectional regression",
+    execution_mode: "supervised",
+    selected: true,
+    parameter_presets: [],
+    parameter_preset_definitions: [],
+    selected_parameter_presets: [],
+    targets: [{
+      key: "forward_rank_h5",
+      name: "Forward H5 rank",
+      description: "Five-session forward cross-sectional rank.",
+      version_number: 1,
+      semantics: { horizon_sessions: 5 },
+      selected: false,
+    }],
+    selected_targets: [],
+    training_presets: [{
+      key: "expanding_daily_ols_v1",
+      name: "Expanding daily OLS",
+      description: "Strict expanding walk-forward OLS.",
+      version_number: 1,
+      semantics: { random_split: false },
+      selected: false,
+    }],
+    selected_training_presets: [],
+  }];
+  vi.mocked(api.createGraphDraft).mockResolvedValue(supervised);
+  vi.mocked(api.applyGraphDraftEvent).mockResolvedValue(supervised);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter><GraphDraftProvider><GraphWorkspacePage view="aggregation" /></GraphDraftProvider></MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+  expect(await screen.findByText("OLS 横截面线性回归")).toBeInTheDocument();
+  expect(screen.getByText("未来 5 个交易日横截面排名")).toBeInTheDocument();
+  expect(screen.getByText("扩展窗口日频 OLS")).toBeInTheDocument();
+  expect(screen.getByText(/恰好 5 个完整交易日/)).toBeInTheDocument();
+  expect(screen.getByText(/确定性的扩展窗口 OLS/)).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("checkbox", { name: "forward_rank_h5" }));
+  await waitFor(() => expect(api.applyGraphDraftEvent).toHaveBeenCalledWith(
+    "11111111-1111-4111-8111-111111111111",
+    expect.objectContaining({
+      eventType: "set_aggregation_targets",
+      event: {
+        family_key: "ols_cross_sectional_regression",
+        target_keys: ["forward_rank_h5"],
+      },
+    }),
+  ));
+
+  fireEvent.click(screen.getByRole("checkbox", { name: "expanding_daily_ols_v1" }));
+  await waitFor(() => expect(api.applyGraphDraftEvent).toHaveBeenCalledWith(
+    "11111111-1111-4111-8111-111111111111",
+    expect.objectContaining({
+      eventType: "set_aggregation_training_presets",
+      event: {
+        family_key: "ols_cross_sectional_regression",
+        preset_keys: ["expanding_daily_ols_v1"],
+      },
     }),
   ));
 });

@@ -40,6 +40,24 @@ const neutralNavigation = [
   },
 ] as const;
 
+function buildNavigationSearch(
+  locationSearch: string,
+  language: SupportedLanguage,
+  frequency: "weekly" | "monthly",
+) {
+  const current = new URLSearchParams(locationSearch);
+  const params = new URLSearchParams({
+    lang: language,
+    frequency,
+    contract: "v0.22",
+  });
+  const launchBatchId = current.get("launch_batch");
+  const graphSuiteId = current.get("graph_suite");
+  if (launchBatchId) params.set("launch_batch", launchBatchId);
+  else if (graphSuiteId) params.set("graph_suite", graphSuiteId);
+  return `?${params.toString()}`;
+}
+
 export function AppShell() {
   const { t, i18n } = useTranslation();
   const location = useLocation();
@@ -49,7 +67,7 @@ export function AppShell() {
   const language = (i18n.resolvedLanguage ?? "zh-CN") as SupportedLanguage;
   const requestedFrequency = new URLSearchParams(location.search).get("frequency");
   const frequency = requestedFrequency === "monthly" ? "monthly" : "weekly";
-  const navigationSearch = `?lang=${language}&frequency=${frequency}&contract=v0.22`;
+  const navigationSearch = buildNavigationSearch(location.search, language, frequency);
   const navigation = neutralMode
     ? neutralNavigation
     : v022Navigation(previewMode ? "/workspace-v022" : "");

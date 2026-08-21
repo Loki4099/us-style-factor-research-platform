@@ -267,8 +267,8 @@ def test_empty_database_migrates_to_one_clean_v022_m1_head() -> None:
     psycopg_url = _reset()
     assert DATABASE_URL is not None
     status = database_status(DATABASE_URL)
-    assert status.current_revision == "20260814_93_v022_diag_lineage"
-    assert status.head_revisions == ("20260814_93_v022_diag_lineage",)
+    assert status.current_revision == "20260821_142_asset_export"
+    assert status.head_revisions == ("20260821_142_asset_export",)
     assert status.present_schemas == SCHEMA_NAMES
     assert status.missing_schemas == ()
 
@@ -715,7 +715,7 @@ def test_m79_downgrade_fails_closed_with_evaluation_context_identity() -> None:
     with pytest.raises(Exception, match="published runtime identities exist"):
         downgrade_database(DATABASE_URL, "20260812_78_v022_snapshot_ctx")
     assert database_status(DATABASE_URL).current_revision == (
-        "20260814_93_v022_diag_lineage"
+        "20260821_142_asset_export"
     )
 
 
@@ -723,6 +723,10 @@ def test_m79_downgrade_fails_closed_with_evaluation_context_identity() -> None:
 @pytest.mark.skipif(not DATABASE_URL, reason="STYLE_ROTATION_TEST_DATABASE_URL is not set")
 def test_runtime_plan_rejects_non_exact_or_non_nested_date_ranges() -> None:
     psycopg_url = _reset()
+    # Exercise the M79 range validator without the later M99 cohort trigger
+    # intentionally taking precedence for unbound suites.
+    assert DATABASE_URL is not None
+    downgrade_database(DATABASE_URL, "20260816_98_v022_eval_cohort")
     with psycopg.connect(psycopg_url) as connection:
         connection.execute("SET session_replication_role=replica")
         plan_id = uuid.uuid4()
@@ -788,6 +792,11 @@ def test_runtime_plan_rejects_non_exact_or_non_nested_date_ranges() -> None:
 @pytest.mark.skipif(not DATABASE_URL, reason="STYLE_ROTATION_TEST_DATABASE_URL is not set")
 def test_evaluation_context_rejects_drifted_pit_document_projection() -> None:
     psycopg_url = _reset()
+    # Isolate the original document-projection invariant. M82 adds a stricter
+    # Data Bundle prerequisite which otherwise rejects this legacy fixture
+    # before the document validator can be observed.
+    assert DATABASE_URL is not None
+    downgrade_database(DATABASE_URL, "20260812_81_v022_reserve_schema")
     context_fingerprint = _fingerprint("invalid-context-document")
     artifact_id = uuid.uuid4()
     with psycopg.connect(psycopg_url) as connection:
@@ -920,6 +929,10 @@ def test_research_cell_binding_rejects_wrong_policy_or_ordinal_context() -> None
 @pytest.mark.skipif(not DATABASE_URL, reason="STYLE_ROTATION_TEST_DATABASE_URL is not set")
 def test_portfolio_cell_work_spec_rejects_insufficient_evaluation_coverage() -> None:
     psycopg_url = _reset()
+    # This fixture models the composed-context M79 contract. M141's simple
+    # runtime guard is a separate invariant and would reject the fixture first.
+    assert DATABASE_URL is not None
+    downgrade_database(DATABASE_URL, "20260821_140_gate_import")
     ids = {key: uuid.uuid4() for key in (
         "plan", "plan_artifact", "suite", "graph", "run", "suite_binding",
         "risk_context", "catalog_release", "contract_strategy", "contract_defense",
@@ -1306,7 +1319,7 @@ def test_migration_can_downgrade_to_base_and_upgrade_again() -> None:
 
     upgrade_database(DATABASE_URL)
     upgraded = database_status(DATABASE_URL)
-    assert upgraded.current_revision == "20260814_93_v022_diag_lineage"
+    assert upgraded.current_revision == "20260821_142_asset_export"
     assert upgraded.missing_schemas == ()
 
 

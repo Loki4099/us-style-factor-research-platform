@@ -12,6 +12,7 @@ import {
 import {
   FormulaDisplay,
   researchLabel,
+  researchDescription,
   researchRationale,
 } from "../components/ResearchText";
 import {
@@ -36,6 +37,17 @@ interface AggregationPresetDefinition {
   version_number: number;
   semantics: Record<string, unknown>;
   selected: boolean;
+  selectable: boolean;
+  reason_codes: string[];
+}
+
+interface AggregationAxisDefinition {
+  key: string;
+  name: string;
+  description: string;
+  version_number: number;
+  semantics: Record<string, unknown>;
+  selected: boolean;
 }
 
 type ExplainedAggregationOption = GraphAggregationOption & {
@@ -51,6 +63,11 @@ type ExplainedAggregationOption = GraphAggregationOption & {
   missing_policy?: Record<string, unknown>;
   tie_policy?: Record<string, unknown>;
   parameter_preset_definitions?: AggregationPresetDefinition[];
+  targets?: AggregationAxisDefinition[];
+  selected_targets?: string[];
+  training_presets?: AggregationAxisDefinition[];
+  selected_training_presets?: string[];
+  internal_member_count?: number;
 };
 
 interface StrategyParameterPresetOption {
@@ -114,7 +131,15 @@ export function GraphWorkspacePage({ view }: { view: GraphWorkspaceView }) {
     "all" | "ready" | "requires_ancestors" | "hard_incompatible"
   >("all");
   const handledViewConflict = useRef<unknown>(null);
-  const data = graph.derived;
+  // The current v0.22 research mainline intentionally exposes only the
+  // no-defense branch. Filtering here also protects users opening an older
+  // persisted Draft projection that still contains retired defense cards.
+  const data = graph.derived
+    ? { ...graph.derived, defenses: graph.derived.defenses.filter((item) => item.variant_key === "none") }
+    : undefined;
+  const retiredDefenseSelected = graph.derived?.defenses.some((item) => (
+    item.selected && item.variant_key !== "none"
+  )) ?? false;
   const frequencyValue = graph.snapshot?.intent?.frequency;
   const frequency = frequencyValue === "weekly" || frequencyValue === "monthly"
     ? frequencyValue
@@ -220,6 +245,14 @@ export function GraphWorkspacePage({ view }: { view: GraphWorkspaceView }) {
     if (mutationDisabled) return;
     void graph.setAggregationPresets(familyKey, next);
   };
+  const changeAggregationTargets = (familyKey: string, next: string[]) => {
+    if (mutationDisabled) return;
+    void graph.setAggregationTargets(familyKey, next);
+  };
+  const changeAggregationTrainingPresets = (familyKey: string, next: string[]) => {
+    if (mutationDisabled) return;
+    void graph.setAggregationTrainingPresets(familyKey, next);
+  };
 
   return <div className="page graph-workspace-page">
     <header className="page-heading graph-workspace-heading">
@@ -271,7 +304,9 @@ export function GraphWorkspacePage({ view }: { view: GraphWorkspaceView }) {
     </section> : null}
 
     {graph.error ? <section className="graph-message error">
-      <strong>{chinese ? "研究配置保存失败" : "Research configuration failed"}</strong>
+      <strong>{view === "launch"
+        ? (chinese ? "实验启动失败" : "Experiment launch failed")
+        : (chinese ? "研究配置保存失败" : "Research configuration failed")}</strong>
       <span>{graph.error}</span>
       {graph.queuePaused ? <button type="button" onClick={() => void graph.reload()}>{chinese ? "重新加载并继续队列" : "Reload and resume queue"}</button> : null}
     </section> : null}
@@ -308,8 +343,12 @@ export function GraphWorkspacePage({ view }: { view: GraphWorkspaceView }) {
       onInspect={setInspected}
       />
     </> : null}
-    {view === "aggregation" && data ? <AggregationPanel data={data} selected={aggregations} onChange={changeAggregation} onPresetChange={changeAggregationPresets} chinese={chinese} /> : null}
+    {view === "aggregation" && data ? <AggregationPanel data={data} selected={aggregations} onChange={changeAggregation} onPresetChange={changeAggregationPresets} onTargetChange={changeAggregationTargets} onTrainingChange={changeAggregationTrainingPresets} chinese={chinese} /> : null}
     {view === "strategy" && data ? <div className="graph-strategy-flow">
+      {retiredDefenseSelected ? <section className="graph-error">
+        <strong>{chinese ? "旧防御方案已退役" : "The prior defense package is retired"}</strong>
+        <span>{chinese ? "请点击下方“使用不防御”保存当前主线配置，然后重新编译。" : "Use the no-defense action below to save the supported mainline before compiling again."}</span>
+      </section> : null}
       <ReviewPanel
         data={data}
         chinese={chinese}
@@ -323,7 +362,7 @@ export function GraphWorkspacePage({ view }: { view: GraphWorkspaceView }) {
         onProceed={() => navigate(location.pathname.startsWith("/workspace-v022/")
           ? `/workspace-v022/launch${location.search}`
           : `/experiment-launch${location.search}`)}
-        disabled={mutationDisabled}
+        disabled={mutationDisabled || retiredDefenseSelected}
         compiledFingerprint={currentCompileFingerprint}
       />
       <StrategyDefensePanel
@@ -334,7 +373,6 @@ export function GraphWorkspacePage({ view }: { view: GraphWorkspaceView }) {
         onSelectAllStrategies={() => void graph.selectAllStrategies()}
         onClearStrategies={() => void graph.clearStrategies()}
         onDefense={(key, selected) => void graph.toggleDefense(key, selected)}
-        onSelectAllDefenses={() => void graph.selectAllDefenses()}
         onClearDefenses={() => void graph.clearDefenses()}
       />
     </div> : null}
@@ -351,10 +389,11 @@ export function GraphWorkspacePage({ view }: { view: GraphWorkspaceView }) {
       onBack={() => navigate(location.pathname.startsWith("/workspace-v022/")
         ? `/workspace-v022/strategy${location.search}`
         : `/strategy-configuration${location.search}`)}
-      onStart={() => void graph.submitSuite().then((suite) => {
-        if (!suite) return;
-        const params = new URLSearchParams();
-        params.set("graph_suite", suite.research_suite_id);
+      onStart={(frequencies) => void graph.submitLaunchBatch(frequencies).then((batch) => {
+        if (!batch) return;
+        const params = new URLSearchParams(location.search);
+        params.delete("graph_suite");
+        params.set("launch_batch", batch.suite_launch_batch_id);
         params.set("contract", "v0.22");
         navigate(`/experiments?${params.toString()}`);
       })}
@@ -371,13 +410,23 @@ export function GraphWorkspacePage({ view }: { view: GraphWorkspaceView }) {
       chinese={chinese}
       busy={graph.busy}
       onCancel={() => setResetOpen(false)}
-      onConfirm={() => void graph.resetCurrentResearch().then(() => setResetOpen(false))}
+      onConfirm={() => void graph.resetCurrentResearch().then(() => {
+        setResetOpen(false);
+        navigate("/workspace-v022/context", { replace: true });
+      })}
     /> : null}
   </div>;
 }
 
 function Metric({ label, value }: { label: string; value: string | number }) {
   return <div><span>{label}</span><strong>{value}</strong></div>;
+}
+
+function formatBytes(value: number) {
+  if (value < 1024) return `${value} B`;
+  if (value < 1024 ** 2) return `${(value / 1024).toFixed(1)} KiB`;
+  if (value < 1024 ** 3) return `${(value / 1024 ** 2).toFixed(1)} MiB`;
+  return `${(value / 1024 ** 3).toFixed(2)} GiB`;
 }
 
 type AssetCatalogItem = Awaited<ReturnType<typeof api.allAssets>>["items"][number];
@@ -388,6 +437,20 @@ function UniverseBuilder({ chinese }: { chinese: boolean }) {
   const graph = useGraphDraft();
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<AssetFilter | null>(null);
+  const [savingSelection, setSavingSelection] = useState(false);
+  const [saveResult, setSaveResult] = useState<"idle" | "saved" | "failed">("idle");
+  const [exportFormat, setExportFormat] = useState<"parquet" | "csv">("parquet");
+  const [exportStart, setExportStart] = useState("");
+  const [exportEnd, setExportEnd] = useState("");
+  const [exportPreview, setExportPreview] = useState<Awaited<
+    ReturnType<typeof api.previewAssetDataExport>
+  > | null>(null);
+  const [previewedExportInput, setPreviewedExportInput] = useState<Parameters<
+    typeof api.previewAssetDataExport
+  >[0] | null>(null);
+  const [exportJobId, setExportJobId] = useState<string | null>(null);
+  const [exportBusy, setExportBusy] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
   const currentIds = useMemo(() => assetContextMemberIds(graph.snapshot?.asset_context), [
     graph.snapshot?.asset_context,
   ]);
@@ -398,6 +461,10 @@ function UniverseBuilder({ chinese }: { chinese: boolean }) {
   });
   const selectedIds = selectionDraft.key === currentKey ? selectionDraft.ids : currentIds;
   const setSelectedIds = (next: string[] | ((current: string[]) => string[])) => {
+    setSaveResult("idle");
+    setExportPreview(null);
+    setPreviewedExportInput(null);
+    setExportError(null);
     setSelectionDraft({
       key: currentKey,
       ids: typeof next === "function" ? next(selectedIds) : next,
@@ -409,6 +476,22 @@ function UniverseBuilder({ chinese }: { chinese: boolean }) {
     enabled: Boolean(graph.snapshot),
     retry: false,
   });
+  const exportStatus = useQuery({
+    queryKey: ["asset-data-export", exportJobId],
+    queryFn: () => api.assetDataExportStatus(exportJobId!),
+    enabled: Boolean(exportJobId),
+    refetchInterval: (query) => {
+      const status = query.state.data?.status;
+      return status && ["completed", "failed", "cancelled"].includes(status) ? false : 2_000;
+    },
+    retry: false,
+  });
+  const exportInProgress = ["queued", "running"].includes(exportStatus.data?.status ?? "");
+  const activeExportPreview = previewedExportInput && graph.snapshot
+    && previewedExportInput.graphDraftId === graph.snapshot.graph_draft_id
+    && previewedExportInput.graphDraftRevision === graph.snapshot.revision
+    ? exportPreview
+    : null;
   const items = useMemo(() => assets.data?.items ?? [], [assets.data?.items]);
   const byId = useMemo(() => new Map(items.map((item) => [item.security_id, item])), [items]);
   const selectedGroup = selectedIds
@@ -430,6 +513,62 @@ function UniverseBuilder({ chinese }: { chinese: boolean }) {
       .some((value) => value.toLocaleLowerCase().includes(needle));
   });
   const changed = [...selectedIds].sort().join("|") !== [...currentIds].sort().join("|");
+  const saveSelection = async () => {
+    setSavingSelection(true);
+    setSaveResult("idle");
+    const saved = await graph.setAssetSelection(selectedIds);
+    setSaveResult(saved ? "saved" : "failed");
+    setSavingSelection(false);
+  };
+  const exportInput = (
+    format: "parquet" | "csv" = exportFormat,
+    startDate = exportStart,
+    endDate = exportEnd,
+  ) => ({
+    graphDraftId: graph.snapshot!.graph_draft_id,
+    graphDraftRevision: graph.snapshot!.revision,
+    exportFormat: format,
+    startDate: startDate || undefined,
+    endDate: endDate || undefined,
+  });
+  const previewExport = async (input = exportInput()) => {
+    if (!graph.snapshot) return;
+    setExportBusy(true);
+    setExportError(null);
+    try {
+      const preview = await api.previewAssetDataExport(input);
+      setPreviewedExportInput(input);
+      setExportPreview(preview);
+    } catch (error) {
+      setExportPreview(null);
+      setPreviewedExportInput(null);
+      setExportError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setExportBusy(false);
+    }
+  };
+  const previewFullExport = async () => {
+    if (!graph.snapshot) return;
+    setExportFormat("parquet");
+    setExportStart("");
+    setExportEnd("");
+    await previewExport(exportInput("parquet", "", ""));
+    window.requestAnimationFrame(() => document.getElementById("asset-data-export")
+      ?.scrollIntoView?.({ behavior: "smooth", block: "start" }));
+  };
+  const startExport = async () => {
+    if (!graph.snapshot || !activeExportPreview || !previewedExportInput) return;
+    setExportBusy(true);
+    setExportError(null);
+    try {
+      const job = await api.createAssetDataExport(previewedExportInput);
+      setExportJobId(job.export_job_id);
+    } catch (error) {
+      setExportError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setExportBusy(false);
+    }
+  };
   const selectedLabel = selectedGroup === "stock"
     ? (chinese ? "股票 / ADR" : "Stocks / ADRs")
     : selectedGroup === "fund"
@@ -460,6 +599,21 @@ function UniverseBuilder({ chinese }: { chinese: boolean }) {
         <span>{chinese ? "当前候选类型" : "Candidate type"}</span>
         <strong>{selectedLabel}</strong>
         <code>{selectedIds.length} {chinese ? "项" : "assets"}</code>
+        <button
+          type="button"
+          className="asset-export-primary-action"
+          disabled={changed || !currentIds.length || exportBusy || exportInProgress}
+          onClick={() => void previewFullExport()}
+        >{exportInProgress
+            ? (chinese ? "导出任务进行中" : "Export in progress")
+            : exportBusy
+              ? (chinese ? "正在检查导出范围…" : "Checking export scope…")
+              : (chinese ? "导出全部已选资产数据" : "Export all selected asset data")}</button>
+        <small>{changed
+          ? (chinese ? "请先保存资产选择" : "Save the asset selection first")
+          : (chinese
+              ? `已保存 ${currentIds.length} 项 · 完整日期 · Parquet ZIP`
+              : `${currentIds.length} saved · full history · Parquet ZIP`)}</small>
       </div>
     </header>
 
@@ -475,7 +629,7 @@ function UniverseBuilder({ chinese }: { chinese: boolean }) {
       </label>
       <nav aria-label={chinese ? "资产类型" : "Asset type"}>
         {([
-          ["eligible", chinese ? "全部可执行" : "All executable"],
+          ["eligible", chinese ? "当前共同数据集可选" : "Selectable in the shared dataset"],
           ["stock", chinese ? "股票 / ADR" : "Stocks / ADRs"],
           ["fund", chinese ? "ETF / ETP" : "ETFs / ETPs"],
           ["other", chinese ? "参考与后续资产" : "Reference / future"],
@@ -493,7 +647,7 @@ function UniverseBuilder({ chinese }: { chinese: boolean }) {
           onClick={() => setSelectedIds(items
             .filter((item) => isV022Candidate(item) && candidateGroup(item) === activeCandidateGroup)
             .map((item) => item.security_id))}
-        >{chinese ? "全选当前合法类别" : "Select all eligible in type"}</button>
+        >{chinese ? "全选当前共同数据集" : "Select the shared executable dataset"}</button>
         <button
           type="button"
           disabled={!selectedIds.length || graph.busy || graph.locked}
@@ -504,11 +658,77 @@ function UniverseBuilder({ chinese }: { chinese: boolean }) {
         </button>
         <button
           type="button"
-          disabled={!changed || selectedIds.length < 2 || graph.busy || graph.locked}
-          onClick={() => void graph.setAssetSelection(selectedIds)}
-        >{graph.busy ? (chinese ? "正在冻结…" : "Freezing…") : (chinese ? "保存为新修订" : "Save as new revision")}</button>
+          disabled={!changed || selectedIds.length < 2 || graph.busy || graph.locked || savingSelection}
+          onClick={() => void saveSelection()}
+        >{savingSelection || graph.busy
+            ? (chinese ? "正在保存…" : "Saving…")
+            : (chinese ? "保存资产选择" : "Save asset selection")}</button>
       </div>
+      <p className="universe-save-note" role="status" aria-live="polite">{savingSelection || graph.busy
+        ? (chinese ? "正在保存资产选择…" : "Saving asset selection…")
+        : saveResult === "failed"
+          ? (chinese ? "资产选择未保存，请查看页面顶部错误信息。" : "Asset selection was not saved. Check the error above.")
+          : saveResult === "saved" || !changed
+            ? (chinese
+              ? `资产选择已保存到版本 ${graph.snapshot?.revision ?? "—"}`
+              : `Asset selection saved in revision ${graph.snapshot?.revision ?? "—"}`)
+            : (chinese
+              ? "当前选择尚未保存；确认后请点击“保存资产选择”。"
+              : "Current selection is not saved. Confirm it, then choose Save asset selection.")}</p>
     </div>
+
+    <section id="asset-data-export" className="asset-export-panel" aria-label={chinese ? "资产数据导出" : "Asset data export"}>
+      <header>
+        <div>
+          <p className="eyebrow">SAVED UNIVERSE / DATA PACKAGE</p>
+          <h3>{chinese ? "导出当前已保存资产的数据" : "Export data for the saved asset universe"}</h3>
+          <p>{chinese
+            ? "导出使用当前修订冻结的数据集与质量门。大型 Parquet 包按年份分区，并同时复制到下载文件夹，避免 OneDrive 同步。"
+            : "Exports use the dataset and quality gate frozen by this revision. Large Parquet packages are partitioned by year and copied to Downloads outside OneDrive."}</p>
+        </div>
+      </header>
+      <div className="asset-export-controls">
+        <label><span>{chinese ? "格式" : "Format"}</span><select value={exportFormat} onChange={(event) => {
+          setExportFormat(event.target.value as "parquet" | "csv");
+          setExportPreview(null);
+          setPreviewedExportInput(null);
+        }}><option value="parquet">Parquet ZIP</option><option value="csv">CSV ZIP</option></select></label>
+        <label><span>{chinese ? "开始日期（可选）" : "Start date (optional)"}</span><input type="date" value={exportStart} onChange={(event) => {
+          setExportStart(event.target.value);
+          setExportPreview(null);
+          setPreviewedExportInput(null);
+        }} /></label>
+        <label><span>{chinese ? "结束日期（可选）" : "End date (optional)"}</span><input type="date" value={exportEnd} onChange={(event) => {
+          setExportEnd(event.target.value);
+          setExportPreview(null);
+          setPreviewedExportInput(null);
+        }} /></label>
+        <button type="button" disabled={changed || !currentIds.length || exportBusy} onClick={() => void previewExport()}>
+          {exportBusy ? (chinese ? "检查中…" : "Checking…") : (chinese ? "检查导出范围" : "Preview export")}
+        </button>
+      </div>
+      {changed ? <div className="graph-message"><span>{chinese
+        ? "请先保存资产选择，再导出该不可变修订。"
+        : "Save the asset selection before exporting this immutable revision."}</span></div> : null}
+      {activeExportPreview ? <div className="asset-export-preview">
+        <Metric label={chinese ? "资产" : "Assets"} value={activeExportPreview.asset_count} />
+        <Metric label={chinese ? "记录" : "Rows"} value={activeExportPreview.row_count.toLocaleString()} />
+        <Metric label={chinese ? "日期" : "Dates"} value={`${activeExportPreview.start_date} → ${activeExportPreview.end_date}`} />
+        <Metric label={chinese ? "估计大小" : "Estimated size"} value={formatBytes(activeExportPreview.estimated_bytes)} />
+        <button type="button" disabled={exportBusy} onClick={() => void startExport()}>{chinese ? "开始后台导出" : "Start background export"}</button>
+      </div> : null}
+      {activeExportPreview?.warning_codes.length ? <div className="graph-message warning">
+        <span>{chinese ? "数据提示" : "Data notices"}: {activeExportPreview.warning_codes.join(" · ")}</span>
+      </div> : null}
+      {exportJobId && exportStatus.data ? <div className="asset-export-status" role="status" aria-live="polite">
+        <strong>{chinese ? `导出状态：${exportStatus.data.status}` : `Export status: ${exportStatus.data.status}`}</strong>
+        <span>{exportStatus.data.processed_rows.toLocaleString()} / {exportStatus.data.total_rows.toLocaleString()} {chinese ? "行" : "rows"}</span>
+        {exportStatus.data.local_delivery_path ? <code>{exportStatus.data.local_delivery_path}</code> : null}
+        {exportStatus.data.download_url ? <a href={exportStatus.data.download_url}>{chinese ? "下载校验后的 ZIP" : "Download verified ZIP"}</a> : null}
+        {["queued", "running"].includes(exportStatus.data.status) ? <button type="button" onClick={() => void api.cancelAssetDataExport(exportJobId).then(() => exportStatus.refetch())}>{chinese ? "取消导出" : "Cancel export"}</button> : null}
+      </div> : null}
+      {exportError || exportStatus.error ? <div className="graph-message error" role="alert"><span>{exportError ?? (exportStatus.error instanceof Error ? exportStatus.error.message : String(exportStatus.error))}</span></div> : null}
+    </section>
 
     {selectedIds.length < 2 ? <div className="graph-message error" role="alert">
       <span>{chinese ? "至少选择两个同类资产，才能形成横截面研究 Universe。" : "Select at least two assets of one type to form a cross-sectional universe."}</span>
@@ -530,7 +750,11 @@ function UniverseBuilder({ chinese }: { chinese: boolean }) {
           <div><code>{item.asset_key}</code><span>{item.instrument_type}</span></div>
           <p>{selected ? (chinese ? "已纳入当前候选集" : "Included in candidate universe")
             : incompatible ? (chinese ? `先清空当前${selectedLabel}候选集` : `Clear the current ${selectedLabel} universe first`)
-            : eligible ? (chinese ? "行情与交易身份可用" : "Tradable identity and market data ready")
+            : eligible ? (chinese ? "属于当前共同实验数据集" : "Included in the shared experiment dataset")
+            : item.selectable && item.canonical_data_available
+              ? (chinese
+                ? "存在独立行情，但不属于当前冻结的共同实验数据集"
+                : "Individual history exists, but this asset is outside the frozen shared experiment dataset")
             : item.canonical_data_available ? (chinese ? "仅作参考或暂不支持该工具类型" : "Reference-only or unsupported instrument type")
             : (chinese ? "缺少已发布的规范行情" : "Published canonical market data unavailable")}</p>
         </article>;
@@ -557,7 +781,7 @@ function candidateGroup(item: AssetCatalogItem): CandidateGroup | null {
 }
 
 function isV022Candidate(item: AssetCatalogItem): boolean {
-  return Boolean(candidateGroup(item) && item.selectable && item.canonical_data_available);
+  return Boolean(candidateGroup(item) && item.v022_candidate_selectable);
 }
 
 function graphPageCopy(view: GraphWorkspaceView, chinese: boolean) {
@@ -656,6 +880,13 @@ const reasonCopy: Record<string, { zh: string; en: string }> = {
   asset_registry_version_mismatch: { zh: "资产目录版本与防御篮子不一致", en: "The asset registry version differs from the defensive basket" },
   asset_context_instrument_type_unsupported: { zh: "当前资产类型不适用于该策略", en: "The current instrument type is unsupported by this strategy" },
   insufficient_eligible_assets: { zh: "符合条件的资产数量不足以构建该持仓数", en: "Too few eligible assets for this portfolio size" },
+  aggregation_recipe_unavailable: { zh: "当前信号组合没有对应的已发布聚合方案", en: "No published aggregation recipe matches this signal set" },
+  aggregation_recipe_ambiguous: { zh: "当前信号组合匹配到多个聚合方案，无法唯一冻结", en: "More than one aggregation recipe matches this signal set" },
+  aggregation_native_requires_multiple_inputs: { zh: "原生分层等权至少需要两个信号", en: "Native hierarchical weighting requires at least two signals" },
+  aggregation_taxonomy_entry_missing: { zh: "信号尚未发布研究维度分类", en: "The signal has no published research dimension" },
+  aggregation_native_calibration_required: { zh: "事件或状态信号需先发布可比尺度转换", en: "Event or state scores require a published comparable-scale transform" },
+  aggregation_native_scale_incompatible: { zh: "信号不是可直接等权的中心化排名尺度", en: "The signal is not on the comparable centered-rank scale" },
+  aggregation_native_direction_incompatible: { zh: "信号方向尚未统一为数值越高越强", en: "The signal direction is not normalized to higher-is-better" },
 };
 
 function explainReason(reason: string, chinese: boolean): string {
@@ -724,8 +955,36 @@ const blockerCopy: Record<string, { zh: [string, string, string]; en: [string, s
     en: ["Some inputs are not aggregation-ready signals", "Affected outputs do not match this aggregator's input contract; change the signals or aggregator.", "Incompatible data cannot be silently converted without changing research meaning."],
   },
   aggregation_parameter_preset_required: {
-    zh: ["聚合器缺少参数方案", "请为该聚合器明确选择至少一个已发布参数方案。", "没有参数方案就无法冻结可重放的聚合计算。"],
-    en: ["Aggregator preset required", "Select at least one published parameter preset for this aggregator.", "Without a preset, the aggregation calculation cannot be frozen and replayed."],
+    zh: ["还需选择聚合方案", "请为该聚合器明确选择至少一个可用于当前信号集合的已发布方案。", "系统不会猜测维度、权重或投票规则；方案必须在编译前明确冻结。"],
+    en: ["Choose an aggregation recipe", "Select at least one published recipe compatible with the current signal set.", "The system will not infer dimensions, weights, or voting rules; the recipe must be frozen before compile."],
+  },
+  aggregation_recipe_unavailable: {
+    zh: ["聚合方案不适用于当前信号", "旧版分层与方向方案只支持精确迁移并冻结的信号集合，请更换方案或调整加工层 3 输入。", "继续运行会在工作进程中找不到唯一 Recipe，因此系统在编译前阻断。"],
+    en: ["Aggregation recipe is unavailable for these signals", "Legacy hierarchical and directional recipes only accept exact migrated signal sets; choose another recipe or change Stage 3 inputs.", "The worker could not resolve a unique recipe, so the configuration is blocked before compile."],
+  },
+  aggregation_recipe_ambiguous: {
+    zh: ["聚合方案身份不唯一", "当前信号集合匹配到多个冻结 Recipe，需要先修复 Catalog 身份。", "不唯一的权重定义无法可靠回放。"],
+    en: ["Aggregation recipe identity is ambiguous", "The current signal set matches multiple frozen recipes; repair the Catalog identity first.", "Ambiguous weights cannot be replayed reliably."],
+  },
+  aggregation_native_requires_multiple_inputs: {
+    zh: ["原生分层等权至少需要两个信号", "请在加工层 3 选择至少两个可比的最终信号。", "单信号无需分层，使用单信号直通即可。"],
+    en: ["Native hierarchy needs at least two signals", "Select at least two comparable Stage 3 signals.", "Use single-signal identity when only one signal is selected."],
+  },
+  aggregation_taxonomy_entry_missing: {
+    zh: ["信号缺少研究维度分类", "该信号还没有发布可审计的研究维度，不能由运行时按名称猜测。", "请改选已有 taxonomy 的信号或先更新 Catalog。"],
+    en: ["Signal taxonomy is missing", "This signal has no published research dimension and runtime inference is forbidden.", "Choose a classified signal or publish a new Catalog taxonomy."],
+  },
+  aggregation_native_calibration_required: {
+    zh: ["信号尺度尚不可直接等权", "事件分数或状态分数必须先经过已发布的排名/校准变换。", "直接与中心化排名平均会改变金融含义。"],
+    en: ["Signal scale needs calibration", "Event and state scores require a published ranking or calibration transform.", "A raw average with centered ranks would change the research meaning."],
+  },
+  aggregation_native_scale_incompatible: {
+    zh: ["信号尺度不兼容", "原生分层等权首版仅接受 centered_rank 输出。", "系统不会静默标准化或转换。"],
+    en: ["Signal scale is incompatible", "The first native hierarchical release accepts centered_rank outputs only.", "The system will not standardize or transform silently."],
+  },
+  aggregation_native_direction_incompatible: {
+    zh: ["信号方向不兼容", "原生分层等权要求所有输入已统一为数值越高、信号越强。", "方向变换必须先作为 Feature Version 发布。"],
+    en: ["Signal direction is incompatible", "Native hierarchical weighting requires every input to use higher-is-better semantics.", "Direction transforms must be published as Feature Versions first."],
   },
   strategy_required: {
     zh: ["还没有选择策略", "请选择一个把资产排序转换为持仓目标的横截面策略。", "缺少策略时，最终信号不能形成组合。"],
@@ -798,18 +1057,23 @@ function aggregationSummary(key: string, chinese: boolean): string {
     flat_equal_weight_mean: { zh: "将全部显式信号按相同权重求平均，得到一个综合排序分数。", en: "Average every explicit signal with equal weight into one composite ranking score." },
     hierarchical_weighted_mean: { zh: "先在研究维度内聚合，再按已发布的维度权重合并，避免信号数量多的维度天然占优。", en: "Aggregate within research dimensions, then combine published dimension weights so large dimensions do not dominate." },
     directional_weighted_vote: { zh: "把信号转换为方向投票，再按已发布权重合并，强调方向一致性。", en: "Convert signals into directional votes and combine them with published weights." },
+    ols_cross_sectional_regression: { zh: "用扩展窗口 OLS 学习全部已选信号与未来横截面排名的线性关系，并只发布严格样本外预测。", en: "Fit expanding-window OLS on every selected signal and publish strict out-of-sample cross-sectional predictions." },
+    ridge_cross_sectional_regression: { zh: "用 L2 收缩稳定相关信号的线性系数，并只发布严格样本外预测。", en: "Use L2 shrinkage to stabilize correlated signal coefficients and publish strict out-of-sample predictions." },
+    random_forest_cross_sectional_regression: { zh: "用多棵受控回归树学习非线性关系与信号交互，再平均严格样本外预测。", en: "Use bounded regression trees to learn nonlinearities and interactions, then average strict out-of-sample predictions." },
+    lightgbm_cross_sectional_regression: { zh: "用受控的 LightGBM 提升树学习非线性横截面关系，训练与预测严格按时间走步。", en: "Learn nonlinear cross-sectional relationships with bounded LightGBM under strict walk-forward training." },
+    xgboost_cross_sectional_regression: { zh: "用带正则化的 XGBoost 提升树学习非线性横截面关系，训练与预测严格按时间走步。", en: "Learn regularized nonlinear cross-sectional relationships with XGBoost under strict walk-forward training." },
   };
   const copy = summaries[key];
   return copy ? copy[chinese ? "zh" : "en"] : key;
 }
 
-function AggregationPanel({ data, selected, onChange, onPresetChange, chinese }: { data: GraphDerivedView; selected: string[]; onChange: (next: string[]) => void; onPresetChange: (familyKey: string, presets: string[]) => void; chinese: boolean }) {
+function AggregationPanel({ data, selected, onChange, onPresetChange, onTargetChange, onTrainingChange, chinese }: { data: GraphDerivedView; selected: string[]; onChange: (next: string[]) => void; onPresetChange: (familyKey: string, presets: string[]) => void; onTargetChange: (familyKey: string, targets: string[]) => void; onTrainingChange: (familyKey: string, presets: string[]) => void; chinese: boolean }) {
   const aggregations = data.aggregations as ExplainedAggregationOption[];
   return <section className="graph-stage-panel">
     <header><div><p className="eyebrow">AGGREGATION / ALL INPUTS CONSUMED</p><h2>{chinese ? "一个最终聚合层" : "One final aggregation layer"}</h2><p>{chinese ? "每个聚合器都会消费加工层 3 的全部显式信号；这里决定如何把它们变成最终排序分数。" : "Each aggregator consumes every explicit Stage 3 signal and defines how they become the final ranking score."}</p></div></header>
     <div className="aggregation-input-bar"><span>{chinese ? "加工层 3 显式输入" : "Explicit Stage 3 inputs"}</span>{data.aggregation_inputs.length ? data.aggregation_inputs.map((key) => <code key={key}>{researchLabel(key, chinese ? "zh-CN" : "en")}</code>) : <strong>{chinese ? "尚未选择" : "None selected"}</strong>}</div>
     <div className="graph-family-grid">{aggregations.map((item) => {
-      const definitions = item.parameter_preset_definitions ?? item.parameter_presets.map((preset) => ({ preset_key: preset, name: researchLabel(preset, chinese ? "zh-CN" : "en"), description: "", version_number: 1, semantics: {}, selected: item.selected_parameter_presets.includes(preset) }));
+      const definitions = item.parameter_preset_definitions ?? item.parameter_presets.map((preset) => ({ preset_key: preset, name: researchLabel(preset, chinese ? "zh-CN" : "en"), description: "", version_number: 1, semantics: {}, selected: item.selected_parameter_presets.includes(preset), selectable: true, reason_codes: [] }));
       return <article className={`aggregation-card research-rule-card${item.selected ? " selected" : ""}`} key={item.family_key}>
         <small>AGGREGATION FAMILY</small><h3>{researchLabel(item.family_key, chinese ? "zh-CN" : "en")}</h3>{item.name !== researchLabel(item.family_key, chinese ? "zh-CN" : "en") ? <span>{item.name}</span> : null}<code>{item.family_key}</code>
         <p>{aggregationSummary(item.family_key, chinese)}</p>
@@ -819,9 +1083,19 @@ function AggregationPanel({ data, selected, onChange, onPresetChange, chinese }:
           <section><span>{chinese ? "输出" : "Output"}</span><div><code>{item.output_payload_contract_key ?? "final_signal_numeric"}</code><code>{researchLabel(String(item.output_semantics?.direction ?? "higher_is_better"), chinese ? "zh-CN" : "en")}</code></div></section>
           <section><span>{chinese ? "缺失与并列" : "Missing values and ties"}</span><DefinitionValues values={{ ...(item.missing_policy ?? {}), ...(item.tie_policy ?? {}) }} empty={chinese ? "保留已发布数值" : "Preserve published values"} /></section>
         </div>
-        <p>{item.accepted_input_count} / {data.aggregation_inputs.length} {chinese ? "输入可接受" : "inputs accepted"}</p>
+        <p>{item.accepted_input_count} / {data.aggregation_inputs.length} {chinese ? "项输入满足基础数值契约；具体方案仍需单独验证" : "inputs satisfy the base numeric contract; each recipe is validated separately"}</p>
         <button type="button" aria-pressed={item.selected} onClick={() => onChange(selected.includes(item.family_key) ? selected.filter((key) => key !== item.family_key) : [...selected, item.family_key])}>{item.selected ? (chinese ? "取消聚合器" : "Deselect") : (chinese ? "选择聚合器" : "Select")}</button>
-        {item.selected && definitions.length ? <fieldset className="research-preset-fieldset"><legend>{chinese ? "参数方案" : "Parameter presets"}</legend>{definitions.map((preset) => <label className="research-preset-option" key={preset.preset_key}><input type="checkbox" aria-label={preset.preset_key} checked={item.selected_parameter_presets.includes(preset.preset_key)} onChange={() => onPresetChange(item.family_key, item.selected_parameter_presets.includes(preset.preset_key) ? item.selected_parameter_presets.filter((key) => key !== preset.preset_key) : [...item.selected_parameter_presets, preset.preset_key])} /><span><strong>{preset.name}</strong><code>{preset.preset_key}@v{preset.version_number}</code>{preset.description ? <small>{preset.description}</small> : null}<DefinitionValues values={preset.semantics} empty={chinese ? "无额外参数" : "No extra parameters"} /></span></label>)}</fieldset> : <p>{chinese ? "无参数轴" : "No parameter axis"}</p>}
+        {item.selected && definitions.length ? <fieldset className="research-preset-fieldset"><legend>{chinese ? "选择聚合方案（必选）" : "Choose aggregation recipe (required)"}</legend>{definitions.map((preset) => {
+          const selectedPreset = item.selected_parameter_presets.includes(preset.preset_key);
+          const disabled = !preset.selectable && !selectedPreset;
+          const reasonsId = `aggregation-${item.family_key}-${preset.preset_key}-reasons`;
+          return <label className={`research-preset-option${disabled ? " disabled" : ""}`} key={preset.preset_key}><input type="checkbox" aria-label={preset.preset_key} aria-describedby={preset.reason_codes.length ? reasonsId : undefined} checked={selectedPreset} disabled={disabled} onChange={() => onPresetChange(item.family_key, selectedPreset ? item.selected_parameter_presets.filter((key) => key !== preset.preset_key) : [...item.selected_parameter_presets, preset.preset_key])} /><span><strong>{researchLabel(preset.preset_key, chinese ? "zh-CN" : "en")}</strong><code>{preset.preset_key}@v{preset.version_number}</code>{preset.description ? <small>{researchDescription(preset.preset_key, preset.description, chinese ? "zh-CN" : "en")}</small> : null}<DefinitionValues values={preset.semantics} empty={chinese ? "无额外参数" : "No extra parameters"} />{preset.reason_codes.length ? <small className="compatibility-note" id={reasonsId}>{preset.reason_codes.map((reason) => explainReason(reason, chinese)).join(" · ")}</small> : null}</span></label>;
+        })}</fieldset> : <p>{chinese ? "该聚合器没有额外方案轴" : "This aggregator has no additional recipe axis"}</p>}
+        {item.selected && item.execution_mode === "supervised" ? <>
+          <fieldset className="research-preset-fieldset"><legend>{chinese ? "预测目标（可多选）" : "Prediction targets (multiple allowed)"}</legend>{(item.targets ?? []).map((target) => { const targetSelected = (item.selected_targets ?? []).includes(target.key); return <label className="research-preset-option" key={target.key}><input type="checkbox" aria-label={target.key} checked={targetSelected} onChange={() => onTargetChange(item.family_key, targetSelected ? (item.selected_targets ?? []).filter((key) => key !== target.key) : [...(item.selected_targets ?? []), target.key])} /><span><strong>{researchLabel(target.key, chinese ? "zh-CN" : "en")}</strong><code>{target.key}@v{target.version_number}</code><small>{researchDescription(target.key, target.description, chinese ? "zh-CN" : "en")}</small><DefinitionValues values={target.semantics} empty={chinese ? "固定目标定义" : "Frozen target definition"} /></span></label>; })}</fieldset>
+          <fieldset className="research-preset-fieldset"><legend>{chinese ? "训练方案（可多选）" : "Training recipes (multiple allowed)"}</legend>{(item.training_presets ?? []).map((preset) => { const presetSelected = (item.selected_training_presets ?? []).includes(preset.key); return <label className="research-preset-option" key={preset.key}><input type="checkbox" aria-label={preset.key} checked={presetSelected} onChange={() => onTrainingChange(item.family_key, presetSelected ? (item.selected_training_presets ?? []).filter((key) => key !== preset.key) : [...(item.selected_training_presets ?? []), preset.key])} /><span><strong>{researchLabel(preset.key, chinese ? "zh-CN" : "en")}</strong><code>{preset.key}@v{preset.version_number}</code><small>{researchDescription(preset.key, preset.description, chinese ? "zh-CN" : "en")}</small><DefinitionValues values={preset.semantics} empty={chinese ? "固定训练定义" : "Frozen training definition"} /></span></label>; })}</fieldset>
+          <p>{chinese ? `内部集成成员：${item.internal_member_count ?? 0}；同一目标内方案等权，不同目标组再次等权。` : `Internal ensemble members: ${item.internal_member_count ?? 0}; recipes are equal-weighted within each target, then target groups are equal-weighted.`}</p>
+        </> : null}
       </article>;
     })}</div>
   </section>;
@@ -879,7 +1153,6 @@ function StrategyDefensePanel({
   onSelectAllStrategies,
   onClearStrategies,
   onDefense,
-  onSelectAllDefenses,
   onClearDefenses,
 }: {
   data: GraphDerivedView;
@@ -889,7 +1162,6 @@ function StrategyDefensePanel({
   onSelectAllStrategies: () => void;
   onClearStrategies: () => void;
   onDefense: (key: string, selected: boolean) => void;
-  onSelectAllDefenses: () => void;
   onClearDefenses: () => void;
 }) {
   const families = strategyFamilies(data);
@@ -989,8 +1261,7 @@ function StrategyDefensePanel({
       <div>
         <div className="graph-variant-actions">
           <h3>{chinese ? "防御" : "Defense"}</h3>
-          <button type="button" onClick={onSelectAllDefenses}>{chinese ? "全选合法防御" : "Select all compatible"}</button>
-          <button type="button" onClick={onClearDefenses}>{chinese ? "仅保留无防御" : "Keep no defense"}</button>
+          <button type="button" onClick={onClearDefenses}>{chinese ? "使用不防御" : "Use no defense"}</button>
         </div>
         <div className="defense-package-list">
           {(data.defenses as ExplainedDefenseOption[]).map((item) => {
@@ -1152,9 +1423,18 @@ function ReviewPanel({ data, chinese, onNavigate, onCompile, onProceed, disabled
   </section>;
 }
 
-function ExperimentLaunchPanel({ data, chinese, compiledFingerprint, busy, runtimeReadiness, runtimeReadinessLoading, runtimeReadinessError, onBack, onStart }: { data: GraphDerivedView; chinese: boolean; compiledFingerprint: string | null; busy: boolean; runtimeReadiness: GraphSuiteRuntimeReadinessResponse | null; runtimeReadinessLoading: boolean; runtimeReadinessError: string | null; onBack: () => void; onStart: () => void }) {
+function ExperimentLaunchPanel({ data, chinese, compiledFingerprint, busy, runtimeReadiness, runtimeReadinessLoading, runtimeReadinessError, onBack, onStart }: { data: GraphDerivedView; chinese: boolean; compiledFingerprint: string | null; busy: boolean; runtimeReadiness: GraphSuiteRuntimeReadinessResponse | null; runtimeReadinessLoading: boolean; runtimeReadinessError: string | null; onBack: () => void; onStart: (frequencies: Array<"weekly" | "monthly">) => void }) {
   const selectedAggregations = data.aggregations.filter((item) => item.selected);
   const selectedDefenses = data.defenses.filter((item) => item.selected);
+  const [frequencies, setFrequencies] = useState<Array<"weekly" | "monthly">>([
+    "weekly",
+    "monthly",
+  ]);
+  const toggleFrequency = (frequency: "weekly" | "monthly") => {
+    setFrequencies((current) => current.includes(frequency)
+      ? current.filter((item) => item !== frequency)
+      : [...current, frequency]);
+  };
   return <section className="graph-stage-panel experiment-launch-panel">
     <header><div>
       <p className="eyebrow">COMPILED GRAPH / EXPERIMENT CONFIRMATION</p>
@@ -1170,6 +1450,22 @@ function ExperimentLaunchPanel({ data, chinese, compiledFingerprint, busy, runti
         <article><span>{chinese ? "策略分支 / 结果单元" : "Branches / cells"}</span><strong>{data.summary.strategy_branch_count} / {data.summary.backtest_cell_count}</strong><small>{data.frequency}</small></article>
         <article><span>{chinese ? "防御方案" : "Defense"}</span><strong>{selectedDefenses.length}</strong>{selectedDefenses.map((item) => <code key={item.variant_key}>{researchLabel(item.variant_key, chinese ? "zh-CN" : "en")}</code>)}</article>
       </div>
+      <fieldset className="experiment-frequency-choice">
+        <legend>{chinese ? "实验频率" : "Experiment frequencies"}</legend>
+        <p>{chinese
+          ? "默认同时创建周频和月频两个独立实验；二者使用相同研究配置，但分别冻结、运行和排行。"
+          : "By default, launch separate weekly and monthly experiments from the same research configuration. They remain independently frozen, executed, and ranked."}</p>
+        {(["weekly", "monthly"] as const).map((frequency) => <label key={frequency}>
+          <input
+            type="checkbox"
+            checked={frequencies.includes(frequency)}
+            onChange={() => toggleFrequency(frequency)}
+          />
+          <span>{frequency === "weekly"
+            ? (chinese ? "周频" : "Weekly")
+            : (chinese ? "月频" : "Monthly")}</span>
+        </label>)}
+      </fieldset>
       {runtimeReadiness?.ready ? <div className="graph-message success">
         <strong>{chinese ? "回测运行服务已就绪" : "Backtest runtime is ready"}</strong>
         <span>{chinese ? "启动后，实验会进入持久队列并由本地运行服务继续处理。" : "After submission, the durable local runtime will continue processing the experiment."}</span>
@@ -1181,7 +1477,7 @@ function ExperimentLaunchPanel({ data, chinese, compiledFingerprint, busy, runti
           ? runtimeReadinessError
           : `${chinese ? "当前状态" : "Current state"}: ${runtimeReadiness?.state ?? "unavailable"}`}</span>
       </div>}
-      <div className="graph-ready experiment-launch-actions"><button type="button" onClick={onBack}>{chinese ? "返回修改" : "Back"}</button><button type="button" disabled={busy || !runtimeReadiness?.ready} onClick={onStart}>{busy ? (chinese ? "正在启动…" : "Starting…") : (chinese ? "启动实验" : "Start experiment")}</button></div>
+      <div className="graph-ready experiment-launch-actions"><button type="button" onClick={onBack}>{chinese ? "返回修改" : "Back"}</button><button type="button" disabled={busy || !runtimeReadiness?.ready || frequencies.length === 0} onClick={() => onStart(frequencies)}>{busy ? (chinese ? "正在启动…" : "Starting…") : (chinese ? `启动 ${frequencies.length} 个频率实验` : `Start ${frequencies.length} frequency experiment${frequencies.length === 1 ? "" : "s"}`)}</button></div>
     </>}
   </section>;
 }
@@ -1200,8 +1496,8 @@ function ResetResearchDialog({ chinese, busy, onCancel, onConfirm }: { chinese: 
   return <div className="graph-drawer-backdrop"><aside ref={dialogRef} className="graph-lineage-drawer" role="dialog" aria-modal="true" aria-label={chinese ? "确认重置当前研究" : "Confirm research reset"}>
     <header><div><p className="eyebrow">CURRENT RESEARCH RESET</p><h2>{chinese ? "确认清空这一轮研究？" : "Reset this research round?"}</h2></div></header>
     <p>{chinese
-      ? "确认后将终止尚未完成的实验，放弃未晋升为 Product 的当前结果，并清空资产、加工层、聚合、策略和防御选择。已发布 Product 及其完整血缘不受影响。"
-      : "This stops unfinished experiments, abandons current results not promoted to Product, and clears asset, processing, aggregation, strategy, and defense selections. Published Products and their lineage are not affected."}</p>
+      ? "确认后将终止尚未完成的实验，立即从当前实验页隐藏未晋升的普通结果，并由后台安全清理其独占产物。新一轮只保留默认周频，资产、因子、模型、策略和防御均为空。已发布 Product、其冻结回测 Evidence 与完整血缘永久保留。"
+      : "This stops unfinished experiments, immediately hides ordinary unpromoted results, and schedules their exclusively owned artifacts for safe background cleanup. The new round keeps only weekly as the UI default; assets, factors, models, strategy, and defense are empty. Published Products, their frozen backtest Evidence, and complete lineage are permanently retained."}</p>
     <div className="graph-variant-actions"><button type="button" disabled={busy} onClick={onCancel}>{chinese ? "保留当前研究" : "Keep current research"}</button><button type="button" className="danger" disabled={busy} onClick={onConfirm}>{chinese ? "确认重置" : "Confirm reset"}</button></div>
   </aside></div>;
 }

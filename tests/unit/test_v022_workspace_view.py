@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import uuid
 from copy import deepcopy
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock
@@ -25,7 +26,7 @@ ROOT = Path(__file__).parents[2]
 MANIFEST = ROOT / "v0.22/catalogs/releases/catalog_release.v0.22.1.json"
 CURRENT_MANIFEST = ROOT / "v0.22/catalogs/releases/catalog_release.v0.22.4.json"
 DEFENSE_MANIFEST = ROOT / "v0.22/catalogs/releases/catalog_release.v0.22.5.json"
-RUNTIME_MANIFEST = ROOT / "v0.22/catalogs/releases/catalog_release.v0.22.6.json"
+RUNTIME_MANIFEST = ROOT / "v0.22/catalogs/releases/catalog_release.v0.22.13.json"
 
 
 def _service() -> GraphWorkspacePreviewService:
@@ -137,6 +138,38 @@ def test_current_draft_refreshes_derivable_presentation_without_writing_revision
     assert stale.derived_view["defenses"][0]["compatible"] is False
 
 
+def test_stale_catalog_draft_adds_only_legacy_aggregation_presentation() -> None:
+    workspace, current = _runtime_draft_snapshot()
+    legacy_view = deepcopy(current.derived_view)
+    for option in legacy_view["aggregations"]:
+        option.pop("internal_member_count")
+        for preset in option["parameter_preset_definitions"]:
+            preset.pop("selectable")
+            preset.pop("reason_codes")
+    stale = replace(current, derived_view=legacy_view)
+    service = GraphDraftService(MagicMock(), workspace, compiler=MagicMock())
+    service._catalog_release_id = MagicMock(return_value=uuid.uuid4())  # type: ignore[method-assign]
+
+    restored = service._presentation_snapshot(MagicMock(), stale)
+
+    assert restored.revision == stale.revision
+    assert restored.catalog_release_id == stale.catalog_release_id
+    assert restored.derived_view["selection_fingerprint"] == legacy_view["selection_fingerprint"]
+    assert (
+        restored.derived_view["derived_state_fingerprint"]
+        == legacy_view["derived_state_fingerprint"]
+    )
+    assert all(
+        option["internal_member_count"] == 0
+        and all(
+            preset["selectable"] is True and preset["reason_codes"] == []
+            for preset in option["parameter_preset_definitions"]
+        )
+        for option in restored.derived_view["aggregations"]
+    )
+    assert "internal_member_count" not in legacy_view["aggregations"][0]
+
+
 def test_legacy_stage_presentation_fails_closed_on_identity_or_catalog_drift() -> None:
     workspace, current = _runtime_draft_snapshot()
     legacy_view = _without_presentation_fields(current.derived_view)
@@ -194,7 +227,7 @@ def test_production_workspace_uses_runtime_catalog_without_mutating_old_intent()
     rebased, removals = production.rebase_intent(old_intent)
 
     assert production.catalog_identity() == expected.catalog_identity()
-    assert production.catalog_identity()["catalog_version"] == "0.22.6"
+    assert production.catalog_identity()["catalog_version"] == "0.22.13"
     assert old_intent == frozen_old_intent
     assert rebased == old_intent
     assert all(not removed for removed in removals.values())
@@ -337,6 +370,8 @@ def test_aggregation_options_expose_published_rules_and_preset_definitions() -> 
                 "rounding": "half_even",
             },
             "selected": True,
+            "selectable": True,
+            "reason_codes": [],
         }
     ]
 
@@ -386,11 +421,12 @@ def test_branch_axes_change_derived_identity_and_exact_resource_estimate() -> No
     )
     expanded = WorkspacePreviewIntent(
         base.explicit_features,
-        base.aggregation_family_keys,
+        ("hierarchical_weighted_mean",),
         base.frequency,
-        (("flat_equal_weight_mean", ("signal_equal_v1",)),),
-        ("cross_section_rank_top_k_parity",),
-        ("none", "fixed20_defense"),
+        ((
+            "hierarchical_weighted_mean",
+            ("legacy_dimension_equal_v1", "legacy_trend_tilt_v1"),
+        ),),
     )
 
     base_view = _service().preview(base)
@@ -398,8 +434,8 @@ def test_branch_axes_change_derived_identity_and_exact_resource_estimate() -> No
 
     assert base_view["derived_state_fingerprint"] != expanded_view["derived_state_fingerprint"]
     assert expanded_view["summary"]["strategy_branch_count"] == 2
-    assert expanded_view["summary"]["backtest_cell_count"] == 13
-    assert expanded_view["resources"]["estimates"]["work_items"] == 13
+    assert expanded_view["summary"]["backtest_cell_count"] == 14
+    assert expanded_view["resources"]["estimates"]["work_items"] == 14
 
 
 def test_single_available_aggregation_preset_still_requires_explicit_selection() -> None:
@@ -418,6 +454,145 @@ def test_single_available_aggregation_preset_still_requires_explicit_selection()
             "reason_codes": ["aggregation_parameter_preset_required"],
         }
     ]
+
+
+def test_legacy_hierarchical_preset_requires_an_exact_frozen_recipe() -> None:
+    service = GraphWorkspacePreviewService.from_manifest(RUNTIME_MANIFEST)
+    inputs = (
+        "high_kurtosis_tail_regime__w120",
+        "high_skew_regime__w60",
+        "return_continuation__w252",
+    )
+    view = service.preview(
+        WorkspacePreviewIntent(
+            tuple(ExplicitFeature(key, 3) for key in inputs),
+            ("hierarchical_weighted_mean",),
+            "weekly",
+            (("hierarchical_weighted_mean", ("legacy_dimension_equal_v1",)),),
+        )
+    )
+
+    blocker = next(
+        item
+        for item in view["blockers"]
+        if item["object_key"]
+        == "hierarchical_weighted_mean:legacy_dimension_equal_v1"
+    )
+    assert blocker == {
+        "layer": "aggregation",
+        "object_key": "hierarchical_weighted_mean:legacy_dimension_equal_v1",
+        "reason_codes": ["aggregation_recipe_unavailable"],
+        "feature_keys": sorted(inputs),
+    }
+    aggregation = next(
+        item
+        for item in view["aggregations"]
+        if item["family_key"] == "hierarchical_weighted_mean"
+    )
+    preset = next(
+        item
+        for item in aggregation["parameter_preset_definitions"]
+        if item["preset_key"] == "legacy_dimension_equal_v1"
+    )
+    assert preset["selected"] is True
+    assert preset["selectable"] is False
+    assert preset["reason_codes"] == ["aggregation_recipe_unavailable"]
+
+
+def test_exact_legacy_hierarchical_recipe_is_selectable_before_compile() -> None:
+    service = GraphWorkspacePreviewService.from_manifest(RUNTIME_MANIFEST)
+    inputs = (
+        "return_continuation__w120",
+        "lagged_return_continuation__l252_s20",
+        "ma_trend_strength__s50_l200",
+        "ppo_trend_acceleration__f12_s26_g9",
+    )
+    view = service.preview(
+        WorkspacePreviewIntent(
+            tuple(ExplicitFeature(key, 3) for key in inputs),
+            ("hierarchical_weighted_mean",),
+            "weekly",
+            (("hierarchical_weighted_mean", ("legacy_dimension_equal_v1",)),),
+        )
+    )
+
+    assert not any(
+        "aggregation_recipe_unavailable" in item["reason_codes"]
+        for item in view["blockers"]
+    )
+    aggregation = next(
+        item
+        for item in view["aggregations"]
+        if item["family_key"] == "hierarchical_weighted_mean"
+    )
+    preset = next(
+        item
+        for item in aggregation["parameter_preset_definitions"]
+        if item["preset_key"] == "legacy_dimension_equal_v1"
+    )
+    assert preset["selectable"] is True
+    assert preset["reason_codes"] == []
+
+
+def test_native_hierarchical_preset_accepts_centered_rank_inputs_by_taxonomy() -> None:
+    service = GraphWorkspacePreviewService.from_manifest(RUNTIME_MANIFEST)
+    inputs = (
+        "return_continuation__w120",
+        "lagged_return_continuation__l252_s20",
+        "low_volatility__w20",
+    )
+    view = service.preview(
+        WorkspacePreviewIntent(
+            tuple(ExplicitFeature(key, 3) for key in inputs),
+            ("hierarchical_weighted_mean",),
+            "weekly",
+            ((
+                "hierarchical_weighted_mean",
+                ("active_dimension_equal_component_equal_v1",),
+            ),),
+        )
+    )
+
+    preset = next(
+        item
+        for aggregation in view["aggregations"]
+        if aggregation["family_key"] == "hierarchical_weighted_mean"
+        for item in aggregation["parameter_preset_definitions"]
+        if item["preset_key"] == "active_dimension_equal_component_equal_v1"
+    )
+    assert preset["selected"] is True
+    assert preset["selectable"] is True
+    assert preset["reason_codes"] == []
+    assert not any(
+        item["object_key"].endswith("active_dimension_equal_component_equal_v1")
+        for item in view["blockers"]
+    )
+
+
+def test_native_hierarchical_preset_rejects_uncalibrated_event_score() -> None:
+    service = GraphWorkspacePreviewService.from_manifest(RUNTIME_MANIFEST)
+    inputs = ("return_continuation__w120", "golden_cross_event__s50_l200")
+    view = service.preview(
+        WorkspacePreviewIntent(
+            tuple(ExplicitFeature(key, 3) for key in inputs),
+            ("hierarchical_weighted_mean",),
+            "weekly",
+            ((
+                "hierarchical_weighted_mean",
+                ("active_dimension_equal_component_equal_v1",),
+            ),),
+        )
+    )
+
+    blocker = next(
+        item
+        for item in view["blockers"]
+        if item["object_key"].endswith(
+            "active_dimension_equal_component_equal_v1"
+        )
+    )
+    assert blocker["reason_codes"] == ["aggregation_native_calibration_required"]
+    assert blocker["feature_keys"] == sorted(inputs)
 
 
 def test_selected_strategy_reports_frequency_incompatibility() -> None:
@@ -525,7 +700,7 @@ def test_selected_strategy_preset_requires_the_frozen_asset_context() -> None:
     } in view["blockers"]
 
 
-def test_composed_defense_exposes_exact_policies_and_selected_first() -> None:
+def test_retired_defense_catalog_projects_only_no_defense() -> None:
     service = GraphWorkspacePreviewService.from_manifest(DEFENSE_MANIFEST)
     asset_context = {
         "asset_context_key": "us_style_rotation_4_etf_sample_v1",
@@ -541,86 +716,32 @@ def test_composed_defense_exposes_exact_policies_and_selected_first() -> None:
             "weekly",
             (("flat_equal_weight_mean", ("signal_equal_v1",)),),
             ("cross_section_rank_top_k_parity",),
-            ("fixed20_defense",),
+            ("none",),
             (("cross_section_rank_top_k_parity", ("k2",)),),
         ),
         asset_context=asset_context,
     )
 
     assert view["blockers"] == []
-    selected = view["defenses"][0]
-    assert selected["variant_key"] == "fixed20_defense"
-    assert selected["composed"] is True
-    assert selected["compatible"] is True
-    assert selected["research_status"] == "parity"
-    assert selected["allocation_semantics"] == {
-        "risk_sleeve": 0.8,
-        "defense_sleeve": 0.2,
-        "rebalance_with_strategy": True,
-    }
-    assert selected["research_hypothesis"] == (
-        "A fixed defensive sleeve provides a transparent parity baseline."
-    )
-    assert selected["timing_policy"]["variant_key"] == "fixed20_budget"
-    assert selected["timing_policy"]["formula_identity"] == (
-        "defense_budget_equals_published_constant"
-    )
-    assert selected["timing_policy"]["rule"]["budget"] == {
-        "risk_budget": "0.800000000000000000",
-        "defense_budget": "0.200000000000000000",
-    }
-    allocation = selected["allocation_policy"]
-    assert allocation["formula_identity"] == (
-        "published_fixed_defense_sleeve_weights_with_frozen_reserve_accrual_model"
-    )
-    assert allocation["asset_set_key"] == "standard_defensive_basket_long_history_v1"
-    assert allocation["formal_eligible"] is False
-    assert [item["asset_key"] for item in allocation["members"]] == [
-        "synthetic_reserve",
-        "ief",
-        "tlt",
-        "tip",
-        "iau",
-    ]
+    assert [item["variant_key"] for item in view["defenses"]] == ["none"]
+    assert view["defenses"][0]["selected"] is True
 
 
-def test_selected_composed_defense_is_blocked_by_exact_asset_context() -> None:
+@pytest.mark.parametrize("defense_key", ["fixed20_defense", "ma200_tiered_defense"])
+def test_retired_defense_is_rejected_before_preview(defense_key: str) -> None:
     service = GraphWorkspacePreviewService.from_manifest(DEFENSE_MANIFEST)
-    view = service.preview(
-        WorkspacePreviewIntent(
-            (ExplicitFeature("return_continuation__w120", 3),),
-            ("flat_equal_weight_mean",),
-            "weekly",
-            (("flat_equal_weight_mean", ("signal_equal_v1",)),),
-            ("cross_section_rank_top_k_parity",),
-            ("ma200_tiered_defense",),
-            (("cross_section_rank_top_k_parity", ("k2",)),),
-        ),
-        asset_context={
-            "asset_context_key": "unsupported_asset_set",
-            "asset_registry_catalog_version": "0.21.0",
-            "members": [
-                {"security_key": key, "instrument_type": "etf"}
-                for key in ("iwf", "iwd", "iwo", "iwn")
-            ],
-        },
-    )
-
-    assert {
-        "layer": "defense",
-        "object_key": "ma200_tiered_defense",
-        "reason_codes": [
-            "asset_context_unsupported",
-            "asset_registry_version_mismatch",
-        ],
-    } in view["blockers"]
-    selected = view["defenses"][0]
-    assert selected["selected"] is True
-    assert selected["compatible"] is False
-    assert selected["reason_codes"] == [
-        "asset_context_unsupported",
-        "asset_registry_version_mismatch",
-    ]
+    with pytest.raises(ValueError, match=f"Unknown Defense: {defense_key}"):
+        service.preview(
+            WorkspacePreviewIntent(
+                (ExplicitFeature("return_continuation__w120", 3),),
+                ("flat_equal_weight_mean",),
+                "weekly",
+                (("flat_equal_weight_mean", ("signal_equal_v1",)),),
+                ("cross_section_rank_top_k_parity",),
+                (defense_key,),
+                (("cross_section_rank_top_k_parity", ("k2",)),),
+            )
+        )
 
 
 def test_bulk_selection_events_update_each_axis_in_one_intent_change() -> None:
@@ -672,7 +793,13 @@ def test_bulk_selection_events_update_each_axis_in_one_intent_change() -> None:
         "strategy_b": ["b1"],
     }
     defenses = service._mutate(current, "select_all_compatible_defenses", {})
-    assert defenses["defense_keys"] == ["fixed20", "none"]
+    assert defenses["defense_keys"] == ["none"]
+    with pytest.raises(ValueError, match="defense_retired"):
+        service._mutate(
+            current,
+            "select_defense",
+            {"defense_key": "fixed20_defense"},
+        )
 
     selected = service._mutate(
         current, "select_all_legal_feature_occurrences", {"stage_no": 1}

@@ -480,13 +480,12 @@ function renderRoute(path: string) {
 
 let workspaceDraftFixture: Record<string, unknown> | null = null;
 let productDetailFailuresRemaining = 0;
-let productCatalogCalls = 0;
-let productDetailCalls = 0;
 let experimentOverviewFixture: Record<string, unknown> | null = null;
 let suiteStatusFixture: Record<string, unknown> | null = null;
 let graphSuiteListFixture: Record<string, unknown> | null = null;
 let graphSuiteStatusFixture: Record<string, unknown> | null = null;
 let graphSuiteResultsFixture: Record<string, unknown> | null = null;
+let graphSuiteLaunchBatchFixture: Record<string, unknown> | null = null;
 let workspaceOptionsFixture: Record<string, unknown> | null = null;
 let releaseControlFixture: Record<string, unknown> | null = hiddenReleaseControl;
 let requestedSuiteStatusIds: string[] = [];
@@ -495,13 +494,12 @@ beforeEach(async () => {
   window.localStorage.clear();
   workspaceDraftFixture = null;
   productDetailFailuresRemaining = 0;
-  productCatalogCalls = 0;
-  productDetailCalls = 0;
   experimentOverviewFixture = null;
   suiteStatusFixture = null;
   graphSuiteListFixture = null;
   graphSuiteStatusFixture = null;
   graphSuiteResultsFixture = null;
+  graphSuiteLaunchBatchFixture = null;
   workspaceOptionsFixture = null;
   releaseControlFixture = hiddenReleaseControl;
   requestedSuiteStatusIds = [];
@@ -561,6 +559,14 @@ beforeEach(async () => {
         items: [], total_count: 0, limit: 50, offset: 0,
       }), { status: 200, headers: { "Content-Type": "application/json" } });
     }
+    if (url.includes("/api/v2/workspace/graph-suite-launch-batches/")) {
+      return new Response(JSON.stringify(graphSuiteLaunchBatchFixture ?? {
+        message: "Launch batch not found",
+      }), {
+        status: graphSuiteLaunchBatchFixture ? 200 : 404,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
     if (url.includes("/api/v2/workspace/graph-suites/") && url.endsWith("/results")) {
       return new Response(JSON.stringify(graphSuiteResultsFixture), { status: 200, headers: { "Content-Type": "application/json" } });
     }
@@ -577,14 +583,12 @@ beforeEach(async () => {
       }), { status: 200, headers: { "Content-Type": "application/json" } });
     }
     if (url.endsWith("/api/v2/products")) {
-      productCatalogCalls += 1;
       return new Response(JSON.stringify(productCatalog), { status: 200, headers: { "Content-Type": "application/json" } });
     }
     if (url.endsWith(`/api/v2/products/${productCandidate.enrollment_id}/recommendation`)) {
       return new Response(JSON.stringify(productRecommendation), { status: 200, headers: { "Content-Type": "application/json" } });
     }
     if (url.endsWith(`/api/v2/products/${productCandidate.enrollment_id}`)) {
-      productDetailCalls += 1;
       if (productDetailFailuresRemaining > 0) {
         productDetailFailuresRemaining -= 1;
         return new Response(JSON.stringify({ message: "Product detail temporarily unavailable" }), { status: 503, headers: { "Content-Type": "application/json" } });
@@ -649,7 +653,7 @@ test("default v0.22 contract replaces the legacy Factor Signal Model navigation"
   };
   renderRoute("/experiments?lang=zh-CN");
 
-  expect(await screen.findByRole("heading", { name: "策略实验与可追溯绩效" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "实验排行榜与运行历史" })).toBeInTheDocument();
   expect(await screen.findByRole("link", { name: "加工层 1" })).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "加工层 2" })).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "加工层 3" })).toBeInTheDocument();
@@ -658,6 +662,52 @@ test("default v0.22 contract replaces the legacy Factor Signal Model navigation"
   expect(screen.queryByRole("link", { name: "因子" })).not.toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "信号" })).not.toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "模型" })).not.toBeInTheDocument();
+});
+
+test("sidebar navigation preserves the active launch batch and drops unrelated page filters", async () => {
+  releaseControlFixture = {
+    ...hiddenReleaseControl,
+    state: "explicit_eligible",
+    transition_sequence: 2,
+    v022_explicit_creation_allowed: true,
+  };
+  const batchId = "6377a984-e829-51f4-becd-d43235d448a9";
+  graphSuiteLaunchBatchFixture = {
+    context: health.context,
+    quality: health.quality,
+    contract_version: "v0.22.0",
+    suite_launch_batch_id: batchId,
+    source_graph_draft_id: graphDraftSnapshot.graph_draft_id,
+    source_graph_draft_revision: graphDraftSnapshot.revision,
+    batch_fingerprint: "8".repeat(64),
+    status: "running",
+    stage: "complete",
+    failed_frequency: null,
+    failure_code: null,
+    failure_summary: null,
+    children: [],
+    reused: true,
+  };
+  renderRoute(`/research-context?lang=zh-CN&frequency=monthly&launch_batch=${batchId}&graph_suite=ignored&sort=sharpe_ratio`);
+
+  expect(await screen.findByRole("heading", { name: "研究资产" })).toBeInTheDocument();
+  const experimentLink = screen.getByRole("link", { name: "实验" });
+  const href = experimentLink.getAttribute("href") ?? "";
+  expect(href).toContain(`/experiments?`);
+  expect(href).toContain(`launch_batch=${batchId}`);
+  expect(href).toContain("frequency=monthly");
+  expect(href).not.toContain("graph_suite");
+  expect(href).not.toContain("sort");
+
+  fireEvent.click(experimentLink);
+  await waitFor(() => expect(screen.getByTestId("current-location"))
+    .toHaveTextContent(`/experiments?lang=zh-CN&frequency=monthly&contract=v0.22&launch_batch=${batchId}`));
+  fireEvent.click(screen.getByRole("link", { name: "资产" }));
+  await waitFor(() => expect(screen.getByTestId("current-location"))
+    .toHaveTextContent(`/research-context?lang=zh-CN&frequency=monthly&contract=v0.22&launch_batch=${batchId}`));
+  fireEvent.click(screen.getByRole("link", { name: "实验" }));
+  await waitFor(() => expect(screen.getByTestId("current-location"))
+    .toHaveTextContent(`launch_batch=${batchId}`));
 });
 
 test("v0.22 experiment reads typed Suite results without querying the v0.21 overview", async () => {
@@ -753,6 +803,8 @@ test("v0.22 experiment reads typed Suite results without querying the v0.21 over
   renderRoute(`/experiments?graph_suite=${suiteId}&lang=en`);
 
   expect(await screen.findByRole("heading", { name: "v0.22 strategy experiment" })).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: "Weekly" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "This run" }));
   expect(await screen.findByRole("heading", { name: "Portfolio Cell results" })).toBeInTheDocument();
   expect(screen.getByText("12%")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("tab", { name: "Element diagnostics" }));
@@ -789,6 +841,7 @@ test("experiment index lists persisted v0.22 Suites without querying the v0.21 o
 
   renderRoute("/experiments?lang=zh-CN");
 
+  fireEvent.click(await screen.findByRole("button", { name: "运行与历史" }));
   expect(await screen.findByRole("heading", { name: "v0.22 实验历史" })).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "查看结果 →" })).toHaveAttribute(
     "href", `/experiments?graph_suite=${suiteId}`,
@@ -994,13 +1047,18 @@ test("language switch keeps the current asset route and translates its heading",
 
 test("mobile navigation closes after selecting a current route", async () => {
   await i18n.changeLanguage("en");
+  vi.spyOn(api, "v022Products").mockResolvedValue({
+    context: { api_version: "v2", system_version: "0.22.0", read_only: true },
+    quality: { state: "ok", codes: [] },
+    items: [],
+  });
   renderRoute("/experiments?lang=en");
-  expect(await screen.findByRole("heading", { name: "Strategy experiments and traceable performance" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "Experiment leaderboard and run history" })).toBeInTheDocument();
   const open = screen.getByRole("button", { name: "Open menu" });
   fireEvent.click(open);
   expect(screen.getByRole("button", { name: "Close menu" })).toHaveAttribute("aria-expanded", "true");
   fireEvent.click(screen.getByRole("link", { name: "Products" }));
-  expect(await screen.findByRole("heading", { name: "Research Candidates" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "Research candidate Products" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Open menu" })).toHaveAttribute("aria-expanded", "false");
 });
 
@@ -1252,33 +1310,15 @@ test.skip("retired legacy Workspace Product copy", async () => {
   expect(screen.queryByText(/不能升级为Product/)).not.toBeInTheDocument();
 });
 
-test("legacy compare route opens the Research Candidate catalog", async () => {
+test("legacy compare route opens the current v0.22 Product catalog", async () => {
   await i18n.changeLanguage("en");
+  vi.spyOn(api, "v022Products").mockResolvedValue({
+    context: { api_version: "v2", system_version: "0.22.0", read_only: true },
+    quality: { state: "ok", codes: [] },
+    items: [],
+  });
   renderRoute("/compare?lang=en");
-  expect(await screen.findByRole("heading", { name: "Research Candidates" })).toBeInTheDocument();
-  expect(screen.getByText("Momentum research candidate")).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "Research candidate Products" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "No Product yet" })).toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "Compare" })).not.toBeInTheDocument();
-});
-
-test("Product detail retries its own query and keeps decisions, OOS, and lineage in English", async () => {
-  await i18n.changeLanguage("en");
-  productDetailFailuresRemaining = 1;
-  renderRoute(`/products/${productCandidate.enrollment_id}?lang=en`);
-  expect(await screen.findByRole("alert")).toHaveTextContent("Product detail temporarily unavailable");
-  expect(productCatalogCalls).toBe(1);
-  expect(productDetailCalls).toBe(1);
-  fireEvent.click(screen.getByRole("button", { name: "Reload" }));
-  expect(await screen.findByRole("heading", { name: "Momentum research candidate" })).toBeInTheDocument();
-  expect(productCatalogCalls).toBe(1);
-  expect(productDetailCalls).toBe(2);
-
-  fireEvent.click(screen.getByRole("button", { name: "Holding decisions" }));
-  expect(await screen.findByRole("heading", { name: "Latest research allocation recommendation" })).toBeInTheDocument();
-  expect(await screen.findByText("Recommended execution / holding start")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "OOS" }));
-  expect(screen.getByRole("heading", { name: "Post-freeze performance tracking" })).toBeInTheDocument();
-  expect(screen.getByText("No post-freeze return can be calculated yet")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Lineage" }));
-  expect(screen.getByRole("heading", { name: "Lineage & Exports" })).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: /Product Version/ })).toBeInTheDocument();
 });

@@ -6,6 +6,7 @@ import uuid
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
+from typing import Any, cast
 
 import pyarrow as pa  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
@@ -16,10 +17,14 @@ from style_rotation.v022.aggregation_work_runtime import (
     FrozenAggregationRecipeResolver,
     SignalManifestPoint,
     VerifiedAggregationInput,
+    _partition_intersects_dates,
+    _validate_manifest_partition_projection,
     encode_final_signal_numeric_parquet,
     execute_verified_aggregation,
     parse_final_signal_numeric_parquet,
+    validate_asset_context_subset,
     validate_exact_asset_context,
+    validate_exact_decision_date_coverage,
 )
 from style_rotation.v022.runtime_contract import (
     V022RuntimeContractError,
@@ -34,6 +39,99 @@ ASSETS = (
     (uuid.uuid5(uuid.NAMESPACE_URL, "aggregation-test:asset-b"), "asset_b"),
     (uuid.uuid5(uuid.NAMESPACE_URL, "aggregation-test:asset-c"), "asset_c"),
 )
+
+
+def test_manifest_projection_allows_pruning_to_intersecting_years() -> None:
+    partitions = (
+        {
+            "ordinal": 0,
+            "partition_byte_size": 100,
+            "row_or_item_count": 500,
+            "coverage_document": {
+                "start": "2025-01-02",
+                "end": "2025-12-31",
+                "session_count": 251,
+            },
+        },
+        {
+            "ordinal": 1,
+            "partition_byte_size": 120,
+            "row_or_item_count": 510,
+            "coverage_document": {
+                "start": "2026-01-02",
+                "end": "2026-12-31",
+                "session_count": 252,
+            },
+        },
+    )
+    header = {
+        "byte_size": 220,
+        "row_or_item_count": 1010,
+        "coverage_document": {
+            "start": "2025-01-02",
+            "end": "2026-12-31",
+            "session_count": 503,
+        },
+    }
+
+    _validate_manifest_partition_projection(
+        cast(Any, header), cast(Any, partitions)
+    )
+
+    dates = frozenset({date(2026, 1, 30), date(2026, 12, 18)})
+    assert not _partition_intersects_dates(cast(Any, partitions[0]), dates)
+    assert _partition_intersects_dates(cast(Any, partitions[1]), dates)
+
+
+def test_manifest_projection_rejects_gaps_in_ordinals_and_overlapping_coverage() -> None:
+    header = {
+        "byte_size": 2,
+        "row_or_item_count": 2,
+        "coverage_document": {
+            "start": "2025-01-02",
+            "end": "2026-01-02",
+            "session_count": 2,
+        },
+    }
+    base = (
+        {
+            "ordinal": 0,
+            "partition_byte_size": 1,
+            "row_or_item_count": 1,
+            "coverage_document": {
+                "start": "2025-01-02",
+                "end": "2025-12-31",
+                "session_count": 1,
+            },
+        },
+        {
+            "ordinal": 2,
+            "partition_byte_size": 1,
+            "row_or_item_count": 1,
+            "coverage_document": {
+                "start": "2026-01-02",
+                "end": "2026-01-02",
+                "session_count": 1,
+            },
+        },
+    )
+    with pytest.raises(V022RuntimeDataError) as ordinal_error:
+        _validate_manifest_partition_projection(cast(Any, header), cast(Any, base))
+    assert ordinal_error.value.reason_code == "aggregation_manifest_partition_ordinal_gap"
+
+    overlapping = (base[0], {**base[1], "ordinal": 1, "coverage_document": {
+        "start": "2025-12-31",
+        "end": "2026-01-02",
+        "session_count": 1,
+    }})
+    with pytest.raises(V022RuntimeDataError) as overlap_error:
+        _validate_manifest_partition_projection(
+            cast(Any, header), cast(Any, overlapping)
+        )
+    assert (
+        overlap_error.value.reason_code
+        == "aggregation_manifest_partition_coverage_overlap"
+    )
 
 
 def test_final_signal_parquet_round_trip_is_canonical_and_deterministic() -> None:
@@ -60,6 +158,36 @@ def test_final_signal_parquet_round_trip_is_canonical_and_deterministic() -> Non
         item.signal_value for item in points
     ]
     assert all(item.known_at == KNOWN_AT for item in restored)
+
+
+def test_final_signal_parser_filters_before_python_rows_and_requires_exact_dates() -> None:
+    next_date = DECISION_DATE + timedelta(days=1)
+    points = tuple(
+        AggregationOutputPoint(
+            asset_id=ASSETS[0][0],
+            asset_key=ASSETS[0][1],
+            decision_date=decision_date,
+            signal_value=Decimal("0.250000000000000000"),
+            known_at=KNOWN_AT + timedelta(days=offset),
+            input_revision=f"revision-{offset}",
+            missing_reason=None,
+        )
+        for offset, decision_date in enumerate((DECISION_DATE, next_date))
+    )
+
+    restored = parse_final_signal_numeric_parquet(
+        encode_final_signal_numeric_parquet(points),
+        {ASSETS[0][0]: ASSETS[0][1]},
+        decision_dates=frozenset({next_date}),
+    )
+
+    assert tuple(item.decision_date for item in restored) == (next_date,)
+    validate_exact_decision_date_coverage(restored, frozenset({next_date}))
+    with pytest.raises(V022RuntimeDataError) as error:
+        validate_exact_decision_date_coverage(
+            restored, frozenset({DECISION_DATE, next_date})
+        )
+    assert error.value.reason_code == "aggregation_decision_date_coverage_mismatch"
 
 
 def test_parser_rejects_naive_known_at_and_non_decimal_values() -> None:
@@ -96,6 +224,17 @@ def test_asset_context_requires_exact_frozen_membership_not_global_registry_subs
     with pytest.raises(V022RuntimeDataError) as extra:
         validate_exact_asset_context(set(allowed) | {outsider}, allowed)
     assert extra.value.reason_code == "aggregation_asset_context_mismatch"
+
+
+def test_trainable_asset_context_allows_only_nonempty_frozen_subset() -> None:
+    allowed = dict(ASSETS)
+    validate_asset_context_subset({ASSETS[0][0], ASSETS[1][0]}, allowed)
+
+    outsider = uuid.uuid5(uuid.NAMESPACE_URL, "aggregation-test:outsider")
+    for invalid in (set(), {ASSETS[0][0], outsider}):
+        with pytest.raises(V022RuntimeDataError) as error:
+            validate_asset_context_subset(invalid, allowed)
+        assert error.value.reason_code == "aggregation_asset_context_mismatch"
 
 
 def test_flat_equal_runtime_preserves_missingness_and_maximum_known_at() -> None:
@@ -204,6 +343,79 @@ def test_hierarchical_runtime_uses_one_frozen_recipe_and_rejects_unknown_combina
             (*mapping["input_signal_variant_keys"][:-1], "unpublished_random_signal"),
         )
     assert error.value.reason_code == "aggregation_frozen_recipe_not_unique"
+
+
+def test_native_hierarchical_runtime_executes_the_compiled_two_level_weights() -> None:
+    inputs = (
+        _input("momentum_fast", 0, tuple((Decimal("0.2"), KNOWN_AT, None) for _ in ASSETS)),
+        _input("momentum_slow", 1, tuple((Decimal("0.6"), KNOWN_AT, None) for _ in ASSETS)),
+        _input("low_risk", 2, tuple((Decimal("1.0"), KNOWN_AT, None) for _ in ASSETS)),
+    )
+    recipe = {
+        "contract_version": "v0.22.0",
+        "recipe_kind": "native_hierarchical_equal_v2",
+        "family_key": "hierarchical_weighted_mean",
+        "parameter_preset_key": "active_dimension_equal_component_equal_v1",
+        "taxonomy_fingerprint": "d" * 64,
+        "input_scale": "centered_rank",
+        "direction": "higher_is_better",
+        "missing_policy": "fail_complete_case",
+        "quantum": "1e-18",
+        "rounding": "half_even",
+        "ordered_inputs": ["momentum_fast", "momentum_slow", "low_risk"],
+        "dimensions": [
+            {
+                "dimension_key": "momentum_trend",
+                "dimension_weight": "0.500000000000000000",
+                "components": [
+                    {"feature_key": "momentum_fast", "component_weight": "0.500000000000000000"},
+                    {"feature_key": "momentum_slow", "component_weight": "0.500000000000000000"},
+                ],
+            },
+            {
+                "dimension_key": "risk",
+                "dimension_weight": "0.500000000000000000",
+                "components": [
+                    {"feature_key": "low_risk", "component_weight": "1.000000000000000000"},
+                ],
+            },
+        ],
+    }
+
+    calculation = execute_verified_aggregation(
+        family_key="hierarchical_weighted_mean",
+        parameter_preset_key="active_dimension_equal_component_equal_v1",
+        inputs=inputs,
+        compiled_recipe=recipe,
+    )
+
+    assert {point.signal_value for point in calculation.points} == {
+        Decimal("0.700000000000000000")
+    }
+
+
+def test_native_hierarchical_runtime_rejects_recipe_input_drift() -> None:
+    inputs = (
+        _input("momentum_fast", 0, tuple((Decimal("0.2"), KNOWN_AT, None) for _ in ASSETS)),
+        _input("low_risk", 1, tuple((Decimal("1.0"), KNOWN_AT, None) for _ in ASSETS)),
+    )
+    with pytest.raises(V022RuntimeContractError) as error:
+        execute_verified_aggregation(
+            family_key="hierarchical_weighted_mean",
+            parameter_preset_key="active_dimension_equal_component_equal_v1",
+            inputs=inputs,
+            compiled_recipe={
+                "recipe_kind": "native_hierarchical_equal_v2",
+                "family_key": "hierarchical_weighted_mean",
+                "parameter_preset_key": "active_dimension_equal_component_equal_v1",
+                "input_scale": "centered_rank",
+                "direction": "higher_is_better",
+                "missing_policy": "fail_complete_case",
+                "ordered_inputs": ["different_signal", "low_risk"],
+                "dimensions": [],
+            },
+        )
+    assert error.value.reason_code == "aggregation_compiled_recipe_identity_invalid"
 
 
 def _input(

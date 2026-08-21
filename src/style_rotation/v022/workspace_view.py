@@ -12,9 +12,13 @@ from style_rotation.v022.graph import (
     strategy_asset_context_reason_codes,
     strategy_required_instrument_types,
 )
+from style_rotation.v022.model_migration import load_model_migration_registry
 
 Stage = Literal[0, 1, 2, 3]
 OccurrenceKey = tuple[str, int]
+_FROZEN_RECIPE_FAMILIES = frozenset(
+    {"hierarchical_weighted_mean", "directional_weighted_vote"}
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,6 +36,8 @@ class WorkspacePreviewIntent:
     strategy_keys: tuple[str, ...] = ("cross_section_rank_top_k_parity",)
     defense_keys: tuple[str, ...] = ("none",)
     strategy_parameter_preset_keys: tuple[tuple[str, tuple[str, ...]], ...] = ()
+    aggregation_target_keys: tuple[tuple[str, tuple[str, ...]], ...] = ()
+    aggregation_training_preset_keys: tuple[tuple[str, tuple[str, ...]], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,6 +86,8 @@ class _Aggregation:
     missing_policy: dict[str, object]
     tie_policy: dict[str, object]
     parameter_presets: tuple[_AggregationPreset, ...]
+    targets: tuple[_AggregationPreset, ...]
+    training_presets: tuple[_AggregationPreset, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -172,9 +180,26 @@ class _Defense:
 class GraphWorkspacePreviewService:
     """M3 graph-aware derived view over one immutable source Catalog Release."""
 
-    def __init__(self, loaded: LoadedCatalogRelease) -> None:
+    def __init__(
+        self,
+        loaded: LoadedCatalogRelease,
+        *,
+        model_migration_registry: dict[str, Any] | None = None,
+    ) -> None:
         self._release = loaded.bundle.release
         self._source_manifest_hash = loaded.bundle.source_manifest_hash
+        self._frozen_aggregation_recipes = _frozen_recipe_index(
+            model_migration_registry
+        )
+        taxonomy = loaded.bundle.aggregation.feature_taxonomy
+        self._aggregation_feature_taxonomy = (
+            {
+                item.feature_family_key: item
+                for item in taxonomy.entries
+            }
+            if taxonomy is not None
+            else {}
+        )
         features: dict[str, _Feature] = {}
         for raw in loaded.bundle.raw_inputs.raw_inputs:
             features[raw.variant_key] = _Feature(
@@ -274,6 +299,26 @@ class GraphWorkspacePreviewService:
                         preset.semantics,
                     )
                     for preset in item.parameter_presets
+                ),
+                tuple(
+                    _AggregationPreset(
+                        target.target_key,
+                        target.name,
+                        target.description,
+                        target.version_number,
+                        target.semantics,
+                    )
+                    for target in item.targets
+                ),
+                tuple(
+                    _AggregationPreset(
+                        preset.preset_key,
+                        preset.name,
+                        preset.description,
+                        preset.version_number,
+                        preset.semantics,
+                    )
+                    for preset in item.training_presets
                 ),
             )
             for item in loaded.bundle.aggregation.families
@@ -378,13 +423,34 @@ class GraphWorkspacePreviewService:
                 timing,
                 allocation,
             )
-        self._defenses = defenses
+        # v0.22 freezes the research mainline without a defensive sleeve.  The
+        # historical Catalog identities remain readable for immutable replay,
+        # but they are deliberately not projected into an editable Workspace.
+        # A future defense-specific release may opt back in with a new contract.
+        self._defenses: dict[str, _Defense] = {}
         self._strategy_keys = set(self._strategies)
-        self._defense_keys = {"none", *self._defenses}
+        self._defense_keys = {"none"}
 
     @classmethod
     def from_manifest(cls, manifest: Path) -> GraphWorkspacePreviewService:
-        return cls(load_catalog_release(manifest))
+        root = Path(__file__).parents[3]
+        registry = load_model_migration_registry(
+            root / "v0.22" / "m5" / "model-migration-registry.v0.22.0.json",
+            oracle_manifest_path=(
+                root / "v0.22" / "m0" / "v021-baseline-manifest.v0.22.0.json"
+            ),
+            aggregation_catalog_path=(
+                root
+                / "v0.22"
+                / "catalogs"
+                / "aggregation"
+                / "deterministic.v0.22.0.json"
+            ),
+            signal_registry_path=(
+                root / "v0.22" / "m4" / "migration-registry.v0.22.3.json"
+            ),
+        )
+        return cls(load_catalog_release(manifest), model_migration_registry=registry)
 
     def catalog_identity(self) -> dict[str, str]:
         """Return the immutable source identity used by every derived preview."""
@@ -437,6 +503,18 @@ class GraphWorkspacePreviewService:
             for family_key, presets in intent.get("aggregation_parameter_preset_keys", {}).items()
             if str(family_key) in retained_aggregations
         }
+        target_selections = _retained_aggregation_axis(
+            intent.get("aggregation_target_keys", {}),
+            retained_aggregations,
+            self._aggregations,
+            "targets",
+        )
+        training_selections = _retained_aggregation_axis(
+            intent.get("aggregation_training_preset_keys", {}),
+            retained_aggregations,
+            self._aggregations,
+            "training_presets",
+        )
         strategy_preset_selections = {
             str(strategy_key): [
                 str(preset)
@@ -460,6 +538,10 @@ class GraphWorkspacePreviewService:
         )
         if "aggregation_parameter_preset_keys" in next_intent:
             next_intent["aggregation_parameter_preset_keys"] = preset_selections
+        if "aggregation_target_keys" in next_intent:
+            next_intent["aggregation_target_keys"] = target_selections
+        if "aggregation_training_preset_keys" in next_intent:
+            next_intent["aggregation_training_preset_keys"] = training_selections
         if "strategy_parameter_preset_keys" in next_intent:
             next_intent["strategy_parameter_preset_keys"] = strategy_preset_selections
         return next_intent, {
@@ -508,8 +590,14 @@ class GraphWorkspacePreviewService:
         if unknown_defenses:
             raise ValueError(f"Unknown Defense: {sorted(unknown_defenses)[0]}")
         preset_selections = dict(intent.aggregation_parameter_preset_keys)
+        target_selections = dict(intent.aggregation_target_keys)
+        training_selections = dict(intent.aggregation_training_preset_keys)
         if set(preset_selections) - set(intent.aggregation_family_keys):
             raise ValueError("Aggregation preset selected for an unselected Family")
+        if set(target_selections) - set(intent.aggregation_family_keys):
+            raise ValueError("Aggregation Target selected for an unselected Family")
+        if set(training_selections) - set(intent.aggregation_family_keys):
+            raise ValueError("Aggregation Training Preset selected for an unselected Family")
         strategy_preset_selections = dict(intent.strategy_parameter_preset_keys)
         if len(strategy_preset_selections) != len(intent.strategy_parameter_preset_keys):
             raise ValueError("Duplicate Strategy parameter preset owner")
@@ -531,6 +619,7 @@ class GraphWorkspacePreviewService:
         aggregation_inputs = tuple(sorted(key[0] for key in explicit if key[1] == 3))
         blockers = self._aggregation_blockers(aggregation_inputs, intent.aggregation_family_keys)
         aggregation_instances = 0
+        trainable_member_counts: dict[str, int] = {}
         for family_key in intent.aggregation_family_keys:
             available = tuple(
                 item.preset_key for item in self._aggregations[family_key].parameter_presets
@@ -546,7 +635,65 @@ class GraphWorkspacePreviewService:
                         "reason_codes": ["aggregation_parameter_preset_required"],
                     }
                 )
-            aggregation_instances += len(selected) if selected else 1
+            for preset_key in selected:
+                preset_reasons = self._aggregation_preset_reason_codes(
+                    family_key,
+                    preset_key,
+                    aggregation_inputs,
+                )
+                if preset_reasons:
+                    blockers.append(
+                        {
+                            "layer": "aggregation",
+                            "object_key": f"{family_key}:{preset_key}",
+                            "reason_codes": preset_reasons,
+                            "feature_keys": list(aggregation_inputs),
+                        }
+                    )
+            aggregation = self._aggregations[family_key]
+            selected_targets = target_selections.get(family_key, ())
+            selected_training = training_selections.get(family_key, ())
+            available_targets = {item.preset_key for item in aggregation.targets}
+            available_training = {item.preset_key for item in aggregation.training_presets}
+            if (
+                len(set(selected_targets)) != len(selected_targets)
+                or not set(selected_targets) <= available_targets
+            ):
+                raise ValueError(f"Invalid Aggregation Target selection: {family_key}")
+            if (
+                len(set(selected_training)) != len(selected_training)
+                or not set(selected_training) <= available_training
+            ):
+                raise ValueError(f"Invalid Aggregation Training selection: {family_key}")
+            if aggregation.execution_mode == "supervised":
+                if not selected_targets:
+                    blockers.append(
+                        {
+                            "layer": "aggregation",
+                            "object_key": family_key,
+                            "reason_codes": ["aggregation_target_required"],
+                        }
+                    )
+                if not selected_training:
+                    blockers.append(
+                        {
+                            "layer": "aggregation",
+                            "object_key": family_key,
+                            "reason_codes": ["aggregation_training_preset_required"],
+                        }
+                    )
+                # Target x Training Preset coordinates are internal OOF members
+                # of one Model Family branch, not separate Aggregation branches.
+                trainable_member_counts[family_key] = (
+                    len(selected_targets) * len(selected_training)
+                )
+                aggregation_instances += len(selected) if selected else 1
+            else:
+                if selected_targets or selected_training:
+                    raise ValueError(
+                        f"Deterministic Aggregation cannot select supervised axes: {family_key}"
+                    )
+                aggregation_instances += len(selected) if selected else 1
         if not intent.strategy_keys:
             blockers.append(
                 {
@@ -684,6 +831,13 @@ class GraphWorkspacePreviewService:
             "aggregation_parameter_preset_keys": {
                 key: list(values) for key, values in intent.aggregation_parameter_preset_keys
             },
+            "aggregation_target_keys": {
+                key: list(values) for key, values in intent.aggregation_target_keys
+            },
+            "aggregation_training_preset_keys": {
+                key: list(values)
+                for key, values in intent.aggregation_training_preset_keys
+            },
             "strategy_keys": list(intent.strategy_keys),
             "strategy_parameter_preset_keys": {
                 key: list(values) for key, values in intent.strategy_parameter_preset_keys
@@ -749,10 +903,51 @@ class GraphWorkspacePreviewService:
                             "semantics": preset.semantics,
                             "selected": preset.preset_key
                             in preset_selections.get(item.family_key, ()),
+                            "selectable": not self._aggregation_preset_reason_codes(
+                                item.family_key,
+                                preset.preset_key,
+                                aggregation_inputs,
+                            ),
+                            "reason_codes": self._aggregation_preset_reason_codes(
+                                item.family_key,
+                                preset.preset_key,
+                                aggregation_inputs,
+                            ),
                         }
                         for preset in item.parameter_presets
                     ],
                     "selected_parameter_presets": list(preset_selections.get(item.family_key, ())),
+                    "targets": [
+                        {
+                            "key": target.preset_key,
+                            "name": target.name,
+                            "description": target.description,
+                            "version_number": target.version_number,
+                            "semantics": target.semantics,
+                            "selected": target.preset_key
+                            in target_selections.get(item.family_key, ()),
+                        }
+                        for target in item.targets
+                    ],
+                    "selected_targets": list(target_selections.get(item.family_key, ())),
+                    "training_presets": [
+                        {
+                            "key": preset.preset_key,
+                            "name": preset.name,
+                            "description": preset.description,
+                            "version_number": preset.version_number,
+                            "semantics": preset.semantics,
+                            "selected": preset.preset_key
+                            in training_selections.get(item.family_key, ()),
+                        }
+                        for preset in item.training_presets
+                    ],
+                    "selected_training_presets": list(
+                        training_selections.get(item.family_key, ())
+                    ),
+                    "internal_member_count": trainable_member_counts.get(
+                        item.family_key, 0
+                    ),
                     "accepted_input_count": sum(
                         self._features[key].payload_contract_key == item.input_payload_contract_key
                         for key in aggregation_inputs
@@ -1207,6 +1402,47 @@ class GraphWorkspacePreviewService:
                 )
         return blockers
 
+    def _aggregation_preset_reason_codes(
+        self,
+        family_key: str,
+        preset_key: str,
+        aggregation_inputs: tuple[str, ...],
+    ) -> list[str]:
+        if (
+            family_key == "hierarchical_weighted_mean"
+            and preset_key == "active_dimension_equal_component_equal_v1"
+        ):
+            reasons: list[str] = []
+            if len(aggregation_inputs) < 2:
+                reasons.append("aggregation_native_requires_multiple_inputs")
+            for feature_key in aggregation_inputs:
+                feature = self._features[feature_key]
+                entry = self._aggregation_feature_taxonomy.get(
+                    feature.family_key
+                )
+                if entry is None:
+                    reasons.append("aggregation_taxonomy_entry_missing")
+                elif not entry.native_hierarchical_eligible:
+                    reasons.append("aggregation_native_calibration_required")
+                elif feature.unit not in entry.accepted_units:
+                    reasons.append("aggregation_native_scale_incompatible")
+                elif feature.direction not in entry.accepted_directions:
+                    reasons.append("aggregation_native_direction_incompatible")
+            return list(dict.fromkeys(reasons))
+        if family_key not in _FROZEN_RECIPE_FAMILIES:
+            return []
+        recipes = self._frozen_aggregation_recipes.get((family_key, preset_key), ())
+        selected = frozenset(aggregation_inputs)
+        match_count = sum(
+            recipe == selected and len(recipe) == len(aggregation_inputs)
+            for recipe in recipes
+        )
+        if match_count == 1:
+            return []
+        if match_count > 1:
+            return ["aggregation_recipe_ambiguous"]
+        return ["aggregation_recipe_unavailable"]
+
     def _incompatible_aggregations(
         self,
         feature: _Feature,
@@ -1251,6 +1487,29 @@ def _string_tuple(value: object) -> tuple[str, ...]:
     return tuple(str(item) for item in value)
 
 
+def _frozen_recipe_index(
+    registry: dict[str, Any] | None,
+) -> dict[tuple[str, str], tuple[frozenset[str], ...]]:
+    grouped: dict[tuple[str, str], list[frozenset[str]]] = defaultdict(list)
+    if registry is None:
+        return {}
+    for record in registry.get("records", []):
+        mapping = record.get("mapping", {})
+        family_key = str(mapping.get("family_key", ""))
+        preset_key = mapping.get("parameter_preset_key")
+        inputs = mapping.get("input_signal_variant_keys")
+        if (
+            family_key not in _FROZEN_RECIPE_FAMILIES
+            or not isinstance(preset_key, str)
+            or not isinstance(inputs, list)
+        ):
+            continue
+        grouped[(family_key, preset_key)].append(
+            frozenset(str(item) for item in inputs)
+        )
+    return {key: tuple(values) for key, values in grouped.items()}
+
+
 def _occurrence_label(key: OccurrenceKey) -> str:
     return f"{key[0]}@{key[1]}"
 
@@ -1261,12 +1520,34 @@ def _stage(value: int) -> Stage:
     return value  # type: ignore[return-value]
 
 
+def _retained_aggregation_axis(
+    selections: object,
+    retained_families: list[str],
+    aggregations: dict[str, _Aggregation],
+    axis: Literal["targets", "training_presets"],
+) -> dict[str, list[str]]:
+    if not isinstance(selections, dict):
+        return {}
+    retained: dict[str, list[str]] = {}
+    for raw_family_key, raw_values in selections.items():
+        family_key = str(raw_family_key)
+        if family_key not in retained_families or not isinstance(raw_values, list):
+            continue
+        available = {
+            item.preset_key for item in getattr(aggregations[family_key], axis)
+        }
+        retained[family_key] = [
+            str(value) for value in raw_values if str(value) in available
+        ]
+    return retained
+
+
 def representative_workspace_service() -> GraphWorkspacePreviewService:
     manifest = (
         Path(__file__).parents[3]
         / "v0.22"
         / "catalogs"
         / "releases"
-        / "catalog_release.v0.22.6.json"
+        / "catalog_release.v0.22.13.json"
     )
     return GraphWorkspacePreviewService.from_manifest(manifest)

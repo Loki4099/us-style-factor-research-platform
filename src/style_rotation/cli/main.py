@@ -142,6 +142,7 @@ from style_rotation.strategy.grid import publish_strategy_target_grid
 from style_rotation.strategy.product_service import publish_strategy_product
 from style_rotation.strategy.service import publish_strategy_catalog
 from style_rotation.strategy.target_publication import StrategyTargetPublicationService
+from style_rotation.v022.object_backup import StrongObjectBackupService
 from style_rotation.v022.operations_probes import OperationsSLOProbeService
 from style_rotation.v022.operations_slo import OperationsReadinessService
 from style_rotation.v022.payload_runtime import LocalPayloadObjectStore
@@ -251,6 +252,94 @@ def _backup_restore_test(backup_record_id: str, docker_service: str) -> int:
         create_postgres_engine(settings.database_url), settings.database_url
     ).restore_test(uuid.UUID(backup_record_id), docker_service=docker_service)
     print(json.dumps(result.to_dict(), indent=2, ensure_ascii=False))
+    return 0
+
+
+def _backup_object_create(
+    backup_record_id: str,
+    bundle_root: str,
+    object_root: str | None,
+) -> int:
+    _require_cli_operator()
+    settings = get_settings()
+    service = StrongObjectBackupService(
+        create_postgres_engine(settings.database_url),
+        Path(object_root or settings.v022_payload_directory),
+    )
+    result = service.create(
+        Path(bundle_root),
+        backup_record_id=uuid.UUID(backup_record_id),
+    )
+    print(json.dumps(result.to_dict(), indent=2, ensure_ascii=False))
+    return 0
+
+
+def _backup_object_restore(
+    bundle_root: str,
+    restored_object_root: str,
+    object_root: str | None,
+) -> int:
+    _require_cli_operator()
+    settings = get_settings()
+    service = StrongObjectBackupService(
+        create_postgres_engine(settings.database_url),
+        Path(object_root or settings.v022_payload_directory),
+    )
+    result = service.restore(Path(bundle_root), Path(restored_object_root))
+    print(json.dumps(result.to_dict(), indent=2, ensure_ascii=False))
+    return 0
+
+
+def _backup_restore_joint(
+    backup_record_id: str,
+    docker_service: str,
+    bundle_root: str,
+    restored_object_root: str,
+    object_root: str | None,
+) -> int:
+    _require_cli_operator()
+    settings = get_settings()
+    backup_id = uuid.UUID(backup_record_id)
+    engine = create_postgres_engine(settings.database_url)
+    object_service = StrongObjectBackupService(
+        engine,
+        Path(object_root or settings.v022_payload_directory),
+    )
+    started_at = datetime.now(UTC)
+    object_restore = object_service.restore(
+        Path(bundle_root),
+        Path(restored_object_root),
+    )
+    database_restore = BackupService(engine, settings.database_url).restore_test(
+        backup_id,
+        docker_service=docker_service,
+        restored_database_verifier=lambda restored_database_url: (
+            object_service.verify_against_database(
+                bundle_root=Path(bundle_root),
+                restored_database_url=restored_database_url,
+                restored_object_root=Path(restored_object_root),
+            )
+        ),
+    )
+    completed_at = datetime.now(UTC)
+    evidence = RestoreDrillService(engine).publish_restored_store(
+        backup_record_id=backup_id,
+        restored_object_store=LocalPayloadObjectStore(Path(restored_object_root)),
+        started_at=started_at,
+        completed_at=completed_at,
+    )
+    print(
+        json.dumps(
+            {
+                "database_restore": database_restore.to_dict(),
+                "object_restore": object_restore.to_dict(),
+                "restore_evidence": asdict(evidence),
+            },
+            indent=2,
+            ensure_ascii=False,
+            default=str,
+        )
+    )
     return 0
 
 
@@ -1689,6 +1778,52 @@ def build_parser() -> argparse.ArgumentParser:
     backup_restore_parser.add_argument("--docker-service", required=True)
     backup_restore_parser.set_defaults(
         handler=lambda args: _backup_restore_test(args.backup_record_id, args.docker_service)
+    )
+    object_create_parser = backup_subparsers.add_parser(
+        "object-create",
+        help="Create a portable strong-root Payload Object bundle for a DB backup",
+    )
+    object_create_parser.add_argument("--backup-record-id", required=True)
+    object_create_parser.add_argument("--bundle-root", required=True)
+    object_create_parser.add_argument("--object-root")
+    object_create_parser.set_defaults(
+        handler=lambda args: _backup_object_create(
+            args.backup_record_id,
+            args.bundle_root,
+            args.object_root,
+        )
+    )
+    object_restore_parser = backup_subparsers.add_parser(
+        "object-restore",
+        help="Restore a strong-root Payload Object bundle to an independent directory",
+    )
+    object_restore_parser.add_argument("--bundle-root", required=True)
+    object_restore_parser.add_argument("--restored-object-root", required=True)
+    object_restore_parser.add_argument("--object-root")
+    object_restore_parser.set_defaults(
+        handler=lambda args: _backup_object_restore(
+            args.bundle_root,
+            args.restored_object_root,
+            args.object_root,
+        )
+    )
+    joint_restore_parser = backup_subparsers.add_parser(
+        "restore-joint",
+        help="Restore DB and Object Store together, verify their closure, and publish evidence",
+    )
+    joint_restore_parser.add_argument("--backup-record-id", required=True)
+    joint_restore_parser.add_argument("--docker-service", required=True)
+    joint_restore_parser.add_argument("--bundle-root", required=True)
+    joint_restore_parser.add_argument("--restored-object-root", required=True)
+    joint_restore_parser.add_argument("--object-root")
+    joint_restore_parser.set_defaults(
+        handler=lambda args: _backup_restore_joint(
+            args.backup_record_id,
+            args.docker_service,
+            args.bundle_root,
+            args.restored_object_root,
+            args.object_root,
+        )
     )
 
     recovery_parser = subparsers.add_parser(

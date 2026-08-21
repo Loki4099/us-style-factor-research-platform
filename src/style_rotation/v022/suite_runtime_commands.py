@@ -15,9 +15,12 @@ from style_rotation.core.canonical import (
     sha256_hexdigest,
 )
 from style_rotation.lineage.service import ArtifactService, DependencyInput
+from style_rotation.v022.frozen_sp500_environment import FROZEN_SP500_COHORT_VERSION
 from style_rotation.v022.suite_identity import GraphSuiteIdentityService
 from style_rotation.v022.suite_runtime_planner import (
     CONTRACT_VERSION,
+    PROCESSING_RUNTIME_ENVIRONMENT_FINGERPRINT,
+    PROCESSING_RUNTIME_EXECUTOR_VERSION,
     RuntimeWorkBlueprint,
     SuiteRuntimePlanRequest,
     VerifiedSuiteRuntimeFacts,
@@ -31,6 +34,7 @@ BACK_ADJUSTED_RESEARCH_SEMANTICS: dict[str, object] = {
     "product_warning_required": True,
 }
 RESEARCH_DATA_BUNDLE_KEY = "us_style_daily_research_bundle"
+SUITE_RUNTIME_EXECUTOR_VERSION = "v022-first-slice-runtime-37"
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,6 +46,8 @@ class SuiteRuntimeSubmitCommand:
     executor_version: str
     environment_fingerprint: str
     suite_mode: Literal["exploratory"] = "exploratory"
+    evaluation_cohort_version_id: uuid.UUID | None = None
+    materialization_range: dict[str, object] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,9 +106,7 @@ class SuiteRuntimeCommandService:
         self,
         engine: Engine,
         *,
-        materialize_sources: Callable[
-            [uuid.UUID, dict[str, object], str, str, str], None
-        ]
+        materialize_sources: Callable[[uuid.UUID, dict[str, object], str, str, str], None]
         | None = None,
         execute_runtime: Callable[[uuid.UUID], None] | None = None,
     ) -> None:
@@ -112,9 +116,7 @@ class SuiteRuntimeCommandService:
         self._materialize_sources = materialize_sources
         self._execute_runtime = execute_runtime
 
-    def submit_command(
-        self, command: SuiteRuntimeSubmitCommand
-    ) -> SuiteRuntimeSubmission:
+    def submit_command(self, command: SuiteRuntimeSubmitCommand) -> SuiteRuntimeSubmission:
         if not command.requested_by.strip():
             raise ValueError("Suite runtime actor is required")
         suite = self._suites.publish(
@@ -130,10 +132,18 @@ class SuiteRuntimeCommandService:
         research_suite_id: uuid.UUID,
         command: SuiteRuntimeSubmitCommand,
     ) -> SuiteRuntimeSubmission:
+        if command.evaluation_cohort_version_id is not None:
+            with self._engine.begin() as connection:
+                _bind_evaluation_cohort(
+                    connection,
+                    research_suite_id=research_suite_id,
+                    evaluation_cohort_version_id=(command.evaluation_cohort_version_id),
+                    bound_by=command.requested_by,
+                )
         if self._materialize_sources is not None:
             self._materialize_sources(
                 command.compiled_research_graph_id,
-                command.requested_range,
+                command.materialization_range or command.requested_range,
                 command.executor_version,
                 command.environment_fingerprint,
                 command.requested_by,
@@ -144,8 +154,26 @@ class SuiteRuntimeCommandService:
             requested_range=command.requested_range,
             executor_version=command.executor_version,
             environment_fingerprint=command.environment_fingerprint,
+            evaluation_cohort_version_id=command.evaluation_cohort_version_id,
+            materialization_range=command.materialization_range,
+            source_executor_version=PROCESSING_RUNTIME_EXECUTOR_VERSION,
+            source_environment_fingerprint=(PROCESSING_RUNTIME_ENVIRONMENT_FINGERPRINT),
         )
         with self._engine.begin() as connection:
+            # Serialize plan publication for one immutable Suite. A retry keeps
+            # the prior Run binding as audit evidence and appends the next
+            # binding ordinal instead of competing for ordinal zero.
+            connection.execute(
+                text(
+                    """
+                    SELECT research_suite_id
+                      FROM experiment.v022_research_suite
+                     WHERE research_suite_id=:suite
+                     FOR UPDATE
+                    """
+                ),
+                {"suite": research_suite_id},
+            ).one()
             _publish_evaluation_contexts(
                 connection,
                 artifacts=self._artifacts,
@@ -177,10 +205,7 @@ class SuiteRuntimeCommandService:
                 status = cast(
                     str,
                     connection.scalar(
-                        text(
-                            "SELECT status FROM workspace.v022_graph_run "
-                            "WHERE graph_run_id=:run"
-                        ),
+                        text("SELECT status FROM workspace.v022_graph_run WHERE graph_run_id=:run"),
                         {"run": submission.graph_run_id},
                     ),
                 )
@@ -215,16 +240,20 @@ class SuiteRuntimeCommandService:
 
     def process_suite(self, research_suite_id: uuid.UUID) -> SuiteRuntimeSubmission:
         with self._engine.connect() as connection:
-            row = connection.execute(
-                text(
-                    """
+            row = (
+                connection.execute(
+                    text(
+                        """
                     SELECT compiled_research_graph_id,owner_key,suite_mode
                       FROM experiment.v022_research_suite
                      WHERE research_suite_id=:suite
                     """
-                ),
-                {"suite": research_suite_id},
-            ).mappings().one_or_none()
+                    ),
+                    {"suite": research_suite_id},
+                )
+                .mappings()
+                .one_or_none()
+            )
         if row is None:
             raise LookupError(f"Research Suite not found: {research_suite_id}")
         command = self._server_owned_command(
@@ -232,6 +261,7 @@ class SuiteRuntimeCommandService:
             submission_key=uuid.UUID(int=0),
             requested_by=row["owner_key"],
             suite_mode=cast(Literal["exploratory"], row["suite_mode"]),
+            research_suite_id=research_suite_id,
         )
         return self._process_published_suite(research_suite_id, command)
 
@@ -242,22 +272,33 @@ class SuiteRuntimeCommandService:
         submission_key: uuid.UUID,
         requested_by: str,
         suite_mode: Literal["exploratory"],
+        research_suite_id: uuid.UUID | None = None,
     ) -> SuiteRuntimeSubmitCommand:
         with self._engine.connect() as connection:
-            requested_range = _default_requested_range(
-                connection, compiled_research_graph_id
+            cohort = _bound_or_default_evaluation_cohort(
+                connection,
+                compiled_research_graph_id=compiled_research_graph_id,
+                research_suite_id=research_suite_id,
             )
-        runtime_version = "v022-first-slice-runtime-4"
+        runtime_version = SUITE_RUNTIME_EXECUTOR_VERSION
         return SuiteRuntimeSubmitCommand(
             compiled_research_graph_id=compiled_research_graph_id,
             submission_key=submission_key,
             requested_by=requested_by,
-            requested_range=requested_range,
+            requested_range={
+                "start": cohort["evaluation_start"].isoformat(),
+                "end": cohort["evaluation_end"].isoformat(),
+            },
             executor_version=runtime_version,
             environment_fingerprint=sha256_hexdigest(
                 {"contract_version": CONTRACT_VERSION, "runtime": runtime_version}
             ),
             suite_mode=suite_mode,
+            evaluation_cohort_version_id=cohort["evaluation_cohort_version_id"],
+            materialization_range={
+                "start": cohort["warmup_start"].isoformat(),
+                "end": cohort["evaluation_end"].isoformat(),
+            },
         )
 
     def replay(
@@ -295,31 +336,28 @@ class SuiteRuntimeCommandService:
             suite_mode=suite_mode,
         )
         with self._engine.connect() as connection:
-            row = _public_suite_row(
-                connection, suite_key=_suite_key(actor_key, idempotency_key)
-            )
+            row = _public_suite_row(connection, suite_key=_suite_key(actor_key, idempotency_key))
         if row is None:
             raise RuntimeError("Submitted Suite identity is unavailable")
         return _public_submit_document(row, reused=False)
 
     def status(self, research_suite_id: uuid.UUID) -> dict[str, Any]:
         with self._engine.connect() as connection:
-            row = connection.execute(
-                text(
-                    """
+            row = (
+                connection.execute(
+                    text(
+                        """
                     SELECT suite.research_suite_id,suite.compiled_research_graph_id,
                            suite.suite_mode,run.status AS run_status,
                            (SELECT count(*)
                               FROM workspace.v022_graph_work_consumer consumer
-                             WHERE consumer.graph_run_id=run.graph_run_id
-                               AND consumer.released_at IS NULL) AS total,
+                             WHERE consumer.graph_run_id=run.graph_run_id) AS total,
                            (SELECT count(*)
                               FROM workspace.v022_graph_work_consumer consumer
                               JOIN workspace.v022_graph_work_item work
                                 ON work.graph_work_item_id=
                                    consumer.graph_work_item_id
                              WHERE consumer.graph_run_id=run.graph_run_id
-                               AND consumer.released_at IS NULL
                                AND work.status IN (
                                  'completed','reused','failed','cancelled',
                                  'blocked_upstream_failed',
@@ -335,7 +373,6 @@ class SuiteRuntimeCommandService:
                                     ON work.graph_work_item_id=
                                        consumer.graph_work_item_id
                                  WHERE consumer.graph_run_id=run.graph_run_id
-                                   AND consumer.released_at IS NULL
                                  GROUP BY work.status
                               ) summary) AS status_counts,
                            (SELECT coalesce(
@@ -348,7 +385,6 @@ class SuiteRuntimeCommandService:
                                     ON work.graph_work_item_id=
                                        consumer.graph_work_item_id
                                  WHERE consumer.graph_run_id=run.graph_run_id
-                                   AND consumer.released_at IS NULL
                                    AND (
                                      work.status='running' OR
                                      work.status='queued' AND NOT EXISTS (
@@ -376,22 +412,78 @@ class SuiteRuntimeCommandService:
                      ORDER BY run.created_at DESC
                      LIMIT 1
                     """
-                ),
-                {"suite": research_suite_id},
-            ).mappings().one_or_none()
+                    ),
+                    {"suite": research_suite_id},
+                )
+                .mappings()
+                .one_or_none()
+            )
+            materialization = None
+            if row is not None and row["run_status"] is None:
+                materialization = (
+                    connection.execute(
+                        text(
+                            """
+                        WITH latest_node AS (
+                          SELECT DISTINCT ON (binding.compiled_graph_node_id)
+                                 binding.compiled_graph_node_id,node_run.status
+                            FROM processing.graph_run_node_binding binding
+                            JOIN workspace.v022_graph_run graph_run
+                              ON graph_run.graph_run_id=binding.graph_run_id
+                            JOIN processing.node_run node_run
+                              ON node_run.node_run_id=binding.node_run_id
+                           WHERE graph_run.compiled_research_graph_id=:graph
+                           ORDER BY binding.compiled_graph_node_id,
+                                    graph_run.created_at DESC,node_run.created_at DESC
+                        ), status_summary AS (
+                          SELECT status,count(*) AS item_count
+                            FROM latest_node GROUP BY status
+                        )
+                        SELECT (
+                                 SELECT count(*) FROM workspace.compiled_graph_node node
+                                  WHERE node.compiled_research_graph_id=:graph
+                               ) AS total,
+                               (SELECT count(*) FROM latest_node) AS bound,
+                               (
+                                 SELECT count(*) FROM latest_node
+                                  WHERE status IN ('completed','failed','cancelled')
+                               ) AS terminal,
+                               coalesce(
+                                 (SELECT jsonb_object_agg(status,item_count)
+                                    FROM status_summary),
+                                 '{}'::jsonb
+                               ) AS status_counts
+                        """
+                        ),
+                        {"graph": row["compiled_research_graph_id"]},
+                    )
+                    .mappings()
+                    .one()
+                )
         if row is None:
             raise LookupError(f"Research Suite not found: {research_suite_id}")
-        total = int(row["total"])
-        terminal = int(row["terminal"])
         has_run = row["run_status"] is not None
+        if not has_run and materialization is not None and int(materialization["bound"]) > 0:
+            total = int(materialization["total"])
+            terminal = int(materialization["terminal"])
+            status_counts = dict(materialization["status_counts"])
+            queued = max(total - sum(int(value) for value in status_counts.values()), 0)
+            if queued:
+                status_counts["queued"] = queued
+            status = "materializing"
+        else:
+            total = int(row["total"])
+            terminal = int(row["terminal"])
+            status_counts = dict(row["status_counts"])
+            status = _public_status(row["run_status"], row["active_kinds"])
         return {
             "research_suite_id": row["research_suite_id"],
             "compiled_research_graph_id": row["compiled_research_graph_id"],
-            "status": _public_status(row["run_status"], row["active_kinds"]),
+            "status": status,
             "total": total,
             "terminal": terminal,
             "complete": has_run and total > 0 and terminal == total,
-            "status_counts": dict(row["status_counts"]),
+            "status_counts": status_counts,
             "suite_mode": row["suite_mode"],
         }
 
@@ -407,9 +499,10 @@ class SuiteRuntimeCommandService:
                 ),
                 {"suite": research_suite_id},
             )
-            rows = connection.execute(
-                text(
-                    """
+            rows = (
+                connection.execute(
+                    text(
+                        """
                     WITH selected_run AS (
                       SELECT binding.graph_run_id
                         FROM experiment.v022_research_suite_graph_run_binding binding
@@ -483,9 +576,12 @@ class SuiteRuntimeCommandService:
                            evidence.common_evaluation_panel_id
                      ORDER BY spec.research_cell_id
                     """
-                ),
-                {"suite": research_suite_id},
-            ).mappings().all()
+                    ),
+                    {"suite": research_suite_id},
+                )
+                .mappings()
+                .all()
+            )
         if not isinstance(expected, int) or expected < 1:
             raise RuntimeError(f"v0.22 Suite has invalid Cell count: {research_suite_id}")
         results = [_result_item(row) for row in rows]
@@ -511,26 +607,33 @@ class SuiteRuntimeCommandService:
                       JOIN lineage.artifact artifact
                         ON artifact.artifact_id=suite.artifact_id
                        AND artifact.status='published'
+                      JOIN experiment.v022_suite_launch_batch_child launch_child
+                        ON launch_child.research_suite_id=suite.research_suite_id
+                      JOIN experiment.v022_suite_launch_batch_round batch_round
+                        ON batch_round.suite_launch_batch_id=
+                           launch_child.suite_launch_batch_id
+                      JOIN workspace.v022_research_round research_round
+                        ON research_round.research_round_id=batch_round.research_round_id
+                       AND research_round.status='active'
                     """
                 )
             )
-            rows = connection.execute(
-                text(
-                    """
+            rows = (
+                connection.execute(
+                    text(
+                        """
                     SELECT suite.research_suite_id,suite.compiled_research_graph_id,
                            graph.graph_fingerprint,suite.suite_fingerprint,
                            suite.branch_count,suite.cell_count,suite.suite_mode,
                            suite.created_at,run.status AS run_status,
                            (SELECT count(*)
                               FROM workspace.v022_graph_work_consumer consumer
-                             WHERE consumer.graph_run_id=run.graph_run_id
-                               AND consumer.released_at IS NULL) AS total,
+                             WHERE consumer.graph_run_id=run.graph_run_id) AS total,
                            (SELECT count(*)
                               FROM workspace.v022_graph_work_consumer consumer
                               JOIN workspace.v022_graph_work_item work
                                 ON work.graph_work_item_id=consumer.graph_work_item_id
                              WHERE consumer.graph_run_id=run.graph_run_id
-                               AND consumer.released_at IS NULL
                                AND work.status IN (
                                  'completed','reused','failed','cancelled',
                                  'blocked_upstream_failed','blocked_upstream_cancelled'
@@ -544,7 +647,6 @@ class SuiteRuntimeCommandService:
                                   JOIN workspace.v022_graph_work_item work
                                     ON work.graph_work_item_id=consumer.graph_work_item_id
                                  WHERE consumer.graph_run_id=run.graph_run_id
-                                   AND consumer.released_at IS NULL
                                  GROUP BY work.status
                               ) summary) AS status_counts,
                            (SELECT coalesce(
@@ -556,7 +658,6 @@ class SuiteRuntimeCommandService:
                                   JOIN workspace.v022_graph_work_item work
                                     ON work.graph_work_item_id=consumer.graph_work_item_id
                                  WHERE consumer.graph_run_id=run.graph_run_id
-                                   AND consumer.released_at IS NULL
                                    AND (
                                      work.status='running' OR
                                      work.status='queued' AND NOT EXISTS (
@@ -580,6 +681,14 @@ class SuiteRuntimeCommandService:
                       JOIN lineage.artifact suite_artifact
                         ON suite_artifact.artifact_id=suite.artifact_id
                        AND suite_artifact.status='published'
+                      JOIN experiment.v022_suite_launch_batch_child launch_child
+                        ON launch_child.research_suite_id=suite.research_suite_id
+                      JOIN experiment.v022_suite_launch_batch_round batch_round
+                        ON batch_round.suite_launch_batch_id=
+                           launch_child.suite_launch_batch_id
+                      JOIN workspace.v022_research_round research_round
+                        ON research_round.research_round_id=batch_round.research_round_id
+                       AND research_round.status='active'
                       LEFT JOIN LATERAL (
                         SELECT graph_run.status,graph_run.graph_run_id
                           FROM experiment.v022_research_suite_graph_run_binding binding
@@ -592,9 +701,12 @@ class SuiteRuntimeCommandService:
                      ORDER BY suite.created_at DESC,suite.research_suite_id DESC
                      LIMIT :limit OFFSET :offset
                     """
-                ),
-                {"limit": limit, "offset": offset},
-            ).mappings().all()
+                    ),
+                    {"limit": limit, "offset": offset},
+                )
+                .mappings()
+                .all()
+            )
         items = []
         for row in rows:
             total = int(row["total"])
@@ -699,17 +811,13 @@ def _result_item(row: RowMapping) -> dict[str, Any]:
             "result_evidence_artifact_id": (
                 item["result_evidence_artifact_id"] if evidence_published else None
             ),
-            "evidence_fingerprint": (
-                item["evidence_fingerprint"] if evidence_published else None
-            ),
+            "evidence_fingerprint": (item["evidence_fingerprint"] if evidence_published else None),
             "evidence_class": item["evidence_class"] if evidence_published else None,
             "common_evaluation_panel_id": (
                 item["common_evaluation_panel_id"] if evidence_published else None
             ),
             "common_evaluation_panel_fingerprint": (
-                item["common_evaluation_panel_fingerprint"]
-                if evidence_published
-                else None
+                item["common_evaluation_panel_fingerprint"] if evidence_published else None
             ),
         },
         "elements": list(item.pop("element_diagnostics", [])),
@@ -744,9 +852,7 @@ def _diagnostic_metrics(value: Any) -> list[dict[str, Any]]:
                     "metric_group": group,
                     "metric_key": str(row.get("metric_key", "")),
                     "value": str(metric_value) if metric_value is not None else None,
-                    "value_status": (
-                        "defined" if metric_value is not None else "unavailable"
-                    ),
+                    "value_status": ("defined" if metric_value is not None else "unavailable"),
                     "reason_code": _optional_text(row.get("reason_code")),
                     "observation_count": int(row.get("observation_count", 0)),
                 }
@@ -763,18 +869,15 @@ def _optional_text(value: Any) -> str | None:
 
 
 def _suite_key(actor_key: str, idempotency_key: uuid.UUID) -> str:
-    scope = sha256_hexdigest(
-        {"actor_key": actor_key, "submission_key": str(idempotency_key)}
-    )
+    scope = sha256_hexdigest({"actor_key": actor_key, "submission_key": str(idempotency_key)})
     return f"v022_graph_suite__{scope}"
 
 
-def _public_suite_row(
-    connection: Connection, *, suite_key: str
-) -> RowMapping | None:
-    return connection.execute(
-        text(
-            """
+def _public_suite_row(connection: Connection, *, suite_key: str) -> RowMapping | None:
+    return (
+        connection.execute(
+            text(
+                """
             SELECT suite.research_suite_id,suite.artifact_id AS suite_artifact_id,
                    suite.compiled_research_graph_id,suite.suite_fingerprint,
                    suite.branch_count,suite.cell_count,suite.suite_mode,
@@ -796,9 +899,12 @@ def _public_suite_row(
              ORDER BY run.created_at DESC NULLS LAST
              LIMIT 1
             """
-        ),
-        {"key": suite_key},
-    ).mappings().one_or_none()
+            ),
+            {"key": suite_key},
+        )
+        .mappings()
+        .one_or_none()
+    )
 
 
 def _public_submit_document(row: RowMapping, *, reused: bool) -> dict[str, Any]:
@@ -831,141 +937,202 @@ def _public_status(run_status: object | None, counts: Mapping[str, int]) -> str:
     return "materializing"
 
 
-def _default_requested_range(
+def _default_evaluation_cohort(
     connection: Connection, compiled_research_graph_id: uuid.UUID
-) -> dict[str, object]:
-    row = connection.execute(
+) -> RowMapping:
+    rows = (
+        connection.execute(
+            text(
+                """
+            SELECT cohort.evaluation_cohort_version_id,cohort.warmup_start,
+                   cohort.evaluation_start,cohort.evaluation_end,
+                   cohort.cohort_fingerprint
+              FROM workspace.compiled_research_graph graph
+              JOIN experiment.v022_evaluation_cohort_version cohort
+                ON cohort.frequency=graph.frequency
+              JOIN lineage.artifact artifact ON artifact.artifact_id=cohort.artifact_id
+              JOIN experiment.v022_evaluation_cohort_runtime_contract runtime
+                ON runtime.evaluation_cohort_version_id=
+                   cohort.evaluation_cohort_version_id
+              JOIN lineage.artifact runtime_artifact
+                ON runtime_artifact.artifact_id=runtime.artifact_id
+              JOIN data.v022_dataset_gate_assessment gate
+                ON gate.dataset_gate_assessment_id=
+                   runtime.dataset_gate_assessment_id
+              JOIN lineage.artifact gate_artifact
+                ON gate_artifact.artifact_id=gate.artifact_id
+             WHERE graph.compiled_research_graph_id=:graph
+               AND cohort.research_tier='rankable_research'
+               AND cohort.cohort_key=
+                   'sp500_free_research_2007_2026_' || graph.frequency ||
+                   '_v' || :cohort_version
+               AND cohort.version_number=:cohort_version
+               AND artifact.status='published'
+               AND runtime_artifact.status='published'
+               AND gate_artifact.status='published'
+               AND runtime.ranking_eligibility='rankable_research'
+               AND gate.ranking_eligibility=cohort.research_tier
+               AND gate.dataset_publication_id=cohort.dataset_publication_id
+               AND gate.universe_history_id=cohort.universe_history_id
+               AND gate.security_market_quality_report_id=
+                   cohort.security_market_quality_report_id
+               AND gate.calendar_version_id=cohort.calendar_version_id
+            """
+            ),
+            {
+                "graph": compiled_research_graph_id,
+                "cohort_version": FROZEN_SP500_COHORT_VERSION,
+            },
+        )
+        .mappings()
+        .all()
+    )
+    if len(rows) != 1:
+        raise ValueError(
+            "Compiled Graph requires exactly one published rankable Evaluation Cohort "
+            f"for its frequency; found {len(rows)}"
+        )
+    return rows[0]
+
+
+def _bound_or_default_evaluation_cohort(
+    connection: Connection,
+    *,
+    compiled_research_graph_id: uuid.UUID,
+    research_suite_id: uuid.UUID | None,
+) -> RowMapping:
+    """Preserve a published Suite's immutable Cohort across worker upgrades."""
+
+    if research_suite_id is None:
+        return _default_evaluation_cohort(connection, compiled_research_graph_id)
+    row = (
+        connection.execute(
+            text(
+                """
+            SELECT cohort.evaluation_cohort_version_id,cohort.warmup_start,
+                   cohort.evaluation_start,cohort.evaluation_end,
+                   cohort.cohort_fingerprint
+              FROM experiment.v022_research_suite_evaluation_cohort_binding binding
+              JOIN experiment.v022_evaluation_cohort_version cohort
+                ON cohort.evaluation_cohort_version_id=
+                   binding.evaluation_cohort_version_id
+              JOIN lineage.artifact artifact ON artifact.artifact_id=cohort.artifact_id
+             WHERE binding.research_suite_id=:suite
+               AND artifact.status='published'
+            """
+            ),
+            {"suite": research_suite_id},
+        )
+        .mappings()
+        .one_or_none()
+    )
+    if row is not None:
+        return row
+    return _default_evaluation_cohort(connection, compiled_research_graph_id)
+
+
+def _bind_evaluation_cohort(
+    connection: Connection,
+    *,
+    research_suite_id: uuid.UUID,
+    evaluation_cohort_version_id: uuid.UUID,
+    bound_by: str,
+) -> None:
+    existing = (
+        connection.execute(
+            text(
+                """
+            SELECT binding.evaluation_cohort_version_id,
+                   binding.binding_fingerprint,cohort.frequency
+              FROM experiment.v022_research_suite_evaluation_cohort_binding binding
+              JOIN experiment.v022_evaluation_cohort_version cohort
+                ON cohort.evaluation_cohort_version_id=
+                   binding.evaluation_cohort_version_id
+             WHERE binding.research_suite_id=:suite
+            """
+            ),
+            {"suite": research_suite_id},
+        )
+        .mappings()
+        .one_or_none()
+    )
+    if existing is not None:
+        document = {
+            "contract_version": "v0.22.suite_evaluation_cohort_binding.v1",
+            "research_suite_id": str(research_suite_id),
+            "evaluation_cohort_version_id": str(evaluation_cohort_version_id),
+            "frequency": existing["frequency"],
+        }
+        fingerprint = sha256_hexdigest(document)
+        if (
+            existing["evaluation_cohort_version_id"] != evaluation_cohort_version_id
+            or existing["binding_fingerprint"] != fingerprint
+        ):
+            raise ValueError("Research Suite is already bound to another Evaluation Cohort")
+        # A published Suite keeps its immutable Cohort binding across upgrades.
+        return
+
+    row = (
+        connection.execute(
+            text(
+                """
+            SELECT cohort.frequency
+              FROM experiment.v022_evaluation_cohort_version cohort
+              JOIN lineage.artifact artifact ON artifact.artifact_id=cohort.artifact_id
+              JOIN experiment.v022_evaluation_cohort_runtime_contract runtime
+                ON runtime.evaluation_cohort_version_id=
+                   cohort.evaluation_cohort_version_id
+              JOIN lineage.artifact runtime_artifact
+                ON runtime_artifact.artifact_id=runtime.artifact_id
+              JOIN data.v022_dataset_gate_assessment gate
+                ON gate.dataset_gate_assessment_id=
+                   runtime.dataset_gate_assessment_id
+              JOIN lineage.artifact gate_artifact
+                ON gate_artifact.artifact_id=gate.artifact_id
+             WHERE cohort.evaluation_cohort_version_id=:cohort
+               AND artifact.status='published'
+               AND runtime_artifact.status='published'
+               AND gate_artifact.status='published'
+               AND runtime.ranking_eligibility='rankable_research'
+               AND gate.ranking_eligibility=cohort.research_tier
+               AND gate.dataset_publication_id=cohort.dataset_publication_id
+               AND gate.universe_history_id=cohort.universe_history_id
+               AND gate.security_market_quality_report_id=
+                   cohort.security_market_quality_report_id
+               AND gate.calendar_version_id=cohort.calendar_version_id
+            """
+            ),
+            {"cohort": evaluation_cohort_version_id},
+        )
+        .mappings()
+        .one_or_none()
+    )
+    if row is None:
+        raise ValueError("Evaluation Cohort is not admitted by an exact published runtime and Gate")
+    document = {
+        "contract_version": "v0.22.suite_evaluation_cohort_binding.v1",
+        "research_suite_id": str(research_suite_id),
+        "evaluation_cohort_version_id": str(evaluation_cohort_version_id),
+        "frequency": row["frequency"],
+    }
+    fingerprint = sha256_hexdigest(document)
+    connection.execute(
         text(
             """
-            WITH executable_input AS (
-              SELECT input.coverage_start,input.coverage_end,
-                     input.calendar_version_id,
-                     input.dataset_publication_id,input.security_ids
-                FROM workspace.v022_compiled_execution_data_context context
-                JOIN workspace.v022_compiled_execution_data_input input
-                  ON input.compiled_execution_data_context_id=
-                     context.compiled_execution_data_context_id
-               WHERE context.compiled_research_graph_id=:graph
-              UNION ALL
-              SELECT input.coverage_start,input.coverage_end,
-                     input.calendar_version_id,
-                     input.dataset_publication_id,input.security_ids
-                FROM workspace.v022_compiled_execution_data_context context
-                JOIN defense.v022_compiled_defense_execution_context defense_context
-                  ON defense_context.compiled_execution_data_context_id=
-                     context.compiled_execution_data_context_id
-                JOIN defense.v022_compiled_defense_execution_data_input input
-                  ON input.compiled_defense_execution_context_id=
-                     defense_context.compiled_defense_execution_context_id
-               WHERE context.compiled_research_graph_id=:graph
-            ), bounded_input AS (
-              SELECT
-                     CASE
-                       WHEN asset.security_count=0 THEN input.coverage_start
-                       WHEN asset.missing_security_count>0 THEN NULL
-                       ELSE greatest(
-                         input.coverage_start,asset.coverage_start
-                       )
-                     END AS data_start,
-                     CASE
-                       WHEN asset.security_count=0 THEN input.coverage_end
-                       WHEN asset.missing_security_count>0 THEN NULL
-                       ELSE least(input.coverage_end,asset.coverage_end)
-                     END AS data_end,
-                     coalesce(calendar.coverage_start,input.coverage_start)
-                       AS calendar_start,
-                     coalesce(calendar.coverage_end,input.coverage_end)
-                       AS calendar_end
-                FROM executable_input input
-                LEFT JOIN LATERAL (
-                  WITH member_asset AS (
-                    SELECT (member.security_id)::uuid AS security_id,
-                           security.legacy_asset_id
-                      FROM jsonb_array_elements_text(input.security_ids)
-                             member(security_id)
-                      LEFT JOIN catalog.security security
-                        ON security.security_id=(member.security_id)::uuid
-                  ), member_stats AS (
-                    SELECT count(*) AS security_count,
-                           count(*) FILTER (
-                             WHERE legacy_asset_id IS NULL
-                           ) AS missing_security_count
-                      FROM member_asset
-                  ), session_coverage AS (
-                    SELECT session.session_date,
-                           row_number() OVER (
-                             ORDER BY session.session_date
-                           ) AS session_ordinal,
-                           count(DISTINCT member.security_id) FILTER (
-                             WHERE bar.asset_id IS NOT NULL
-                           ) AS available_security_count
-                      FROM catalog.calendar_session session
-                      LEFT JOIN member_asset member ON true
-                      LEFT JOIN data.daily_bar bar
-                        ON bar.dataset_publication_id=
-                             input.dataset_publication_id
-                       AND bar.asset_id=member.legacy_asset_id
-                       AND bar.session_date=session.session_date
-                     WHERE session.calendar_version_id=
-                             input.calendar_version_id
-                       AND session.session_date BETWEEN
-                             input.coverage_start AND input.coverage_end
-                     GROUP BY session.session_date
-                  ), complete_session AS (
-                    SELECT session_date,session_ordinal,
-                           session_ordinal-row_number() OVER (
-                             ORDER BY session_ordinal
-                           ) AS contiguous_group
-                      FROM session_coverage,member_stats
-                     WHERE member_stats.security_count>0
-                       AND member_stats.missing_security_count=0
-                       AND available_security_count=
-                             member_stats.security_count
-                  ), contiguous_run AS (
-                    SELECT min(session_date) AS coverage_start,
-                           max(session_date) AS coverage_end,
-                           count(*) AS session_count
-                      FROM complete_session
-                     GROUP BY contiguous_group
-                     ORDER BY session_count DESC,coverage_end DESC
-                     LIMIT 1
-                  )
-                  SELECT member_stats.security_count,
-                         member_stats.missing_security_count,
-                         contiguous_run.coverage_start,
-                         contiguous_run.coverage_end
-                    FROM member_stats
-                    LEFT JOIN contiguous_run ON true
-                ) asset ON true
-                LEFT JOIN LATERAL (
-                  SELECT min(session.session_date) AS coverage_start,
-                         max(session.session_date) AS coverage_end
-                    FROM catalog.calendar_session session
-                   WHERE session.calendar_version_id=input.calendar_version_id
-                ) calendar ON true
-            )
-            SELECT
-              CASE WHEN bool_and(data_start IS NOT NULL) THEN
-                max(greatest(data_start,calendar_start))
-              END AS coverage_start,
-              CASE WHEN bool_and(data_end IS NOT NULL) THEN
-                min(least(data_end,calendar_end))
-              END AS coverage_end
-              FROM bounded_input
+            INSERT INTO experiment.v022_research_suite_evaluation_cohort_binding (
+              research_suite_id,evaluation_cohort_version_id,frequency,
+              binding_fingerprint,bound_by
+            ) VALUES (:suite,:cohort,:frequency,:fingerprint,:actor)
             """
         ),
-        {"graph": compiled_research_graph_id},
-    ).mappings().one()
-    if (
-        row["coverage_start"] is None
-        or row["coverage_end"] is None
-        or row["coverage_start"] > row["coverage_end"]
-    ):
-        raise ValueError("Compiled Graph has no common executable data interval")
-    return {
-        "start": row["coverage_start"].isoformat(),
-        "end": row["coverage_end"].isoformat(),
-    }
+        {
+            "suite": research_suite_id,
+            "cohort": evaluation_cohort_version_id,
+            "frequency": row["frequency"],
+            "fingerprint": fingerprint,
+            "actor": bound_by,
+        },
+    )
 
 
 def _publish_evaluation_contexts(
@@ -974,9 +1141,10 @@ def _publish_evaluation_contexts(
     artifacts: ArtifactService,
     research_suite_id: uuid.UUID,
 ) -> None:
-    policy = connection.execute(
-        text(
-            """
+    policy = (
+        connection.execute(
+            text(
+                """
             SELECT suite.evaluation_matrix_policy_id,policy.artifact_id,
                    context.ordinal,context.context_fingerprint
               FROM experiment.v022_research_suite suite
@@ -989,15 +1157,16 @@ def _publish_evaluation_contexts(
              WHERE suite.research_suite_id=:suite
              ORDER BY context.ordinal
             """
-        ),
-        {"suite": research_suite_id},
-    ).mappings().all()
+            ),
+            {"suite": research_suite_id},
+        )
+        .mappings()
+        .all()
+    )
     if not policy:
         raise ValueError("Suite evaluation policy is empty")
     benchmark = _benchmark_input(connection, research_suite_id)
-    bundle = _reserve_input(
-        connection, research_suite_id, benchmark=benchmark
-    )
+    bundle = _reserve_input(connection, research_suite_id, benchmark=benchmark)
     benchmark_asset_id = cast(
         uuid.UUID,
         connection.scalar(text("SELECT asset_id FROM catalog.asset WHERE asset_key='spy'")),
@@ -1039,54 +1208,52 @@ def _publish_evaluation_contexts(
             )
 
 
-def _benchmark_input(
-    connection: Connection, research_suite_id: uuid.UUID
-) -> _EvaluationInput:
-    rows = connection.execute(
-        text(
-            """
-            SELECT DISTINCT input.dataset_publication_id,input.dataset_artifact_id,
+def _benchmark_input(connection: Connection, research_suite_id: uuid.UUID) -> _EvaluationInput:
+    rows = (
+        connection.execute(
+            text(
+                """
+            SELECT DISTINCT publication.dataset_publication_id,
+                   publication.artifact_id AS dataset_artifact_id,
                    artifact.semantic_fingerprint AS dataset_fingerprint,
-                   input.calendar_version_id,input.calendar_artifact_id,
+                   publication.calendar_version_id,calendar.artifact_id AS calendar_artifact_id,
                    publication.coverage_start,publication.coverage_end
               FROM experiment.v022_research_suite suite
-              JOIN workspace.v022_compiled_execution_data_context context
-                ON context.compiled_research_graph_id=
-                   suite.compiled_research_graph_id
-              JOIN workspace.v022_compiled_execution_data_input input
-                ON input.compiled_execution_data_context_id=
-                   context.compiled_execution_data_context_id
+              JOIN experiment.v022_research_suite_evaluation_cohort_binding cohort_binding
+                ON cohort_binding.research_suite_id=suite.research_suite_id
+              JOIN experiment.v022_evaluation_cohort_version cohort
+                ON cohort.evaluation_cohort_version_id=
+                   cohort_binding.evaluation_cohort_version_id
               JOIN data.dataset_publication publication
                 ON publication.dataset_publication_id=
-                   input.dataset_publication_id
-               AND publication.artifact_id=input.dataset_artifact_id
+                   cohort.benchmark_dataset_publication_id
+               AND publication.artifact_id=cohort.benchmark_dataset_artifact_id
                AND publication.value_kind='daily_bar'
               JOIN lineage.artifact artifact
-                ON artifact.artifact_id=input.dataset_artifact_id
+                ON artifact.artifact_id=publication.artifact_id
                AND artifact.status='published'
               JOIN catalog.calendar_version calendar
-                ON calendar.calendar_version_id=input.calendar_version_id
-               AND calendar.artifact_id=input.calendar_artifact_id
+                ON calendar.calendar_version_id=publication.calendar_version_id
               JOIN lineage.artifact calendar_artifact
                 ON calendar_artifact.artifact_id=calendar.artifact_id
                AND calendar_artifact.status='published'
               JOIN catalog.asset spy
                 ON spy.asset_key='spy'
              WHERE suite.research_suite_id=:suite
-               AND input.input_key='canonical_market_bars'
                AND EXISTS (
                  SELECT 1 FROM data.daily_bar bar
-                  WHERE bar.dataset_publication_id=input.dataset_publication_id
+                  WHERE bar.dataset_publication_id=publication.dataset_publication_id
                     AND bar.asset_id=spy.asset_id
                )
             """
-        ),
-        {"suite": research_suite_id},
-    ).mappings().all()
-    if len(rows) != 1:
-        raise ValueError(
-            "Suite requires one unambiguous exact SPY daily-bar evaluation input"
+            ),
+            {"suite": research_suite_id},
         )
+        .mappings()
+        .all()
+    )
+    if len(rows) != 1:
+        raise ValueError("Suite requires one unambiguous exact SPY daily-bar evaluation input")
     return _evaluation_input(rows[0])
 
 
@@ -1096,9 +1263,10 @@ def _reserve_input(
     *,
     benchmark: _EvaluationInput,
 ) -> _EvaluationBundle:
-    rows = connection.execute(
-        text(
-            """
+    rows = (
+        connection.execute(
+            text(
+                """
             SELECT bundle.data_bundle_version_id,
                    bundle.artifact_id AS bundle_artifact_id,
                    publication.dataset_publication_id,
@@ -1110,16 +1278,8 @@ def _reserve_input(
                    model.reserve_return_model_version_id,
                    model.artifact_id AS reserve_return_model_artifact_id
               FROM experiment.v022_research_suite suite
-              JOIN workspace.v022_compiled_execution_data_context risk_context
-                ON risk_context.compiled_research_graph_id=
-                   suite.compiled_research_graph_id
-              JOIN workspace.v022_compiled_execution_data_input risk_input
-                ON risk_input.compiled_execution_data_context_id=
-                   risk_context.compiled_execution_data_context_id
-               AND risk_input.input_key='canonical_market_bars'
               JOIN data.data_bundle_member market_member
-                ON market_member.dataset_publication_id=
-                   risk_input.dataset_publication_id
+                ON market_member.dataset_publication_id=:benchmark_publication
                AND market_member.role='canonical_market'
               JOIN data.data_bundle_version bundle
                 ON bundle.data_bundle_version_id=
@@ -1160,20 +1320,22 @@ def _reserve_input(
                 ON model_artifact.artifact_id=model.artifact_id
                AND model_artifact.status='published'
              WHERE suite.research_suite_id=:suite
-               AND risk_input.dataset_publication_id=:benchmark_publication
                AND EXISTS (
                  SELECT 1 FROM data.reserve_return reserve
                   WHERE reserve.dataset_publication_id=
                         publication.dataset_publication_id
                )
             """
-        ),
-        {
-            "suite": research_suite_id,
-            "bundle_key": RESEARCH_DATA_BUNDLE_KEY,
-            "benchmark_publication": benchmark.dataset_publication_id,
-        },
-    ).mappings().all()
+            ),
+            {
+                "suite": research_suite_id,
+                "bundle_key": RESEARCH_DATA_BUNDLE_KEY,
+                "benchmark_publication": benchmark.dataset_publication_id,
+            },
+        )
+        .mappings()
+        .all()
+    )
     if len(rows) != 1:
         raise ValueError(
             "Suite requires one unambiguous published Bundle with the exact "
@@ -1272,13 +1434,9 @@ def _publish_evaluation_context(
         DependencyInput(bundle.data_bundle_artifact_id, "evaluation_data_bundle", 5),
     ]
     if reserve.calendar_artifact_id is not None:
-        dependencies.append(
-            DependencyInput(reserve.calendar_artifact_id, "reserve_calendar", 6)
-        )
+        dependencies.append(DependencyInput(reserve.calendar_artifact_id, "reserve_calendar", 6))
 
-    def write(
-        conn: Connection, artifact_id: uuid.UUID, artifact_fingerprint: str
-    ) -> None:
+    def write(conn: Connection, artifact_id: uuid.UUID, artifact_fingerprint: str) -> None:
         conn.execute(
             text(
                 """
@@ -1377,9 +1535,10 @@ def _publish_evaluation_context(
 
 
 def _existing_plan(connection: Connection, plan_fingerprint: str) -> RowMapping | None:
-    return connection.execute(
-        text(
-            """
+    return (
+        connection.execute(
+            text(
+                """
             SELECT plan.suite_runtime_plan_id,plan.graph_run_id,plan.artifact_id,
                    run.status
               FROM experiment.v022_suite_runtime_plan plan
@@ -1388,9 +1547,27 @@ def _existing_plan(connection: Connection, plan_fingerprint: str) -> RowMapping 
              WHERE plan.plan_fingerprint=:fingerprint
                AND artifact.status='published'
             """
-        ),
-        {"fingerprint": plan_fingerprint},
-    ).mappings().one_or_none()
+            ),
+            {"fingerprint": plan_fingerprint},
+        )
+        .mappings()
+        .one_or_none()
+    )
+
+
+def _next_suite_run_binding_ordinal(connection: Connection, research_suite_id: uuid.UUID) -> int:
+    return int(
+        connection.scalar(
+            text(
+                """
+                SELECT COALESCE(MAX(binding_ordinal), -1) + 1
+                  FROM experiment.v022_research_suite_graph_run_binding
+                 WHERE research_suite_id=:suite
+                """
+            ),
+            {"suite": research_suite_id},
+        )
+    )
 
 
 def _write_runtime_plan(
@@ -1438,7 +1615,14 @@ def _write_runtime_plan(
         work_ids=work_ids,
         work=preflight.work,
     )
-    binding_id = uuid.uuid4()
+    binding_ordinal = _next_suite_run_binding_ordinal(connection, facts.research_suite_id)
+    binding_id = uuid.uuid5(
+        uuid.NAMESPACE_URL,
+        (
+            "bird:v0.22:suite-run-binding:"
+            f"{facts.research_suite_id}:{binding_ordinal}:{graph_run_id}"
+        ),
+    )
     connection.execute(
         text(
             """
@@ -1446,7 +1630,7 @@ def _write_runtime_plan(
               research_suite_graph_run_binding_id,research_suite_id,
               compiled_research_graph_id,graph_run_id,binding_ordinal,
               binding_fingerprint,bound_by
-            ) VALUES (:id,:suite,:graph,:run,0,:fingerprint,:actor)
+            ) VALUES (:id,:suite,:graph,:run,:ordinal,:fingerprint,:actor)
             """
         ),
         {
@@ -1454,11 +1638,12 @@ def _write_runtime_plan(
             "suite": facts.research_suite_id,
             "graph": facts.compiled_research_graph_id,
             "run": graph_run_id,
+            "ordinal": binding_ordinal,
             "fingerprint": sha256_hexdigest(
                 {
                     "research_suite_id": facts.research_suite_id,
                     "graph_run_id": graph_run_id,
-                    "binding_ordinal": 0,
+                    "binding_ordinal": binding_ordinal,
                 }
             ),
             "actor": request.requested_by,
@@ -1491,11 +1676,16 @@ def _write_runtime_plan(
         "research_suite_id": str(facts.research_suite_id),
         "compiled_research_graph_id": str(facts.compiled_research_graph_id),
         "catalog_release_id": str(facts.catalog_release_id),
-        "compiled_execution_data_context_id": str(
-            facts.compiled_execution_data_context_id
-        ),
+        "compiled_execution_data_context_id": str(facts.compiled_execution_data_context_id),
         "requested_range": request.requested_range,
         "effective_range": facts.effective_range,
+        "evaluation_cohort_version_id": (
+            str(facts.evaluation_cohort_version_id)
+            if facts.evaluation_cohort_version_id is not None
+            else None
+        ),
+        "evaluation_cohort_fingerprint": facts.evaluation_cohort_fingerprint,
+        "evaluation_cohort_research_tier": facts.evaluation_cohort_research_tier,
         "work": [
             {
                 "occurrence_kind": item.occurrence_kind,
@@ -1506,9 +1696,7 @@ def _write_runtime_plan(
         ],
     }
 
-    def write_plan(
-        conn: Connection, artifact_id: uuid.UUID, artifact_fingerprint: str
-    ) -> None:
+    def write_plan(conn: Connection, artifact_id: uuid.UUID, artifact_fingerprint: str) -> None:
         conn.execute(
             text(
                 """
@@ -1611,17 +1799,21 @@ def _write_graph_work(
 ) -> dict[str, uuid.UUID]:
     work_ids: dict[str, uuid.UUID] = {}
     for item in work:
-        row = connection.execute(
-            text(
-                """
+        row = (
+            connection.execute(
+                text(
+                    """
                 SELECT graph_work_item_id,work_kind,status
                   FROM workspace.v022_graph_work_item
                  WHERE execution_fingerprint=:fingerprint
                  FOR UPDATE
                 """
-            ),
-            {"fingerprint": item.execution_fingerprint},
-        ).mappings().one_or_none()
+                ),
+                {"fingerprint": item.execution_fingerprint},
+            )
+            .mappings()
+            .one_or_none()
+        )
         if row is None:
             if item.required_existing_work_item_id is not None:
                 raise ValueError("Required materialized Processing Work is unavailable")
@@ -1650,8 +1842,7 @@ def _write_graph_work(
                     item.required_existing_work_item_id is not None
                     and item.required_existing_work_item_id != work_id
                 )
-                or row["status"]
-                not in {"queued", "running", "completed", "reused"}
+                or row["status"] not in {"queued", "running", "completed", "reused"}
             ):
                 raise ValueError("Reusable Graph Work identity is not runnable")
             disposition = "reuse" if row["status"] in {"completed", "reused"} else "execute"
@@ -1742,26 +1933,29 @@ def _write_aggregation_runs(
     blueprints = {
         item.occurrence_key: item for item in work if item.occurrence_kind == "aggregation"
     }
-    materializations = {
-        item.terminal_occurrence_id: item for item in facts.source_materializations
-    }
-    occurrences = {
-        item.compiled_feature_occurrence_id: item for item in facts.occurrences
-    }
+    materializations = {item.terminal_occurrence_id: item for item in facts.source_materializations}
+    occurrences = {item.compiled_feature_occurrence_id: item for item in facts.occurrences}
     for aggregation in facts.aggregations:
         key = f"aggregation:{aggregation.compiled_aggregation_instance_id}"
         blueprint = blueprints[key]
-        existing = connection.execute(
-            text(
-                """
-                SELECT run.aggregation_run_id,run.status,artifact.status AS artifact_status
+        existing = (
+            connection.execute(
+                text(
+                    """
+                SELECT run.aggregation_run_id,run.status,
+                       run.target_version_id,run.training_preset_version_id,
+                       run.ensemble_spec_id,
+                       artifact.status AS artifact_status
                   FROM aggregation.aggregation_run run
                   JOIN lineage.artifact artifact ON artifact.artifact_id=run.artifact_id
                  WHERE run.execution_fingerprint=:fingerprint
                 """
-            ),
-            {"fingerprint": blueprint.execution_fingerprint},
-        ).mappings().one_or_none()
+                ),
+                {"fingerprint": blueprint.execution_fingerprint},
+            )
+            .mappings()
+            .one_or_none()
+        )
         if existing is None:
             run_id = uuid.uuid5(
                 uuid.NAMESPACE_URL,
@@ -1777,21 +1971,55 @@ def _write_aggregation_runs(
                 ordered_inputs.append(
                     (compiled_input.slot_key, compiled_input.ordinal, materialization)
                 )
-            dependencies = (
+            dependency_items = [
                 DependencyInput(
                     aggregation.aggregation_version_artifact_id,
                     "aggregation_version",
                     0,
-                ),
-                *tuple(
-                    DependencyInput(
-                        item.payload_manifest_artifact_id,
-                        "aggregation_input",
-                        ordinal + 1,
-                    )
-                    for _slot, ordinal, item in ordered_inputs
-                ),
+                )
+            ]
+            dependency_items.extend(
+                DependencyInput(
+                    item.payload_manifest_artifact_id,
+                    "aggregation_input",
+                    ordinal + 1,
+                )
+                for _slot, ordinal, item in ordered_inputs
             )
+            if aggregation.execution_mode == "supervised":
+                if aggregation.ensemble_spec_id is not None:
+                    if aggregation.ensemble_spec_artifact_id is None:
+                        raise ValueError("Supervised Ensemble lacks its exact Spec Artifact")
+                    dependency_items.append(
+                        DependencyInput(
+                            aggregation.ensemble_spec_artifact_id,
+                            "trainable_ensemble_spec",
+                            len(dependency_items),
+                        )
+                    )
+                else:
+                    if (
+                        aggregation.target_version_artifact_id is None
+                        or aggregation.training_preset_version_artifact_id is None
+                    ):
+                        raise ValueError(
+                            "Supervised Aggregation lacks exact Target/Training Artifacts"
+                        )
+                    dependency_items.extend(
+                        (
+                            DependencyInput(
+                                aggregation.target_version_artifact_id,
+                                "target_version",
+                                len(dependency_items),
+                            ),
+                            DependencyInput(
+                                aggregation.training_preset_version_artifact_id,
+                                "training_preset_version",
+                                len(dependency_items) + 1,
+                            ),
+                        )
+                    )
+            dependencies = tuple(dependency_items)
             semantic = {
                 "contract_version": CONTRACT_VERSION,
                 "aggregation_run_id": str(run_id),
@@ -1799,6 +2027,23 @@ def _write_aggregation_runs(
                     aggregation.compiled_aggregation_instance_id
                 ),
                 "execution_fingerprint": blueprint.execution_fingerprint,
+                "execution_mode": aggregation.execution_mode,
+                "target_version_id": (
+                    str(aggregation.target_version_id)
+                    if aggregation.target_version_id is not None
+                    else None
+                ),
+                "training_preset_version_id": (
+                    str(aggregation.training_preset_version_id)
+                    if aggregation.training_preset_version_id is not None
+                    else None
+                ),
+                "ensemble_spec_id": (
+                    str(aggregation.ensemble_spec_id)
+                    if aggregation.ensemble_spec_id is not None
+                    else None
+                ),
+                "ensemble_fingerprint": aggregation.ensemble_fingerprint,
                 "resolved_parameters": aggregation.resolved_parameters,
                 "inputs": [
                     {
@@ -1821,24 +2066,28 @@ def _write_aggregation_runs(
                 parameter_preset_version_id: uuid.UUID | None = (
                     aggregation.parameter_preset_version_id
                 ),
+                target_version_id: uuid.UUID | None = aggregation.target_version_id,
+                training_preset_version_id: uuid.UUID | None = (
+                    aggregation.training_preset_version_id
+                ),
+                ensemble_spec_id: uuid.UUID | None = aggregation.ensemble_spec_id,
                 execution_fingerprint: str = blueprint.execution_fingerprint,
-                resolved_parameters: Mapping[str, object] = (
-                    aggregation.resolved_parameters
-                ),
-                frozen_inputs: tuple[tuple[str, int, Any], ...] = tuple(
-                    ordered_inputs
-                ),
+                resolved_parameters: Mapping[str, object] = (aggregation.resolved_parameters),
+                frozen_inputs: tuple[tuple[str, int, Any], ...] = tuple(ordered_inputs),
             ) -> None:
                 conn.execute(
                     text(
                         """
                         INSERT INTO aggregation.aggregation_run (
                           aggregation_run_id,artifact_id,aggregation_version_id,
-                          parameter_preset_version_id,execution_fingerprint,
+                          parameter_preset_version_id,target_version_id,
+                          training_preset_version_id,ensemble_spec_id,
+                          execution_fingerprint,
                           resolved_parameters,executor_version,environment_fingerprint,
                           status,started_at
                         ) VALUES (
-                          :id,:artifact,:version,:preset,:fingerprint,
+                          :id,:artifact,:version,:preset,:target,:training,:ensemble,
+                          :fingerprint,
                           CAST(:parameters AS jsonb),:executor,:environment,'running',now()
                         )
                         """
@@ -1848,6 +2097,9 @@ def _write_aggregation_runs(
                         "artifact": artifact_id,
                         "version": aggregation_version_id,
                         "preset": parameter_preset_version_id,
+                        "target": target_version_id,
+                        "training": training_preset_version_id,
+                        "ensemble": ensemble_spec_id,
                         "fingerprint": execution_fingerprint,
                         "parameters": _json(resolved_parameters),
                         "executor": request.executor_version,
@@ -1891,6 +2143,12 @@ def _write_aggregation_runs(
                 "completed",
             }:
                 raise ValueError("Aggregation Run is not reusable")
+            if (
+                existing["target_version_id"] != aggregation.target_version_id
+                or existing["training_preset_version_id"] != aggregation.training_preset_version_id
+                or existing["ensemble_spec_id"] != aggregation.ensemble_spec_id
+            ):
+                raise ValueError("Aggregation Run supervised axes are not reusable")
             run_id = existing["aggregation_run_id"]
             disposition = "reused" if existing["status"] == "completed" else "executed"
         connection.execute(
@@ -1924,9 +2182,7 @@ def _write_typed_specs(
     by_kind: dict[str, list[RuntimeWorkBlueprint]] = {}
     for item in work:
         by_kind.setdefault(item.occurrence_kind, []).append(item)
-    branches = {
-        str(item.compiled_strategy_branch_id): item for item in facts.branches
-    }
+    branches = {str(item.compiled_strategy_branch_id): item for item in facts.branches}
     for kind in ("strategy_target", "defense_decision", "sleeve_merge"):
         for item in by_kind.get(kind, []):
             branch = branches[str(item.semantic_identity["compiled_strategy_branch_id"])]
@@ -1968,8 +2224,7 @@ def _write_typed_specs(
                 next(
                     branch.configuration_snapshot_id
                     for branch in facts.branches
-                    if branch.research_suite_branch_id
-                    == candidate.research_suite_branch_id
+                    if branch.research_suite_branch_id == candidate.research_suite_branch_id
                 )
             )
             == snapshot_id
@@ -2059,9 +2314,7 @@ def _insert_strategy_spec(
             "suite_branch": branch.research_suite_branch_id,
             "branch": branch.compiled_strategy_branch_id,
             "snapshot": branch.configuration_snapshot_id,
-            "context": uuid.UUID(
-                str(item.semantic_identity["compiled_execution_data_context_id"])
-            ),
+            "context": uuid.UUID(str(item.semantic_identity["compiled_execution_data_context_id"])),
             "contract": uuid.UUID(
                 str(item.semantic_identity["output_payload_contract_version_id"])
             ),
@@ -2233,16 +2486,20 @@ def _publish_artifact(
             ],
         }
     )
-    existing = connection.execute(
-        text(
-            """
+    existing = (
+        connection.execute(
+            text(
+                """
             SELECT * FROM lineage.artifact
              WHERE artifact_type=:type AND artifact_key=:key AND version_number=1
              FOR UPDATE
             """
-        ),
-        {"type": artifact_type, "key": artifact_key},
-    ).mappings().one_or_none()
+            ),
+            {"type": artifact_type, "key": artifact_key},
+        )
+        .mappings()
+        .one_or_none()
+    )
     if existing is not None:
         if (
             existing["status"] != "published"

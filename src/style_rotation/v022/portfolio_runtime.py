@@ -34,6 +34,10 @@ from style_rotation.v022.runtime_contract import (
     V022RuntimeContractError,
     V022RuntimeDataError,
 )
+from style_rotation.v022.settlement_accounting import (
+    RuntimeSettlementInstruction,
+    calculate_settlement_aware_gross_portfolio_path,
+)
 
 ZERO = Decimal(0)
 
@@ -53,6 +57,7 @@ class PortfolioCellSpec:
     initial_capital: Decimal
     benchmark_asset_id: uuid.UUID
     benchmark_asset_key: str
+    simulation_start: date | None = None
     execution_delay_sessions: int = 1
 
     def __post_init__(self) -> None:
@@ -81,6 +86,11 @@ class PortfolioCellSpec:
             raise V022RuntimeContractError(
                 "portfolio_execution_delay_invalid",
                 "Portfolio execution delay must be at least one common session",
+            )
+        if self.simulation_start is not None and self.simulation_start > self.simulation_end:
+            raise V022RuntimeContractError(
+                "portfolio_simulation_range_invalid",
+                "Portfolio simulation start must not follow its end",
             )
 
 
@@ -119,6 +129,7 @@ def evaluate_portfolio_cell(
     bars: tuple[AccountingMarketBar, ...],
     reserve_intervals: tuple[AccountingReserveInterval, ...],
     common_sessions: tuple[date, ...],
+    settlements: tuple[RuntimeSettlementInstruction, ...] = (),
 ) -> PortfolioCellEvaluation:
     """Evaluate one normalized-return Cell without persistence or hidden fallback."""
 
@@ -158,8 +169,29 @@ def evaluate_portfolio_cell(
             "portfolio_execution_window_empty",
             "Target path has no decision with an execution session inside the frozen range",
         )
+    annualization_start = spec.simulation_start or targets[0].decision_date
+    if spec.simulation_start is not None:
+        try:
+            start_index = common_sessions.index(spec.simulation_start)
+        except ValueError as error:
+            raise V022RuntimeDataError(
+                "portfolio_simulation_start_unavailable",
+                "Frozen simulation start is not a common session",
+            ) from error
+        if start_index < spec.execution_delay_sessions:
+            raise V022RuntimeDataError(
+                "portfolio_simulation_start_unexecutable",
+                "Frozen simulation start has no prior decision session",
+            )
+        initial_decision_date = common_sessions[
+            start_index - spec.execution_delay_sessions
+        ]
+        if all(item.decision_date != initial_decision_date for item in decisions):
+            decisions = (_reserve_decision(initial_decision_date, assets),) + decisions
+    else:
+        initial_decision_date = targets[0].decision_date
     benchmark_decision = _benchmark_decision(
-        targets[0].decision_date,
+        initial_decision_date,
         assets,
         benchmark_asset_id=spec.benchmark_asset_id,
     )
@@ -176,13 +208,25 @@ def evaluate_portfolio_cell(
             delay_common_sessions=spec.execution_delay_sessions,
             simulation_end=spec.simulation_end,
         )
-        gross = calculate_gross_portfolio_path(
-            bars=bars,
-            reserve_intervals=reserve_intervals,
-            targets=executable,
-            common_sessions=common_sessions,
-            simulation_end=spec.simulation_end,
-            delay_common_sessions=spec.execution_delay_sessions,
+        gross = (
+            calculate_settlement_aware_gross_portfolio_path(
+                bars=bars,
+                reserve_intervals=reserve_intervals,
+                targets=executable,
+                common_sessions=common_sessions,
+                simulation_end=spec.simulation_end,
+                settlements=settlements,
+                delay_common_sessions=spec.execution_delay_sessions,
+            )
+            if settlements
+            else calculate_gross_portfolio_path(
+                bars=bars,
+                reserve_intervals=reserve_intervals,
+                targets=executable,
+                common_sessions=common_sessions,
+                simulation_end=spec.simulation_end,
+                delay_common_sessions=spec.execution_delay_sessions,
+            )
         )
         benchmark_gross = calculate_gross_portfolio_path(
             bars=bars,
@@ -202,9 +246,9 @@ def evaluate_portfolio_cell(
             executions=benchmark_gross.executions,
             cost_bps_per_side=spec.cost_bps_per_side,
         )
-        strategy_series = _net_interval_series(net, annualization_start=targets[0].decision_date)
+        strategy_series = _net_interval_series(net, annualization_start=annualization_start)
         benchmark_series = _net_interval_series(
-            benchmark_net, annualization_start=targets[0].decision_date
+            benchmark_net, annualization_start=annualization_start
         )
         risk_free = _risk_free_returns(reserve_intervals, net)
         absolute = calculate_absolute_performance(strategy_series, risk_free)
@@ -375,6 +419,21 @@ def _benchmark_decision(
             )
         ),
         reserve_target_weight=ZERO,
+    )
+
+
+def _reserve_decision(
+    decision_date: date, assets: dict[uuid.UUID, str]
+) -> TargetDecision:
+    return TargetDecision(
+        decision_date=decision_date,
+        asset_weights=tuple(
+            TargetAssetWeight(asset_id, asset_key, ZERO)
+            for asset_id, asset_key in sorted(
+                assets.items(), key=lambda item: (item[1], str(item[0]))
+            )
+        ),
+        reserve_target_weight=Decimal(1),
     )
 
 

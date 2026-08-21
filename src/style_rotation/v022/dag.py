@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from typing import Literal
 
 from sqlalchemy import Engine, text
+from sqlalchemy.engine import Connection
 
 from style_rotation.core.canonical import sha256_hexdigest
 
@@ -18,6 +19,12 @@ WorkKind = Literal[
     "sleeve_merge",
     "portfolio_cell",
 ]
+
+# Historical S&P materialization and full-panel Portfolio Cells can legitimately
+# run for several minutes on the local research workstation.  The original
+# two-minute lease was shorter than one normal deterministic work item, so a
+# healthy worker lost its fence before it could atomically publish completion.
+DEFAULT_GRAPH_WORK_LEASE_SECONDS = 3600
 
 
 @dataclass(frozen=True, slots=True)
@@ -294,7 +301,11 @@ class GraphDagService:
         )
 
     def claim(
-        self, graph_run_id: uuid.UUID, *, worker_key: str, lease_seconds: int = 120
+        self,
+        graph_run_id: uuid.UUID,
+        *,
+        worker_key: str,
+        lease_seconds: int = DEFAULT_GRAPH_WORK_LEASE_SECONDS,
     ) -> ClaimedGraphWork | None:
         with self._engine.begin() as connection:
             row = (
@@ -312,6 +323,42 @@ class GraphDagService:
         return ClaimedGraphWork(
             row["graph_work_item_id"], row["fencing_token"], row["work_kind"]
         )
+
+    def renew(
+        self,
+        claim: ClaimedGraphWork,
+        *,
+        worker_key: str,
+        lease_seconds: int = DEFAULT_GRAPH_WORK_LEASE_SECONDS,
+    ) -> None:
+        """Extend one still-active fenced claim without changing its identity."""
+
+        if lease_seconds <= 0:
+            raise ValueError("Graph Work lease duration must be positive")
+        with self._engine.begin() as connection:
+            result = connection.execute(
+                text(
+                    """
+                    UPDATE workspace.v022_graph_work_item
+                       SET lease_expires_at=now() + (:lease * interval '1 second'),
+                           updated_at=now()
+                     WHERE graph_work_item_id=:item
+                       AND status='running'
+                       AND lease_owner=:worker
+                       AND fencing_token=:fence
+                       AND cancel_requested_at IS NULL
+                       AND lease_expires_at>now()
+                    """
+                ),
+                {
+                    "item": claim.graph_work_item_id,
+                    "worker": worker_key,
+                    "fence": claim.fencing_token,
+                    "lease": lease_seconds,
+                },
+            )
+            if result.rowcount != 1:
+                raise RuntimeError("Graph Work claim cannot be renewed")
 
     def finish(
         self,
@@ -344,6 +391,34 @@ class GraphDagService:
                 text("SELECT workspace.v022_release_graph_run(:run)"),
                 {"run": graph_run_id},
             )
+            finalize_released_graph_run(connection, graph_run_id)
+
+
+def finalize_released_graph_run(
+    connection: Connection,
+    graph_run_id: uuid.UUID,
+) -> None:
+    """Close a released running Run once it has no remaining live consumers."""
+
+    connection.execute(
+        text(
+            """
+            UPDATE workspace.v022_graph_run run
+               SET status='cancelled',
+                   completed_at=coalesce(run.completed_at,now())
+             WHERE run.graph_run_id=:run
+               AND run.status IN ('planning','ready','running')
+               AND run.cancel_requested_at IS NOT NULL
+               AND NOT EXISTS (
+                 SELECT 1
+                   FROM workspace.v022_graph_work_consumer consumer
+                  WHERE consumer.graph_run_id=run.graph_run_id
+                    AND consumer.released_at IS NULL
+               )
+            """
+        ),
+        {"run": graph_run_id},
+    )
 
 
 def execution_fingerprint(

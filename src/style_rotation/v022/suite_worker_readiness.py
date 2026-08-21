@@ -3,6 +3,8 @@ from __future__ import annotations
 import json
 import os
 import tempfile
+import time
+import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -80,12 +82,24 @@ class LocalSuiteWorkerHeartbeat:
                 _safe_error_summary(error_summary) if state == "error" else None
             ),
         }
-        temporary = self.path.with_suffix(f"{self.path.suffix}.tmp-{os.getpid()}")
-        temporary.write_text(
-            json.dumps(document, ensure_ascii=False, sort_keys=True) + "\n",
-            encoding="utf-8",
+        temporary = self.path.with_name(
+            f".{self.path.name}.tmp-{os.getpid()}-{uuid.uuid4().hex}"
         )
-        os.replace(temporary, self.path)
+        try:
+            temporary.write_text(
+                json.dumps(document, ensure_ascii=False, sort_keys=True) + "\n",
+                encoding="utf-8",
+            )
+            for attempt in range(5):
+                try:
+                    os.replace(temporary, self.path)
+                    break
+                except PermissionError:
+                    if attempt == 4:
+                        raise
+                    time.sleep(0.01 * (attempt + 1))
+        finally:
+            temporary.unlink(missing_ok=True)
 
     def read(self, *, max_age_seconds: int = 10) -> SuiteWorkerReadiness:
         if max_age_seconds < 1:

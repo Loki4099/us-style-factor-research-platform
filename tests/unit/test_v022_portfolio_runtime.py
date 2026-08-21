@@ -142,6 +142,36 @@ def test_portfolio_cell_evaluates_net_strategy_and_frozen_benchmark_paths() -> N
     ) == result
 
 
+def test_portfolio_cell_uses_reserve_until_first_signal_from_frozen_start() -> None:
+    first_prices = tuple(
+        AccountingMarketBar(asset_id, asset_key, SESSIONS[0], D("100"), D("100"))
+        for asset_id, asset_key in (
+            (ASSET_A, "asset_a"),
+            (ASSET_B, "asset_b"),
+            (SPY, "spy"),
+        )
+    )
+    reserve = (
+        AccountingReserveInterval(
+            SESSIONS[0], SESSIONS[1], D("1.001"), SESSIONS[0], SESSIONS[0], "normal"
+        ),
+    ) + _reserve()
+
+    result = evaluate_portfolio_cell(
+        replace(_spec(), simulation_start=SESSIONS[1]),
+        targets=(_targets()[1],),
+        bars=first_prices + _bars(),
+        reserve_intervals=reserve,
+        common_sessions=SESSIONS,
+    )
+
+    assert result.net.daily_nav[0].nav_date == SESSIONS[1]
+    assert result.gross.executions[0].execution_date == SESSIONS[1]
+    assert result.gross.executions[0].gross_traded_fraction == D(0)
+    assert result.gross.executions[1].execution_date == SESSIONS[2]
+    assert result.benchmark_gross.executions[0].execution_date == SESSIONS[1]
+
+
 @pytest.mark.parametrize(
     ("bars", "reserve"),
     [(_bars()[:-1], _reserve()), (_bars(), _reserve()[:-1])],
