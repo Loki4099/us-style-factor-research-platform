@@ -43,6 +43,7 @@ class CanonicalAction:
     effective_date: date
     cash_dividend: Decimal
     split_ratio: Decimal
+    capital_gain_distribution: Decimal = Decimal(0)
 
 
 @dataclass(frozen=True, slots=True)
@@ -142,6 +143,9 @@ def parse_market_snapshots(
                     raise ValueError("volume must be an integer")
                 volume = int(volume_value)
                 dividend = _decimal(row, "Dividends", default=Decimal(0)).quantize(PRICE_QUANTUM)
+                capital_gain = _decimal(
+                    row, "Capital Gains", default=Decimal(0)
+                ).quantize(PRICE_QUANTUM)
                 split = _decimal(row, "Stock Splits", default=Decimal(0)).quantize(PRICE_QUANTUM)
                 open_raw = values["Open"]
                 high_raw = values["High"]
@@ -152,7 +156,7 @@ def parse_market_snapshots(
                     raise ValueError("prices must be positive")
                 if high_raw < max(open_raw, close_raw) or low_raw > min(open_raw, close_raw):
                     raise ValueError("OHLC high/low geometry is invalid")
-                if volume < 0 or dividend < 0 or split < 0:
+                if volume < 0 or dividend < 0 or capital_gain < 0 or split < 0:
                     raise ValueError("volume and corporate actions must be nonnegative")
                 factor = (adj_close / close_raw).quantize(FACTOR_QUANTUM)
                 bars.append(
@@ -172,8 +176,10 @@ def parse_market_snapshots(
                         volume,
                     )
                 )
-                if dividend > 0 or split > 0:
-                    actions.append(CanonicalAction(symbol, session_date, dividend, split))
+                if dividend > 0 or capital_gain > 0 or split > 0:
+                    actions.append(
+                        CanonicalAction(symbol, session_date, dividend, split, capital_gain)
+                    )
             except (InvalidOperation, ValueError, KeyError) as error:
                 message = str(error)
                 missing_value = message.startswith("missing ")

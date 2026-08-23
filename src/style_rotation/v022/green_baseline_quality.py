@@ -26,9 +26,16 @@ class GreenBaselineQualitySpec:
     report_key: str
     version_number: int = 1
     created_by: str = "codex-green-baseline-quality"
+    price_semantics: str = (
+        "split_normalized_ohlcv_dividends_backward_total_return_v2"
+    )
 
     def __post_init__(self) -> None:
-        if not self.report_key.strip() or self.version_number < 1:
+        if (
+            not self.report_key.strip()
+            or self.version_number < 1
+            or not self.price_semantics.strip()
+        ):
             raise ValueError("green baseline quality identity is incomplete")
 
 
@@ -206,6 +213,7 @@ def _report_document(
     policy_sha256: str,
     policy_decisions: Mapping[uuid.UUID, Mapping[str, Any]],
     facts: Mapping[str, Any],
+    price_semantics: str,
 ) -> dict[str, Any]:
     scalar = cast(RowMapping, facts["scalar"])
     zero_rows = cast(Sequence[RowMapping], facts["zero_rows"])
@@ -287,7 +295,7 @@ def _report_document(
         "external_import_manifest_id": str(dataset["external_import_manifest_id"]),
         "calendar_version_id": str(dataset["calendar_version_id"]),
         "research_tier": "rankable_research",
-        "price_semantics": "split_normalized_ohlcv_dividends_backward_total_return_v2",
+        "price_semantics": price_semantics,
         "historical_pit_claimed": False,
         "exclusion_policy_sha256": policy_sha256,
         "bar_count": int(scalar["bar_count"]),
@@ -324,6 +332,7 @@ def publish_green_baseline_quality(
         policy_sha256=policy_sha256,
         policy_decisions=decisions,
         facts=facts,
+        price_semantics=spec.price_semantics,
     )
     issues = cast(list[dict[str, Any]], document["issues"])
     errors = sum(item["severity"] == "error" for item in issues)

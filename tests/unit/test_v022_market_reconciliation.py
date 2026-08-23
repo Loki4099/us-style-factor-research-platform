@@ -125,6 +125,28 @@ def test_v2_cash_dividend_uses_split_normalized_per_share_basis() -> None:
     ]
 
 
+def test_v2_capital_gain_distribution_enters_total_return() -> None:
+    security_id = uuid.uuid4()
+    asset_id = uuid.uuid4()
+    bars = (
+        _bar(security_id, asset_id, date(2020, 1, 2), "100", provider_adjusted="1"),
+        _bar(security_id, asset_id, date(2020, 1, 3), "97", provider_adjusted="2"),
+    )
+    actions = (
+        CanonicalAction(
+            str(security_id),
+            date(2020, 1, 3),
+            Decimal(0),
+            Decimal(0),
+            Decimal(3),
+        ),
+    )
+
+    rebuilt = rebuild_back_adjusted_bars(bars, actions)
+
+    assert [item.close_adj for item in rebuilt] == [Decimal("97.0000000000")] * 2
+
+
 def test_gap_resolution_requires_evidence_and_exact_alternate_usage() -> None:
     base = {
         "primary_dataset_publication_id": uuid.uuid4(),

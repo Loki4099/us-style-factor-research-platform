@@ -15,7 +15,6 @@ from style_rotation.core.canonical import (
     sha256_hexdigest,
 )
 from style_rotation.lineage.service import ArtifactService, DependencyInput
-from style_rotation.v022.frozen_sp500_environment import FROZEN_SP500_COHORT_VERSION
 from style_rotation.v022.suite_identity import GraphSuiteIdentityService
 from style_rotation.v022.suite_runtime_planner import (
     CONTRACT_VERSION,
@@ -948,25 +947,41 @@ def _default_evaluation_cohort(
                    cohort.evaluation_start,cohort.evaluation_end,
                    cohort.cohort_fingerprint
               FROM workspace.compiled_research_graph graph
+              JOIN workspace.v022_compiled_execution_data_context context
+                ON context.compiled_research_graph_id=
+                   graph.compiled_research_graph_id
+              JOIN workspace.v022_compiled_execution_data_input risk_input
+                ON risk_input.compiled_execution_data_context_id=
+                   context.compiled_execution_data_context_id
+               AND risk_input.input_key='canonical_market_bars'
               JOIN experiment.v022_evaluation_cohort_version cohort
                 ON cohort.frequency=graph.frequency
+               AND cohort.dataset_publication_id=
+                   risk_input.dataset_publication_id
+               AND cohort.calendar_version_id=risk_input.calendar_version_id
               JOIN lineage.artifact artifact ON artifact.artifact_id=cohort.artifact_id
               JOIN experiment.v022_evaluation_cohort_runtime_contract runtime
                 ON runtime.evaluation_cohort_version_id=
                    cohort.evaluation_cohort_version_id
               JOIN lineage.artifact runtime_artifact
                 ON runtime_artifact.artifact_id=runtime.artifact_id
+              JOIN lineage.artifact_dependency registry_runtime
+                ON registry_runtime.artifact_id=
+                   (context.asset_context_document->>'asset_registry_artifact_id')::uuid
+               AND registry_runtime.depends_on_artifact_id=runtime.artifact_id
+               AND registry_runtime.role=graph.frequency || '_runtime'
               JOIN data.v022_dataset_gate_assessment gate
                 ON gate.dataset_gate_assessment_id=
                    runtime.dataset_gate_assessment_id
               JOIN lineage.artifact gate_artifact
                 ON gate_artifact.artifact_id=gate.artifact_id
+              JOIN lineage.artifact_dependency registry_gate
+                ON registry_gate.artifact_id=
+                   (context.asset_context_document->>'asset_registry_artifact_id')::uuid
+               AND registry_gate.depends_on_artifact_id=gate.artifact_id
+               AND registry_gate.role='dataset_gate_assessment'
              WHERE graph.compiled_research_graph_id=:graph
                AND cohort.research_tier='rankable_research'
-               AND cohort.cohort_key=
-                   'sp500_free_research_2007_2026_' || graph.frequency ||
-                   '_v' || :cohort_version
-               AND cohort.version_number=:cohort_version
                AND artifact.status='published'
                AND runtime_artifact.status='published'
                AND gate_artifact.status='published'
@@ -977,12 +992,43 @@ def _default_evaluation_cohort(
                AND gate.security_market_quality_report_id=
                    cohort.security_market_quality_report_id
                AND gate.calendar_version_id=cohort.calendar_version_id
+               AND NOT EXISTS (
+                 SELECT 1
+                   FROM jsonb_array_elements_text(risk_input.security_ids) selected
+                  WHERE NOT EXISTS (
+                    SELECT 1
+                      FROM catalog.universe_snapshot snapshot
+                      JOIN catalog.universe_snapshot_member member
+                        ON member.universe_snapshot_id=snapshot.universe_snapshot_id
+                     WHERE snapshot.universe_history_id=cohort.universe_history_id
+                       AND member.security_id=selected::uuid
+                  )
+               )
+               AND (
+                 (context.asset_context_class='etf' AND NOT EXISTS (
+                   SELECT 1
+                     FROM catalog.universe_snapshot snapshot
+                     JOIN catalog.universe_snapshot_member member
+                       ON member.universe_snapshot_id=snapshot.universe_snapshot_id
+                     JOIN catalog.security security
+                       ON security.security_id=member.security_id
+                    WHERE snapshot.universe_history_id=cohort.universe_history_id
+                      AND security.instrument_type !~* '(ETF|ETP|exchange.traded|fund|trust)'
+                 )) OR
+                 (context.asset_context_class='large_cap' AND NOT EXISTS (
+                   SELECT 1
+                     FROM catalog.universe_snapshot snapshot
+                     JOIN catalog.universe_snapshot_member member
+                       ON member.universe_snapshot_id=snapshot.universe_snapshot_id
+                     JOIN catalog.security security
+                       ON security.security_id=member.security_id
+                    WHERE snapshot.universe_history_id=cohort.universe_history_id
+                      AND security.instrument_type !~* '(common stock|ADR)'
+                 ))
+               )
             """
             ),
-            {
-                "graph": compiled_research_graph_id,
-                "cohort_version": FROZEN_SP500_COHORT_VERSION,
-            },
+            {"graph": compiled_research_graph_id},
         )
         .mappings()
         .all()
@@ -1038,6 +1084,98 @@ def _bind_evaluation_cohort(
     evaluation_cohort_version_id: uuid.UUID,
     bound_by: str,
 ) -> None:
+    row = (
+        connection.execute(
+            text(
+                """
+            SELECT cohort.frequency
+              FROM experiment.v022_research_suite suite
+              JOIN workspace.compiled_research_graph graph
+                ON graph.compiled_research_graph_id=suite.compiled_research_graph_id
+              JOIN workspace.v022_compiled_execution_data_context context
+                ON context.compiled_research_graph_id=graph.compiled_research_graph_id
+              JOIN workspace.v022_compiled_execution_data_input risk_input
+                ON risk_input.compiled_execution_data_context_id=
+                   context.compiled_execution_data_context_id
+               AND risk_input.input_key='canonical_market_bars'
+              JOIN experiment.v022_evaluation_cohort_version cohort
+                ON cohort.evaluation_cohort_version_id=:cohort
+               AND cohort.frequency=graph.frequency
+               AND cohort.dataset_publication_id=risk_input.dataset_publication_id
+               AND cohort.calendar_version_id=risk_input.calendar_version_id
+              JOIN lineage.artifact artifact ON artifact.artifact_id=cohort.artifact_id
+              JOIN experiment.v022_evaluation_cohort_runtime_contract runtime
+                ON runtime.evaluation_cohort_version_id=cohort.evaluation_cohort_version_id
+              JOIN lineage.artifact runtime_artifact
+                ON runtime_artifact.artifact_id=runtime.artifact_id
+              JOIN lineage.artifact_dependency registry_runtime
+                ON registry_runtime.artifact_id=
+                   (context.asset_context_document->>'asset_registry_artifact_id')::uuid
+               AND registry_runtime.depends_on_artifact_id=runtime.artifact_id
+               AND registry_runtime.role=graph.frequency || '_runtime'
+              JOIN data.v022_dataset_gate_assessment gate
+                ON gate.dataset_gate_assessment_id=runtime.dataset_gate_assessment_id
+              JOIN lineage.artifact gate_artifact
+                ON gate_artifact.artifact_id=gate.artifact_id
+              JOIN lineage.artifact_dependency registry_gate
+                ON registry_gate.artifact_id=
+                   (context.asset_context_document->>'asset_registry_artifact_id')::uuid
+               AND registry_gate.depends_on_artifact_id=gate.artifact_id
+               AND registry_gate.role='dataset_gate_assessment'
+             WHERE suite.research_suite_id=:suite
+               AND artifact.status='published'
+               AND runtime_artifact.status='published'
+               AND gate_artifact.status='published'
+               AND runtime.ranking_eligibility='rankable_research'
+               AND gate.ranking_eligibility=cohort.research_tier
+               AND gate.dataset_publication_id=cohort.dataset_publication_id
+               AND gate.universe_history_id=cohort.universe_history_id
+               AND gate.security_market_quality_report_id=
+                   cohort.security_market_quality_report_id
+               AND gate.calendar_version_id=cohort.calendar_version_id
+               AND NOT EXISTS (
+                 SELECT 1
+                   FROM jsonb_array_elements_text(risk_input.security_ids) selected
+                  WHERE NOT EXISTS (
+                    SELECT 1
+                      FROM catalog.universe_snapshot snapshot
+                      JOIN catalog.universe_snapshot_member member
+                        ON member.universe_snapshot_id=snapshot.universe_snapshot_id
+                     WHERE snapshot.universe_history_id=cohort.universe_history_id
+                       AND member.security_id=selected::uuid
+                  )
+               )
+               AND (
+                 (context.asset_context_class='etf' AND NOT EXISTS (
+                   SELECT 1
+                     FROM catalog.universe_snapshot snapshot
+                     JOIN catalog.universe_snapshot_member member
+                       ON member.universe_snapshot_id=snapshot.universe_snapshot_id
+                     JOIN catalog.security security
+                       ON security.security_id=member.security_id
+                    WHERE snapshot.universe_history_id=cohort.universe_history_id
+                      AND security.instrument_type !~* '(ETF|ETP|exchange.traded|fund|trust)'
+                 )) OR
+                 (context.asset_context_class='large_cap' AND NOT EXISTS (
+                   SELECT 1
+                     FROM catalog.universe_snapshot snapshot
+                     JOIN catalog.universe_snapshot_member member
+                       ON member.universe_snapshot_id=snapshot.universe_snapshot_id
+                     JOIN catalog.security security
+                       ON security.security_id=member.security_id
+                    WHERE snapshot.universe_history_id=cohort.universe_history_id
+                      AND security.instrument_type !~* '(common stock|ADR)'
+                 ))
+               )
+            """
+            ),
+            {"suite": research_suite_id, "cohort": evaluation_cohort_version_id},
+        )
+        .mappings()
+        .one_or_none()
+    )
+    if row is None:
+        raise ValueError("Evaluation Cohort is not admitted by an exact published runtime and Gate")
     existing = (
         connection.execute(
             text(
@@ -1072,43 +1210,6 @@ def _bind_evaluation_cohort(
         # A published Suite keeps its immutable Cohort binding across upgrades.
         return
 
-    row = (
-        connection.execute(
-            text(
-                """
-            SELECT cohort.frequency
-              FROM experiment.v022_evaluation_cohort_version cohort
-              JOIN lineage.artifact artifact ON artifact.artifact_id=cohort.artifact_id
-              JOIN experiment.v022_evaluation_cohort_runtime_contract runtime
-                ON runtime.evaluation_cohort_version_id=
-                   cohort.evaluation_cohort_version_id
-              JOIN lineage.artifact runtime_artifact
-                ON runtime_artifact.artifact_id=runtime.artifact_id
-              JOIN data.v022_dataset_gate_assessment gate
-                ON gate.dataset_gate_assessment_id=
-                   runtime.dataset_gate_assessment_id
-              JOIN lineage.artifact gate_artifact
-                ON gate_artifact.artifact_id=gate.artifact_id
-             WHERE cohort.evaluation_cohort_version_id=:cohort
-               AND artifact.status='published'
-               AND runtime_artifact.status='published'
-               AND gate_artifact.status='published'
-               AND runtime.ranking_eligibility='rankable_research'
-               AND gate.ranking_eligibility=cohort.research_tier
-               AND gate.dataset_publication_id=cohort.dataset_publication_id
-               AND gate.universe_history_id=cohort.universe_history_id
-               AND gate.security_market_quality_report_id=
-                   cohort.security_market_quality_report_id
-               AND gate.calendar_version_id=cohort.calendar_version_id
-            """
-            ),
-            {"cohort": evaluation_cohort_version_id},
-        )
-        .mappings()
-        .one_or_none()
-    )
-    if row is None:
-        raise ValueError("Evaluation Cohort is not admitted by an exact published runtime and Gate")
     document = {
         "contract_version": "v0.22.suite_evaluation_cohort_binding.v1",
         "research_suite_id": str(research_suite_id),

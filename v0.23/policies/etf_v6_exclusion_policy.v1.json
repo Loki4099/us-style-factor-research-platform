@@ -1,0 +1,7 @@
+{
+  "contract_version": "v0.23.etf_exclusion_policy.v1",
+  "dataset_key": "us_etf_daily_market_frozen_v6_baseline",
+  "exclusion_policy": {
+    "decisions": []
+  }
+}

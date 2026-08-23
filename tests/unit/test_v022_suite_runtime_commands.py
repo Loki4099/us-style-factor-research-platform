@@ -81,7 +81,7 @@ class _EvaluationCohortConnection:
 
     def execute(self, statement: object, parameters: dict[str, object]) -> _Rows:
         self.sql = str(statement)
-        assert parameters == {"graph": GRAPH_ID, "cohort_version": 11}
+        assert parameters == {"graph": GRAPH_ID}
         return _Rows(
             [
                 {
@@ -106,7 +106,10 @@ def test_default_evaluation_cohort_requires_exact_rankable_frequency_match() -> 
     assert result["evaluation_start"] == date(2007, 1, 3)
     assert "cohort.frequency=graph.frequency" in connection.sql
     assert "cohort.research_tier='rankable_research'" in connection.sql
-    assert "sp500_free_research_2007_2026_" in connection.sql
+    assert "sp500_free_research_2007_2026_" not in connection.sql
+    assert "risk_input.dataset_publication_id" in connection.sql
+    assert "context.asset_context_class='etf'" in connection.sql
+    assert "jsonb_array_elements_text(risk_input.security_ids)" in connection.sql
     assert "v022_evaluation_cohort_runtime_contract" in connection.sql
     assert "v022_dataset_gate_assessment" in connection.sql
     assert "runtime_artifact.status='published'" in connection.sql
@@ -137,6 +140,7 @@ def test_existing_suite_binding_replays_without_selecting_new_default() -> None:
     )
     connection = _SequencedConnection(
         [
+            [{"frequency": "weekly"}],
             [
                 {
                     "evaluation_cohort_version_id": cohort_id,
@@ -154,13 +158,15 @@ def test_existing_suite_binding_replays_without_selecting_new_default() -> None:
         bound_by="worker",
     )
 
-    assert len(connection.queries) == 1
-    assert "v022_research_suite_evaluation_cohort_binding" in connection.queries[0]
-    assert "v022_evaluation_cohort_runtime_contract" not in connection.queries[0]
+    assert len(connection.queries) == 2
+    assert "v022_evaluation_cohort_runtime_contract" in connection.queries[0]
+    assert "risk_input.dataset_publication_id" in connection.queries[0]
+    assert "context.asset_context_class='etf'" in connection.queries[0]
+    assert "v022_research_suite_evaluation_cohort_binding" in connection.queries[1]
 
 
 def test_new_suite_binding_fails_closed_without_exact_runtime_and_gate() -> None:
-    connection = _SequencedConnection([[], []])
+    connection = _SequencedConnection([[]])
 
     try:
         _bind_evaluation_cohort(
@@ -174,11 +180,14 @@ def test_new_suite_binding_fails_closed_without_exact_runtime_and_gate() -> None
     else:
         raise AssertionError("Half-published Cohort was admitted")
 
-    admission_sql = connection.queries[1]
+    admission_sql = connection.queries[0]
     assert "v022_evaluation_cohort_runtime_contract" in admission_sql
     assert "v022_dataset_gate_assessment" in admission_sql
     assert "runtime_artifact.status='published'" in admission_sql
     assert "gate_artifact.status='published'" in admission_sql
+    assert "suite.research_suite_id=:suite" in admission_sql
+    assert "risk_input.dataset_publication_id" in admission_sql
+    assert "context.asset_context_class='etf'" in admission_sql
 
 
 class _EvaluationIdentityConnection:

@@ -13,7 +13,6 @@ from sqlalchemy.exc import IntegrityError
 
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.v022.draft_service import GraphDraftService
-from style_rotation.v022.frozen_sp500_environment import FROZEN_SP500_COHORT_VERSION
 
 Frequency = Literal["weekly", "monthly"]
 SuiteMode = Literal["exploratory"]
@@ -655,10 +654,20 @@ def _require_rankable_frequency_graph(
                    runtime_artifact.status AS runtime_status,
                    gate_artifact.status AS gate_status
               FROM workspace.compiled_research_graph graph
+              JOIN workspace.v022_compiled_execution_data_context context
+                ON context.compiled_research_graph_id=
+                   graph.compiled_research_graph_id
+              JOIN workspace.v022_compiled_execution_data_input risk_input
+                ON risk_input.compiled_execution_data_context_id=
+                   context.compiled_execution_data_context_id
+               AND risk_input.input_key='canonical_market_bars'
               JOIN lineage.artifact graph_artifact
                 ON graph_artifact.artifact_id=graph.artifact_id
               JOIN experiment.v022_evaluation_cohort_version cohort
                 ON cohort.frequency=graph.frequency
+               AND cohort.dataset_publication_id=
+                   risk_input.dataset_publication_id
+               AND cohort.calendar_version_id=risk_input.calendar_version_id
               JOIN lineage.artifact cohort_artifact
                 ON cohort_artifact.artifact_id=cohort.artifact_id
               JOIN experiment.v022_evaluation_cohort_runtime_contract runtime
@@ -666,17 +675,22 @@ def _require_rankable_frequency_graph(
                    cohort.evaluation_cohort_version_id
               JOIN lineage.artifact runtime_artifact
                 ON runtime_artifact.artifact_id=runtime.artifact_id
+              JOIN lineage.artifact_dependency registry_runtime
+                ON registry_runtime.artifact_id=
+                   (context.asset_context_document->>'asset_registry_artifact_id')::uuid
+               AND registry_runtime.depends_on_artifact_id=runtime.artifact_id
+               AND registry_runtime.role=graph.frequency || '_runtime'
               JOIN data.v022_dataset_gate_assessment gate
                 ON gate.dataset_gate_assessment_id=
                    runtime.dataset_gate_assessment_id
               JOIN lineage.artifact gate_artifact
                 ON gate_artifact.artifact_id=gate.artifact_id
+              JOIN lineage.artifact_dependency registry_gate
+                ON registry_gate.artifact_id=
+                   (context.asset_context_document->>'asset_registry_artifact_id')::uuid
+               AND registry_gate.depends_on_artifact_id=gate.artifact_id
+               AND registry_gate.role='dataset_gate_assessment'
              WHERE graph.compiled_research_graph_id=:graph
-               AND cohort.version_number=:cohort_version
-               AND cohort.cohort_key=(
-                   'sp500_free_research_2007_2026_' || graph.frequency ||
-                   '_v' || CAST(:cohort_version AS text)
-               )
                AND cohort.research_tier='rankable_research'
                AND runtime.ranking_eligibility='rankable_research'
                AND gate.ranking_eligibility=cohort.research_tier
@@ -685,12 +699,43 @@ def _require_rankable_frequency_graph(
                AND gate.security_market_quality_report_id=
                    cohort.security_market_quality_report_id
                AND gate.calendar_version_id=cohort.calendar_version_id
+               AND NOT EXISTS (
+                 SELECT 1
+                   FROM jsonb_array_elements_text(risk_input.security_ids) selected
+                  WHERE NOT EXISTS (
+                    SELECT 1
+                      FROM catalog.universe_snapshot snapshot
+                      JOIN catalog.universe_snapshot_member member
+                        ON member.universe_snapshot_id=snapshot.universe_snapshot_id
+                     WHERE snapshot.universe_history_id=cohort.universe_history_id
+                       AND member.security_id=selected::uuid
+                  )
+               )
+               AND (
+                 (context.asset_context_class='etf' AND NOT EXISTS (
+                   SELECT 1
+                     FROM catalog.universe_snapshot snapshot
+                     JOIN catalog.universe_snapshot_member member
+                       ON member.universe_snapshot_id=snapshot.universe_snapshot_id
+                     JOIN catalog.security security
+                       ON security.security_id=member.security_id
+                    WHERE snapshot.universe_history_id=cohort.universe_history_id
+                      AND security.instrument_type !~* '(ETF|ETP|exchange.traded|fund|trust)'
+                 )) OR
+                 (context.asset_context_class='large_cap' AND NOT EXISTS (
+                   SELECT 1
+                     FROM catalog.universe_snapshot snapshot
+                     JOIN catalog.universe_snapshot_member member
+                       ON member.universe_snapshot_id=snapshot.universe_snapshot_id
+                     JOIN catalog.security security
+                       ON security.security_id=member.security_id
+                    WHERE snapshot.universe_history_id=cohort.universe_history_id
+                      AND security.instrument_type !~* '(common stock|ADR)'
+                 ))
+               )
             """
             ),
-            {
-                "graph": compiled_research_graph_id,
-                "cohort_version": FROZEN_SP500_COHORT_VERSION,
-            },
+            {"graph": compiled_research_graph_id},
         )
         .mappings()
         .all()

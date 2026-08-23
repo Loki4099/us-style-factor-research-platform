@@ -19,6 +19,7 @@ class MarketPriceRecord:
     dividends: Decimal
     stock_splits: Decimal
     source_row_hash: str
+    capital_gains: Decimal = Decimal(0)
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,6 +52,7 @@ class CleanMarketPriceRecord:
     volume_raw: int
     dividends: Decimal
     stock_splits: Decimal
+    capital_gains: Decimal = Decimal(0)
 
 
 @dataclass(frozen=True, slots=True)

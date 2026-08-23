@@ -1,0 +1,72 @@
+{
+  "catalog_type": "data_contracts",
+  "catalog_version": "0.23.0",
+  "providers": [
+    {
+      "key": "yahoo_yfinance",
+      "name": "Yahoo Finance via yfinance 1.5.2",
+      "provider_type": "market_data_wrapper",
+      "homepage": "https://ranaroussi.github.io/yfinance/",
+      "terms_note": "Personal/job-search/internal research only; unofficial wrapper, no SLA, commercial license, provider-native PIT, or historical vendor-vintage claim."
+    }
+  ],
+  "series": [
+    {
+      "key": "us_etf_daily_market",
+      "name": "US ETF Daily Market Data with Capital Gains",
+      "description": "Immutable yfinance wrapper-table bytes for raw OHLCV and all returned action components; candidate input until Security identity and quality gates pass.",
+      "subject_type": "asset_listing",
+      "value_kind": "market_bar",
+      "version": {
+        "version_number": 2,
+        "provider": "yahoo_yfinance",
+        "provider_series_key": "{provider_ticker}",
+        "interval_unit": "day",
+        "interval_count": 1,
+        "calendar_key": "XNYS",
+        "timestamp_semantics": "exchange_session_date",
+        "availability_semantics": "retrospective wrapper response frozen at requested_at; no provider-native PIT claim",
+        "parser_version": "yfinance_daily_actions_v2",
+        "request_template": {
+          "interval": "1d",
+          "auto_adjust": false,
+          "back_adjust": false,
+          "actions": true,
+          "repair": false,
+          "keepna": true,
+          "prepost": false,
+          "rounding": false,
+          "ignore_tz": true,
+          "end_semantics": "exclusive"
+        },
+        "field_mapping": {
+          "Open": "open_raw",
+          "High": "high_raw",
+          "Low": "low_raw",
+          "Close": "close_raw",
+          "Adj Close": "adj_close_provider",
+          "Volume": "volume_raw",
+          "Dividends": "cash_dividend",
+          "Capital Gains": "capital_gain_distribution",
+          "Stock Splits": "split_ratio"
+        }
+      }
+    }
+  ],
+  "cleaning": [
+    {
+      "key": "etf_actions_candidate_validation",
+      "name": "ETF raw action candidate validation",
+      "description": "Validate but never overwrite raw wrapper observations; repair output is excluded from this contract.",
+      "version_number": 1,
+      "implementation_key": "style_rotation.v023.etf_raw_acquisition.validate_candidate",
+      "implementation_version": "1",
+      "configuration": {
+        "repair": false,
+        "preserve_raw": true,
+        "capital_gains_separate_component": true,
+        "negative_actions_rejected": true
+      }
+    }
+  ]
+}

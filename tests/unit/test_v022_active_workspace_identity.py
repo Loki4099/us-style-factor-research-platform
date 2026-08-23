@@ -112,21 +112,24 @@ def test_candidate_members_use_only_exact_active_dataset_ids() -> None:
         connection.parameters["benchmark_dataset"]
         == identity.benchmark_dataset_publication_id
     )
+    assert connection.parameters["universe_history"] == identity.universe_history_id
+    assert connection.parameters["candidate_group"] is None
+    assert "universe_snapshot_member" in connection.sql
+    assert "JOIN LATERAL" in connection.sql
     assert "member_count" not in connection.sql
     assert "row_number" not in connection.sql
 
 
-def test_explicit_selection_rejects_stale_registry_before_any_write(
+def test_explicit_selection_rejects_incomplete_registry_before_any_write(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    identity = _identity()
     monkeypatch.setattr(
         workspace_context_module,
-        "require_active_v022_workspace_identity",
-        lambda _connection: identity,
+        "complete_workspace_identity_for_registry",
+        lambda *_args: (_ for _ in ()).throw(LookupError("closure incomplete")),
     )
 
-    with pytest.raises(LookupError, match="not the active v0.22 Registry"):
+    with pytest.raises(LookupError, match="closure incomplete"):
         GraphWorkspaceContextResolver().resolve_explicit_selection(
             cast(Any, object()),
             asset_registry_release_id=uuid.uuid4(),

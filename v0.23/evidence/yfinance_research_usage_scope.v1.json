@@ -1,0 +1,31 @@
+{
+  "contract_version": "v0.23.research_usage_evidence.v1",
+  "evidence_key": "yfinance_personal_research_scope_20260823",
+  "recorded_at": "2026-08-23T00:00:00Z",
+  "user_authorization": {
+    "source_thread_id": "01a0246e-91bb-7101-8c58-199de2f2f9ef",
+    "scope": "personal_job_search_internal_research_only",
+    "commercial_use_authorized": false
+  },
+  "upstream_statements": [
+    {
+      "url": "https://ranaroussi.github.io/yfinance/",
+      "retrieved_on": "2026-08-23",
+      "response_sha256": "0c5c12f6bfdd5a5e88229338a91b343864ad2b3deff2041cfceb79213d6eb50f",
+      "scope_summary": "The project describes the wrapper as intended for research and education and warns that Yahoo data rights remain governed by Yahoo terms and personal-use limits."
+    },
+    {
+      "url": "https://pypi.org/project/yfinance/",
+      "retrieved_on": "2026-08-23",
+      "response_sha256": "71b6f92bcedf084a073be3e7f3af21725bc4e41c963af32e4cd5aa404fe12d1d",
+      "scope_summary": "The package page repeats the research/education purpose and personal-use warning."
+    }
+  ],
+  "warnings": [
+    "research_only",
+    "no_sla",
+    "no_commercial_license_claim",
+    "no_provider_native_pit_claim",
+    "free_retrospective_wrapper_data"
+  ]
+}

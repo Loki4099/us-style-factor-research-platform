@@ -185,7 +185,12 @@ def clean_and_validate(
                     )
                 )
                 continue
-            if record.volume_raw < 0 or record.dividends < 0 or record.stock_splits < 0:
+            if (
+                record.volume_raw < 0
+                or record.dividends < 0
+                or record.capital_gains < 0
+                or record.stock_splits < 0
+            ):
                 issues.append(
                     _error(
                         "negative_market_value",
@@ -207,6 +212,7 @@ def clean_and_validate(
                 volume_raw=record.volume_raw,
                 dividends=record.dividends,
                 stock_splits=record.stock_splits,
+                capital_gains=record.capital_gains,
             )
             if prior_close is not None:
                 daily_return = adjusted.close_adj / prior_close - Decimal(1)

@@ -2402,9 +2402,8 @@ def _execution_context_asset_keys(
         rows = connection.execute(
             text(
                 """
-                SELECT member.ordinal,security.security_id,security.security_key
+                SELECT member.ordinal,member.security_id,member.security_key
                   FROM workspace.v022_explicit_asset_selection_member member
-                  JOIN catalog.security security ON security.security_id=member.security_id
                  WHERE member.explicit_asset_selection_id=:selection
                  ORDER BY member.ordinal
                 """

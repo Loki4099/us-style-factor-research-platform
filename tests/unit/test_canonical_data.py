@@ -16,6 +16,15 @@ def _market(symbol: str, close: str = "101", adj_close: str = "50.5") -> Snapsho
     return SnapshotDocument(symbol, payload)
 
 
+def _market_with_capital_gain(symbol: str) -> SnapshotDocument:
+    payload = (
+        b"session_date,Open,High,Low,Close,Adj Close,Volume,Dividends,Capital Gains,"
+        b"Stock Splits\n"
+        b"2026-07-30,100,102,99,101,101,1000,0,2.50,0\n"
+    )
+    return SnapshotDocument(symbol, payload)
+
+
 def test_market_parser_applies_one_adjustment_factor_to_ohlc() -> None:
     documents = tuple(_market(symbol) for symbol in ("IWF", "IWD", "IWO", "IWN", "SPY"))
     result = parse_market_snapshots(documents, frozenset({date(2026, 7, 30)}))
@@ -27,6 +36,19 @@ def test_market_parser_applies_one_adjustment_factor_to_ohlc() -> None:
     assert result.bars[0].high_adj == Decimal("51.0")
     assert len(result.actions) == 5
     assert result.actions[0].cash_dividend == Decimal("1.25")
+
+
+def test_market_parser_preserves_etf_capital_gain_distribution() -> None:
+    documents = tuple(
+        _market_with_capital_gain(symbol) for symbol in ("IWF", "IWD", "IWO", "IWN", "SPY")
+    )
+
+    result = parse_market_snapshots(documents, frozenset({date(2026, 7, 30)}))
+
+    assert result.has_errors is False
+    assert len(result.actions) == 5
+    assert result.actions[0].cash_dividend == Decimal(0)
+    assert result.actions[0].capital_gain_distribution == Decimal("2.5000000000")
 
 
 def test_market_parser_rejects_missing_required_symbols() -> None:

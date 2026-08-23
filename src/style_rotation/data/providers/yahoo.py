@@ -84,6 +84,7 @@ class YahooFinanceProvider:
                     "adj_close": _decimal_or_none(row.get("Adj Close")),
                     "volume_raw": _integer_or_none(row.get("Volume")),
                     "dividends": _decimal_or_none(row.get("Dividends")) or Decimal(0),
+                    "capital_gains": _decimal_or_none(row.get("Capital Gains")) or Decimal(0),
                     "stock_splits": _decimal_or_none(row.get("Stock Splits")) or Decimal(0),
                 }
                 records.append(

@@ -103,6 +103,7 @@ class PortfolioMarketInputRequest:
     benchmark_asset_key: str
     investable_asset_ids: tuple[uuid.UUID, ...]
     decision_dates: tuple[date, ...]
+    investable_asset_keys: tuple[tuple[uuid.UUID, str], ...] = ()
     cohort_common_sessions: tuple[date, ...] = ()
     required_asset_sessions: tuple[tuple[uuid.UUID, tuple[date, ...]], ...] = ()
     carry_forward_asset_sessions: tuple[
@@ -128,7 +129,7 @@ class PortfolioMarketInputLoader(Protocol):
 
 
 class RepresentativePortfolioMarketInputLoader:
-    """Load the exploratory 4-ETF/SPY/reserve portfolio slice from frozen identities."""
+    """Load the selected-asset/SPY/reserve portfolio slice from frozen identities."""
 
     def __init__(self, engine: Engine, *, max_cached_panels: int = 2) -> None:
         if max_cached_panels < 1:
@@ -391,8 +392,19 @@ class RepresentativePortfolioMarketInputLoader:
                 cast(datetime, row["fetched_at"]).astimezone(UTC) for row in known_rows
             )
 
+            requested_asset_keys = dict(request.investable_asset_keys)
+            if requested_asset_keys and set(requested_asset_keys) != set(
+                request.investable_asset_ids
+            ):
+                raise V022RuntimeContractError(
+                    "representative_portfolio_asset_key_mapping_invalid",
+                    "Portfolio Asset keys must exactly cover the requested Security identities",
+                )
             security_by_legacy = {
-                row["legacy_asset_id"]: (row["security_id"], row["security_key"])
+                row["legacy_asset_id"]: (
+                    row["security_id"],
+                    requested_asset_keys.get(row["security_id"], row["security_key"]),
+                )
                 for row in security_rows
             }
             target_dates: dict[uuid.UUID, set[date]] = {
@@ -542,6 +554,7 @@ def _portfolio_market_panel_cache_key(
         request.benchmark_asset_id,
         request.benchmark_asset_key,
         request.investable_asset_ids,
+        request.investable_asset_keys,
         request.decision_dates,
         request.cohort_common_sessions,
         request.required_asset_sessions,
@@ -829,6 +842,23 @@ class TypedSuiteWorkExecutor:
             ),
             merged_targets,
         )
+        investable_asset_ids = tuple(
+            sorted(
+                {
+                    item.asset_id
+                    for target in merged_targets
+                    for item in target.net_asset_weights
+                }
+                | {
+                    leg.target_asset_id
+                    for instruction in cohort_requirements.settlements
+                    for leg in instruction.legs
+                    if leg.target_asset_id is not None
+                },
+                key=str,
+            )
+        )
+        asset_keys = cast(Mapping[uuid.UUID, str], context.values["asset_keys"])
         request = PortfolioMarketInputRequest(
             portfolio_evaluation_data_context_id=cast(
                 uuid.UUID, context.values["portfolio_evaluation_data_context_id"]
@@ -853,23 +883,17 @@ class TypedSuiteWorkExecutor:
             effective_end=cast(date, context.values["effective_end"]),
             benchmark_asset_id=cast(uuid.UUID, context.values["benchmark_asset_id"]),
             benchmark_asset_key=cast(str, context.values["benchmark_asset_key"]),
-            investable_asset_ids=tuple(
+            investable_asset_ids=investable_asset_ids,
+            decision_dates=tuple(item.decision_date for item in merged_targets),
+            investable_asset_keys=tuple(
                 sorted(
-                    {
-                        item.asset_id
-                        for target in merged_targets
-                        for item in target.net_asset_weights
-                    }
-                    | {
-                        leg.target_asset_id
-                        for instruction in cohort_requirements.settlements
-                        for leg in instruction.legs
-                        if leg.target_asset_id is not None
-                    },
-                    key=str,
+                    (
+                        (security_id, asset_keys[security_id])
+                        for security_id in investable_asset_ids
+                    ),
+                    key=lambda item: str(item[0]),
                 )
             ),
-            decision_dates=tuple(item.decision_date for item in merged_targets),
             cohort_common_sessions=cohort_requirements.common_sessions,
             required_asset_sessions=cohort_requirements.required_asset_sessions,
             carry_forward_asset_sessions=(
@@ -2167,6 +2191,7 @@ def _load_portfolio_context(
                    market_input.dataset_publication_id AS
                      canonical_market_dataset_publication_id,
                    strategy_spec.compiled_execution_data_context_id,
+                   execution_context.asset_context_document,
                    snapshot.artifact_id AS snapshot_artifact_id,
                    policy_context.semantic_context_document
               FROM experiment.v022_portfolio_cell_work_spec spec
@@ -2193,6 +2218,9 @@ def _load_portfolio_context(
                 ON market_input.compiled_execution_data_context_id=
                    strategy_spec.compiled_execution_data_context_id AND
                    market_input.input_key='canonical_market_bars'
+              JOIN workspace.v022_compiled_execution_data_context execution_context
+                ON execution_context.compiled_execution_data_context_id=
+                   strategy_spec.compiled_execution_data_context_id
               JOIN experiment.v022_evaluation_matrix_policy_context policy_context
                 ON policy_context.evaluation_matrix_policy_id=
                    cell.evaluation_matrix_policy_id AND
@@ -2238,6 +2266,13 @@ def _load_portfolio_context(
         "benchmark_calendar_version_id": row["benchmark_calendar_version_id"],
         "reserve_dataset_publication_id": row["reserve_dataset_publication_id"],
         "canonical_market_dataset_publication_id": row["canonical_market_dataset_publication_id"],
+        "asset_keys": {
+            uuid.UUID(cast(str, item["security_id"])): cast(str, item["security_key"])
+            for item in cast(
+                Sequence[Mapping[str, object]],
+                row["asset_context_document"]["members"],
+            )
+        },
         "effective_start": date.fromisoformat(cast(str, effective["start"])),
         "effective_end": date.fromisoformat(cast(str, effective["end"])),
         "cost_policy_key": cost["policy_key"],

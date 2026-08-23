@@ -63,6 +63,7 @@ class YahooYFinanceSnapshotAdapter:
         "Adj Close",
         "Volume",
         "Dividends",
+        "Capital Gains",
         "Stock Splits",
     )
 

@@ -57,7 +57,14 @@ class ExplicitAssetSelectionService:
         rows = connection.execute(
             text(
                 """
-                SELECT security.security_id,security.security_key,
+                SELECT security.security_id,
+                       CASE
+                         WHEN lower(profile.instrument_type) LIKE '%etf%'
+                         THEN 'us_etf_' || regexp_replace(
+                           lower(security.security_key),'^us_etf.',''
+                         )
+                         ELSE replace(security.security_key,':','_')
+                       END AS security_key,
                        security.legacy_asset_id,profile.instrument_type,
                        profile.tradability,
                        EXISTS (

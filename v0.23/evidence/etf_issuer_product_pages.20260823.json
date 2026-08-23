@@ -1,0 +1,34 @@
+{
+  "contract_version": "v0.23.etf_issuer_identity_evidence.v1",
+  "retrieved_on": "2026-08-23",
+  "usage_scope": "personal_job_search_internal_research_only",
+  "members": [
+    {"symbol":"VTI","issuer":"Vanguard","url":"https://investor.vanguard.com/investment-products/etfs/profile/vti","response_sha256":"560ca51869273350107a60b9096ec2ee932f5fe6d08443038ad1eb8009c14b41","title":"VTI-Vanguard Morningstar Total Stock Market ETF | Vanguard"},
+    {"symbol":"DIA","issuer":"State Street","url":"https://www.ssga.com/us/en/intermediary/etfs/funds/spdr-dow-jones-industrial-average-etf-trust-dia","response_sha256":"92cc859c08b5d21b905e0f9cfdb0ea59d7e4d847c87794bf2027ca69a82a0cf6","title":"DIA: State Street SPDR Dow Jones Industrial Average ETF Trust"},
+    {"symbol":"XLK","issuer":"State Street","url":"https://www.ssga.com/us/en/intermediary/etfs/funds/technology-select-sector-spdr-fund-xlk","response_sha256":"ec10375c11eb112af3d1802139c10276d558e5777f326bb5a1c51329a774c5df","title":"XLK: State Street Technology Select Sector SPDR ETF"},
+    {"symbol":"XLF","issuer":"State Street","url":"https://www.ssga.com/us/en/intermediary/etfs/funds/financial-select-sector-spdr-fund-xlf","response_sha256":"6176c942068ba7e369a622cf3d5791aa752ee8be649ea1b2346afe9dd9fcfcf1","title":"XLF: State Street Financial Select Sector SPDR ETF"},
+    {"symbol":"XLV","issuer":"State Street","url":"https://www.ssga.com/us/en/intermediary/etfs/funds/health-care-select-sector-spdr-fund-xlv","response_sha256":"4dd01bb8828cf2653444f58782028c93f11d8f4d3278050a4fd996d0088be097","title":"XLV: State Street Health Care Select Sector SPDR ETF"},
+    {"symbol":"XLY","issuer":"State Street","url":"https://www.ssga.com/us/en/intermediary/etfs/funds/consumer-discretionary-select-sector-spdr-fund-xly","response_sha256":"8296f069169881c0d759ba5575d5bedee8511c100e8898f35ccb17b42a2f8108","title":"XLY: State Street Consumer Discretionary Select Sector SPDR ETF"},
+    {"symbol":"XLP","issuer":"State Street","url":"https://www.ssga.com/us/en/intermediary/etfs/funds/consumer-staples-select-sector-spdr-fund-xlp","response_sha256":"00c1b3aaa7fe667192336f0c95be056b844000a1d514af617d8098104ef02fab","title":"XLP: State Street Consumer Staples Select Sector SPDR ETF"},
+    {"symbol":"XLI","issuer":"State Street","url":"https://www.ssga.com/us/en/intermediary/etfs/funds/industrial-select-sector-spdr-fund-xli","response_sha256":"559548716093a5adb9bb858009ac72113b7bd9121e9299c0329018468f5daf44","title":"XLI: State Street Industrial Select Sector SPDR ETF"},
+    {"symbol":"XLE","issuer":"State Street","url":"https://www.ssga.com/us/en/intermediary/etfs/funds/energy-select-sector-spdr-fund-xle","response_sha256":"5efe591dda43757dcc568ec0c50916939d98d2260deef528d98617a43a8cadd9","title":"XLE: State Street Energy Select Sector SPDR ETF"},
+    {"symbol":"XLU","issuer":"State Street","url":"https://www.ssga.com/us/en/intermediary/etfs/funds/utilities-select-sector-spdr-fund-xlu","response_sha256":"cdf0f82a1b4f11f2c902f03ddcf06a936b434ee633c1421d4d1be46efb46e045","title":"XLU: State Street Utilities Select Sector SPDR ETF"},
+    {"symbol":"XLB","issuer":"State Street","url":"https://www.ssga.com/us/en/intermediary/etfs/funds/materials-select-sector-spdr-fund-xlb","response_sha256":"e730bb45f5590b95e7328a89e443e49ff8429e6e7d35af687c5512f8358dfd0c","title":"XLB: State Street Materials Select Sector SPDR ETF"},
+    {"symbol":"XLRE","issuer":"State Street","url":"https://www.ssga.com/us/en/intermediary/etfs/funds/the-real-estate-select-sector-spdr-fund-xlre","response_sha256":"888b7e97b3039015b14fc49942ae77c54d5324729c2c4aa9dba0fca470c559a4","title":"XLRE: State Street Real Estate Select Sector SPDR ETF"},
+    {"symbol":"XLC","issuer":"State Street","url":"https://www.ssga.com/us/en/intermediary/etfs/funds/communication-services-select-sector-spdr-fund-xlc","response_sha256":"5a18d0d4c96a4361fb7d378af547dbf66e29a6f1ee8be709b7ae0543045bd860","title":"XLC: State Street Communication Services Select Sector SPDR ETF"},
+    {"symbol":"IWM","issuer":"iShares","url":"https://www.ishares.com/us/products/239710/ishares-russell-2000-etf","response_sha256":"8446abd9b6c6f60700a698c114165d4210da51d1b9beab5a45fb323f2e293e59","title":"iShares Russell 2000 ETF | IWM"},
+    {"symbol":"IWB","issuer":"iShares","url":"https://www.ishares.com/us/products/239707/ishares-russell-1000-etf","response_sha256":"e6d9e0d270e5acb465196f6143a29cf2b4104f05b494abf07701797100adf432","title":"iShares Russell 1000 ETF | IWB"},
+    {"symbol":"OEF","issuer":"iShares","url":"https://www.ishares.com/us/products/239723/ishares-sp-100-etf","response_sha256":"1fa471f0d5f6345f8c19ddd7db96b4ecb423ead0db919d7fbda145bf10a3b076","title":"iShares S&P 100 ETF | OEF"},
+    {"symbol":"IEF","issuer":"iShares","url":"https://www.ishares.com/us/products/239456/ishares-7-10-year-treasury-bond-etf","response_sha256":"ed61df3946f015ee08e0f3d1d5c8a7b2dc197ebfabd44c327fb91052cbe7a96c","title":"iShares 7-10 Year Treasury Bond ETF | IEF"},
+    {"symbol":"TLT","issuer":"iShares","url":"https://www.ishares.com/us/products/239454/ishares-20-year-treasury-bond-etf","response_sha256":"9636e7cd9ecfa2a2fd50a1a6d7c645ea9ad8e2fc4ed4e33f971f0e3f2590df4f","title":"iShares 20+ Year Treasury Bond ETF | TLT"},
+    {"symbol":"SHY","issuer":"iShares","url":"https://www.ishares.com/us/products/239452/ishares-1-3-year-treasury-bond-etf","response_sha256":"f5b4fc8a88613ca5dc2a9128f5c81ecd852cf95878661f63ad6d2a54e230b6e6","title":"iShares 1-3 Year Treasury Bond ETF | SHY"}
+  ],
+  "isolated": [
+    {"symbol":"QQQ","reason":"issuer_page_http_406"},
+    {"symbol":"RSP","reason":"issuer_page_http_406"},
+    {"symbol":"ONEQ","reason":"issuer_evidence_not_collected"},
+    {"symbol":"USMV","reason":"issuer_evidence_not_collected"},
+    {"symbol":"SPLV","reason":"issuer_evidence_not_collected"},
+    {"symbol":"SGOV","reason":"issuer_evidence_not_collected"}
+  ]
+}

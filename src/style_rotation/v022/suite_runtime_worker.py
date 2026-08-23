@@ -150,9 +150,11 @@ class SuiteRuntimeWorker:
 
         self._commands = SuiteRuntimeCommandService(engine, materialize_sources=materialize_sources)
 
-    def run_once(self) -> SuiteRuntimeWorkerOutcome:
+    def run_once(
+        self, *, research_suite_ids: tuple[uuid.UUID, ...] | None = None
+    ) -> SuiteRuntimeWorkerOutcome:
         with self._engine.connect() as lock_connection:
-            suite_id = _lock_next_suite(lock_connection)
+            suite_id = _lock_next_suite(lock_connection, research_suite_ids)
             if suite_id is None:
                 return SuiteRuntimeWorkerOutcome("idle")
             try:
@@ -376,7 +378,17 @@ def _aggregation_execution_mode(
     return cast(Literal["deterministic", "supervised"], mode)
 
 
-def _lock_next_suite(connection: Connection) -> uuid.UUID | None:
+def _lock_next_suite(
+    connection: Connection,
+    allowed_suite_ids: tuple[uuid.UUID, ...] | None = None,
+) -> uuid.UUID | None:
+    if allowed_suite_ids is not None and not allowed_suite_ids:
+        return None
+    allowed_clause = (
+        " AND suite.research_suite_id IN :allowed_suite_ids"
+        if allowed_suite_ids is not None
+        else ""
+    )
     candidates = connection.scalars(
         text(
             """
@@ -406,6 +418,9 @@ def _lock_next_suite(connection: Connection) -> uuid.UUID | None:
                   WHERE active_child.research_suite_id=suite.research_suite_id
                     AND active_round.status='active'
                )
+            """
+            + allowed_clause
+            + """
                AND (binding.graph_run_id IS NULL
                 OR run.status IN ('ready','running')
                 OR run.status='completed' AND EXISTS (
@@ -438,10 +453,21 @@ def _lock_next_suite(connection: Connection) -> uuid.UUID | None:
              ORDER BY suite.created_at,suite.research_suite_id
              LIMIT 32
             """
+        ).bindparams(
+            *(
+                (bindparam("allowed_suite_ids", expanding=True),)
+                if allowed_suite_ids is not None
+                else ()
+            )
         ),
         {
             "runtime_catalog_version": RUNTIME_CATALOG_VERSION,
             "runtime_executor_version": SUITE_RUNTIME_EXECUTOR_VERSION,
+            **(
+                {"allowed_suite_ids": allowed_suite_ids}
+                if allowed_suite_ids is not None
+                else {}
+            ),
         },
     ).all()
     for suite_id in candidates:

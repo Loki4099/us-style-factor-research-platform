@@ -71,6 +71,27 @@ class ExecutionDataContextPublication:
     reused: bool
 
 
+def asset_context_class(snapshot: AssetContextSnapshot) -> Literal["etf", "large_cap", "other"]:
+    """Classify one immutable context without relying on its display key."""
+
+    if snapshot.selection_group == "fund":
+        return "etf"
+    if snapshot.selection_group == "stock":
+        return "large_cap"
+    types = tuple(item.instrument_type.casefold() for item in snapshot.members)
+    if all(
+        any(
+            token in instrument_type
+            for token in ("etf", "etp", "exchange-traded", "fund", "trust")
+        )
+        for instrument_type in types
+    ):
+        return "etf"
+    if all(instrument_type in {"common stock", "adr"} for instrument_type in types):
+        return "large_cap"
+    return "other"
+
+
 @dataclass(frozen=True, slots=True)
 class _PublishedIdentity:
     artifact_id: uuid.UUID
@@ -513,7 +534,20 @@ class ExecutionDataContextService:
                 """
                 SELECT publication.dataset_publication_id,publication.artifact_id,
                        publication.dataset_key,publication.version_number,
-                       publication.coverage_start,publication.coverage_end,
+                       greatest(
+                         publication.coverage_start,
+                         (SELECT min(session.session_date)
+                            FROM catalog.calendar_session session
+                           WHERE session.calendar_version_id=
+                                 publication.calendar_version_id)
+                       ) AS coverage_start,
+                       least(
+                         publication.coverage_end,
+                         (SELECT max(session.session_date)
+                            FROM catalog.calendar_session session
+                           WHERE session.calendar_version_id=
+                                 publication.calendar_version_id)
+                       ) AS coverage_end,
                        publication.calendar_version_id,
                        dataset_artifact.artifact_type AS dataset_artifact_type,
                        dataset_artifact.status AS dataset_artifact_status,

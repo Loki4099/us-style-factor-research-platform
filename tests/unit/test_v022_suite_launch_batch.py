@@ -74,10 +74,28 @@ def test_launch_batch_requires_exact_published_runtime_and_gate() -> None:
         frequency="weekly",
     )
 
-    assert connection.parameters == {"graph": graph_id, "cohort_version": 11}
+    assert connection.parameters == {"graph": graph_id}
     assert "v022_evaluation_cohort_runtime_contract" in connection.sql
     assert "v022_dataset_gate_assessment" in connection.sql
     assert "gate.dataset_publication_id=cohort.dataset_publication_id" in connection.sql
+    assert "sp500_free_research_2007_2026_" not in connection.sql
+    assert "risk_input.dataset_publication_id" in connection.sql
+    assert "context.asset_context_class='etf'" in connection.sql
+
+
+def test_launch_batch_cannot_fall_back_to_a_stock_cohort_for_etf_context() -> None:
+    connection = _AdmissionConnection([])
+
+    with pytest.raises(ValueError, match="no exact rankable Evaluation Cohort"):
+        _require_rankable_frequency_graph(
+            cast(Any, connection),
+            compiled_research_graph_id=uuid.uuid4(),
+            frequency="weekly",
+        )
+
+    assert "context.asset_context_class='etf'" in connection.sql
+    assert "cohort.dataset_publication_id=" in connection.sql
+    assert "risk_input.dataset_publication_id" in connection.sql
 
 
 def test_launch_batch_rejects_half_published_cohort() -> None:

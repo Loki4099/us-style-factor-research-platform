@@ -804,10 +804,10 @@ def rebuild_back_adjusted_bars(
     """Rebuild total return without trusting provider adjusted-close observations.
 
     The v2 input contract treats provider OHLC as already split-normalized and treats
-    cash dividends as being on that same per-share basis. Split ratios remain frozen
-    corporate-action evidence, but applying them to the price transition again would
-    double-adjust the series. The legacy v1 branch remains explicit for exact replay of
-    already-published v1 plans.
+    cash and capital-gain distributions as being on that same per-share basis. Split
+    ratios remain frozen corporate-action evidence, but applying them to the price
+    transition again would double-adjust the series. The legacy v1 branch remains
+    explicit for exact replay of already-published v1 plans.
     """
 
     if reconstruction_policy not in _SUPPORTED_RECONSTRUCTION_POLICIES:
@@ -827,16 +827,20 @@ def rebuild_back_adjusted_bars(
             current = security_bars[ordinal]
             prior = security_bars[ordinal - 1]
             action = actions_by_key.get((security_id, current.session_date))
-            dividend = action.cash_dividend if action is not None else Decimal(0)
+            distribution = (
+                action.cash_dividend + action.capital_gain_distribution
+                if action is not None
+                else Decimal(0)
+            )
             if reconstruction_policy == V1_RECONSTRUCTION_POLICY:
                 split = (
                     action.split_ratio
                     if action is not None and action.split_ratio > 0
                     else Decimal(1)
                 )
-                transition_value = current.close_raw * split + dividend
+                transition_value = current.close_raw * split + distribution
             else:
-                transition_value = current.close_raw + dividend
+                transition_value = current.close_raw + distribution
             if transition_value <= 0:
                 raise ValueError("Corporate action reconstruction produced nonpositive value")
             gross_return = transition_value / prior.close_raw
@@ -931,10 +935,13 @@ def _parse_alternate_csv(
             if adjusted is not None and adjusted <= 0:
                 raise ValueError("provider adjusted close must be positive")
             dividend = _csv_optional_decimal(row, "Dividends", "dividends").quantize(PRICE_QUANTUM)
+            capital_gain = _csv_optional_decimal(
+                row, "Capital Gains", "capital_gains"
+            ).quantize(PRICE_QUANTUM)
             split = _csv_optional_decimal(row, "Stock Splits", "stock_splits").quantize(
                 PRICE_QUANTUM
             )
-            if dividend < 0 or split < 0:
+            if dividend < 0 or capital_gain < 0 or split < 0:
                 raise ValueError("corporate actions cannot be negative")
             bars.append(
                 _RawBar(
@@ -949,8 +956,12 @@ def _parse_alternate_csv(
                     adjusted,
                 )
             )
-            if dividend > 0 or split > 0:
-                actions.append(CanonicalAction(str(security_id), session, dividend, split))
+            if dividend > 0 or capital_gain > 0 or split > 0:
+                actions.append(
+                    CanonicalAction(
+                        str(security_id), session, dividend, split, capital_gain
+                    )
+                )
         except (InvalidOperation, KeyError, ValueError) as error:
             raise ValueError(f"Invalid alternate observation row {row_number}: {error}") from error
     if not bars:
@@ -987,7 +998,10 @@ def _write_alternate_rows(
             for item in rows.bars
         ],
     )
-    if rows.actions:
+    legacy_actions = tuple(
+        item for item in rows.actions if item.cash_dividend > 0 or item.split_ratio > 0
+    )
+    if legacy_actions:
         connection.execute(
             text(
                 """
@@ -1003,7 +1017,31 @@ def _write_alternate_rows(
                     "dividend": item.cash_dividend,
                     "split": item.split_ratio,
                 }
-                for item in rows.actions
+                for item in legacy_actions
+            ],
+        )
+    capital_gains = tuple(
+        item for item in rows.actions if item.capital_gain_distribution > 0
+    )
+    if capital_gains:
+        connection.execute(
+            text(
+                """
+                INSERT INTO data.v023_alternate_capital_gain_distribution (
+                  alternate_observation_set_id,effective_date,
+                  capital_gain_distribution,action_contract_version
+                ) VALUES (
+                  :set,:date,:capital_gain,'v0.23.etf_daily_market_actions.v1'
+                )
+                """
+            ),
+            [
+                {
+                    "set": observation_id,
+                    "date": item.effective_date,
+                    "capital_gain": item.capital_gain_distribution,
+                }
+                for item in capital_gains
             ],
         )
 
@@ -1238,12 +1276,27 @@ def _primary_rows(
         connection.execute(
             text(
                 """
-            SELECT security.security_id,action.effective_date,action.cash_dividend,
-                   action.split_ratio
-              FROM data.corporate_action action
-              JOIN catalog.security security ON security.legacy_asset_id=action.asset_id
-             WHERE action.dataset_publication_id=:dataset
-             ORDER BY security.security_id,action.effective_date
+            SELECT security_id,effective_date,sum(cash_dividend) AS cash_dividend,
+                   sum(split_ratio) AS split_ratio,
+                   sum(capital_gain_distribution) AS capital_gain_distribution
+              FROM (
+                SELECT security.security_id,action.effective_date,
+                       action.cash_dividend,action.split_ratio,
+                       0::numeric AS capital_gain_distribution
+                  FROM data.corporate_action action
+                  JOIN catalog.security security
+                    ON security.legacy_asset_id=action.asset_id
+                 WHERE action.dataset_publication_id=:dataset
+                UNION ALL
+                SELECT security.security_id,action.effective_date,
+                       0::numeric,0::numeric,action.capital_gain_distribution
+                  FROM data.v023_capital_gain_distribution action
+                  JOIN catalog.security security
+                    ON security.legacy_asset_id=action.asset_id
+                 WHERE action.dataset_publication_id=:dataset
+              ) action_components
+             GROUP BY security_id,effective_date
+             ORDER BY security_id,effective_date
             """
             ),
             {"dataset": dataset_id},
@@ -1257,6 +1310,7 @@ def _primary_rows(
             cast(date, row["effective_date"]),
             cast(Decimal, row["cash_dividend"]),
             cast(Decimal, row["split_ratio"]),
+            cast(Decimal, row["capital_gain_distribution"]),
         )
         for row in action_rows
     )
@@ -1315,12 +1369,26 @@ def _alternate_rows(connection: Connection, observation_id: uuid.UUID) -> _Obser
             cast(date, row["effective_date"]),
             cast(Decimal, row["cash_dividend"]),
             cast(Decimal, row["split_ratio"]),
+            cast(Decimal, row["capital_gain_distribution"]),
         )
         for row in connection.execute(
             text(
                 """
-                SELECT * FROM data.v022_alternate_corporate_action
-                 WHERE alternate_observation_set_id=:id ORDER BY effective_date
+                SELECT effective_date,sum(cash_dividend) AS cash_dividend,
+                       sum(split_ratio) AS split_ratio,
+                       sum(capital_gain_distribution) AS capital_gain_distribution
+                  FROM (
+                    SELECT effective_date,cash_dividend,split_ratio,
+                           0::numeric AS capital_gain_distribution
+                      FROM data.v022_alternate_corporate_action
+                     WHERE alternate_observation_set_id=:id
+                    UNION ALL
+                    SELECT effective_date,0::numeric,0::numeric,
+                           capital_gain_distribution
+                      FROM data.v023_alternate_capital_gain_distribution
+                     WHERE alternate_observation_set_id=:id
+                  ) action_components
+                 GROUP BY effective_date ORDER BY effective_date
                 """
             ),
             {"id": observation_id},
@@ -1420,7 +1488,12 @@ def _write_reconciled_dataset(
                 for item in materialized.bars[offset : offset + 10_000]
             ],
         )
-    if materialized.actions:
+    legacy_actions = tuple(
+        item
+        for item in materialized.actions
+        if item.cash_dividend > 0 or item.split_ratio > 0
+    )
+    if legacy_actions:
         connection.execute(
             text(
                 """
@@ -1437,7 +1510,33 @@ def _write_reconciled_dataset(
                     "dividend": item.cash_dividend,
                     "split": item.split_ratio,
                 }
-                for item in materialized.actions
+                for item in legacy_actions
+            ],
+        )
+    capital_gains = tuple(
+        item for item in materialized.actions if item.capital_gain_distribution > 0
+    )
+    if capital_gains:
+        connection.execute(
+            text(
+                """
+                INSERT INTO data.v023_capital_gain_distribution (
+                  dataset_publication_id,asset_id,effective_date,
+                  capital_gain_distribution,action_contract_version
+                ) VALUES (
+                  :dataset,:asset,:date,:capital_gain,
+                  'v0.23.etf_daily_market_actions.v1'
+                )
+                """
+            ),
+            [
+                {
+                    "dataset": dataset_id,
+                    "asset": materialized.asset_by_security[uuid.UUID(item.symbol)],
+                    "date": item.effective_date,
+                    "capital_gain": item.capital_gain_distribution,
+                }
+                for item in capital_gains
             ],
         )
     sessions = tuple(

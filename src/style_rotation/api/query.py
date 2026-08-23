@@ -15,6 +15,7 @@ from style_rotation.experiment.result_payload import hydrate_cell_result_row
 from style_rotation.v022.workspace_context import (
     ActiveV022WorkspaceIdentity,
     active_v022_workspace_identity,
+    complete_workspace_identity_for_catalog_version,
 )
 from style_rotation.workspace.options import Frequency, build_workspace_options
 from style_rotation.workspace.preview import build_compile_preview
@@ -33,7 +34,10 @@ _RANKING_METRICS = {
 }
 
 def _v022_candidate_dataset_members(
-    connection: Connection, identity: ActiveV022WorkspaceIdentity
+    connection: Connection,
+    identity: ActiveV022WorkspaceIdentity,
+    *,
+    candidate_group: str | None = None,
 ) -> dict[uuid.UUID, tuple[str, int]]:
     """Return only members of the exact active risk/benchmark publications."""
     rows = connection.execute(
@@ -63,26 +67,45 @@ def _v022_candidate_dataset_members(
             SELECT DISTINCT eligible.security_id,publication.dataset_key,
                             publication.version_number
               FROM eligible
-              JOIN data.dataset_publication publication
-                ON publication.dataset_publication_id=CASE eligible.candidate_group
-                     WHEN 'stock' THEN :risk_dataset
-                     WHEN 'fund' THEN :benchmark_dataset
-                   END
-              JOIN lineage.artifact artifact
-                ON artifact.artifact_id=publication.artifact_id
-               AND artifact.status='published'
-              JOIN data.dataset_coverage dataset_coverage
-                ON dataset_coverage.dataset_publication_id=
-                   publication.dataset_publication_id
-               AND dataset_coverage.asset_id=eligible.legacy_asset_id
+              JOIN catalog.universe_snapshot snapshot
+                ON snapshot.universe_history_id=:universe_history
+               AND snapshot.effective_session=(
+                 SELECT max(candidate.effective_session)
+                   FROM catalog.universe_snapshot candidate
+                  WHERE candidate.universe_history_id=:universe_history
+               )
+              JOIN catalog.universe_snapshot_member member
+                ON member.universe_snapshot_id=snapshot.universe_snapshot_id
+               AND member.security_id=eligible.security_id
+              JOIN LATERAL (
+                SELECT publication.dataset_key,publication.version_number
+                  FROM (VALUES (:risk_dataset,0),(:benchmark_dataset,1))
+                       AS candidate(dataset_publication_id,priority)
+                  JOIN data.dataset_publication publication
+                    ON publication.dataset_publication_id=
+                       candidate.dataset_publication_id
+                  JOIN lineage.artifact artifact
+                    ON artifact.artifact_id=publication.artifact_id
+                   AND artifact.status='published'
+                  JOIN data.dataset_coverage dataset_coverage
+                    ON dataset_coverage.dataset_publication_id=
+                       publication.dataset_publication_id
+                   AND dataset_coverage.asset_id=eligible.legacy_asset_id
+                 ORDER BY candidate.priority
+                 LIMIT 1
+              ) publication ON true
              WHERE eligible.candidate_group IS NOT NULL
+               AND (CAST(:candidate_group AS text) IS NULL
+                    OR eligible.candidate_group=CAST(:candidate_group AS text))
              ORDER BY eligible.security_id
             """
         ),
         {
             "release": identity.asset_registry_release_id,
+            "universe_history": identity.universe_history_id,
             "risk_dataset": identity.risk_dataset_publication_id,
             "benchmark_dataset": identity.benchmark_dataset_publication_id,
+            "candidate_group": candidate_group,
         },
     ).mappings()
     return {
@@ -790,8 +813,15 @@ class ArtifactQueryService:
     ) -> dict[str, Any]:
         with self._engine.connect() as connection:
             connection.execute(text("SET TRANSACTION READ ONLY"))
-            active_v022 = active_v022_workspace_identity(connection)
-            if active_v022 is None:
+            stock_identity = active_v022_workspace_identity(connection)
+            try:
+                etf_identity = complete_workspace_identity_for_catalog_version(
+                    connection, "0.23.3"
+                )
+            except LookupError:
+                etf_identity = None
+            primary_identity = stock_identity or etf_identity
+            if primary_identity is None:
                 # Keep the read-only v0.21 Catalog usable while a new v0.22
                 # environment is being published.  It exposes no v0.22 candidates
                 # until the exact Registry/Gate/two-runtime chain is complete.
@@ -816,17 +846,42 @@ class ArtifactQueryService:
                 release = dict(release_row) if release_row is not None else None
             else:
                 release = {
-                    "asset_registry_release_id": active_v022.asset_registry_release_id,
-                    "artifact_id": active_v022.asset_registry_artifact_id,
-                    "version_number": active_v022.asset_registry_version_number,
-                    "catalog_version": active_v022.asset_registry_catalog_version,
-                    "as_of_date": active_v022.asset_registry_as_of_date,
+                    "asset_registry_release_id": primary_identity.asset_registry_release_id,
+                    "artifact_id": primary_identity.asset_registry_artifact_id,
+                    "version_number": primary_identity.asset_registry_version_number,
+                    "catalog_version": primary_identity.asset_registry_catalog_version,
+                    "as_of_date": primary_identity.asset_registry_as_of_date,
                 }
             if release is None:
                 raise LookupError("Published v0.21 asset registry not found")
             release_id = release["asset_registry_release_id"]
-            clauses = ["profile.asset_registry_release_id = :release_id"]
-            parameters: dict[str, Any] = {"release_id": release_id}
+            domain_clauses: list[str] = []
+            domain_parameters: dict[str, Any] = {}
+            if stock_identity is not None:
+                domain_clauses.append(
+                    "(profile.asset_registry_release_id=:stock_release_id "
+                    "AND category.category_key='stocks' "
+                    "AND lower(replace(profile.instrument_type,'-',' ')) "
+                    "IN ('common stock','adr'))"
+                )
+                domain_parameters["stock_release_id"] = (
+                    stock_identity.asset_registry_release_id
+                )
+            if etf_identity is not None:
+                domain_clauses.append(
+                    "(profile.asset_registry_release_id=:etf_release_id "
+                    "AND (lower(replace(profile.instrument_type,'-',' ')) LIKE '%etf%' "
+                    "OR lower(replace(profile.instrument_type,'-',' ')) LIKE '%etp%'))"
+                )
+                domain_parameters["etf_release_id"] = (
+                    etf_identity.asset_registry_release_id
+                )
+            if not domain_clauses:
+                domain_clauses.append("profile.asset_registry_release_id=:release_id")
+                domain_parameters["release_id"] = release_id
+            domain_clause = "(" + " OR ".join(domain_clauses) + ")"
+            clauses = [domain_clause]
+            parameters: dict[str, Any] = dict(domain_parameters)
             if category:
                 clauses.append("category.category_key = :category")
                 parameters["category"] = category
@@ -881,7 +936,7 @@ class ArtifactQueryService:
                     JOIN catalog.asset_category category
                       ON category.asset_category_id = profile.asset_category_id
                     WHERE {where_clause}
-                    ORDER BY profile.ordinal
+                    ORDER BY category.ordinal,profile.ordinal,security.security_id
                     LIMIT :limit OFFSET :offset
                     """
                     ),
@@ -893,18 +948,19 @@ class ArtifactQueryService:
             categories = (
                 connection.execute(
                     text(
-                        """
+                        f"""
                     SELECT category.category_key, category.name, category.description,
                            count(profile.security_profile_id) AS asset_count
                     FROM catalog.asset_category category
-                    LEFT JOIN catalog.security_profile profile
+                    JOIN catalog.security_profile profile
                       ON profile.asset_category_id = category.asset_category_id
-                    WHERE category.asset_registry_release_id = :release_id
-                    GROUP BY category.asset_category_id
+                    WHERE {domain_clause}
+                    GROUP BY category.category_key,category.name,category.description,
+                             category.ordinal
                     ORDER BY category.ordinal
                     """
                     ),
-                    {"release_id": release_id},
+                    domain_parameters,
                 )
                 .mappings()
                 .all()
@@ -932,11 +988,19 @@ class ArtifactQueryService:
                 .mappings()
                 .all()
             )
-            v022_candidate_members = (
-                _v022_candidate_dataset_members(connection, active_v022)
-                if active_v022 is not None
-                else {}
-            )
+            v022_candidate_members: dict[uuid.UUID, tuple[str, int]] = {}
+            if stock_identity is not None:
+                v022_candidate_members.update(
+                    _v022_candidate_dataset_members(
+                        connection, stock_identity, candidate_group="stock"
+                    )
+                )
+            if etf_identity is not None:
+                v022_candidate_members.update(
+                    _v022_candidate_dataset_members(
+                        connection, etf_identity, candidate_group="fund"
+                    )
+                )
             items = [dict(row) for row in rows]
             for item in items:
                 item["selectable"] = bool(item["selectable"] and item["canonical_data_available"])
@@ -956,7 +1020,7 @@ class ArtifactQueryService:
                     item["v022_candidate_reason_codes"] = [
                         "asset_not_individually_executable"
                     ]
-                elif active_v022 is None:
+                elif primary_identity is None:
                     item["v022_candidate_reason_codes"] = [
                         "active_v022_environment_unavailable"
                     ]

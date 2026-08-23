@@ -237,6 +237,139 @@ def require_active_v022_workspace_identity(
     return identity
 
 
+def complete_workspace_identity_for_registry(
+    connection: Connection,
+    asset_registry_release_id: uuid.UUID,
+) -> ActiveV022WorkspaceIdentity:
+    """Resolve one Registry's exact Dataset/Gate/weekly/monthly closure."""
+
+    row = (
+        connection.execute(
+            text(
+                """
+                SELECT registry.asset_registry_release_id,
+                       registry.artifact_id AS asset_registry_artifact_id,
+                       registry.version_number AS asset_registry_version_number,
+                       registry.catalog_version AS asset_registry_catalog_version,
+                       registry.as_of_date AS asset_registry_as_of_date,
+                       gate.universe_history_id,
+                       risk.dataset_publication_id AS risk_dataset_publication_id,
+                       risk.artifact_id AS risk_dataset_artifact_id,
+                       risk.dataset_key AS risk_dataset_key,
+                       risk.version_number AS risk_dataset_version_number,
+                       benchmark.dataset_publication_id AS benchmark_dataset_publication_id,
+                       benchmark.artifact_id AS benchmark_dataset_artifact_id,
+                       benchmark.dataset_key AS benchmark_dataset_key,
+                       benchmark.version_number AS benchmark_dataset_version_number,
+                       gate.dataset_gate_assessment_id,
+                       gate.artifact_id AS dataset_gate_artifact_id
+                  FROM catalog.asset_registry_release registry
+                  JOIN lineage.artifact registry_artifact
+                    ON registry_artifact.artifact_id=registry.artifact_id
+                   AND registry_artifact.status='published'
+                  JOIN lineage.artifact_dependency risk_dependency
+                    ON risk_dependency.artifact_id=registry.artifact_id
+                   AND risk_dependency.role='canonical_market_dataset'
+                  JOIN data.dataset_publication risk
+                    ON risk.artifact_id=risk_dependency.depends_on_artifact_id
+                  JOIN lineage.artifact_dependency gate_dependency
+                    ON gate_dependency.artifact_id=registry.artifact_id
+                   AND gate_dependency.role='dataset_gate_assessment'
+                  JOIN data.v022_dataset_gate_assessment gate
+                    ON gate.artifact_id=gate_dependency.depends_on_artifact_id
+                   AND gate.dataset_publication_id=risk.dataset_publication_id
+                   AND gate.ranking_eligibility='rankable_research'
+                   AND gate.product_eligibility IN ('eligible','eligible_with_warnings')
+                   AND gate.blocker_count=0
+                  JOIN lineage.artifact_dependency weekly_dependency
+                    ON weekly_dependency.artifact_id=registry.artifact_id
+                   AND weekly_dependency.role='weekly_runtime'
+                  JOIN experiment.v022_evaluation_cohort_runtime_contract weekly_runtime
+                    ON weekly_runtime.artifact_id=weekly_dependency.depends_on_artifact_id
+                   AND weekly_runtime.dataset_gate_assessment_id=
+                       gate.dataset_gate_assessment_id
+                   AND weekly_runtime.ranking_eligibility='rankable_research'
+                  JOIN experiment.v022_evaluation_cohort_version weekly_cohort
+                    ON weekly_cohort.evaluation_cohort_version_id=
+                       weekly_runtime.evaluation_cohort_version_id
+                   AND weekly_cohort.frequency='weekly'
+                   AND weekly_cohort.universe_history_id=gate.universe_history_id
+                   AND weekly_cohort.dataset_publication_id=risk.dataset_publication_id
+                  JOIN lineage.artifact_dependency monthly_dependency
+                    ON monthly_dependency.artifact_id=registry.artifact_id
+                   AND monthly_dependency.role='monthly_runtime'
+                  JOIN experiment.v022_evaluation_cohort_runtime_contract monthly_runtime
+                    ON monthly_runtime.artifact_id=monthly_dependency.depends_on_artifact_id
+                   AND monthly_runtime.dataset_gate_assessment_id=
+                       gate.dataset_gate_assessment_id
+                   AND monthly_runtime.ranking_eligibility='rankable_research'
+                  JOIN experiment.v022_evaluation_cohort_version monthly_cohort
+                    ON monthly_cohort.evaluation_cohort_version_id=
+                       monthly_runtime.evaluation_cohort_version_id
+                   AND monthly_cohort.frequency='monthly'
+                   AND monthly_cohort.universe_history_id=gate.universe_history_id
+                   AND monthly_cohort.dataset_publication_id=risk.dataset_publication_id
+                   AND monthly_cohort.benchmark_dataset_publication_id=
+                       weekly_cohort.benchmark_dataset_publication_id
+                  JOIN data.dataset_publication benchmark
+                    ON benchmark.dataset_publication_id=
+                       weekly_cohort.benchmark_dataset_publication_id
+                 WHERE registry.asset_registry_release_id=:registry
+                """
+            ),
+            {"registry": asset_registry_release_id},
+        )
+        .mappings()
+        .one_or_none()
+    )
+    if row is None:
+        raise LookupError(
+            "Asset Registry lacks one exact published Dataset/Gate/weekly/monthly closure"
+        )
+    return ActiveV022WorkspaceIdentity(
+        asset_registry_release_id=row["asset_registry_release_id"],
+        asset_registry_artifact_id=row["asset_registry_artifact_id"],
+        asset_registry_version_number=int(row["asset_registry_version_number"]),
+        asset_registry_catalog_version=str(row["asset_registry_catalog_version"]),
+        asset_registry_as_of_date=row["asset_registry_as_of_date"],
+        universe_history_id=row["universe_history_id"],
+        risk_dataset_publication_id=row["risk_dataset_publication_id"],
+        risk_dataset_artifact_id=row["risk_dataset_artifact_id"],
+        risk_dataset_key=str(row["risk_dataset_key"]),
+        risk_dataset_version_number=int(row["risk_dataset_version_number"]),
+        benchmark_dataset_publication_id=row["benchmark_dataset_publication_id"],
+        benchmark_dataset_artifact_id=row["benchmark_dataset_artifact_id"],
+        benchmark_dataset_key=str(row["benchmark_dataset_key"]),
+        benchmark_dataset_version_number=int(row["benchmark_dataset_version_number"]),
+        dataset_gate_assessment_id=row["dataset_gate_assessment_id"],
+        dataset_gate_artifact_id=row["dataset_gate_artifact_id"],
+    )
+
+
+def complete_workspace_identity_for_catalog_version(
+    connection: Connection, catalog_version: str
+) -> ActiveV022WorkspaceIdentity:
+    """Resolve one published Catalog version without replacing another asset domain."""
+
+    rows = connection.execute(
+        text(
+            """
+            SELECT registry.asset_registry_release_id
+              FROM catalog.asset_registry_release registry
+              JOIN lineage.artifact artifact ON artifact.artifact_id=registry.artifact_id
+               AND artifact.status='published'
+             WHERE registry.catalog_version=:catalog_version
+            """
+        ),
+        {"catalog_version": catalog_version},
+    ).mappings().all()
+    if len(rows) != 1:
+        raise LookupError("Published Asset Registry Catalog version is not unique")
+    return complete_workspace_identity_for_registry(
+        connection, rows[0]["asset_registry_release_id"]
+    )
+
+
 def _resolve_active_market_dataset(
     connection: Connection,
     identity: ActiveV022WorkspaceIdentity,
@@ -250,7 +383,20 @@ def _resolve_active_market_dataset(
                 """
                 SELECT publication.dataset_publication_id,publication.artifact_id,
                        publication.dataset_key,publication.version_number,
-                       publication.coverage_start,publication.coverage_end,
+                       greatest(
+                         publication.coverage_start,
+                         (SELECT min(session.session_date)
+                            FROM catalog.calendar_session session
+                           WHERE session.calendar_version_id=
+                                 publication.calendar_version_id)
+                       ) AS coverage_start,
+                       least(
+                         publication.coverage_end,
+                         (SELECT max(session.session_date)
+                            FROM catalog.calendar_session session
+                           WHERE session.calendar_version_id=
+                                 publication.calendar_version_id)
+                       ) AS coverage_end,
                        publication.calendar_version_id,
                        calendar.artifact_id AS calendar_artifact_id
                   FROM data.dataset_publication publication
@@ -531,12 +677,9 @@ class GraphWorkspaceContextResolver:
             raise ValueError(
                 "Explicit Asset Selection currently requires canonical_market_bars exactly"
             )
-        active = require_active_v022_workspace_identity(connection)
-        if asset_registry_release_id != active.asset_registry_release_id:
-            raise LookupError(
-                "Graph Draft Asset Registry is not the active v0.22 Registry; "
-                "reset or explicitly rebase before changing assets"
-            )
+        active = complete_workspace_identity_for_registry(
+            connection, asset_registry_release_id
+        )
         parsed_ids = tuple(
             value if isinstance(value, uuid.UUID) else uuid.UUID(str(value))
             for value in security_ids

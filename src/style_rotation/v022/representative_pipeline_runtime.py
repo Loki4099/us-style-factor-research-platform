@@ -3951,6 +3951,50 @@ def _load_dataset_snapshot_context(
                     }
                     for security_id, (_asset_id, security_key) in assets.items()
                 ]
+        else:
+            upstream_import_proof = connection.execute(
+                text(
+                    """
+                    SELECT import_manifest.artifact_id,import_manifest.created_at,
+                           artifact.status
+                      FROM data.dataset_input input
+                      JOIN data.dataset_publication upstream
+                        ON upstream.dataset_publication_id=
+                           input.upstream_dataset_publication_id
+                      JOIN lineage.artifact_dependency dependency
+                        ON dependency.artifact_id=upstream.artifact_id
+                       AND dependency.role='external_import_manifest'
+                      JOIN data.v022_external_import_manifest import_manifest
+                        ON import_manifest.artifact_id=
+                           dependency.depends_on_artifact_id
+                      JOIN lineage.artifact artifact
+                        ON artifact.artifact_id=import_manifest.artifact_id
+                     WHERE input.dataset_publication_id=:dataset
+                     ORDER BY input.ordinal,import_manifest.external_import_manifest_id
+                    """
+                ),
+                {"dataset": header["dataset_publication_id"]},
+            ).mappings().all()
+            if len(upstream_import_proof) == 1:
+                proof = upstream_import_proof[0]
+                directly_bound = {
+                    row["subject_security_id"]
+                    for row in snapshot_rows
+                    if row.get("subject_security_id") is not None
+                }
+                snapshot_rows.extend(
+                    {
+                        "artifact_id": proof["artifact_id"],
+                        "fetched_at": proof["created_at"],
+                        "as_of_at": proof["created_at"],
+                        "asset_symbol": security_key.casefold(),
+                        "status": proof["status"],
+                        "subject_security_id": security_id,
+                        "subject_fetch_status": "fetched",
+                    }
+                    for security_id, (_asset_id, security_key) in assets.items()
+                    if security_id not in directly_bound
+                )
         snapshots = _resolve_asset_snapshot_proofs(
             assets=assets,
             snapshot_rows=cast(tuple[Mapping[str, object], ...], tuple(snapshot_rows)),

@@ -794,7 +794,12 @@ def _write_dataset(
                 for item in bars[offset : offset + 10_000]
             ],
         )
-    if inputs.result.actions:
+    legacy_actions = tuple(
+        item
+        for item in inputs.result.actions
+        if item.cash_dividend > 0 or item.split_ratio > 0
+    )
+    if legacy_actions:
         connection.execute(
             text(
                 """
@@ -811,7 +816,33 @@ def _write_dataset(
                     "dividend": item.cash_dividend,
                     "split": item.split_ratio,
                 }
-                for item in inputs.result.actions
+                for item in legacy_actions
+            ],
+        )
+    capital_gains = tuple(
+        item for item in inputs.result.actions if item.capital_gain_distribution > 0
+    )
+    if capital_gains:
+        connection.execute(
+            text(
+                """
+                INSERT INTO data.v023_capital_gain_distribution (
+                  dataset_publication_id,asset_id,effective_date,
+                  capital_gain_distribution,action_contract_version
+                ) VALUES (
+                  :dataset,:asset,:date,:capital_gain,
+                  'v0.23.etf_daily_market_actions.v1'
+                )
+                """
+            ),
+            [
+                {
+                    "dataset": dataset_id,
+                    "asset": inputs.assets[uuid.UUID(item.symbol)],
+                    "date": item.effective_date,
+                    "capital_gain": item.capital_gain_distribution,
+                }
+                for item in capital_gains
             ],
         )
     by_security: dict[uuid.UUID, list[CanonicalBar]] = defaultdict(list)

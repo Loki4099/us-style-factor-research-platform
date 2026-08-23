@@ -77,6 +77,9 @@ def test_report_excludes_policy_and_zero_volume_but_retains_large_moves() -> Non
                 },
             ),
         },
+        price_semantics=(
+            "split_normalized_ohlcv_dividends_backward_total_return_v2"
+        ),
     )
     assert report["uniformly_excluded_security_count"] == 2
     issues = report["issues"]
