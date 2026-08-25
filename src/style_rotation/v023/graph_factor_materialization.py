@@ -52,7 +52,8 @@ def materialize_graph_factor_selection(
     resolved = _load_graph_materialization_input(engine, compiled_research_graph_id)
     if resolved is None:
         return None
-    selection, signal_views, dataset_publication_id, asset_ids = resolved
+    selection, signal_views, dataset_publication_id, security_asset_pairs = resolved
+    asset_ids = tuple(item[1] for item in security_asset_pairs)
     definitions = {
         item.definition_id: item
         for item in build_factor_library_manifest().definitions
@@ -89,6 +90,10 @@ def materialize_graph_factor_selection(
             result,
             ordered_definition_ids=selection.ordered_definition_ids,
             signal_views=signal_views,
+            security_id_by_asset_id={
+                asset_id: security_id
+                for security_id, asset_id in security_asset_pairs
+            },
         )
         signal_artifact_id = publish_graph_signal_materialization(
             engine,
@@ -113,7 +118,7 @@ def _load_graph_materialization_input(
     CompiledFeaturePackSelection,
     tuple[CompiledSignalView, ...],
     uuid.UUID,
-    tuple[uuid.UUID, ...],
+    tuple[tuple[uuid.UUID, uuid.UUID], ...],
 ] | None:
     with engine.connect() as connection:
         row = (
@@ -178,12 +183,13 @@ def _load_graph_materialization_input(
         value is None for value in legacy_by_security.values()
     ):
         raise ValueError("v023_graph_asset_projection_incomplete")
-    asset_ids = tuple(
-        cast(uuid.UUID, legacy_by_security[security_id]) for security_id in security_ids
+    security_asset_pairs = tuple(
+        (security_id, cast(uuid.UUID, legacy_by_security[security_id]))
+        for security_id in security_ids
     )
     return (
         selection,
         signal_views,
         cast(uuid.UUID, row["dataset_publication_id"]),
-        asset_ids,
+        security_asset_pairs,
     )

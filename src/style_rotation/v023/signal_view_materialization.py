@@ -6,6 +6,7 @@ import os
 import shutil
 import tempfile
 import uuid
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
@@ -43,12 +44,17 @@ class SignalViewMaterializationService:
         *,
         ordered_definition_ids: tuple[str, ...],
         signal_views: tuple[CompiledSignalView, ...],
+        security_id_by_asset_id: Mapping[uuid.UUID, uuid.UUID],
     ) -> SignalViewMaterializationResult:
         if not signal_views:
             raise ValueError("Signal materialization requires at least one Signal View")
         signal_ids = tuple(item.signal_view_id for item in signal_views)
         if len(signal_ids) != len(set(signal_ids)):
             raise ValueError("Signal materialization requires unique Signal Views")
+        if not security_id_by_asset_id or len(set(security_id_by_asset_id.values())) != len(
+            security_id_by_asset_id
+        ):
+            raise ValueError("Signal materialization requires a one-to-one Security projection")
         cache_document = {
             "schema_version": "v0.23.signal_view_materialization.v1",
             "factor_materialization_cache_key": factor_materialization.cache_key,
@@ -56,6 +62,10 @@ class SignalViewMaterializationService:
             "signal_view_ids": signal_ids,
             "signal_fingerprints": tuple(
                 item.signal_fingerprint for item in signal_views
+            ),
+            "security_id_by_asset_id": tuple(
+                (str(asset_id), str(security_id))
+                for asset_id, security_id in security_id_by_asset_id.items()
             ),
         }
         cache_key = sha256_hexdigest(cache_document)
@@ -78,6 +88,15 @@ class SignalViewMaterializationService:
             years = signals.index.get_level_values("session_date").year
             for year in sorted(set(int(value) for value in years)):
                 payload = signals.loc[years == year].reset_index()
+                projected = payload["asset_id"].map(
+                    {
+                        str(asset_id): str(security_id)
+                        for asset_id, security_id in security_id_by_asset_id.items()
+                    }
+                )
+                if projected.isna().any():
+                    raise ValueError("Signal payload contains an unprojected Asset identity")
+                payload["asset_id"] = projected
                 path = temporary / f"year={year}" / "signals.parquet"
                 path.parent.mkdir(parents=True, exist_ok=True)
                 payload.to_parquet(path, index=False, compression="zstd")

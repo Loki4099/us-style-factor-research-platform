@@ -30,7 +30,9 @@ from style_rotation.v023.signal_views import (
 def _batch() -> MarketInputBatch:
     sessions = pd.date_range("2006-01-02", periods=300, freq="B")
     rows = []
-    for asset_index, asset_id in enumerate(("A", "B"), start=1):
+    for asset_index, asset_id in enumerate(
+        (str(UUID(int=2)), str(UUID(int=3))), start=1
+    ):
         for ordinal, session in enumerate(sessions, start=1):
             close = 50.0 * asset_index + ordinal * 0.1
             rows.append(
@@ -115,11 +117,13 @@ def test_materializer_projects_selected_outputs_partitions_and_reuses(tmp_path) 
         first,
         ordered_definition_ids=request.definition_ids,
         signal_views=(signal,),
+        security_id_by_asset_id={UUID(int=2): UUID(int=12), UUID(int=3): UUID(int=13)},
     )
     warm_signals = signal_service.materialize(
         first,
         ordered_definition_ids=request.definition_ids,
         signal_views=(signal,),
+        security_id_by_asset_id={UUID(int=2): UUID(int=12), UUID(int=3): UUID(int=13)},
     )
     assert not first_signals.reused
     assert warm_signals.reused
@@ -133,6 +137,7 @@ def test_materializer_projects_selected_outputs_partitions_and_reuses(tmp_path) 
         "asset_id",
         signal.signal_view_id,
     ]
+    assert set(signal_payload["asset_id"]) == {str(UUID(int=12)), str(UUID(int=13))}
 
 
 def test_materializer_supports_context_axis_with_explicit_bindings(tmp_path) -> None:
