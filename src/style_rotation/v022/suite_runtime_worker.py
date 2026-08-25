@@ -49,6 +49,9 @@ from style_rotation.v022.suite_typed_work_runtime import (
 from style_rotation.v022.trainable_aggregation_work_runtime import (
     TrainableAggregationWorkExecutor,
 )
+from style_rotation.v023.graph_factor_materialization import (
+    materialize_graph_factor_selection,
+)
 
 MODEL_MIGRATION_REGISTRY = (
     Path(__file__).resolve().parents[3] / "v0.22" / "m5" / "model-migration-registry.v0.22.0.json"
@@ -81,10 +84,7 @@ class SuiteRuntimeWorker:
         object_store = LocalPayloadObjectStore(object_root)
 
         def processing_environment_fingerprint() -> str:
-            return cast(
-                str,
-                processing_runtime_environment_fingerprint(object_root),
-            )
+            return processing_runtime_environment_fingerprint(object_root)
         self._dag = GraphDagService(engine)
         self._telemetry = LocalRuntimeTelemetry()
         self._aggregation = AggregationWorkExecutor(
@@ -125,6 +125,17 @@ class SuiteRuntimeWorker:
                     "requested_end": requested_range["end"],
                 },
             ) as span:
+                v023_materialized = materialize_graph_factor_selection(
+                    engine,
+                    cache_root=(object_root / "artifacts" / "v023_factor_materialization"),
+                    compiled_research_graph_id=compiled_research_graph_id,
+                    evaluation_start=date.fromisoformat(
+                        cast(str, requested_range["start"])
+                    ),
+                    evaluation_end=date.fromisoformat(
+                        cast(str, requested_range["end"])
+                    ),
+                )
                 materialized = materialize_representative_processing(
                     engine,
                     object_store=object_store,
@@ -141,6 +152,21 @@ class SuiteRuntimeWorker:
                     item.payload_manifest_id for item in materialized.stage3_outputs.values()
                 )
                 span.record(
+                    v023_selection_fingerprint=(
+                        v023_materialized.selection_fingerprint
+                        if v023_materialized is not None
+                        else None
+                    ),
+                    v023_factor_cache_reused=(
+                        v023_materialized.asset_result.reused
+                        if v023_materialized is not None
+                        else None
+                    ),
+                    v023_factor_definition_count=(
+                        v023_materialized.asset_result.definition_count
+                        if v023_materialized is not None
+                        else 0
+                    ),
                     raw_output_count=len(materialized.raw_payloads.outputs),
                     stage3_output_count=len(materialized.stage3_outputs),
                     cache_hit_count=sum(

@@ -1,0 +1,149 @@
+from __future__ import annotations
+
+import uuid
+from dataclasses import dataclass
+from datetime import date
+from pathlib import Path
+from typing import Any, cast
+
+from sqlalchemy import Engine, text
+
+from style_rotation.v023.factor_library_catalog import build_factor_library_manifest
+from style_rotation.v023.factor_materialization import (
+    FactorMaterializationRequest,
+    FactorMaterializationResult,
+    FactorMaterializationService,
+)
+from style_rotation.v023.feature_packs import CompiledFeaturePackSelection
+from style_rotation.v023.publication import publish_factor_materialization_manifest
+
+
+@dataclass(frozen=True, slots=True)
+class GraphFactorMaterialization:
+    compiled_research_graph_id: uuid.UUID
+    selection_fingerprint: str
+    asset_result: FactorMaterializationResult
+    asset_artifact_id: uuid.UUID
+
+
+def materialize_graph_factor_selection(
+    engine: Engine,
+    *,
+    cache_root: Path,
+    compiled_research_graph_id: uuid.UUID,
+    evaluation_start: date,
+    evaluation_end: date,
+) -> GraphFactorMaterialization | None:
+    """Materialize the exact asset-axis v0.23 selection frozen in one Graph.
+
+    Context definitions deliberately remain a separate axis and publication.  A
+    mixed selection therefore fails closed until the Context binding is resolved;
+    it must never be silently dropped from a Suite.
+    """
+
+    resolved = _load_graph_materialization_input(engine, compiled_research_graph_id)
+    if resolved is None:
+        return None
+    selection, dataset_publication_id, asset_ids = resolved
+    definitions = {
+        item.definition_id: item
+        for item in build_factor_library_manifest().definitions
+    }
+    context_ids = tuple(
+        key
+        for key in selection.ordered_definition_ids
+        if definitions[key].namespace == "context"
+    )
+    if context_ids:
+        raise ValueError(
+            "v023_context_materialization_binding_required: selected Context factors "
+            "must be materialized on their global axis before Suite planning"
+        )
+    request = FactorMaterializationRequest(
+        dataset_publication_id=dataset_publication_id,
+        asset_ids=asset_ids,
+        asset_type=selection.asset_type,
+        definition_ids=selection.ordered_definition_ids,
+        evaluation_start=evaluation_start,
+        evaluation_end=evaluation_end,
+    )
+    result = FactorMaterializationService(
+        engine,
+        cache_root=cache_root,
+    ).materialize(request)
+    publication = publish_factor_materialization_manifest(engine, result.manifest_path)
+    return GraphFactorMaterialization(
+        compiled_research_graph_id=compiled_research_graph_id,
+        selection_fingerprint=selection.selection_fingerprint,
+        asset_result=result,
+        asset_artifact_id=publication.artifact_id,
+    )
+
+
+def _load_graph_materialization_input(
+    engine: Engine,
+    compiled_research_graph_id: uuid.UUID,
+) -> tuple[CompiledFeaturePackSelection, uuid.UUID, tuple[uuid.UUID, ...]] | None:
+    with engine.connect() as connection:
+        row = (
+            connection.execute(
+                text(
+                    """
+                SELECT graph.normalized_graph,graph_artifact.status AS graph_status,
+                       context_artifact.status AS context_status,
+                       input.dataset_publication_id,dataset_artifact.status AS dataset_status,
+                       input.security_ids
+                  FROM workspace.compiled_research_graph graph
+                  JOIN lineage.artifact graph_artifact
+                    ON graph_artifact.artifact_id=graph.artifact_id
+                  JOIN workspace.v022_compiled_execution_data_context context
+                    ON context.compiled_research_graph_id=graph.compiled_research_graph_id
+                  JOIN lineage.artifact context_artifact
+                    ON context_artifact.artifact_id=context.artifact_id
+                  JOIN workspace.v022_compiled_execution_data_input input
+                    ON input.compiled_execution_data_context_id=
+                       context.compiled_execution_data_context_id
+                   AND input.input_key='canonical_market_bars'
+                  JOIN data.dataset_publication dataset
+                    ON dataset.dataset_publication_id=input.dataset_publication_id
+                  JOIN lineage.artifact dataset_artifact
+                    ON dataset_artifact.artifact_id=dataset.artifact_id
+                 WHERE graph.compiled_research_graph_id=:graph
+                """
+                ),
+                {"graph": compiled_research_graph_id},
+            )
+            .mappings()
+            .one_or_none()
+        )
+        if row is None:
+            raise ValueError("v023_graph_execution_context_missing")
+        normalized = cast(dict[str, Any], row["normalized_graph"])
+        raw_selection = normalized.get("v023_feature_selection")
+        if raw_selection is None:
+            return None
+        if any(
+            row[key] != "published"
+            for key in ("graph_status", "context_status", "dataset_status")
+        ):
+            raise ValueError("v023_graph_materialization_lineage_unpublished")
+        selection = CompiledFeaturePackSelection.model_validate(raw_selection)
+        security_ids = tuple(uuid.UUID(value) for value in row["security_ids"])
+        legacy_rows = connection.execute(
+            text(
+                "SELECT security_id,legacy_asset_id FROM catalog.security "
+                "WHERE security_id = ANY(:security_ids)"
+            ),
+            {"security_ids": list(security_ids)},
+        ).mappings()
+        legacy_by_security = {
+            item["security_id"]: item["legacy_asset_id"] for item in legacy_rows
+        }
+    if set(legacy_by_security) != set(security_ids) or any(
+        value is None for value in legacy_by_security.values()
+    ):
+        raise ValueError("v023_graph_asset_projection_incomplete")
+    asset_ids = tuple(
+        cast(uuid.UUID, legacy_by_security[security_id]) for security_id in security_ids
+    )
+    return selection, cast(uuid.UUID, row["dataset_publication_id"]), asset_ids
