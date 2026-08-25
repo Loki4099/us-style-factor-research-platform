@@ -871,6 +871,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/v023/factor-library": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** V023 Factor Library */
+        get: operations["v023_factor_library_api_v2_v023_factor_library_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/v023/feature-packs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** V023 Feature Packs */
+        get: operations["v023_feature_packs_api_v2_v023_feature_packs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/v023/feature-packs/compile-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** V023 Compile Feature Packs */
+        post: operations["v023_compile_feature_packs_api_v2_v023_feature_packs_compile_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/v023/signal-views/compile-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** V023 Compile Signal View */
+        post: operations["v023_compile_signal_view_api_v2_v023_signal_views_compile_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/workspace/compile-preview": {
         parameters: {
             query?: never;
@@ -1789,6 +1857,111 @@ export interface components {
             /** Version Number */
             version_number: number;
         };
+        /**
+         * CompiledFeaturePackSelection
+         * @description Compiler expansion that keeps every selected definition visible in lineage.
+         */
+        CompiledFeaturePackSelection: {
+            /**
+             * Asset Type
+             * @enum {string}
+             */
+            asset_type: "stock" | "adr" | "etf" | "etp";
+            /** Explicit Definition Ids */
+            explicit_definition_ids: string[];
+            model_feature_schema: components["schemas"]["OrderedModelFeatureSchema"];
+            /** Ordered Definition Ids */
+            ordered_definition_ids: string[];
+            /** Ordered Stage3 Occurrences */
+            ordered_stage3_occurrences: string[];
+            /** Selected Pack Keys */
+            selected_pack_keys: string[];
+            /** Selection Fingerprint */
+            selection_fingerprint: string;
+        };
+        /** CompiledSignalView */
+        CompiledSignalView: {
+            /** Asset Context Fingerprint */
+            asset_context_fingerprint: string;
+            /**
+             * Asset Type
+             * @enum {string}
+             */
+            asset_type: "stock" | "adr" | "etf" | "etp";
+            expression: components["schemas"]["ExpressionNode"];
+            /**
+             * Semantic Version
+             * @default 1
+             * @constant
+             */
+            semantic_version: 1;
+            /** Signal Fingerprint */
+            signal_fingerprint: string;
+            /** Signal View Id */
+            signal_view_id: string;
+            /** Source Definition Id */
+            source_definition_id: string;
+            /** Source Expression Fingerprint */
+            source_expression_fingerprint: string;
+            /** Transform Document */
+            transform_document: {
+                [key: string]: unknown;
+            }[];
+        };
+        /** CrossEventStep */
+        CrossEventStep: {
+            /**
+             * Current Operator
+             * @enum {string}
+             */
+            current_operator: "gt" | "gte" | "lt" | "lte";
+            /** Current Threshold */
+            current_threshold: number;
+            /**
+             * Event Score
+             * @default 1
+             */
+            event_score: number;
+            /**
+             * Otherwise Score
+             * @default 0
+             */
+            otherwise_score: number;
+            /**
+             * Previous Operator
+             * @enum {string}
+             */
+            previous_operator: "gt" | "gte" | "lt" | "lte";
+            /** Previous Threshold */
+            previous_threshold: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            transform: "cross_event";
+        };
+        /** CrossSectionalRankStep */
+        CrossSectionalRankStep: {
+            /**
+             * Direction
+             * @default 1
+             * @enum {integer}
+             */
+            direction: -1 | 1;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            transform: "cs_rank";
+        };
+        /** CrossSectionalZScoreStep */
+        CrossSectionalZScoreStep: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            transform: "cs_zscore";
+        };
         /** DataBundleItem */
         DataBundleItem: {
             /**
@@ -2450,6 +2623,35 @@ export interface components {
             /** Version Number */
             version_number: number;
         };
+        /**
+         * ExpressionNode
+         * @description Portable typed AST node; execution semantics live in the operator registry.
+         */
+        ExpressionNode: {
+            /**
+             * Args
+             * @default []
+             */
+            args: components["schemas"]["ExpressionNode"][];
+            /**
+             * Axis
+             * @enum {string}
+             */
+            axis: "asset_panel" | "reference_series" | "cross_section_context" | "scalar";
+            /**
+             * Dtype
+             * @enum {string}
+             */
+            dtype: "float64" | "decimal_q18" | "boolean" | "event";
+            /** Op */
+            op: string;
+            /** Params */
+            params?: {
+                [key: string]: unknown;
+            };
+            /** Unit */
+            unit: string;
+        };
         /** FactorCorrelationItem */
         FactorCorrelationItem: {
             /** High Correlation */
@@ -2532,6 +2734,40 @@ export interface components {
             /** Zero Variance */
             zero_variance: boolean;
         };
+        /** FactorDefinitionSummary */
+        FactorDefinitionSummary: {
+            /** Applicable Asset Types */
+            applicable_asset_types: string[];
+            /** Definition Id */
+            definition_id: string;
+            /** Deployment Status */
+            deployment_status: string;
+            /** Direction */
+            direction: string;
+            /** Display Name */
+            display_name: string;
+            /** Entity Axis */
+            entity_axis: string;
+            /** Expression Fingerprint */
+            expression_fingerprint: string;
+            /** Family Key */
+            family_key: string;
+            /** Known At */
+            known_at: string;
+            /**
+             * Namespace
+             * @enum {string}
+             */
+            namespace: "core" | "qlib_alpha158_no_vwap_v0_9_7" | "xs" | "context";
+            /** Numeric Contract */
+            numeric_contract: string;
+            /** Pack Keys */
+            pack_keys: string[];
+            /** Required History Sessions */
+            required_history_sessions: number;
+            /** Research Status */
+            research_status: string;
+        };
         /** FactorDiagnosticIssueItem */
         FactorDiagnosticIssueItem: {
             /** Details */
@@ -2549,6 +2785,25 @@ export interface components {
             severity: "info" | "warning" | "error";
             /** Variant Key */
             variant_key: string;
+        };
+        /** FactorLibraryPage */
+        FactorLibraryPage: {
+            /**
+             * Catalog Version
+             * @default 0.23.0
+             * @constant
+             */
+            catalog_version: "0.23.0";
+            /** Items */
+            items: components["schemas"]["FactorDefinitionSummary"][];
+            /** Library Fingerprint */
+            library_fingerprint: string;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total Count */
+            total_count: number;
         };
         /** FactorOverviewResponse */
         FactorOverviewResponse: {
@@ -2615,6 +2870,57 @@ export interface components {
              * Format: uuid
              */
             universe_artifact_id: string;
+        };
+        /** FeaturePack */
+        FeaturePack: {
+            /** Applicable Asset Types */
+            applicable_asset_types: ("stock" | "adr" | "etf" | "etp")[];
+            /** Description */
+            description: string;
+            /** Name */
+            name: string;
+            /** Ordered Definition Ids */
+            ordered_definition_ids: string[];
+            /** Pack Fingerprint */
+            pack_fingerprint: string;
+            /** Pack Key */
+            pack_key: string;
+        };
+        /** FeaturePackCatalog */
+        FeaturePackCatalog: {
+            /**
+             * Asset Type
+             * @enum {string}
+             */
+            asset_type: "stock" | "adr" | "etf" | "etp";
+            /** Catalog Fingerprint */
+            catalog_fingerprint: string;
+            /**
+             * Catalog Version
+             * @default 0.23.0
+             * @constant
+             */
+            catalog_version: "0.23.0";
+            /** Packs */
+            packs: components["schemas"]["FeaturePack"][];
+        };
+        /** FeaturePackCompileRequest */
+        FeaturePackCompileRequest: {
+            /**
+             * Asset Type
+             * @enum {string}
+             */
+            asset_type: "stock" | "adr" | "etf" | "etp";
+            /**
+             * Explicit Definition Ids
+             * @default []
+             */
+            explicit_definition_ids: string[];
+            /**
+             * Pack Keys
+             * @default []
+             */
+            pack_keys: string[];
         };
         /** GraphAdmissionCheck */
         GraphAdmissionCheck: {
@@ -4431,6 +4737,31 @@ export interface components {
              */
             window_start: string;
         };
+        /** OrderedModelFeatureSchema */
+        OrderedModelFeatureSchema: {
+            /**
+             * Maximum Inputs
+             * @default 256
+             * @constant
+             */
+            maximum_inputs: 256;
+            /** Ordered Definition Ids */
+            ordered_definition_ids: string[];
+            /**
+             * Preprocessing Scope
+             * @default train_fold_only
+             * @constant
+             */
+            preprocessing_scope: "train_fold_only";
+            /** Schema Fingerprint */
+            schema_fingerprint: string;
+            /**
+             * Schema Version
+             * @default model_feature_numeric_float64_v1
+             * @constant
+             */
+            schema_version: "model_feature_numeric_float64_v1";
+        };
         /** ProductAlertChangeRequest */
         ProductAlertChangeRequest: {
             /**
@@ -5428,6 +5759,20 @@ export interface components {
             /** Signal Version Keys */
             signal_version_keys: string[];
         };
+        /** SignalViewCompileRequest */
+        SignalViewCompileRequest: {
+            /** Asset Context Fingerprint */
+            asset_context_fingerprint: string;
+            /**
+             * Asset Type
+             * @enum {string}
+             */
+            asset_type: "stock" | "adr" | "etf" | "etp";
+            /** Definition Id */
+            definition_id: string;
+            /** Transforms */
+            transforms: (components["schemas"]["CrossSectionalRankStep"] | components["schemas"]["CrossSectionalZScoreStep"] | components["schemas"]["SignedViewStep"] | components["schemas"]["ThresholdStateStep"] | components["schemas"]["CrossEventStep"])[];
+        };
         /** SignalWindowMetricItem */
         SignalWindowMetricItem: {
             /** Event Asset Concentration */
@@ -5466,6 +5811,19 @@ export interface components {
              * Format: date
              */
             window_start: string;
+        };
+        /** SignedViewStep */
+        SignedViewStep: {
+            /**
+             * Direction
+             * @enum {integer}
+             */
+            direction: -1 | 1;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            transform: "signed_view";
         };
         /** SourceSnapshotItem */
         SourceSnapshotItem: {
@@ -5764,6 +6122,31 @@ export interface components {
             trend_filter: string;
             /** Variant Key */
             variant_key: string;
+        };
+        /** ThresholdStateStep */
+        ThresholdStateStep: {
+            /**
+             * False Score
+             * @default 0
+             */
+            false_score: number;
+            /**
+             * Operator
+             * @enum {string}
+             */
+            operator: "gt" | "gte" | "lt" | "lte";
+            /** Threshold */
+            threshold: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            transform: "threshold_state";
+            /**
+             * True Score
+             * @default 1
+             */
+            true_score: number;
         };
         /** V022DecisionSessionInput */
         V022DecisionSessionInput: {
@@ -8912,6 +9295,138 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["V022ProductLifecycleResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    v023_factor_library_api_v2_v023_factor_library_get: {
+        parameters: {
+            query?: {
+                asset_type?: ("stock" | "adr" | "etf" | "etp") | null;
+                namespace?: ("core" | "qlib_alpha158_no_vwap_v0_9_7" | "xs" | "context") | null;
+                search?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FactorLibraryPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    v023_feature_packs_api_v2_v023_feature_packs_get: {
+        parameters: {
+            query: {
+                asset_type: "stock" | "adr" | "etf" | "etp";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeaturePackCatalog"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    v023_compile_feature_packs_api_v2_v023_feature_packs_compile_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FeaturePackCompileRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompiledFeaturePackSelection"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    v023_compile_signal_view_api_v2_v023_signal_views_compile_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignalViewCompileRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompiledSignalView"];
                 };
             };
             /** @description Validation Error */

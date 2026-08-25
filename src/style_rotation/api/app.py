@@ -192,6 +192,20 @@ from style_rotation.v022.workspace_view import (
     WorkspacePreviewIntent,
     representative_workspace_service,
 )
+from style_rotation.v023.factor_library_api import (
+    FactorLibraryPage,
+    FeaturePackCatalog,
+    FeaturePackCompileRequest,
+    compile_feature_pack_request,
+    factor_library_page,
+    feature_pack_catalog,
+)
+from style_rotation.v023.feature_packs import CompiledFeaturePackSelection
+from style_rotation.v023.signal_views import (
+    CompiledSignalView,
+    SignalViewCompileRequest,
+    compile_signal_view,
+)
 from style_rotation.workspace.drafts import DraftRevisionConflict
 from style_rotation.workspace.release_gates import current_release_gates
 
@@ -1858,6 +1872,64 @@ def create_app(
             ),
             **payload,
         )
+
+    @app.get(
+        "/api/v2/v023/factor-library",
+        response_model=FactorLibraryPage,
+        tags=["factor-v023"],
+    )
+    def v023_factor_library(
+        asset_type: Literal["stock", "adr", "etf", "etp"] | None = None,
+        namespace: Literal[
+            "core", "qlib_alpha158_no_vwap_v0_9_7", "xs", "context"
+        ] | None = None,
+        search: str = "",
+        offset: int = Query(default=0, ge=0),
+        limit: int = Query(default=50, ge=1, le=200),
+    ) -> FactorLibraryPage:
+        return factor_library_page(
+            asset_type=asset_type,
+            namespace=namespace,
+            search=search,
+            offset=offset,
+            limit=limit,
+        )
+
+    @app.get(
+        "/api/v2/v023/feature-packs",
+        response_model=FeaturePackCatalog,
+        tags=["factor-v023"],
+    )
+    def v023_feature_packs(
+        asset_type: Literal["stock", "adr", "etf", "etp"],
+    ) -> FeaturePackCatalog:
+        return feature_pack_catalog(asset_type)
+
+    @app.post(
+        "/api/v2/v023/feature-packs/compile-preview",
+        response_model=CompiledFeaturePackSelection,
+        tags=["factor-v023"],
+    )
+    def v023_compile_feature_packs(
+        request: FeaturePackCompileRequest,
+    ) -> CompiledFeaturePackSelection:
+        try:
+            return compile_feature_pack_request(request)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @app.post(
+        "/api/v2/v023/signal-views/compile-preview",
+        response_model=CompiledSignalView,
+        tags=["factor-v023"],
+    )
+    def v023_compile_signal_view(
+        request: SignalViewCompileRequest,
+    ) -> CompiledSignalView:
+        try:
+            return compile_signal_view(request)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     def graph_draft_response(
         snapshot: GraphDraftSnapshot,

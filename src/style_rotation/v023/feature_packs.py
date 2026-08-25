@@ -45,6 +45,18 @@ class OrderedModelFeatureSchema(StrictModel):
         return self
 
 
+class CompiledFeaturePackSelection(StrictModel):
+    """Compiler expansion that keeps every selected definition visible in lineage."""
+
+    asset_type: AssetType
+    selected_pack_keys: tuple[str, ...]
+    explicit_definition_ids: tuple[str, ...]
+    ordered_definition_ids: tuple[str, ...]
+    ordered_stage3_occurrences: tuple[str, ...]
+    model_feature_schema: OrderedModelFeatureSchema
+    selection_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
 def build_feature_packs() -> tuple[FeaturePack, ...]:
     definitions = build_factor_library_manifest().definitions
     core = _ids(definitions, "core")
@@ -119,6 +131,38 @@ def build_ordered_model_feature_schema(
     return OrderedModelFeatureSchema(
         ordered_definition_ids=definition_ids,
         schema_fingerprint=sha256_hexdigest(canonical),
+    )
+
+
+def compile_feature_pack_selection(
+    pack_keys: tuple[str, ...],
+    *,
+    asset_type: AssetType,
+    explicit_definition_ids: tuple[str, ...] = (),
+) -> CompiledFeaturePackSelection:
+    ordered = expand_feature_packs(
+        pack_keys,
+        asset_type=asset_type,
+        explicit_definition_ids=explicit_definition_ids,
+    )
+    schema = build_ordered_model_feature_schema(ordered)
+    occurrences = tuple(f"{definition_id}@3" for definition_id in ordered)
+    canonical = {
+        "asset_type": asset_type,
+        "selected_pack_keys": pack_keys,
+        "explicit_definition_ids": explicit_definition_ids,
+        "ordered_definition_ids": ordered,
+        "ordered_stage3_occurrences": occurrences,
+        "model_feature_schema_fingerprint": schema.schema_fingerprint,
+    }
+    return CompiledFeaturePackSelection(
+        asset_type=asset_type,
+        selected_pack_keys=pack_keys,
+        explicit_definition_ids=explicit_definition_ids,
+        ordered_definition_ids=ordered,
+        ordered_stage3_occurrences=occurrences,
+        model_feature_schema=schema,
+        selection_fingerprint=sha256_hexdigest(canonical),
     )
 
 

@@ -54,6 +54,7 @@ from style_rotation.v022.linear_trainable_aggregation import (
 )
 from style_rotation.v022.payload_runtime import LocalPayloadObjectStore
 from style_rotation.v022.trainable_aggregation import (
+    FEATURE_SCHEMA_INPUT_LIMITS,
     VALUE_QUANTUM,
     AdjustedOpenPoint,
     CrossSectionalTargetPoint,
@@ -128,6 +129,7 @@ class TrainableAggregationExecutionRequest:
     prediction_end: date
     candidate_mask_is_feature_complete: bool = False
     consume_source_panels: bool = False
+    feature_schema_version_number: int = 1
 
     def __post_init__(self) -> None:
         if self.family_key not in {
@@ -142,8 +144,17 @@ class TrainableAggregationExecutionRequest:
             raise ValueError("Training Preset key must be nonempty")
         if not self.feature_inputs:
             raise ValueError("Trainable execution requires at least one Feature input")
-        if len(self.feature_inputs) > 32:
-            raise ValueError("Trainable execution accepts at most 32 Feature inputs")
+        maximum_inputs = FEATURE_SCHEMA_INPUT_LIMITS.get(
+            self.feature_schema_version_number
+        )
+        if maximum_inputs is None:
+            raise ValueError("Unsupported Feature Schema version")
+        if len(self.feature_inputs) > maximum_inputs:
+            raise ValueError(
+                "Trainable execution accepts at most "
+                f"{maximum_inputs} Feature inputs for Feature Schema "
+                f"v{self.feature_schema_version_number}"
+            )
         keys = tuple(item.feature_key for item in self.feature_inputs)
         if len(keys) != len(set(keys)):
             raise ValueError("Trainable Feature input keys must be unique")
@@ -829,7 +840,10 @@ def execute_trainable_aggregation(
     sessions = request.sessions
     prediction_start = request.prediction_start
     prediction_end = request.prediction_end
-    schema = FeatureSchema(tuple(item.feature_key for item in request.feature_inputs))
+    schema = FeatureSchema(
+        tuple(item.feature_key for item in request.feature_inputs),
+        version_number=request.feature_schema_version_number,
+    )
     model_candidates = (
         request.candidate_security_ids_by_date
         if request.candidate_mask_is_feature_complete

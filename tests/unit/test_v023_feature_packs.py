@@ -2,14 +2,21 @@ from __future__ import annotations
 
 import subprocess
 import sys
+from datetime import date
 from pathlib import Path
 
 import pytest
 
+from style_rotation.v022.trainable_aggregation import FixedSessionTarget
+from style_rotation.v022.trainable_aggregation_work_runtime import (
+    TrainableAggregationExecutionRequest,
+    TrainableFeatureInput,
+)
 from style_rotation.v023.feature_packs import (
     OrderedModelFeatureSchema,
     build_feature_packs,
     build_ordered_model_feature_schema,
+    compile_feature_pack_selection,
     expand_feature_packs,
 )
 
@@ -60,6 +67,63 @@ def test_context_requires_explicit_broadcast_adapter() -> None:
 
     with pytest.raises(ValueError, match="BroadcastContextToAssetPanel"):
         build_ordered_model_feature_schema(context)
+
+
+def test_pack_compiler_expands_etf_pack_to_ordered_stage3_lineage() -> None:
+    compiled = compile_feature_pack_selection(
+        ("etf_research_185",), asset_type="etf"
+    )
+
+    assert len(compiled.ordered_definition_ids) == 185
+    assert compiled.ordered_stage3_occurrences == tuple(
+        f"{key}@3" for key in compiled.ordered_definition_ids
+    )
+    assert compiled.model_feature_schema.maximum_inputs == 256
+    assert compiled.model_feature_schema.preprocessing_scope == "train_fold_only"
+
+
+def test_pack_compiler_keeps_explicit_features_first_and_deduplicates() -> None:
+    compiled = compile_feature_pack_selection(
+        ("core_technical_28",),
+        asset_type="stock",
+        explicit_definition_ids=("core.total_return.w5",),
+    )
+
+    assert compiled.ordered_definition_ids[0] == "core.total_return.w5"
+    assert compiled.ordered_definition_ids.count("core.total_return.w5") == 1
+
+
+def test_full_stock_pack_reaches_trainable_runtime_only_through_schema_v2() -> None:
+    compiled = compile_feature_pack_selection(
+        ("stock_research_196",), asset_type="stock"
+    )
+    inputs = tuple(
+        TrainableFeatureInput(key, "f" * 64, ())
+        for key in compiled.ordered_definition_ids
+    )
+    base = {
+        "family_key": "ols_cross_sectional_regression",
+        "target": FixedSessionTarget("forward_rank_h5", 5),
+        "training_preset_key": "expanding",
+        "training_preset_semantics": {},
+        "feature_inputs": inputs,
+        "security_keys_by_asset_id": {},
+        "sessions": (),
+        "adjusted_opens": (),
+        "candidate_security_ids_by_date": {},
+        "decision_cutoff_at_by_date": {},
+        "training_start": date(2007, 1, 1),
+        "prediction_start": date(2008, 1, 1),
+        "prediction_end": date(2009, 1, 1),
+    }
+
+    request = TrainableAggregationExecutionRequest(
+        **base, feature_schema_version_number=2
+    )
+
+    assert request.feature_schema_version_number == 2
+    with pytest.raises(ValueError, match="32 Feature inputs"):
+        TrainableAggregationExecutionRequest(**base)
 
 
 def test_checked_in_feature_pack_catalog_is_current() -> None:

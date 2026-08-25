@@ -1270,6 +1270,228 @@
         "title": "ComparisonCohortItem",
         "type": "object"
       },
+      "CompiledFeaturePackSelection": {
+        "additionalProperties": false,
+        "description": "Compiler expansion that keeps every selected definition visible in lineage.",
+        "properties": {
+          "asset_type": {
+            "enum": [
+              "stock",
+              "adr",
+              "etf",
+              "etp"
+            ],
+            "title": "Asset Type",
+            "type": "string"
+          },
+          "explicit_definition_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Explicit Definition Ids",
+            "type": "array"
+          },
+          "model_feature_schema": {
+            "$ref": "#/components/schemas/OrderedModelFeatureSchema"
+          },
+          "ordered_definition_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Ordered Definition Ids",
+            "type": "array"
+          },
+          "ordered_stage3_occurrences": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Ordered Stage3 Occurrences",
+            "type": "array"
+          },
+          "selected_pack_keys": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Selected Pack Keys",
+            "type": "array"
+          },
+          "selection_fingerprint": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Selection Fingerprint",
+            "type": "string"
+          }
+        },
+        "required": [
+          "asset_type",
+          "selected_pack_keys",
+          "explicit_definition_ids",
+          "ordered_definition_ids",
+          "ordered_stage3_occurrences",
+          "model_feature_schema",
+          "selection_fingerprint"
+        ],
+        "title": "CompiledFeaturePackSelection",
+        "type": "object"
+      },
+      "CompiledSignalView": {
+        "additionalProperties": false,
+        "properties": {
+          "asset_context_fingerprint": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Asset Context Fingerprint",
+            "type": "string"
+          },
+          "asset_type": {
+            "enum": [
+              "stock",
+              "adr",
+              "etf",
+              "etp"
+            ],
+            "title": "Asset Type",
+            "type": "string"
+          },
+          "expression": {
+            "$ref": "#/components/schemas/ExpressionNode"
+          },
+          "semantic_version": {
+            "const": 1,
+            "default": 1,
+            "title": "Semantic Version",
+            "type": "integer"
+          },
+          "signal_fingerprint": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Signal Fingerprint",
+            "type": "string"
+          },
+          "signal_view_id": {
+            "title": "Signal View Id",
+            "type": "string"
+          },
+          "source_definition_id": {
+            "title": "Source Definition Id",
+            "type": "string"
+          },
+          "source_expression_fingerprint": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Source Expression Fingerprint",
+            "type": "string"
+          },
+          "transform_document": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Transform Document",
+            "type": "array"
+          }
+        },
+        "required": [
+          "signal_view_id",
+          "source_definition_id",
+          "source_expression_fingerprint",
+          "asset_type",
+          "asset_context_fingerprint",
+          "expression",
+          "transform_document",
+          "signal_fingerprint"
+        ],
+        "title": "CompiledSignalView",
+        "type": "object"
+      },
+      "CrossEventStep": {
+        "additionalProperties": false,
+        "properties": {
+          "current_operator": {
+            "enum": [
+              "gt",
+              "gte",
+              "lt",
+              "lte"
+            ],
+            "title": "Current Operator",
+            "type": "string"
+          },
+          "current_threshold": {
+            "title": "Current Threshold",
+            "type": "number"
+          },
+          "event_score": {
+            "default": 1.0,
+            "title": "Event Score",
+            "type": "number"
+          },
+          "otherwise_score": {
+            "default": 0.0,
+            "title": "Otherwise Score",
+            "type": "number"
+          },
+          "previous_operator": {
+            "enum": [
+              "gt",
+              "gte",
+              "lt",
+              "lte"
+            ],
+            "title": "Previous Operator",
+            "type": "string"
+          },
+          "previous_threshold": {
+            "title": "Previous Threshold",
+            "type": "number"
+          },
+          "transform": {
+            "const": "cross_event",
+            "default": "cross_event",
+            "title": "Transform",
+            "type": "string"
+          }
+        },
+        "required": [
+          "previous_operator",
+          "previous_threshold",
+          "current_operator",
+          "current_threshold"
+        ],
+        "title": "CrossEventStep",
+        "type": "object"
+      },
+      "CrossSectionalRankStep": {
+        "additionalProperties": false,
+        "properties": {
+          "direction": {
+            "default": 1,
+            "enum": [
+              -1,
+              1
+            ],
+            "title": "Direction",
+            "type": "integer"
+          },
+          "transform": {
+            "const": "cs_rank",
+            "default": "cs_rank",
+            "title": "Transform",
+            "type": "string"
+          }
+        },
+        "title": "CrossSectionalRankStep",
+        "type": "object"
+      },
+      "CrossSectionalZScoreStep": {
+        "additionalProperties": false,
+        "properties": {
+          "transform": {
+            "const": "cs_zscore",
+            "default": "cs_zscore",
+            "title": "Transform",
+            "type": "string"
+          }
+        },
+        "title": "CrossSectionalZScoreStep",
+        "type": "object"
+      },
       "DataBundleItem": {
         "additionalProperties": false,
         "properties": {
@@ -3004,6 +3226,63 @@
         "title": "ExperimentSuiteItem",
         "type": "object"
       },
+      "ExpressionNode": {
+        "additionalProperties": false,
+        "description": "Portable typed AST node; execution semantics live in the operator registry.",
+        "properties": {
+          "args": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ExpressionNode"
+            },
+            "title": "Args",
+            "type": "array"
+          },
+          "axis": {
+            "enum": [
+              "asset_panel",
+              "reference_series",
+              "cross_section_context",
+              "scalar"
+            ],
+            "title": "Axis",
+            "type": "string"
+          },
+          "dtype": {
+            "enum": [
+              "float64",
+              "decimal_q18",
+              "boolean",
+              "event"
+            ],
+            "title": "Dtype",
+            "type": "string"
+          },
+          "op": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_]*$",
+            "title": "Op",
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": true,
+            "title": "Params",
+            "type": "object"
+          },
+          "unit": {
+            "minLength": 1,
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "op",
+          "dtype",
+          "axis",
+          "unit"
+        ],
+        "title": "ExpressionNode",
+        "type": "object"
+      },
       "FactorCorrelationItem": {
         "additionalProperties": false,
         "properties": {
@@ -3197,6 +3476,98 @@
         "title": "FactorDatasetDiagnosticItem",
         "type": "object"
       },
+      "FactorDefinitionSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "applicable_asset_types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Applicable Asset Types",
+            "type": "array"
+          },
+          "definition_id": {
+            "title": "Definition Id",
+            "type": "string"
+          },
+          "deployment_status": {
+            "title": "Deployment Status",
+            "type": "string"
+          },
+          "direction": {
+            "title": "Direction",
+            "type": "string"
+          },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "entity_axis": {
+            "title": "Entity Axis",
+            "type": "string"
+          },
+          "expression_fingerprint": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Expression Fingerprint",
+            "type": "string"
+          },
+          "family_key": {
+            "title": "Family Key",
+            "type": "string"
+          },
+          "known_at": {
+            "title": "Known At",
+            "type": "string"
+          },
+          "namespace": {
+            "enum": [
+              "core",
+              "qlib_alpha158_no_vwap_v0_9_7",
+              "xs",
+              "context"
+            ],
+            "title": "Namespace",
+            "type": "string"
+          },
+          "numeric_contract": {
+            "title": "Numeric Contract",
+            "type": "string"
+          },
+          "pack_keys": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Pack Keys",
+            "type": "array"
+          },
+          "required_history_sessions": {
+            "title": "Required History Sessions",
+            "type": "integer"
+          },
+          "research_status": {
+            "title": "Research Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "definition_id",
+          "display_name",
+          "namespace",
+          "family_key",
+          "applicable_asset_types",
+          "entity_axis",
+          "numeric_contract",
+          "known_at",
+          "required_history_sessions",
+          "research_status",
+          "deployment_status",
+          "direction",
+          "pack_keys",
+          "expression_fingerprint"
+        ],
+        "title": "FactorDefinitionSummary",
+        "type": "object"
+      },
       "FactorDiagnosticIssueItem": {
         "additionalProperties": false,
         "properties": {
@@ -3235,6 +3606,50 @@
           "details"
         ],
         "title": "FactorDiagnosticIssueItem",
+        "type": "object"
+      },
+      "FactorLibraryPage": {
+        "additionalProperties": false,
+        "properties": {
+          "catalog_version": {
+            "const": "0.23.0",
+            "default": "0.23.0",
+            "title": "Catalog Version",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FactorDefinitionSummary"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "library_fingerprint": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Library Fingerprint",
+            "type": "string"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total_count": {
+            "title": "Total Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total_count",
+          "offset",
+          "limit",
+          "items",
+          "library_fingerprint"
+        ],
+        "title": "FactorLibraryPage",
         "type": "object"
       },
       "FactorOverviewResponse": {
@@ -3355,6 +3770,138 @@
           "issues"
         ],
         "title": "FactorOverviewResponse",
+        "type": "object"
+      },
+      "FeaturePack": {
+        "additionalProperties": false,
+        "properties": {
+          "applicable_asset_types": {
+            "items": {
+              "enum": [
+                "stock",
+                "adr",
+                "etf",
+                "etp"
+              ],
+              "type": "string"
+            },
+            "title": "Applicable Asset Types",
+            "type": "array"
+          },
+          "description": {
+            "minLength": 1,
+            "title": "Description",
+            "type": "string"
+          },
+          "name": {
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "ordered_definition_ids": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Ordered Definition Ids",
+            "type": "array"
+          },
+          "pack_fingerprint": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Pack Fingerprint",
+            "type": "string"
+          },
+          "pack_key": {
+            "pattern": "^[a-z0-9_]+$",
+            "title": "Pack Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pack_key",
+          "name",
+          "description",
+          "applicable_asset_types",
+          "ordered_definition_ids",
+          "pack_fingerprint"
+        ],
+        "title": "FeaturePack",
+        "type": "object"
+      },
+      "FeaturePackCatalog": {
+        "additionalProperties": false,
+        "properties": {
+          "asset_type": {
+            "enum": [
+              "stock",
+              "adr",
+              "etf",
+              "etp"
+            ],
+            "title": "Asset Type",
+            "type": "string"
+          },
+          "catalog_fingerprint": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Catalog Fingerprint",
+            "type": "string"
+          },
+          "catalog_version": {
+            "const": "0.23.0",
+            "default": "0.23.0",
+            "title": "Catalog Version",
+            "type": "string"
+          },
+          "packs": {
+            "items": {
+              "$ref": "#/components/schemas/FeaturePack"
+            },
+            "title": "Packs",
+            "type": "array"
+          }
+        },
+        "required": [
+          "asset_type",
+          "packs",
+          "catalog_fingerprint"
+        ],
+        "title": "FeaturePackCatalog",
+        "type": "object"
+      },
+      "FeaturePackCompileRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "asset_type": {
+            "enum": [
+              "stock",
+              "adr",
+              "etf",
+              "etp"
+            ],
+            "title": "Asset Type",
+            "type": "string"
+          },
+          "explicit_definition_ids": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Explicit Definition Ids",
+            "type": "array"
+          },
+          "pack_keys": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Pack Keys",
+            "type": "array"
+          }
+        },
+        "required": [
+          "asset_type"
+        ],
+        "title": "FeaturePackCompileRequest",
         "type": "object"
       },
       "GraphAdmissionCheck": {
@@ -7952,6 +8499,48 @@
         "title": "ModelWindowMetricItem",
         "type": "object"
       },
+      "OrderedModelFeatureSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "maximum_inputs": {
+            "const": 256,
+            "default": 256,
+            "title": "Maximum Inputs",
+            "type": "integer"
+          },
+          "ordered_definition_ids": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Ordered Definition Ids",
+            "type": "array"
+          },
+          "preprocessing_scope": {
+            "const": "train_fold_only",
+            "default": "train_fold_only",
+            "title": "Preprocessing Scope",
+            "type": "string"
+          },
+          "schema_fingerprint": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Schema Fingerprint",
+            "type": "string"
+          },
+          "schema_version": {
+            "const": "model_feature_numeric_float64_v1",
+            "default": "model_feature_numeric_float64_v1",
+            "title": "Schema Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ordered_definition_ids",
+          "schema_fingerprint"
+        ],
+        "title": "OrderedModelFeatureSchema",
+        "type": "object"
+      },
       "ProductAlertChangeRequest": {
         "additionalProperties": false,
         "properties": {
@@ -10514,6 +11103,72 @@
         "title": "SignalResearchExportRequest",
         "type": "object"
       },
+      "SignalViewCompileRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "asset_context_fingerprint": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Asset Context Fingerprint",
+            "type": "string"
+          },
+          "asset_type": {
+            "enum": [
+              "stock",
+              "adr",
+              "etf",
+              "etp"
+            ],
+            "title": "Asset Type",
+            "type": "string"
+          },
+          "definition_id": {
+            "title": "Definition Id",
+            "type": "string"
+          },
+          "transforms": {
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "cross_event": "#/components/schemas/CrossEventStep",
+                  "cs_rank": "#/components/schemas/CrossSectionalRankStep",
+                  "cs_zscore": "#/components/schemas/CrossSectionalZScoreStep",
+                  "signed_view": "#/components/schemas/SignedViewStep",
+                  "threshold_state": "#/components/schemas/ThresholdStateStep"
+                },
+                "propertyName": "transform"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/CrossSectionalRankStep"
+                },
+                {
+                  "$ref": "#/components/schemas/CrossSectionalZScoreStep"
+                },
+                {
+                  "$ref": "#/components/schemas/SignedViewStep"
+                },
+                {
+                  "$ref": "#/components/schemas/ThresholdStateStep"
+                },
+                {
+                  "$ref": "#/components/schemas/CrossEventStep"
+                }
+              ]
+            },
+            "minItems": 1,
+            "title": "Transforms",
+            "type": "array"
+          }
+        },
+        "required": [
+          "definition_id",
+          "asset_type",
+          "asset_context_fingerprint",
+          "transforms"
+        ],
+        "title": "SignalViewCompileRequest",
+        "type": "object"
+      },
       "SignalWindowMetricItem": {
         "additionalProperties": false,
         "properties": {
@@ -10647,6 +11302,30 @@
           "mean_top2_turnover"
         ],
         "title": "SignalWindowMetricItem",
+        "type": "object"
+      },
+      "SignedViewStep": {
+        "additionalProperties": false,
+        "properties": {
+          "direction": {
+            "enum": [
+              -1,
+              1
+            ],
+            "title": "Direction",
+            "type": "integer"
+          },
+          "transform": {
+            "const": "signed_view",
+            "default": "signed_view",
+            "title": "Transform",
+            "type": "string"
+          }
+        },
+        "required": [
+          "direction"
+        ],
+        "title": "SignedViewStep",
         "type": "object"
       },
       "SourceSnapshotItem": {
@@ -11342,6 +12021,47 @@
           "reserve_rule"
         ],
         "title": "StrategyVariantItem",
+        "type": "object"
+      },
+      "ThresholdStateStep": {
+        "additionalProperties": false,
+        "properties": {
+          "false_score": {
+            "default": 0.0,
+            "title": "False Score",
+            "type": "number"
+          },
+          "operator": {
+            "enum": [
+              "gt",
+              "gte",
+              "lt",
+              "lte"
+            ],
+            "title": "Operator",
+            "type": "string"
+          },
+          "threshold": {
+            "title": "Threshold",
+            "type": "number"
+          },
+          "transform": {
+            "const": "threshold_state",
+            "default": "threshold_state",
+            "title": "Transform",
+            "type": "string"
+          },
+          "true_score": {
+            "default": 1.0,
+            "title": "True Score",
+            "type": "number"
+          }
+        },
+        "required": [
+          "operator",
+          "threshold"
+        ],
+        "title": "ThresholdStateStep",
         "type": "object"
       },
       "V022DecisionSessionInput": {
@@ -17529,6 +18249,246 @@
         "tags": [
           "product",
           "v0.22"
+        ]
+      }
+    },
+    "/api/v2/v023/factor-library": {
+      "get": {
+        "operationId": "v023_factor_library_api_v2_v023_factor_library_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "asset_type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "stock",
+                    "adr",
+                    "etf",
+                    "etp"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Asset Type"
+            }
+          },
+          {
+            "in": "query",
+            "name": "namespace",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "core",
+                    "qlib_alpha158_no_vwap_v0_9_7",
+                    "xs",
+                    "context"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Namespace"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FactorLibraryPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "V023 Factor Library",
+        "tags": [
+          "factor-v023"
+        ]
+      }
+    },
+    "/api/v2/v023/feature-packs": {
+      "get": {
+        "operationId": "v023_feature_packs_api_v2_v023_feature_packs_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "asset_type",
+            "required": true,
+            "schema": {
+              "enum": [
+                "stock",
+                "adr",
+                "etf",
+                "etp"
+              ],
+              "title": "Asset Type",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeaturePackCatalog"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "V023 Feature Packs",
+        "tags": [
+          "factor-v023"
+        ]
+      }
+    },
+    "/api/v2/v023/feature-packs/compile-preview": {
+      "post": {
+        "operationId": "v023_compile_feature_packs_api_v2_v023_feature_packs_compile_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeaturePackCompileRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompiledFeaturePackSelection"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "V023 Compile Feature Packs",
+        "tags": [
+          "factor-v023"
+        ]
+      }
+    },
+    "/api/v2/v023/signal-views/compile-preview": {
+      "post": {
+        "operationId": "v023_compile_signal_view_api_v2_v023_signal_views_compile_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignalViewCompileRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompiledSignalView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "V023 Compile Signal View",
+        "tags": [
+          "factor-v023"
         ]
       }
     },

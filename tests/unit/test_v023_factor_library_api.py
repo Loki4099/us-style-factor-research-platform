@@ -1,0 +1,75 @@
+from __future__ import annotations
+
+from typing import Any, cast
+
+from fastapi.testclient import TestClient
+
+from style_rotation.api.app import create_app
+from style_rotation.v023.factor_library_api import factor_library_page
+
+
+def test_factor_library_query_filters_etf_and_excludes_xs() -> None:
+    page = factor_library_page(asset_type="etf", limit=200)
+
+    assert page.total_count == 185
+    assert len(page.items) == 185
+    assert {item.namespace for item in page.items} == {
+        "core",
+        "qlib_alpha158_no_vwap_v0_9_7",
+    }
+    assert all("etf" in item.applicable_asset_types for item in page.items)
+
+
+def test_v023_factor_and_pack_http_contracts_are_public_and_ordered() -> None:
+    client = TestClient(create_app(cast(Any, object())))
+
+    factors = client.get(
+        "/api/v2/v023/factor-library",
+        params={"asset_type": "etf", "namespace": "core", "limit": 50},
+    )
+    assert factors.status_code == 200
+    assert factors.json()["total_count"] == 28
+
+    packs = client.get(
+        "/api/v2/v023/feature-packs", params={"asset_type": "etf"}
+    )
+    assert packs.status_code == 200
+    assert "xs_market_11" not in {
+        item["pack_key"] for item in packs.json()["packs"]
+    }
+
+    compiled = client.post(
+        "/api/v2/v023/feature-packs/compile-preview",
+        json={"asset_type": "etf", "pack_keys": ["etf_research_185"]},
+    )
+    assert compiled.status_code == 200
+    payload = compiled.json()
+    assert len(payload["ordered_definition_ids"]) == 185
+    assert payload["model_feature_schema"]["maximum_inputs"] == 256
+
+    signal = client.post(
+        "/api/v2/v023/signal-views/compile-preview",
+        json={
+            "definition_id": "core.total_return.w5",
+            "asset_type": "etf",
+            "asset_context_fingerprint": "c" * 64,
+            "transforms": [
+                {"transform": "cs_rank", "direction": 1},
+                {"transform": "signed_view", "direction": -1},
+            ],
+        },
+    )
+    assert signal.status_code == 200
+    assert signal.json()["expression"]["op"] == "SignedView"
+
+
+def test_v023_pack_http_contract_rejects_stock_only_pack_for_etf() -> None:
+    client = TestClient(create_app(cast(Any, object())))
+
+    response = client.post(
+        "/api/v2/v023/feature-packs/compile-preview",
+        json={"asset_type": "etf", "pack_keys": ["xs_market_11"]},
+    )
+
+    assert response.status_code == 422
+    assert "incompatible with etf" in response.json()["message"]

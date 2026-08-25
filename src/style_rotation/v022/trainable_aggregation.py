@@ -12,6 +12,7 @@ from style_rotation.core.canonical import canonical_json, sha256_hexdigest
 
 VALUE_QUANTUM = Decimal("0.000000000000000001")
 SUPPORTED_FIXED_HORIZONS = frozenset({5, 10, 21})
+FEATURE_SCHEMA_INPUT_LIMITS = {1: 32, 2: 256}
 
 
 class TrainableAggregationError(RuntimeError):
@@ -105,14 +106,18 @@ class FeatureSchema:
     version_number: int = 1
 
     def __post_init__(self) -> None:
-        if not 1 <= len(self.ordered_feature_keys) <= 32:
-            raise ValueError("Trainable Aggregation requires between 1 and 32 inputs")
+        maximum_inputs = FEATURE_SCHEMA_INPUT_LIMITS.get(self.version_number)
+        if maximum_inputs is None:
+            raise ValueError("Unsupported Feature Schema version")
+        if not 1 <= len(self.ordered_feature_keys) <= maximum_inputs:
+            raise ValueError(
+                "Trainable Aggregation requires between 1 and "
+                f"{maximum_inputs} inputs for Feature Schema v{self.version_number}"
+            )
         if len(self.ordered_feature_keys) != len(set(self.ordered_feature_keys)):
             raise ValueError("Feature Schema keys must be unique")
         if any(not key.strip() for key in self.ordered_feature_keys):
             raise ValueError("Feature Schema keys must be nonempty")
-        if self.version_number < 1:
-            raise ValueError("Feature Schema version must be positive")
 
     @property
     def fingerprint(self) -> str:

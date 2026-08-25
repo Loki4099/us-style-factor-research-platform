@@ -1388,6 +1388,8 @@ def test_health_capabilities_and_openapi_expose_only_controlled_commands() -> No
             "/api/v2/workspace/graph-drafts/{graph_draft_id}/reset",
             "/api/v2/workspace/graph-suites",
             "/api/v2/workspace/graph-suite-launch-batches",
+            "/api/v2/v023/feature-packs/compile-preview",
+            "/api/v2/v023/signal-views/compile-preview",
             "/api/v2/workspace/suites",
             "/api/v2/signals/research-export.zip",
             "/api/v2/workspace/suites/{research_suite_id}/cancel",

@@ -24,6 +24,18 @@ from style_rotation.v022.trainable_aggregation import (
 )
 
 
+def test_feature_schema_v2_accepts_256_ordered_inputs_without_changing_v1() -> None:
+    keys = tuple(f"feature_{index}" for index in range(256))
+
+    schema = FeatureSchema(keys, version_number=2)
+
+    assert schema.ordered_feature_keys == keys
+    with pytest.raises(ValueError, match="32 inputs"):
+        FeatureSchema(keys)
+    with pytest.raises(ValueError, match="256 inputs"):
+        FeatureSchema((*keys, "overflow"), version_number=2)
+
+
 def _at(day: date, hour: int) -> datetime:
     return datetime.combine(day, time(hour=hour), tzinfo=UTC)
 
