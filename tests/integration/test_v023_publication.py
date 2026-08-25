@@ -7,6 +7,11 @@ from sqlalchemy import text
 
 from style_rotation.persistence.database import reset_database
 from style_rotation.persistence.session import create_postgres_engine
+from style_rotation.v023.aggregation_v2 import (
+    AggregationV2CompileRequest,
+    publish_aggregation_v2_catalog,
+    publish_compiled_aggregation_v2,
+)
 from style_rotation.v023.factor_library_api import FeaturePackCompileRequest
 from style_rotation.v023.publication import (
     publish_compiled_feature_selection,
@@ -147,5 +152,59 @@ def test_compiled_signal_view_depends_on_exact_feature_selection() -> None:
         {
             "depends_on_artifact_id": library.artifact_id,
             "role": "factor_library",
+        },
+    ]
+
+
+@pytest.mark.skipif(not DATABASE_URL, reason="STYLE_ROTATION_TEST_DATABASE_URL is not set")
+def test_aggregation_v2_catalog_and_compiled_spec_are_idempotent() -> None:
+    assert DATABASE_URL is not None
+    reset_database(DATABASE_URL, "style_rotation_test", "test")
+    engine = create_postgres_engine(DATABASE_URL)
+    publish_factor_library_and_packs(engine)
+    selection_request = FeaturePackCompileRequest(
+        asset_type="stock",
+        pack_keys=("stock_research_196",),
+    )
+    selection = publish_compiled_feature_selection(engine, selection_request)
+    catalog = publish_aggregation_v2_catalog(engine)
+    request = AggregationV2CompileRequest(
+        asset_type="stock",
+        family_key="ridge_cross_sectional_regression",
+        target_key="forward_rank_h5",
+        training_preset_key="expanding_daily_ridge_v1",
+    )
+
+    first = publish_compiled_aggregation_v2(
+        engine,
+        request,
+        feature_selection_request=selection_request,
+    )
+    second = publish_compiled_aggregation_v2(
+        engine,
+        request,
+        feature_selection_request=selection_request,
+    )
+
+    assert first.reused is False
+    assert second.reused is True
+    with engine.connect() as connection:
+        dependencies = list(
+            connection.execute(
+                text(
+                    "SELECT depends_on_artifact_id,role FROM lineage.artifact_dependency "
+                    "WHERE artifact_id=:artifact ORDER BY role"
+                ),
+                {"artifact": first.artifact_id},
+            ).mappings()
+        )
+    assert dependencies == [
+        {
+            "depends_on_artifact_id": catalog.artifact_id,
+            "role": "aggregation_v2_catalog",
+        },
+        {
+            "depends_on_artifact_id": selection.artifact_id,
+            "role": "compiled_feature_selection",
         },
     ]

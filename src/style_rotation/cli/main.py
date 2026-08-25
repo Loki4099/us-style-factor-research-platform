@@ -148,6 +148,11 @@ from style_rotation.v022.operations_slo import OperationsReadinessService
 from style_rotation.v022.payload_runtime import LocalPayloadObjectStore
 from style_rotation.v022.recovery_drill import RestoreDrillService, RollbackDrillService
 from style_rotation.v022.release_control import ReleaseControlService, TransitionTarget
+from style_rotation.v023.aggregation_v2 import (
+    AggregationV2CompileRequest,
+    publish_aggregation_v2_catalog,
+    publish_compiled_aggregation_v2,
+)
 from style_rotation.v023.context_reference_assets import publish_context_reference_assets
 from style_rotation.v023.factor_library_api import FeaturePackCompileRequest
 from style_rotation.v023.publication import (
@@ -747,6 +752,20 @@ def _bootstrap_v023_factor_library() -> int:
     return 0
 
 
+def _bootstrap_v023_aggregation_v2() -> int:
+    result = publish_aggregation_v2_catalog(
+        create_postgres_engine(get_settings().database_url)
+    )
+    print(
+        json.dumps(
+            publication_result_document(result),
+            indent=2,
+            ensure_ascii=False,
+        )
+    )
+    return 0
+
+
 def _publish_v023_factor_materialization(manifest_file: str) -> int:
     result = publish_factor_materialization_manifest(
         create_postgres_engine(get_settings().database_url),
@@ -824,6 +843,46 @@ def _publish_v023_signal_view(
     result = publish_compiled_signal_view(
         create_postgres_engine(get_settings().database_url),
         signal_request,
+        feature_selection_request=selection_request,
+    )
+    print(
+        json.dumps(
+            publication_result_document(result),
+            indent=2,
+            ensure_ascii=False,
+        )
+    )
+    return 0
+
+
+def _publish_v023_aggregation_v2(
+    asset_type: str,
+    family_key: str,
+    target_key: str,
+    training_preset_key: str,
+    selection_pack_keys: tuple[str, ...],
+    selection_definition_ids: tuple[str, ...],
+    selection_broadcast_context: bool,
+) -> int:
+    request = AggregationV2CompileRequest.model_validate(
+        {
+            "asset_type": asset_type,
+            "family_key": family_key,
+            "target_key": target_key,
+            "training_preset_key": training_preset_key,
+        }
+    )
+    selection_request = FeaturePackCompileRequest.model_validate(
+        {
+            "asset_type": asset_type,
+            "pack_keys": selection_pack_keys,
+            "explicit_definition_ids": selection_definition_ids,
+            "broadcast_context": selection_broadcast_context,
+        }
+    )
+    result = publish_compiled_aggregation_v2(
+        create_postgres_engine(get_settings().database_url),
+        request,
         feature_selection_request=selection_request,
     )
     print(
@@ -2213,6 +2272,13 @@ def build_parser() -> argparse.ArgumentParser:
     v023_factor_library_parser.set_defaults(
         handler=lambda _args: _bootstrap_v023_factor_library()
     )
+    v023_aggregation_parser = bootstrap_subparsers.add_parser(
+        "aggregation-v2",
+        help="Publish the v0.23 supervised raw-feature Aggregation v2 catalog",
+    )
+    v023_aggregation_parser.set_defaults(
+        handler=lambda _args: _bootstrap_v023_aggregation_v2()
+    )
     workspace_components_parser = bootstrap_subparsers.add_parser(
         "workspace-components", help="Publish v0.21 Factor, Signal, and Model options"
     )
@@ -2541,6 +2607,57 @@ def build_parser() -> argparse.ArgumentParser:
             args.definition_id,
             tuple(args.transform_json),
             args.broadcast_context,
+            tuple(args.selection_pack_key),
+            tuple(args.selection_definition_id),
+            args.selection_broadcast_context,
+        )
+    )
+    aggregation_v2_parser = factor_subparsers.add_parser(
+        "publish-aggregation-v2",
+        help="Publish a compiled v0.23 supervised Aggregation v2 specification",
+    )
+    aggregation_v2_parser.add_argument(
+        "--asset-type",
+        required=True,
+        choices=("stock", "adr", "etf", "etp"),
+    )
+    aggregation_v2_parser.add_argument(
+        "--family-key",
+        required=True,
+        choices=(
+            "ols_cross_sectional_regression",
+            "ridge_cross_sectional_regression",
+            "random_forest_cross_sectional_regression",
+            "lightgbm_cross_sectional_regression",
+            "xgboost_cross_sectional_regression",
+        ),
+    )
+    aggregation_v2_parser.add_argument(
+        "--target-key",
+        required=True,
+        choices=("forward_rank_h5", "forward_rank_h10", "forward_rank_h21"),
+    )
+    aggregation_v2_parser.add_argument("--training-preset-key", required=True)
+    aggregation_v2_parser.add_argument(
+        "--selection-pack-key",
+        action="append",
+        default=[],
+    )
+    aggregation_v2_parser.add_argument(
+        "--selection-definition-id",
+        action="append",
+        default=[],
+    )
+    aggregation_v2_parser.add_argument(
+        "--selection-broadcast-context",
+        action="store_true",
+    )
+    aggregation_v2_parser.set_defaults(
+        handler=lambda args: _publish_v023_aggregation_v2(
+            args.asset_type,
+            args.family_key,
+            args.target_key,
+            args.training_preset_key,
             tuple(args.selection_pack_key),
             tuple(args.selection_definition_id),
             args.selection_broadcast_context,
