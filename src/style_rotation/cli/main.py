@@ -148,6 +148,7 @@ from style_rotation.v022.operations_slo import OperationsReadinessService
 from style_rotation.v022.payload_runtime import LocalPayloadObjectStore
 from style_rotation.v022.recovery_drill import RestoreDrillService, RollbackDrillService
 from style_rotation.v022.release_control import ReleaseControlService, TransitionTarget
+from style_rotation.v023.context_reference_assets import publish_context_reference_assets
 from style_rotation.workspace.catalog import publish_component_catalog
 from style_rotation.workspace.release_gates import ReleaseGateEvidenceService
 
@@ -713,6 +714,14 @@ def _bootstrap_asset_identities(catalog_file: str) -> int:
     return 0
 
 
+def _bootstrap_context_reference_assets() -> int:
+    result = publish_context_reference_assets(
+        create_postgres_engine(get_settings().database_url)
+    )
+    print(json.dumps(result, indent=2, ensure_ascii=False))
+    return 0
+
+
 def _bootstrap_workspace_components(factor_file: str, signal_file: str, workspace_file: str) -> int:
     engine = create_postgres_engine(get_settings().database_url)
     result = publish_component_catalog(
@@ -756,6 +765,7 @@ def _data_fetch(
     skip_market: bool,
     skip_rate: bool,
     rate_series: tuple[str, ...],
+    market_series_key: str,
 ) -> int:
     if skip_market and skip_rate:
         raise ValueError("Cannot skip both market and rate acquisition")
@@ -773,6 +783,7 @@ def _data_fetch(
         include_market=not skip_market,
         include_rate=not skip_rate,
         rate_series_ids=rate_series,
+        market_series_key=market_series_key,
     )
     print(json.dumps([item.to_dict() for item in results], indent=2, ensure_ascii=False))
     return 0
@@ -852,6 +863,23 @@ def _canonical_latest_market(
 def _canonical_rate(snapshot_artifact_id: str, version_number: int) -> int:
     service = CanonicalDataPublicationService(create_postgres_engine(get_settings().database_url))
     result = service.publish_rate(uuid.UUID(snapshot_artifact_id), version_number=version_number)
+    payload = asdict(result)
+    payload["artifact_id"] = str(result.artifact_id)
+    print(json.dumps(payload, indent=2, ensure_ascii=False))
+    return 0
+
+
+def _canonical_reference_market(
+    snapshot_artifact_id: str, calendar_artifact_id: str, version_number: int
+) -> int:
+    service = CanonicalDataPublicationService(
+        create_postgres_engine(get_settings().database_url)
+    )
+    result = service.publish_reference_market(
+        uuid.UUID(snapshot_artifact_id),
+        uuid.UUID(calendar_artifact_id),
+        version_number=version_number,
+    )
     payload = asdict(result)
     payload["artifact_id"] = str(result.artifact_id)
     print(json.dumps(payload, indent=2, ensure_ascii=False))
@@ -2057,6 +2085,13 @@ def build_parser() -> argparse.ArgumentParser:
     asset_identity_parser.set_defaults(
         handler=lambda args: _bootstrap_asset_identities(args.catalog_file)
     )
+    context_reference_asset_parser = bootstrap_subparsers.add_parser(
+        "context-reference-assets",
+        help="Publish non-tradable v0.23 Context reference asset identities",
+    )
+    context_reference_asset_parser.set_defaults(
+        handler=lambda _args: _bootstrap_context_reference_assets()
+    )
     workspace_components_parser = bootstrap_subparsers.add_parser(
         "workspace-components", help="Publish v0.21 Factor, Signal, and Model options"
     )
@@ -2104,6 +2139,11 @@ def build_parser() -> argparse.ArgumentParser:
         default=["DGS3MO"],
         help="FRED rate series to acquire (DGS3MO, DGS10, DGS2)",
     )
+    fetch_parser.add_argument(
+        "--market-series-key",
+        choices=("us_etf_daily_market", "us_market_reference_daily"),
+        default="us_etf_daily_market",
+    )
     fetch_parser.set_defaults(
         handler=lambda args: _data_fetch(
             args.start,
@@ -2112,6 +2152,7 @@ def build_parser() -> argparse.ArgumentParser:
             args.skip_market,
             args.skip_rate,
             tuple(args.rate_series),
+            args.market_series_key,
         )
     )
     calendar_parser = data_subparsers.add_parser(
@@ -2157,6 +2198,22 @@ def build_parser() -> argparse.ArgumentParser:
     rate_parser.add_argument("--version", type=int, required=True, dest="version_number")
     rate_parser.set_defaults(
         handler=lambda args: _canonical_rate(args.snapshot_artifact_id, args.version_number)
+    )
+    reference_market_parser = data_subparsers.add_parser(
+        "publish-reference-market",
+        help="Validate and publish a canonical non-tradable market reference dataset",
+    )
+    reference_market_parser.add_argument("--snapshot-artifact-id", required=True)
+    reference_market_parser.add_argument("--calendar-artifact-id", required=True)
+    reference_market_parser.add_argument(
+        "--version", type=int, required=True, dest="version_number"
+    )
+    reference_market_parser.set_defaults(
+        handler=lambda args: _canonical_reference_market(
+            args.snapshot_artifact_id,
+            args.calendar_artifact_id,
+            args.version_number,
+        )
     )
     reserve_parser = data_subparsers.add_parser(
         "publish-reserve", help="Publish derived ACT/365 reserve-return intervals"

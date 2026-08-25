@@ -64,6 +64,37 @@ def test_market_parser_rejects_missing_required_symbols() -> None:
     }
 
 
+def test_reference_market_parser_drops_non_session_rows_only_when_explicit() -> None:
+    document = SnapshotDocument(
+        "VIX",
+        (
+            b"session_date,Open,High,Low,Close,Adj Close,Volume\n"
+            b"2026-05-25,18,20,17,19,19,0\n"
+            b"2026-05-26,19,21,18,20,20,0\n"
+        ),
+    )
+
+    strict = parse_market_snapshots(
+        (document,),
+        frozenset({date(2026, 5, 22), date(2026, 5, 26)}),
+        required_symbols=("VIX",),
+    )
+    reference = parse_market_snapshots(
+        (document,),
+        frozenset({date(2026, 5, 22), date(2026, 5, 26)}),
+        required_symbols=("VIX",),
+        drop_non_session_rows=True,
+    )
+
+    assert strict.has_errors is True
+    assert reference.has_errors is False
+    assert [item.session_date for item in reference.bars] == [date(2026, 5, 26)]
+    assert reference.coverage[0].observation_count == 1
+    assert any(
+        item.rule_code == "dropped_non_session_market_row" for item in reference.issues
+    )
+
+
 def test_fred_parser_preserves_observation_and_conservative_availability() -> None:
     result = parse_fred_snapshot(
         SnapshotDocument(

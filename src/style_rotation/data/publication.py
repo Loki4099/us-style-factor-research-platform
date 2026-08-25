@@ -136,6 +136,72 @@ class CanonicalDataPublicationService:
             ),
         )
 
+    def publish_reference_market(
+        self,
+        snapshot_artifact_id: uuid.UUID,
+        calendar_artifact_id: uuid.UUID,
+        *,
+        version_number: int,
+    ) -> PublicationResult:
+        snapshot = self._load_snapshots(
+            (snapshot_artifact_id,), "us_market_reference_daily"
+        )[0]
+        vendor_symbol = _market_subject(snapshot).upper()
+        canonical_symbols = {"^VIX": "VIX"}
+        subject = canonical_symbols.get(vendor_symbol)
+        if subject is None:
+            raise ValueError(f"Unsupported market reference symbol: {vendor_symbol}")
+        calendar = self._load_calendar(calendar_artifact_id)
+        result = parse_market_snapshots(
+            (SnapshotDocument(subject, _payload(snapshot)),),
+            frozenset(calendar["sessions"]),
+            required_symbols=(subject,),
+            drop_non_session_rows=True,
+        )
+        if result.has_errors:
+            raise CanonicalQualityError(result.issues)
+        cleaning = self._cleaning("adjusted_ohlc", 1)
+        dataset_key = "vix_daily_canonical"
+        semantic = {
+            "dataset_key": dataset_key,
+            "version_number": version_number,
+            "subject": subject,
+            "vendor_symbol": vendor_symbol,
+            "source_snapshot_artifact_id": str(snapshot["artifact_id"]),
+            "calendar_artifact_id": str(calendar["artifact_id"]),
+            "cleaning_artifact_id": str(cleaning["artifact_id"]),
+        }
+        content = {
+            **semantic,
+            "result_hash": sha256_hexdigest(asdict(result)),
+            "bar_count": len(result.bars),
+            "coverage": [asdict(item) for item in result.coverage],
+            "issue_count": len(result.issues),
+        }
+        return self._artifacts.publish(
+            artifact_type="dataset_publication",
+            artifact_key=dataset_key,
+            version_number=version_number,
+            semantic_payload=semantic,
+            content_payload=content,
+            dependencies=(
+                DependencyInput(snapshot["artifact_id"], "source_snapshot", 0),
+                DependencyInput(calendar["artifact_id"], "calendar_version", 1),
+                DependencyInput(cleaning["artifact_id"], "cleaning_version", 2),
+            ),
+            reason=f"publish canonical {subject} reference dataset v{version_number}",
+            draft_writer=lambda connection, artifact_id: _write_market(
+                connection,
+                artifact_id,
+                version_number,
+                (snapshot,),
+                calendar,
+                cleaning,
+                result,
+                dataset_key,
+            ),
+        )
+
     def _load_snapshot(self, artifact_id: uuid.UUID) -> RowMapping:
         with self._engine.connect() as connection:
             row = (
@@ -355,6 +421,7 @@ def _write_market(
     calendar: dict[str, Any],
     cleaning: RowMapping,
     result: MarketCanonicalResult,
+    dataset_key: str = "us_etf_daily_market_canonical",
 ) -> None:
     publication_id = uuid.uuid4()
     start = min(item.coverage_start for item in result.coverage)
@@ -365,7 +432,7 @@ def _write_market(
             artifact_id,
             publication_id,
             version_number,
-            "us_etf_daily_market_canonical",
+            dataset_key,
             "daily_bar",
             cleaning,
             start,

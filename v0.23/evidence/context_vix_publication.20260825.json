@@ -1,0 +1,29 @@
+{
+  "schema_version": "v0.23.context_vix_publication.v1",
+  "recorded_at": "2026-08-25",
+  "source_provider": "Yahoo Finance via yfinance",
+  "research_use_only": true,
+  "reference_asset_artifact_id": "bb29bc40-87c5-47c6-bda3-ef9782c6dd70",
+  "data_contract_artifact_id": "84853bd5-2b2e-49dc-8d23-09adab663737",
+  "source_snapshot_artifact_id": "861aabeb-29cf-45d2-b503-1e6e97e17e27",
+  "dataset_artifact_id": "a7dc34a6-f757-43c6-92d6-6b143e8e84c1",
+  "dataset_key": "vix_daily_canonical",
+  "canonical_asset": {
+    "asset_key": "vix",
+    "asset_type": "index",
+    "tradability": "reference_only",
+    "vendor_symbol": "^VIX"
+  },
+  "coverage_start": "1990-01-02",
+  "coverage_end": "2026-08-24",
+  "row_count": 9228,
+  "quality_summary": {
+    "error_count": 0,
+    "dropped_non_session_row_count": 1,
+    "dropped_non_session_dates": ["2026-05-25"],
+    "extreme_return_warning_count": 9,
+    "missing_observation_warning_count": 331,
+    "pre_calendar_coverage_warning_count": 4185
+  },
+  "session_alignment_policy": "retain pre-calendar warmup coverage; drop observations inside frozen calendar coverage that are not XNYS sessions"
+}

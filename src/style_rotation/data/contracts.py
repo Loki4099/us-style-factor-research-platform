@@ -57,7 +57,7 @@ class DataContractsCatalog(StrictModel):
     catalog_version: str = Field(pattern=r"^\d+\.\d+\.\d+$")
     providers: list[ProviderContract] = Field(min_length=1)
     series: list[SeriesContract] = Field(min_length=1)
-    cleaning: list[CleaningContract] = Field(min_length=1)
+    cleaning: list[CleaningContract] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def validate_references(self) -> DataContractsCatalog:

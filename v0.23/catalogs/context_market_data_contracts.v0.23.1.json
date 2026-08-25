@@ -1,0 +1,36 @@
+{
+  "catalog_type": "data_contracts",
+  "catalog_version": "0.23.1",
+  "providers": [
+    {
+      "key": "yahoo_yfinance",
+      "name": "Yahoo Finance via yfinance",
+      "provider_type": "market_data_wrapper",
+      "homepage": "https://finance.yahoo.com/",
+      "terms_note": "Research use only; yfinance is an unofficial wrapper and does not provide historical vendor vintages."
+    }
+  ],
+  "series": [
+    {
+      "key": "us_market_reference_daily",
+      "name": "US Market Reference Daily Data",
+      "description": "Raw daily observations for non-tradable US market reference indices such as VIX.",
+      "subject_type": "reference_series",
+      "value_kind": "market_bar",
+      "version": {
+        "version_number": 1,
+        "provider": "yahoo_yfinance",
+        "provider_series_key": "{vendor_symbol}",
+        "interval_unit": "day",
+        "interval_count": 1,
+        "calendar_key": "XNYS",
+        "timestamp_semantics": "exchange_session_date",
+        "availability_semantics": "available after the completed session; download time is recorded",
+        "parser_version": "yfinance_daily_v1",
+        "request_template": {"interval": "1d", "auto_adjust": false, "actions": true},
+        "field_mapping": {"Open": "open_raw", "High": "high_raw", "Low": "low_raw", "Close": "close_raw", "Adj Close": "adj_close", "Volume": "volume_raw"}
+      }
+    }
+  ],
+  "cleaning": []
+}

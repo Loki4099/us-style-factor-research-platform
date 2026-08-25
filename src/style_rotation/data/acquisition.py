@@ -51,6 +51,7 @@ class SourceAcquisitionService:
         include_market: bool = True,
         include_rate: bool = True,
         rate_series_ids: tuple[str, ...] = ("DGS3MO",),
+        market_series_key: str = "us_etf_daily_market",
     ) -> tuple[AcquiredSnapshot, ...]:
         if start > end_inclusive:
             raise ValueError("Acquisition start must not be after end")
@@ -67,6 +68,8 @@ class SourceAcquisitionService:
         unsupported_rates = sorted(set(normalized_rates).difference(supported_rates))
         if unsupported_rates:
             raise ValueError(f"Unsupported rate series: {', '.join(unsupported_rates)}")
+        if market_series_key not in {"us_etf_daily_market", "us_market_reference_daily"}:
+            raise ValueError(f"Unsupported market series: {market_series_key}")
         results: list[AcquiredSnapshot] = []
         if include_market:
             fetch_many = getattr(self._market, "fetch_many", None)
@@ -83,7 +86,7 @@ class SourceAcquisitionService:
                     self._publish(
                         symbol,
                         fetched,
-                        series_key="us_etf_daily_market",
+                        series_key=market_series_key,
                     )
                 )
         if include_rate:

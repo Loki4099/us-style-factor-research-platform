@@ -108,6 +108,7 @@ def parse_market_snapshots(
     calendar_sessions: frozenset[date],
     *,
     required_symbols: tuple[str, ...] = REQUIRED_SYMBOLS,
+    drop_non_session_rows: bool = False,
 ) -> MarketCanonicalResult:
     issues: list[ValidationIssue] = []
     bars: list[CanonicalBar] = []
@@ -199,6 +200,7 @@ def parse_market_snapshots(
     for bar in bars:
         grouped[bar.symbol].append(bar)
     coverage: list[Coverage] = []
+    dropped_keys: set[tuple[str, date]] = set()
     for symbol, symbol_bars in sorted(grouped.items()):
         symbol_bars.sort(key=lambda item: item.session_date)
         dates = {item.session_date for item in symbol_bars}
@@ -209,7 +211,18 @@ def parse_market_snapshots(
         }
         invalid_dates = dates.difference(calendar_sessions).difference(outside_calendar)
         for invalid_date in sorted(invalid_dates):
-            issues.append(_issue("error", "non_session_market_row", symbol, invalid_date))
+            if drop_non_session_rows:
+                dropped_keys.add((symbol, invalid_date))
+                issues.append(
+                    _issue("warning", "dropped_non_session_market_row", symbol, invalid_date)
+                )
+            else:
+                issues.append(_issue("error", "non_session_market_row", symbol, invalid_date))
+        if drop_non_session_rows and invalid_dates:
+            symbol_bars[:] = [
+                item for item in symbol_bars if item.session_date not in invalid_dates
+            ]
+            dates.difference_update(invalid_dates)
         for outside_date in sorted(outside_calendar):
             issues.append(
                 _issue("warning", "outside_calendar_coverage", symbol, outside_date)
@@ -236,8 +249,22 @@ def parse_market_snapshots(
                     )
             prior_close = bar.close_adj
     return MarketCanonicalResult(
-        tuple(sorted(bars, key=lambda item: (item.symbol, item.session_date))),
-        tuple(sorted(actions, key=lambda item: (item.symbol, item.effective_date))),
+        tuple(
+            sorted(
+                (item for item in bars if (item.symbol, item.session_date) not in dropped_keys),
+                key=lambda item: (item.symbol, item.session_date),
+            )
+        ),
+        tuple(
+            sorted(
+                (
+                    item
+                    for item in actions
+                    if (item.symbol, item.effective_date) not in dropped_keys
+                ),
+                key=lambda item: (item.symbol, item.effective_date),
+            )
+        ),
         tuple(coverage),
         tuple(issues),
     )

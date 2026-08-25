@@ -59,3 +59,25 @@ def test_rate_acquisition_rejects_unknown_series_before_fetch() -> None:
             include_market=False,
             rate_series_ids=("SOFR",),
         )
+
+
+def test_market_acquisition_binds_reference_series_explicitly(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    published: list[tuple[str, str]] = []
+    service = _service()
+    monkeypatch.setattr(
+        service,
+        "_publish",
+        lambda subject, _fetched, *, series_key: published.append((subject, series_key)),
+    )
+
+    service.acquire(
+        symbols=("^VIX",),
+        start=date(2000, 1, 1),
+        end_inclusive=date(2026, 8, 25),
+        include_rate=False,
+        market_series_key="us_market_reference_daily",
+    )
+
+    assert published == [("^VIX", "us_market_reference_daily")]

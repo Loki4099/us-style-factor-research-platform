@@ -8,12 +8,14 @@ from pathlib import Path
 import pytest
 from sqlalchemy import text
 
+from style_rotation.catalog.asset_registry import publish_asset_registry
 from style_rotation.catalog.scope import publish_research_scope
 from style_rotation.data.calendar import CalendarPublicationService, XNYSCalendarGenerator
 from style_rotation.data.publication import CanonicalDataPublicationService
 from style_rotation.data.service import SnapshotInput, SourceSnapshotService, publish_data_contracts
 from style_rotation.persistence.database import reset_database
 from style_rotation.persistence.session import create_postgres_engine
+from style_rotation.v023.context_reference_assets import publish_context_reference_assets
 
 pytestmark = pytest.mark.integration
 DATABASE_URL = os.getenv("STYLE_ROTATION_TEST_DATABASE_URL")
@@ -155,3 +157,63 @@ def test_additive_context_rate_contracts_publish_independent_series() -> None:
         ).all()
     assert dgs10.artifact_id != dgs2.artifact_id
     assert rows == [("dgs10_canonical", "DGS10"), ("dgs2_canonical", "DGS2")]
+
+
+@pytest.mark.skipif(not DATABASE_URL, reason="STYLE_ROTATION_TEST_DATABASE_URL is not set")
+def test_vix_reference_market_is_non_tradable_canonical_input() -> None:
+    assert DATABASE_URL is not None
+    reset_database(DATABASE_URL, "style_rotation_test", "test")
+    engine = create_postgres_engine(DATABASE_URL)
+    publish_research_scope(engine, Path("v0.2/catalogs/research_scope.v0.2.0.json"))
+    publish_asset_registry(engine, Path("v0.21/catalogs/assets.v0.21.1.json"))
+    publish_context_reference_assets(engine)
+    publish_data_contracts(engine, Path("v0.2/catalogs/data_contracts.v0.2.0.json"))
+    publish_data_contracts(
+        engine, Path("v0.23/catalogs/context_market_data_contracts.v0.23.1.json")
+    )
+    calendar = CalendarPublicationService(engine).publish(
+        XNYSCalendarGenerator().generate(date(2026, 7, 30), date(2026, 7, 30))
+    )
+    fetched = datetime(2026, 8, 25, 1, 0, tzinfo=UTC)
+    snapshot = SourceSnapshotService(engine).publish(
+        SnapshotInput(
+            series_key="us_market_reference_daily",
+            series_version=1,
+            snapshot_key="vix-20260825",
+            requested_at=fetched - timedelta(seconds=1),
+            fetched_at=fetched,
+            as_of_at=fetched,
+            media_type="text/csv",
+            request_parameters={"ticker": "^VIX"},
+            response_metadata={"fixture": True},
+            raw_payload=(
+                b"session_date,Open,High,Low,Close,Adj Close,Volume\n"
+                b"2026-07-30,16,18,15,17,17,0\n"
+            ),
+        )
+    )
+
+    published = CanonicalDataPublicationService(engine).publish_reference_market(
+        snapshot.artifact_id, calendar.artifact_id, version_number=1
+    )
+
+    with engine.connect() as connection:
+        row = connection.execute(
+            text(
+                "SELECT publication.dataset_key, asset.asset_key, asset.asset_type, "
+                "bar.close_raw FROM data.daily_bar bar "
+                "JOIN data.dataset_publication publication ON "
+                "publication.dataset_publication_id = bar.dataset_publication_id "
+                "JOIN catalog.asset asset ON asset.asset_id = bar.asset_id"
+            )
+        ).one()
+        reference_security = connection.execute(
+            text(
+                "SELECT profile.tradability FROM catalog.security_profile profile "
+                "JOIN catalog.security security ON security.security_id = profile.security_id "
+                "WHERE security.security_key = 'vix' ORDER BY profile.created_at DESC LIMIT 1"
+            )
+        ).scalar_one()
+    assert published.reused is False
+    assert row == ("vix_daily_canonical", "vix", "index", Decimal("17.0000000000"))
+    assert reference_security == "reference_only"
