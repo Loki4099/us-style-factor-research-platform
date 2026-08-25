@@ -48,7 +48,11 @@ from style_rotation.v023.factor_library_api import (
     FeaturePackCompileRequest,
     compile_feature_pack_request,
 )
-from style_rotation.v023.publication import publish_compiled_feature_selection
+from style_rotation.v023.publication import (
+    publish_compiled_feature_selection,
+    publish_compiled_signal_view,
+)
+from style_rotation.v023.signal_views import SignalViewCompileRequest, compile_signal_view
 
 
 @dataclass(frozen=True, slots=True)
@@ -361,6 +365,7 @@ class GraphCompilerService:
             raise
         service = ArtifactService(self._engine)
         v023_selection_artifact_id: uuid.UUID | None = None
+        v023_signal_view_artifact_ids: list[uuid.UUID] = []
         if intent.v023_feature_selection is not None:
             selection = intent.v023_feature_selection
             selection_request = FeaturePackCompileRequest(
@@ -379,6 +384,33 @@ class GraphCompilerService:
                 selection_request,
                 selection.selection_fingerprint,
             )
+            for signal_view in intent.v023_signal_views:
+                signal_request = SignalViewCompileRequest.model_validate(
+                    {
+                        "definition_id": signal_view.source_definition_id,
+                        "asset_type": signal_view.asset_type,
+                        "asset_context_fingerprint": (
+                            signal_view.asset_context_fingerprint
+                        ),
+                        "transforms": signal_view.transform_document,
+                        "broadcast_context": (
+                            signal_view.context_broadcast_policy is not None
+                        ),
+                    }
+                )
+                if (
+                    compile_signal_view(signal_request).signal_fingerprint
+                    != signal_view.signal_fingerprint
+                ):
+                    raise ValueError(
+                        "Published v0.23 Signal View does not reproduce the Draft"
+                    )
+                publication = publish_compiled_signal_view(
+                    self._engine,
+                    signal_request,
+                    feature_selection_request=selection_request,
+                )
+                v023_signal_view_artifact_ids.append(publication.artifact_id)
         recipe_artifact_ids: dict[str, uuid.UUID] = {}
         feature_schema_publications: dict[str, PublicationResult] = {}
         ensemble_spec_publications: dict[str, PublicationResult] = {}
@@ -500,6 +532,10 @@ class GraphCompilerService:
                     0,
                 )
             )
+        dependencies.extend(
+            DependencyInput(artifact_id, "v023_signal_view", ordinal)
+            for ordinal, artifact_id in enumerate(v023_signal_view_artifact_ids)
+        )
         dependencies.extend(
             DependencyInput(artifact_id, "aggregation_recipe", ordinal)
             for ordinal, artifact_id in enumerate(

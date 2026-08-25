@@ -40,6 +40,11 @@ from style_rotation.v023.factor_library_api import (
     compile_feature_pack_request,
 )
 from style_rotation.v023.feature_packs import CompiledFeaturePackSelection
+from style_rotation.v023.signal_views import (
+    CompiledSignalView,
+    SignalViewCompileRequest,
+    compile_signal_view,
+)
 
 
 class GraphDraftRevisionConflict(RuntimeError):
@@ -1729,6 +1734,10 @@ class GraphDraftService:
             if raw_v023_selection is not None
             else None
         )
+        v023_signal_views = tuple(
+            CompiledSignalView.model_validate(item)
+            for item in snapshot.intent.get("v023_signal_views", [])
+        )
         return DraftIntent(
             catalog_release_fingerprint=release_fingerprint,
             asset_context_fingerprint=asset_context_fingerprint,
@@ -1752,6 +1761,7 @@ class GraphDraftService:
             ),
             defense_keys=tuple(snapshot.intent["defense_keys"]),
             v023_feature_selection=v023_selection,
+            v023_signal_views=v023_signal_views,
         )
 
     @staticmethod
@@ -1999,13 +2009,50 @@ class GraphDraftService:
                 )
             compiled = compile_feature_pack_request(request)
             intent["v023_feature_selection"] = compiled.model_dump(mode="json")
+            intent.pop("v023_signal_views", None)
         elif event_type == "clear_v023_feature_selection":
             intent.pop("v023_feature_selection", None)
+            intent.pop("v023_signal_views", None)
+        elif event_type == "set_v023_signal_views":
+            raw_selection = intent.get("v023_feature_selection")
+            if raw_selection is None:
+                raise ValueError("Save a v0.23 Factor Selection before Signal Views")
+            selection = CompiledFeaturePackSelection.model_validate(raw_selection)
+            asset_context_fingerprint = sha256_hexdigest(current.asset_context)
+            compiled_views: list[dict[str, Any]] = []
+            for item in event.get("signal_views", []):
+                if not isinstance(item, dict):
+                    raise ValueError("v0.23 Signal View request is malformed")
+                definition_id = str(item.get("definition_id", ""))
+                if definition_id not in selection.ordered_definition_ids:
+                    raise ValueError(
+                        "v0.23 Signal View source is absent from Factor Selection"
+                    )
+                signal_request = SignalViewCompileRequest.model_validate(
+                    {
+                        "definition_id": definition_id,
+                        "asset_type": selection.asset_type,
+                        "asset_context_fingerprint": asset_context_fingerprint,
+                        "transforms": item.get("transforms", []),
+                        "broadcast_context": definition_id in set(
+                            selection.model_feature_schema.context_broadcast_definition_ids
+                        ),
+                    }
+                )
+                compiled_views.append(
+                    compile_signal_view(signal_request).model_dump(mode="json")
+                )
+            if not compiled_views:
+                raise ValueError("v0.23 Signal View selection cannot be empty")
+            intent["v023_signal_views"] = compiled_views
+        elif event_type == "clear_v023_signal_views":
+            intent.pop("v023_signal_views", None)
         elif event_type == "set_asset_selection":
             # Asset identity is revision-scoped and resolved transactionally by apply_event.
             # A selection compiled for the previous asset type is not portable to the
             # replacement universe. The caller must choose Factors again after saving.
             intent.pop("v023_feature_selection", None)
+            intent.pop("v023_signal_views", None)
         else:
             raise ValueError(f"Unsupported Graph Draft event: {event_type}")
         return intent

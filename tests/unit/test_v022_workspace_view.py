@@ -845,6 +845,24 @@ def test_v023_feature_selection_is_compiled_for_saved_asset_type() -> None:
     assert len(compiled["ordered_definition_ids"]) == 28
     assert len(compiled["ordered_stage3_occurrences"]) == 28
 
+    with_signal = service._mutate(
+        replace(current, intent=selected),
+        "set_v023_signal_views",
+        {
+            "signal_views": [
+                {
+                    "definition_id": compiled["ordered_definition_ids"][0],
+                    "transforms": [{"transform": "cs_rank", "direction": 1}],
+                }
+            ]
+        },
+    )
+    assert len(with_signal["v023_signal_views"]) == 1
+    assert with_signal["v023_signal_views"][0]["source_definition_id"] == (
+        compiled["ordered_definition_ids"][0]
+    )
+    assert with_signal["v023_signal_views"][0]["asset_type"] == "etf"
+
     with pytest.raises(ValueError, match="incompatible with etf"):
         service._mutate(
             current,
@@ -868,6 +886,7 @@ def test_v023_feature_selection_is_compiled_for_saved_asset_type() -> None:
         )
 
     replaced = service._mutate(
-        replace(current, intent=selected), "set_asset_selection", {}
+        replace(current, intent=with_signal), "set_asset_selection", {}
     )
     assert "v023_feature_selection" not in replaced
+    assert "v023_signal_views" not in replaced

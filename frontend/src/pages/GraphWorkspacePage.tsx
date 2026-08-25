@@ -20,6 +20,10 @@ import {
   V023FactorSelectionPanel,
 } from "../components/V023FactorSelectionPanel";
 import {
+  type SavedV023SignalView,
+  V023SignalViewPanel,
+} from "../components/V023SignalViewPanel";
+import {
   type GraphDerivedView,
   useGraphDraft,
 } from "../workspace/GraphDraftContext";
@@ -325,6 +329,15 @@ export function GraphWorkspacePage({ view }: { view: GraphWorkspaceView }) {
         chinese={chinese}
         onSave={graph.setV023FeatureSelection}
         onClear={graph.clearV023FeatureSelection}
+      /> : null}
+      {view === 3 && savedV023FeatureSelection(graph.snapshot?.intent) ? <V023SignalViewPanel
+        key={`signal:${savedV023SignalViews(graph.snapshot?.intent)[0]?.signal_fingerprint ?? "none"}`}
+        selection={savedV023FeatureSelection(graph.snapshot?.intent)!}
+        saved={savedV023SignalViews(graph.snapshot?.intent)}
+        disabled={mutationDisabled}
+        chinese={chinese}
+        onSave={graph.setV023SignalViews}
+        onClear={graph.clearV023SignalViews}
       /> : null}
       <div className="graph-variant-actions graph-page-bulk-actions">
         <button type="button" disabled={mutationDisabled} onClick={() => void graph.selectAllStage(stageNo)}>
@@ -842,6 +855,24 @@ function savedV023FeatureSelection(
     || typeof candidate.selection_fingerprint !== "string"
   ) return null;
   return candidate as SavedV023FeatureSelection;
+}
+
+function savedV023SignalViews(
+  intent: Record<string, unknown> | undefined,
+): SavedV023SignalView[] {
+  const value = intent?.v023_signal_views;
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item) => {
+    if (!item || typeof item !== "object" || Array.isArray(item)) return [];
+    const candidate = item as Partial<SavedV023SignalView>;
+    if (
+      typeof candidate.signal_view_id !== "string"
+      || typeof candidate.source_definition_id !== "string"
+      || !Array.isArray(candidate.transform_document)
+      || typeof candidate.signal_fingerprint !== "string"
+    ) return [];
+    return [candidate as SavedV023SignalView];
+  });
 }
 
 function candidateGroup(item: AssetCatalogItem): CandidateGroup | null {

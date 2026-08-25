@@ -982,6 +982,8 @@ class GraphDraftEventRequest(ApiModel):
         "set_asset_selection",
         "set_v023_feature_selection",
         "clear_v023_feature_selection",
+        "set_v023_signal_views",
+        "clear_v023_signal_views",
     ]
     event: dict[str, Any]
 

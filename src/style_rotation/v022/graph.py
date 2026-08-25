@@ -15,6 +15,7 @@ from style_rotation.v022.trainable_ensemble import (
     compile_trainable_ensemble_spec,
 )
 from style_rotation.v023.feature_packs import CompiledFeaturePackSelection
+from style_rotation.v023.signal_views import CompiledSignalView
 
 Stage = Literal[0, 1, 2, 3]
 
@@ -132,6 +133,7 @@ class DraftIntent(StrictModel):
     strategy_parameter_preset_keys: tuple[tuple[Key, tuple[Key, ...]], ...] = ()
     defense_keys: tuple[Key | Literal["none"], ...] = ("none",)
     v023_feature_selection: CompiledFeaturePackSelection | None = None
+    v023_signal_views: tuple[CompiledSignalView, ...] = ()
 
     @model_validator(mode="after")
     def validate_identity(self) -> DraftIntent:
@@ -156,6 +158,18 @@ class DraftIntent(StrictModel):
                 self.v023_feature_selection.ordered_stage3_occurrences
             ):
                 raise ValueError("v0.23 Factor Selection occurrence closure is incomplete")
+        if self.v023_signal_views:
+            if self.v023_feature_selection is None:
+                raise ValueError("v0.23 Signal Views require a Factor Selection")
+            _unique(
+                "v0.23 Signal View",
+                [item.signal_view_id for item in self.v023_signal_views],
+            )
+            unknown_sources = {
+                item.source_definition_id for item in self.v023_signal_views
+            }.difference(self.v023_feature_selection.ordered_definition_ids)
+            if unknown_sources:
+                raise ValueError("v0.23 Signal View source is absent from Factor Selection")
         return self
 
 
@@ -728,6 +742,15 @@ def _normalized_graph(
                 )
             }
             if intent.v023_feature_selection is not None
+            else {}
+        ),
+        **(
+            {
+                "v023_signal_views": [
+                    item.model_dump(mode="json") for item in intent.v023_signal_views
+                ]
+            }
+            if intent.v023_signal_views
             else {}
         ),
         "occurrences": [item.__dict__ if hasattr(item, "__dict__") else {

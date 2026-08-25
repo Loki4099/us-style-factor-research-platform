@@ -5194,7 +5194,9 @@
               "set_frequency",
               "set_asset_selection",
               "set_v023_feature_selection",
-              "clear_v023_feature_selection"
+              "clear_v023_feature_selection",
+              "set_v023_signal_views",
+              "clear_v023_signal_views"
             ],
             "title": "Event Type",
             "type": "string"

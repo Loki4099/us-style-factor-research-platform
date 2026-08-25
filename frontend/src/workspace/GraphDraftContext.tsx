@@ -74,6 +74,11 @@ interface GraphDraftContextValue {
     broadcastContext: boolean;
   }) => Promise<boolean>;
   clearV023FeatureSelection: () => Promise<boolean>;
+  setV023SignalViews: (signalViews: Array<{
+    definitionId: string;
+    transforms: Array<Record<string, unknown>>;
+  }>) => Promise<boolean>;
+  clearV023SignalViews: () => Promise<boolean>;
   loadRepresentative: () => Promise<void>;
   cloneRevision: () => Promise<void>;
   previewCatalogRebase: () => Promise<void>;
@@ -467,6 +472,31 @@ export function GraphDraftProvider({
         const snapshot = current();
         if (!snapshot) return;
         await applyDirect(snapshot, "clear_v023_feature_selection", {});
+        saved = true;
+      });
+      return saved;
+    },
+    setV023SignalViews: async (signalViews) => {
+      let saved = false;
+      await runExclusive(async () => {
+        const snapshot = current();
+        if (!snapshot) return;
+        await applyDirect(snapshot, "set_v023_signal_views", {
+          signal_views: signalViews.map((item) => ({
+            definition_id: item.definitionId,
+            transforms: item.transforms,
+          })),
+        });
+        saved = true;
+      });
+      return saved;
+    },
+    clearV023SignalViews: async () => {
+      let saved = false;
+      await runExclusive(async () => {
+        const snapshot = current();
+        if (!snapshot) return;
+        await applyDirect(snapshot, "clear_v023_signal_views", {});
         saved = true;
       });
       return saved;

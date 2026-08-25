@@ -31,6 +31,11 @@ from style_rotation.v022.graph import (
     compile_intent,
 )
 from style_rotation.v023.feature_packs import compile_feature_pack_selection
+from style_rotation.v023.signal_views import (
+    CrossSectionalRankStep,
+    SignalViewCompileRequest,
+    compile_signal_view,
+)
 
 HASH_A = "a" * 64
 HASH_B = "b" * 64
@@ -194,6 +199,26 @@ def test_v023_factor_selection_is_part_of_compiled_graph_identity() -> None:
     assert compiled.normalized_graph["v023_feature_selection"] == selection.model_dump(
         mode="json"
     )
+
+    signal_view = compile_signal_view(
+        SignalViewCompileRequest(
+            definition_id=selection.ordered_definition_ids[0],
+            asset_type="etf",
+            asset_context_fingerprint=HASH_B,
+            transforms=(CrossSectionalRankStep(direction=1),),
+        )
+    )
+    with_signal = compile_intent(
+        _intent(
+            v023_feature_selection=selection,
+            v023_signal_views=(signal_view,),
+        ),
+        catalog,
+    )
+    assert with_signal.graph_fingerprint != compiled.graph_fingerprint
+    assert with_signal.normalized_graph["v023_signal_views"] == [
+        signal_view.model_dump(mode="json")
+    ]
 
 
 def test_legacy_defense_normalized_graph_fingerprint_is_frozen() -> None:
