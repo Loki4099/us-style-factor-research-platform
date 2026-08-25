@@ -12,8 +12,16 @@ from style_rotation.v023.factor_materialization import (
     FactorMaterializationRequest,
     FactorMaterializationService,
 )
-from style_rotation.v023.factor_payload_adapter import load_ordered_factor_panel
+from style_rotation.v023.factor_payload_adapter import (
+    evaluate_ordered_signal_views,
+    load_ordered_factor_panel,
+)
 from style_rotation.v023.market_input_adapter import MarketInputBatch
+from style_rotation.v023.signal_views import (
+    CrossSectionalRankStep,
+    SignalViewCompileRequest,
+    compile_signal_view,
+)
 
 
 def _batch() -> MarketInputBatch:
@@ -85,6 +93,18 @@ def test_materializer_projects_selected_outputs_partitions_and_reuses(tmp_path) 
     assert list(panel.columns) == list(request.definition_ids)
     assert panel.index.names == ["session_date", "asset_id"]
     assert all(dtype == "float64" for dtype in panel.dtypes.astype(str))
+    signal = compile_signal_view(
+        SignalViewCompileRequest(
+            definition_id=request.definition_ids[0],
+            asset_type="etf",
+            asset_context_fingerprint="a" * 64,
+            transforms=(CrossSectionalRankStep(direction=-1),),
+        )
+    )
+    signals = evaluate_ordered_signal_views(panel, signal_views=(signal,))
+    assert list(signals.columns) == [signal.signal_view_id]
+    assert signals.index.names == ["session_date", "asset_id"]
+    assert signals[signal.signal_view_id].dropna().between(-1.0, 1.0).all()
 
 
 def test_materializer_supports_context_axis_with_explicit_bindings(tmp_path) -> None:

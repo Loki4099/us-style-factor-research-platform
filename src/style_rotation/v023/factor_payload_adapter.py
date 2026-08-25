@@ -5,7 +5,9 @@ from collections.abc import Sequence
 
 import pandas as pd
 
+from style_rotation.v023.expression_runtime import ExpressionRuntime
 from style_rotation.v023.factor_materialization import FactorMaterializationResult
+from style_rotation.v023.signal_views import CompiledSignalView
 
 
 def load_ordered_factor_panel(
@@ -52,3 +54,30 @@ def load_ordered_factor_panel(
             panel[definition_id], errors="coerce"
         ).astype("float64")
     return panel.set_index(["session_date", "asset_id"])[list(ordered)]
+
+
+def evaluate_ordered_signal_views(
+    panel: pd.DataFrame,
+    *,
+    signal_views: Sequence[CompiledSignalView],
+) -> pd.DataFrame:
+    if not signal_views:
+        raise ValueError("Signal View evaluation requires at least one compiled view")
+    if panel.index.names != ["session_date", "asset_id"]:
+        raise ValueError("Factor panel requires canonical session_date/asset_id index")
+    runtime_inputs = {
+        str(column): panel[column].reorder_levels(["asset_id", "session_date"]).sort_index()
+        for column in panel.columns
+    }
+    runtime = ExpressionRuntime(runtime_inputs)
+    outputs: dict[str, pd.Series] = {}
+    for view in signal_views:
+        if view.source_definition_id not in runtime_inputs:
+            raise ValueError("Signal View source is absent from the ordered Factor panel")
+        evaluated = runtime.evaluate(view.expression)
+        if not isinstance(evaluated, pd.Series):
+            raise ValueError("Signal View terminal expression must be a Series")
+        outputs[view.signal_view_id] = evaluated.reorder_levels(
+            ["session_date", "asset_id"]
+        ).sort_index()
+    return pd.DataFrame(outputs, dtype="float64")
