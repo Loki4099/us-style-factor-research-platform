@@ -84,6 +84,36 @@ def test_v023_factor_panel_projects_security_identity_and_preserves_order() -> N
     assert missing[0].missing_reason == "v023_factor_missing"
 
 
+def test_v023_execution_request_accepts_185_ordered_features() -> None:
+    source = _request("ols_cross_sectional_regression")
+    inputs = tuple(
+        TrainableFeatureInput(f"factor.{ordinal}", "a" * 64, ())
+        for ordinal in range(185)
+    )
+
+    request = TrainableAggregationExecutionRequest(
+        **{
+            field: getattr(source, field)
+            for field in source.__dataclass_fields__
+            if field not in {"feature_inputs", "feature_schema_version_number"}
+        },
+        feature_inputs=inputs,
+        feature_schema_version_number=2,
+    )
+
+    assert len(request.feature_inputs) == 185
+    with pytest.raises(ValueError, match="at most 32"):
+        TrainableAggregationExecutionRequest(
+            **{
+                field: getattr(source, field)
+                for field in source.__dataclass_fields__
+                if field not in {"feature_inputs", "feature_schema_version_number"}
+            },
+            feature_inputs=inputs[:33],
+            feature_schema_version_number=1,
+        )
+
+
 def test_ols_work_runtime_consumes_all_inputs_and_emits_exact_oof_panel() -> None:
     request = _request("ols_cross_sectional_regression")
 
