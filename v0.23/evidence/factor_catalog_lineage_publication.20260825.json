@@ -58,11 +58,30 @@
     },
     "idempotent_reuse_verified": true
   },
+  "rsp_spy63_defensive_signal_view": {
+    "artifact_id": "dcff7d9e-7f73-5e28-a144-c00bc14030a3",
+    "artifact_type": "v023_compiled_signal_view",
+    "source_definition_id": "context.RSP_SPY_REL_LOGRET_63",
+    "transform": {
+      "transform": "signed_view",
+      "direction": -1
+    },
+    "asset_type": "stock",
+    "asset_context_fingerprint": "50264a98cf71969dfed6e6000f75edf6ec392cd9ba72ae69851b48d2995b2145",
+    "context_adapter": "BroadcastContextToAssetPanel",
+    "cross_session_fill": false,
+    "semantic_fingerprint": "67aa5d297faa5d18b26a591e8a9443020705d41788db386b582cb9db63e42d11",
+    "direct_dependencies": {
+      "factor_library": "646d23e7-ade2-5501-9eb3-ced6bf839f72",
+      "compiled_feature_selection": "7138f9c0-b411-5a58-ab3b-b6b568cb4a01"
+    },
+    "idempotent_reuse_verified": true
+  },
   "validation": {
     "first_publication_created_artifacts": true,
     "second_publication_reused_same_artifacts": true,
     "unit_tests_passed": 1,
-    "postgresql_integration_tests_passed": 2,
+    "postgresql_integration_tests_passed": 3,
     "ruff_passed": true,
     "mypy_passed": true
   }

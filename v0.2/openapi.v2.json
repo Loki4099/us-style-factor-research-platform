@@ -1361,6 +1361,16 @@
             "title": "Asset Type",
             "type": "string"
           },
+          "context_broadcast_policy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContextBroadcastPolicy"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "expression": {
             "$ref": "#/components/schemas/ExpressionNode"
           },
@@ -11197,6 +11207,11 @@
             ],
             "title": "Asset Type",
             "type": "string"
+          },
+          "broadcast_context": {
+            "default": false,
+            "title": "Broadcast Context",
+            "type": "boolean"
           },
           "definition_id": {
             "title": "Definition Id",

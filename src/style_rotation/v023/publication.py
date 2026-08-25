@@ -14,7 +14,16 @@ from style_rotation.v023.factor_library_api import (
     compile_feature_pack_request,
 )
 from style_rotation.v023.factor_library_catalog import build_factor_library_manifest
-from style_rotation.v023.feature_packs import MAXIMUM_V023_MODEL_FEATURES, build_feature_packs
+from style_rotation.v023.feature_packs import (
+    MAXIMUM_V023_MODEL_FEATURES,
+    CompiledFeaturePackSelection,
+    build_feature_packs,
+)
+from style_rotation.v023.signal_views import (
+    CompiledSignalView,
+    SignalViewCompileRequest,
+    compile_signal_view,
+)
 
 _CATALOG_VERSION_NUMBER = 230000
 
@@ -219,6 +228,57 @@ def publish_compiled_feature_selection(
     )
 
 
+def publish_compiled_signal_view(
+    engine: Engine,
+    request: SignalViewCompileRequest,
+    *,
+    feature_selection_request: FeaturePackCompileRequest,
+) -> PublicationResult:
+    selection = compile_feature_pack_request(feature_selection_request)
+    if request.asset_type != selection.asset_type:
+        raise ValueError("Signal View and Feature Selection asset types must match")
+    if request.definition_id not in selection.ordered_definition_ids:
+        raise ValueError(
+            "Signal View source definition is absent from the Feature Selection"
+        )
+    signal_view = compile_signal_view(request)
+    document = _compiled_signal_view_document(signal_view, selection)
+    with engine.connect() as connection:
+        library_id = connection.execute(
+            text(
+                "SELECT artifact_id FROM lineage.artifact WHERE "
+                "artifact_type='v023_factor_library_release' AND "
+                "version_number=:version AND status='published'"
+            ),
+            {"version": _CATALOG_VERSION_NUMBER},
+        ).scalar_one_or_none()
+        selection_id = connection.execute(
+            text(
+                "SELECT artifact_id FROM lineage.artifact WHERE "
+                "artifact_type='v023_compiled_feature_selection' AND "
+                "artifact_key=:key AND version_number=1 AND status='published'"
+            ),
+            {"key": selection.selection_fingerprint},
+        ).scalar_one_or_none()
+    if library_id is None:
+        raise ValueError("Publish the v0.23 Factor Library before Signal Views")
+    if selection_id is None:
+        raise ValueError("Publish the exact v0.23 Feature Selection before Signal Views")
+    return ArtifactService(engine).publish(
+        artifact_type="v023_compiled_signal_view",
+        artifact_key=signal_view.signal_fingerprint,
+        version_number=signal_view.semantic_version,
+        semantic_payload=signal_view.model_dump(mode="json"),
+        content_payload=document,
+        dependencies=(
+            DependencyInput(library_id, "factor_library", 0),
+            DependencyInput(selection_id, "compiled_feature_selection", 0),
+        ),
+        reason="publish deterministic v0.23 Signal View",
+        deterministic_artifact_id=True,
+    )
+
+
 def publication_result_document(result: PublicationResult) -> dict[str, Any]:
     payload = asdict(result)
     payload["artifact_id"] = str(result.artifact_id)
@@ -260,4 +320,26 @@ def _compiled_selection_document(selection: dict[str, Any]) -> dict[str, Any]:
             }
             for ordinal, definition_id in enumerate(ordered_ids)
         ],
+    }
+
+
+def _compiled_signal_view_document(
+    signal_view: CompiledSignalView,
+    selection: CompiledFeaturePackSelection,
+) -> dict[str, Any]:
+    source_ordinal = selection.ordered_definition_ids.index(
+        signal_view.source_definition_id
+    )
+    return {
+        "schema_version": "v0.23.compiled_signal_view.v1",
+        "signal_view": signal_view.model_dump(mode="json"),
+        "feature_selection_fingerprint": selection.selection_fingerprint,
+        "source_feature": {
+            "ordinal": source_ordinal,
+            "definition_id": signal_view.source_definition_id,
+            "expression_fingerprint": signal_view.source_expression_fingerprint,
+            "stage3_occurrence": selection.ordered_stage3_occurrences[
+                source_ordinal
+            ],
+        },
     }

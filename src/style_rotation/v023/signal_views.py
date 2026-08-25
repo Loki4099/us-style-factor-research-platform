@@ -7,7 +7,7 @@ from pydantic import Field, TypeAdapter
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.v023.contracts import ExpressionNode, StrictModel
 from style_rotation.v023.factor_library_catalog import build_factor_library_manifest
-from style_rotation.v023.feature_packs import AssetType
+from style_rotation.v023.feature_packs import AssetType, ContextBroadcastPolicy
 
 
 class CrossSectionalRankStep(StrictModel):
@@ -58,6 +58,7 @@ class SignalViewCompileRequest(StrictModel):
     asset_type: AssetType
     asset_context_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
     transforms: tuple[SignalTransformStep, ...] = Field(min_length=1)
+    broadcast_context: bool = False
 
 
 class CompiledSignalView(StrictModel):
@@ -69,6 +70,7 @@ class CompiledSignalView(StrictModel):
     asset_context_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
     expression: ExpressionNode
     transform_document: tuple[dict[str, object], ...]
+    context_broadcast_policy: ContextBroadcastPolicy | None = None
     signal_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
 
 
@@ -79,17 +81,35 @@ def compile_signal_view(request: SignalViewCompileRequest) -> CompiledSignalView
     definition = definitions.get(request.definition_id)
     if definition is None:
         raise ValueError(f"unknown factor definition: {request.definition_id}")
-    if request.asset_type not in definition.applicable_asset_types:
+    is_context = definition.namespace == "context"
+    if is_context and not request.broadcast_context:
+        raise ValueError("Context requires an explicit BroadcastContextToAssetPanel adapter")
+    if request.broadcast_context and not is_context:
+        raise ValueError("BroadcastContextToAssetPanel applies only to Context definitions")
+    if not is_context and request.asset_type not in definition.applicable_asset_types:
         raise ValueError(
             f"factor definition {request.definition_id} is incompatible with "
             f"{request.asset_type}"
         )
-    if definition.namespace == "context":
-        raise ValueError("Context requires an explicit BroadcastContextToAssetPanel adapter")
+
+    broadcast_policy = (
+        ContextBroadcastPolicy(ordered_definition_ids=(request.definition_id,))
+        if is_context
+        else None
+    )
+    field_params: dict[str, object] = {"field_key": request.definition_id}
+    if broadcast_policy is not None:
+        field_params.update(
+            {
+                "source_axis": "global_context",
+                "adapter": broadcast_policy.adapter,
+                "asset_context_fingerprint": request.asset_context_fingerprint,
+            }
+        )
 
     expression = ExpressionNode(
         op="Field",
-        params={"field_key": request.definition_id},
+        params=field_params,
         dtype="float64",
         axis="asset_panel",
         unit=definition.raw_expression.unit,
@@ -164,6 +184,11 @@ def compile_signal_view(request: SignalViewCompileRequest) -> CompiledSignalView
         "asset_context_fingerprint": request.asset_context_fingerprint,
         "transforms": transform_document,
         "expression": expression.model_dump(mode="json"),
+        "context_broadcast_policy": (
+            broadcast_policy.model_dump(mode="json")
+            if broadcast_policy is not None
+            else None
+        ),
     }
     fingerprint = sha256_hexdigest(canonical)
     return CompiledSignalView(
@@ -174,5 +199,6 @@ def compile_signal_view(request: SignalViewCompileRequest) -> CompiledSignalView
         asset_context_fingerprint=request.asset_context_fingerprint,
         expression=expression,
         transform_document=tuple(transform_document),
+        context_broadcast_policy=broadcast_policy,
         signal_fingerprint=fingerprint,
     )

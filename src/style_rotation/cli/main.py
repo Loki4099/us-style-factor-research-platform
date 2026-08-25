@@ -153,9 +153,11 @@ from style_rotation.v023.factor_library_api import FeaturePackCompileRequest
 from style_rotation.v023.publication import (
     publication_result_document,
     publish_compiled_feature_selection,
+    publish_compiled_signal_view,
     publish_factor_library_and_packs,
     publish_factor_materialization_manifest,
 )
+from style_rotation.v023.signal_views import SignalViewCompileRequest
 from style_rotation.workspace.catalog import publish_component_catalog
 from style_rotation.workspace.release_gates import ReleaseGateEvidenceService
 
@@ -781,6 +783,48 @@ def _publish_v023_feature_selection(
         materialization_artifact_ids=tuple(
             uuid.UUID(value) for value in materialization_artifact_ids
         ),
+    )
+    print(
+        json.dumps(
+            publication_result_document(result),
+            indent=2,
+            ensure_ascii=False,
+        )
+    )
+    return 0
+
+
+def _publish_v023_signal_view(
+    asset_type: str,
+    asset_context_fingerprint: str,
+    definition_id: str,
+    transform_json: tuple[str, ...],
+    broadcast_context: bool,
+    selection_pack_keys: tuple[str, ...],
+    selection_definition_ids: tuple[str, ...],
+    selection_broadcast_context: bool,
+) -> int:
+    signal_request = SignalViewCompileRequest.model_validate(
+        {
+            "definition_id": definition_id,
+            "asset_type": asset_type,
+            "asset_context_fingerprint": asset_context_fingerprint,
+            "transforms": tuple(json.loads(item) for item in transform_json),
+            "broadcast_context": broadcast_context,
+        }
+    )
+    selection_request = FeaturePackCompileRequest.model_validate(
+        {
+            "asset_type": asset_type,
+            "pack_keys": selection_pack_keys,
+            "explicit_definition_ids": selection_definition_ids,
+            "broadcast_context": selection_broadcast_context,
+        }
+    )
+    result = publish_compiled_signal_view(
+        create_postgres_engine(get_settings().database_url),
+        signal_request,
+        feature_selection_request=selection_request,
     )
     print(
         json.dumps(
@@ -2461,6 +2505,45 @@ def build_parser() -> argparse.ArgumentParser:
             tuple(args.definition_id),
             args.broadcast_context,
             tuple(args.materialization_artifact_id),
+        )
+    )
+    signal_view_parser = factor_subparsers.add_parser(
+        "publish-signal-view-v023",
+        help="Publish a deterministic v0.23 Signal View bound to one Feature Selection",
+    )
+    signal_view_parser.add_argument(
+        "--asset-type",
+        required=True,
+        choices=("stock", "adr", "etf", "etp"),
+    )
+    signal_view_parser.add_argument("--asset-context-fingerprint", required=True)
+    signal_view_parser.add_argument("--definition-id", required=True)
+    signal_view_parser.add_argument("--transform-json", action="append", required=True)
+    signal_view_parser.add_argument("--broadcast-context", action="store_true")
+    signal_view_parser.add_argument(
+        "--selection-pack-key",
+        action="append",
+        default=[],
+    )
+    signal_view_parser.add_argument(
+        "--selection-definition-id",
+        action="append",
+        default=[],
+    )
+    signal_view_parser.add_argument(
+        "--selection-broadcast-context",
+        action="store_true",
+    )
+    signal_view_parser.set_defaults(
+        handler=lambda args: _publish_v023_signal_view(
+            args.asset_type,
+            args.asset_context_fingerprint,
+            args.definition_id,
+            tuple(args.transform_json),
+            args.broadcast_context,
+            tuple(args.selection_pack_key),
+            tuple(args.selection_definition_id),
+            args.selection_broadcast_context,
         )
     )
     factor_engine_parser = factor_subparsers.add_parser(
