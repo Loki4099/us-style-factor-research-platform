@@ -20,6 +20,10 @@ from style_rotation.v023.expression_runtime import EvaluationStats, ExpressionRu
 from style_rotation.v023.factor_library_catalog import build_factor_library_manifest
 from style_rotation.v023.feature_packs import AssetType
 from style_rotation.v023.market_input_adapter import MarketInputBatch, load_market_input_batch
+from style_rotation.v023.reference_input_adapter import (
+    ReferenceMarketBinding,
+    load_reference_market_inputs,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -30,6 +34,7 @@ class FactorMaterializationRequest:
     definition_ids: tuple[str, ...]
     evaluation_start: date
     evaluation_end: date
+    reference_market_bindings: tuple[ReferenceMarketBinding, ...] = ()
 
     def __post_init__(self) -> None:
         if not self.asset_ids:
@@ -60,6 +65,7 @@ class FactorMaterializationResult:
 
 
 InputLoader = Callable[..., MarketInputBatch]
+ReferenceInputLoader = Callable[..., dict[str, pd.Series]]
 
 
 class FactorMaterializationService:
@@ -75,10 +81,12 @@ class FactorMaterializationService:
         *,
         cache_root: Path,
         input_loader: InputLoader = load_market_input_batch,
+        reference_input_loader: ReferenceInputLoader = load_reference_market_inputs,
     ) -> None:
         self._engine = engine
         self._cache_root = cache_root
         self._input_loader = input_loader
+        self._reference_input_loader = reference_input_loader
 
     def materialize(
         self, request: FactorMaterializationRequest
@@ -94,11 +102,11 @@ class FactorMaterializationService:
         unsupported = tuple(
             item.definition_id
             for item in definitions
-            if item.namespace in {"xs", "context"}
+            if item.namespace == "context"
         )
         if unsupported:
             raise ValueError(
-                "reference/cross-sectional input adapter is required for definitions: "
+                "Context input adapter is required for definitions: "
                 + ", ".join(unsupported)
             )
         incompatible = tuple(
@@ -123,6 +131,15 @@ class FactorMaterializationService:
             ),
             "evaluation_start": request.evaluation_start.isoformat(),
             "evaluation_end": request.evaluation_end.isoformat(),
+            "reference_market_bindings": tuple(
+                {
+                    "input_key": item.input_key,
+                    "dataset_publication_id": str(item.dataset_publication_id),
+                    "asset_id": str(item.asset_id),
+                    "source_field": item.source_field,
+                }
+                for item in request.reference_market_bindings
+            ),
         }
         cache_key = sha256_hexdigest(cache_document)
         target = self._cache_root / cache_key[:2] / cache_key
@@ -143,6 +160,12 @@ class FactorMaterializationService:
             coverage_start=input_start.isoformat(),
             coverage_end=request.evaluation_end.isoformat(),
         )
+        reference_inputs = self._reference_input_loader(
+            self._engine,
+            bindings=request.reference_market_bindings,
+            coverage_start=input_start.isoformat(),
+            coverage_end=request.evaluation_end.isoformat(),
+        )
         sessions = tuple(
             pd.Timestamp(value).date()
             for value in batch.inputs["close_adj"]
@@ -155,7 +178,9 @@ class FactorMaterializationService:
             request.evaluation_start,
             max(item.history.required_history_sessions for item in definitions),
         )
-        evaluated = ExpressionRuntime(batch.inputs).evaluate_definitions(definitions)
+        evaluated = ExpressionRuntime(
+            {**batch.inputs, **reference_inputs}
+        ).evaluate_definitions(definitions)
         frame = pd.DataFrame(evaluated.outputs)
         session_index = frame.index.get_level_values("session_date")
         frame = frame.loc[

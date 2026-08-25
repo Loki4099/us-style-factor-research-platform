@@ -1,0 +1,30 @@
+{
+  "schema_version": "v0.23.factor_reference_materialization_evidence.v1",
+  "recorded_at": "2026-08-25",
+  "status": "passed",
+  "target_dataset_publication_id": "7b8940ed-85ea-5109-81c2-f8e5d7fffc78",
+  "target_dataset_key": "us_sp500_historical_daily_free_research_v1",
+  "target_dataset_version": 5,
+  "reference_dataset_publication_id": "e844cea7-56ee-5c1d-a729-009ce4c132ab",
+  "reference_subject": "SPY",
+  "reference_input_key": "SPY.close_adj",
+  "definition_id": "xs.XS002_MOM_12_1",
+  "asset_count": 10,
+  "requested_evaluation_start": "2007-01-01",
+  "effective_start": "2007-01-03",
+  "evaluation_end": "2026-06-30",
+  "materialized_row_count": 38623,
+  "calendar_year_partitions": 20,
+  "cold_seconds": 0.902,
+  "checks": {
+    "target_and_reference_revisions_are_explicit": true,
+    "reference_key_is_subject_scoped": true,
+    "reference_field_uses_closed_whitelist": true,
+    "exact_session_join_runtime_completed": true,
+    "target_payload_keeps_asset_axis": true
+  },
+  "notes": [
+    "The target and SPY reference were read from two distinct immutable Dataset Publications.",
+    "This closes the market-reference input path used by the 11 XS definitions; Context rate and PIT-membership inputs remain a separate adapter task."
+  ]
+}
