@@ -2235,6 +2235,14 @@ def _write_aggregation_runs(
                 )
                 for _slot, ordinal, item in ordered_inputs
             )
+            if facts.v023_signal_materialization is not None:
+                dependency_items.append(
+                    DependencyInput(
+                        facts.v023_signal_materialization.artifact_id,
+                        "v023_signal_materialization",
+                        len(dependency_items),
+                    )
+                )
             if aggregation.execution_mode == "supervised":
                 if aggregation.ensemble_spec_id is not None:
                     if aggregation.ensemble_spec_artifact_id is None:
@@ -2294,6 +2302,16 @@ def _write_aggregation_runs(
                 ),
                 "ensemble_fingerprint": aggregation.ensemble_fingerprint,
                 "resolved_parameters": aggregation.resolved_parameters,
+                "v023_signal_materialization_artifact_id": (
+                    str(facts.v023_signal_materialization.artifact_id)
+                    if facts.v023_signal_materialization is not None
+                    else None
+                ),
+                "v023_signal_materialization_cache_key": (
+                    facts.v023_signal_materialization.cache_key
+                    if facts.v023_signal_materialization is not None
+                    else None
+                ),
                 "inputs": [
                     {
                         "slot_key": slot,

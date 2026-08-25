@@ -8,6 +8,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any, cast
 
+import pandas as pd
 import pyarrow as pa  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
 import pytest
@@ -19,6 +20,7 @@ from style_rotation.v022.aggregation_work_runtime import (
     SignalManifestPoint,
     VerifiedAggregationInput,
     _partition_intersects_dates,
+    _v023_verified_aggregation_inputs,
     _validate_manifest_partition_projection,
     encode_final_signal_numeric_parquet,
     execute_verified_aggregation,
@@ -40,6 +42,48 @@ ASSETS = (
     (uuid.uuid5(uuid.NAMESPACE_URL, "aggregation-test:asset-b"), "asset_b"),
     (uuid.uuid5(uuid.NAMESPACE_URL, "aggregation-test:asset-c"), "asset_c"),
 )
+
+
+def test_v023_signal_panel_projects_frozen_matrix_and_q18_values() -> None:
+    second_date = DECISION_DATE + timedelta(days=7)
+    signal_id = "signal.test"
+    panel = pd.DataFrame(
+        [
+            {
+                "session_date": pd.Timestamp(session),
+                "asset_id": str(asset_id),
+                signal_id: value,
+            }
+            for session, values in (
+                (DECISION_DATE, (0.25, float("nan"), -0.5)),
+                (second_date, (0.75, 0.5, -0.25)),
+            )
+            for (asset_id, _asset_key), value in zip(ASSETS, values, strict=True)
+        ]
+    )
+    known_at = {
+        DECISION_DATE: KNOWN_AT,
+        second_date: KNOWN_AT + timedelta(days=7),
+    }
+
+    inputs = _v023_verified_aggregation_inputs(
+        panel,
+        signal_artifact_id=uuid.uuid4(),
+        cache_key="e" * 64,
+        expected_signal_count=1,
+        asset_keys=dict(ASSETS),
+        decision_dates=frozenset(known_at),
+        known_at_by_date=known_at,
+    )
+
+    assert len(inputs) == 1
+    assert [point.signal_value for point in inputs[0].points[:3]] == [
+        Decimal("0.250000000000000000"),
+        None,
+        Decimal("-0.500000000000000000"),
+    ]
+    assert inputs[0].points[1].missing_reason == "v023_signal_view_missing"
+    assert inputs[0].points[-1].known_at == known_at[second_date]
 
 
 def test_manifest_projection_allows_pruning_to_intersecting_years() -> None:

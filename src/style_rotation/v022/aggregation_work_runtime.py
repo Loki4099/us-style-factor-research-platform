@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import math
 import re
 import uuid
 from collections import defaultdict
@@ -14,6 +15,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any, cast
 
+import pandas as pd
 import pyarrow as pa  # type: ignore[import-untyped]
 import pyarrow.compute as pc  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
@@ -38,6 +40,7 @@ from style_rotation.v022.runtime_contract import (
     V022RuntimeContractError,
     V022RuntimeDataError,
 )
+from style_rotation.v023.signal_view_materialization import load_verified_signal_panel
 
 FINAL_SIGNAL_CONTRACT_KEY = "final_signal_numeric"
 FINAL_SIGNAL_CONTRACT_VERSION = 1
@@ -182,8 +185,12 @@ class _AggregationWorkContext:
     environment_fingerprint: str
     asset_keys: Mapping[uuid.UUID, str]
     decision_dates: frozenset[date]
+    known_at_by_date: Mapping[date, datetime]
     inputs: tuple[_AggregationInputBinding, ...]
     compiled_recipe: Mapping[str, object] | None
+    v023_signal_materialization_artifact_id: uuid.UUID | None
+    v023_signal_materialization_cache_key: str | None
+    v023_signal_count: int | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -417,6 +424,9 @@ class AggregationWorkExecutor:
         self._engine = engine
         self._object_store = object_store
         self._reader = VerifiedSignalManifestReader(engine, object_root)
+        self._v023_signal_cache_root = (
+            object_root / "artifacts" / "v023_signal_view_materialization"
+        )
         self._recipe_resolver = (
             FrozenAggregationRecipeResolver.from_path(model_registry_path)
             if model_registry_path is not None
@@ -441,26 +451,44 @@ class AggregationWorkExecutor:
             claim=claim,
             worker_key=worker_key,
         )
-        verified_inputs = tuple(
-            VerifiedAggregationInput(
-                compiled_feature_occurrence_id=item.compiled_feature_occurrence_id,
-                feature_variant_key=item.feature_variant_key,
-                slot_key=item.slot_key,
-                ordinal=item.ordinal,
-                payload_manifest_id=item.payload_manifest_id,
-                manifest_artifact_id=item.manifest_artifact_id,
-                manifest_hash=item.manifest_hash,
-                points=self._reader.read(
-                    payload_manifest_id=item.payload_manifest_id,
-                    expected_manifest_hash=item.manifest_hash,
-                    expected_artifact_id=item.manifest_artifact_id,
-                    catalog_release_id=context.catalog_release_id,
-                    allowed_asset_keys=context.asset_keys,
-                    decision_dates=context.decision_dates,
-                ),
+        if context.v023_signal_materialization_artifact_id is not None:
+            assert context.v023_signal_materialization_cache_key is not None
+            panel = load_verified_signal_panel(
+                cache_root=self._v023_signal_cache_root,
+                cache_key=context.v023_signal_materialization_cache_key,
             )
-            for item in context.inputs
-        )
+            verified_inputs = _v023_verified_aggregation_inputs(
+                panel,
+                signal_artifact_id=(
+                    context.v023_signal_materialization_artifact_id
+                ),
+                cache_key=context.v023_signal_materialization_cache_key,
+                expected_signal_count=cast(int, context.v023_signal_count),
+                asset_keys=context.asset_keys,
+                decision_dates=context.decision_dates,
+                known_at_by_date=context.known_at_by_date,
+            )
+        else:
+            verified_inputs = tuple(
+                VerifiedAggregationInput(
+                    compiled_feature_occurrence_id=item.compiled_feature_occurrence_id,
+                    feature_variant_key=item.feature_variant_key,
+                    slot_key=item.slot_key,
+                    ordinal=item.ordinal,
+                    payload_manifest_id=item.payload_manifest_id,
+                    manifest_artifact_id=item.manifest_artifact_id,
+                    manifest_hash=item.manifest_hash,
+                    points=self._reader.read(
+                        payload_manifest_id=item.payload_manifest_id,
+                        expected_manifest_hash=item.manifest_hash,
+                        expected_artifact_id=item.manifest_artifact_id,
+                        catalog_release_id=context.catalog_release_id,
+                        allowed_asset_keys=context.asset_keys,
+                        decision_dates=context.decision_dates,
+                    ),
+                )
+                for item in context.inputs
+            )
         calculation = execute_verified_aggregation(
             family_key=context.family_key,
             parameter_preset_key=context.parameter_preset_key,
@@ -480,7 +508,120 @@ class AggregationWorkExecutor:
             context=context,
             calculation=calculation,
             prepared=prepared,
+            additional_dependencies=(
+                (
+                    DependencyInput(
+                        context.v023_signal_materialization_artifact_id,
+                        "v023_signal_materialization",
+                        0,
+                    ),
+                )
+                if context.v023_signal_materialization_artifact_id is not None
+                else ()
+            ),
         )
+
+
+def _v023_verified_aggregation_inputs(
+    panel: pd.DataFrame,
+    *,
+    signal_artifact_id: uuid.UUID,
+    cache_key: str,
+    expected_signal_count: int,
+    asset_keys: Mapping[uuid.UUID, str],
+    decision_dates: frozenset[date],
+    known_at_by_date: Mapping[date, datetime],
+) -> tuple[VerifiedAggregationInput, ...]:
+    signal_ids = tuple(str(item) for item in panel.columns[2:])
+    if (
+        tuple(panel.columns[:2]) != ("session_date", "asset_id")
+        or len(signal_ids) != expected_signal_count
+        or expected_signal_count < 1
+        or not asset_keys
+        or not decision_dates
+        or set(known_at_by_date) != set(decision_dates)
+    ):
+        raise V022RuntimeContractError(
+            "v023_signal_panel_contract_invalid",
+            "Pinned v0.23 Signal panel does not match its runtime contract",
+        )
+    evaluation = panel[panel["session_date"].dt.date.isin(decision_dates)].copy()
+    indexed: dict[tuple[date, uuid.UUID], Mapping[str, object]] = {}
+    for row in evaluation.to_dict(orient="records"):
+        try:
+            identity = (cast(datetime, row["session_date"]).date(), uuid.UUID(str(row["asset_id"])))
+        except (KeyError, TypeError, ValueError) as error:
+            raise V022RuntimeDataError(
+                "v023_signal_panel_identity_invalid",
+                "Pinned v0.23 Signal panel contains an invalid Asset/session identity",
+            ) from error
+        if identity in indexed or identity[1] not in asset_keys:
+            raise V022RuntimeDataError(
+                "v023_signal_panel_identity_invalid",
+                "Pinned v0.23 Signal panel is duplicated or outside the frozen Asset set",
+            )
+        indexed[identity] = row
+    expected_identities = tuple(
+        (session, asset_id)
+        for session in sorted(decision_dates)
+        for asset_id in asset_keys
+    )
+    if set(indexed) != set(expected_identities):
+        raise V022RuntimeDataError(
+            "v023_signal_panel_matrix_incomplete",
+            "Pinned v0.23 Signal panel does not reproduce the frozen decision matrix",
+        )
+    verified: list[VerifiedAggregationInput] = []
+    quantum = Decimal("0.000000000000000001")
+    for ordinal, signal_id in enumerate(signal_ids):
+        points: list[SignalManifestPoint] = []
+        for session, asset_id in expected_identities:
+            raw = indexed[(session, asset_id)][signal_id]
+            numeric = float(cast(Any, raw))
+            if math.isinf(numeric):
+                raise V022RuntimeDataError(
+                    "v023_signal_panel_value_invalid",
+                    "Pinned v0.23 Signal panel contains an infinite value",
+                )
+            value = None if math.isnan(numeric) else Decimal(str(numeric)).quantize(quantum)
+            points.append(
+                SignalManifestPoint(
+                    asset_id=asset_id,
+                    asset_key=asset_keys[asset_id],
+                    decision_date=session,
+                    signal_value=value,
+                    known_at=known_at_by_date[session].astimezone(UTC),
+                    input_revision=sha256_hexdigest(
+                        {
+                            "cache_key": cache_key,
+                            "signal_view_id": signal_id,
+                            "session_date": session,
+                            "asset_id": asset_id,
+                            "value": value,
+                        }
+                    ),
+                    missing_reason=(None if value is not None else "v023_signal_view_missing"),
+                )
+            )
+        verified.append(
+            VerifiedAggregationInput(
+                compiled_feature_occurrence_id=uuid.uuid5(
+                    uuid.NAMESPACE_URL,
+                    f"bird:v0.23:signal-view-occurrence:{signal_id}",
+                ),
+                feature_variant_key=signal_id,
+                slot_key=f"signal:{ordinal}",
+                ordinal=ordinal,
+                payload_manifest_id=uuid.uuid5(
+                    uuid.NAMESPACE_URL,
+                    f"bird:v0.23:signal-view-payload:{cache_key}:{signal_id}",
+                ),
+                manifest_artifact_id=signal_artifact_id,
+                manifest_hash=cache_key,
+                points=tuple(points),
+            )
+        )
+    return tuple(verified)
 
 
 def parse_final_signal_numeric_parquet(
@@ -1454,6 +1595,16 @@ def _load_work_context(
                        graph.catalog_release_id AS graph_catalog_release_id,
                         plan.research_suite_id,plan.catalog_release_id,
                         plan.compiled_execution_data_context_id,
+                       plan.v023_signal_materialization_artifact_id,
+                       signal_binding.cache_key AS v023_signal_cache_key,
+                       signal_binding.compiled_research_graph_id AS v023_signal_graph_id,
+                       signal_binding.signal_count AS v023_signal_count,
+                       signal_binding.requested_start AS v023_signal_requested_start,
+                       signal_binding.effective_start AS v023_signal_effective_start,
+                       signal_binding.evaluation_end AS v023_signal_evaluation_end,
+                       signal_artifact.artifact_type AS v023_signal_artifact_type,
+                       signal_artifact.artifact_key AS v023_signal_artifact_key,
+                       signal_artifact.status AS v023_signal_artifact_status,
                        plan.physical_encoding_version_id AS plan_encoding_version_id,
                        plan.requested_range AS plan_requested_range,
                        plan.environment_fingerprint AS plan_environment_fingerprint,
@@ -1539,6 +1690,13 @@ def _load_work_context(
                     ON plan.graph_run_id=graph_run.graph_run_id
                   JOIN lineage.artifact plan_artifact
                     ON plan_artifact.artifact_id=plan.artifact_id
+                  LEFT JOIN workspace.v023_graph_signal_materialization_binding
+                    signal_binding
+                    ON signal_binding.signal_materialization_artifact_id=
+                       plan.v023_signal_materialization_artifact_id
+                  LEFT JOIN lineage.artifact signal_artifact
+                    ON signal_artifact.artifact_id=
+                       signal_binding.signal_materialization_artifact_id
                   JOIN workspace.v022_compiled_execution_data_context execution_context
                     ON execution_context.compiled_execution_data_context_id=
                        plan.compiled_execution_data_context_id
@@ -1666,6 +1824,17 @@ def _load_work_context(
         decision_dates = _suite_cohort_decision_dates(
             connection, research_suite_id=row["research_suite_id"]
         )
+        known_at_by_date = (
+            _execution_context_known_at_by_date(
+                connection,
+                compiled_execution_data_context_id=row[
+                    "compiled_execution_data_context_id"
+                ],
+                decision_dates=decision_dates,
+            )
+            if row["v023_signal_materialization_artifact_id"] is not None
+            else {}
+        )
         _validate_work_catalog_membership(connection, row)
         _validate_aggregation_run_lineage(
             connection,
@@ -1679,6 +1848,9 @@ def _load_work_context(
                 "training_preset_version_artifact_id"
             ],
             ensemble_spec_artifact_id=row["ensemble_spec_artifact_id"],
+            v023_signal_materialization_artifact_id=row[
+                "v023_signal_materialization_artifact_id"
+            ],
         )
     parameter_preset_key = _local_preset_key(
         row["family_key"], row["parameter_preset_key"]
@@ -1751,8 +1923,14 @@ def _load_work_context(
         environment_fingerprint=row["environment_fingerprint"],
         asset_keys=asset_keys,
         decision_dates=decision_dates,
+        known_at_by_date=known_at_by_date,
         inputs=inputs,
         compiled_recipe=row["recipe_document"],
+        v023_signal_materialization_artifact_id=row[
+            "v023_signal_materialization_artifact_id"
+        ],
+        v023_signal_materialization_cache_key=row["v023_signal_cache_key"],
+        v023_signal_count=row["v023_signal_count"],
     )
 
 
@@ -1784,6 +1962,40 @@ def _validate_work_context_row(
         raise V022RuntimeContractError(
             "aggregation_work_fence_invalid",
             "Aggregation GraphWork lease is stale, released, cancelled, or not exact",
+        )
+    signal_pinned = row["v023_signal_materialization_artifact_id"] is not None
+    signal_fields = (
+        row["v023_signal_cache_key"],
+        row["v023_signal_count"],
+        row["v023_signal_requested_start"],
+        row["v023_signal_effective_start"],
+        row["v023_signal_evaluation_end"],
+        row["v023_signal_artifact_type"],
+        row["v023_signal_artifact_key"],
+        row["v023_signal_artifact_status"],
+    )
+    requested_start = date.fromisoformat(cast(str, row["requested_range"]["start"]))
+    requested_end = date.fromisoformat(cast(str, row["requested_range"]["end"]))
+    if signal_pinned and (
+        any(item is None for item in signal_fields)
+        or row["v023_signal_graph_id"] != row["compiled_research_graph_id"]
+        or row["v023_signal_artifact_type"] != "v023_signal_view_materialization"
+        or row["v023_signal_artifact_key"] != row["v023_signal_cache_key"]
+        or row["v023_signal_artifact_status"] != "published"
+        or row["v023_signal_count"] < 1
+        or not re.fullmatch(r"[0-9a-f]{64}", row["v023_signal_cache_key"])
+        or row["v023_signal_requested_start"] > requested_start
+        or row["v023_signal_effective_start"] > requested_start
+        or row["v023_signal_evaluation_end"] != requested_end
+    ):
+        raise V022RuntimeContractError(
+            "v023_signal_materialization_binding_invalid",
+            "Aggregation Work lacks its exact published v0.23 Signal materialization",
+        )
+    if not signal_pinned and any(item is not None for item in signal_fields):
+        raise V022RuntimeContractError(
+            "v023_signal_materialization_binding_invalid",
+            "Aggregation Work has a partial v0.23 Signal materialization binding",
         )
     if (
         row["aggregation_binding_disposition"] != "executed"
@@ -2277,6 +2489,7 @@ def _validate_aggregation_run_lineage(
     target_version_artifact_id: uuid.UUID | None = None,
     training_preset_version_artifact_id: uuid.UUID | None = None,
     ensemble_spec_artifact_id: uuid.UUID | None = None,
+    v023_signal_materialization_artifact_id: uuid.UUID | None = None,
 ) -> None:
     dependencies = connection.execute(
         text(
@@ -2297,6 +2510,15 @@ def _validate_aggregation_run_lineage(
         },
     }
     next_ordinal = len(inputs) + 1
+    if v023_signal_materialization_artifact_id is not None:
+        expected.add(
+            (
+                v023_signal_materialization_artifact_id,
+                "v023_signal_materialization",
+                next_ordinal,
+            )
+        )
+        next_ordinal += 1
     if target_version_artifact_id is not None:
         expected.add((target_version_artifact_id, "target_version", next_ordinal))
         next_ordinal += 1
@@ -2371,6 +2593,44 @@ def _suite_cohort_decision_dates(
             "Aggregation Work requires nonempty frozen Cohort decision dates",
         )
     return decision_dates
+
+
+def _execution_context_known_at_by_date(
+    connection: Connection,
+    *,
+    compiled_execution_data_context_id: uuid.UUID,
+    decision_dates: frozenset[date],
+) -> Mapping[date, datetime]:
+    rows = connection.execute(
+        text(
+            """
+            SELECT session.session_date,session.close_at_utc
+              FROM workspace.v022_compiled_execution_data_input input
+              JOIN catalog.calendar_session session
+                ON session.calendar_version_id=input.calendar_version_id
+             WHERE input.compiled_execution_data_context_id=:context
+               AND input.input_key='canonical_market_bars'
+               AND session.session_date = ANY(:decision_dates)
+             ORDER BY session.session_date
+            """
+        ),
+        {
+            "context": compiled_execution_data_context_id,
+            "decision_dates": list(decision_dates),
+        },
+    ).mappings().all()
+    known_at = {
+        cast(date, row["session_date"]): cast(datetime, row["close_at_utc"]).astimezone(
+            UTC
+        )
+        for row in rows
+    }
+    if set(known_at) != set(decision_dates):
+        raise V022RuntimeDataError(
+            "aggregation_decision_close_times_incomplete",
+            "Execution calendar does not cover every frozen decision session",
+        )
+    return known_at
 
 
 def _execution_context_asset_keys(

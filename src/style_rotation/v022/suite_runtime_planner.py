@@ -477,6 +477,24 @@ def build_suite_runtime_preflight(
     for aggregation in sorted(
         aggregations.values(), key=lambda item: str(item.compiled_aggregation_instance_id)
     ):
+        if facts.v023_signal_materialization is not None:
+            supported_v023_implementations = {
+                "style_rotation.v022.aggregation.single_signal_identity_v1",
+                "style_rotation.v022.aggregation.flat_equal_weight_mean_v1",
+            }
+            if (
+                aggregation.execution_mode != "deterministic"
+                or aggregation.implementation_key not in supported_v023_implementations
+                or (
+                    aggregation.implementation_key
+                    == "style_rotation.v022.aggregation.single_signal_identity_v1"
+                    and facts.v023_signal_materialization.signal_count != 1
+                )
+            ):
+                _fail(
+                    "v023_signal_aggregation_route_unsupported",
+                    "Pinned v0.23 Signal Views require identity or flat deterministic aggregation",
+                )
         if not aggregation.inputs:
             _fail(
                 "v022_aggregation_input_set_empty",
@@ -614,6 +632,16 @@ def build_suite_runtime_preflight(
                 for member in aggregation.ensemble_members
             ],
             "ordered_input_manifests": input_semantics,
+            "v023_signal_materialization_artifact_id": (
+                str(facts.v023_signal_materialization.artifact_id)
+                if facts.v023_signal_materialization is not None
+                else None
+            ),
+            "v023_signal_materialization_cache_key": (
+                facts.v023_signal_materialization.cache_key
+                if facts.v023_signal_materialization is not None
+                else None
+            ),
             "output_payload_contract_version_id": str(
                 aggregation.output_payload_contract_version_id
             ),

@@ -757,11 +757,22 @@ def test_work_identity_is_reusable_across_suite_plan_identity() -> None:
 
 def test_signal_materialization_pin_changes_run_and_plan_identity() -> None:
     facts = _facts()
-    baseline = build_suite_runtime_preflight(_request(), facts)
+    routable_facts = replace(
+        facts,
+        aggregations=(
+            replace(
+                facts.aggregations[0],
+                implementation_key=(
+                    "style_rotation.v022.aggregation.single_signal_identity_v1"
+                ),
+            ),
+        ),
+    )
+    baseline = build_suite_runtime_preflight(_request(), routable_facts)
     pinned = build_suite_runtime_preflight(
         _request(),
         replace(
-            facts,
+            routable_facts,
             v023_signal_materialization=V023SignalMaterializationPin(
                 artifact_id=_id("v023-signal-materialization"),
                 cache_key=HASH_D,
@@ -772,6 +783,15 @@ def test_signal_materialization_pin_changes_run_and_plan_identity() -> None:
 
     assert pinned.run_fingerprint != baseline.run_fingerprint
     assert pinned.plan_fingerprint != baseline.plan_fingerprint
+    baseline_aggregation = next(
+        item for item in baseline.work if item.occurrence_kind == "aggregation"
+    )
+    pinned_aggregation = next(
+        item for item in pinned.work if item.occurrence_kind == "aggregation"
+    )
+    assert pinned_aggregation.execution_fingerprint != (
+        baseline_aggregation.execution_fingerprint
+    )
 
 
 def test_verified_facts_loader_uses_only_read_queries_and_never_latest_fallback(

@@ -12,6 +12,7 @@ from datetime import date
 from pathlib import Path
 from typing import cast
 
+import pandas as pd
 from sqlalchemy import Engine, text
 
 from style_rotation.core.canonical import sha256_hexdigest
@@ -255,6 +256,53 @@ def publish_graph_signal_materialization(
         }:
             raise ValueError("Graph Signal materialization binding identity collision")
     return publication.artifact_id
+
+
+def load_verified_signal_panel(*, cache_root: Path, cache_key: str) -> pd.DataFrame:
+    """Load one byte-verified Signal materialization in its frozen column order."""
+
+    target = cache_root / cache_key[:2] / cache_key
+    manifest = _read_verified_manifest(target, cache_key)
+    if manifest is None:
+        raise ValueError("Signal View cache is absent or failed byte verification")
+    signal_ids = manifest.get("signal_view_ids")
+    partitions = manifest.get("partitions")
+    if (
+        not isinstance(signal_ids, list)
+        or not signal_ids
+        or len(signal_ids) != len(set(signal_ids))
+        or not all(isinstance(item, str) and item for item in signal_ids)
+        or not isinstance(partitions, list)
+        or not partitions
+    ):
+        raise ValueError("Signal View Manifest schema is malformed")
+    expected_columns = ("session_date", "asset_id", *signal_ids)
+    frames: list[pd.DataFrame] = []
+    for partition in partitions:
+        if not isinstance(partition, dict) or not isinstance(
+            partition.get("relative_path"), str
+        ):
+            raise ValueError("Signal View partition identity is malformed")
+        frame = pd.read_parquet(target / partition["relative_path"])
+        if tuple(frame.columns) != expected_columns:
+            raise ValueError("Signal View payload columns differ from its Manifest")
+        if len(frame) != partition.get("row_count"):
+            raise ValueError("Signal View partition row count differs from its Manifest")
+        frames.append(frame)
+    panel = pd.concat(frames, ignore_index=True)
+    if len(panel) != manifest.get("row_count"):
+        raise ValueError("Signal View row count differs from its Manifest")
+    panel["session_date"] = pd.to_datetime(panel["session_date"])
+    panel["asset_id"] = panel["asset_id"].astype(str)
+    if panel.duplicated(["session_date", "asset_id"]).any():
+        raise ValueError("Signal View payload contains duplicate Asset/session rows")
+    for signal_id in signal_ids:
+        panel[signal_id] = pd.to_numeric(panel[signal_id], errors="coerce").astype(
+            "float64"
+        )
+    return panel.sort_values(["session_date", "asset_id"], kind="stable").reset_index(
+        drop=True
+    )
 
 
 def _read_verified_manifest(target: Path, cache_key: str) -> dict[str, object] | None:

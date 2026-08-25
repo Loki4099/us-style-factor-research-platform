@@ -19,6 +19,7 @@ from style_rotation.v023.factor_payload_adapter import (
 from style_rotation.v023.market_input_adapter import MarketInputBatch
 from style_rotation.v023.signal_view_materialization import (
     SignalViewMaterializationService,
+    load_verified_signal_panel,
 )
 from style_rotation.v023.signal_views import (
     CrossSectionalRankStep,
@@ -138,6 +139,16 @@ def test_materializer_projects_selected_outputs_partitions_and_reuses(tmp_path) 
         signal.signal_view_id,
     ]
     assert set(signal_payload["asset_id"]) == {str(UUID(int=12)), str(UUID(int=13))}
+    verified_signal_panel = load_verified_signal_panel(
+        cache_root=tmp_path / "signals",
+        cache_key=first_signals.cache_key,
+    )
+    assert tuple(verified_signal_panel.columns) == (
+        "session_date",
+        "asset_id",
+        signal.signal_view_id,
+    )
+    assert len(verified_signal_panel) == first_signals.row_count
 
 
 def test_materializer_supports_context_axis_with_explicit_bindings(tmp_path) -> None:
