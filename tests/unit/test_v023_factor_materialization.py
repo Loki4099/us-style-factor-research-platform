@@ -12,6 +12,7 @@ from style_rotation.v023.factor_materialization import (
     FactorMaterializationRequest,
     FactorMaterializationService,
 )
+from style_rotation.v023.factor_payload_adapter import load_ordered_factor_panel
 from style_rotation.v023.market_input_adapter import MarketInputBatch
 
 
@@ -77,6 +78,13 @@ def test_materializer_projects_selected_outputs_partitions_and_reuses(tmp_path) 
         "core.total_return.w5",
         "qlib.v0_9_7.KMID",
     ]
+    panel = load_ordered_factor_panel(
+        first,
+        ordered_definition_ids=request.definition_ids,
+    )
+    assert list(panel.columns) == list(request.definition_ids)
+    assert panel.index.names == ["session_date", "asset_id"]
+    assert all(dtype == "float64" for dtype in panel.dtypes.astype(str))
 
 
 def test_materializer_supports_context_axis_with_explicit_bindings(tmp_path) -> None:
