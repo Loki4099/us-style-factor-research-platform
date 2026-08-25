@@ -1,0 +1,68 @@
+{
+  "schema_version": "v0.23.factor_payload_contracts.v1",
+  "catalog_version": "0.23.0",
+  "status": "wp1_candidate",
+  "contracts": [
+    {
+      "contract_key": "factor_numeric_decimal_q18_v1",
+      "semantic_role": "canonical_research_factor",
+      "dtype": "decimal(38,18)",
+      "entity_axis": "asset_panel",
+      "primary_key": ["session_date", "asset_id", "definition_id"],
+      "canonical_order": ["session_date", "asset_id", "definition_id"],
+      "missing_allowed": true,
+      "missing_reason_required": true,
+      "nan_and_infinity_allowed": false,
+      "rounding": "ROUND_HALF_EVEN_at_persistence_boundary",
+      "aggregation_ready": true
+    },
+    {
+      "contract_key": "model_feature_numeric_float64_v1",
+      "semantic_role": "ordered_nullable_model_feature",
+      "dtype": "float64",
+      "entity_axis": "asset_panel",
+      "primary_key": ["session_date", "asset_id", "feature_ordinal"],
+      "canonical_order": ["session_date", "asset_id", "feature_ordinal"],
+      "missing_allowed": true,
+      "missing_reason_required": false,
+      "nan_represents_missing": true,
+      "positive_and_negative_infinity_allowed": false,
+      "quantize_before_model_input": false,
+      "aggregation_ready": true,
+      "training_preprocessing_scope": "train_fold_only"
+    },
+    {
+      "contract_key": "context_numeric_float64_v1",
+      "semantic_role": "reference_or_cross_section_context",
+      "dtype": "float64",
+      "entity_axis": "reference_series_or_cross_section_context",
+      "primary_key": ["session_date", "definition_id"],
+      "canonical_order": ["session_date", "definition_id"],
+      "missing_allowed": true,
+      "nan_represents_missing": true,
+      "positive_and_negative_infinity_allowed": false,
+      "implicit_broadcast_to_asset_panel": false,
+      "aggregation_ready": false
+    },
+    {
+      "contract_key": "signal_state_v1",
+      "semantic_role": "parameterized_stage3_state_or_event",
+      "dtype": "decimal(38,18)_or_boolean_or_event",
+      "entity_axis": "asset_panel",
+      "primary_key": ["decision_date", "asset_id", "compiled_signal_identity"],
+      "canonical_order": ["decision_date", "asset_id", "compiled_signal_identity"],
+      "missing_allowed": true,
+      "compiled_identity_required": true,
+      "fixed_legacy_signal_id_allowed": false,
+      "aggregation_ready": true
+    }
+  ],
+  "encoding": {
+    "media_type": "application/vnd.apache.parquet",
+    "compression": "zstd",
+    "writer": "pyarrow-23",
+    "dictionary_encoding": false,
+    "partition_keys": ["definition_namespace", "coverage_year"],
+    "nullable_float64_round_trip": "preserve_value_bits_and_missing_mask"
+  }
+}

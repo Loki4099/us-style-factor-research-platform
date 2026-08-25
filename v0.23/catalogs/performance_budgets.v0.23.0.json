@@ -1,0 +1,73 @@
+{
+  "schema_version": "v0.23.factor_runtime_budgets.v1",
+  "catalog_version": "0.23.0",
+  "status": "wp0_frozen",
+  "progress_heartbeat_seconds_max": 30,
+  "budgets": [
+    {
+      "scenario": "etf_exact20_single_fixed_window_kernel",
+      "shape": {"assets": 20, "sessions": 5238, "selected_outputs": 1},
+      "wall_p95_seconds_max": 1,
+      "peak_rss_bytes_max": 1073741824,
+      "durable_bytes_max": 67108864,
+      "temporary_bytes_max": 268435456,
+      "durable_object_count_max": 64
+    },
+    {
+      "scenario": "etf_exact20_all_alpha157_cold",
+      "shape": {"assets": 20, "sessions": 5238, "selected_outputs": 157},
+      "wall_p95_seconds_max": 60,
+      "peak_rss_bytes_max": 4294967296,
+      "durable_bytes_max": 1073741824,
+      "temporary_bytes_max": 4294967296,
+      "durable_object_count_max": 512
+    },
+    {
+      "scenario": "etf_exact20_all_alpha157_warm_resolve",
+      "shape": {"assets": 20, "sessions": 5238, "selected_outputs": 157},
+      "wall_p95_seconds_max": 5,
+      "peak_rss_bytes_max": 1073741824,
+      "durable_bytes_max": 1073741824,
+      "temporary_bytes_max": 268435456,
+      "durable_object_count_max": 512
+    },
+    {
+      "scenario": "full_stock_panel_single_factor_cold",
+      "shape": {"assets": "formal_pit_universe", "selected_outputs": 1},
+      "wall_p95_seconds_max": 120,
+      "peak_rss_bytes_max": 4294967296,
+      "durable_bytes_max": 1073741824,
+      "temporary_bytes_max": 4294967296,
+      "durable_object_count_max": 1024
+    },
+    {
+      "scenario": "full_stock_panel_all_alpha157_stress",
+      "shape": {"assets": "formal_pit_universe", "selected_outputs": 157},
+      "wall_p95_seconds_max": 2700,
+      "peak_rss_bytes_max": 8589934592,
+      "durable_bytes_max": 17179869184,
+      "temporary_bytes_max": 34359738368,
+      "durable_object_count_max": 4096,
+      "partitioned": true,
+      "resumable": true,
+      "default_interactive_path": false
+    }
+  ],
+  "catalog_publication_object_count_max": 2048,
+  "measurement_contract": {
+    "record_separately": [
+      "cold_wall_seconds",
+      "warm_wall_seconds",
+      "resume_wall_seconds",
+      "cpu_seconds",
+      "peak_rss_bytes",
+      "bytes_read",
+      "durable_bytes",
+      "temporary_bytes",
+      "cache_hits",
+      "cache_misses",
+      "durable_object_count"
+    ],
+    "failure_policy": "budget breach fails the release gate; it does not silently reduce outputs"
+  }
+}

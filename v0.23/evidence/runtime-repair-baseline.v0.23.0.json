@@ -1,18 +1,18 @@
 {
-  "baseline_id": "v023-runtime-repair-wp0-20260823",
+  "baseline_id": "v023-runtime-repair-wp0-main-20260825",
   "baseline_schema_version": "v0.23-runtime-repair-baseline-1",
-  "frozen_at": "2026-08-23T00:00:00+08:00",
+  "frozen_at": "2026-08-25T00:00:00+08:00",
   "source": {
-    "branch": "v0.2-rebuild",
-    "commit": "0f12a8a12dae27632742c699660368a0b67cbd72",
+    "branch": "main",
+    "commit": "c624616916cac8486a1111591c5ce124a0fc89d5",
     "working_tree_policy": "preserve_preexisting_user_changes",
     "network_policy": "offline"
   },
   "immutable_files": [
     {
       "path": "v0.22/catalogs/processing/legacy_parity.v0.22.2.json",
-      "bytes": 236087,
-      "sha256": "84be71256f8e47c12eec87c963cdc2ca4d8aa6e223ce260d2a72cc59a8e7732b"
+      "bytes": 229076,
+      "sha256": "09ed9d8f20f08a8657166d0179b16633fc1969a2d23ab9abbfa0454dbc7cf452"
     },
     {
       "path": "v0.22/catalogs/aggregation/deterministic.v0.22.1.json",
@@ -51,13 +51,13 @@
     },
     {
       "path": "v0.22/m5/model-parity-evidence.v0.22.0.json",
-      "bytes": 118425,
-      "sha256": "97285bea7104029a3971b835b40531d0fd44a8224b2175dce1e0226414e46372"
+      "bytes": 115132,
+      "sha256": "0fbf518a83c737899361719fadd6e4837f0023f4c0b0dcb849597c2807af79c9"
     },
     {
       "path": "v0.22/m5/strategy-defense-product-parity-evidence.v0.22.0.json",
-      "bytes": 5048,
-      "sha256": "add558e24898e0ad61bb5edd8925143ded54a7bf991a322597c3b8f9e05cb732"
+      "bytes": 4920,
+      "sha256": "7b950d314ab373dd22fd43e61a14de42046e25784f74fe9ad3b0b52d891e1615"
     },
     {
       "path": "v0.23/evidence/processing-realized-volatility-baseline.v0.23.0.json",

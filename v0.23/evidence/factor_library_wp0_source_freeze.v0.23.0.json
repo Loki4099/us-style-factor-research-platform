@@ -1,0 +1,68 @@
+{
+  "schema_version": "v0.23.factor_library_wp0_source_freeze.v1",
+  "status": "passed",
+  "as_of": "2026-08-25",
+  "sources": [
+    {
+      "source_key": "bird_v022_processing_oracle",
+      "path": "v0.22/catalogs/processing/legacy_parity.v0.22.2.json",
+      "sha256": "09ed9d8f20f08a8657166d0179b16633fc1969a2d23ab9abbfa0454dbc7cf452",
+      "expected_nodes": 80,
+      "expected_outputs": 82,
+      "role": "current core factor and legacy signal migration oracle"
+    },
+    {
+      "source_key": "momentum_factor_definition_registry",
+      "path": "../FactorMachineLearning/MomentumRversionMethod/config/research/cross_sectional_alpha/factor_definition_registry.csv",
+      "sha256": "9421c3e623003c4f03f26e16dc6b6a5c2a2925aa79a325c7e07fb6e66db93649",
+      "role": "canonical definition and PIT/evidence metadata source"
+    },
+    {
+      "source_key": "momentum_xa01_actual_factor_registry",
+      "path": "../FactorMachineLearning/MomentumRversionMethod/config/experiments/xa01/factor_registry.csv",
+      "sha256": "8480676445aa0903753f3b575caf23fa4fb781106c4391a3043d3ce3ae37d688",
+      "role": "actually-tested market factor selection"
+    },
+    {
+      "source_key": "momentum_xa01_prereg_lock",
+      "path": "../FactorMachineLearning/MomentumRversionMethod/config/experiments/xa01/PREREG_LOCK.json",
+      "sha256": "2051160be4674f0bde8192fc659e17d5ec1e728046468c91abe1e9c91705c20c",
+      "role": "experiment definition freeze"
+    },
+    {
+      "source_key": "momentum_xa01_publication_manifest",
+      "path": "../FactorMachineLearning/MomentumRversionMethod/results/published/cross_sectional_alpha/XA01/publication_manifest.json",
+      "sha256": "11ebd3093eb40a438f882f64a85fcb7dda219636b00696a7b18af745fb7de18f",
+      "role": "published experiment evidence identity"
+    },
+    {
+      "source_key": "momentum_xa01_signal_summary",
+      "path": "../FactorMachineLearning/MomentumRversionMethod/results/published/cross_sectional_alpha/XA01/signal_summary.csv",
+      "sha256": "e00608f2c2e94a8dbbf411eaea2ce30f92af750619a2f1fb11c1625662974d1",
+      "role": "published factor output summary oracle"
+    },
+    {
+      "source_key": "qlib_alpha158_loader",
+      "upstream": "https://github.com/microsoft/qlib/blob/v0.9.7/qlib/contrib/data/loader.py",
+      "revision": "da920b7f954f48ab1bb64117c976710de198373e",
+      "local_path": "v0.23/evidence/qlib_loader.v0.9.7.source.txt",
+      "sha256": "814b7f7ab3d418ae3c87ce352220080b239eba2670eac9e38376b794be4075cb",
+      "license": "MIT; Copyright Microsoft Corporation",
+      "role": "official Alpha158 name, order and formula oracle"
+    },
+    {
+      "source_key": "qlib_operator_semantics",
+      "upstream": "https://github.com/microsoft/qlib/blob/v0.9.7/qlib/data/ops.py",
+      "revision": "da920b7f954f48ab1bb64117c976710de198373e",
+      "local_path": "v0.23/evidence/qlib_ops.v0.9.7.source.txt",
+      "sha256": "6f648355725a85a9f17528d864281fc065f8a4f887261a9909f7495d5db42760",
+      "license": "MIT; Copyright Microsoft Corporation",
+      "role": "official rolling, rank, regression and missing-value semantic oracle"
+    }
+  ],
+  "source_policy": {
+    "upstream_drift_allowed": false,
+    "hash_mismatch_action": "fail_closed",
+    "evidence_claim": "source identity only; research validity is reported separately"
+  }
+}

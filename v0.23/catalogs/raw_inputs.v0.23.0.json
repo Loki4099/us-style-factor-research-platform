@@ -1,0 +1,57 @@
+{
+  "schema_version": "v0.23.raw_input_catalog.v1",
+  "catalog_version": "0.23.0",
+  "status": "wp1_candidate",
+  "catalog_epoch": "retrospective_adjustment_v3",
+  "calendar": "XNYS",
+  "known_at": "completed_session_close",
+  "adjustment_claim": "retrospective_research_only_not_historical_corporate_action_pit",
+  "raw_inputs": [
+    {"input_key": "open_raw", "source": "data.daily_bar.open_raw", "dtype": "decimal", "unit": "price", "axis": "asset_panel", "formula": "provider raw session open", "materialized": true},
+    {"input_key": "high_raw", "source": "data.daily_bar.high_raw", "dtype": "decimal", "unit": "price", "axis": "asset_panel", "formula": "provider raw session high", "materialized": true},
+    {"input_key": "low_raw", "source": "data.daily_bar.low_raw", "dtype": "decimal", "unit": "price", "axis": "asset_panel", "formula": "provider raw session low", "materialized": true},
+    {"input_key": "close_raw", "source": "data.daily_bar.close_raw", "dtype": "decimal", "unit": "price", "axis": "asset_panel", "formula": "provider raw session close", "materialized": true},
+    {"input_key": "open_adj", "source": "data.daily_bar.open_adj", "dtype": "decimal", "unit": "adjusted_price", "axis": "asset_panel", "formula": "open_raw*adjustment_factor", "materialized": true},
+    {"input_key": "high_adj", "source": "data.daily_bar.high_adj", "dtype": "decimal", "unit": "adjusted_price", "axis": "asset_panel", "formula": "high_raw*adjustment_factor", "materialized": true},
+    {"input_key": "low_adj", "source": "data.daily_bar.low_adj", "dtype": "decimal", "unit": "adjusted_price", "axis": "asset_panel", "formula": "low_raw*adjustment_factor", "materialized": true},
+    {"input_key": "close_adj", "source": "data.daily_bar.close_adj", "dtype": "decimal", "unit": "adjusted_price", "axis": "asset_panel", "formula": "retrospective total-return adjusted close", "materialized": true},
+    {"input_key": "close_split_adjusted", "source": "derived_stage0", "dtype": "decimal", "unit": "split_adjusted_price", "axis": "asset_panel", "formula": "close_raw*reverse_grouped_split_factor; cash distributions excluded", "materialized": false},
+    {"input_key": "adjustment_factor", "source": "data.daily_bar.adjustment_factor", "dtype": "decimal", "unit": "ratio", "axis": "asset_panel", "formula": "close_adj/close_raw", "materialized": true},
+    {"input_key": "volume_provider_split_normalized", "source": "data.daily_bar.volume_raw", "dtype": "int64", "unit": "shares", "axis": "asset_panel", "formula": "provider share volume after provider split normalization", "materialized": true},
+    {"input_key": "volume_qlib_adjusted", "source": "derived_stage0", "dtype": "float64", "unit": "adjusted_shares", "axis": "asset_panel", "formula": "volume_provider_split_normalized/adjustment_factor", "materialized": false},
+    {"input_key": "cash_dividend", "source": "data.corporate_action", "dtype": "decimal", "unit": "currency", "axis": "asset_panel", "formula": "qualified provider cash dividend action", "materialized": true},
+    {"input_key": "capital_gain_distribution", "source": "data.v023_capital_gain_distribution", "dtype": "decimal", "unit": "currency", "axis": "asset_panel", "formula": "qualified provider capital-gain distribution action", "materialized": true},
+    {"input_key": "split_ratio", "source": "data.corporate_action", "dtype": "decimal", "unit": "ratio", "axis": "asset_panel", "formula": "qualified provider split action", "materialized": true}
+  ],
+  "reference_inputs": [
+    {"input_key": "SPY.close_adj", "source": "data.daily_bar.close_adj", "subject": "SPY", "join": "exact_xnys_session", "forward_fill": false, "staleness_sessions": 0},
+    {"input_key": "SPY.close_raw", "source": "data.daily_bar.close_raw", "subject": "SPY", "join": "exact_xnys_session", "forward_fill": false, "staleness_sessions": 0},
+    {"input_key": "SPY.volume_provider_split_normalized", "source": "data.daily_bar.volume_raw", "subject": "SPY", "join": "exact_xnys_session", "forward_fill": false, "staleness_sessions": 0},
+    {"input_key": "RSP.close_adj", "source": "data.daily_bar.close_adj", "subject": "RSP", "join": "exact_xnys_session", "forward_fill": false, "staleness_sessions": 0},
+    {"input_key": "VIX.close_raw", "source": "data.daily_bar.close_raw", "subject": "VIX", "join": "exact_xnys_session", "forward_fill": false, "staleness_sessions": 0},
+    {"input_key": "FRED.DGS10", "source": "data.rate_observation", "subject": "DGS10", "join": "available_session_asof", "publication_lag_xnys_sessions": 1, "staleness_sessions": 5},
+    {"input_key": "FRED.DGS3MO", "source": "data.rate_observation", "subject": "DGS3MO", "join": "available_session_asof", "publication_lag_xnys_sessions": 1, "staleness_sessions": 5},
+    {"input_key": "FRED.DGS2", "source": "data.rate_observation", "subject": "DGS2", "join": "available_session_asof", "publication_lag_xnys_sessions": 1, "staleness_sessions": 5},
+    {"input_key": "eligible_universe.membership", "source": "catalog.universe_history", "subject": "compiled_universe", "join": "membership_asof_signal_close", "forward_fill": false},
+    {"input_key": "eligible_universe.log_return_1d", "source": "derived_stage1_over_pit_membership", "subject": "compiled_universe", "join": "membership_asof_signal_close", "forward_fill": false}
+  ],
+  "forbidden_inputs": ["vwap", "vwap_proxy", "causal_split_adjusted_price"],
+  "runtime_contract": {
+    "all_visible_inputs_must_be_dispatchable": true,
+    "unknown_input_action": "fail_closed",
+    "implicit_aliases": false,
+    "legacy_adjusted_close_alias": {"status": "deprecated_read_only", "canonical": "close_adj"},
+    "volume_identity_substitution_allowed": false
+  },
+  "source_adapter_oracle": {
+    "identity": "qlib_yahoo_normalization_v0_9_7_oracle_b",
+    "separate_from_formula_oracle": true,
+    "rules": [
+      "adjustment factor is forward-filled only inside one asset after a valid factor observation",
+      "OHLC are multiplied by adjustment_factor",
+      "volume_provider_split_normalized is divided by adjustment_factor",
+      "zero-volume session handling is explicit and tested",
+      "normalization scale is independent from formula parity"
+    ]
+  }
+}
