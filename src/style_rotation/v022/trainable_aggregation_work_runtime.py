@@ -865,6 +865,7 @@ def load_trainable_aggregation_work(
             factor_panel=factor_panel,
             ordered_definition_ids=ordered_feature_keys,
             cache_key=cache_key,
+            effective_start=materialization.effective_start,
             security_keys=context.asset_keys,
             legacy_asset_id_by_security_id=legacy_asset_id_by_security_id,
             cohort_sessions=cohort_sessions,
@@ -938,6 +939,7 @@ def _v023_factor_feature_inputs(
     factor_panel: pd.DataFrame,
     ordered_definition_ids: tuple[str, ...],
     cache_key: str,
+    effective_start: date,
     security_keys: Mapping[uuid.UUID, str],
     legacy_asset_id_by_security_id: Mapping[uuid.UUID, uuid.UUID | None],
     cohort_sessions: tuple[date, ...],
@@ -981,20 +983,31 @@ def _v023_factor_feature_inputs(
         raise TrainableAggregationError(
             "Factor panel contains an Asset outside the frozen Security projection"
         ) from error
-    expected_identities = {
+    expected_materialized_identities = {
         (session, security_id)
         for session in cohort_sessions
+        if session >= effective_start
         for security_id in security_keys
     }
     actual_identities = set(
         zip(reset["session_date"], reset["security_id"], strict=True)
     )
-    if actual_identities != expected_identities or len(reset) != len(
-        expected_identities
+    if actual_identities != expected_materialized_identities or len(reset) != len(
+        expected_materialized_identities
     ):
         raise TrainableAggregationError(
             "Factor panel does not cover the exact frozen Cohort/Security grid"
         )
+    ordered_security_ids = tuple(sorted(security_keys, key=str))
+    full_index = pd.MultiIndex.from_product(
+        (cohort_sessions, ordered_security_ids),
+        names=("session_date", "security_id"),
+    )
+    reset = (
+        reset.set_index(["session_date", "security_id"])
+        .reindex(full_index)
+        .reset_index()
+    )
     reset["security_id_text"] = reset["security_id"].map(str)
     reset = reset.sort_values(
         ["session_date", "security_id_text"], kind="stable"
@@ -1018,6 +1031,13 @@ def _v023_factor_feature_inputs(
         points: list[SignalManifestPoint | None] = []
         for (session, security_id), value in zip(identities, values, strict=True):
             present = bool(np.isfinite(value))
+            missing_reason = None
+            if not present:
+                missing_reason = (
+                    "v023_factor_warmup"
+                    if session < effective_start
+                    else "v023_factor_missing"
+                )
             points.append(
                 SignalManifestPoint(
                     asset_id=security_id,
@@ -1026,7 +1046,7 @@ def _v023_factor_feature_inputs(
                     signal_value=Decimal(str(value)) if present else None,
                     known_at=decision_cutoff_at_by_date[session],
                     input_revision=revision,
-                    missing_reason=None if present else "v023_factor_missing",
+                    missing_reason=missing_reason,
                 )
             )
         result.append(

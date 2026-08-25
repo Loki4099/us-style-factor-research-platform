@@ -1884,6 +1884,16 @@ def _load_runtime_aggregations(
             (item for item in expected_axes if item[0] == v2_row["member_ordinal"]),
             None,
         )
+        local_target_key = (
+            _local_aggregation_axis_key(instance_row["family_key"], axis[1])
+            if axis is not None
+            else None
+        )
+        local_training_preset_key = (
+            _local_aggregation_axis_key(instance_row["family_key"], axis[2])
+            if axis is not None
+            else None
+        )
         if (
             axis is None
             or v2_row["artifact_type"] != "v023_compiled_aggregation_v2"
@@ -1896,8 +1906,8 @@ def _load_runtime_aggregations(
             or len(document.ordered_definition_ids)
             != v2_row["ordered_definition_count"]
             or document.family_key != instance_row["family_key"]
-            or document.target_key != axis[1]
-            or document.training_preset_key != axis[2]
+            or document.target_key != local_target_key
+            or document.training_preset_key != local_training_preset_key
         ):
             _fail(
                 "v023_aggregation_v2_binding_invalid",
@@ -3034,6 +3044,15 @@ def _unique_by_id[T, K](
 
 def _is_hash(value: str) -> bool:
     return len(value) == 64 and all(character in "0123456789abcdef" for character in value)
+
+
+def _local_aggregation_axis_key(family_key: str, stored_key: str | None) -> str | None:
+    if stored_key is None:
+        return None
+    prefix = f"{family_key}__"
+    if not stored_key.startswith(prefix) or len(stored_key) == len(prefix):
+        return None
+    return stored_key[len(prefix) :]
 
 
 def _fail(reason: str, message: str, **details: object) -> NoReturn:

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import uuid
 from datetime import UTC, date, datetime, timedelta
@@ -10,7 +11,7 @@ from typing import Literal
 
 import pytest
 from sqlalchemy import Engine, text
-from sqlalchemy.engine import make_url
+from sqlalchemy.engine import Connection, make_url
 
 from style_rotation.api.app import _production_graph_suite_commands
 from style_rotation.api.query import ArtifactQueryService
@@ -34,7 +35,7 @@ from style_rotation.data.service import (
     SourceSnapshotService,
     publish_data_contracts,
 )
-from style_rotation.lineage.service import ArtifactService
+from style_rotation.lineage.service import ArtifactService, DependencyInput
 from style_rotation.persistence.database import reset_database
 from style_rotation.persistence.session import create_postgres_engine
 from style_rotation.v022 import workspace_context
@@ -98,6 +99,8 @@ from style_rotation.v022.yahoo_ingestion import (
     YahooIngestionPlanSpec,
     load_yahoo_equity_contract,
 )
+from style_rotation.v023.aggregation_v2 import publish_aggregation_v2_catalog
+from style_rotation.v023.publication import publish_factor_library_and_packs
 
 pytestmark = pytest.mark.integration
 DATABASE_URL = os.getenv("STYLE_ROTATION_TEST_DATABASE_URL")
@@ -994,6 +997,221 @@ def test_candidate_catalog_runs_one_exact_supervised_aggregation(
         engine.dispose()
 
 
+@pytest.mark.skipif(not DATABASE_URL, reason="STYLE_ROTATION_TEST_DATABASE_URL is not set")
+def test_v023_supervised_factor_panel_canary_completes_without_legacy_nodes(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert DATABASE_URL is not None
+    database_name = make_url(DATABASE_URL).database
+    assert database_name is not None
+    reset_database(DATABASE_URL, database_name, "test")
+    engine = create_postgres_engine(DATABASE_URL)
+    try:
+        cohort_id, security_ids, evaluation_start, evaluation_end = (
+            _publish_trainable_runtime_inputs(engine, frequency="weekly")
+        )
+        _patch_fixture_active_identity(engine, monkeypatch, cohort_id)
+        publish_catalog_release(engine, CANDIDATE_MANIFEST, context=CATALOG_CONTEXT)
+        publish_factor_library_and_packs(engine)
+        publish_aggregation_v2_catalog(engine)
+        drafts = GraphDraftService(
+            engine, GraphWorkspacePreviewService.from_manifest(CANDIDATE_MANIFEST)
+        )
+        selected = drafts.create(
+            researcher_key="runtime_v023_supervised_canary",
+            draft_key="runtime_v023_supervised_canary",
+            name="v0.23 supervised Factor panel canary",
+            idempotency_key=uuid.uuid4(),
+            asset_context_key=ETF_ASSET_CONTEXT,
+            data_input_keys=("canonical_market_bars",),
+            frequency="weekly",
+        )
+        events: tuple[tuple[str, dict[str, object]], ...] = (
+            (
+                "set_asset_selection",
+                {"security_ids": [str(item) for item in security_ids]},
+            ),
+            (
+                "batch_select_feature_occurrences",
+                {
+                    "occurrences": [
+                        {
+                            "feature_key": "return_continuation__w120",
+                            "stage_no": 3,
+                        }
+                    ]
+                },
+            ),
+            (
+                "set_v023_feature_selection",
+                {
+                    "asset_type": "etf",
+                    "pack_keys": ["core_technical_28"],
+                    "explicit_definition_ids": [],
+                    "broadcast_context": False,
+                },
+            ),
+            (
+                "select_aggregation_family",
+                {"family_key": "ols_cross_sectional_regression"},
+            ),
+            (
+                "deselect_aggregation_family",
+                {"family_key": "flat_equal_weight_mean"},
+            ),
+            (
+                "set_aggregation_targets",
+                {
+                    "family_key": "ols_cross_sectional_regression",
+                    "target_keys": ["forward_rank_h5"],
+                },
+            ),
+            (
+                "set_aggregation_training_presets",
+                {
+                    "family_key": "ols_cross_sectional_regression",
+                    "preset_keys": ["expanding_daily_ols_v1"],
+                },
+            ),
+            (
+                "set_strategy_parameter_presets",
+                {
+                    "strategy_key": "cross_section_rank_top_k_parity",
+                    "preset_keys": ["k2"],
+                },
+            ),
+            ("select_defense", {"defense_key": "none"}),
+        )
+        for event_type, event in events:
+            selected = drafts.apply_event(
+                selected.graph_draft_id,
+                expected_revision=selected.revision,
+                actor_key="runtime_v023_supervised_canary",
+                idempotency_key=uuid.uuid4(),
+                event_type=event_type,
+                event=event,
+            ).snapshot
+        assert selected.derived_view["blockers"] == []
+        compiled = drafts.compile(
+            selected.graph_draft_id,
+            expected_revision=selected.revision,
+            actor_key="runtime_v023_supervised_canary",
+            idempotency_key=uuid.uuid4(),
+        )
+        with engine.connect() as connection:
+            compiled_identity = (
+                connection.execute(
+                    text(
+                        """
+                        SELECT schema.version_number,schema.input_count,
+                               schema.ordered_feature_document,
+                               count(v2.compiled_aggregation_v2_binding_id) AS v2_members
+                          FROM workspace.compiled_aggregation_instance instance
+                          JOIN workspace.v022_compiled_feature_schema_binding schema_binding
+                            ON schema_binding.compiled_aggregation_instance_id=
+                               instance.compiled_aggregation_instance_id
+                          JOIN aggregation.v022_feature_schema_version schema
+                            ON schema.feature_schema_version_id=
+                               schema_binding.feature_schema_version_id
+                          LEFT JOIN workspace.v023_compiled_aggregation_v2_binding v2
+                            ON v2.compiled_aggregation_instance_id=
+                               instance.compiled_aggregation_instance_id
+                         WHERE instance.compiled_research_graph_id=:graph
+                         GROUP BY schema.version_number,schema.input_count,
+                                  schema.ordered_feature_document
+                        """
+                    ),
+                    {"graph": compiled.compiled_research_graph_id},
+                )
+                .mappings()
+                .one()
+            )
+        assert compiled_identity["version_number"] == 2
+        assert compiled_identity["input_count"] == 28
+        assert compiled_identity["v2_members"] == 1
+        assert len(
+            compiled_identity["ordered_feature_document"]["ordered_feature_keys"]
+        ) == 28
+
+        candidate_version = 22014
+        monkeypatch.setattr(
+            "style_rotation.v022.suite_runtime_planner.RUNTIME_CATALOG_VERSION",
+            candidate_version,
+        )
+        monkeypatch.setattr(
+            "style_rotation.v022.suite_runtime_worker.RUNTIME_CATALOG_VERSION",
+            candidate_version,
+        )
+        payload_directory = tmp_path / "v023-supervised-payloads"
+        commands = _production_graph_suite_commands(
+            engine, payload_directory=payload_directory
+        )
+        launched = SuiteLaunchBatchService(
+            engine,
+            graph_drafts=drafts,
+            graph_suites=commands,
+        ).submit(
+            SuiteLaunchBatchRequest(
+                actor_key="runtime_v023_supervised_canary",
+                idempotency_key=uuid.uuid4(),
+                source_graph_draft_id=selected.graph_draft_id,
+                source_graph_draft_revision=selected.revision,
+                source_compiled_research_graph_id=compiled.compiled_research_graph_id,
+                frequencies=("weekly",),
+                suite_mode="exploratory",
+            )
+        )
+        suite_id = launched["children"][0]["research_suite_id"]
+        assert isinstance(suite_id, uuid.UUID)
+        worker = SuiteRuntimeWorker(
+            engine,
+            payload_directory=payload_directory,
+            worker_key="runtime-v023-supervised-canary-worker",
+        )
+        for _ in range(10):
+            outcome = worker.run_once()
+            if outcome.status == "completed":
+                break
+            if outcome.status == "failed":
+                raise AssertionError("v0.23 supervised canary failed its compiled DAG")
+        else:
+            raise AssertionError("v0.23 supervised canary did not complete")
+        status = commands.status(suite_id)
+        assert status["status"] == "completed"
+        public = commands.results(suite_id)
+        assert public["result_count"] == 1
+        assert public["results"][0]["quality_status"] == "passed"
+        assert public["results"][0]["effective_start"] == evaluation_start
+        assert public["results"][0]["effective_end"] == evaluation_end
+        with engine.connect() as connection:
+            runtime_counts = (
+                connection.execute(
+                    text(
+                        """
+                        SELECT
+                          (SELECT count(*) FROM processing.node_run) AS legacy_nodes,
+                          (SELECT count(*) FROM workspace.v023_graph_factor_materialization_binding
+                            WHERE compiled_research_graph_id=:graph) AS factor_bindings,
+                          (SELECT count(*) FROM aggregation.v022_training_matrix) AS matrices,
+                          (SELECT count(*) FROM aggregation.v022_oof_prediction) AS predictions
+                        """
+                    ),
+                    {"graph": compiled.compiled_research_graph_id},
+                )
+                .mappings()
+                .one()
+            )
+        assert runtime_counts == {
+            "legacy_nodes": 0,
+            "factor_bindings": 1,
+            "matrices": 1,
+            "predictions": 1,
+        }
+    finally:
+        engine.dispose()
+
+
 def _publish_trainable_runtime_inputs(
     engine: Engine,
     *,
@@ -1348,7 +1566,7 @@ def _patch_fixture_active_identity(
     """
 
     with engine.connect() as connection:
-        row = (
+        source = (
             connection.execute(
                 text(
                     """
@@ -1367,7 +1585,9 @@ def _patch_fixture_active_identity(
                        benchmark.dataset_key AS benchmark_dataset_key,
                        benchmark.version_number AS benchmark_dataset_version_number,
                        gate.dataset_gate_assessment_id,
-                       gate.artifact_id AS dataset_gate_artifact_id
+                       gate.artifact_id AS dataset_gate_artifact_id,
+                       cohort.frequency,
+                       runtime.artifact_id AS runtime_artifact_id
                   FROM experiment.v022_evaluation_cohort_version cohort
                   JOIN data.dataset_publication risk
                     ON risk.dataset_publication_id=cohort.dataset_publication_id
@@ -1396,11 +1616,206 @@ def _patch_fixture_active_identity(
             .mappings()
             .one()
         )
-    identity = ActiveV022WorkspaceIdentity(**dict(row))
+    release_id = uuid.uuid5(
+        uuid.NAMESPACE_URL,
+        "bird:test:v022-runtime-registry:"
+        f"{source['risk_dataset_publication_id']}:{source['frequency']}",
+    )
+
+    def write_fixture_registry(connection: Connection, artifact_id: uuid.UUID) -> None:
+        execute = connection.execute
+        execute(
+            text(
+                "INSERT INTO catalog.asset_registry_release ("
+                "asset_registry_release_id,artifact_id,release_key,version_number,"
+                "catalog_version,as_of_date) VALUES ("
+                ":id,:artifact,:key,229900,'0.22.99',:as_of)"
+            ),
+            {
+                "id": release_id,
+                "artifact": artifact_id,
+                "key": f"v022_runtime_fixture_{source['frequency']}",
+                "as_of": source["asset_registry_as_of_date"],
+            },
+        )
+        categories = execute(
+            text(
+                "SELECT * FROM catalog.asset_category "
+                "WHERE asset_registry_release_id=:release ORDER BY ordinal"
+            ),
+            {"release": source["asset_registry_release_id"]},
+        ).mappings().all()
+        category_ids: dict[uuid.UUID, uuid.UUID] = {}
+        for category in categories:
+            category_id = uuid.uuid5(release_id, f"category:{category['category_key']}")
+            category_ids[category["asset_category_id"]] = category_id
+            execute(
+                text(
+                    "INSERT INTO catalog.asset_category ("
+                    "asset_category_id,asset_registry_release_id,category_key,name,"
+                    "description,ordinal) VALUES (:id,:release,:key,:name,:description,:ordinal)"
+                ),
+                {
+                    "id": category_id,
+                    "release": release_id,
+                    "key": category["category_key"],
+                    "name": category["name"],
+                    "description": category["description"],
+                    "ordinal": category["ordinal"],
+                },
+            )
+        profiles = execute(
+            text(
+                "SELECT * FROM catalog.security_profile "
+                "WHERE asset_registry_release_id=:release ORDER BY ordinal"
+            ),
+            {"release": source["asset_registry_release_id"]},
+        ).mappings().all()
+        for profile in profiles:
+            execute(
+                text(
+                    "INSERT INTO catalog.security_profile ("
+                    "security_profile_id,asset_registry_release_id,security_id,"
+                    "asset_category_id,symbol,aliases,asset_class,instrument_type,"
+                    "tradability,venue_mic,calendar_key,tags,maturity,target_maturity,"
+                    "missing_requirements,search_document,ordinal) VALUES ("
+                    ":id,:release,:security,:category,:symbol,CAST(:aliases AS jsonb),"
+                    ":asset_class,:instrument_type,:tradability,:venue,:calendar,"
+                    "CAST(:tags AS jsonb),:maturity,:target,CAST(:missing AS jsonb),"
+                    ":search,:ordinal)"
+                ),
+                {
+                    "id": uuid.uuid5(release_id, f"profile:{profile['security_id']}"),
+                    "release": release_id,
+                    "security": profile["security_id"],
+                    "category": category_ids[profile["asset_category_id"]],
+                    "symbol": profile["symbol"],
+                    "aliases": json.dumps(profile["aliases"]),
+                    "asset_class": profile["asset_class"],
+                    "instrument_type": profile["instrument_type"],
+                    "tradability": profile["tradability"],
+                    "venue": profile["venue_mic"],
+                    "calendar": profile["calendar_key"],
+                    "tags": json.dumps(profile["tags"]),
+                    "maturity": profile["maturity"],
+                    "target": profile["target_maturity"],
+                    "missing": json.dumps(profile["missing_requirements"]),
+                    "search": profile["search_document"],
+                    "ordinal": profile["ordinal"],
+                },
+            )
+        definitions = execute(
+            text(
+                "SELECT * FROM catalog.asset_set_definition "
+                "WHERE asset_registry_release_id=:release ORDER BY set_key"
+            ),
+            {"release": source["asset_registry_release_id"]},
+        ).mappings().all()
+        definition_ids: dict[uuid.UUID, uuid.UUID] = {}
+        for definition in definitions:
+            definition_id = uuid.uuid5(release_id, f"set:{definition['set_key']}")
+            definition_ids[definition["asset_set_definition_id"]] = definition_id
+            execute(
+                text(
+                    "INSERT INTO catalog.asset_set_definition ("
+                    "asset_set_definition_id,asset_registry_release_id,set_key,name,"
+                    "set_type,maturity,formal_eligible,notes) VALUES ("
+                    ":id,:release,:key,:name,:type,:maturity,:eligible,:notes)"
+                ),
+                {
+                    "id": definition_id,
+                    "release": release_id,
+                    "key": definition["set_key"],
+                    "name": definition["name"],
+                    "type": definition["set_type"],
+                    "maturity": definition["maturity"],
+                    "eligible": definition["formal_eligible"],
+                    "notes": definition["notes"],
+                },
+            )
+        members = execute(
+            text(
+                "SELECT member.* FROM catalog.asset_set_member member "
+                "JOIN catalog.asset_set_definition definition ON "
+                "definition.asset_set_definition_id=member.asset_set_definition_id "
+                "WHERE definition.asset_registry_release_id=:release "
+                "ORDER BY member.asset_set_definition_id,member.ordinal"
+            ),
+            {"release": source["asset_registry_release_id"]},
+        ).mappings().all()
+        for member in members:
+            execute(
+                text(
+                    "INSERT INTO catalog.asset_set_member ("
+                    "asset_set_definition_id,security_id,ordinal) VALUES ("
+                    ":definition,:security,:ordinal)"
+                ),
+                {
+                    "definition": definition_ids[
+                        member["asset_set_definition_id"]
+                    ],
+                    "security": member["security_id"],
+                    "ordinal": member["ordinal"],
+                },
+            )
+
+    registry = ArtifactService(engine).publish(
+        artifact_type="asset_registry_release",
+        artifact_key=f"v022_runtime_fixture_{source['frequency']}",
+        version_number=229900,
+        semantic_payload={
+            "schema_version": "v022.runtime_fixture_registry.v1",
+            "frequency": source["frequency"],
+            "risk_dataset_publication_id": str(source["risk_dataset_publication_id"]),
+        },
+        content_payload={
+            "schema_version": "v022.runtime_fixture_registry.v1",
+            "frequency": source["frequency"],
+            "risk_dataset_publication_id": str(source["risk_dataset_publication_id"]),
+        },
+        dependencies=(
+            DependencyInput(source["asset_registry_artifact_id"], "base_asset_registry", 0),
+            DependencyInput(source["risk_dataset_artifact_id"], "canonical_market_dataset", 1),
+            DependencyInput(source["dataset_gate_artifact_id"], "dataset_gate_assessment", 2),
+            DependencyInput(
+                source["runtime_artifact_id"],
+                f"{source['frequency']}_runtime",
+                3,
+            ),
+        ),
+        reason="publish complete test Registry runtime closure",
+        draft_writer=write_fixture_registry,
+        deterministic_artifact_id=True,
+    )
+    identity_payload = dict(source)
+    identity_payload.pop("frequency")
+    identity_payload.pop("runtime_artifact_id")
+    identity_payload.update(
+        {
+            "asset_registry_release_id": release_id,
+            "asset_registry_artifact_id": registry.artifact_id,
+            "asset_registry_version_number": 229900,
+            "asset_registry_catalog_version": "0.22.99",
+        }
+    )
+    identity = ActiveV022WorkspaceIdentity(**identity_payload)
+
+    def fixture_identity_for_registry(
+        _connection: object, registry_id: uuid.UUID
+    ) -> ActiveV022WorkspaceIdentity:
+        if registry_id != identity.asset_registry_release_id:
+            raise LookupError("unexpected test Registry")
+        return identity
+
     monkeypatch.setattr(
         workspace_context,
         "require_active_v022_workspace_identity",
         lambda _connection: identity,
+    )
+    monkeypatch.setattr(
+        workspace_context,
+        "complete_workspace_identity_for_registry",
+        fixture_identity_for_registry,
     )
     monkeypatch.setattr(
         "style_rotation.v022.draft_service.require_active_v022_workspace_identity",

@@ -56,6 +56,7 @@ def test_v023_factor_panel_projects_security_identity_and_preserves_order() -> N
         factor_panel=panel,
         ordered_definition_ids=("factor.a", "factor.b"),
         cache_key="a" * 64,
+        effective_start=sessions[0],
         security_keys={securities[0]: "s0", securities[1]: "s1"},
         legacy_asset_id_by_security_id={
             securities[0]: legacy_assets[0],
@@ -82,6 +83,38 @@ def test_v023_factor_panel_projects_security_identity_and_preserves_order() -> N
     ]
     assert len(missing) == 1
     assert missing[0].missing_reason == "v023_factor_missing"
+
+
+def test_v023_factor_panel_expands_explicit_warmup_missing_rows() -> None:
+    sessions = (date(2024, 1, 2), date(2024, 1, 3))
+    security_id = uuid.uuid4()
+    legacy_asset_id = uuid.uuid4()
+    panel = pd.DataFrame(
+        {"factor.a": (1.0,)},
+        index=pd.MultiIndex.from_tuples(
+            ((pd.Timestamp(sessions[1]), str(legacy_asset_id)),),
+            names=("session_date", "asset_id"),
+        ),
+    )
+
+    inputs = _v023_factor_feature_inputs(
+        factor_panel=panel,
+        ordered_definition_ids=("factor.a",),
+        cache_key="a" * 64,
+        effective_start=sessions[1],
+        security_keys={security_id: "s0"},
+        legacy_asset_id_by_security_id={security_id: legacy_asset_id},
+        cohort_sessions=sessions,
+        decision_cutoff_at_by_date={
+            day: datetime.combine(day, time(21), tzinfo=UTC) for day in sessions
+        },
+    )
+
+    assert len(inputs[0].points) == 2
+    assert inputs[0].points[0] is not None
+    assert inputs[0].points[0].missing_reason == "v023_factor_warmup"
+    assert inputs[0].points[1] is not None
+    assert inputs[0].points[1].signal_value == Decimal("1.0")
 
 
 def test_v023_execution_request_accepts_185_ordered_features() -> None:

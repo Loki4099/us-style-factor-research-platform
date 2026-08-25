@@ -25,6 +25,7 @@ from style_rotation.v022.suite_runtime_planner import (
     V023SignalMaterializationPin,
     VerifiedSuiteRuntimeFacts,
     _exact_runtime_range,
+    _local_aggregation_axis_key,
     _runtime_branch_risk_context_valid,
     _validate_manifest_structure_row,
     build_suite_runtime_preflight,
@@ -40,6 +41,15 @@ HASH_D = "d" * 64
 def test_runtime_catalog_version_uses_persisted_semantic_identity() -> None:
     assert semantic_version_number("0.22.16") == RUNTIME_CATALOG_VERSION
     assert RUNTIME_CATALOG_VERSION == 22017
+
+
+def test_v023_runtime_compares_local_aggregation_axis_keys() -> None:
+    family = "ols_cross_sectional_regression"
+    assert (
+        _local_aggregation_axis_key(family, f"{family}__forward_rank_h5")
+        == "forward_rank_h5"
+    )
+    assert _local_aggregation_axis_key(family, "foreign__forward_rank_h5") is None
 
 
 def test_simple_defense_branch_accepts_deliberately_context_free_snapshot() -> None:

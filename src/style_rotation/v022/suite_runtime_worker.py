@@ -20,6 +20,7 @@ from style_rotation.v022.payload_runtime import LocalPayloadObjectStore
 from style_rotation.v022.ranking_cohort import RankingCohortService
 from style_rotation.v022.representative_pipeline_runtime import (
     materialize_representative_processing,
+    publish_frozen_market_raw_payloads,
 )
 from style_rotation.v022.runtime_contract import (
     V022RuntimeContractError,
@@ -136,10 +137,36 @@ class SuiteRuntimeWorker:
                         cast(str, requested_range["end"])
                     ),
                 )
+                v023_aggregation_v2_routed = (
+                    v023_materialized is not None
+                    and _graph_uses_v023_aggregation_v2(
+                        engine, compiled_research_graph_id
+                    )
+                )
                 legacy_materialized = None
+                v023_raw_payloads = None
+                if v023_aggregation_v2_routed:
+                    v023_raw_payloads = publish_frozen_market_raw_payloads(
+                        engine,
+                        object_store=object_store,
+                        compiled_execution_data_context_id=(
+                            _compiled_execution_context_id(
+                                engine, compiled_research_graph_id
+                            )
+                        ),
+                        requested_start=date.fromisoformat(
+                            cast(str, requested_range["start"])
+                        ),
+                        requested_end=date.fromisoformat(
+                            cast(str, requested_range["end"])
+                        ),
+                    )
                 if (
                     v023_materialized is None
-                    or v023_materialized.signal_result is None
+                    or (
+                        v023_materialized.signal_result is None
+                        and not v023_aggregation_v2_routed
+                    )
                 ):
                     legacy_materialized = materialize_representative_processing(
                         engine,
@@ -165,6 +192,10 @@ class SuiteRuntimeWorker:
                         for item in legacy_materialized.stage3_outputs.values()
                     )
                     if legacy_materialized is not None
+                    else tuple(
+                        item.payload_manifest_id for item in v023_raw_payloads.outputs
+                    )
+                    if v023_raw_payloads is not None
                     else ()
                 )
                 span.record(
@@ -189,6 +220,7 @@ class SuiteRuntimeWorker:
                         and v023_materialized.signal_result is not None
                         else None
                     ),
+                    v023_aggregation_v2_routed=v023_aggregation_v2_routed,
                     v023_signal_count=(
                         v023_materialized.signal_result.signal_count
                         if v023_materialized is not None
@@ -394,17 +426,20 @@ class SuiteRuntimeWorker:
             )
         ):
             self._ranking.publish_for_suite(suite_id, released_by=self._worker_key)
-        # Element diagnostics are auxiliary research evidence. A provider gap in
-        # their forward-return panel must not invalidate an accepted Portfolio
-        # result or its immutable Ranking release.
-        with suppress(ForwardReturnCalculationError), self._telemetry.span(
-            RuntimeTelemetryIdentity(
-                worker_key=self._worker_key,
-                stage="element_diagnostics",
-                research_suite_id=suite_id,
-            )
-        ):
-            self._element_diagnostics.publish(suite_id)
+        # Legacy element diagnostics traverse Processing Node manifests. v0.23
+        # Factor/Signal materializations have their own direct lineage and must not
+        # be misclassified as a missing legacy element closure.
+        if not _suite_uses_v023_materialization(self._engine, suite_id):
+            # Element diagnostics are auxiliary research evidence. A provider gap
+            # in their forward-return panel must not invalidate an accepted result.
+            with suppress(ForwardReturnCalculationError), self._telemetry.span(
+                RuntimeTelemetryIdentity(
+                    worker_key=self._worker_key,
+                    stage="element_diagnostics",
+                    research_suite_id=suite_id,
+                )
+            ):
+                self._element_diagnostics.publish(suite_id)
 
 
 def _fail_bound_aggregation_run(
@@ -786,6 +821,59 @@ def _latest_active_run(connection: Connection, research_suite_id: uuid.UUID) -> 
             },
         ),
     )
+
+
+def _graph_uses_v023_aggregation_v2(
+    engine: Engine, compiled_research_graph_id: uuid.UUID
+) -> bool:
+    with engine.connect() as connection:
+        count = connection.scalar(
+            text(
+                "SELECT count(*) FROM workspace.v023_compiled_aggregation_v2_binding "
+                "WHERE compiled_research_graph_id=:graph"
+            ),
+            {"graph": compiled_research_graph_id},
+        )
+    return bool(count)
+
+
+def _compiled_execution_context_id(
+    engine: Engine, compiled_research_graph_id: uuid.UUID
+) -> uuid.UUID:
+    with engine.connect() as connection:
+        context_id = connection.scalar(
+            text(
+                "SELECT compiled_execution_data_context_id "
+                "FROM workspace.v022_compiled_execution_data_context "
+                "WHERE compiled_research_graph_id=:graph"
+            ),
+            {"graph": compiled_research_graph_id},
+        )
+    if not isinstance(context_id, uuid.UUID):
+        raise V022RuntimeContractError(
+            "v023_raw_payload_context_missing",
+            "Aggregation v2 requires one exact compiled Execution Data Context",
+        )
+    return context_id
+
+
+def _suite_uses_v023_materialization(
+    engine: Engine, research_suite_id: uuid.UUID
+) -> bool:
+    with engine.connect() as connection:
+        count = connection.scalar(
+            text(
+                """
+                SELECT count(*)
+                  FROM experiment.v022_suite_runtime_plan plan
+                 WHERE plan.research_suite_id=:suite
+                   AND (plan.v023_signal_materialization_artifact_id IS NOT NULL
+                        OR plan.v023_factor_materialization_artifact_id IS NOT NULL)
+                """
+            ),
+            {"suite": research_suite_id},
+        )
+    return bool(count)
 
 
 def _obsolete_active_runs(
