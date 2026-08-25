@@ -16,14 +16,27 @@ import pandas as pd
 from sqlalchemy import Engine, bindparam, text
 
 from style_rotation.core.canonical import sha256_hexdigest
+from style_rotation.v023.context_input_adapter import (
+    ContextInputBatch,
+    ContextMarketBinding,
+    ContextRateBinding,
+    load_context_input_batch,
+)
 from style_rotation.v023.expression_runtime import EvaluationStats, ExpressionRuntime
-from style_rotation.v023.factor_library_catalog import build_factor_library_manifest
-from style_rotation.v023.feature_packs import AssetType
+from style_rotation.v023.factor_library_catalog import AssetType, build_factor_library_manifest
 from style_rotation.v023.market_input_adapter import MarketInputBatch, load_market_input_batch
 from style_rotation.v023.reference_input_adapter import (
     ReferenceMarketBinding,
     load_reference_market_inputs,
 )
+
+
+@dataclass(frozen=True, slots=True)
+class ContextMaterializationBindings:
+    calendar_artifact_id: UUID
+    evaluation_cohort_version_id: UUID
+    market_bindings: tuple[ContextMarketBinding, ...]
+    rate_bindings: tuple[ContextRateBinding, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,9 +48,10 @@ class FactorMaterializationRequest:
     evaluation_start: date
     evaluation_end: date
     reference_market_bindings: tuple[ReferenceMarketBinding, ...] = ()
+    context_bindings: ContextMaterializationBindings | None = None
 
     def __post_init__(self) -> None:
-        if not self.asset_ids:
+        if not self.asset_ids and self.asset_type != "global_context":
             raise ValueError("Factor materialization requires at least one asset")
         if len(self.asset_ids) != len(set(self.asset_ids)):
             raise ValueError("Factor materialization asset IDs must be unique")
@@ -66,6 +80,7 @@ class FactorMaterializationResult:
 
 InputLoader = Callable[..., MarketInputBatch]
 ReferenceInputLoader = Callable[..., dict[str, pd.Series]]
+ContextInputLoader = Callable[..., ContextInputBatch]
 
 
 class FactorMaterializationService:
@@ -82,11 +97,13 @@ class FactorMaterializationService:
         cache_root: Path,
         input_loader: InputLoader = load_market_input_batch,
         reference_input_loader: ReferenceInputLoader = load_reference_market_inputs,
+        context_input_loader: ContextInputLoader = load_context_input_batch,
     ) -> None:
         self._engine = engine
         self._cache_root = cache_root
         self._input_loader = input_loader
         self._reference_input_loader = reference_input_loader
+        self._context_input_loader = context_input_loader
 
     def materialize(
         self, request: FactorMaterializationRequest
@@ -99,16 +116,13 @@ class FactorMaterializationService:
         if unknown:
             raise ValueError(f"unknown factor definitions: {unknown}")
         definitions = tuple(definitions_by_id[key] for key in request.definition_ids)
-        unsupported = tuple(
-            item.definition_id
-            for item in definitions
-            if item.namespace == "context"
-        )
-        if unsupported:
-            raise ValueError(
-                "Context input adapter is required for definitions: "
-                + ", ".join(unsupported)
-            )
+        context_definitions = tuple(item for item in definitions if item.namespace == "context")
+        if context_definitions and len(context_definitions) != len(definitions):
+            raise ValueError("Context and asset-axis definitions cannot share one materialization")
+        if context_definitions and request.context_bindings is None:
+            raise ValueError("Context materialization bindings are required")
+        if not context_definitions and request.context_bindings is not None:
+            raise ValueError("Context materialization bindings require Context definitions")
         incompatible = tuple(
             item.definition_id
             for item in definitions
@@ -140,6 +154,7 @@ class FactorMaterializationService:
                 }
                 for item in request.reference_market_bindings
             ),
+            "context_bindings": _context_binding_document(request.context_bindings),
         }
         cache_key = sha256_hexdigest(cache_document)
         target = self._cache_root / cache_key[:2] / cache_key
@@ -147,40 +162,67 @@ class FactorMaterializationService:
         if cached is not None:
             return _result_from_manifest(target, cached, reused=True, stats=None)
 
-        input_start = self._input_start(
-            request.dataset_publication_id,
-            request.asset_ids,
-            request.evaluation_start,
-            max(item.history.required_history_sessions for item in definitions),
+        required_history = max(
+            item.history.required_history_sessions for item in definitions
         )
-        batch = self._input_loader(
-            self._engine,
-            dataset_publication_id=request.dataset_publication_id,
-            asset_ids=request.asset_ids,
-            coverage_start=input_start.isoformat(),
-            coverage_end=request.evaluation_end.isoformat(),
-        )
-        reference_inputs = self._reference_input_loader(
-            self._engine,
-            bindings=request.reference_market_bindings,
-            coverage_start=input_start.isoformat(),
-            coverage_end=request.evaluation_end.isoformat(),
-        )
+        if request.context_bindings is not None:
+            input_start = self._calendar_input_start(
+                request.context_bindings.calendar_artifact_id,
+                request.evaluation_start,
+                required_history,
+            )
+            context_batch = self._context_input_loader(
+                self._engine,
+                calendar_artifact_id=request.context_bindings.calendar_artifact_id,
+                market_bindings=request.context_bindings.market_bindings,
+                rate_bindings=request.context_bindings.rate_bindings,
+                eligible_dataset_publication_id=request.dataset_publication_id,
+                evaluation_cohort_version_id=(
+                    request.context_bindings.evaluation_cohort_version_id
+                ),
+                coverage_start=input_start.isoformat(),
+                coverage_end=request.evaluation_end.isoformat(),
+            )
+            runtime_inputs = context_batch.inputs
+            materialized_asset_count = 1
+            source_asset_count = context_batch.eligible_asset_count
+            session_source = next(iter(context_batch.inputs.values()))
+        else:
+            input_start = self._input_start(
+                request.dataset_publication_id,
+                request.asset_ids,
+                request.evaluation_start,
+                required_history,
+            )
+            batch = self._input_loader(
+                self._engine,
+                dataset_publication_id=request.dataset_publication_id,
+                asset_ids=request.asset_ids,
+                coverage_start=input_start.isoformat(),
+                coverage_end=request.evaluation_end.isoformat(),
+            )
+            reference_inputs = self._reference_input_loader(
+                self._engine,
+                bindings=request.reference_market_bindings,
+                coverage_start=input_start.isoformat(),
+                coverage_end=request.evaluation_end.isoformat(),
+            )
+            runtime_inputs = {**batch.inputs, **reference_inputs}
+            materialized_asset_count = batch.asset_count
+            source_asset_count = batch.asset_count
+            session_source = batch.inputs["close_adj"]
         sessions = tuple(
             pd.Timestamp(value).date()
-            for value in batch.inputs["close_adj"]
-            .index.get_level_values("session_date")
+            for value in session_source.index.get_level_values("session_date")
             .unique()
             .sort_values()
         )
         effective_start = _common_effective_start(
             sessions,
             request.evaluation_start,
-            max(item.history.required_history_sessions for item in definitions),
+            required_history,
         )
-        evaluated = ExpressionRuntime(
-            {**batch.inputs, **reference_inputs}
-        ).evaluate_definitions(definitions)
+        evaluated = ExpressionRuntime(runtime_inputs).evaluate_definitions(definitions)
         frame = pd.DataFrame(evaluated.outputs)
         session_index = frame.index.get_level_values("session_date")
         frame = frame.loc[
@@ -214,7 +256,8 @@ class FactorMaterializationService:
                 "cache_key": cache_key,
                 "effective_start": effective_start.isoformat(),
                 "row_count": len(frame),
-                "asset_count": batch.asset_count,
+                "asset_count": materialized_asset_count,
+                "source_asset_count": source_asset_count,
                 "definition_count": len(definitions),
                 "partitions": partitions,
                 "evaluation_stats": {
@@ -281,6 +324,58 @@ class FactorMaterializationService:
         if not isinstance(value, date):
             raise ValueError("Dataset has no sessions at or before evaluation_start")
         return value
+
+    def _calendar_input_start(
+        self, calendar_artifact_id: UUID, evaluation_start: date, required_history: int
+    ) -> date:
+        with self._engine.connect() as connection:
+            value = connection.scalar(
+                text(
+                    "SELECT min(session_date) FROM ("
+                    "SELECT session.session_date FROM catalog.calendar_session session "
+                    "JOIN catalog.calendar_version version ON "
+                    "version.calendar_version_id=session.calendar_version_id "
+                    "WHERE version.artifact_id=:artifact AND "
+                    "session.session_date<=:evaluation_start "
+                    "ORDER BY session.session_date DESC LIMIT :session_count) history"
+                ),
+                {
+                    "artifact": calendar_artifact_id,
+                    "evaluation_start": evaluation_start,
+                    "session_count": required_history + 1,
+                },
+            )
+        if not isinstance(value, date):
+            raise ValueError("Calendar has no sessions at or before evaluation_start")
+        return value
+
+
+def _context_binding_document(
+    bindings: ContextMaterializationBindings | None,
+) -> dict[str, object] | None:
+    if bindings is None:
+        return None
+    return {
+        "calendar_artifact_id": str(bindings.calendar_artifact_id),
+        "evaluation_cohort_version_id": str(bindings.evaluation_cohort_version_id),
+        "market_bindings": tuple(
+            {
+                "input_key": item.input_key,
+                "dataset_publication_id": str(item.dataset_publication_id),
+                "asset_id": str(item.asset_id),
+                "source_field": item.source_field,
+            }
+            for item in bindings.market_bindings
+        ),
+        "rate_bindings": tuple(
+            {
+                "input_key": item.input_key,
+                "dataset_publication_id": str(item.dataset_publication_id),
+                "series_key": item.series_key,
+            }
+            for item in bindings.rate_bindings
+        ),
+    }
 
 
 def _common_effective_start(

@@ -49,7 +49,8 @@ def load_context_input_batch(
     coverage_start: str,
     coverage_end: str,
 ) -> ContextInputBatch:
-    input_keys = [item.input_key for item in (*market_bindings, *rate_bindings)]
+    input_keys = [item.input_key for item in market_bindings]
+    input_keys.extend(item.input_key for item in rate_bindings)
     if len(input_keys) != len(set(input_keys)):
         raise ValueError("Context reference input keys must be unique")
     with engine.connect() as connection:
@@ -73,24 +74,24 @@ def load_context_input_batch(
             raise ValueError("Context calendar has no sessions in requested coverage")
 
         inputs: dict[str, pd.Series] = {}
-        for binding in market_bindings:
+        for market_binding in market_bindings:
             rows = connection.execute(
                 text(
-                    f"SELECT session_date,{binding.source_field} AS value "
+                    f"SELECT session_date,{market_binding.source_field} AS value "
                     "FROM data.daily_bar WHERE dataset_publication_id=:dataset "
                     "AND asset_id=:asset AND session_date BETWEEN :coverage_start "
                     "AND :coverage_end ORDER BY session_date"
                 ),
                 {
-                    "dataset": binding.dataset_publication_id,
-                    "asset": binding.asset_id,
+                    "dataset": market_binding.dataset_publication_id,
+                    "asset": market_binding.asset_id,
                     "coverage_start": coverage_start,
                     "coverage_end": coverage_end,
                 },
             ).mappings()
-            inputs[binding.input_key] = _context_series(pd.DataFrame(rows), sessions)
+            inputs[market_binding.input_key] = _context_series(pd.DataFrame(rows), sessions)
 
-        for binding in rate_bindings:
+        for rate_binding in rate_bindings:
             rows = connection.execute(
                 text(
                     "SELECT observation_date AS session_date,annual_rate_percent AS value "
@@ -99,13 +100,13 @@ def load_context_input_batch(
                     "AND :coverage_end ORDER BY observation_date"
                 ),
                 {
-                    "dataset": binding.dataset_publication_id,
-                    "series_key": binding.series_key,
+                    "dataset": rate_binding.dataset_publication_id,
+                    "series_key": rate_binding.series_key,
                     "coverage_start": coverage_start,
                     "coverage_end": coverage_end,
                 },
             ).mappings()
-            inputs[binding.input_key] = _context_series(pd.DataFrame(rows), sessions)
+            inputs[rate_binding.input_key] = _context_series(pd.DataFrame(rows), sessions)
 
         eligible_rows = connection.execute(
             text(

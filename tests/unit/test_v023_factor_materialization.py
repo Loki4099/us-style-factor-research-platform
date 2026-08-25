@@ -6,7 +6,9 @@ from uuid import UUID
 import pandas as pd
 from sqlalchemy import create_engine
 
+from style_rotation.v023.context_input_adapter import ContextInputBatch
 from style_rotation.v023.factor_materialization import (
+    ContextMaterializationBindings,
     FactorMaterializationRequest,
     FactorMaterializationService,
 )
@@ -75,3 +77,53 @@ def test_materializer_projects_selected_outputs_partitions_and_reuses(tmp_path) 
         "core.total_return.w5",
         "qlib.v0_9_7.KMID",
     ]
+
+
+def test_materializer_supports_context_axis_with_explicit_bindings(tmp_path) -> None:
+    sessions = pd.date_range("2006-01-02", periods=300, freq="B")
+    index = pd.MultiIndex.from_arrays(
+        [["__context__"] * len(sessions), sessions],
+        names=["asset_id", "session_date"],
+    )
+    batch = ContextInputBatch(
+        inputs={"SPY.close_adj": pd.Series(range(100, 400), index=index, dtype="float64")},
+        session_count=len(sessions),
+        eligible_asset_count=287,
+        coverage_start=sessions.min(),
+        coverage_end=sessions.max(),
+    )
+
+    def load_context(*args, **kwargs):  # type: ignore[no-untyped-def]
+        return batch
+
+    service = FactorMaterializationService(
+        create_engine("sqlite://"),
+        cache_root=tmp_path,
+        context_input_loader=load_context,
+    )
+    service._calendar_input_start = lambda *args: date(2006, 1, 2)  # type: ignore[method-assign]
+    request = FactorMaterializationRequest(
+        dataset_publication_id=UUID(int=1),
+        asset_ids=(),
+        asset_type="global_context",
+        definition_ids=("context.SPY_RET_21",),
+        evaluation_start=date(2007, 1, 2),
+        evaluation_end=date(2007, 2, 23),
+        context_bindings=ContextMaterializationBindings(
+            calendar_artifact_id=UUID(int=2),
+            evaluation_cohort_version_id=UUID(int=3),
+            market_bindings=(),
+            rate_bindings=(),
+        ),
+    )
+
+    first = service.materialize(request)
+    second = service.materialize(request)
+    payload = pd.read_parquet(first.cache_directory / "year=2007/factors.parquet")
+
+    assert first.asset_count == 1
+    assert first.definition_count == 1
+    assert second.reused
+    assert set(payload["asset_id"]) == {"__context__"}
+    manifest = first.manifest_path.read_text(encoding="utf-8")
+    assert '"source_asset_count":287' in manifest
