@@ -23844,7 +23844,7 @@
         "FactorMachineLearning/MomentumRversionMethod/config/research/cross_sectional_alpha/factor_definition_registry.csv",
         "MomentumReversionMethod XA01 actually-tested registry"
       ],
-      "expression_fingerprint": "a3721bab2fcf14deab8fcaf993200b7150d89ae16a5cd86ad7ef0dffe51e973c",
+      "expression_fingerprint": "4edcb28650e1ec1b43937bea8748474478cd58cbde65d7554b39098d9aaa069d",
       "family_key": "seasonality",
       "history": {
         "available_on_2007_01_01": false,
@@ -23860,55 +23860,33 @@
       "raw_expression": {
         "args": [
           {
+            "args": [],
+            "axis": "asset_panel",
+            "dtype": "float64",
+            "op": "Field",
+            "params": {
+              "field_key": "close_adj"
+            },
+            "unit": "price"
+          },
+          {
             "args": [
               {
                 "args": [],
-                "axis": "asset_panel",
+                "axis": "reference_series",
                 "dtype": "float64",
                 "op": "Field",
                 "params": {
-                  "field_key": "close_adj"
+                  "field_key": "SPY.close_adj"
                 },
                 "unit": "price"
               }
             ],
             "axis": "asset_panel",
             "dtype": "float64",
-            "op": "SimpleReturn",
+            "op": "ReferenceAssetJoin",
             "params": {
-              "sessions": 1
-            },
-            "unit": "dimensionless"
-          },
-          {
-            "args": [
-              {
-                "args": [
-                  {
-                    "args": [],
-                    "axis": "reference_series",
-                    "dtype": "float64",
-                    "op": "Field",
-                    "params": {
-                      "field_key": "SPY.close_adj"
-                    },
-                    "unit": "price"
-                  }
-                ],
-                "axis": "asset_panel",
-                "dtype": "float64",
-                "op": "ReferenceAssetJoin",
-                "params": {
-                  "reference": "SPY"
-                },
-                "unit": "dimensionless"
-              }
-            ],
-            "axis": "asset_panel",
-            "dtype": "float64",
-            "op": "SimpleReturn",
-            "params": {
-              "sessions": 1
+              "reference": "SPY"
             },
             "unit": "dimensionless"
           }
@@ -23954,7 +23932,7 @@
         "FactorMachineLearning/MomentumRversionMethod/config/research/cross_sectional_alpha/factor_definition_registry.csv",
         "MomentumReversionMethod XA01 actually-tested registry"
       ],
-      "expression_fingerprint": "00a93114fb16b0c99a8253aa0b131557078a33a8fa56f2e0e70fd762d9e923fe",
+      "expression_fingerprint": "0326c9cac05ec4e921517b4e4733ec2eb19408c6bd8234af4ea3503deefe6e1f",
       "family_key": "low_beta",
       "history": {
         "available_on_2007_01_01": false,
@@ -23984,11 +23962,11 @@
             ],
             "axis": "asset_panel",
             "dtype": "float64",
-            "op": "SimpleReturn",
+            "op": "LogReturn",
             "params": {
               "sessions": 3
             },
-            "unit": "dimensionless"
+            "unit": "log_return"
           },
           {
             "args": [
@@ -24016,11 +23994,64 @@
             ],
             "axis": "asset_panel",
             "dtype": "float64",
-            "op": "SimpleReturn",
+            "op": "LogReturn",
             "params": {
               "sessions": 3
             },
-            "unit": "dimensionless"
+            "unit": "log_return"
+          },
+          {
+            "args": [
+              {
+                "args": [],
+                "axis": "asset_panel",
+                "dtype": "float64",
+                "op": "Field",
+                "params": {
+                  "field_key": "close_adj"
+                },
+                "unit": "price"
+              }
+            ],
+            "axis": "asset_panel",
+            "dtype": "float64",
+            "op": "LogReturn",
+            "params": {
+              "sessions": 1
+            },
+            "unit": "log_return"
+          },
+          {
+            "args": [
+              {
+                "args": [
+                  {
+                    "args": [],
+                    "axis": "reference_series",
+                    "dtype": "float64",
+                    "op": "Field",
+                    "params": {
+                      "field_key": "SPY.close_adj"
+                    },
+                    "unit": "price"
+                  }
+                ],
+                "axis": "asset_panel",
+                "dtype": "float64",
+                "op": "ReferenceAssetJoin",
+                "params": {
+                  "reference": "SPY"
+                },
+                "unit": "dimensionless"
+              }
+            ],
+            "axis": "asset_panel",
+            "dtype": "float64",
+            "op": "LogReturn",
+            "params": {
+              "sessions": 1
+            },
+            "unit": "log_return"
           }
         ],
         "axis": "asset_panel",
@@ -26345,7 +26376,7 @@
       "evidence_source": [
         "MomentumReversionMethod market context and defense research reports"
       ],
-      "expression_fingerprint": "03d2f63e2833315188617b7896736ecebf24e81146ac91f39024ab03ce01cc59",
+      "expression_fingerprint": "992f4a3aea18b071779b28dd86c979a411e1b33b2468ae81411db1aa33a8cbc1",
       "family_key": "market_cross_section",
       "history": {
         "available_on_2007_01_01": true,
@@ -26368,31 +26399,31 @@
                 "dtype": "float64",
                 "op": "Field",
                 "params": {
-                  "field_key": "eligible_universe.log_return_1d"
+                  "field_key": "eligible_universe.close_adj"
                 },
-                "unit": "log_return"
+                "unit": "price"
               }
             ],
             "axis": "cross_section_context",
             "dtype": "float64",
-            "op": "CrossSectionalDispersion",
+            "op": "SimpleReturn",
             "params": {
-              "method": "std"
+              "sessions": 21
             },
-            "unit": "dimensionless"
+            "unit": "return"
           }
         ],
         "axis": "cross_section_context",
         "dtype": "float64",
-        "op": "TsMean",
+        "op": "CrossSectionalDispersion",
         "params": {
-          "min_periods": 21,
-          "window": 21
+          "method": "mad_normalized",
+          "minimum_members": 200
         },
         "unit": "dimensionless"
       },
       "score_transform": null,
-      "source_formula": "Mean(cross-sectional return dispersion,21)",
+      "source_formula": "1.4826*median(abs(ret21-median(ret21))); minimum 200 PIT members",
       "source_identity": "MomentumReversionMethod market context and defense research reports",
       "stage": 2,
       "status": {
@@ -26415,7 +26446,7 @@
       "evidence_source": [
         "MomentumReversionMethod market context and defense research reports"
       ],
-      "expression_fingerprint": "78f56b3dc52048a60ea505f2796824498cb4e0d0f3e7b59382d0fe4ea64ba95e",
+      "expression_fingerprint": "8a1fb2d6bc427c701c8f23d51ac096227f41d0d3f091af2420d39031f991948e",
       "family_key": "market_cross_section",
       "history": {
         "available_on_2007_01_01": true,
@@ -26446,13 +26477,15 @@
         "op": "MeanPairwiseCorr",
         "params": {
           "membership": "pit_signal_close",
-          "min_periods": 40,
+          "min_periods": 63,
+          "minimum_names": 200,
+          "minimum_pairs": 19900,
           "window": 63
         },
         "unit": "dimensionless"
       },
       "score_transform": null,
-      "source_formula": "Mean pairwise eligible-universe return correlation,63",
+      "source_formula": "Mean pairwise eligible-universe log-return correlation,63; complete names only",
       "source_identity": "MomentumReversionMethod market context and defense research reports",
       "stage": 2,
       "status": {

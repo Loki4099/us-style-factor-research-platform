@@ -31,6 +31,7 @@ class ExpressionRuntime:
 
     def __init__(self, inputs: Mapping[str, pd.Series]) -> None:
         self._inputs = {key: _validated_series(key, value) for key, value in inputs.items()}
+        self._panel_index = self._inputs.get("close_adj", next(iter(self._inputs.values()))).index
         self._cache: dict[str, RuntimeValue] = {}
         self._cache_hits = 0
 
@@ -115,12 +116,50 @@ class ExpressionRuntime:
             return _maximum_drawdown(_series(args[0]), node.params)
         if op == "EMAWithSMASeed":
             return _ema_with_sma_seed(_series(args[0]), node.params)
+        if op == "ReferenceAssetJoin":
+            return _reference_asset_join(_series(args[0]), self._panel_index)
+        if op == "RelativeLogReturn":
+            return _relative_log_return(
+                _series(args[0]), _series(args[1]), int(node.params["sessions"])
+            )
+        if op == "PublicationLag":
+            return _group_shift(_series(args[0]), int(node.params["sessions"]))
+        if op == "StalenessGate":
+            return _staleness_gate(_series(args[0]), int(node.params["max_sessions"]))
+        if op == "CrossSectionalDispersion":
+            return _cross_sectional_dispersion(_series(args[0]), node.params)
+        if op == "MeanPairwiseCorr":
+            return _mean_pairwise_correlation(_series(args[0]), node.params)
+        if op == "SameMonthSeasonalAggregate":
+            return _same_month_seasonality(
+                _series(args[0]), _series(args[1]), node.params
+            )
+        if op == "CompletedWeekResample":
+            return _completed_week_returns(_series(args[0]), node.params)
+        if op == "RollingMultivariateOLS" and node.params.get("method") == "frazzini_pedersen_beta":
+            if len(args) != 4:
+                raise ValueError("frazzini_pedersen_beta requires 3d and 1d stock/market returns")
+            return _frazzini_pedersen_beta(
+                *(_series(value) for value in args), params=node.params
+            )
+        if op == "RollingMultivariateOLS":
+            return _rolling_market_regression_r2(
+                _series(args[0]), _series(args[1]), node.params
+            )
+        if op == "NestedR2":
+            restricted = _series(args[0])
+            unrestricted = _series(args[1])
+            return restricted / unrestricted.mask(unrestricted <= np.finfo(float).eps)
         if op == "CSRank":
             return _cross_sectional_rank(_series(args[0]), node.params)
         if op == "CSZScore":
             return _cross_sectional_zscore(_series(args[0]))
         if op == "SignedView":
             return _series(args[0]) * float(node.params.get("direction", 1))
+        if op == "ThresholdState":
+            return _threshold_state(_series(args[0]), node.params)
+        if op == "CrossEvent":
+            return _cross_event(_series(args[0]), node.params)
         raise ValueError(f"operator is registered but has no runtime implementation: {op}")
 
 
@@ -446,6 +485,234 @@ def _ema_with_sma_seed(series: pd.Series, params: Mapping[str, object]) -> pd.Se
     return _group_apply(series, calculate)
 
 
+def _reference_asset_join(reference: pd.Series, panel_index: pd.MultiIndex) -> pd.Series:
+    by_date = reference.groupby(level=1, sort=False).last()
+    dates = panel_index.get_level_values(1)
+    return pd.Series(
+        by_date.reindex(dates).to_numpy(dtype="float64"),
+        index=panel_index,
+        dtype="float64",
+    )
+
+
+def _frazzini_pedersen_beta(
+    stock_three_day: pd.Series,
+    market_three_day: pd.Series,
+    stock_daily: pd.Series,
+    market_daily: pd.Series,
+    *,
+    params: Mapping[str, object],
+) -> pd.Series:
+    correlation_window = int(cast(int, params["correlation_window"]))
+    volatility_window = int(cast(int, params["volatility_window"]))
+    minimum_pairs = int(cast(int, params["min_periods"]))
+    correlation = _rolling_corr(
+        stock_three_day,
+        market_three_day,
+        {"window": correlation_window, "min_periods": minimum_pairs},
+    )
+    stock_volatility = _rolling_unary(
+        "TsStd",
+        stock_daily,
+        {"window": volatility_window, "min_periods": volatility_window, "ddof": 1},
+    )
+    market_volatility = _rolling_unary(
+        "TsStd",
+        market_daily,
+        {"window": volatility_window, "min_periods": volatility_window, "ddof": 1},
+    )
+    return correlation * stock_volatility / market_volatility.mask(market_volatility <= 0.0)
+
+
+def _context_series(values: pd.Series, *, key: str = "__context__") -> pd.Series:
+    dates = pd.DatetimeIndex(values.index, name="session_date")
+    index = pd.MultiIndex.from_arrays(
+        [np.repeat(key, len(dates)), dates], names=["asset_id", "session_date"]
+    )
+    return pd.Series(values.to_numpy(dtype="float64"), index=index, dtype="float64")
+
+
+def _by_date(series: pd.Series) -> pd.Series:
+    return series.groupby(level=1, sort=True).last()
+
+
+def _relative_log_return(left: pd.Series, right: pd.Series, sessions: int) -> pd.Series:
+    left_by_date, right_by_date = _by_date(left).align(_by_date(right), join="outer")
+    relative = np.log(left_by_date / right_by_date)
+    return _context_series(relative - relative.shift(sessions))
+
+
+def _staleness_gate(series: pd.Series, maximum_sessions: int) -> pd.Series:
+    if maximum_sessions < 0:
+        raise ValueError("StalenessGate max_sessions must be non-negative")
+
+    def fill(local: pd.Series) -> pd.Series:
+        return local.ffill(limit=maximum_sessions)
+
+    return _group_apply(series, fill)
+
+
+def _cross_sectional_dispersion(
+    series: pd.Series, params: Mapping[str, object]
+) -> pd.Series:
+    method = str(params.get("method", "std"))
+    minimum_members = int(cast(int, params.get("minimum_members", 2)))
+
+    def dispersion(group: pd.Series) -> float:
+        valid = group.dropna()
+        if len(valid) < minimum_members:
+            return np.nan
+        if method == "std":
+            return float(valid.std(ddof=1))
+        if method == "mad_normalized":
+            median = float(valid.median())
+            return 1.4826 * float((valid - median).abs().median())
+        raise ValueError(f"unsupported dispersion method: {method}")
+
+    values = series.groupby(level=1, sort=True).apply(dispersion)
+    return _context_series(values)
+
+
+def _mean_pairwise_correlation(
+    series: pd.Series, params: Mapping[str, object]
+) -> pd.Series:
+    window = int(cast(int, params["window"]))
+    min_periods = int(cast(int, params.get("min_periods", window)))
+    minimum_names = int(cast(int, params.get("minimum_names", 2)))
+    minimum_pairs = int(cast(int, params.get("minimum_pairs", 1)))
+    panel = series.unstack(level=0).sort_index()
+    output = pd.Series(np.nan, index=panel.index, dtype="float64")
+    for end in range(len(panel)):
+        start = max(0, end - window + 1)
+        sample = panel.iloc[start : end + 1]
+        complete = sample.loc[:, sample.notna().all(axis=0)]
+        names = complete.shape[1]
+        pairs = names * (names - 1) // 2
+        if len(sample) < min_periods or names < minimum_names or pairs < minimum_pairs:
+            continue
+        matrix = complete.to_numpy(dtype="float64")
+        standard_deviation = matrix.std(axis=0, ddof=1)
+        if np.any(np.isclose(standard_deviation, 0.0)):
+            continue
+        standardized = (matrix - matrix.mean(axis=0)) / standard_deviation
+        numerator = float(np.square(standardized.sum(axis=1)).sum() - names * (len(matrix) - 1))
+        output.iloc[end] = numerator / ((len(matrix) - 1) * names * (names - 1))
+    return _context_series(output)
+
+
+def _same_month_seasonality(
+    stock_close: pd.Series,
+    market_close: pd.Series,
+    params: Mapping[str, object],
+) -> pd.Series:
+    lags = tuple(int(value) - 1 for value in cast(list[int], params["lags_months"]))
+    minimum = int(cast(int, params["min_observations"]))
+    pieces: list[pd.Series] = []
+    for asset, group in stock_close.groupby(level=0, sort=False):
+        local = group.droplevel(0).sort_index()
+        market = market_close.xs(asset).reindex(local.index)
+        periods = local.index.to_period("M")
+        month_end_close = local.groupby(periods).last()
+        market_month_end = market.groupby(periods).last()
+        excess = month_end_close.pct_change() - market_month_end.pct_change()
+        observations = [excess.shift(lag) for lag in lags]
+        count = sum(item.notna().astype("int16") for item in observations)
+        total = sum(item.fillna(0.0) for item in observations)
+        formation = (total / count.mask(count == 0)).mask(count < minimum)
+
+        unique_periods = pd.Index(periods.unique())
+        last_date_by_period = local.groupby(periods).apply(lambda item: item.index[-1])
+        values = pd.Series(np.nan, index=local.index, dtype="float64")
+        for index, session in enumerate(local.index):
+            current_period = session.to_period("M")
+            is_month_end = session == last_date_by_period.loc[current_period]
+            formation_period = current_period if is_month_end else current_period - 1
+            if formation_period in unique_periods:
+                values.iloc[index] = formation.get(formation_period, np.nan)
+        values.index = pd.MultiIndex.from_product(
+            [[asset], values.index], names=stock_close.index.names
+        )
+        pieces.append(values)
+    return pd.concat(pieces).reindex(stock_close.index) if pieces else stock_close.copy()
+
+
+def _completed_week_returns(
+    close: pd.Series, params: Mapping[str, object]
+) -> pd.Series:
+    if params.get("method") != "last_to_last_return":
+        raise ValueError("CompletedWeekResample supports last_to_last_return only")
+    pieces: list[pd.Series] = []
+    for asset, group in close.groupby(level=0, sort=False):
+        local = group.droplevel(0).sort_index()
+        weeks = local.index.to_period("W-FRI")
+        weekly_close = local.groupby(weeks).last()
+        week_end_dates = local.groupby(weeks).apply(lambda item: item.index[-1])
+        weekly_return = weekly_close.pct_change()
+        sparse = pd.Series(
+            weekly_return.to_numpy(dtype="float64"),
+            index=pd.DatetimeIndex(week_end_dates.to_numpy()),
+        )
+        daily = sparse.reindex(local.index).ffill()
+        daily.index = pd.MultiIndex.from_product(
+            [[asset], daily.index], names=close.index.names
+        )
+        pieces.append(daily)
+    return pd.concat(pieces).reindex(close.index) if pieces else close.copy()
+
+
+def _rolling_market_regression_r2(
+    stock_weekly: pd.Series,
+    market_weekly: pd.Series,
+    params: Mapping[str, object],
+) -> pd.Series:
+    window = int(cast(int, params["window"]))
+    lags = tuple(int(value) for value in cast(list[int], params.get("lags", [0])))
+    min_periods = int(cast(int, params["min_periods"]))
+    pieces: list[pd.Series] = []
+    for asset, group in stock_weekly.groupby(level=0, sort=False):
+        stock_daily = group.droplevel(0).sort_index()
+        market_daily = market_weekly.xs(asset).reindex(stock_daily.index)
+        weeks = stock_daily.index.to_period("W-FRI")
+        stock = stock_daily.groupby(weeks).last()
+        market = market_daily.groupby(weeks).last()
+        week_end_dates = stock_daily.groupby(weeks).apply(lambda item: item.index[-1])
+        design = pd.concat(
+            [market.shift(lag).rename(f"market_lag_{lag}") for lag in lags], axis=1
+        )
+        weekly_output = pd.Series(np.nan, index=stock.index, dtype="float64")
+        for end in range(len(stock)):
+            start = max(0, end - window + 1)
+            y = stock.iloc[start : end + 1]
+            x = design.iloc[start : end + 1]
+            valid = y.notna() & x.notna().all(axis=1)
+            if valid.sum() < min_periods:
+                continue
+            matrix = np.column_stack(
+                [np.ones(int(valid.sum()), dtype="float64"), x.loc[valid].to_numpy()]
+            )
+            if np.linalg.matrix_rank(matrix) < matrix.shape[1]:
+                continue
+            response = y.loc[valid].to_numpy(dtype="float64")
+            centered = response - response.mean()
+            total_sum_squares = float(np.dot(centered, centered))
+            if total_sum_squares <= np.finfo(float).eps:
+                continue
+            coefficients = np.linalg.lstsq(matrix, response, rcond=None)[0]
+            residual = response - matrix @ coefficients
+            r2 = 1.0 - float(np.dot(residual, residual)) / total_sum_squares
+            weekly_output.iloc[end] = float(np.clip(r2, 0.0, 1.0))
+        sparse = pd.Series(
+            weekly_output.to_numpy(dtype="float64"),
+            index=pd.DatetimeIndex(week_end_dates.to_numpy()),
+        )
+        daily = sparse.reindex(stock_daily.index).ffill()
+        daily.index = pd.MultiIndex.from_product(
+            [[asset], daily.index], names=stock_weekly.index.names
+        )
+        pieces.append(daily)
+    return pd.concat(pieces).reindex(stock_weekly.index) if pieces else stock_weekly.copy()
+
+
 def _cross_sectional_rank(series: pd.Series, params: Mapping[str, object]) -> pd.Series:
     direction = float(cast(float, params.get("direction", 1)))
 
@@ -467,3 +734,48 @@ def _cross_sectional_zscore(series: pd.Series) -> pd.Series:
     mean = grouped.transform("mean")
     standard_deviation = grouped.transform("std")
     return (series - mean) / standard_deviation.mask(standard_deviation == 0)
+
+
+def _compare_threshold(
+    values: pd.Series, operator: str, threshold: float
+) -> pd.Series:
+    if operator == "gt":
+        return values > threshold
+    if operator == "gte":
+        return values >= threshold
+    if operator == "lt":
+        return values < threshold
+    if operator == "lte":
+        return values <= threshold
+    raise ValueError(f"unsupported threshold operator: {operator}")
+
+
+def _threshold_state(series: pd.Series, params: Mapping[str, object]) -> pd.Series:
+    operator = str(params["operator"])
+    threshold = float(cast(float, params["threshold"]))
+    true_score = float(cast(float, params.get("true_score", 1.0)))
+    false_score = float(cast(float, params.get("false_score", 0.0)))
+    state = _compare_threshold(series, operator, threshold)
+    result = pd.Series(np.where(state, true_score, false_score), index=series.index)
+    return result.mask(series.isna())
+
+
+def _cross_event(series: pd.Series, params: Mapping[str, object]) -> pd.Series:
+    previous = _group_shift(series, 1)
+    previous_state = _compare_threshold(
+        previous,
+        str(params["previous_operator"]),
+        float(cast(float, params["previous_threshold"])),
+    )
+    current_state = _compare_threshold(
+        series,
+        str(params["current_operator"]),
+        float(cast(float, params["current_threshold"])),
+    )
+    event_score = float(cast(float, params.get("event_score", 1.0)))
+    otherwise_score = float(cast(float, params.get("otherwise_score", 0.0)))
+    result = pd.Series(
+        np.where(previous_state & current_state, event_score, otherwise_score),
+        index=series.index,
+    )
+    return result.mask(previous.isna() | series.isna())

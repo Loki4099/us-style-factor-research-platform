@@ -1033,8 +1033,8 @@ def _xs_definitions() -> list[FactorDefinition]:
     )
     seasonal = _node(
         "SameMonthSeasonalAggregate",
-        _node("SimpleReturn", tr, sessions=1),
-        _node("SimpleReturn", market, sessions=1),
+        tr,
+        market,
         lags_months=[12, 24, 36, 48, 60],
         min_observations=3,
     )
@@ -1051,8 +1051,10 @@ def _xs_definitions() -> list[FactorDefinition]:
     )
     fp_beta = _node(
         "RollingMultivariateOLS",
-        _node("SimpleReturn", tr, sessions=3),
-        _node("SimpleReturn", market, sessions=3),
+        _node("LogReturn", tr, sessions=3, unit="log_return"),
+        _node("LogReturn", market, sessions=3, unit="log_return"),
+        _node("LogReturn", tr, sessions=1, unit="log_return"),
+        _node("LogReturn", market, sessions=1, unit="log_return"),
         correlation_window=1260,
         volatility_window=252,
         min_periods=750,
@@ -1427,6 +1429,7 @@ def _context_definitions() -> list[FactorDefinition]:
         "log(RSP/SPY)[t]-log(RSP/SPY)[t-63]",
         63,
     )
+    panel_close = _field("eligible_universe.close_adj", axis="cross_section_context")
     panel_ret = _field(
         "eligible_universe.log_return_1d", axis="cross_section_context", unit="log_return"
     )
@@ -1434,15 +1437,19 @@ def _context_definitions() -> list[FactorDefinition]:
         "MKT_XS_DISP21",
         "market_cross_section",
         _node(
-            "TsMean",
+            "CrossSectionalDispersion",
             _node(
-                "CrossSectionalDispersion", panel_ret, method="std", axis="cross_section_context"
+                "SimpleReturn",
+                panel_close,
+                sessions=21,
+                axis="cross_section_context",
+                unit="return",
             ),
-            window=21,
-            min_periods=21,
+            method="mad_normalized",
+            minimum_members=200,
             axis="cross_section_context",
         ),
-        "Mean(cross-sectional return dispersion,21)",
+        "1.4826*median(abs(ret21-median(ret21))); minimum 200 PIT members",
         21,
     )
     add(
@@ -1452,11 +1459,13 @@ def _context_definitions() -> list[FactorDefinition]:
             "MeanPairwiseCorr",
             panel_ret,
             window=63,
-            min_periods=40,
+            min_periods=63,
+            minimum_names=200,
+            minimum_pairs=19900,
             membership="pit_signal_close",
             axis="cross_section_context",
         ),
-        "Mean pairwise eligible-universe return correlation,63",
+        "Mean pairwise eligible-universe log-return correlation,63; complete names only",
         63,
     )
     return definitions

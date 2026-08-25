@@ -33,6 +33,7 @@
     {"input_key": "FRED.DGS3MO", "source": "data.rate_observation", "subject": "DGS3MO", "join": "available_session_asof", "publication_lag_xnys_sessions": 1, "staleness_sessions": 5},
     {"input_key": "FRED.DGS2", "source": "data.rate_observation", "subject": "DGS2", "join": "available_session_asof", "publication_lag_xnys_sessions": 1, "staleness_sessions": 5},
     {"input_key": "eligible_universe.membership", "source": "catalog.universe_history", "subject": "compiled_universe", "join": "membership_asof_signal_close", "forward_fill": false},
+    {"input_key": "eligible_universe.close_adj", "source": "data.daily_bar.close_adj", "subject": "compiled_universe", "join": "membership_asof_signal_close", "forward_fill": false},
     {"input_key": "eligible_universe.log_return_1d", "source": "derived_stage1_over_pit_membership", "subject": "compiled_universe", "join": "membership_asof_signal_close", "forward_fill": false}
   ],
   "forbidden_inputs": ["vwap", "vwap_proxy", "causal_split_adjusted_price"],
