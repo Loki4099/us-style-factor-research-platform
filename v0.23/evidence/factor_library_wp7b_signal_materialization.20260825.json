@@ -1,0 +1,19 @@
+{
+  "schema_version": "v0.23.factor_library_wp7b_signal_materialization.v1",
+  "status": "passed",
+  "scope": "durable selected Signal View payloads for Suite aggregation consumption",
+  "contracts": {
+    "identity": "cache key binds the exact factor materialization, ordered definitions, Signal View IDs and Signal fingerprints",
+    "storage": "calendar-year Zstd Parquet partitions with atomic directory publication",
+    "warm_reuse": "every partition byte count and SHA-256 is verified before reuse",
+    "lineage": "published Signal materialization depends on compiled research graph, factor materialization and ordered compiled Signal Views",
+    "telemetry": "Suite processing span records signal count and cold/warm reuse"
+  },
+  "verification": {
+    "targeted_python_tests": {"passed": 11, "failed": 0},
+    "ruff": "passed",
+    "mypy": "passed",
+    "git_diff_check": "passed"
+  },
+  "next_scope": "bind the Signal materialization to deterministic aggregation execution and runtime-plan lineage"
+}

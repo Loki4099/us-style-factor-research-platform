@@ -17,6 +17,9 @@ from style_rotation.v023.factor_payload_adapter import (
     load_ordered_factor_panel,
 )
 from style_rotation.v023.market_input_adapter import MarketInputBatch
+from style_rotation.v023.signal_view_materialization import (
+    SignalViewMaterializationService,
+)
 from style_rotation.v023.signal_views import (
     CrossSectionalRankStep,
     SignalViewCompileRequest,
@@ -105,6 +108,31 @@ def test_materializer_projects_selected_outputs_partitions_and_reuses(tmp_path) 
     assert list(signals.columns) == [signal.signal_view_id]
     assert signals.index.names == ["session_date", "asset_id"]
     assert signals[signal.signal_view_id].dropna().between(-1.0, 1.0).all()
+    signal_service = SignalViewMaterializationService(
+        cache_root=tmp_path / "signals"
+    )
+    first_signals = signal_service.materialize(
+        first,
+        ordered_definition_ids=request.definition_ids,
+        signal_views=(signal,),
+    )
+    warm_signals = signal_service.materialize(
+        first,
+        ordered_definition_ids=request.definition_ids,
+        signal_views=(signal,),
+    )
+    assert not first_signals.reused
+    assert warm_signals.reused
+    assert first_signals.cache_key == warm_signals.cache_key
+    assert first_signals.signal_count == 1
+    signal_payload = pd.read_parquet(
+        first_signals.cache_directory / "year=2007/signals.parquet"
+    )
+    assert list(signal_payload.columns) == [
+        "session_date",
+        "asset_id",
+        signal.signal_view_id,
+    ]
 
 
 def test_materializer_supports_context_axis_with_explicit_bindings(tmp_path) -> None:

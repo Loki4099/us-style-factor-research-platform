@@ -16,6 +16,12 @@ from style_rotation.v023.factor_materialization import (
 )
 from style_rotation.v023.feature_packs import CompiledFeaturePackSelection
 from style_rotation.v023.publication import publish_factor_materialization_manifest
+from style_rotation.v023.signal_view_materialization import (
+    SignalViewMaterializationResult,
+    SignalViewMaterializationService,
+    publish_graph_signal_materialization,
+)
+from style_rotation.v023.signal_views import CompiledSignalView
 
 
 @dataclass(frozen=True, slots=True)
@@ -24,6 +30,8 @@ class GraphFactorMaterialization:
     selection_fingerprint: str
     asset_result: FactorMaterializationResult
     asset_artifact_id: uuid.UUID
+    signal_result: SignalViewMaterializationResult | None
+    signal_artifact_id: uuid.UUID | None
 
 
 def materialize_graph_factor_selection(
@@ -44,7 +52,7 @@ def materialize_graph_factor_selection(
     resolved = _load_graph_materialization_input(engine, compiled_research_graph_id)
     if resolved is None:
         return None
-    selection, dataset_publication_id, asset_ids = resolved
+    selection, signal_views, dataset_publication_id, asset_ids = resolved
     definitions = {
         item.definition_id: item
         for item in build_factor_library_manifest().definitions
@@ -72,18 +80,41 @@ def materialize_graph_factor_selection(
         cache_root=cache_root,
     ).materialize(request)
     publication = publish_factor_materialization_manifest(engine, result.manifest_path)
+    signal_result: SignalViewMaterializationResult | None = None
+    signal_artifact_id: uuid.UUID | None = None
+    if signal_views:
+        signal_result = SignalViewMaterializationService(
+            cache_root=cache_root.parent / "v023_signal_view_materialization"
+        ).materialize(
+            result,
+            ordered_definition_ids=selection.ordered_definition_ids,
+            signal_views=signal_views,
+        )
+        signal_artifact_id = publish_graph_signal_materialization(
+            engine,
+            compiled_research_graph_id=compiled_research_graph_id,
+            factor_materialization_artifact_id=publication.artifact_id,
+            result=signal_result,
+        )
     return GraphFactorMaterialization(
         compiled_research_graph_id=compiled_research_graph_id,
         selection_fingerprint=selection.selection_fingerprint,
         asset_result=result,
         asset_artifact_id=publication.artifact_id,
+        signal_result=signal_result,
+        signal_artifact_id=signal_artifact_id,
     )
 
 
 def _load_graph_materialization_input(
     engine: Engine,
     compiled_research_graph_id: uuid.UUID,
-) -> tuple[CompiledFeaturePackSelection, uuid.UUID, tuple[uuid.UUID, ...]] | None:
+) -> tuple[
+    CompiledFeaturePackSelection,
+    tuple[CompiledSignalView, ...],
+    uuid.UUID,
+    tuple[uuid.UUID, ...],
+] | None:
     with engine.connect() as connection:
         row = (
             connection.execute(
@@ -128,6 +159,10 @@ def _load_graph_materialization_input(
         ):
             raise ValueError("v023_graph_materialization_lineage_unpublished")
         selection = CompiledFeaturePackSelection.model_validate(raw_selection)
+        signal_views = tuple(
+            CompiledSignalView.model_validate(item)
+            for item in normalized.get("v023_signal_views", [])
+        )
         security_ids = tuple(uuid.UUID(value) for value in row["security_ids"])
         legacy_rows = connection.execute(
             text(
@@ -146,4 +181,9 @@ def _load_graph_materialization_input(
     asset_ids = tuple(
         cast(uuid.UUID, legacy_by_security[security_id]) for security_id in security_ids
     )
-    return selection, cast(uuid.UUID, row["dataset_publication_id"]), asset_ids
+    return (
+        selection,
+        signal_views,
+        cast(uuid.UUID, row["dataset_publication_id"]),
+        asset_ids,
+    )

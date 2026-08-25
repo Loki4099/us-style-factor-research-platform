@@ -167,6 +167,18 @@ class SuiteRuntimeWorker:
                         if v023_materialized is not None
                         else 0
                     ),
+                    v023_signal_cache_reused=(
+                        v023_materialized.signal_result.reused
+                        if v023_materialized is not None
+                        and v023_materialized.signal_result is not None
+                        else None
+                    ),
+                    v023_signal_count=(
+                        v023_materialized.signal_result.signal_count
+                        if v023_materialized is not None
+                        and v023_materialized.signal_result is not None
+                        else 0
+                    ),
                     raw_output_count=len(materialized.raw_payloads.outputs),
                     stage3_output_count=len(materialized.stage3_outputs),
                     cache_hit_count=sum(
