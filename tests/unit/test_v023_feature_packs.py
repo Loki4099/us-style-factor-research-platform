@@ -69,6 +69,26 @@ def test_context_requires_explicit_broadcast_adapter() -> None:
         build_ordered_model_feature_schema(context)
 
 
+def test_context_pack_compiles_with_explicit_broadcast_lineage() -> None:
+    compiled = compile_feature_pack_selection(
+        ("core_technical_28", "market_context_19"),
+        asset_type="stock",
+        broadcast_context=True,
+    )
+
+    assert len(compiled.ordered_definition_ids) == 47
+    assert compiled.context_broadcast_policy is not None
+    assert compiled.context_broadcast_policy.cross_session_fill is False
+    assert len(compiled.context_broadcast_policy.ordered_definition_ids) == 19
+    assert compiled.model_feature_schema.context_broadcast_definition_ids == (
+        compiled.context_broadcast_policy.ordered_definition_ids
+    )
+    assert all(
+        "@BroadcastContextToAssetPanel@3" in occurrence
+        for occurrence in compiled.ordered_stage3_occurrences[-19:]
+    )
+
+
 def test_pack_compiler_expands_etf_pack_to_ordered_stage3_lineage() -> None:
     compiled = compile_feature_pack_selection(
         ("etf_research_185",), asset_type="etf"

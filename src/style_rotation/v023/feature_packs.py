@@ -28,6 +28,7 @@ class OrderedModelFeatureSchema(StrictModel):
     )
     ordered_definition_ids: tuple[str, ...] = Field(min_length=1)
     preprocessing_scope: Literal["train_fold_only"] = "train_fold_only"
+    context_broadcast_definition_ids: tuple[str, ...] = ()
     maximum_inputs: Literal[256] = 256
     schema_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
 
@@ -42,6 +43,11 @@ class OrderedModelFeatureSchema(StrictModel):
         ]
         if duplicates:
             raise ValueError(f"duplicate model feature definitions: {duplicates}")
+        unknown_context = set(self.context_broadcast_definition_ids).difference(
+            self.ordered_definition_ids
+        )
+        if unknown_context:
+            raise ValueError("Context broadcast definitions must be ordered model inputs")
         return self
 
 
@@ -53,8 +59,21 @@ class CompiledFeaturePackSelection(StrictModel):
     explicit_definition_ids: tuple[str, ...]
     ordered_definition_ids: tuple[str, ...]
     ordered_stage3_occurrences: tuple[str, ...]
+    context_broadcast_policy: ContextBroadcastPolicy | None = None
     model_feature_schema: OrderedModelFeatureSchema
     selection_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
+class ContextBroadcastPolicy(StrictModel):
+    adapter: Literal["BroadcastContextToAssetPanel"] = "BroadcastContextToAssetPanel"
+    source_axis: Literal["global_context"] = "global_context"
+    target_axis: Literal["asset_panel"] = "asset_panel"
+    membership: Literal["frozen_candidate_mask_at_session_close"] = (
+        "frozen_candidate_mask_at_session_close"
+    )
+    known_at: Literal["session_close"] = "session_close"
+    cross_session_fill: Literal[False] = False
+    ordered_definition_ids: tuple[str, ...] = Field(min_length=1)
 
 
 def build_feature_packs() -> tuple[FeaturePack, ...]:
@@ -111,6 +130,8 @@ def expand_feature_packs(
 
 def build_ordered_model_feature_schema(
     definition_ids: tuple[str, ...],
+    *,
+    broadcast_context: bool = False,
 ) -> OrderedModelFeatureSchema:
     manifest = build_factor_library_manifest()
     definitions = {item.definition_id: item for item in manifest.definitions}
@@ -118,7 +139,7 @@ def build_ordered_model_feature_schema(
     if unknown:
         raise ValueError(f"unknown factor definitions: {unknown}")
     contexts = [key for key in definition_ids if definitions[key].namespace == "context"]
-    if contexts:
+    if contexts and not broadcast_context:
         raise ValueError(
             "Context definitions require an explicit BroadcastContextToAssetPanel adapter"
         )
@@ -128,8 +149,11 @@ def build_ordered_model_feature_schema(
         "preprocessing_scope": "train_fold_only",
         "maximum_inputs": MAXIMUM_V023_MODEL_FEATURES,
     }
+    if contexts:
+        canonical["context_broadcast_definition_ids"] = tuple(contexts)
     return OrderedModelFeatureSchema(
         ordered_definition_ids=definition_ids,
+        context_broadcast_definition_ids=tuple(contexts),
         schema_fingerprint=sha256_hexdigest(canonical),
     )
 
@@ -139,14 +163,31 @@ def compile_feature_pack_selection(
     *,
     asset_type: AssetType,
     explicit_definition_ids: tuple[str, ...] = (),
+    broadcast_context: bool = False,
 ) -> CompiledFeaturePackSelection:
     ordered = expand_feature_packs(
         pack_keys,
         asset_type=asset_type,
         explicit_definition_ids=explicit_definition_ids,
     )
-    schema = build_ordered_model_feature_schema(ordered)
-    occurrences = tuple(f"{definition_id}@3" for definition_id in ordered)
+    schema = build_ordered_model_feature_schema(
+        ordered, broadcast_context=broadcast_context
+    )
+    context_ids = schema.context_broadcast_definition_ids
+    policy = (
+        ContextBroadcastPolicy(ordered_definition_ids=context_ids)
+        if context_ids
+        else None
+    )
+    context_set = set(context_ids)
+    occurrences = tuple(
+        (
+            f"{definition_id}@BroadcastContextToAssetPanel@3"
+            if definition_id in context_set
+            else f"{definition_id}@3"
+        )
+        for definition_id in ordered
+    )
     canonical = {
         "asset_type": asset_type,
         "selected_pack_keys": pack_keys,
@@ -154,6 +195,9 @@ def compile_feature_pack_selection(
         "ordered_definition_ids": ordered,
         "ordered_stage3_occurrences": occurrences,
         "model_feature_schema_fingerprint": schema.schema_fingerprint,
+        "context_broadcast_policy": (
+            policy.model_dump(mode="json") if policy is not None else None
+        ),
     }
     return CompiledFeaturePackSelection(
         asset_type=asset_type,
@@ -161,6 +205,7 @@ def compile_feature_pack_selection(
         explicit_definition_ids=explicit_definition_ids,
         ordered_definition_ids=ordered,
         ordered_stage3_occurrences=occurrences,
+        context_broadcast_policy=policy,
         model_feature_schema=schema,
         selection_fingerprint=sha256_hexdigest(canonical),
     )

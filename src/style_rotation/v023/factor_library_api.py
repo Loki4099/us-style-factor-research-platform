@@ -56,6 +56,7 @@ class FeaturePackCompileRequest(StrictModel):
     asset_type: AssetType
     pack_keys: tuple[str, ...] = ()
     explicit_definition_ids: tuple[str, ...] = ()
+    broadcast_context: bool = False
 
 
 def factor_library_page(
@@ -147,4 +148,5 @@ def compile_feature_pack_request(
         request.pack_keys,
         asset_type=request.asset_type,
         explicit_definition_ids=request.explicit_definition_ids,
+        broadcast_context=request.broadcast_context,
     )

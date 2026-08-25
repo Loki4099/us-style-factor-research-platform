@@ -73,3 +73,26 @@ def test_v023_pack_http_contract_rejects_stock_only_pack_for_etf() -> None:
 
     assert response.status_code == 422
     assert "incompatible with etf" in response.json()["message"]
+
+
+def test_v023_pack_http_contract_requires_and_exposes_context_broadcast() -> None:
+    client = TestClient(create_app(cast(Any, object())))
+    request = {
+        "asset_type": "stock",
+        "pack_keys": ["core_technical_28", "market_context_19"],
+    }
+
+    rejected = client.post(
+        "/api/v2/v023/feature-packs/compile-preview", json=request
+    )
+    accepted = client.post(
+        "/api/v2/v023/feature-packs/compile-preview",
+        json={**request, "broadcast_context": True},
+    )
+
+    assert rejected.status_code == 422
+    assert "BroadcastContextToAssetPanel" in rejected.json()["message"]
+    assert accepted.status_code == 200
+    payload = accepted.json()
+    assert payload["context_broadcast_policy"]["cross_session_fill"] is False
+    assert len(payload["model_feature_schema"]["context_broadcast_definition_ids"]) == 19
