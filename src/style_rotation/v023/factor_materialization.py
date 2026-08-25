@@ -416,6 +416,21 @@ def _read_verified_manifest(target: Path, cache_key: str) -> dict[str, Any] | No
         return None
 
 
+def load_verified_factor_materialization(
+    *, cache_root: Path, cache_key: str
+) -> FactorMaterializationResult:
+    """Resolve one byte-verified, content-addressed Factor materialization."""
+
+    target = cache_root / cache_key[:2] / cache_key
+    manifest = _read_verified_manifest(target, cache_key)
+    if manifest is None:
+        raise ValueError("Factor materialization cache is absent or failed verification")
+    result = _result_from_manifest(target, manifest, reused=True, stats=None)
+    if result.definition_count < 1 or result.asset_count < 1 or result.row_count < 1:
+        raise ValueError("Factor materialization cache has an invalid nonempty contract")
+    return result
+
+
 def _result_from_manifest(
     target: Path,
     manifest: dict[str, Any],

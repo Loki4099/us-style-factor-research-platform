@@ -40,6 +40,7 @@ from style_rotation.v022.runtime_contract import (
     V022RuntimeContractError,
     V022RuntimeDataError,
 )
+from style_rotation.v023.aggregation_v2 import CompiledAggregationV2
 from style_rotation.v023.signal_view_materialization import load_verified_signal_panel
 
 FINAL_SIGNAL_CONTRACT_KEY = "final_signal_numeric"
@@ -143,6 +144,13 @@ class _AggregationEnsembleMember:
 
 
 @dataclass(frozen=True, slots=True)
+class _AggregationV2RuntimeMember:
+    member_ordinal: int
+    artifact_id: uuid.UUID
+    document: CompiledAggregationV2
+
+
+@dataclass(frozen=True, slots=True)
 class _AggregationWorkContext:
     graph_run_id: uuid.UUID
     graph_work_item_id: uuid.UUID
@@ -156,6 +164,7 @@ class _AggregationWorkContext:
     aggregation_version_artifact_id: uuid.UUID
     execution_mode: str
     compiled_research_graph_id: uuid.UUID
+    compiled_aggregation_instance_id: uuid.UUID
     compiled_execution_data_context_id: uuid.UUID
     research_suite_id: uuid.UUID
     target_version_id: uuid.UUID | None
@@ -191,6 +200,10 @@ class _AggregationWorkContext:
     v023_signal_materialization_artifact_id: uuid.UUID | None
     v023_signal_materialization_cache_key: str | None
     v023_signal_count: int | None
+    v023_factor_materialization_artifact_id: uuid.UUID | None
+    v023_factor_materialization_cache_key: str | None
+    v023_factor_definition_count: int | None
+    v023_aggregation_v2_members: tuple[_AggregationV2RuntimeMember, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -1605,6 +1618,16 @@ def _load_work_context(
                        signal_artifact.artifact_type AS v023_signal_artifact_type,
                        signal_artifact.artifact_key AS v023_signal_artifact_key,
                        signal_artifact.status AS v023_signal_artifact_status,
+                       plan.v023_factor_materialization_artifact_id,
+                       factor_binding.cache_key AS v023_factor_cache_key,
+                       factor_binding.definition_count AS v023_factor_definition_count,
+                       factor_binding.compiled_research_graph_id AS v023_factor_graph_id,
+                       factor_binding.requested_start AS v023_factor_requested_start,
+                       factor_binding.effective_start AS v023_factor_effective_start,
+                       factor_binding.evaluation_end AS v023_factor_evaluation_end,
+                       factor_artifact.artifact_type AS v023_factor_artifact_type,
+                       factor_artifact.artifact_key AS v023_factor_artifact_key,
+                       factor_artifact.status AS v023_factor_artifact_status,
                        plan.physical_encoding_version_id AS plan_encoding_version_id,
                        plan.requested_range AS plan_requested_range,
                        plan.environment_fingerprint AS plan_environment_fingerprint,
@@ -1697,6 +1720,13 @@ def _load_work_context(
                   LEFT JOIN lineage.artifact signal_artifact
                     ON signal_artifact.artifact_id=
                        signal_binding.signal_materialization_artifact_id
+                  LEFT JOIN workspace.v023_graph_factor_materialization_binding
+                    factor_binding
+                    ON factor_binding.factor_materialization_artifact_id=
+                       plan.v023_factor_materialization_artifact_id
+                  LEFT JOIN lineage.artifact factor_artifact
+                    ON factor_artifact.artifact_id=
+                       factor_binding.factor_materialization_artifact_id
                   JOIN workspace.v022_compiled_execution_data_context execution_context
                     ON execution_context.compiled_execution_data_context_id=
                        plan.compiled_execution_data_context_id
@@ -1801,9 +1831,20 @@ def _load_work_context(
             worker_key=worker_key,
             execution_mode=execution_mode,
         )
+        ensemble_members = _load_aggregation_ensemble_members(
+            connection,
+            ensemble_spec_id=row["ensemble_spec_id"],
+            family_key=row["family_key"],
+        )
+        v023_aggregation_v2_members = _load_v023_aggregation_v2_members(
+            connection,
+            row=row,
+            ensemble_members=ensemble_members,
+        )
         inputs = (
             ()
             if row["v023_signal_materialization_artifact_id"] is not None
+            or v023_aggregation_v2_members
             else _load_aggregation_inputs(
                 connection,
                 graph_run_id=graph_run_id,
@@ -1813,11 +1854,6 @@ def _load_work_context(
                 ],
                 aggregation_run_id=row["aggregation_run_id"],
             )
-        )
-        ensemble_members = _load_aggregation_ensemble_members(
-            connection,
-            ensemble_spec_id=row["ensemble_spec_id"],
-            family_key=row["family_key"],
         )
         asset_keys = _execution_context_asset_keys(
             connection,
@@ -1855,6 +1891,14 @@ def _load_work_context(
             v023_signal_materialization_artifact_id=row[
                 "v023_signal_materialization_artifact_id"
             ],
+            v023_factor_materialization_artifact_id=row[
+                "v023_factor_materialization_artifact_id"
+            ]
+            if v023_aggregation_v2_members
+            else None,
+            v023_aggregation_v2_artifact_ids=tuple(
+                item.artifact_id for item in v023_aggregation_v2_members
+            ),
         )
     parameter_preset_key = _local_preset_key(
         row["family_key"], row["parameter_preset_key"]
@@ -1892,6 +1936,7 @@ def _load_work_context(
         aggregation_version_artifact_id=row["aggregation_version_artifact_id"],
         execution_mode=row["execution_mode"],
         compiled_research_graph_id=row["compiled_research_graph_id"],
+        compiled_aggregation_instance_id=row["compiled_aggregation_instance_id"],
         compiled_execution_data_context_id=row[
             "compiled_execution_data_context_id"
         ],
@@ -1935,6 +1980,12 @@ def _load_work_context(
         ],
         v023_signal_materialization_cache_key=row["v023_signal_cache_key"],
         v023_signal_count=row["v023_signal_count"],
+        v023_factor_materialization_artifact_id=row[
+            "v023_factor_materialization_artifact_id"
+        ],
+        v023_factor_materialization_cache_key=row["v023_factor_cache_key"],
+        v023_factor_definition_count=row["v023_factor_definition_count"],
+        v023_aggregation_v2_members=v023_aggregation_v2_members,
     )
 
 
@@ -2000,6 +2051,38 @@ def _validate_work_context_row(
         raise V022RuntimeContractError(
             "v023_signal_materialization_binding_invalid",
             "Aggregation Work has a partial v0.23 Signal materialization binding",
+        )
+    factor_pinned = row["v023_factor_materialization_artifact_id"] is not None
+    factor_fields = (
+        row["v023_factor_cache_key"],
+        row["v023_factor_definition_count"],
+        row["v023_factor_requested_start"],
+        row["v023_factor_effective_start"],
+        row["v023_factor_evaluation_end"],
+        row["v023_factor_artifact_type"],
+        row["v023_factor_artifact_key"],
+        row["v023_factor_artifact_status"],
+    )
+    if factor_pinned and (
+        any(item is None for item in factor_fields)
+        or row["v023_factor_graph_id"] != row["compiled_research_graph_id"]
+        or row["v023_factor_artifact_type"] != "v023_factor_materialization"
+        or row["v023_factor_artifact_key"] != row["v023_factor_cache_key"]
+        or row["v023_factor_artifact_status"] != "published"
+        or row["v023_factor_definition_count"] < 1
+        or not re.fullmatch(r"[0-9a-f]{64}", row["v023_factor_cache_key"])
+        or row["v023_factor_requested_start"] > requested_start
+        or row["v023_factor_effective_start"] > requested_start
+        or row["v023_factor_evaluation_end"] != requested_end
+    ):
+        raise V022RuntimeContractError(
+            "v023_factor_materialization_binding_invalid",
+            "Aggregation Work lacks its exact published v0.23 Factor materialization",
+        )
+    if not factor_pinned and any(item is not None for item in factor_fields):
+        raise V022RuntimeContractError(
+            "v023_factor_materialization_binding_invalid",
+            "Aggregation Work has a partial v0.23 Factor materialization binding",
         )
     if (
         row["aggregation_binding_disposition"] != "executed"
@@ -2351,6 +2434,136 @@ def _load_aggregation_ensemble_members(
     )
 
 
+def _load_v023_aggregation_v2_members(
+    connection: Connection,
+    *,
+    row: RowMapping,
+    ensemble_members: tuple[_AggregationEnsembleMember, ...],
+) -> tuple[_AggregationV2RuntimeMember, ...]:
+    rows = connection.execute(
+        text(
+            """
+            SELECT binding.member_ordinal,
+                   binding.compiled_research_graph_id,
+                   binding.compiled_aggregation_v2_artifact_id,
+                   binding.aggregation_fingerprint,
+                   binding.feature_selection_fingerprint,
+                   binding.ordered_definition_count,
+                   binding.aggregation_document,
+                   artifact.artifact_type,artifact.artifact_key,artifact.status
+              FROM workspace.v023_compiled_aggregation_v2_binding binding
+              JOIN lineage.artifact artifact
+                ON artifact.artifact_id=
+                   binding.compiled_aggregation_v2_artifact_id
+             WHERE binding.compiled_aggregation_instance_id=:instance
+             ORDER BY binding.member_ordinal
+            """
+        ),
+        {"instance": row["compiled_aggregation_instance_id"]},
+    ).mappings().all()
+    if not rows:
+        return ()
+    if row["execution_mode"] != "supervised":
+        raise V022RuntimeContractError(
+            "v023_aggregation_v2_binding_invalid",
+            "Deterministic Aggregation cannot bind supervised Aggregation v2",
+        )
+    if row["v023_factor_materialization_artifact_id"] is None:
+        raise V022RuntimeContractError(
+            "v023_aggregation_v2_factor_missing",
+            "Aggregation v2 requires one exact Factor materialization",
+        )
+    if tuple(item["member_ordinal"] for item in rows) != tuple(range(len(rows))):
+        raise V022RuntimeContractError(
+            "v023_aggregation_v2_member_closure_invalid",
+            "Aggregation v2 members must be contiguous and ordered",
+        )
+    expected_axes = (
+        tuple(
+            (item.target_key, item.training_preset_key)
+            for item in ensemble_members
+        )
+        if ensemble_members
+        else (
+            (
+                _local_axis_key(
+                    row["family_key"], row["target_key"], axis_name="target"
+                ),
+                _local_axis_key(
+                    row["family_key"],
+                    row["training_preset_key"],
+                    axis_name="training_preset",
+                ),
+            ),
+        )
+    )
+    if len(rows) != len(expected_axes):
+        raise V022RuntimeContractError(
+            "v023_aggregation_v2_member_closure_invalid",
+            "Aggregation v2 member count differs from the compiled axes",
+        )
+    result: list[_AggregationV2RuntimeMember] = []
+    expected_selection: str | None = None
+    expected_definitions: tuple[str, ...] | None = None
+    for binding, axes in zip(rows, expected_axes, strict=True):
+        try:
+            document = CompiledAggregationV2.model_validate(
+                binding["aggregation_document"]
+            )
+        except ValueError as error:
+            raise V022RuntimeContractError(
+                "v023_aggregation_v2_document_invalid",
+                "Aggregation v2 runtime document is invalid",
+            ) from error
+        valid = (
+            binding["compiled_research_graph_id"]
+            == row["compiled_research_graph_id"]
+            and binding["artifact_type"] == "v023_compiled_aggregation_v2"
+            and binding["artifact_key"] == document.aggregation_fingerprint
+            and binding["status"] == "published"
+            and binding["aggregation_fingerprint"]
+            == document.aggregation_fingerprint
+            and binding["feature_selection_fingerprint"]
+            == document.feature_selection_fingerprint
+            and binding["ordered_definition_count"]
+            == len(document.ordered_definition_ids)
+            and document.family_key == row["family_key"]
+            and document.target_key == axes[0]
+            and document.training_preset_key == axes[1]
+        )
+        if not valid:
+            raise V022RuntimeContractError(
+                "v023_aggregation_v2_binding_invalid",
+                "Aggregation v2 binding differs from its exact graph identity",
+            )
+        if expected_selection is None:
+            expected_selection = document.feature_selection_fingerprint
+            expected_definitions = document.ordered_definition_ids
+        elif (
+            document.feature_selection_fingerprint != expected_selection
+            or document.ordered_definition_ids != expected_definitions
+        ):
+            raise V022RuntimeContractError(
+                "v023_aggregation_v2_feature_selection_drift",
+                "Aggregation v2 ensemble members disagree on ordered Factor inputs",
+            )
+        result.append(
+            _AggregationV2RuntimeMember(
+                member_ordinal=binding["member_ordinal"],
+                artifact_id=binding["compiled_aggregation_v2_artifact_id"],
+                document=document,
+            )
+        )
+    if row["v023_factor_definition_count"] != len(
+        cast(tuple[str, ...], expected_definitions)
+    ):
+        raise V022RuntimeContractError(
+            "v023_aggregation_v2_factor_count_invalid",
+            "Factor materialization count differs from Aggregation v2 inputs",
+        )
+    return tuple(result)
+
+
 def _expected_occurrence_manifest(
     connection: Connection,
     *,
@@ -2494,6 +2707,8 @@ def _validate_aggregation_run_lineage(
     training_preset_version_artifact_id: uuid.UUID | None = None,
     ensemble_spec_artifact_id: uuid.UUID | None = None,
     v023_signal_materialization_artifact_id: uuid.UUID | None = None,
+    v023_factor_materialization_artifact_id: uuid.UUID | None = None,
+    v023_aggregation_v2_artifact_ids: tuple[uuid.UUID, ...] = (),
 ) -> None:
     dependencies = connection.execute(
         text(
@@ -2522,6 +2737,18 @@ def _validate_aggregation_run_lineage(
                 next_ordinal,
             )
         )
+        next_ordinal += 1
+    if v023_factor_materialization_artifact_id is not None:
+        expected.add(
+            (
+                v023_factor_materialization_artifact_id,
+                "v023_factor_materialization",
+                next_ordinal,
+            )
+        )
+        next_ordinal += 1
+    for artifact_id in v023_aggregation_v2_artifact_ids:
+        expected.add((artifact_id, "v023_compiled_aggregation_v2", next_ordinal))
         next_ordinal += 1
     if target_version_artifact_id is not None:
         expected.add((target_version_artifact_id, "target_version", next_ordinal))

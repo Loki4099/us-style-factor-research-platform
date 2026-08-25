@@ -5,6 +5,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from pathlib import Path
 
+import pandas as pd
 import pytest
 
 import style_rotation.v022.trainable_aggregation_work_runtime as work_runtime
@@ -22,8 +23,65 @@ from style_rotation.v022.trainable_aggregation_work_runtime import (
     TrainableAggregationExecutionRequest,
     TrainableFeatureInput,
     _execute_with_staged_fold_checkpoints,
+    _v023_factor_feature_inputs,
     execute_trainable_aggregation,
 )
+
+
+def test_v023_factor_panel_projects_security_identity_and_preserves_order() -> None:
+    sessions = (date(2024, 1, 2), date(2024, 1, 3))
+    securities = (uuid.uuid4(), uuid.uuid4())
+    legacy_assets = (uuid.uuid4(), uuid.uuid4())
+    cutoffs = {
+        day: datetime.combine(day, time(21), tzinfo=UTC) for day in sessions
+    }
+    index = pd.MultiIndex.from_tuples(
+        (
+            (pd.Timestamp(day), str(legacy_asset))
+            for day in sessions
+            for legacy_asset in reversed(legacy_assets)
+        ),
+        names=("session_date", "asset_id"),
+    )
+    panel = pd.DataFrame(
+        {
+            "factor.a": (1.0, 2.0, 3.0, 4.0),
+            "factor.b": (5.0, float("nan"), 7.0, 8.0),
+        },
+        index=index,
+        dtype="float64",
+    )
+
+    inputs = _v023_factor_feature_inputs(
+        factor_panel=panel,
+        ordered_definition_ids=("factor.a", "factor.b"),
+        cache_key="a" * 64,
+        security_keys={securities[0]: "s0", securities[1]: "s1"},
+        legacy_asset_id_by_security_id={
+            securities[0]: legacy_assets[0],
+            securities[1]: legacy_assets[1],
+        },
+        cohort_sessions=sessions,
+        decision_cutoff_at_by_date=cutoffs,
+    )
+
+    assert tuple(item.feature_key for item in inputs) == ("factor.a", "factor.b")
+    assert tuple(
+        (point.decision_date, point.asset_id)
+        for point in inputs[0].points
+        if point is not None
+    ) == tuple(
+        (day, security_id)
+        for day in sessions
+        for security_id in sorted(securities, key=str)
+    )
+    missing = [
+        point
+        for point in inputs[1].points
+        if point is not None and point.signal_value is None
+    ]
+    assert len(missing) == 1
+    assert missing[0].missing_reason == "v023_factor_missing"
 
 
 def test_ols_work_runtime_consumes_all_inputs_and_emits_exact_oof_panel() -> None:

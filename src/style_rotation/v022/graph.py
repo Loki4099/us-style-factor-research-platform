@@ -503,14 +503,30 @@ def compile_intent(
                 )
                 recipe_fingerprint = sha256_hexdigest(recipe_document)
             if specification.execution_mode == "supervised":
-                feature_schema_document = {
-                    "version_number": 1,
-                    "ordered_feature_keys": [
-                        feature_key for feature_key, _stage_no in ordered_aggregation_inputs
-                    ],
-                    "missing_policy": "complete_case_fail_closed",
-                    "known_at_policy": "feature_known_at_not_after_decision_cutoff",
-                }
+                feature_schema_document = (
+                    {
+                        "version_number": 2,
+                        "ordered_feature_keys": list(
+                            intent.v023_feature_selection.ordered_definition_ids
+                        ),
+                        "missing_policy": "complete_case_fail_closed",
+                        "known_at_policy": (
+                            "feature_known_at_not_after_decision_cutoff"
+                        ),
+                    }
+                    if intent.v023_feature_selection is not None
+                    else {
+                        "version_number": 1,
+                        "ordered_feature_keys": [
+                            feature_key
+                            for feature_key, _stage_no in ordered_aggregation_inputs
+                        ],
+                        "missing_policy": "complete_case_fail_closed",
+                        "known_at_policy": (
+                            "feature_known_at_not_after_decision_cutoff"
+                        ),
+                    }
+                )
                 feature_schema_fingerprint = sha256_hexdigest(feature_schema_document)
             ensemble_document: dict[str, object] | None = None
             ensemble_fingerprint: str | None = None

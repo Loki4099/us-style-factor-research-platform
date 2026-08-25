@@ -12,6 +12,7 @@ from typing import cast
 
 import numpy as np
 import numpy.typing as npt
+import pandas as pd
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
 from sqlalchemy import Engine, bindparam, text
 from sqlalchemy.engine import Connection, RowMapping
@@ -97,6 +98,10 @@ from style_rotation.v022.tree_trainable_aggregation import (
 from style_rotation.v022.xgboost_trainable_aggregation import (
     XgBoostRegressionAdapter,
 )
+from style_rotation.v023.factor_materialization import (
+    load_verified_factor_materialization,
+)
+from style_rotation.v023.factor_payload_adapter import load_ordered_factor_panel
 
 
 @dataclass(frozen=True, slots=True)
@@ -448,10 +453,40 @@ class TrainableAggregationWorkExecutor:
         if context.feature_schema_version_id is None or context.feature_schema_artifact_id is None:
             raise TrainableAggregationError("Supervised publication identity is incomplete")
         bindings, cohort_artifact_id, cohort_id = _publication_bindings(self._engine, context)
-        input_dependencies = tuple(
-            DependencyInput(item.manifest_artifact_id, "feature_input", item.ordinal)
-            for item in context.inputs
-        )
+        input_dependencies: tuple[DependencyInput, ...]
+        if context.v023_aggregation_v2_members:
+            factor_artifact_id = context.v023_factor_materialization_artifact_id
+            if factor_artifact_id is None:
+                raise TrainableAggregationError(
+                    "Aggregation v2 publication lacks its Factor materialization"
+                )
+            try:
+                aggregation_v2_artifact_id = context.v023_aggregation_v2_members[
+                    member.ordinal
+                ].artifact_id
+            except IndexError as error:
+                raise TrainableAggregationError(
+                    "Aggregation v2 publication member is absent"
+                ) from error
+            input_dependencies = (
+                DependencyInput(
+                    factor_artifact_id,
+                    "v023_factor_materialization",
+                    0,
+                ),
+                DependencyInput(
+                    aggregation_v2_artifact_id,
+                    "v023_compiled_aggregation_v2",
+                    1,
+                ),
+            )
+        else:
+            input_dependencies = tuple(
+                DependencyInput(
+                    item.manifest_artifact_id, "feature_input", item.ordinal
+                )
+                for item in context.inputs
+            )
         matrix = publish_training_matrix(
             self._engine,
             object_store=self._object_store,
@@ -495,6 +530,29 @@ class TrainableAggregationWorkExecutor:
         semantics = member.training_preset_semantics
         hyperparameters = cast(Mapping[str, object], semantics["hyperparameters"])
         seed = cast(int, semantics["seed"])
+        spec_dependencies = [
+            DependencyInput(
+                context.aggregation_version_artifact_id,
+                "aggregation_version",
+                0,
+            ),
+            DependencyInput(context.feature_schema_artifact_id, "feature_schema", 1),
+            DependencyInput(member.target_version_artifact_id, "target_version", 2),
+            DependencyInput(
+                member.training_preset_version_artifact_id,
+                "training_preset",
+                3,
+            ),
+            DependencyInput(policy.artifact_id, "fold_policy", 4),
+        ]
+        if context.v023_aggregation_v2_members:
+            spec_dependencies.append(
+                DependencyInput(
+                    context.v023_aggregation_v2_members[member.ordinal].artifact_id,
+                    "v023_compiled_aggregation_v2",
+                    5,
+                )
+            )
         spec = publish_base_learner_spec(
             self._engine,
             aggregation_version_id=context.aggregation_version_id,
@@ -506,17 +564,7 @@ class TrainableAggregationWorkExecutor:
             adapter_version=execution.oof_result.adapter_version,
             hyperparameters=hyperparameters,
             random_seed=seed,
-            dependencies=(
-                DependencyInput(context.aggregation_version_artifact_id, "aggregation_version", 0),
-                DependencyInput(context.feature_schema_artifact_id, "feature_schema", 1),
-                DependencyInput(member.target_version_artifact_id, "target_version", 2),
-                DependencyInput(
-                    member.training_preset_version_artifact_id,
-                    "training_preset",
-                    3,
-                ),
-                DependencyInput(policy.artifact_id, "fold_policy", 4),
-            ),
+            dependencies=tuple(spec_dependencies),
         )
         labels_known_through_by_date: dict[date, datetime] = {}
         for row in execution.matrix.rows:
@@ -650,14 +698,39 @@ def load_trainable_aggregation_work(
         )
     targets = tuple(_fixed_target(axis.target_key, axis.target_semantics) for axis in axes)
     maximum_target_horizon = max(target.horizon_sessions for target in targets)
+    schema_version_number = cast(
+        int, context.feature_schema_document["version_number"]
+    )
     ordered_feature_keys = tuple(
         cast(list[str], context.feature_schema_document["ordered_feature_keys"])
     )
-    if ordered_feature_keys != tuple(item.feature_variant_key for item in context.inputs):
+    if context.v023_aggregation_v2_members:
+        v2_definition_orders = {
+            item.document.ordered_definition_ids
+            for item in context.v023_aggregation_v2_members
+        }
+        if (
+            len(v2_definition_orders) != 1
+            or schema_version_number != 2
+            or ordered_feature_keys != next(iter(v2_definition_orders))
+            or context.inputs
+        ):
+            raise TrainableAggregationError(
+                "Aggregation v2 Feature Schema differs from its ordered Factor inputs"
+            )
+    elif ordered_feature_keys != tuple(
+        item.feature_variant_key for item in context.inputs
+    ):
         raise TrainableAggregationError(
             "Compiled Feature Schema differs from ordered Aggregation inputs"
         )
-    if FeatureSchema(ordered_feature_keys).fingerprint != context.feature_schema_fingerprint:
+    if (
+        FeatureSchema(
+            ordered_feature_keys,
+            version_number=schema_version_number,
+        ).fingerprint
+        != context.feature_schema_fingerprint
+    ):
         raise TrainableAggregationError(
             "Compiled Feature Schema differs from the runtime Feature Schema contract"
         )
@@ -757,24 +830,65 @@ def load_trainable_aggregation_work(
             security_keys=context.asset_keys,
             session_rows=all_session_rows,
         )
-    reader = VerifiedSignalManifestReader(engine, object_root)
-    feature_inputs = tuple(
-        TrainableFeatureInput(
-            feature_key=item.feature_variant_key,
-            manifest_fingerprint=item.manifest_hash,
-            points=list(
-                reader.read(
-                    payload_manifest_id=item.payload_manifest_id,
-                    expected_manifest_hash=item.manifest_hash,
-                    expected_artifact_id=item.manifest_artifact_id,
-                    catalog_release_id=context.catalog_release_id,
-                    allowed_asset_keys=context.asset_keys,
-                    decision_dates=frozenset(cohort_sessions),
-                )
+        legacy_rows = connection.execute(
+            text(
+                "SELECT security_id,legacy_asset_id FROM catalog.security "
+                "WHERE security_id = ANY(:security_ids)"
             ),
+            {"security_ids": list(context.asset_keys)},
+        ).mappings().all()
+        legacy_asset_id_by_security_id = {
+            cast(uuid.UUID, row["security_id"]): cast(
+                uuid.UUID | None, row["legacy_asset_id"]
+            )
+            for row in legacy_rows
+        }
+    if context.v023_aggregation_v2_members:
+        cache_key = context.v023_factor_materialization_cache_key
+        if (
+            cache_key is None
+            or context.v023_factor_materialization_artifact_id is None
+            or context.v023_factor_definition_count != len(ordered_feature_keys)
+        ):
+            raise TrainableAggregationError(
+                "Aggregation v2 lacks its exact Factor materialization identity"
+            )
+        materialization = load_verified_factor_materialization(
+            cache_root=(object_root / "artifacts" / "v023_factor_materialization"),
+            cache_key=cache_key,
         )
-        for item in context.inputs
-    )
+        factor_panel = load_ordered_factor_panel(
+            materialization,
+            ordered_definition_ids=ordered_feature_keys,
+        )
+        feature_inputs = _v023_factor_feature_inputs(
+            factor_panel=factor_panel,
+            ordered_definition_ids=ordered_feature_keys,
+            cache_key=cache_key,
+            security_keys=context.asset_keys,
+            legacy_asset_id_by_security_id=legacy_asset_id_by_security_id,
+            cohort_sessions=cohort_sessions,
+            decision_cutoff_at_by_date=decision_cutoff_at,
+        )
+    else:
+        reader = VerifiedSignalManifestReader(engine, object_root)
+        feature_inputs = tuple(
+            TrainableFeatureInput(
+                feature_key=item.feature_variant_key,
+                manifest_fingerprint=item.manifest_hash,
+                points=list(
+                    reader.read(
+                        payload_manifest_id=item.payload_manifest_id,
+                        expected_manifest_hash=item.manifest_hash,
+                        expected_artifact_id=item.manifest_artifact_id,
+                        catalog_release_id=context.catalog_release_id,
+                        allowed_asset_keys=context.asset_keys,
+                        decision_dates=frozenset(cohort_sessions),
+                    )
+                ),
+            )
+            for item in context.inputs
+        )
     candidate_by_date = _feature_complete_candidate_mask(
         feature_inputs=feature_inputs,
         candidate_security_ids_by_date=candidate_by_date,
@@ -811,11 +925,118 @@ def load_trainable_aggregation_work(
                 # grows. Ensemble members run serially and share these exact
                 # verified sources, avoiding one full DB/Object reload per axis.
                 consume_source_panels=len(axes) == 1,
+                feature_schema_version_number=schema_version_number,
             ),
         )
         for axis, target in zip(axes, targets, strict=True)
     )
     return LoadedTrainableAggregationWork(context=context, members=members)
+
+
+def _v023_factor_feature_inputs(
+    *,
+    factor_panel: pd.DataFrame,
+    ordered_definition_ids: tuple[str, ...],
+    cache_key: str,
+    security_keys: Mapping[uuid.UUID, str],
+    legacy_asset_id_by_security_id: Mapping[uuid.UUID, uuid.UUID | None],
+    cohort_sessions: tuple[date, ...],
+    decision_cutoff_at_by_date: Mapping[date, datetime],
+) -> tuple[TrainableFeatureInput, ...]:
+    """Project the verified legacy-asset Factor panel into Security identities."""
+
+    if factor_panel.index.names != ["session_date", "asset_id"]:
+        raise TrainableAggregationError("Factor panel lacks its canonical index")
+    if tuple(factor_panel.columns) != ordered_definition_ids:
+        raise TrainableAggregationError(
+            "Factor panel columns differ from Aggregation v2 ordering"
+        )
+    if set(legacy_asset_id_by_security_id) != set(security_keys) or any(
+        item is None for item in legacy_asset_id_by_security_id.values()
+    ):
+        raise TrainableAggregationError(
+            "Factor panel cannot project every frozen Security to a legacy Asset"
+        )
+    security_id_by_legacy_asset_id: dict[uuid.UUID, uuid.UUID] = {}
+    for security_id, legacy_asset_id in legacy_asset_id_by_security_id.items():
+        assert legacy_asset_id is not None
+        if legacy_asset_id in security_id_by_legacy_asset_id:
+            raise TrainableAggregationError(
+                "Factor panel legacy Asset projection is ambiguous"
+            )
+        security_id_by_legacy_asset_id[legacy_asset_id] = security_id
+    sessions = frozenset(cohort_sessions)
+    if set(decision_cutoff_at_by_date) != sessions:
+        raise TrainableAggregationError(
+            "Factor panel decision cutoffs differ from the frozen Cohort"
+        )
+    reset = factor_panel.reset_index()
+    reset["session_date"] = pd.to_datetime(reset["session_date"]).dt.date
+    reset = reset[reset["session_date"].isin(sessions)].copy()
+    try:
+        reset["security_id"] = reset["asset_id"].map(
+            lambda value: security_id_by_legacy_asset_id[uuid.UUID(str(value))]
+        )
+    except (KeyError, ValueError) as error:
+        raise TrainableAggregationError(
+            "Factor panel contains an Asset outside the frozen Security projection"
+        ) from error
+    expected_identities = {
+        (session, security_id)
+        for session in cohort_sessions
+        for security_id in security_keys
+    }
+    actual_identities = set(
+        zip(reset["session_date"], reset["security_id"], strict=True)
+    )
+    if actual_identities != expected_identities or len(reset) != len(
+        expected_identities
+    ):
+        raise TrainableAggregationError(
+            "Factor panel does not cover the exact frozen Cohort/Security grid"
+        )
+    reset["security_id_text"] = reset["security_id"].map(str)
+    reset = reset.sort_values(
+        ["session_date", "security_id_text"], kind="stable"
+    )
+    identities = tuple(
+        (
+            cast(date, row.session_date),
+            cast(uuid.UUID, row.security_id),
+        )
+        for row in reset[["session_date", "security_id"]].itertuples(index=False)
+    )
+    result: list[TrainableFeatureInput] = []
+    for definition_id in ordered_definition_ids:
+        revision = sha256_hexdigest(
+            {
+                "factor_materialization_cache_key": cache_key,
+                "definition_id": definition_id,
+            }
+        )
+        values = reset[definition_id].to_numpy(dtype=np.float64, copy=False)
+        points: list[SignalManifestPoint | None] = []
+        for (session, security_id), value in zip(identities, values, strict=True):
+            present = bool(np.isfinite(value))
+            points.append(
+                SignalManifestPoint(
+                    asset_id=security_id,
+                    asset_key=security_keys[security_id],
+                    decision_date=session,
+                    signal_value=Decimal(str(value)) if present else None,
+                    known_at=decision_cutoff_at_by_date[session],
+                    input_revision=revision,
+                    missing_reason=None if present else "v023_factor_missing",
+                )
+            )
+        result.append(
+            TrainableFeatureInput(
+                feature_key=definition_id,
+                manifest_fingerprint=revision,
+                points=points,
+            )
+        )
+    return tuple(result)
 
 
 def execute_trainable_aggregation(

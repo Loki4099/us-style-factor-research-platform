@@ -11,6 +11,7 @@ from style_rotation.v023.factor_materialization import (
     ContextMaterializationBindings,
     FactorMaterializationRequest,
     FactorMaterializationService,
+    load_verified_factor_materialization,
 )
 from style_rotation.v023.factor_payload_adapter import (
     evaluate_ordered_signal_views,
@@ -76,11 +77,17 @@ def test_materializer_projects_selected_outputs_partitions_and_reuses(tmp_path) 
 
     first = service.materialize(request)
     second = service.materialize(request)
+    verified = load_verified_factor_materialization(
+        cache_root=tmp_path,
+        cache_key=first.cache_key,
+    )
 
     assert calls == 1
     assert not first.reused
     assert second.reused
     assert first.cache_key == second.cache_key
+    assert verified.cache_key == first.cache_key
+    assert verified.reused
     assert first.definition_count == 2
     assert first.partition_count == 1
     assert first.evaluation_stats is not None

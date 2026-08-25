@@ -519,7 +519,9 @@ class GraphCompilerService:
             schema_publication = service.publish(
                 artifact_type="v022_feature_schema_version",
                 artifact_key=instance.feature_schema_fingerprint,
-                version_number=1,
+                version_number=cast(
+                    int, instance.feature_schema_document["version_number"]
+                ),
                 semantic_payload=instance.feature_schema_document,
                 content_payload=instance.feature_schema_document,
                 dependencies=(
@@ -1107,6 +1109,15 @@ class GraphCompilerService:
                 schema_publication = feature_schema_publications[
                     instance.instance_key
                 ]
+                schema_version_number = cast(
+                    int, instance.feature_schema_document["version_number"]
+                )
+                schema_input_count = len(
+                    cast(
+                        list[str],
+                        instance.feature_schema_document["ordered_feature_keys"],
+                    )
+                )
                 proposed_schema_version_id = uuid.uuid4()
                 connection.execute(
                     text(
@@ -1116,7 +1127,7 @@ class GraphCompilerService:
                           ordered_feature_document,input_count,
                           feature_schema_fingerprint,artifact_semantic_fingerprint
                         ) VALUES (
-                          :id,:artifact,1,CAST(:document AS jsonb),:input_count,
+                          :id,:artifact,:version,CAST(:document AS jsonb),:input_count,
                           :fingerprint,:artifact_semantic_fingerprint
                         )
                         ON CONFLICT (artifact_id) DO NOTHING
@@ -1125,10 +1136,11 @@ class GraphCompilerService:
                     {
                         "id": proposed_schema_version_id,
                         "artifact": schema_publication.artifact_id,
+                        "version": schema_version_number,
                         "document": json.dumps(
                             instance.feature_schema_document, sort_keys=True
                         ),
-                        "input_count": len(instance.ordered_inputs),
+                        "input_count": schema_input_count,
                         "fingerprint": instance.feature_schema_fingerprint,
                         "artifact_semantic_fingerprint": (
                             schema_publication.semantic_fingerprint
@@ -1139,7 +1151,7 @@ class GraphCompilerService:
                     text(
                         """
                         SELECT feature_schema_version_id,
-                               ordered_feature_document,input_count,
+                               version_number,ordered_feature_document,input_count,
                                feature_schema_fingerprint,
                                artifact_semantic_fingerprint
                           FROM aggregation.v022_feature_schema_version
@@ -1149,9 +1161,10 @@ class GraphCompilerService:
                     {"artifact": schema_publication.artifact_id},
                 ).mappings().one()
                 if (
-                    schema_row["ordered_feature_document"]
+                    schema_row["version_number"] != schema_version_number
+                    or schema_row["ordered_feature_document"]
                     != instance.feature_schema_document
-                    or schema_row["input_count"] != len(instance.ordered_inputs)
+                    or schema_row["input_count"] != schema_input_count
                     or schema_row["feature_schema_fingerprint"]
                     != instance.feature_schema_fingerprint
                     or schema_row["artifact_semantic_fingerprint"]

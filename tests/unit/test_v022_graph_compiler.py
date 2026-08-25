@@ -359,6 +359,35 @@ def test_supervised_axes_expand_only_when_declared() -> None:
     )
 
 
+def test_v023_supervised_schema_uses_ordered_factor_definitions() -> None:
+    selection = compile_feature_pack_selection(
+        ("core_technical_28",),
+        asset_type="etf",
+    )
+    result = compile_intent(
+        _intent(
+            aggregations=(
+                AggregationSelection(
+                    family_key="supervised",
+                    parameter_preset_keys=("default",),
+                    target_keys=("future_rank",),
+                    training_preset_keys=("walk_forward",),
+                ),
+            ),
+            v023_feature_selection=selection,
+        ),
+        _catalog(),
+    )
+
+    document = result.aggregation_instances[0].feature_schema_document
+    assert document == {
+        "version_number": 2,
+        "ordered_feature_keys": list(selection.ordered_definition_ids),
+        "missing_policy": "complete_case_fail_closed",
+        "known_at_policy": "feature_known_at_not_after_decision_cutoff",
+    }
+
+
 def test_supervised_multi_member_axes_compile_one_ensemble_branch() -> None:
     catalog = _catalog()
     current = catalog.aggregations["supervised"]
