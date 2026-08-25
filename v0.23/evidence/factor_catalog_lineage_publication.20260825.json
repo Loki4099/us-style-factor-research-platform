@@ -40,11 +40,29 @@
       ]
     }
   },
+  "compiled_feature_selection": {
+    "artifact_id": "7138f9c0-b411-5a58-ab3b-b6b568cb4a01",
+    "artifact_type": "v023_compiled_feature_selection",
+    "asset_type": "stock",
+    "selected_pack_keys": [
+      "core_technical_28",
+      "market_context_19"
+    ],
+    "ordered_feature_count": 47,
+    "context_broadcast": "BroadcastContextToAssetPanel",
+    "semantic_fingerprint": "92d13af958ed8f3cc3e87565df2e18405466363736a320eb4c145ce98a1ac893",
+    "direct_dependencies": {
+      "factor_library": "646d23e7-ade2-5501-9eb3-ced6bf839f72",
+      "feature_pack_catalog": "a97dc8ef-8662-5dd6-90ec-0927c63bac4b",
+      "factor_materialization": "61af02c7-e4c8-5391-bb57-1d8c8e2f44e5"
+    },
+    "idempotent_reuse_verified": true
+  },
   "validation": {
     "first_publication_created_artifacts": true,
     "second_publication_reused_same_artifacts": true,
     "unit_tests_passed": 1,
-    "postgresql_integration_tests_passed": 1,
+    "postgresql_integration_tests_passed": 2,
     "ruff_passed": true,
     "mypy_passed": true
   }

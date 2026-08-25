@@ -9,6 +9,10 @@ from typing import Any
 from sqlalchemy import Engine, bindparam, text
 
 from style_rotation.lineage.service import ArtifactService, DependencyInput, PublicationResult
+from style_rotation.v023.factor_library_api import (
+    FeaturePackCompileRequest,
+    compile_feature_pack_request,
+)
 from style_rotation.v023.factor_library_catalog import build_factor_library_manifest
 from style_rotation.v023.feature_packs import MAXIMUM_V023_MODEL_FEATURES, build_feature_packs
 
@@ -84,9 +88,7 @@ def publish_factor_materialization_manifest(
             "WHERE dataset_publication_id IN :dataset_ids"
         ).bindparams(bindparam("dataset_ids", expanding=True))
         rows = connection.execute(statement, {"dataset_ids": dataset_ids}).mappings()
-        dataset_artifacts = {
-            row["dataset_publication_id"]: row["artifact_id"] for row in rows
-        }
+        dataset_artifacts = {row["dataset_publication_id"]: row["artifact_id"] for row in rows}
         missing = set(dataset_ids).difference(dataset_artifacts)
         if missing:
             missing_text = ", ".join(sorted(map(str, missing)))
@@ -103,9 +105,7 @@ def publish_factor_materialization_manifest(
             ).scalar_one_or_none()
             if cohort_artifact_id is None:
                 raise ValueError("Materialization references an unknown Evaluation Cohort")
-    dependencies: list[DependencyInput] = [
-        DependencyInput(library_id, "factor_library", 0)
-    ]
+    dependencies: list[DependencyInput] = [DependencyInput(library_id, "factor_library", 0)]
     dependencies.extend(
         DependencyInput(dataset_artifacts[dataset_id], "input_dataset", ordinal)
         for ordinal, dataset_id in enumerate(dataset_ids)
@@ -148,6 +148,77 @@ def publish_factor_materialization_manifest(
     )
 
 
+def publish_compiled_feature_selection(
+    engine: Engine,
+    request: FeaturePackCompileRequest,
+    *,
+    materialization_artifact_ids: tuple[uuid.UUID, ...] = (),
+) -> PublicationResult:
+    selection = compile_feature_pack_request(request)
+    document = _compiled_selection_document(selection.model_dump(mode="json"))
+    with engine.connect() as connection:
+        catalog_rows = connection.execute(
+            text(
+                "SELECT artifact_type,artifact_id FROM lineage.artifact WHERE "
+                "artifact_type IN "
+                "('v023_factor_library_release','v023_feature_pack_release') AND "
+                "version_number=:version AND status='published'"
+            ),
+            {"version": _CATALOG_VERSION_NUMBER},
+        ).mappings()
+        catalog_artifacts = {row["artifact_type"]: row["artifact_id"] for row in catalog_rows}
+        required_catalogs = {
+            "v023_factor_library_release",
+            "v023_feature_pack_release",
+        }
+        missing_catalogs = required_catalogs.difference(catalog_artifacts)
+        if missing_catalogs:
+            raise ValueError("Publish the v0.23 Factor Library and Feature Packs first")
+        if materialization_artifact_ids:
+            statement = text(
+                "SELECT artifact_id FROM lineage.artifact WHERE artifact_id IN :ids AND "
+                "artifact_type='v023_factor_materialization' AND status='published'"
+            ).bindparams(bindparam("ids", expanding=True))
+            published_materializations = set(
+                connection.execute(
+                    statement,
+                    {"ids": materialization_artifact_ids},
+                ).scalars()
+            )
+            missing_materializations = set(materialization_artifact_ids).difference(
+                published_materializations
+            )
+            if missing_materializations:
+                missing_text = ", ".join(sorted(map(str, missing_materializations)))
+                raise ValueError(f"Unknown factor materialization artifacts: {missing_text}")
+    dependencies = [
+        DependencyInput(
+            catalog_artifacts["v023_factor_library_release"],
+            "factor_library",
+            0,
+        ),
+        DependencyInput(
+            catalog_artifacts["v023_feature_pack_release"],
+            "feature_pack_catalog",
+            0,
+        ),
+    ]
+    dependencies.extend(
+        DependencyInput(artifact_id, "factor_materialization", ordinal)
+        for ordinal, artifact_id in enumerate(materialization_artifact_ids)
+    )
+    return ArtifactService(engine).publish(
+        artifact_type="v023_compiled_feature_selection",
+        artifact_key=selection.selection_fingerprint,
+        version_number=1,
+        semantic_payload=selection.model_dump(mode="json"),
+        content_payload=document,
+        dependencies=tuple(dependencies),
+        reason="publish explicit v0.23 ordered research graph feature selection",
+        deterministic_artifact_id=True,
+    )
+
+
 def publication_result_document(result: PublicationResult) -> dict[str, Any]:
     payload = asdict(result)
     payload["artifact_id"] = str(result.artifact_id)
@@ -157,8 +228,7 @@ def publication_result_document(result: PublicationResult) -> dict[str, Any]:
 def _materialization_dataset_ids(document: dict[str, Any]) -> tuple[uuid.UUID, ...]:
     raw_ids = [document["dataset_publication_id"]]
     raw_ids.extend(
-        item["dataset_publication_id"]
-        for item in document.get("reference_market_bindings", ())
+        item["dataset_publication_id"] for item in document.get("reference_market_bindings", ())
     )
     context = document.get("context_bindings")
     if isinstance(context, dict):
@@ -168,3 +238,26 @@ def _materialization_dataset_ids(document: dict[str, Any]) -> tuple[uuid.UUID, .
             for item in context.get(group, ())
         )
     return tuple(sorted({uuid.UUID(str(value)) for value in raw_ids}, key=str))
+
+
+def _compiled_selection_document(selection: dict[str, Any]) -> dict[str, Any]:
+    manifest = build_factor_library_manifest()
+    definitions = {item.definition_id: item for item in manifest.definitions}
+    ordered_ids = tuple(selection["ordered_definition_ids"])
+    occurrences = tuple(selection["ordered_stage3_occurrences"])
+    if len(ordered_ids) != len(occurrences):
+        raise ValueError("Compiled feature selection occurrence count mismatch")
+    return {
+        "schema_version": "v0.23.compiled_feature_selection.v1",
+        "catalog_version": manifest.catalog_version,
+        "selection": selection,
+        "ordered_feature_versions": [
+            {
+                "ordinal": ordinal,
+                "definition_id": definition_id,
+                "expression_fingerprint": definitions[definition_id].expression_fingerprint,
+                "stage3_occurrence": occurrences[ordinal],
+            }
+            for ordinal, definition_id in enumerate(ordered_ids)
+        ],
+    }

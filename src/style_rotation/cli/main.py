@@ -149,8 +149,10 @@ from style_rotation.v022.payload_runtime import LocalPayloadObjectStore
 from style_rotation.v022.recovery_drill import RestoreDrillService, RollbackDrillService
 from style_rotation.v022.release_control import ReleaseControlService, TransitionTarget
 from style_rotation.v023.context_reference_assets import publish_context_reference_assets
+from style_rotation.v023.factor_library_api import FeaturePackCompileRequest
 from style_rotation.v023.publication import (
     publication_result_document,
+    publish_compiled_feature_selection,
     publish_factor_library_and_packs,
     publish_factor_materialization_manifest,
 )
@@ -758,6 +760,38 @@ def _publish_v023_factor_materialization(manifest_file: str) -> int:
     return 0
 
 
+def _publish_v023_feature_selection(
+    asset_type: str,
+    pack_keys: tuple[str, ...],
+    definition_ids: tuple[str, ...],
+    broadcast_context: bool,
+    materialization_artifact_ids: tuple[str, ...],
+) -> int:
+    request = FeaturePackCompileRequest.model_validate(
+        {
+            "asset_type": asset_type,
+            "pack_keys": pack_keys,
+            "explicit_definition_ids": definition_ids,
+            "broadcast_context": broadcast_context,
+        }
+    )
+    result = publish_compiled_feature_selection(
+        create_postgres_engine(get_settings().database_url),
+        request,
+        materialization_artifact_ids=tuple(
+            uuid.UUID(value) for value in materialization_artifact_ids
+        ),
+    )
+    print(
+        json.dumps(
+            publication_result_document(result),
+            indent=2,
+            ensure_ascii=False,
+        )
+    )
+    return 0
+
+
 def _bootstrap_workspace_components(factor_file: str, signal_file: str, workspace_file: str) -> int:
     engine = create_postgres_engine(get_settings().database_url)
     result = publish_component_catalog(
@@ -897,7 +931,9 @@ def _canonical_latest_market(
 
 
 def _canonical_rate(snapshot_artifact_id: str, version_number: int) -> int:
-    service = CanonicalDataPublicationService(create_postgres_engine(get_settings().database_url))
+    service = CanonicalDataPublicationService(
+        create_postgres_engine(get_settings().database_url)
+    )
     result = service.publish_rate(uuid.UUID(snapshot_artifact_id), version_number=version_number)
     payload = asdict(result)
     payload["artifact_id"] = str(result.artifact_id)
@@ -908,9 +944,7 @@ def _canonical_rate(snapshot_artifact_id: str, version_number: int) -> int:
 def _canonical_reference_market(
     snapshot_artifact_id: str, calendar_artifact_id: str, version_number: int
 ) -> int:
-    service = CanonicalDataPublicationService(
-        create_postgres_engine(get_settings().database_url)
-    )
+    service = CanonicalDataPublicationService(create_postgres_engine(get_settings().database_url))
     result = service.publish_reference_market(
         uuid.UUID(snapshot_artifact_id),
         uuid.UUID(calendar_artifact_id),
@@ -2398,6 +2432,36 @@ def build_parser() -> argparse.ArgumentParser:
     factor_materialization_parser.add_argument("--manifest-file", required=True)
     factor_materialization_parser.set_defaults(
         handler=lambda args: _publish_v023_factor_materialization(args.manifest_file)
+    )
+    factor_selection_parser = factor_subparsers.add_parser(
+        "publish-selection-v023",
+        help="Publish an explicit ordered v0.23 research graph feature selection",
+    )
+    factor_selection_parser.add_argument(
+        "--asset-type",
+        required=True,
+        choices=("stock", "adr", "etf", "etp"),
+    )
+    factor_selection_parser.add_argument("--pack-key", action="append", default=[])
+    factor_selection_parser.add_argument(
+        "--definition-id",
+        action="append",
+        default=[],
+    )
+    factor_selection_parser.add_argument("--broadcast-context", action="store_true")
+    factor_selection_parser.add_argument(
+        "--materialization-artifact-id",
+        action="append",
+        default=[],
+    )
+    factor_selection_parser.set_defaults(
+        handler=lambda args: _publish_v023_feature_selection(
+            args.asset_type,
+            tuple(args.pack_key),
+            tuple(args.definition_id),
+            args.broadcast_context,
+            tuple(args.materialization_artifact_id),
+        )
     )
     factor_engine_parser = factor_subparsers.add_parser(
         "bootstrap-engine", help="Publish the deterministic factor engine version"
