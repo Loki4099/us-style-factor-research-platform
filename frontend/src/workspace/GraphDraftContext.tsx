@@ -67,6 +67,13 @@ interface GraphDraftContextValue {
   clearDefenses: () => Promise<void>;
   setFrequency: (frequency: "weekly" | "monthly") => Promise<void>;
   setAssetSelection: (securityIds: string[]) => Promise<boolean>;
+  setV023FeatureSelection: (input: {
+    assetType: "stock" | "etf";
+    packKeys: string[];
+    explicitDefinitionIds: string[];
+    broadcastContext: boolean;
+  }) => Promise<boolean>;
+  clearV023FeatureSelection: () => Promise<boolean>;
   loadRepresentative: () => Promise<void>;
   cloneRevision: () => Promise<void>;
   previewCatalogRebase: () => Promise<void>;
@@ -435,6 +442,31 @@ export function GraphDraftProvider({
         await applyDirect(snapshot, "set_asset_selection", {
           security_ids: securityIds,
         });
+        saved = true;
+      });
+      return saved;
+    },
+    setV023FeatureSelection: async (input) => {
+      let saved = false;
+      await runExclusive(async () => {
+        const snapshot = current();
+        if (!snapshot) return;
+        await applyDirect(snapshot, "set_v023_feature_selection", {
+          asset_type: input.assetType,
+          pack_keys: input.packKeys,
+          explicit_definition_ids: input.explicitDefinitionIds,
+          broadcast_context: input.broadcastContext,
+        });
+        saved = true;
+      });
+      return saved;
+    },
+    clearV023FeatureSelection: async () => {
+      let saved = false;
+      await runExclusive(async () => {
+        const snapshot = current();
+        if (!snapshot) return;
+        await applyDirect(snapshot, "clear_v023_feature_selection", {});
         saved = true;
       });
       return saved;

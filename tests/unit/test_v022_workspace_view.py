@@ -814,3 +814,60 @@ def test_bulk_selection_events_update_each_axis_in_one_intent_change() -> None:
         (item["feature_key"], item["stage_no"])
         for item in selected["explicit_features"]
     } == expected
+
+
+def test_v023_feature_selection_is_compiled_for_saved_asset_type() -> None:
+    workspace, snapshot = _runtime_draft_snapshot()
+    service = GraphDraftService(
+        MagicMock(), workspace, compiler=MagicMock(), context_resolver=MagicMock()
+    )
+    current = replace(
+        snapshot,
+        status="draft",
+        asset_context={"selection_group": "fund"},
+        intent=deepcopy(snapshot.intent),
+    )
+
+    selected = service._mutate(
+        current,
+        "set_v023_feature_selection",
+        {
+            "asset_type": "etf",
+            "pack_keys": ["core_technical_28"],
+            "explicit_definition_ids": [],
+            "broadcast_context": False,
+        },
+    )
+
+    compiled = selected["v023_feature_selection"]
+    assert compiled["asset_type"] == "etf"
+    assert compiled["selected_pack_keys"] == ["core_technical_28"]
+    assert len(compiled["ordered_definition_ids"]) == 28
+    assert len(compiled["ordered_stage3_occurrences"]) == 28
+
+    with pytest.raises(ValueError, match="incompatible with etf"):
+        service._mutate(
+            current,
+            "set_v023_feature_selection",
+            {
+                "asset_type": "etf",
+                "pack_keys": ["xs_market_11"],
+                "explicit_definition_ids": [],
+            },
+        )
+
+    with pytest.raises(ValueError, match="does not match the saved universe"):
+        service._mutate(
+            current,
+            "set_v023_feature_selection",
+            {
+                "asset_type": "stock",
+                "pack_keys": ["core_technical_28"],
+                "explicit_definition_ids": [],
+            },
+        )
+
+    replaced = service._mutate(
+        replace(current, intent=selected), "set_asset_selection", {}
+    )
+    assert "v023_feature_selection" not in replaced

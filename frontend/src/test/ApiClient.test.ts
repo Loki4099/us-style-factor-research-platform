@@ -161,3 +161,32 @@ test("current Graph Draft compile is restored through a read-only endpoint", asy
     expect.any(Object),
   );
 });
+
+test("v0.23 Factor selection preview preserves ordered Packs and context policy", async () => {
+  let body: Record<string, unknown> | null = null;
+  const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (_input, init) => {
+    body = init?.body ? JSON.parse(String(init.body)) as Record<string, unknown> : null;
+    return new Response(JSON.stringify({}), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  });
+
+  await api.v023CompileFeatureSelection({
+    assetType: "etf",
+    packKeys: ["core_technical_28", "market_context_19"],
+    explicitDefinitionIds: ["qlib.alpha158.ROC5"],
+    broadcastContext: true,
+  });
+
+  expect(fetch).toHaveBeenCalledWith(
+    "/api/v2/v023/feature-packs/compile-preview",
+    expect.any(Object),
+  );
+  expect(body).toEqual({
+    asset_type: "etf",
+    pack_keys: ["core_technical_28", "market_context_19"],
+    explicit_definition_ids: ["qlib.alpha158.ROC5"],
+    broadcast_context: true,
+  });
+});

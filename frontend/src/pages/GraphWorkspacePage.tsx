@@ -16,6 +16,10 @@ import {
   researchRationale,
 } from "../components/ResearchText";
 import {
+  type SavedV023FeatureSelection,
+  V023FactorSelectionPanel,
+} from "../components/V023FactorSelectionPanel";
+import {
   type GraphDerivedView,
   useGraphDraft,
 } from "../workspace/GraphDraftContext";
@@ -313,6 +317,15 @@ export function GraphWorkspacePage({ view }: { view: GraphWorkspaceView }) {
     {graph.loading ? <section className="graph-message"><strong>{chinese ? "正在恢复当前研究" : "Restoring current research"}</strong></section> : null}
     {view === "context" ? <UniverseBuilder chinese={chinese} /> : null}
     {typeof view === "number" && data ? <>
+      {view === 3 && v023AssetType(graph.snapshot?.asset_context) ? <V023FactorSelectionPanel
+        key={`${v023AssetType(graph.snapshot?.asset_context)}:${savedV023FeatureSelection(graph.snapshot?.intent)?.selection_fingerprint ?? "none"}`}
+        assetType={v023AssetType(graph.snapshot?.asset_context)!}
+        saved={savedV023FeatureSelection(graph.snapshot?.intent)}
+        disabled={mutationDisabled}
+        chinese={chinese}
+        onSave={graph.setV023FeatureSelection}
+        onClear={graph.clearV023FeatureSelection}
+      /> : null}
       <div className="graph-variant-actions graph-page-bulk-actions">
         <button type="button" disabled={mutationDisabled} onClick={() => void graph.selectAllStage(stageNo)}>
           {chinese ? "全选本层合法项" : "Select all legal options"}
@@ -807,6 +820,28 @@ function assetContextMemberIds(context: Record<string, unknown> | undefined): st
     const securityId = (member as Record<string, unknown>).security_id;
     return typeof securityId === "string" ? [securityId] : [];
   });
+}
+
+function v023AssetType(context: Record<string, unknown> | undefined): "stock" | "etf" | null {
+  if (context?.selection_group === "stock") return "stock";
+  if (context?.selection_group === "fund") return "etf";
+  return null;
+}
+
+function savedV023FeatureSelection(
+  intent: Record<string, unknown> | undefined,
+): SavedV023FeatureSelection | null {
+  const value = intent?.v023_feature_selection;
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const candidate = value as Partial<SavedV023FeatureSelection>;
+  if (
+    (candidate.asset_type !== "stock" && candidate.asset_type !== "etf")
+    || !Array.isArray(candidate.selected_pack_keys)
+    || !Array.isArray(candidate.explicit_definition_ids)
+    || !Array.isArray(candidate.ordered_definition_ids)
+    || typeof candidate.selection_fingerprint !== "string"
+  ) return null;
+  return candidate as SavedV023FeatureSelection;
 }
 
 function candidateGroup(item: AssetCatalogItem): CandidateGroup | null {

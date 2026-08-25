@@ -980,6 +980,8 @@ class GraphDraftEventRequest(ApiModel):
         "clear_defenses",
         "set_frequency",
         "set_asset_selection",
+        "set_v023_feature_selection",
+        "clear_v023_feature_selection",
     ]
     event: dict[str, Any]
 

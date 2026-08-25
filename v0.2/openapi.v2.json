@@ -5192,7 +5192,9 @@
               "select_all_compatible_defenses",
               "clear_defenses",
               "set_frequency",
-              "set_asset_selection"
+              "set_asset_selection",
+              "set_v023_feature_selection",
+              "clear_v023_feature_selection"
             ],
             "title": "Event Type",
             "type": "string"

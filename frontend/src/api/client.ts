@@ -61,6 +61,9 @@ export type V022ProductEnrollmentResponse = components["schemas"]["V022ProductEn
 export type V022ProductIdentityCatalogResponse = components["schemas"]["V022ProductIdentityCatalogResponse"];
 export type V022ProductIdentityDetailResponse = components["schemas"]["V022ProductIdentityDetailResponse"];
 export type V022ProductLifecycleResponse = components["schemas"]["V022ProductLifecycleResponse"];
+export type V023FactorLibraryPage = components["schemas"]["FactorLibraryPage"];
+export type V023FeaturePackCatalog = components["schemas"]["FeaturePackCatalog"];
+export type V023CompiledFeatureSelection = components["schemas"]["CompiledFeaturePackSelection"];
 
 export class ApiClientError extends Error {
   constructor(
@@ -165,6 +168,38 @@ export const api = {
     }
     return { ...first, items, limit: items.length, offset: 0 };
   },
+  v023FactorLibrary: (input: {
+    assetType: "stock" | "adr" | "etf" | "etp";
+    namespace?: "core" | "qlib_alpha158_no_vwap_v0_9_7" | "xs" | "context";
+    search?: string;
+    offset?: number;
+    limit?: number;
+  }) => {
+    const search = new URLSearchParams({ asset_type: input.assetType });
+    if (input.namespace) search.set("namespace", input.namespace);
+    if (input.search) search.set("search", input.search);
+    search.set("offset", String(input.offset ?? 0));
+    search.set("limit", String(input.limit ?? 200));
+    return getJson<V023FactorLibraryPage>(`/api/v2/v023/factor-library?${search}`);
+  },
+  v023FeaturePacks: (assetType: "stock" | "adr" | "etf" | "etp") =>
+    getJson<V023FeaturePackCatalog>(
+      `/api/v2/v023/feature-packs?asset_type=${encodeURIComponent(assetType)}`,
+    ),
+  v023CompileFeatureSelection: (input: {
+    assetType: "stock" | "adr" | "etf" | "etp";
+    packKeys: string[];
+    explicitDefinitionIds: string[];
+    broadcastContext: boolean;
+  }) => postJson<V023CompiledFeatureSelection>(
+    "/api/v2/v023/feature-packs/compile-preview",
+    {
+      asset_type: input.assetType,
+      pack_keys: input.packKeys,
+      explicit_definition_ids: input.explicitDefinitionIds,
+      broadcast_context: input.broadcastContext,
+    },
+  ),
   assetSeries: (securityId: string) =>
     getJson<AssetSeriesResponse>(`/api/v2/catalog/assets/${securityId}/series`),
   workspaceOptions: (input: {

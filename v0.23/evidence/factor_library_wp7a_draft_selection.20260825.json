@@ -1,0 +1,43 @@
+{
+  "contract_version": "v0.23.factor_library.wp7a_draft_selection.v1",
+  "tested_on": "2026-08-25",
+  "result": "PASS",
+  "scope": "asset-applicable v0.23 Factor and Pack selection persisted in the research Draft",
+  "api_contract": {
+    "etf_definition_count": 185,
+    "etf_pack_count": 7,
+    "etf_xs_pack_count": 0,
+    "draft_events": [
+      "set_v023_feature_selection",
+      "clear_v023_feature_selection"
+    ],
+    "asset_replacement_clears_saved_v023_selection": true,
+    "server_recompiles_before_persisting": true
+  },
+  "real_http_browser_acceptance": {
+    "frontend_url": "http://127.0.0.1:8000/processing-3?lang=zh-CN&frequency=weekly&contract=v0.22",
+    "frontend_http_status": 200,
+    "saved_asset_type": "etf",
+    "saved_asset_count": 20,
+    "saved_pack_keys": ["etf_research_185"],
+    "saved_definition_count": 185,
+    "selection_fingerprint_prefix": "505541bd21d5",
+    "graph_draft_revision": 3,
+    "default_core_definition_count": 28,
+    "default_core_family_count": 12,
+    "qlib_definition_count": 157,
+    "qlib_family_count": 41,
+    "qlib_families_expanded_by_default": 0,
+    "etf_xs_option_visible": false,
+    "browser_console_errors_or_warnings": 0
+  },
+  "automated_verification": {
+    "frontend_tests": "70 passed, 21 skipped",
+    "frontend_lint": "passed",
+    "frontend_typecheck": "passed",
+    "frontend_production_build": "passed",
+    "targeted_python_tests": "63 passed, 1 dependency deprecation warning",
+    "git_diff_check": "passed"
+  },
+  "next_scope": "WP7B must bind the saved ordered definition selection to weekly/monthly compilation, materialization, cache reuse and Suite execution; WP7A does not claim runtime completion."
+}

@@ -15,6 +15,118 @@
   --sidebar: #173f35;
 }
 
+.v023-factor-selection {
+  display: grid;
+  gap: 1.25rem;
+  margin-bottom: 1.5rem;
+  padding: 1.25rem;
+  border: 1px solid var(--line, #cbd5ce);
+  background: color-mix(in srgb, var(--surface, #faf9f2) 92%, #dceee7);
+}
+
+.v023-factor-selection > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.v023-factor-selection > header h2,
+.v023-factor-selection > header p { margin: 0.35rem 0; }
+
+.v023-factor-summary {
+  display: grid;
+  min-width: 9rem;
+  padding: 0.8rem;
+  border-left: 4px solid var(--accent, #176b59);
+  background: #e2eee9;
+}
+
+.v023-factor-summary strong { font-size: 2rem; }
+
+.v023-pack-grid,
+.v023-definition-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: 0.6rem;
+}
+
+.v023-pack-grid label,
+.v023-definition-grid label {
+  display: flex;
+  gap: 0.65rem;
+  min-width: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--line, #cbd5ce);
+  background: var(--surface, #faf9f2);
+}
+
+.v023-pack-grid label.selected,
+.v023-definition-grid label.selected {
+  border-color: var(--accent, #176b59);
+  box-shadow: inset 4px 0 var(--accent, #176b59);
+  background: #dcebe5;
+}
+
+.v023-pack-grid label span,
+.v023-definition-grid label span {
+  display: grid;
+  min-width: 0;
+  gap: 0.2rem;
+}
+
+.v023-pack-grid code,
+.v023-definition-grid code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.v023-family-groups { display: grid; gap: 0.7rem; }
+
+.v023-family-group {
+  border: 1px solid var(--line, #cbd5ce);
+  background: var(--surface, #faf9f2);
+}
+
+.v023-family-group > summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.8rem;
+  cursor: pointer;
+}
+
+.v023-family-group > .v023-definition-grid { padding: 0 0.8rem 0.8rem; }
+
+.v023-factor-controls,
+.v023-factor-actions {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.v023-factor-controls label {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.v023-factor-controls input,
+.v023-factor-controls select { min-height: 2.7rem; }
+
+.v023-context-broadcast {
+  display: flex;
+  gap: 0.55rem;
+  padding: 0.8rem;
+  border: 1px solid #c99a34;
+  background: #fff6dc;
+}
+
+@media (max-width: 760px) {
+  .v023-factor-selection > header { flex-direction: column; }
+  .v023-factor-summary { width: 100%; }
+}
+
 .experiment-filter { display: grid; gap: .35rem; color: var(--muted); font-size: .75rem; }
 .experiment-filter select { min-width: 9rem; }
 .experiment-filters { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .65rem; }

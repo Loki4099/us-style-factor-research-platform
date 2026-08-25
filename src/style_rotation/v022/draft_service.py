@@ -35,6 +35,10 @@ from style_rotation.v022.workspace_view import (
     GraphWorkspacePreviewService,
     WorkspacePreviewIntent,
 )
+from style_rotation.v023.factor_library_api import (
+    FeaturePackCompileRequest,
+    compile_feature_pack_request,
+)
 
 
 class GraphDraftRevisionConflict(RuntimeError):
@@ -1969,9 +1973,31 @@ class GraphDraftService:
             if frequency not in {"weekly", "monthly"}:
                 raise ValueError("Frequency must be weekly or monthly")
             intent["frequency"] = frequency
+        elif event_type == "set_v023_feature_selection":
+            asset_type = _v023_asset_type(current.asset_context)
+            request = FeaturePackCompileRequest.model_validate(
+                {
+                    "asset_type": event.get("asset_type"),
+                    "pack_keys": event.get("pack_keys", []),
+                    "explicit_definition_ids": event.get(
+                        "explicit_definition_ids", []
+                    ),
+                    "broadcast_context": event.get("broadcast_context", False),
+                }
+            )
+            if request.asset_type != asset_type:
+                raise ValueError(
+                    "v0.23 Factor selection asset type does not match the saved universe"
+                )
+            compiled = compile_feature_pack_request(request)
+            intent["v023_feature_selection"] = compiled.model_dump(mode="json")
+        elif event_type == "clear_v023_feature_selection":
+            intent.pop("v023_feature_selection", None)
         elif event_type == "set_asset_selection":
             # Asset identity is revision-scoped and resolved transactionally by apply_event.
-            pass
+            # A selection compiled for the previous asset type is not portable to the
+            # replacement universe. The caller must choose Factors again after saving.
+            intent.pop("v023_feature_selection", None)
         else:
             raise ValueError(f"Unsupported Graph Draft event: {event_type}")
         return intent
@@ -2513,3 +2539,31 @@ def _decode_family_cursor(cursor: str) -> dict[str, Any]:
     if not isinstance(value, dict):
         raise ValueError("Invalid Family page cursor")
     return cast(dict[str, Any], value)
+
+
+def _v023_asset_type(asset_context: dict[str, Any]) -> Literal["stock", "etf"]:
+    """Resolve the v0.23 Factor applicability axis from a frozen Draft universe."""
+
+    selection_group = asset_context.get("selection_group")
+    if selection_group == "stock":
+        return "stock"
+    if selection_group == "fund":
+        return "etf"
+    members = asset_context.get("members")
+    if not isinstance(members, list) or not members:
+        raise ValueError("Save a stock or ETF universe before selecting v0.23 Factors")
+    instrument_types = {
+        str(item.get("instrument_type", "")).casefold()
+        for item in members
+        if isinstance(item, dict)
+    }
+    if instrument_types and all(
+        "etf" in item or "etp" in item for item in instrument_types
+    ):
+        return "etf"
+    if instrument_types and all(
+        "stock" in item or "equity" in item or "adr" in item
+        for item in instrument_types
+    ):
+        return "stock"
+    raise ValueError("The saved universe does not have one supported v0.23 asset type")

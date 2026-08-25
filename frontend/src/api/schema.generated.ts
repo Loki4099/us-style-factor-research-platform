@@ -1867,6 +1867,7 @@ export interface components {
              * @enum {string}
              */
             asset_type: "stock" | "adr" | "etf" | "etp";
+            context_broadcast_policy?: components["schemas"]["ContextBroadcastPolicy"] | null;
             /** Explicit Definition Ids */
             explicit_definition_ids: string[];
             model_feature_schema: components["schemas"]["OrderedModelFeatureSchema"];
@@ -1888,6 +1889,7 @@ export interface components {
              * @enum {string}
              */
             asset_type: "stock" | "adr" | "etf" | "etp";
+            context_broadcast_policy?: components["schemas"]["ContextBroadcastPolicy"] | null;
             expression: components["schemas"]["ExpressionNode"];
             /**
              * Semantic Version
@@ -1907,6 +1909,47 @@ export interface components {
             transform_document: {
                 [key: string]: unknown;
             }[];
+        };
+        /** ContextBroadcastPolicy */
+        ContextBroadcastPolicy: {
+            /**
+             * Adapter
+             * @default BroadcastContextToAssetPanel
+             * @constant
+             */
+            adapter: "BroadcastContextToAssetPanel";
+            /**
+             * Cross Session Fill
+             * @default false
+             * @constant
+             */
+            cross_session_fill: false;
+            /**
+             * Known At
+             * @default session_close
+             * @constant
+             */
+            known_at: "session_close";
+            /**
+             * Membership
+             * @default frozen_candidate_mask_at_session_close
+             * @constant
+             */
+            membership: "frozen_candidate_mask_at_session_close";
+            /** Ordered Definition Ids */
+            ordered_definition_ids: string[];
+            /**
+             * Source Axis
+             * @default global_context
+             * @constant
+             */
+            source_axis: "global_context";
+            /**
+             * Target Axis
+             * @default asset_panel
+             * @constant
+             */
+            target_axis: "asset_panel";
         };
         /** CrossEventStep */
         CrossEventStep: {
@@ -2912,6 +2955,11 @@ export interface components {
              */
             asset_type: "stock" | "adr" | "etf" | "etp";
             /**
+             * Broadcast Context
+             * @default false
+             */
+            broadcast_context: boolean;
+            /**
              * Explicit Definition Ids
              * @default []
              */
@@ -3418,7 +3466,7 @@ export interface components {
              * Event Type
              * @enum {string}
              */
-            event_type: "select_feature_occurrence" | "deselect_feature_occurrence" | "batch_select_feature_occurrences" | "batch_deselect_feature_occurrences" | "select_all_legal_feature_occurrences" | "clear_stage_feature_occurrences" | "select_aggregation_family" | "deselect_aggregation_family" | "set_aggregation_parameter_presets" | "set_aggregation_targets" | "set_aggregation_training_presets" | "set_strategy_parameter_presets" | "select_all_compatible_strategy_presets" | "clear_strategy_presets" | "select_strategy" | "deselect_strategy" | "select_defense" | "deselect_defense" | "select_all_compatible_defenses" | "clear_defenses" | "set_frequency" | "set_asset_selection";
+            event_type: "select_feature_occurrence" | "deselect_feature_occurrence" | "batch_select_feature_occurrences" | "batch_deselect_feature_occurrences" | "select_all_legal_feature_occurrences" | "clear_stage_feature_occurrences" | "select_aggregation_family" | "deselect_aggregation_family" | "set_aggregation_parameter_presets" | "set_aggregation_targets" | "set_aggregation_training_presets" | "set_strategy_parameter_presets" | "select_all_compatible_strategy_presets" | "clear_strategy_presets" | "select_strategy" | "deselect_strategy" | "select_defense" | "deselect_defense" | "select_all_compatible_defenses" | "clear_defenses" | "set_frequency" | "set_asset_selection" | "set_v023_feature_selection" | "clear_v023_feature_selection";
             /** Expected Revision */
             expected_revision: number;
             /**
@@ -4740,6 +4788,11 @@ export interface components {
         /** OrderedModelFeatureSchema */
         OrderedModelFeatureSchema: {
             /**
+             * Context Broadcast Definition Ids
+             * @default []
+             */
+            context_broadcast_definition_ids: string[];
+            /**
              * Maximum Inputs
              * @default 256
              * @constant
@@ -5768,6 +5821,11 @@ export interface components {
              * @enum {string}
              */
             asset_type: "stock" | "adr" | "etf" | "etp";
+            /**
+             * Broadcast Context
+             * @default false
+             */
+            broadcast_context: boolean;
             /** Definition Id */
             definition_id: string;
             /** Transforms */
