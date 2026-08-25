@@ -1,0 +1,51 @@
+{
+  "schema_version": "v0.23.factor_catalog_lineage_publication.v1",
+  "recorded_at": "2026-08-25",
+  "factor_library": {
+    "artifact_id": "646d23e7-ade2-5501-9eb3-ced6bf839f72",
+    "artifact_type": "v023_factor_library_release",
+    "version_number": 230000,
+    "definition_count": 215,
+    "semantic_fingerprint": "11619e306a9529baddf428f6593cff242f4a79fe66dc6d2e50d8128ddf3c2593",
+    "content_hash": "d8294c56511cc147b0fc381f4d4a38ac0964d50dea27d9efe0db9ec9cf3be64a"
+  },
+  "feature_packs": {
+    "artifact_id": "a97dc8ef-8662-5dd6-90ec-0927c63bac4b",
+    "artifact_type": "v023_feature_pack_release",
+    "version_number": 230000,
+    "pack_count": 9,
+    "depends_on_factor_library": true,
+    "semantic_fingerprint": "b82db5fe60eed9a455940f12627744844b8d296814489b132d4023dd9f6a59f7"
+  },
+  "context_materialization": {
+    "artifact_id": "61af02c7-e4c8-5391-bb57-1d8c8e2f44e5",
+    "artifact_type": "v023_factor_materialization",
+    "cache_key": "6eb06db958e113f0069104880d7870128d95cd748e8c36a7fe715c57a32a3305",
+    "version_number": 1,
+    "definition_count": 19,
+    "row_count": 4903,
+    "partition_count": 20,
+    "direct_dependency_count": 9,
+    "direct_dependencies": {
+      "factor_library": "646d23e7-ade2-5501-9eb3-ced6bf839f72",
+      "calendar_version": "b3831a23-1743-4a93-8f46-f049693f3fbd",
+      "evaluation_cohort": "6dd6194e-25e9-4cba-9138-9c37865223a7",
+      "input_datasets": [
+        "a7dc34a6-f757-43c6-92d6-6b143e8e84c1",
+        "0478d207-7bb9-48ed-9e62-cfc976fdcc39",
+        "ddb1446b-a0e3-45ec-8783-5aa798b54758",
+        "0b6c2588-2632-4698-9bb8-7a35039f4354",
+        "bd35fbf3-a399-413a-a310-dea60afc6b0c",
+        "9175007d-5609-5fc8-ab8e-99a18abab3dc"
+      ]
+    }
+  },
+  "validation": {
+    "first_publication_created_artifacts": true,
+    "second_publication_reused_same_artifacts": true,
+    "unit_tests_passed": 1,
+    "postgresql_integration_tests_passed": 1,
+    "ruff_passed": true,
+    "mypy_passed": true
+  }
+}

@@ -149,6 +149,11 @@ from style_rotation.v022.payload_runtime import LocalPayloadObjectStore
 from style_rotation.v022.recovery_drill import RestoreDrillService, RollbackDrillService
 from style_rotation.v022.release_control import ReleaseControlService, TransitionTarget
 from style_rotation.v023.context_reference_assets import publish_context_reference_assets
+from style_rotation.v023.publication import (
+    publication_result_document,
+    publish_factor_library_and_packs,
+    publish_factor_materialization_manifest,
+)
 from style_rotation.workspace.catalog import publish_component_catalog
 from style_rotation.workspace.release_gates import ReleaseGateEvidenceService
 
@@ -719,6 +724,37 @@ def _bootstrap_context_reference_assets() -> int:
         create_postgres_engine(get_settings().database_url)
     )
     print(json.dumps(result, indent=2, ensure_ascii=False))
+    return 0
+
+
+def _bootstrap_v023_factor_library() -> int:
+    engine = create_postgres_engine(get_settings().database_url)
+    library, packs = publish_factor_library_and_packs(engine)
+    print(
+        json.dumps(
+            {
+                "factor_library": publication_result_document(library),
+                "feature_packs": publication_result_document(packs),
+            },
+            indent=2,
+            ensure_ascii=False,
+        )
+    )
+    return 0
+
+
+def _publish_v023_factor_materialization(manifest_file: str) -> int:
+    result = publish_factor_materialization_manifest(
+        create_postgres_engine(get_settings().database_url),
+        Path(manifest_file),
+    )
+    print(
+        json.dumps(
+            publication_result_document(result),
+            indent=2,
+            ensure_ascii=False,
+        )
+    )
     return 0
 
 
@@ -2092,6 +2128,13 @@ def build_parser() -> argparse.ArgumentParser:
     context_reference_asset_parser.set_defaults(
         handler=lambda _args: _bootstrap_context_reference_assets()
     )
+    v023_factor_library_parser = bootstrap_subparsers.add_parser(
+        "factor-library-v023",
+        help="Publish the v0.23 Factor Library and ordered Feature Packs",
+    )
+    v023_factor_library_parser.set_defaults(
+        handler=lambda _args: _bootstrap_v023_factor_library()
+    )
     workspace_components_parser = bootstrap_subparsers.add_parser(
         "workspace-components", help="Publish v0.21 Factor, Signal, and Model options"
     )
@@ -2348,6 +2391,14 @@ def build_parser() -> argparse.ArgumentParser:
         "--catalog-file", default="v0.2/catalogs/factors.v0.2.0.json"
     )
     factor_bootstrap_parser.set_defaults(handler=lambda args: _factor_bootstrap(args.catalog_file))
+    factor_materialization_parser = factor_subparsers.add_parser(
+        "publish-materialization-v023",
+        help="Register a verified v0.23 factor materialization manifest in lineage",
+    )
+    factor_materialization_parser.add_argument("--manifest-file", required=True)
+    factor_materialization_parser.set_defaults(
+        handler=lambda args: _publish_v023_factor_materialization(args.manifest_file)
+    )
     factor_engine_parser = factor_subparsers.add_parser(
         "bootstrap-engine", help="Publish the deterministic factor engine version"
     )

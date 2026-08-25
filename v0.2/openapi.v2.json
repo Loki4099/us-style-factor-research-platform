@@ -1284,6 +1284,16 @@
             "title": "Asset Type",
             "type": "string"
           },
+          "context_broadcast_policy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContextBroadcastPolicy"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "explicit_definition_ids": {
             "items": {
               "type": "string"
@@ -1398,6 +1408,60 @@
           "signal_fingerprint"
         ],
         "title": "CompiledSignalView",
+        "type": "object"
+      },
+      "ContextBroadcastPolicy": {
+        "additionalProperties": false,
+        "properties": {
+          "adapter": {
+            "const": "BroadcastContextToAssetPanel",
+            "default": "BroadcastContextToAssetPanel",
+            "title": "Adapter",
+            "type": "string"
+          },
+          "cross_session_fill": {
+            "const": false,
+            "default": false,
+            "title": "Cross Session Fill",
+            "type": "boolean"
+          },
+          "known_at": {
+            "const": "session_close",
+            "default": "session_close",
+            "title": "Known At",
+            "type": "string"
+          },
+          "membership": {
+            "const": "frozen_candidate_mask_at_session_close",
+            "default": "frozen_candidate_mask_at_session_close",
+            "title": "Membership",
+            "type": "string"
+          },
+          "ordered_definition_ids": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Ordered Definition Ids",
+            "type": "array"
+          },
+          "source_axis": {
+            "const": "global_context",
+            "default": "global_context",
+            "title": "Source Axis",
+            "type": "string"
+          },
+          "target_axis": {
+            "const": "asset_panel",
+            "default": "asset_panel",
+            "title": "Target Axis",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ordered_definition_ids"
+        ],
+        "title": "ContextBroadcastPolicy",
         "type": "object"
       },
       "CrossEventStep": {
@@ -3880,6 +3944,11 @@
             ],
             "title": "Asset Type",
             "type": "string"
+          },
+          "broadcast_context": {
+            "default": false,
+            "title": "Broadcast Context",
+            "type": "boolean"
           },
           "explicit_definition_ids": {
             "default": [],
@@ -8502,6 +8571,14 @@
       "OrderedModelFeatureSchema": {
         "additionalProperties": false,
         "properties": {
+          "context_broadcast_definition_ids": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Context Broadcast Definition Ids",
+            "type": "array"
+          },
           "maximum_inputs": {
             "const": 256,
             "default": 256,
