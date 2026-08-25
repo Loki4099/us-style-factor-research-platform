@@ -1,0 +1,143 @@
+{
+  "schema_version": "v0.23-factor-library-scope-frozen-1",
+  "status": "accepted_frozen_not_yet_executable",
+  "frozen_plan_version": "1.0",
+  "as_of": "2026-08-25",
+  "research_scope": "daily_data_medium_low_frequency",
+  "purpose": "Frozen curated scope for the v0.23 factor/operator library. No legacy, blocked, diagnostic-only, VWAP-dependent, fundamental-PIT, or literature-backlog definitions enter the active catalog.",
+  "count_attestation": {
+    "core_technical": 28,
+    "qlib_alpha158_no_vwap": 157,
+    "actually_tested_market_xs": 11,
+    "asset_factor_definitions": 196,
+    "market_context_definitions": 19,
+    "active_definitions": 215,
+    "generic_stage3_signal_operator_templates_not_counted_as_factors": 5,
+    "internal_intermediates_not_counted_as_factors": 3
+  },
+  "active_catalog_policy": {
+    "blocked_cards_allowed": false,
+    "legacy_compatibility_ids_allowed": false,
+    "vwap_proxy_allowed": false,
+    "old_fixed_signal_ids_migrated": false,
+    "physical_materialization": "hybrid_common_packs_precomputed_other_dependencies_lazy_durable_cache"
+  },
+  "factor_definition_registry": {
+    "count": 196,
+    "entity_axis": "asset_panel",
+    "groups": {
+      "core_technical": {
+        "count": 28,
+        "stage": 2,
+        "numeric_contract": "decimal_q18",
+        "applicable_asset_types": ["stock", "adr", "etf", "etp"],
+        "source": "v0.22/catalogs/processing/legacy_parity.v0.22.2.json",
+        "families": [
+          {"family_key": "total_return", "variants": ["w5", "w20", "w60", "w120", "w252"], "formula_template": "close_adj[t]/close_adj[t-window]-1", "operators": ["SessionRef", "Div", "Sub"]},
+          {"family_key": "lagged_return", "variants": ["l120_s20", "l252_s20"], "formula_template": "close_adj[t-skip]/close_adj[t-long]-1", "operators": ["SessionRef", "Div", "Sub"]},
+          {"family_key": "moving_average_ratio", "variants": ["s20_l60", "s60_l120", "s1_l50", "s1_l200", "s50_l200"], "formula_template": "TsMean(close_adj,short)/TsMean(close_adj,long)-1", "operators": ["TsMean", "Div", "Sub"]},
+          {"family_key": "rsi", "variants": ["w14"], "formula_template": "WilderRSI(close_adj,window)", "operators": ["SessionDelta", "Greater", "WilderMean", "SafeDiv"]},
+          {"family_key": "return_skewness", "variants": ["w60", "w120"], "formula_template": "BiasCorrectedFisherPearsonSkew(LogReturn(close_adj,1),window)", "operators": ["LogReturn", "TsSkew"]},
+          {"family_key": "return_excess_kurtosis", "variants": ["w120", "w252"], "formula_template": "BiasCorrectedFisherExcessKurtosis(LogReturn(close_adj,1),window)", "operators": ["LogReturn", "TsExcessKurt"]},
+          {"family_key": "realized_volatility", "variants": ["w20", "w60"], "formula_template": "TsStd(LogReturn(close_adj,1),window,ddof=1)*sqrt(252)", "operators": ["LogReturn", "TsStd", "Mul", "Sqrt"]},
+          {"family_key": "downside_deviation", "variants": ["w20", "w60"], "formula_template": "sqrt(252*TsMean(min(LogReturn(close_adj,1),0)^2,window))", "operators": ["LogReturn", "Less", "Pow", "TsMean", "Mul", "Sqrt"]},
+          {"family_key": "maximum_drawdown", "variants": ["w60", "w120"], "formula_template": "abs(min(close_adj/running_max(close_adj)-1) inside window)", "operators": ["RollingMaximumDrawdown"]},
+          {"family_key": "relative_dollar_volume", "variants": ["w20", "w60"], "formula_template": "dollar_volume[t]/TsMean(dollar_volume,window)-1", "operators": ["Mul", "TsMean", "Div", "Sub"]},
+          {"family_key": "amihud_illiquidity", "variants": ["w20", "w60"], "formula_template": "TsMean(abs(SimpleReturn(close_adj,1))/(close_raw*volume_provider_split_normalized),window)", "operators": ["SimpleReturn", "Abs", "Mul", "SafeDiv", "TsMean"]},
+          {"family_key": "ppo_histogram", "variants": ["f12_s26_g9"], "formula_template": "PPO(close_adj,12,26,9,ema_seed=sma)", "operators": ["EMAWithSMASeed", "Sub", "Div", "Mul"]}
+        ]
+      },
+      "qlib_alpha158_no_vwap_v0_9_7": {
+        "count": 157,
+        "stage": 2,
+        "numeric_contract": "nullable_float64",
+        "applicable_asset_types": ["stock", "adr", "etf", "etp"],
+        "source": "https://github.com/microsoft/qlib/blob/v0.9.7/qlib/contrib/data/loader.py",
+        "removed_from_official_suite": ["VWAP0"],
+        "nonrolling_outputs": ["KMID", "KLEN", "KMID2", "KUP", "KUP2", "KLOW", "KLOW2", "KSFT", "KSFT2", "OPEN0", "HIGH0", "LOW0"],
+        "rolling_families": ["ROC", "MA", "STD", "BETA", "RSQR", "RESI", "MAX", "MIN", "QTLU", "QTLD", "RANK", "RSV", "IMAX", "IMIN", "IMXD", "CORR", "CORD", "CNTP", "CNTN", "CNTD", "SUMP", "SUMN", "SUMD", "VMA", "VSTD", "WVMA", "VSUMP", "VSUMN", "VSUMD"],
+        "windows": [5, 10, 20, 30, 60],
+        "operators": ["Field", "Constant", "Add", "Sub", "Mul", "Div", "Abs", "Log", "Gt", "Lt", "Greater", "Less", "SessionRef", "TsMean", "TsStd", "TsSum", "TsMax", "TsMin", "TsQuantile", "TsRank", "IdxMax", "IdxMin", "Slope", "Rsquare", "Residual", "TsCorr"]
+      },
+      "xs_research_market_actually_tested": {
+        "count": 11,
+        "stage": 2,
+        "numeric_contract": "nullable_float64",
+        "applicable_asset_types": ["stock", "adr"],
+        "source": "FactorMachineLearning/MomentumRversionMethod/config/experiments/xa01/factor_registry.csv",
+        "definitions": [
+          {"id": "XS001_MOM_255_0", "score_transform": "identity", "status": "legacy_control"},
+          {"id": "XS002_MOM_12_1", "score_transform": "identity", "status": "conditional_hypothesis"},
+          {"id": "XS003_MOM_12_7", "score_transform": "identity", "status": "research_benchmark_not_formally_qualified"},
+          {"id": "XS004_HIGH_52W", "score_transform": "identity", "status": "research_only"},
+          {"id": "XS007_ST_REV_21", "score_transform": "negate", "status": "research_only"},
+          {"id": "XS008_SAME_MONTH_5Y", "score_transform": "identity", "status": "conditional_hypothesis"},
+          {"id": "XS013_LOW_BETA_FP", "score_transform": "-(0.6*raw+0.4)", "status": "research_only"},
+          {"id": "XS015_MAX_21", "score_transform": "negate", "status": "research_only"},
+          {"id": "XS018_AMIHUD_252", "score_transform": "identity", "status": "research_only"},
+          {"id": "XS019_PRICE_DELAY_52W", "score_transform": "identity", "status": "research_only"},
+          {"id": "XS020_VOLUME_SHOCK_50D", "score_transform": "identity", "status": "research_only"}
+        ],
+        "operators": ["SessionRef", "CalendarPeriodLag", "SameMonthSeasonalAggregate", "CompletedWeekResample", "SimpleReturn", "LogReturn", "TsMax", "TsMean", "TsStd", "TsRank", "TsCorr", "RollingMultivariateOLS", "NestedR2", "ResearchAdjustedPrice", "ResearchAdjustedVolume", "CSRank"]
+      }
+    }
+  },
+  "context_registry": {
+    "count": 19,
+    "entity_axis": "reference_series_or_cross_section_context",
+    "numeric_contract": "nullable_float64",
+    "deployment_status": "research_only",
+    "definitions": [
+      "SPY_RET_21",
+      "SPY_RET_126",
+      "SPY_LOG_RV_21",
+      "SPY_LOG_RV_126",
+      "SPY_LOG_RV_RATIO_21_126",
+      "SPY_SMA50_200_GAP",
+      "SPY_DD252_SEVERITY",
+      "SPY_DOWNSIDE_VARIANCE_SHARE63",
+      "SPY_SKEW63",
+      "SPY_EXCESS_KURT126",
+      "VIX_LOG_LEVEL",
+      "VIX_RV21_VARIANCE_GAP",
+      "SPY_DOWNMOVE_DOLLAR_VOLUME_SHARE21",
+      "SPY_DOLLAR_VOLUME_SHOCK21_252",
+      "YC_10Y3M_SLOPE",
+      "YC_10Y2Y_SLOPE",
+      "RSP_SPY_REL_LOGRET_63",
+      "MKT_XS_DISP21",
+      "MKT_AVG_CORR63"
+    ],
+    "operators": ["ReferenceAssetJoin", "RelativeLogReturn", "TsMean", "TsStd", "TsSkew", "TsExcessKurt", "TsCorr", "MeanPairwiseCorr", "CrossSectionalDispersion", "MembershipAsOf", "PublicationLag", "StalenessGate"]
+  },
+  "stage3_signal_operator_templates": {
+    "count_not_in_factor_total": 5,
+    "templates": ["CSRank", "CSZScore", "SignedView", "ThresholdState", "CrossEvent"],
+    "identity_contract": "compiled identity includes upstream feature, operator, parameters, direction, asset context and semantic version"
+  },
+  "excluded_from_v023_active_library": {
+    "qlib": ["VWAP0"],
+    "current_fixed_signal_ids": 51,
+    "v01_unique_or_extra_variants": 7,
+    "legacy_momentum_controls": ["mom_255_0", "mom_255_21", "mom_12_1_calendar"],
+    "fundamental_xs_deferred_until_separate_data_cleanup": ["XS032_GROSS_PROFIT_AT", "XS041_ASSET_GROWTH", "XS056_CFO_ACCRUALS_PT"],
+    "xs_not_in_actual_xa01_experiment": 43,
+    "context": ["HY_OAS_LEVEL", "HY_OAS_CHANGE21", "NFCI", "MKT_BREADTH_SMA200"],
+    "policy_registry_only": ["P00", "P01", "P02"],
+    "target_registry_only": ["QLIB_LABEL0"],
+    "model_preprocessing_only": ["train_only_winsor", "train_only_median_impute", "train_only_standardize"]
+  },
+  "history_contract": {
+    "requested_start_default": "2007-01-01",
+    "insufficient_warmup_policy": "shift_entire_compiled_research_graph_to_one_common_effective_start",
+    "staggered_factor_entry_allowed": false,
+    "effective_start_formula": "max(requested_start, selected_definitions.earliest_materializable_date, universe_and_target_earliest_eligible_date)"
+  },
+  "wp0_expansion_requirements": [
+    "Expand every family/window into a stable definition ID.",
+    "Attach typed raw_expression AST and score_transform AST to every active definition.",
+    "Attach input semantic versions, operator semantic versions, axis, dtype, unit, known_at, warmup, missing and tie policies.",
+    "Attach supported asset types, research evidence and deployment state.",
+    "Generate counts from this manifest; Markdown counts must not be hand-maintained."
+  ]
+}
