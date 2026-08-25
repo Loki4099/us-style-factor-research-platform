@@ -202,6 +202,13 @@ class V023SignalMaterializationPin:
 
 
 @dataclass(frozen=True, slots=True)
+class V023FactorMaterializationPin:
+    artifact_id: uuid.UUID
+    cache_key: str
+    definition_count: int
+
+
+@dataclass(frozen=True, slots=True)
 class VerifiedSuiteRuntimeFacts:
     """Published immutable identities loaded by a read-only DB preflight.
 
@@ -242,6 +249,7 @@ class VerifiedSuiteRuntimeFacts:
     dataset_gate_assessment_id: uuid.UUID | None = None
     dataset_gate_fingerprint: str | None = None
     v023_signal_materialization: V023SignalMaterializationPin | None = None
+    v023_factor_materialization: V023FactorMaterializationPin | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -309,6 +317,11 @@ def load_verified_facts(
         branches=branches,
         cells=cells,
         execution_inputs=execution_inputs,
+    )
+    v023_factor_materialization = _load_v023_factor_materialization(
+        connection,
+        header=header,
+        request=request,
     )
     v023_signal_materialization = _load_v023_signal_materialization(
         connection,
@@ -383,6 +396,7 @@ def load_verified_facts(
         dataset_gate_assessment_id=header.get("dataset_gate_assessment_id"),
         dataset_gate_fingerprint=header.get("dataset_gate_fingerprint"),
         v023_signal_materialization=v023_signal_materialization,
+        v023_factor_materialization=v023_factor_materialization,
     )
 
 
@@ -897,6 +911,16 @@ def build_suite_runtime_preflight(
                 if facts.v023_signal_materialization is not None
                 else None
             ),
+            "v023_factor_materialization_artifact_id": (
+                str(facts.v023_factor_materialization.artifact_id)
+                if facts.v023_factor_materialization is not None
+                else None
+            ),
+            "v023_factor_materialization_cache_key": (
+                facts.v023_factor_materialization.cache_key
+                if facts.v023_factor_materialization is not None
+                else None
+            ),
             "work": [
                 {
                     "occurrence_kind": item.occurrence_kind,
@@ -942,6 +966,16 @@ def build_suite_runtime_preflight(
             "v023_signal_materialization_cache_key": (
                 facts.v023_signal_materialization.cache_key
                 if facts.v023_signal_materialization is not None
+                else None
+            ),
+            "v023_factor_materialization_artifact_id": (
+                str(facts.v023_factor_materialization.artifact_id)
+                if facts.v023_factor_materialization is not None
+                else None
+            ),
+            "v023_factor_materialization_cache_key": (
+                facts.v023_factor_materialization.cache_key
+                if facts.v023_factor_materialization is not None
                 else None
             ),
             "payload_pins": facts.payload_pins,
@@ -1120,6 +1154,85 @@ def _load_suite_header(connection: Connection, request: SuiteRuntimePlanRequest)
                 "Runtime requested range must exactly equal the bound Cohort evaluation range",
             )
     return row
+
+
+def _load_v023_factor_materialization(
+    connection: Connection,
+    *,
+    header: RowMapping,
+    request: SuiteRuntimePlanRequest,
+) -> V023FactorMaterializationPin | None:
+    normalized_graph = header["normalized_graph"]
+    if not isinstance(normalized_graph, Mapping):
+        _fail(
+            "v023_compiled_graph_document_invalid",
+            "Compiled Graph normalized document is not an object",
+        )
+    selection = normalized_graph.get("v023_feature_selection")
+    if not selection:
+        return None
+    if not isinstance(selection, Mapping) or not isinstance(
+        selection.get("ordered_definition_ids"), list
+    ):
+        _fail(
+            "v023_compiled_feature_selection_invalid",
+            "Compiled Graph v0.23 Feature selection is malformed",
+        )
+    definition_ids = selection["ordered_definition_ids"]
+    materialization_range = request.materialization_range or request.requested_range
+    requested_start, evaluation_end = _strict_range(
+        materialization_range,
+        label="v023_factor_materialization",
+    )
+    evaluation_start, _ = _strict_range(request.requested_range, label="requested")
+    rows = (
+        connection.execute(
+            text(
+                """
+            SELECT binding.factor_materialization_artifact_id,binding.cache_key,
+                   binding.definition_count,binding.effective_start,
+                   artifact.artifact_type,artifact.artifact_key,artifact.status
+              FROM workspace.v023_graph_factor_materialization_binding binding
+              JOIN lineage.artifact artifact
+                ON artifact.artifact_id=binding.factor_materialization_artifact_id
+             WHERE binding.compiled_research_graph_id=:graph
+               AND binding.requested_start=:requested_start
+               AND binding.evaluation_end=:evaluation_end
+            """
+            ),
+            {
+                "graph": header["compiled_research_graph_id"],
+                "requested_start": requested_start,
+                "evaluation_end": evaluation_end,
+            },
+        )
+        .mappings()
+        .all()
+    )
+    if len(rows) != 1:
+        _fail(
+            "v023_factor_materialization_not_unique",
+            "Suite requires exactly one Factor materialization for its Graph and range",
+            match_count=len(rows),
+        )
+    row = rows[0]
+    if (
+        row["artifact_type"] != "v023_factor_materialization"
+        or row["artifact_key"] != row["cache_key"]
+        or row["status"] != "published"
+        or row["definition_count"] != len(definition_ids)
+        or row["effective_start"] > evaluation_start
+        or not _is_hash(row["cache_key"])
+    ):
+        _fail(
+            "v023_factor_materialization_invalid",
+            "Suite Factor materialization is not exact, complete, and published",
+        )
+    return V023FactorMaterializationPin(
+        artifact_id=row["factor_materialization_artifact_id"],
+        cache_key=row["cache_key"],
+        definition_count=row["definition_count"],
+    )
 
 
 def _load_v023_signal_materialization(

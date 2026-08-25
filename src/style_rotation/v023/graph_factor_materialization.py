@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import uuid
 from dataclasses import dataclass
 from datetime import date
@@ -81,6 +82,12 @@ def materialize_graph_factor_selection(
         cache_root=cache_root,
     ).materialize(request)
     publication = publish_factor_materialization_manifest(engine, result.manifest_path)
+    _bind_graph_factor_materialization(
+        engine,
+        compiled_research_graph_id=compiled_research_graph_id,
+        factor_materialization_artifact_id=publication.artifact_id,
+        result=result,
+    )
     signal_result: SignalViewMaterializationResult | None = None
     signal_artifact_id: uuid.UUID | None = None
     if signal_views:
@@ -109,6 +116,69 @@ def materialize_graph_factor_selection(
         signal_result=signal_result,
         signal_artifact_id=signal_artifact_id,
     )
+
+
+def _bind_graph_factor_materialization(
+    engine: Engine,
+    *,
+    compiled_research_graph_id: uuid.UUID,
+    factor_materialization_artifact_id: uuid.UUID,
+    result: FactorMaterializationResult,
+) -> None:
+    manifest = json.loads(result.manifest_path.read_text(encoding="utf-8"))
+    requested_start = date.fromisoformat(str(manifest["evaluation_start"]))
+    binding_id = uuid.uuid5(
+        uuid.NAMESPACE_URL,
+        f"bird:v0.23:graph-factor-materialization:{compiled_research_graph_id}:"
+        f"{result.cache_key}",
+    )
+    expected = {
+        "factor_materialization_artifact_id": factor_materialization_artifact_id,
+        "requested_start": requested_start,
+        "effective_start": result.effective_start,
+        "evaluation_end": result.evaluation_end,
+        "definition_count": result.definition_count,
+    }
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                """
+                INSERT INTO workspace.v023_graph_factor_materialization_binding (
+                  graph_factor_materialization_binding_id,compiled_research_graph_id,
+                  factor_materialization_artifact_id,cache_key,requested_start,
+                  effective_start,evaluation_end,definition_count
+                ) VALUES (:id,:graph,:factor,:cache,:requested,:effective,:end,:count)
+                ON CONFLICT (compiled_research_graph_id,cache_key) DO NOTHING
+                """
+            ),
+            {
+                "id": binding_id,
+                "graph": compiled_research_graph_id,
+                "factor": factor_materialization_artifact_id,
+                "cache": result.cache_key,
+                "requested": requested_start,
+                "effective": result.effective_start,
+                "end": result.evaluation_end,
+                "count": result.definition_count,
+            },
+        )
+        bound = (
+            connection.execute(
+                text(
+                    """
+                    SELECT factor_materialization_artifact_id,requested_start,
+                           effective_start,evaluation_end,definition_count
+                      FROM workspace.v023_graph_factor_materialization_binding
+                     WHERE compiled_research_graph_id=:graph AND cache_key=:cache
+                    """
+                ),
+                {"graph": compiled_research_graph_id, "cache": result.cache_key},
+            )
+            .mappings()
+            .one()
+        )
+        if dict(bound) != expected:
+            raise ValueError("Graph Factor materialization binding identity collision")
 
 
 def _load_graph_materialization_input(
