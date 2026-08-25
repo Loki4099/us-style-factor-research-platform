@@ -1,0 +1,35 @@
+{
+  "schema_version": "v0.23.factor_materialization_evidence.v1",
+  "recorded_at": "2026-08-25",
+  "status": "passed",
+  "dataset_publication_id": "e844cea7-56ee-5c1d-a729-009ce4c132ab",
+  "dataset_key": "us_etf_daily_market_exact20",
+  "dataset_version": 3,
+  "asset_type": "etf",
+  "asset_count": 20,
+  "feature_pack_key": "etf_research_185",
+  "definition_count": 185,
+  "requested_evaluation_start": "2007-01-01",
+  "effective_start": "2007-01-03",
+  "evaluation_end": "2026-06-30",
+  "materialized_row_count": 98060,
+  "calendar_year_partitions": 20,
+  "cold_seconds": 9.757,
+  "verified_warm_reuse_seconds": 0.201,
+  "expression_cache_hits": 415,
+  "checks": {
+    "single_stage0_batch_read": true,
+    "selected_output_projection": true,
+    "expression_common_subexpression_cache": true,
+    "content_addressed_identity": true,
+    "atomic_payload_directory_publication": true,
+    "partition_sha256_verified_before_reuse": true,
+    "zstd_parquet_partitioned_by_year": true,
+    "warm_reuse_skips_input_read_and_expression_evaluation": true
+  },
+  "notes": [
+    "The run used the formal local PostgreSQL exact20 publication and an isolated temporary cache root.",
+    "This evidence validates asset-panel core plus Qlib no-VWAP definitions; XS and Context still require their reference and PIT membership input adapter before graph publication.",
+    "Wall time is observational development evidence on the local workstation, not a relaxed performance budget."
+  ]
+}
