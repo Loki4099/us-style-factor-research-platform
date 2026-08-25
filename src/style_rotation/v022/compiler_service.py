@@ -360,7 +360,7 @@ class GraphCompilerService:
                 )
             raise
         service = ArtifactService(self._engine)
-        v023_selection_publication: PublicationResult | None = None
+        v023_selection_artifact_id: uuid.UUID | None = None
         if intent.v023_feature_selection is not None:
             selection = intent.v023_feature_selection
             selection_request = FeaturePackCompileRequest(
@@ -374,9 +374,10 @@ class GraphCompilerService:
                 raise ValueError(
                     "Published v0.23 Factor Selection does not reproduce the Draft"
                 )
-            v023_selection_publication = publish_compiled_feature_selection(
+            v023_selection_artifact_id = _resolve_or_publish_v023_selection(
                 self._engine,
                 selection_request,
+                selection.selection_fingerprint,
             )
         recipe_artifact_ids: dict[str, uuid.UUID] = {}
         feature_schema_publications: dict[str, PublicationResult] = {}
@@ -491,10 +492,10 @@ class GraphCompilerService:
         dependencies = [
             DependencyInput(cast(uuid.UUID, release_artifact_id), "catalog_release", 0)
         ]
-        if v023_selection_publication is not None:
+        if v023_selection_artifact_id is not None:
             dependencies.append(
                 DependencyInput(
-                    v023_selection_publication.artifact_id,
+                    v023_selection_artifact_id,
                     "v023_feature_selection",
                     0,
                 )
@@ -2072,3 +2073,44 @@ def _validate_v023_selection_context(
             "v023_feature_selection_asset_context_mismatch: saved Factors do not "
             "match the frozen candidate universe"
         )
+
+
+def _resolve_or_publish_v023_selection(
+    engine: Engine,
+    request: FeaturePackCompileRequest,
+    selection_fingerprint: str,
+) -> uuid.UUID:
+    with engine.connect() as connection:
+        row = (
+            connection.execute(
+                text(
+                    """
+                SELECT artifact.artifact_id,
+                       count(DISTINCT dependency.role) FILTER (
+                         WHERE dependency.role IN ('factor_library','feature_pack_catalog')
+                           AND upstream.status='published'
+                       ) AS required_dependency_count
+                  FROM lineage.artifact artifact
+                  LEFT JOIN lineage.artifact_dependency dependency
+                    ON dependency.artifact_id=artifact.artifact_id
+                  LEFT JOIN lineage.artifact upstream
+                    ON upstream.artifact_id=dependency.depends_on_artifact_id
+                 WHERE artifact.artifact_type='v023_compiled_feature_selection'
+                   AND artifact.artifact_key=:fingerprint
+                   AND artifact.version_number=1
+                   AND artifact.status='published'
+                 GROUP BY artifact.artifact_id
+                """
+                ),
+                {"fingerprint": selection_fingerprint},
+            )
+            .mappings()
+            .one_or_none()
+        )
+    if row is not None:
+        if row["required_dependency_count"] != 2:
+            raise ValueError(
+                "Existing v0.23 Factor Selection has incomplete Catalog lineage"
+            )
+        return cast(uuid.UUID, row["artifact_id"])
+    return publish_compiled_feature_selection(engine, request).artifact_id
