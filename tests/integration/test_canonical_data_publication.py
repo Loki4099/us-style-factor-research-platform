@@ -105,3 +105,53 @@ def test_canonical_market_and_rate_are_typed_reusable_and_frozen() -> None:
         engine.begin() as connection,
     ):
         connection.execute(text("UPDATE data.daily_bar SET close_adj = 1"))
+
+
+@pytest.mark.skipif(not DATABASE_URL, reason="STYLE_ROTATION_TEST_DATABASE_URL is not set")
+def test_additive_context_rate_contracts_publish_independent_series() -> None:
+    assert DATABASE_URL is not None
+    reset_database(DATABASE_URL, "style_rotation_test", "test")
+    engine = create_postgres_engine(DATABASE_URL)
+    publish_research_scope(engine, Path("v0.2/catalogs/research_scope.v0.2.0.json"))
+    publish_data_contracts(engine, Path("v0.2/catalogs/data_contracts.v0.2.0.json"))
+    publish_data_contracts(
+        engine, Path("v0.23/catalogs/context_rate_data_contracts.v0.23.0.json")
+    )
+    snapshots = SourceSnapshotService(engine)
+    fetched = datetime(2026, 8, 25, 1, 0, tzinfo=UTC)
+    artifact_ids = {}
+    for ordinal, series_id in enumerate(("DGS10", "DGS2")):
+        published = snapshots.publish(
+            SnapshotInput(
+                series_key=f"{series_id.lower()}_daily",
+                series_version=1,
+                snapshot_key=f"{series_id.lower()}-20260825",
+                requested_at=fetched - timedelta(seconds=1),
+                fetched_at=fetched + timedelta(microseconds=ordinal),
+                as_of_at=fetched + timedelta(microseconds=ordinal),
+                media_type="text/csv",
+                request_parameters={"id": series_id},
+                response_metadata={"fixture": True},
+                raw_payload=(
+                    f"observation_date,{series_id}\n2026-08-24,{4.25 + ordinal}\n"
+                ).encode(),
+            )
+        )
+        artifact_ids[series_id] = published.artifact_id
+
+    canonical = CanonicalDataPublicationService(engine)
+    dgs10 = canonical.publish_rate(artifact_ids["DGS10"], version_number=1)
+    dgs2 = canonical.publish_rate(artifact_ids["DGS2"], version_number=1)
+
+    with engine.connect() as connection:
+        rows = connection.execute(
+            text(
+                "SELECT publication.dataset_key, observation.series_key "
+                "FROM data.rate_observation observation "
+                "JOIN data.dataset_publication publication ON "
+                "publication.dataset_publication_id = observation.dataset_publication_id "
+                "ORDER BY publication.dataset_key"
+            )
+        ).all()
+    assert dgs10.artifact_id != dgs2.artifact_id
+    assert rows == [("dgs10_canonical", "DGS10"), ("dgs2_canonical", "DGS2")]

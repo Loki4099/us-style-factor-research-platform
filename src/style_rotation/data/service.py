@@ -214,17 +214,37 @@ def _write_release(
         },
     )
     for provider in catalog.providers:
-        _insert(
-            connection,
-            "source_provider",
-            {
-                "source_provider_id": uuid.uuid4(),
-                "data_contract_release_id": release_id,
-                **provider.model_dump(mode="json", by_alias=True),
-            }
-            | {"provider_key": provider.key},
-            remove=("key",),
+        existing = (
+            connection.execute(
+                text(
+                    "SELECT provider_type, homepage "
+                    "FROM data.source_provider WHERE provider_key = :provider_key"
+                ),
+                {"provider_key": provider.key},
+            )
+            .mappings()
+            .one_or_none()
         )
+        expected = {
+            "provider_type": provider.provider_type,
+            "homepage": provider.homepage,
+        }
+        if existing is not None and dict(existing) != expected:
+            raise ValueError(
+                f"Provider master data differs from the published definition: {provider.key}"
+            )
+        if existing is None:
+            _insert(
+                connection,
+                "source_provider",
+                {
+                    "source_provider_id": uuid.uuid4(),
+                    "data_contract_release_id": release_id,
+                    **provider.model_dump(mode="json", by_alias=True),
+                }
+                | {"provider_key": provider.key},
+                remove=("key",),
+            )
     for series in catalog.series:
         _insert(
             connection,
@@ -262,11 +282,7 @@ def _contract_ids(connection: Connection, artifact_id: uuid.UUID) -> dict[str, A
         {"artifact_id": artifact_id},
     ).scalar_one()
     provider_rows = connection.execute(
-        text(
-            "SELECT provider_key, source_provider_id FROM data.source_provider "
-            "WHERE data_contract_release_id = :release_id"
-        ),
-        {"release_id": release_id},
+        text("SELECT provider_key, source_provider_id FROM data.source_provider")
     ).mappings()
     providers = {str(row["provider_key"]): row["source_provider_id"] for row in provider_rows}
     series_rows = connection.execute(

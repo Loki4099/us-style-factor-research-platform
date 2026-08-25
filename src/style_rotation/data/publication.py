@@ -20,6 +20,12 @@ from style_rotation.data.canonical import (
 )
 from style_rotation.lineage.service import ArtifactService, DependencyInput, PublicationResult
 
+_RATE_PUBLICATION_CONTRACTS = {
+    "dgs3mo_daily": ("DGS3MO", "dgs3mo_canonical", "dgs3mo_observation"),
+    "dgs10_daily": ("DGS10", "dgs10_canonical", "fred_rate_observation"),
+    "dgs2_daily": ("DGS2", "dgs2_canonical", "fred_rate_observation"),
+}
+
 
 class CanonicalDataPublicationService:
     def __init__(self, engine: Engine) -> None:
@@ -88,13 +94,20 @@ class CanonicalDataPublicationService:
     def publish_rate(
         self, snapshot_artifact_id: uuid.UUID, *, version_number: int
     ) -> PublicationResult:
-        snapshot = self._load_snapshots((snapshot_artifact_id,), "dgs3mo_daily")[0]
-        result = parse_fred_snapshot(SnapshotDocument("DGS3MO", _payload(snapshot)))
+        snapshot = self._load_snapshot(snapshot_artifact_id)
+        contract = _RATE_PUBLICATION_CONTRACTS.get(str(snapshot["series_key"]))
+        if contract is None:
+            raise ValueError(
+                f"Snapshot does not belong to a supported rate series: {snapshot['series_key']}"
+            )
+        series_id, dataset_key, cleaning_key = contract
+        result = parse_fred_snapshot(SnapshotDocument(series_id, _payload(snapshot)))
         if result.has_errors or result.coverage is None:
             raise CanonicalQualityError(result.issues)
-        cleaning = self._cleaning("dgs3mo_observation", 1)
+        cleaning = self._cleaning(cleaning_key, 1)
         semantic = {
-            "dataset_key": "dgs3mo_canonical",
+            "dataset_key": dataset_key,
+            "series_id": series_id,
             "version_number": version_number,
             "source_snapshot_artifact_id": str(snapshot["artifact_id"]),
             "cleaning_artifact_id": str(cleaning["artifact_id"]),
@@ -103,7 +116,7 @@ class CanonicalDataPublicationService:
         content = {**semantic, "result": asdict(result)}
         return self._artifacts.publish(
             artifact_type="dataset_publication",
-            artifact_key="dgs3mo_canonical",
+            artifact_key=dataset_key,
             version_number=version_number,
             semantic_payload=semantic,
             content_payload=content,
@@ -111,7 +124,7 @@ class CanonicalDataPublicationService:
                 DependencyInput(snapshot["artifact_id"], "source_snapshot", 0),
                 DependencyInput(cleaning["artifact_id"], "cleaning_version", 1),
             ),
-            reason=f"publish canonical DGS3MO dataset v{version_number}",
+            reason=f"publish canonical {series_id} dataset v{version_number}",
             draft_writer=lambda connection, artifact_id: _write_rate(
                 connection,
                 artifact_id,
@@ -119,8 +132,38 @@ class CanonicalDataPublicationService:
                 snapshot,
                 cleaning,
                 result,
+                dataset_key,
             ),
         )
+
+    def _load_snapshot(self, artifact_id: uuid.UUID) -> RowMapping:
+        with self._engine.connect() as connection:
+            row = (
+                connection.execute(
+                    text(
+                        """
+                        SELECT snapshot.source_snapshot_id, snapshot.artifact_id,
+                               snapshot.request_parameters, snapshot.compressed_payload,
+                               definition.series_key
+                        FROM data.source_snapshot snapshot
+                        JOIN lineage.artifact artifact
+                          ON artifact.artifact_id = snapshot.artifact_id
+                         AND artifact.status = 'published'
+                        JOIN data.data_series_version version
+                          ON version.data_series_version_id = snapshot.data_series_version_id
+                        JOIN data.data_series_definition definition ON
+                          definition.data_series_definition_id = version.data_series_definition_id
+                        WHERE snapshot.artifact_id = :artifact_id
+                        """
+                    ),
+                    {"artifact_id": artifact_id},
+                )
+                .mappings()
+                .one_or_none()
+            )
+        if row is None:
+            raise ValueError("Published source snapshot was not found")
+        return row
 
     def _load_snapshots(
         self, artifact_ids: tuple[uuid.UUID, ...], expected_series_key: str
@@ -421,6 +464,7 @@ def _write_rate(
     snapshot: RowMapping,
     cleaning: RowMapping,
     result: RateCanonicalResult,
+    dataset_key: str = "dgs3mo_canonical",
 ) -> None:
     assert result.coverage is not None
     publication_id = uuid.uuid4()
@@ -430,7 +474,7 @@ def _write_rate(
             artifact_id,
             publication_id,
             version_number,
-            "dgs3mo_canonical",
+            dataset_key,
             "rate_observation",
             cleaning,
             result.coverage.coverage_start,

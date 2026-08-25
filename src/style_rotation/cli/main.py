@@ -755,6 +755,7 @@ def _data_fetch(
     symbols: tuple[str, ...],
     skip_market: bool,
     skip_rate: bool,
+    rate_series: tuple[str, ...],
 ) -> int:
     if skip_market and skip_rate:
         raise ValueError("Cannot skip both market and rate acquisition")
@@ -771,6 +772,7 @@ def _data_fetch(
         end_inclusive=end_inclusive,
         include_market=not skip_market,
         include_rate=not skip_rate,
+        rate_series_ids=rate_series,
     )
     print(json.dumps([item.to_dict() for item in results], indent=2, ensure_ascii=False))
     return 0
@@ -2096,6 +2098,12 @@ def build_parser() -> argparse.ArgumentParser:
     fetch_parser.add_argument("--symbols", nargs="+", default=["IWF", "IWD", "IWO", "IWN", "SPY"])
     fetch_parser.add_argument("--skip-market", action="store_true")
     fetch_parser.add_argument("--skip-rate", action="store_true")
+    fetch_parser.add_argument(
+        "--rate-series",
+        nargs="+",
+        default=["DGS3MO"],
+        help="FRED rate series to acquire (DGS3MO, DGS10, DGS2)",
+    )
     fetch_parser.set_defaults(
         handler=lambda args: _data_fetch(
             args.start,
@@ -2103,6 +2111,7 @@ def build_parser() -> argparse.ArgumentParser:
             tuple(args.symbols),
             args.skip_market,
             args.skip_rate,
+            tuple(args.rate_series),
         )
     )
     calendar_parser = data_subparsers.add_parser(
@@ -2142,7 +2151,7 @@ def build_parser() -> argparse.ArgumentParser:
         )
     )
     rate_parser = data_subparsers.add_parser(
-        "publish-rate", help="Validate and publish a canonical DGS3MO dataset"
+        "publish-rate", help="Validate and publish a supported canonical FRED rate dataset"
     )
     rate_parser.add_argument("--snapshot-artifact-id", required=True)
     rate_parser.add_argument("--version", type=int, required=True, dest="version_number")

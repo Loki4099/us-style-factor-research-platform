@@ -50,6 +50,7 @@ class SourceAcquisitionService:
         end_inclusive: date,
         include_market: bool = True,
         include_rate: bool = True,
+        rate_series_ids: tuple[str, ...] = ("DGS3MO",),
     ) -> tuple[AcquiredSnapshot, ...]:
         if start > end_inclusive:
             raise ValueError("Acquisition start must not be after end")
@@ -57,6 +58,15 @@ class SourceAcquisitionService:
             raise ValueError("At least one market symbol is required")
         if len(symbols) != len(set(symbols)):
             raise ValueError("Market symbols must be unique")
+        normalized_rates = tuple(item.upper() for item in rate_series_ids)
+        if include_rate and not normalized_rates:
+            raise ValueError("At least one rate series is required")
+        if len(normalized_rates) != len(set(normalized_rates)):
+            raise ValueError("Rate series must be unique")
+        supported_rates = {"DGS3MO", "DGS10", "DGS2"}
+        unsupported_rates = sorted(set(normalized_rates).difference(supported_rates))
+        if unsupported_rates:
+            raise ValueError(f"Unsupported rate series: {', '.join(unsupported_rates)}")
         results: list[AcquiredSnapshot] = []
         if include_market:
             fetch_many = getattr(self._market, "fetch_many", None)
@@ -77,8 +87,11 @@ class SourceAcquisitionService:
                     )
                 )
         if include_rate:
-            fetched = self._rate.fetch("DGS3MO", start, end_inclusive)
-            results.append(self._publish("DGS3MO", fetched, series_key="dgs3mo_daily"))
+            for series_id in normalized_rates:
+                fetched = self._rate.fetch(series_id, start, end_inclusive)
+                results.append(
+                    self._publish(series_id, fetched, series_key=f"{series_id.lower()}_daily")
+                )
         return tuple(results)
 
     def _publish(self, subject: str, fetched: RawFetch, *, series_key: str) -> AcquiredSnapshot:
