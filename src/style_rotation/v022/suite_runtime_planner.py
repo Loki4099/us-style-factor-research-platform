@@ -310,19 +310,23 @@ def load_verified_facts(
         cells=cells,
         execution_inputs=execution_inputs,
     )
-    required_terminal_ids = _required_terminal_occurrence_ids(occurrences, aggregations)
-    materializations = _load_exact_source_materializations(
-        connection,
-        header=header,
-        request=request,
-        payload_pins=pins,
-        occurrences=occurrences,
-        required_terminal_ids=required_terminal_ids,
-    )
     v023_signal_materialization = _load_v023_signal_materialization(
         connection,
         header=header,
         request=request,
+    )
+    required_terminal_ids = _required_terminal_occurrence_ids(occurrences, aggregations)
+    materializations = (
+        ()
+        if v023_signal_materialization is not None
+        else _load_exact_source_materializations(
+            connection,
+            header=header,
+            request=request,
+            payload_pins=pins,
+            occurrences=occurrences,
+            required_terminal_ids=required_terminal_ids,
+        )
     )
     effective_range = _exact_runtime_range(
         request.requested_range,
@@ -500,12 +504,21 @@ def build_suite_runtime_preflight(
                 "v022_aggregation_input_set_empty",
                 "Runtime Aggregation requires at least one explicit input",
             )
-        ordered_inputs = sorted(aggregation.inputs, key=lambda item: (item.slot_key, item.ordinal))
-        if len({(item.slot_key, item.ordinal) for item in ordered_inputs}) != len(ordered_inputs):
+        compiled_ordered_inputs = sorted(
+            aggregation.inputs, key=lambda item: (item.slot_key, item.ordinal)
+        )
+        if len(
+            {(item.slot_key, item.ordinal) for item in compiled_ordered_inputs}
+        ) != len(compiled_ordered_inputs):
             _fail(
                 "v022_aggregation_input_identity_duplicate",
                 "Runtime Aggregation input slot and ordinal must be unique",
             )
+        ordered_inputs = (
+            compiled_ordered_inputs
+            if facts.v023_signal_materialization is None
+            else ()
+        )
         input_semantics: list[dict[str, object]] = []
         upstream_keys: set[str] = set()
         for item in ordered_inputs:
@@ -588,6 +601,18 @@ def build_suite_runtime_preflight(
                     "logical_payload_fingerprint": binding.logical_payload_fingerprint,
                 }
             )
+        if facts.v023_signal_materialization is not None:
+            input_semantics = [
+                {
+                    "source_kind": "v023_signal_materialization",
+                    "artifact_id": str(
+                        facts.v023_signal_materialization.artifact_id
+                    ),
+                    "cache_key": facts.v023_signal_materialization.cache_key,
+                    "signal_count": facts.v023_signal_materialization.signal_count,
+                }
+            ]
+            upstream_keys.clear()
         semantic: dict[str, object] = {
             "contract_version": CONTRACT_VERSION,
             "work_kind": "aggregation",
@@ -657,6 +682,8 @@ def build_suite_runtime_preflight(
         )
         aggregation_work[aggregation.compiled_aggregation_instance_id] = blueprint
 
+    if facts.v023_signal_materialization is not None:
+        node_work.clear()
     work.extend(sorted(node_work.values(), key=lambda item: item.occurrence_key))
     work.extend(sorted(aggregation_work.values(), key=lambda item: item.occurrence_key))
 

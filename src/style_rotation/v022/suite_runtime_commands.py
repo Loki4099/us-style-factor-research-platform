@@ -2211,15 +2211,22 @@ def _write_aggregation_runs(
                 f"bird:v0.22:aggregation-run:{blueprint.execution_fingerprint}",
             )
             ordered_inputs: list[tuple[str, int, Any]] = []
-            for compiled_input in sorted(aggregation.inputs, key=lambda item: item.ordinal):
-                occurrence = occurrences[compiled_input.compiled_feature_occurrence_id]
-                while occurrence.production_kind == "layer_projection":
-                    assert occurrence.source_occurrence_id is not None
-                    occurrence = occurrences[occurrence.source_occurrence_id]
-                materialization = materializations[occurrence.compiled_feature_occurrence_id]
-                ordered_inputs.append(
-                    (compiled_input.slot_key, compiled_input.ordinal, materialization)
-                )
+            if facts.v023_signal_materialization is None:
+                for compiled_input in sorted(
+                    aggregation.inputs, key=lambda item: item.ordinal
+                ):
+                    occurrence = occurrences[
+                        compiled_input.compiled_feature_occurrence_id
+                    ]
+                    while occurrence.production_kind == "layer_projection":
+                        assert occurrence.source_occurrence_id is not None
+                        occurrence = occurrences[occurrence.source_occurrence_id]
+                    materialization = materializations[
+                        occurrence.compiled_feature_occurrence_id
+                    ]
+                    ordered_inputs.append(
+                        (compiled_input.slot_key, compiled_input.ordinal, materialization)
+                    )
             dependency_items = [
                 DependencyInput(
                     aggregation.aggregation_version_artifact_id,

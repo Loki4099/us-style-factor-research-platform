@@ -136,20 +136,36 @@ class SuiteRuntimeWorker:
                         cast(str, requested_range["end"])
                     ),
                 )
-                materialized = materialize_representative_processing(
-                    engine,
-                    object_store=object_store,
-                    compiled_research_graph_id=compiled_research_graph_id,
-                    requested_start=date.fromisoformat(cast(str, requested_range["start"])),
-                    requested_end=date.fromisoformat(cast(str, requested_range["end"])),
-                    requested_by=requested_by,
-                    executor_version=PROCESSING_RUNTIME_EXECUTOR_VERSION,
-                    environment_fingerprint=processing_environment_fingerprint(),
-                )
-                manifests = tuple(
-                    item.payload_manifest_id for item in materialized.raw_payloads.outputs
-                ) + tuple(
-                    item.payload_manifest_id for item in materialized.stage3_outputs.values()
+                legacy_materialized = None
+                if (
+                    v023_materialized is None
+                    or v023_materialized.signal_result is None
+                ):
+                    legacy_materialized = materialize_representative_processing(
+                        engine,
+                        object_store=object_store,
+                        compiled_research_graph_id=compiled_research_graph_id,
+                        requested_start=date.fromisoformat(
+                            cast(str, requested_range["start"])
+                        ),
+                        requested_end=date.fromisoformat(
+                            cast(str, requested_range["end"])
+                        ),
+                        requested_by=requested_by,
+                        executor_version=PROCESSING_RUNTIME_EXECUTOR_VERSION,
+                        environment_fingerprint=processing_environment_fingerprint(),
+                    )
+                manifests = (
+                    tuple(
+                        item.payload_manifest_id
+                        for item in legacy_materialized.raw_payloads.outputs
+                    )
+                    + tuple(
+                        item.payload_manifest_id
+                        for item in legacy_materialized.stage3_outputs.values()
+                    )
+                    if legacy_materialized is not None
+                    else ()
                 )
                 span.record(
                     v023_selection_fingerprint=(
@@ -179,15 +195,27 @@ class SuiteRuntimeWorker:
                         and v023_materialized.signal_result is not None
                         else 0
                     ),
-                    raw_output_count=len(materialized.raw_payloads.outputs),
-                    stage3_output_count=len(materialized.stage3_outputs),
-                    cache_hit_count=sum(
-                        item.reused_publication
-                        for item in materialized.raw_payloads.outputs
-                    )
-                    + sum(
-                        item.reused_publication
-                        for item in materialized.stage3_outputs.values()
+                    raw_output_count=(
+                        len(legacy_materialized.raw_payloads.outputs)
+                        if legacy_materialized is not None
+                        else 0
+                    ),
+                    stage3_output_count=(
+                        len(legacy_materialized.stage3_outputs)
+                        if legacy_materialized is not None
+                        else 0
+                    ),
+                    cache_hit_count=(
+                        sum(
+                            item.reused_publication
+                            for item in legacy_materialized.raw_payloads.outputs
+                        )
+                        + sum(
+                            item.reused_publication
+                            for item in legacy_materialized.stage3_outputs.values()
+                        )
+                        if legacy_materialized is not None
+                        else 0
                     ),
                     **_payload_manifest_metrics(engine, manifests),
                 )

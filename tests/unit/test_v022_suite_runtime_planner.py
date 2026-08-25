@@ -792,6 +792,8 @@ def test_signal_materialization_pin_changes_run_and_plan_identity() -> None:
     assert pinned_aggregation.execution_fingerprint != (
         baseline_aggregation.execution_fingerprint
     )
+    assert not any(item.occurrence_kind == "node" for item in pinned.work)
+    assert pinned_aggregation.required_upstream_keys == ()
 
 
 def test_verified_facts_loader_uses_only_read_queries_and_never_latest_fallback(

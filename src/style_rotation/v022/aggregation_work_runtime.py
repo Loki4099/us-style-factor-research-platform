@@ -1801,14 +1801,18 @@ def _load_work_context(
             worker_key=worker_key,
             execution_mode=execution_mode,
         )
-        inputs = _load_aggregation_inputs(
-            connection,
-            graph_run_id=graph_run_id,
-            catalog_release_id=row["catalog_release_id"],
-            compiled_aggregation_instance_id=row[
-                "compiled_aggregation_instance_id"
-            ],
-            aggregation_run_id=row["aggregation_run_id"],
+        inputs = (
+            ()
+            if row["v023_signal_materialization_artifact_id"] is not None
+            else _load_aggregation_inputs(
+                connection,
+                graph_run_id=graph_run_id,
+                catalog_release_id=row["catalog_release_id"],
+                compiled_aggregation_instance_id=row[
+                    "compiled_aggregation_instance_id"
+                ],
+                aggregation_run_id=row["aggregation_run_id"],
+            )
         )
         ensemble_members = _load_aggregation_ensemble_members(
             connection,
