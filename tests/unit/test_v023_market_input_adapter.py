@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -56,3 +57,23 @@ def test_qlib_volume_scalar_requires_positive_adjustment_factor() -> None:
     assert qlib_adjusted_volume(Decimal("1000"), Decimal("2")) == Decimal("500")
     with pytest.raises(ValueError, match="positive"):
         qlib_adjusted_volume(Decimal("1000"), Decimal("0"))
+
+
+def test_split_adjusted_close_uses_future_splits_and_excludes_distributions() -> None:
+    bars = _bars().copy()
+    bars["asset_id"] = "A"
+    bars["session_date"] = pd.date_range("2020-08-27", periods=4, freq="D")
+    bars["close_raw"] = [100.0, 104.0, 26.0, 27.0]
+    bars["adjustment_factor"] = 1.0
+    bars["close_adj"] = bars["close_raw"]
+    bars["split_ratio"] = [0.0, 0.0, 4.0, 0.0]
+
+    batch = MarketInputBatch.from_daily_bars(bars)
+
+    np.testing.assert_allclose(
+        batch.inputs["close_split_adjusted"].to_numpy(),
+        [25.0, 26.0, 26.0, 27.0],
+    )
+    np.testing.assert_allclose(
+        batch.inputs["close_adj"].to_numpy(), bars["close_raw"].to_numpy()
+    )

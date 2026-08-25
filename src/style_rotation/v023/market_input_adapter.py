@@ -76,6 +76,22 @@ class MarketInputBatch:
         ):
             raise ValueError("close_adj does not equal close_raw*adjustment_factor")
 
+        split_ratio = pd.Series(1.0, index=index, name="split_ratio")
+        if "split_ratio" in normalized.columns:
+            reported_splits = pd.Series(
+                pd.to_numeric(normalized["split_ratio"], errors="coerce")
+                .fillna(0.0)
+                .to_numpy(dtype="float64"),
+                index=index,
+            )
+            if (reported_splits < 0).any():
+                raise ValueError("split_ratio must be non-negative")
+            split_ratio = reported_splits.mask(reported_splits == 0, 1.0)
+        future_split_product = split_ratio.groupby(level="asset_id", sort=False).transform(
+            lambda values: values.iloc[::-1].cumprod().iloc[::-1] / values
+        )
+        close_split_adjusted = close_raw / future_split_product
+
         inputs = {
             "open_raw": numeric["open_raw"],
             "high_raw": numeric["high_raw"],
@@ -85,7 +101,9 @@ class MarketInputBatch:
             "high_adj": numeric["high_raw"] * factor,
             "low_adj": numeric["low_raw"] * factor,
             "close_adj": numeric["close_adj"],
+            "close_split_adjusted": close_split_adjusted,
             "adjustment_factor": factor,
+            "split_ratio": split_ratio,
             "volume_provider_split_normalized": numeric["volume_raw"],
             "volume_qlib_adjusted": numeric["volume_raw"] / factor,
         }
@@ -120,13 +138,18 @@ def load_market_input_batch(
         raise ValueError("asset_ids must not be empty")
     statement = text(
         """
-        SELECT asset_id,session_date,open_raw,high_raw,low_raw,close_raw,
-               close_adj,adjustment_factor,volume_raw
-          FROM data.daily_bar
-         WHERE dataset_publication_id=:dataset
-           AND asset_id IN :asset_ids
-           AND session_date BETWEEN :coverage_start AND :coverage_end
-         ORDER BY asset_id,session_date
+        SELECT bar.asset_id,bar.session_date,bar.open_raw,bar.high_raw,bar.low_raw,
+               bar.close_raw,bar.close_adj,bar.adjustment_factor,bar.volume_raw,
+               COALESCE(action.split_ratio,0) AS split_ratio
+          FROM data.daily_bar bar
+          LEFT JOIN data.corporate_action action
+            ON action.dataset_publication_id=bar.dataset_publication_id
+           AND action.asset_id=bar.asset_id
+           AND action.effective_date=bar.session_date
+         WHERE bar.dataset_publication_id=:dataset
+           AND bar.asset_id IN :asset_ids
+           AND bar.session_date BETWEEN :coverage_start AND :coverage_end
+         ORDER BY bar.asset_id,bar.session_date
         """
     ).bindparams(bindparam("asset_ids", expanding=True))
     with engine.connect() as connection:
