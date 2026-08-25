@@ -1,0 +1,45 @@
+{
+  "contract_version": "v0.23.etf_exact20.wp6.runtime_acceptance.v1",
+  "tested_on": "2026-08-24",
+  "result": "PASS",
+  "tests": {
+    "targeted_backend_first_run": "67 passed",
+    "targeted_backend_final_run": "67 passed",
+    "api_v2": "32 passed, 1 deprecation warning",
+    "frontend": "67 passed, 21 skipped, 8 files passed",
+    "frontend_production_build": "PASS"
+  },
+  "realized_volatility_w60": {
+    "shape": "20 x 5407",
+    "cold_p95_seconds": 0.233413,
+    "cold_gate_seconds": 30,
+    "warm_p95_seconds": 0.242872,
+    "warm_gate_seconds": 5,
+    "checksum_stable": true
+  },
+  "deterministic_canary": {
+    "weekly_suite_id": "4dd473ca-cf53-5b37-af5d-3d2a5bd3b50f",
+    "weekly_run_id": "ceb20ee3-a39f-4b31-bb1e-526bdb0950af",
+    "monthly_suite_id": "ae5f764a-e3a0-52d9-816d-12159bf76a81",
+    "monthly_run_id": "3dcaeb4d-5b5e-4114-98a4-5cc49274e137",
+    "weekly_status": "completed",
+    "monthly_status": "completed"
+  },
+  "trainable_canary": {
+    "weekly_suite_id": "70043bd5-366c-5ccd-b3b1-004c5313c2ca",
+    "weekly_run_id": "fd0298ad-636e-4387-9067-e1a09c205564",
+    "monthly_suite_id": "8f81defb-ca2c-53f2-9d26-1426501e88c8",
+    "monthly_run_id": "36d723df-4d7a-49e9-a209-ce71412eb698",
+    "weekly_status": "completed",
+    "monthly_status": "completed",
+    "matrix_count": 2,
+    "fold_count": 468,
+    "model_state_count": 468,
+    "prediction_set_count": 2,
+    "horizons": [5, 10]
+  },
+  "fail_closed_probe": {
+    "different_empty_object_root": "rejected because reusable ensemble objects were absent",
+    "interpretation": "persistent object roots are part of the runtime contract; this was not a market-data failure"
+  }
+}

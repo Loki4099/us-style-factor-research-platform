@@ -173,6 +173,35 @@ def test_full_recompute_never_reuses_a_matching_partition() -> None:
     assert conservative.reuse_count == 0
 
 
+def test_damage_repair_rebuilds_only_exact_partition_without_relaxing_contract() -> None:
+    sessions = _sessions(9)
+    contract = IncrementalExecutionContract(
+        "full_recompute", ("asset_id",), lookback=2
+    )
+    initial = plan_incremental_run(
+        contract=contract,
+        partitions=_partitions(sessions),
+        source_revisions=_revisions(sessions),
+    )
+    prior = _prior_from(initial)
+    damaged = initial.partitions[1].partition_key_hash
+
+    repair = plan_incremental_run(
+        contract=contract,
+        partitions=_partitions(sessions),
+        source_revisions=_revisions(sessions),
+        prior_partitions=prior,
+        damage_repair_partition_hashes=frozenset({damaged}),
+    )
+
+    assert [item.disposition for item in repair.partitions] == [
+        "reuse",
+        "execute",
+        "reuse",
+    ]
+    assert repair.partitions[1].calculation_sessions == sessions[1:6]
+
+
 def test_forward_revision_policy_invalidates_every_later_partition() -> None:
     sessions = _sessions(9)
     contract = IncrementalExecutionContract(
@@ -276,3 +305,28 @@ def test_calendar_year_partition_preserves_window_halo_across_year_boundary() ->
     assert plan.partitions[1].output_sessions == sessions[3:]
     assert plan.partitions[1].calculation_sessions == sessions[1:]
     assert plan.partitions[1].calculation_sessions[:2] == sessions[1:3]
+
+
+def test_twenty_three_year_window_plan_has_only_one_bounded_halo_per_boundary() -> None:
+    sessions = tuple(
+        date(year, 1, 2) + timedelta(days=offset)
+        for year in range(2004, 2027)
+        for offset in range(100)
+    )
+    partitions = partition_sessions_by_calendar_year(
+        partition_key=("asset_id",), sessions=sessions
+    )
+
+    plan = plan_incremental_run(
+        contract=IncrementalExecutionContract(
+            "windowed", ("asset_id",), lookback=60
+        ),
+        partitions=partitions,
+        source_revisions=_revisions(sessions),
+    )
+
+    assert len(plan.partitions) == 23
+    assert sum(len(item.output_sessions) for item in plan.partitions) == len(sessions)
+    assert sum(len(item.calculation_sessions) for item in plan.partitions) <= (
+        len(sessions) + 22 * 60
+    )

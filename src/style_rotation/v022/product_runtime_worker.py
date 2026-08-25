@@ -1083,7 +1083,7 @@ def _load_spy_timing_window(
             connection.execute(
                 text(
                     """
-                    SELECT session.session_date,session.close_at_utc,bar.adj_close
+                    SELECT session.session_date,session.close_at_utc,bar.close_adj
                       FROM product.v022_product_input_snapshot snapshot
                       JOIN catalog.calendar_session session
                         ON session.calendar_version_id=snapshot.calendar_version_id
@@ -1103,7 +1103,7 @@ def _load_spy_timing_window(
         )
     ordered = tuple(reversed(rows))
     if len(ordered) != 200 or any(
-        row["adj_close"] is None
+        row["close_adj"] is None
         or row["close_at_utc"] is None
         or row["close_at_utc"].utcoffset() is None
         for row in ordered
@@ -1117,7 +1117,7 @@ def _load_spy_timing_window(
             DefensePriceObservation(
                 cast(date, row["session_date"]),
                 cast(datetime, row["close_at_utc"]).astimezone(UTC),
-                Decimal(row["adj_close"]),
+                Decimal(row["close_adj"]),
             )
             for row in ordered
         ),

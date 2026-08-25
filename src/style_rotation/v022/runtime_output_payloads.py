@@ -606,14 +606,17 @@ def _normalized_path_rows(
             "portfolio_path_value_invalid",
             "Accepted Portfolio paths must contain finite positive values",
         )
-    base = source[0][1]
     return [
         {
             "session_date": session.isoformat(),
             "input_known_at": _datetime_text(input_known_at_by_date[session]),
             "work_execution_fingerprint": work_execution_fingerprint,
             "series_key": series_key,
-            "normalized_value": _decimal_text(value / base),
+            # Gross/net NAV is already expressed relative to the frozen initial
+            # capital identity of one.  Dividing by the first close would erase
+            # the first execution-session return and make public paths disagree
+            # with the metrics calculated from the same NAV series.
+            "normalized_value": _decimal_text(value),
         }
         for session, value in source
     ]
@@ -1183,13 +1186,6 @@ def _validate_portfolio_document(
             raise V022RuntimeContractError(
                 "portfolio_path_order_invalid",
                 "Portfolio path sessions must be unique and sorted",
-            )
-        if rows and _finite_decimal(
-            rows[0]["normalized_value"], "portfolio_path_value_invalid"
-        ) != ONE:
-            raise V022RuntimeContractError(
-                "portfolio_path_initial_value_invalid",
-                "Every normalized Portfolio path must begin at exactly one",
             )
         path_dates.append(tuple(dates))
     effective_start = _date_text(

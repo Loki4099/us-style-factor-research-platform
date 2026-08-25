@@ -538,6 +538,7 @@ beforeEach(async () => {
   TestBroadcastChannel.channels.clear();
   selectedState = false;
   window.localStorage.clear();
+  window.sessionStorage.clear();
   vi.restoreAllMocks();
   await i18n.changeLanguage("zh-CN");
   vi.spyOn(api, "graphDraftByKey").mockRejectedValue(
@@ -567,8 +568,7 @@ beforeEach(async () => {
   );
 });
 
-test("a clean browser restores the server Draft by stable key before creating", async () => {
-  vi.mocked(api.graphDraftByKey).mockResolvedValue(snapshot(true));
+test("a clean browser creates a disposable version-scoped Draft", async () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
@@ -577,10 +577,58 @@ test("a clean browser restores the server Draft by stable key before creating", 
   );
 
   expect(await screen.findByRole("heading", { level: 1, name: "加工层 1" })).toBeInTheDocument();
-  expect(api.graphDraftByKey).toHaveBeenCalledWith("browser_default_v1");
-  expect(api.createGraphDraft).not.toHaveBeenCalled();
+  expect(api.graphDraftByKey).not.toHaveBeenCalled();
+  expect(api.createGraphDraft).toHaveBeenCalledWith(expect.objectContaining({
+    idempotencyKey: expect.any(String),
+    draftKey: expect.stringMatching(/^browser_v0_23-research-workspace-3_/),
+  }));
   expect(JSON.parse(window.localStorage.getItem("style-rotation-v022-graph-draft") ?? "{}"))
-    .toMatchObject({ graphDraftId: "11111111-1111-4111-8111-111111111111" });
+    .toMatchObject({
+      workspaceEpoch: "v0.23-research-workspace-3",
+      graphDraftId: "11111111-1111-4111-8111-111111111111",
+    });
+});
+
+test("an incompatible stored Draft is discarded with its transient research state", async () => {
+  window.localStorage.setItem("style-rotation-v022-graph-draft", JSON.stringify({
+    workspaceEpoch: "obsolete-workspace",
+    graphDraftId: "99999999-9999-4999-8999-999999999999",
+    createIdempotencyKey: "88888888-8888-4888-8888-888888888888",
+  }));
+  window.sessionStorage.setItem("style-rotation-v022-last-compile", "obsolete");
+  window.sessionStorage.setItem("v022-suite-command:obsolete", "obsolete");
+  const graphDraft = vi.spyOn(api, "graphDraft");
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter><GraphDraftProvider><GraphWorkspacePage view={1} /></GraphDraftProvider></MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+  expect(await screen.findByRole("heading", { level: 1, name: "加工层 1" })).toBeInTheDocument();
+  expect(graphDraft).not.toHaveBeenCalledWith("99999999-9999-4999-8999-999999999999");
+  expect(window.sessionStorage.getItem("style-rotation-v022-last-compile")).toBeNull();
+  expect(window.sessionStorage.getItem("v022-suite-command:obsolete")).toBeNull();
+});
+
+test("the asset catalog remains visible when Draft creation fails", async () => {
+  vi.mocked(api.createGraphDraft).mockRejectedValue(new ApiClientError(
+    "Draft service unavailable",
+    503,
+    "draft_unavailable",
+  ));
+  vi.spyOn(api, "allAssets").mockResolvedValue(universeAssetCatalog());
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter><GraphDraftProvider><GraphWorkspacePage view="context" /></GraphDraftProvider></MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+  expect(await screen.findByRole("checkbox", { name: /IWF/ })).toBeInTheDocument();
+  expect(api.allAssets).toHaveBeenCalled();
 });
 
 test("a clean browser restores the current compile from the server", async () => {
@@ -603,7 +651,12 @@ test("a clean browser restores the current compile from the server", async () =>
     defense_execution_contexts: [],
     selection_fingerprint: restored.derived_view.selection_fingerprint,
   };
-  vi.mocked(api.graphDraftByKey).mockResolvedValue(restored);
+  window.localStorage.setItem("style-rotation-v022-graph-draft", JSON.stringify({
+    workspaceEpoch: "v0.23-research-workspace-3",
+    graphDraftId: restored.graph_draft_id,
+    createIdempotencyKey: crypto.randomUUID(),
+  }));
+  vi.spyOn(api, "graphDraft").mockResolvedValue(restored);
   vi.mocked(api.currentGraphDraftCompile).mockResolvedValue(compiled);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
@@ -735,10 +788,12 @@ test("Universe Builder preserves the exact saved assets across downstream naviga
   expect(await screen.findByRole("heading", { name: "选择参与信号排名与持仓构建的资产" })).toBeInTheDocument();
   fireEvent.click(await screen.findByRole("checkbox", { name: /IWF/ }));
   fireEvent.click(screen.getByRole("checkbox", { name: /IWD/ }));
-  fireEvent.click(screen.getByRole("button", { name: "股票 / ADR" }));
+  fireEvent.click(screen.getByRole("button", { name: "查看股票 / ADR" }));
   expect(screen.getByRole("checkbox", { name: /ALNY/ })).toBeDisabled();
-  fireEvent.click(screen.getByRole("button", { name: "全选当前共同数据集" }));
-  expect(screen.getByRole("button", { name: "导出全部已选资产数据" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "选择全部 2 只合法股票 / ADR" }));
+  expect(screen.getByText(/保存后将用 2 项股票 \/ ADR替换当前 2 项 ETF \/ ETP/))
+    .toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "导出完整实验日线数据集" })).toBeDisabled();
   expect(screen.getByText("请先保存资产选择")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "保存资产选择" }));
 
@@ -752,8 +807,8 @@ test("Universe Builder preserves the exact saved assets across downstream naviga
       },
     },
   ));
-  expect(await screen.findByText("资产选择已保存到版本 2")).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "导出全部已选资产数据" })).toBeEnabled();
+  expect(await screen.findByText("已保存 2 项股票 / ADR · 版本 2")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "导出完整实验日线数据集" })).toBeEnabled();
 
   fireEvent.click(screen.getByRole("link", { name: "Layer 1" }));
   expect(await screen.findByRole("heading", { level: 1, name: "加工层 1" })).toBeInTheDocument();
@@ -763,10 +818,42 @@ test("Universe Builder preserves the exact saved assets across downstream naviga
   fireEvent.click(screen.getByRole("link", { name: "Assets" }));
   expect(await screen.findByRole("checkbox", { name: /AAPL/ })).toBeChecked();
   expect(screen.getByRole("checkbox", { name: /MSFT/ })).toBeChecked();
-  fireEvent.click(screen.getByRole("button", { name: "ETF / ETP" }));
+  fireEvent.click(screen.getByRole("button", { name: "查看 ETF / ETP" }));
   expect(screen.getByRole("checkbox", { name: /IWF/ })).not.toBeChecked();
   expect(screen.getByRole("checkbox", { name: /IWD/ })).not.toBeChecked();
   expect(api.applyGraphDraftEvent).toHaveBeenCalledTimes(1);
+});
+
+test("Universe Builder shows a rejected asset save inline and remains retryable", async () => {
+  vi.spyOn(api, "allAssets").mockResolvedValue(universeAssetCatalog());
+  vi.mocked(api.applyGraphDraftEvent).mockRejectedValueOnce(new ApiClientError(
+    "所选资产没有完整的已发布行情环境",
+    409,
+    "asset_environment_unavailable",
+  ));
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <GraphDraftProvider><GraphWorkspacePage view="context" /></GraphDraftProvider>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+  await screen.findByRole("heading", { name: "选择参与信号排名与持仓构建的资产" });
+  expect(await screen.findByRole("checkbox", { name: /IWF/ })).toBeChecked();
+  fireEvent.click(screen.getByRole("button", { name: "查看股票 / ADR" }));
+  fireEvent.click(await screen.findByRole(
+    "button", { name: "选择全部 2 只合法股票 / ADR" },
+  ));
+  await waitFor(() => expect(
+    screen.getByRole("button", { name: "保存资产选择" }),
+  ).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", { name: "保存资产选择" }));
+
+  expect(await screen.findByText(/资产选择未保存：所选资产没有完整的已发布行情环境/))
+    .toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "保存资产选择" })).toBeEnabled();
 });
 
 test("saved Universe exposes a top-level full export action and reuses the preview request", async () => {
@@ -829,14 +916,15 @@ test("saved Universe exposes a top-level full export action and reuses the previ
     </QueryClientProvider>,
   );
 
-  const fullExportButton = await screen.findByRole("button", { name: "导出全部已选资产数据" });
+  const fullExportButton = await screen.findByRole("button", { name: "导出完整实验日线数据集" });
   await waitFor(() => expect(fullExportButton).toBeEnabled());
-  expect(screen.getByText("已保存 2 项 · 完整日期 · Parquet ZIP")).toBeInTheDocument();
+  expect(screen.getByText("完整实验资产池 · 2007–2026 · Parquet ZIP")).toBeInTheDocument();
   fireEvent.click(fullExportButton);
   const exactRequest = {
     graphDraftId: saved.graph_draft_id,
-    graphDraftRevision: 2,
+    graphDraftRevision: 1,
     exportFormat: "parquet" as const,
+    exportScope: "full_experiment_dataset" as const,
     startDate: undefined,
     endDate: undefined,
   };

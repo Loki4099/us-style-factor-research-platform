@@ -33,7 +33,9 @@ export default function GraphWorkspaceRoute() {
       </section>
     </div>;
   }
-  return <GraphDraftProvider><Outlet /></GraphDraftProvider>;
+  return <GraphDraftProvider
+    workspaceEpoch={release.data.workspace_compatibility_epoch ?? "v0.23-research-workspace-3"}
+  ><Outlet /></GraphDraftProvider>;
 }
 
 export function GraphWorkspaceViewRoute({ view }: { view: GraphWorkspaceRouteView }) {

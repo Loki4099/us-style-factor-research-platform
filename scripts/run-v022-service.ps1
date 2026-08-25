@@ -31,6 +31,10 @@ $pythonCandidates = @(
 )
 if ($pythonCandidates.Count -eq 0) { throw "No v0.22 Python runtime was found" }
 $python = $pythonCandidates[0]
+$runtimeIdentity = (& $python -c "from style_rotation.v022.runtime_contract import INTERMEDIATE_NUMERIC_ENCODING_VERSION as e; from style_rotation.v022.suite_runtime_commands import SUITE_RUNTIME_EXECUTOR_VERSION as s; from style_rotation.v022.suite_runtime_planner import PROCESSING_RUNTIME_EXECUTOR_VERSION as p, RUNTIME_CATALOG_VERSION as c; print(f'v022-suite-worker-local|suite={s}|processing={p}|catalog={c}|encoding={e}')").Trim()
+if ($LASTEXITCODE -ne 0 -or -not $runtimeIdentity) {
+    throw "Unable to resolve the v0.22 runtime identity"
+}
 
 New-Item -ItemType Directory -Path $runtimeDirectory -Force | Out-Null
 $arguments = switch ($Service) {
@@ -40,7 +44,7 @@ $arguments = switch ($Service) {
     "suite-worker" {
         @(
         "-m", "style_rotation.cli.v022_suite_worker",
-        "--worker-id", "v022-suite-worker-local",
+        "--worker-id", $runtimeIdentity,
         "--forever", "--poll-seconds", [string]$PollSeconds
         )
     }

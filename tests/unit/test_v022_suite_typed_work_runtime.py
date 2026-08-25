@@ -163,7 +163,7 @@ class _RepresentativeConnection:
                         "close_at_utc": datetime.combine(
                             start + timedelta(days=index), time(21), tzinfo=UTC
                         ),
-                        "adj_close": D(100 + index) / D(100),
+                        "close_adj": D(100 + index) / D(100),
                     }
                     for index in range(200)
                 ]
@@ -203,7 +203,8 @@ class _RepresentativeConnection:
                         "asset_id": legacy_id,
                         "session_date": session,
                         "open_adj": D(100 + ordinal),
-                        "adj_close": D(101 + ordinal),
+                        "close_adj": D(101 + ordinal),
+                        "adj_close": D(10001 + ordinal),
                     }
                     for session in SESSIONS
                     for ordinal, legacy_id in enumerate(self.legacy)
@@ -216,7 +217,8 @@ class _RepresentativeConnection:
                         "asset_id": SPY,
                         "session_date": session,
                         "open_adj": D(100),
-                        "adj_close": D(101),
+                        "close_adj": D(101),
+                        "adj_close": D(10001),
                     }
                     for session in SESSIONS
                 ]

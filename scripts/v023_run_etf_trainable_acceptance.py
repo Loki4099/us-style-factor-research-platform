@@ -19,47 +19,82 @@ from style_rotation.v022.suite_runtime_commands import SuiteRuntimeCommandServic
 from style_rotation.v022.suite_runtime_worker import SuiteRuntimeWorker
 from style_rotation.v022.workspace_view import representative_workspace_service
 
-ACTOR = "codex-v023-etf-trainable-acceptance"
-REGISTRY_VERSION = "0.23.3"
-SMOKE_VERSION = 2
+REGISTRY_VERSION = "0.23.4"
+ACCEPTANCE_VERSION = 6
+ACCEPTANCE_PROFILES: dict[str, dict[str, Any]] = {
+    "return-smoke": {
+        "name": "return-only LightGBM smoke",
+        "feature_occurrences": (
+            ("return_continuation__w5", 3),
+            ("return_continuation__w20", 3),
+            ("return_continuation__w60", 3),
+            ("return_continuation__w252", 3),
+        ),
+        "target_keys": ("forward_rank_h5", "forward_rank_h10"),
+        "training_preset": "expanding_daily_lightgbm_balanced_v1",
+        "strategy_preset": "k2",
+    },
+    "revision36": {
+        "name": "revision 36 exact-path LightGBM acceptance",
+        "feature_occurrences": (
+            ("low_illiquidity_quality__w60", 3),
+            ("low_volatility__w60", 2),
+            ("return_continuation__w20", 3),
+        ),
+        "target_keys": ("forward_rank_h10", "forward_rank_h21"),
+        "training_preset": "expanding_daily_lightgbm_feature_subsample_v1",
+        "strategy_preset": "k3",
+    },
+}
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Run frozen v0.23 20-ETF LightGBM h5/h10 acceptance Suites"
+        description="Run a frozen v0.23 20-ETF LightGBM acceptance profile"
     )
     parser.add_argument("--payload-directory", type=Path, required=True)
     parser.add_argument("--max-worker-cycles", type=int, default=100)
+    parser.add_argument("--profile", choices=tuple(ACCEPTANCE_PROFILES), default="return-smoke")
+    parser.add_argument("--attempt", default="1")
     args = parser.parse_args()
+    profile = ACCEPTANCE_PROFILES[args.profile]
+    actor = f"codex-v023-etf-trainable-acceptance:{args.profile}:{args.attempt}"
     engine = create_postgres_engine(get_settings().database_url)
     try:
         drafts = GraphDraftService(engine, representative_workspace_service())
         draft = drafts.create(
-            researcher_key=ACTOR,
-            draft_key=f"etf_v023_lightgbm_h5_h10_v{SMOKE_VERSION}",
-            name="v0.23 formal 20-ETF LightGBM h5/h10 exploratory acceptance",
-            idempotency_key=_stable("create"),
+            researcher_key=actor,
+            draft_key=(f"etf_v023_{args.profile}_{args.attempt}_v{ACCEPTANCE_VERSION}"),
+            name=f"v0.23 formal 20-ETF {profile['name']}",
+            idempotency_key=_stable(args.profile, args.attempt, "create"),
             frequency="weekly",
         )
-        compiled = drafts.current_compile(draft.graph_draft_id, actor_key=ACTOR)
+        compiled = drafts.current_compile(draft.graph_draft_id, actor_key=actor)
         if compiled is None:
             if draft.status != "draft":
                 raise RuntimeError("Locked ETF trainable Draft has no compile")
-            draft = _configure(engine, drafts, draft)
+            if draft.revision <= 1:
+                draft = _configure(
+                    engine,
+                    drafts,
+                    draft,
+                    actor=actor,
+                    profile_key=args.profile,
+                    attempt=args.attempt,
+                    profile=profile,
+                )
             compiled = drafts.compile(
                 draft.graph_draft_id,
                 expected_revision=draft.revision,
-                actor_key=ACTOR,
-                idempotency_key=_stable("compile"),
+                actor_key=actor,
+                idempotency_key=_stable(args.profile, args.attempt, "compile"),
             )
         commands = SuiteRuntimeCommandService(engine)
-        batch_service = SuiteLaunchBatchService(
-            engine, graph_drafts=drafts, graph_suites=commands
-        )
+        batch_service = SuiteLaunchBatchService(engine, graph_drafts=drafts, graph_suites=commands)
         batch = batch_service.submit(
             SuiteLaunchBatchRequest(
-                actor_key=ACTOR,
-                idempotency_key=_stable("launch"),
+                actor_key=actor,
+                idempotency_key=_stable(args.profile, args.attempt, "launch"),
                 source_graph_draft_id=draft.graph_draft_id,
                 source_graph_draft_revision=draft.revision,
                 source_compiled_research_graph_id=compiled.compiled_research_graph_id,
@@ -67,11 +102,9 @@ def main() -> int:
                 suite_mode="exploratory",
             )
         )
-        suite_ids = tuple(
-            uuid.UUID(str(item["research_suite_id"])) for item in batch["children"]
-        )
+        suite_ids = tuple(uuid.UUID(str(item["research_suite_id"])) for item in batch["children"])
         worker = SuiteRuntimeWorker(
-            engine, payload_directory=args.payload_directory, worker_key=ACTOR
+            engine, payload_directory=args.payload_directory, worker_key=actor
         )
         outcomes: list[dict[str, Any]] = []
         for _ in range(args.max_worker_cycles):
@@ -92,6 +125,9 @@ def main() -> int:
         statuses = _terminal_statuses(engine, suite_ids)
         evidence = _training_evidence(engine, suite_ids)
         report = {
+            "acceptance_profile": args.profile,
+            "attempt": args.attempt,
+            "profile_contract": profile,
             "batch": batch_service.status(uuid.UUID(str(batch["suite_launch_batch_id"]))),
             "compiled_research_graph_id": str(compiled.compiled_research_graph_id),
             "worker_outcomes": outcomes,
@@ -112,13 +148,12 @@ def main() -> int:
             or evidence[0]["model_state_count"] < 1
             or evidence[0]["prediction_count"] < 2
             or evidence[0]["target_keys"]
-            != [
-                "lightgbm_cross_sectional_regression__forward_rank_h10",
-                "lightgbm_cross_sectional_regression__forward_rank_h5",
-            ]
+            != sorted(
+                "lightgbm_cross_sectional_regression__" + str(key) for key in profile["target_keys"]
+            )
         ):
             raise RuntimeError(
-                "ETF LightGBM acceptance requires nonempty h5/h10 training and Results"
+                f"ETF {args.profile} acceptance requires nonempty training and Results"
             )
     finally:
         engine.dispose()
@@ -126,7 +161,14 @@ def main() -> int:
 
 
 def _configure(
-    engine: Engine, drafts: GraphDraftService, draft: GraphDraftSnapshot
+    engine: Engine,
+    drafts: GraphDraftService,
+    draft: GraphDraftSnapshot,
+    *,
+    actor: str,
+    profile_key: str,
+    attempt: str,
+    profile: dict[str, Any],
 ) -> GraphDraftSnapshot:
     with engine.connect() as connection:
         security_ids = tuple(
@@ -165,13 +207,8 @@ def _configure(
             "batch_select_feature_occurrences",
             {
                 "occurrences": [
-                    {"feature_key": key, "stage_no": 3}
-                    for key in (
-                        "return_continuation__w5",
-                        "return_continuation__w20",
-                        "return_continuation__w60",
-                        "return_continuation__w252",
-                    )
+                    {"feature_key": key, "stage_no": stage_no}
+                    for key, stage_no in profile["feature_occurrences"]
                 ]
             },
         ),
@@ -183,21 +220,21 @@ def _configure(
             "set_aggregation_targets",
             {
                 "family_key": "lightgbm_cross_sectional_regression",
-                "target_keys": ["forward_rank_h5", "forward_rank_h10"],
+                "target_keys": list(profile["target_keys"]),
             },
         ),
         (
             "set_aggregation_training_presets",
             {
                 "family_key": "lightgbm_cross_sectional_regression",
-                "preset_keys": ["expanding_daily_lightgbm_balanced_v1"],
+                "preset_keys": [profile["training_preset"]],
             },
         ),
         (
             "set_strategy_parameter_presets",
             {
                 "strategy_key": "cross_section_rank_top_k_parity",
-                "preset_keys": ["k2"],
+                "preset_keys": [profile["strategy_preset"]],
             },
         ),
         ("select_defense", {"defense_key": "none"}),
@@ -207,21 +244,20 @@ def _configure(
         current = drafts.apply_event(
             current.graph_draft_id,
             expected_revision=current.revision,
-            actor_key=ACTOR,
-            idempotency_key=_stable(f"event:{ordinal}:{event_type}"),
+            actor_key=actor,
+            idempotency_key=_stable(profile_key, attempt, f"event:{ordinal}:{event_type}"),
             event_type=event_type,
             event=event,
         ).snapshot
     return current
 
 
-def _terminal_statuses(
-    engine: Engine, suite_ids: tuple[uuid.UUID, ...]
-) -> list[dict[str, Any]]:
+def _terminal_statuses(engine: Engine, suite_ids: tuple[uuid.UUID, ...]) -> list[dict[str, Any]]:
     with engine.connect() as connection:
-        rows = connection.execute(
-            text(
-                """
+        rows = (
+            connection.execute(
+                text(
+                    """
                 SELECT suite.research_suite_id,graph.frequency,run.graph_run_id,
                        run.status AS graph_run_status,
                        count(result.portfolio_cell_runtime_result_id) AS result_count,
@@ -240,9 +276,12 @@ def _terminal_statuses(
                  GROUP BY suite.research_suite_id,graph.frequency,run.graph_run_id,run.status
                  ORDER BY graph.frequency
                 """
-            ),
-            {"suite_ids": list(suite_ids)},
-        ).mappings().all()
+                ),
+                {"suite_ids": list(suite_ids)},
+            )
+            .mappings()
+            .all()
+        )
     return [
         {
             "research_suite_id": str(row["research_suite_id"]),
@@ -257,13 +296,12 @@ def _terminal_statuses(
     ]
 
 
-def _training_evidence(
-    engine: Engine, suite_ids: tuple[uuid.UUID, ...]
-) -> list[dict[str, Any]]:
+def _training_evidence(engine: Engine, suite_ids: tuple[uuid.UUID, ...]) -> list[dict[str, Any]]:
     with engine.connect() as connection:
-        rows = connection.execute(
-            text(
-                """
+        rows = (
+            connection.execute(
+                text(
+                    """
                 WITH selected_cohorts AS (
                   SELECT DISTINCT binding.evaluation_cohort_version_id
                     FROM experiment.v022_research_suite_evaluation_cohort_binding binding
@@ -291,15 +329,16 @@ def _training_evidence(
                   LEFT JOIN aggregation.v022_oof_prediction prediction
                     ON prediction.base_learner_spec_id=state.base_learner_spec_id
                 """
-            ),
-            {"suite_ids": list(suite_ids)},
-        ).mappings().all()
+                ),
+                {"suite_ids": list(suite_ids)},
+            )
+            .mappings()
+            .all()
+        )
     return [
         {
             "scope": "shared_daily_training_closure_consumed_by_weekly_and_monthly",
-            "materialized_cohort_ids": [
-                str(item) for item in row["materialized_cohort_ids"]
-            ],
+            "materialized_cohort_ids": [str(item) for item in row["materialized_cohort_ids"]],
             "target_keys": list(row["target_keys"]),
             "matrix_count": int(row["matrix_count"]),
             "fold_count": int(row["fold_count"]),
@@ -310,9 +349,10 @@ def _training_evidence(
     ]
 
 
-def _stable(value: str) -> uuid.UUID:
+def _stable(profile_key: str, attempt: str, value: str) -> uuid.UUID:
     return uuid.uuid5(
-        uuid.NAMESPACE_URL, f"bird:v0.23:etf-lightgbm:v{SMOKE_VERSION}:{value}"
+        uuid.NAMESPACE_URL,
+        (f"bird:v0.23:etf-lightgbm:v{ACCEPTANCE_VERSION}:{profile_key}:{attempt}:{value}"),
     )
 
 

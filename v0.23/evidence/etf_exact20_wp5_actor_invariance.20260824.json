@@ -1,0 +1,53 @@
+{
+  "contract_version": "v0.23.etf_exact20.wp5.actor_invariance.v1",
+  "tested_on": "2026-08-24",
+  "baseline_dump_sha256": "853d97032f73779014c90d7099d048ba229de08d17f76bd8a30708d424b18759",
+  "runs": [
+    {
+      "database": "style_rotation_wp5_semantic_a",
+      "created_by": "wp5-semantic-actor-a",
+      "elapsed_seconds": 18.94
+    },
+    {
+      "database": "style_rotation_wp5_semantic_b",
+      "created_by": "wp5-semantic-actor-b",
+      "elapsed_seconds": 18.68
+    }
+  ],
+  "semantic_output": {
+    "calendar_version_id": "71662bd1-3204-46ee-a5d5-f603ad0c09b0",
+    "cleaning_version_id": "923ea99b-728c-513d-bd0a-86d9a6150c0f",
+    "dataset_publication_id": "e844cea7-56ee-5c1d-a729-009ce4c132ab",
+    "dataset_fingerprint": "f43503f17587cd049c78514209893c9ac52a6629eab3842342a9365384e204b6",
+    "dataset_row_count": 108140,
+    "dataset_member_count": 20,
+    "gate_id": "3f1863aa-5dd4-56ed-a03e-54f140c83410",
+    "gate_fingerprint": "336345c7d6e94792413b2f35fe9f87414daf33691b0ae30670cdc34d4bc66c97",
+    "import_artifact_id": "9c2e621c-4b6a-5f63-917f-a5f01b07340d",
+    "identity_artifact_id": "a9d160fb-0b95-567d-a67a-1462034c376a",
+    "quality_artifact_id": "5069f91d-5924-53a4-8df1-59046eb3f7bb",
+    "quality_report_id": "5533b0e2-b1c8-5bd2-ae4a-1bceb80674a9",
+    "quality_fingerprint": "74430537e50a4b0a52ee1ce363e4dc9d4d88bf322799ba8391ea1c1f66126375",
+    "universe_history_id": "236655be-ce37-5e51-9299-a4360881f378",
+    "universe_fingerprint": "a100aac3b50b95e832275a5c48b011dc9e1b9de9afa7d68d5780a74cd70c8f30",
+    "weekly_cohort_id": "aafd5133-8626-5fc7-b730-c8f3d3e0475f",
+    "monthly_cohort_id": "e4f44787-69b3-5ab8-9b07-f63a1ba0d595",
+    "weekly_runtime_id": "eda2a973-59ad-537a-a9f0-90fc7989deb0",
+    "monthly_runtime_id": "87608d0a-dc91-5160-bd30-5ade232e78a9",
+    "registry_release_id": "55d8d1b5-19c4-52f3-912d-5d481e0ae1b6",
+    "registry_fingerprint": "1cec34588f9333fc1dc8e46b7f319892381e3b51da3c01e59e0b080628e4d41f"
+  },
+  "audit_actor_probe": {
+    "tables_checked": [
+      "data.v022_external_import_manifest",
+      "data.v022_security_market_quality_report",
+      "experiment.v022_evaluation_cohort_version",
+      "experiment.v022_evaluation_cohort_runtime_contract"
+    ],
+    "run_a_actor": "wp5-semantic-actor-a",
+    "run_b_actor": "wp5-semantic-actor-b",
+    "semantic_ids_and_fingerprints_equal": true,
+    "created_by_values_distinct": true
+  },
+  "result": "PASS"
+}

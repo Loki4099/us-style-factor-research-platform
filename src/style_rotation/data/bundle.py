@@ -196,6 +196,7 @@ def publish_data_bundle(
     *,
     version_number: int,
     market_dataset_key: str = "us_etf_daily_market_canonical",
+    deterministic_ids: bool = False,
 ) -> tuple[PublicationResult, PublicationResult]:
     with engine.begin() as connection:
         service = ArtifactService(cast(Engine, _BoundConnection(connection)))
@@ -216,7 +217,9 @@ def publish_data_bundle(
                 artifact_id,
                 str(definition_payload["name"]),
                 str(definition_payload["description"]),
+                deterministic_ids=deterministic_ids,
             ),
+            deterministic_artifact_id=deterministic_ids,
         )
         definition_id = connection.execute(
             text(
@@ -272,7 +275,9 @@ def publish_data_bundle(
                 coverage_start,
                 coverage_end,
                 members,
+                deterministic_ids=deterministic_ids,
             ),
+            deterministic_artifact_id=deterministic_ids,
         )
     return definition, version
 
@@ -337,7 +342,12 @@ def _write_reserve_model_version(
 
 
 def _write_bundle_definition(
-    connection: Connection, artifact_id: uuid.UUID, name: str, description: str
+    connection: Connection,
+    artifact_id: uuid.UUID,
+    name: str,
+    description: str,
+    *,
+    deterministic_ids: bool = False,
 ) -> None:
     connection.execute(
         text(
@@ -346,7 +356,11 @@ def _write_bundle_definition(
             "VALUES (:id, :artifact_id, :key, :name, :description)"
         ),
         {
-            "id": uuid.uuid4(),
+            "id": (
+                uuid.uuid5(uuid.NAMESPACE_URL, f"bird:data-bundle-definition:{artifact_id}")
+                if deterministic_ids
+                else uuid.uuid4()
+            ),
             "artifact_id": artifact_id,
             "key": BUNDLE_KEY,
             "name": name,
@@ -482,8 +496,14 @@ def _write_bundle(
     coverage_start: date,
     coverage_end: date,
     members: tuple[tuple[str, RowMapping, str], ...],
+    *,
+    deterministic_ids: bool = False,
 ) -> None:
-    version_id = uuid.uuid4()
+    version_id = (
+        uuid.uuid5(uuid.NAMESPACE_URL, f"bird:data-bundle-version:{artifact_id}")
+        if deterministic_ids
+        else uuid.uuid4()
+    )
     connection.execute(
         text(
             "INSERT INTO data.data_bundle_version (data_bundle_version_id, "
@@ -509,7 +529,14 @@ def _write_bundle(
         ),
         [
             {
-                "id": uuid.uuid4(),
+                "id": (
+                    uuid.uuid5(
+                        uuid.NAMESPACE_URL,
+                        f"bird:data-bundle-member:{version_id}:{ordinal}:{role}",
+                    )
+                    if deterministic_ids
+                    else uuid.uuid4()
+                ),
                 "version_id": version_id,
                 "dataset_id": row.get("dataset_publication_id") if kind == "dataset" else None,
                 "calendar_id": row.get("calendar_version_id") if kind == "calendar" else None,

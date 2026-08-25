@@ -1,0 +1,45 @@
+{
+  "contract_version": "v0.23.etf_exact20.wp5.formal_promotion.v1",
+  "executed_on": "2026-08-24",
+  "result": "PASS",
+  "backup": {
+    "path": "%USERPROFILE%\\wp5-formal-backups\\etf_wp5_formal_pre_promotion_20260824.complete.dump",
+    "byte_count": 2388122675,
+    "sha256": "1801f20d8c3f9f9f084b4ca0d118def5c834c58a2155e424e1776ec1739ccde5",
+    "pg_restore_list": "PASS"
+  },
+  "release_bundle": {
+    "path_at_execution": "v0.23/releases/etf_exact20_v1",
+    "current_archive_path": "artifacts/releases/etf_exact20_v1",
+    "object_count": 74,
+    "total_byte_count": 41911278,
+    "inventory_sha256": "c237dffa0f2fddbc871b102f18245997046f6728e788ff8c93a43cfc972a1564"
+  },
+  "formal_publication": {
+    "dataset_publication_id": "e844cea7-56ee-5c1d-a729-009ce4c132ab",
+    "dataset_semantic_fingerprint": "f43503f17587cd049c78514209893c9ac52a6629eab3842342a9365384e204b6",
+    "dataset_key": "us_etf_daily_market_exact20",
+    "dataset_version": 3,
+    "member_count": 20,
+    "session_count": 5407,
+    "row_count": 108140,
+    "coverage_start": "2004-12-31",
+    "coverage_end": "2026-06-30",
+    "evaluation_start": "2007-01-03",
+    "dataset_gate_assessment_id": "3f1863aa-5dd4-56ed-a03e-54f140c83410",
+    "registry_release_id": "55d8d1b5-19c4-52f3-912d-5d481e0ae1b6",
+    "registry_catalog_version": "0.23.4",
+    "registry_semantic_fingerprint": "1cec34588f9333fc1dc8e46b7f319892381e3b51da3c01e59e0b080628e4d41f",
+    "data_bundle_version_id": "e26c54b9-e97f-56f9-8f1a-2d7d9bbaddef",
+    "data_bundle_semantic_fingerprint": "f849ca66d6e8f91071057b363e18dbec0e0c9abfceac4a067c3badef648251df"
+  },
+  "preserved_old5": {
+    "dataset_publication_id": "528886d4-42ed-4564-a079-80379a82812b",
+    "row_count": 27035,
+    "unchanged": true
+  },
+  "idempotency": {
+    "second_import_elapsed_seconds_approx": 11,
+    "same_ids_fingerprints_and_counts": true
+  }
+}

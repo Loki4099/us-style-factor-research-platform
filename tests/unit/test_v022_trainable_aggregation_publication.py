@@ -4,9 +4,11 @@ import io
 import uuid
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
+from pathlib import Path
 from typing import cast
 
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
+import pytest
 from sqlalchemy import Engine
 
 from style_rotation.core.canonical import sha256_hexdigest
@@ -14,6 +16,7 @@ from style_rotation.v022.linear_trainable_aggregation import (
     OrdinaryLeastSquaresAdapter,
     run_strict_oof_predictions,
 )
+from style_rotation.v022.payload_runtime import LocalPayloadObjectStore
 from style_rotation.v022.trainable_aggregation import (
     FeatureSchema,
     FixedSessionTarget,
@@ -29,8 +32,10 @@ from style_rotation.v022.trainable_aggregation_publication import (
     _encode_oof_prediction,
     _encode_training_matrix,
     _policy_document,
+    _restore_trainable_fold_checkpoint,
     publish_base_learner_spec,
     publish_training_folds,
+    stage_trainable_fold_checkpoint,
 )
 
 
@@ -104,6 +109,81 @@ def test_fold_policy_document_has_the_builder_intrinsic_fingerprint() -> None:
     assert sha256_hexdigest(_policy_document(policy)) == policy.fingerprint
 
 
+def test_fold_checkpoint_stages_verified_objects_without_publishing(
+    tmp_path: Path,
+) -> None:
+    matrix, folds = _execution_fixture()
+    result = run_strict_oof_predictions(
+        OrdinaryLeastSquaresAdapter(), matrix, folds, hyperparameters={}, seed=0
+    )
+    fold = folds[0]
+    predictions = tuple(point for point in result.predictions if point.fold_ordinal == fold.ordinal)
+    known_at = {day: datetime.combine(day, time(21), tzinfo=UTC) for day in fold.prediction_dates}
+    labels_known_through = max(
+        row.target_known_at
+        for row in matrix.rows
+        if row.decision_date in fold.train_dates and row.target_available
+    )
+    store = LocalPayloadObjectStore(tmp_path / "objects")
+
+    checkpoint = stage_trainable_fold_checkpoint(
+        store,
+        fitted=result.fitted_folds[0],
+        fold=fold,
+        predictions=predictions,
+        matrix_fingerprint=matrix.fingerprint,
+        adapter_key=result.adapter_key,
+        adapter_version=result.adapter_version,
+        decision_known_at=known_at,
+        labels_known_through=labels_known_through,
+    )
+
+    assert checkpoint.fold_ordinal == 0
+    assert len(checkpoint.checkpoint_fingerprint) == 64
+    assert checkpoint.model_state.row_count == 1
+    assert checkpoint.predictions.row_count == len(predictions)
+    assert store.read(checkpoint.model_state.storage_uri)
+    assert store.read(checkpoint.predictions.storage_uri)
+    restored = _restore_trainable_fold_checkpoint(
+        store,
+        staged=checkpoint,
+        matrix_fingerprint=matrix.fingerprint,
+        adapter_key=result.adapter_key,
+        adapter_version=result.adapter_version,
+        fold=fold,
+    )
+    assert restored.fitted == result.fitted_folds[0]
+    assert restored.predictions == predictions
+
+    model_path = store.root / "sha256" / f"{checkpoint.model_state.content_hash}.parquet"
+    model_path.write_bytes(b"corrupt checkpoint")
+    with pytest.raises(TrainablePublicationError, match="object identity is invalid"):
+        _restore_trainable_fold_checkpoint(
+            store,
+            staged=checkpoint,
+            matrix_fingerprint=matrix.fingerprint,
+            adapter_key=result.adapter_key,
+            adapter_version=result.adapter_version,
+            fold=fold,
+        )
+    repaired = stage_trainable_fold_checkpoint(
+        store,
+        fitted=result.fitted_folds[0],
+        fold=fold,
+        predictions=predictions,
+        matrix_fingerprint=matrix.fingerprint,
+        adapter_key=result.adapter_key,
+        adapter_version=result.adapter_version,
+        decision_known_at=known_at,
+        labels_known_through=labels_known_through,
+    )
+    assert repaired == checkpoint
+    assert store.observe(repaired.model_state.storage_uri) == (
+        repaired.model_state.content_hash,
+        repaired.model_state.byte_size,
+    )
+
+
 def test_training_fold_publication_rejects_a_matrix_identity_mismatch() -> None:
     matrix, _folds = _execution_fixture()
     policy = WalkForwardPolicy("daily_expanding_v1", 2, 1, 1)
@@ -162,11 +242,7 @@ def test_base_learner_seed_must_fit_persisted_bigint() -> None:
 def _execution_fixture() -> tuple[TrainingMatrix, tuple[WalkForwardFold, ...]]:
     start = date(2020, 1, 1)
     dates = tuple(start + timedelta(days=index) for index in range(7))
-    rows = tuple(
-        _row(day, security)
-        for day in dates
-        for security in (1, 2, 3)
-    )
+    rows = tuple(_row(day, security) for day in dates for security in (1, 2, 3))
     matrix = TrainingMatrix(
         FeatureSchema(("x",)),
         FixedSessionTarget("forward_rank_h5", 5),

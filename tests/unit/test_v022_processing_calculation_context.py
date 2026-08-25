@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from dataclasses import replace
 from datetime import date
 
 import pytest
@@ -44,6 +45,19 @@ def test_calculation_identity_excludes_graph_and_frequency_axes() -> None:
     assert weekly.context_fingerprint == monthly.context_fingerprint
     assert "compiled_execution_data_context_id" not in weekly.context_document
     assert "frequency" not in weekly.context_document
+    assert (
+        weekly.context_document["raw_materialization_version"]
+        == "back_adjusted_close_v2"
+    )
+
+
+def test_calculation_identity_changes_with_raw_materialization_version() -> None:
+    baseline = _spec(uuid.uuid4())
+    changed = replace(
+        baseline, raw_materialization_version="back_adjusted_close_v3"
+    )
+
+    assert baseline.context_fingerprint != changed.context_fingerprint
 
 
 def test_calculation_identity_changes_for_any_processing_input() -> None:

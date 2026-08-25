@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import math
+import statistics
 from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -8,6 +10,7 @@ from style_rotation.v022.catalog import load_catalog_release
 from style_rotation.v022.processing_runtime import (
     AMIHUD_DAILY_PRIMITIVES_IMPLEMENTATION,
     AMIHUD_ILLIQUIDITY_IMPLEMENTATION,
+    CATALOG_NODE_EXECUTORS,
     COMPAT_CONTINUOUS_IMPLEMENTATION,
     CONTINUOUS_CROSS_SECTIONAL_SIGNAL_IMPLEMENTATION,
     CROSSOVER_EVENT_IMPLEMENTATION,
@@ -26,11 +29,158 @@ from style_rotation.v022.processing_runtime import (
     TOTAL_RETURN_IMPLEMENTATION,
     Panel,
     cross_sectional_centered_rank,
+    crossover_event,
+    downside_deviation,
     execute_catalog_node,
     execute_representative_graph,
+    realized_volatility,
+    return_excess_kurtosis,
+    return_skewness,
 )
 
 PROJECT_ROOT = Path(__file__).parents[2]
+
+
+def test_catalog_processing_dispatch_registry_is_complete() -> None:
+    assert set(CATALOG_NODE_EXECUTORS) == {
+        TOTAL_RETURN_IMPLEMENTATION,
+        MOVING_AVERAGE_RATIO_IMPLEMENTATION,
+        AMIHUD_DAILY_PRIMITIVES_IMPLEMENTATION,
+        PRICE_CROSS_ABOVE_MA_IMPLEMENTATION,
+        AMIHUD_ILLIQUIDITY_IMPLEMENTATION,
+        CONTINUOUS_CROSS_SECTIONAL_SIGNAL_IMPLEMENTATION,
+        LAGGED_RETURN_IMPLEMENTATION,
+        MAXIMUM_DRAWDOWN_IMPLEMENTATION,
+        REALIZED_VOLATILITY_IMPLEMENTATION,
+        DOWNSIDE_DEVIATION_IMPLEMENTATION,
+        RELATIVE_DOLLAR_VOLUME_IMPLEMENTATION,
+        RETURN_SKEWNESS_IMPLEMENTATION,
+        RETURN_EXCESS_KURTOSIS_IMPLEMENTATION,
+        RSI_WILDER_IMPLEMENTATION,
+        PPO_HISTOGRAM_IMPLEMENTATION,
+        COMPAT_CONTINUOUS_IMPLEMENTATION,
+        THRESHOLD_STATE_IMPLEMENTATION,
+        CROSSOVER_EVENT_IMPLEMENTATION,
+    }
+    assert len(CATALOG_NODE_EXECUTORS) == 18
+
+
+def test_crossover_event_preserves_global_previous_session_missing_semantics() -> None:
+    first = date(2026, 1, 2)
+    second = first + timedelta(days=1)
+    third = second + timedelta(days=1)
+    values: Panel = {
+        ("A", first): Decimal("-1"),
+        ("A", second): None,
+        ("A", third): Decimal("1"),
+        ("B", first): Decimal("-1"),
+        ("B", second): Decimal("1"),
+        ("B", third): Decimal("1"),
+    }
+
+    result = crossover_event(
+        values,
+        rule={
+            "previous": "<=0",
+            "current": ">0",
+            "event_score": "1",
+            "otherwise": "neutral",
+        },
+    )
+
+    assert result[("B", second)] == Decimal(1)
+    assert result[("A", third)] is None
+    assert result[("B", third)] == Decimal(0)
+
+
+def test_rolling_return_kernels_match_frozen_window_formulas_within_tolerance() -> None:
+    first = date(2007, 1, 2)
+    close: Panel = {
+        ("ETF", first + timedelta(days=index)): Decimal(
+            str(100 + index * 0.013 + ((index * 17) % 31) * 0.021)
+        )
+        for index in range(1500)
+    }
+    close[("ETF", first + timedelta(days=721))] = None
+    window = 60
+    cases = (
+        (realized_volatility(close, window=window), "volatility"),
+        (downside_deviation(close, window=window), "downside"),
+        (return_skewness(close, window=window), "skewness"),
+        (return_excess_kurtosis(close, window=window), "kurtosis"),
+    )
+
+    for actual, statistic_name in cases:
+        expected = _legacy_rolling_return_statistic(
+            close, window=window, statistic_name=statistic_name
+        )
+        for key in expected:
+            if expected[key] is None:
+                assert actual[key] is None
+            else:
+                assert actual[key] is not None
+                assert math.isclose(
+                    float(actual[key]),
+                    float(expected[key]),
+                    rel_tol=1e-12,
+                    abs_tol=1e-12,
+                )
+
+
+def _legacy_rolling_return_statistic(
+    close: Panel, *, window: int, statistic_name: str
+) -> Panel:
+    rows = sorted(close.items(), key=lambda item: item[0][1])
+    returns: list[float | None] = []
+    for index in range(1, len(rows)):
+        current = rows[index][1]
+        previous = rows[index - 1][1]
+        returns.append(
+            math.log(float(current / previous))
+            if current is not None
+            and previous is not None
+            and current > 0
+            and previous > 0
+            else None
+        )
+    result: Panel = {}
+    for index, (key, _) in enumerate(rows):
+        sample = returns[index - window : index] if index >= window else []
+        if index < window or any(value is None for value in sample):
+            result[key] = None
+            continue
+        values = [value for value in sample if value is not None]
+        value: float | None
+        if statistic_name == "volatility":
+            value = statistics.stdev(values) * math.sqrt(252)
+        elif statistic_name == "downside":
+            value = math.sqrt(
+                252 * statistics.fmean(min(item, 0.0) ** 2 for item in values)
+            )
+        elif statistic_name == "skewness":
+            count = len(values)
+            mean = statistics.fmean(values)
+            sample_stdev = statistics.stdev(values)
+            value = (
+                None
+                if sample_stdev == 0
+                else count
+                * sum(((item - mean) / sample_stdev) ** 3 for item in values)
+                / ((count - 1) * (count - 2))
+            )
+        else:
+            count = len(values)
+            mean = statistics.fmean(values)
+            deviations = [item - mean for item in values]
+            second = statistics.fmean(item**2 for item in deviations)
+            biased_excess = (
+                statistics.fmean(item**4 for item in deviations) / second**2 - 3
+            )
+            value = (count - 1) * ((count + 1) * biased_excess + 6) / (
+                (count - 2) * (count - 3)
+            )
+        result[key] = Decimal(str(value)) if value is not None else None
+    return result
 
 
 def test_centered_rank_preserves_ties_missing_values_and_direction() -> None:

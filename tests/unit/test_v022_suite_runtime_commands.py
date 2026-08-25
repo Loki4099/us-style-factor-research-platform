@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import date
 from typing import Any, cast
 
@@ -10,6 +12,7 @@ from style_rotation.v022.suite_runtime_commands import (
     RESEARCH_DATA_BUNDLE_KEY,
     SuiteRuntimeCommandService,
     SuiteRuntimeSubmission,
+    SuiteRuntimeSubmitCommand,
     _benchmark_input,
     _bind_evaluation_cohort,
     _default_evaluation_cohort,
@@ -18,6 +21,64 @@ from style_rotation.v022.suite_runtime_commands import (
     _reserve_input,
     _result_item,
 )
+
+
+def test_source_materialization_computes_outside_retention_lock_and_rechecks_inside(
+    monkeypatch: Any,
+) -> None:
+    service = SuiteRuntimeCommandService.__new__(SuiteRuntimeCommandService)
+    service._engine = cast(Any, object())
+    lock_held = False
+    observations: list[tuple[str, bool]] = []
+
+    def materialize(*_args: object) -> None:
+        observations.append(("materialize", lock_held))
+
+    @contextmanager
+    def retention_guard(_engine: object) -> Iterator[None]:
+        nonlocal lock_held
+        assert not lock_held
+        lock_held = True
+        observations.append(("lock_enter", lock_held))
+        try:
+            yield
+        finally:
+            observations.append(("lock_exit", lock_held))
+            lock_held = False
+
+    expected = SuiteRuntimeSubmission(
+        uuid.uuid4(), uuid.uuid4(), uuid.uuid4(), uuid.uuid4(), "ready", False
+    )
+
+    def publish(_suite_id: uuid.UUID, _command: object) -> SuiteRuntimeSubmission:
+        observations.append(("publish", lock_held))
+        return expected
+
+    service._materialize_sources = materialize
+    monkeypatch.setattr(
+        "style_rotation.v022.suite_runtime_commands.v022_retention_guard",
+        retention_guard,
+    )
+    monkeypatch.setattr(service, "_process_published_suite_locked", publish)
+    command = SuiteRuntimeSubmitCommand(
+        compiled_research_graph_id=uuid.uuid4(),
+        submission_key=uuid.uuid4(),
+        requested_by="researcher",
+        requested_range={"start": "2020-01-01", "end": "2025-12-31"},
+        executor_version="test",
+        environment_fingerprint="a" * 64,
+    )
+
+    result = service._process_published_suite(uuid.uuid4(), command)
+
+    assert result == expected
+    assert observations == [
+        ("materialize", False),
+        ("lock_enter", True),
+        ("materialize", True),
+        ("publish", True),
+        ("lock_exit", True),
+    ]
 
 
 class _BindingOrdinalConnection:
@@ -147,7 +208,7 @@ def test_existing_suite_binding_replays_without_selecting_new_default() -> None:
                     "binding_fingerprint": fingerprint,
                     "frequency": "weekly",
                 }
-            ]
+            ],
         ]
     )
 
@@ -255,11 +316,11 @@ def test_public_submit_graph_uses_server_owned_runtime_identity(monkeypatch: Any
         "start": "2018-01-01",
         "end": "2025-12-31",
     }
-    assert command.executor_version == "v022-first-slice-runtime-37"
+    assert command.executor_version == "v022-first-slice-runtime-40"
     assert command.environment_fingerprint == sha256_hexdigest(
         {
             "contract_version": "v0.22.0",
-            "runtime": "v022-first-slice-runtime-37",
+            "runtime": "v022-first-slice-runtime-40",
         }
     )
     assert _public_status("ready", {"strategy_target": 1}) == "targeting"

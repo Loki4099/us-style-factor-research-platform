@@ -117,6 +117,49 @@ def _v022_candidate_dataset_members(
     }
 
 
+def _v022_benchmark_candidate_members(
+    connection: Connection,
+    identity: ActiveV022WorkspaceIdentity,
+) -> dict[uuid.UUID, tuple[str, int]]:
+    """Expose only ETF/ETP profiles covered by the active benchmark Dataset."""
+    rows = connection.execute(
+        text(
+            """
+            SELECT DISTINCT security.security_id,publication.dataset_key,
+                            publication.version_number
+              FROM catalog.security_profile profile
+              JOIN catalog.security security ON security.security_id=profile.security_id
+              JOIN data.dataset_coverage coverage
+                ON coverage.asset_id=security.legacy_asset_id
+               AND coverage.dataset_publication_id=:benchmark_dataset
+              JOIN data.dataset_publication publication
+                ON publication.dataset_publication_id=coverage.dataset_publication_id
+              JOIN lineage.artifact artifact ON artifact.artifact_id=publication.artifact_id
+               AND artifact.status='published'
+             WHERE profile.asset_registry_release_id=:release
+               AND profile.tradability='tradable'
+               AND profile.target_maturity IN (
+                 'research_ready','strategy_ready','product_eligible_input'
+               )
+               AND (lower(replace(profile.instrument_type,'-',' ')) LIKE '%etf%'
+                    OR lower(replace(profile.instrument_type,'-',' ')) LIKE '%etp%')
+             ORDER BY security.security_id
+            """
+        ),
+        {
+            "release": identity.asset_registry_release_id,
+            "benchmark_dataset": identity.benchmark_dataset_publication_id,
+        },
+    ).mappings()
+    return {
+        cast(uuid.UUID, row["security_id"]): (
+            str(row["dataset_key"]),
+            int(row["version_number"]),
+        )
+        for row in rows
+    }
+
+
 def _v021_overview_item(source: Any) -> dict[str, Any]:
     row = dict(source)
     run_status = row.get("run_status")
@@ -814,12 +857,17 @@ class ArtifactQueryService:
         with self._engine.connect() as connection:
             connection.execute(text("SET TRANSACTION READ ONLY"))
             stock_identity = active_v022_workspace_identity(connection)
+            expanded_etf_environment = True
             try:
                 etf_identity = complete_workspace_identity_for_catalog_version(
-                    connection, "0.23.3"
+                    connection, "0.23.4"
                 )
             except LookupError:
-                etf_identity = None
+                # The expanded ETF environment is activated only after its raw
+                # evidence and complete closure are published. Until then, keep
+                # the five ETF members frozen in the active benchmark Dataset.
+                etf_identity = stock_identity
+                expanded_etf_environment = False
             primary_identity = stock_identity or etf_identity
             if primary_identity is None:
                 # Keep the read-only v0.21 Catalog usable while a new v0.22
@@ -1000,6 +1048,8 @@ class ArtifactQueryService:
                     _v022_candidate_dataset_members(
                         connection, etf_identity, candidate_group="fund"
                     )
+                    if expanded_etf_environment
+                    else _v022_benchmark_candidate_members(connection, etf_identity)
                 )
             items = [dict(row) for row in rows]
             for item in items:
@@ -1433,6 +1483,9 @@ class ArtifactQueryService:
                         "evidence.configuration_snapshot_id "
                         "WHERE EXISTS ("
                         "SELECT 1 FROM experiment.v022_portfolio_cell_runtime_result result "
+                        "JOIN lineage.artifact result_artifact ON "
+                        "result_artifact.artifact_id=result.artifact_id "
+                        "AND result_artifact.status='published' "
                         "JOIN workspace.v022_graph_work_consumer consumer ON "
                         "consumer.graph_work_item_id=result.graph_work_item_id "
                         "JOIN experiment.v022_research_suite_graph_run_binding suite_run ON "
@@ -1553,6 +1606,9 @@ class ArtifactQueryService:
                                promotion.execution_version_id,
                                promotion.product_enrollment_id
                           FROM experiment.v022_ranking_cohort_member member
+                          JOIN lineage.artifact result_artifact
+                            ON result_artifact.artifact_id=member.result_artifact_id
+                           AND result_artifact.status='published'
                           JOIN experiment.v022_research_configuration_snapshot configuration
                             ON configuration.configuration_snapshot_id=
                                member.configuration_snapshot_id
@@ -1659,6 +1715,9 @@ class ArtifactQueryService:
                             ON result.artifact_id=evidence.result_artifact_id
                            AND result.configuration_snapshot_id=
                                evidence.configuration_snapshot_id
+                          JOIN lineage.artifact result_artifact
+                            ON result_artifact.artifact_id=result.artifact_id
+                           AND result_artifact.status='published'
                           LEFT JOIN experiment.v022_evaluation_cohort_version cohort
                             ON cohort.evaluation_cohort_version_id=
                                evidence.evaluation_cohort_version_id
@@ -1771,6 +1830,9 @@ class ArtifactQueryService:
                             ON result.artifact_id=evidence.result_artifact_id
                            AND result.configuration_snapshot_id=
                                evidence.configuration_snapshot_id
+                          JOIN lineage.artifact result_artifact
+                            ON result_artifact.artifact_id=result.artifact_id
+                           AND result_artifact.status='published'
                          WHERE evidence.result_evidence_snapshot_id=:evidence
                         """
                     ),

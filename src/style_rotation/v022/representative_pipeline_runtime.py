@@ -9,7 +9,7 @@ from collections.abc import Iterator, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
-from decimal import ROUND_HALF_EVEN, Decimal
+from decimal import ROUND_HALF_EVEN, Decimal, DecimalException, InvalidOperation, localcontext
 from functools import partial
 from typing import Any, cast
 
@@ -34,19 +34,29 @@ from style_rotation.v022.dag import (
 from style_rotation.v022.incremental_runtime import (
     IncrementalExecutionContract,
     IncrementalRunPlan,
+    PartitionWork,
     partition_sessions_by_calendar_year,
     plan_incremental_run,
     record_partition_plan,
+)
+from style_rotation.v022.payload_availability import verify_reusable_payload_manifest
+from style_rotation.v022.payload_invalidation import (
+    ProcessingDamageState,
+    record_node_execution_attempt,
+    resolve_processing_damage,
 )
 from style_rotation.v022.payload_runtime import (
     ExecutedPartitionPayload,
     LocalPayloadObjectStore,
     NodeOutputPayload,
+    PartitionPayload,
     PublishedNodeOutput,
     publish_node_output,
     publish_node_output_bundle,
+    stage_partition_payload,
 )
 from style_rotation.v022.processing_calculation_context import (
+    RAW_MATERIALIZATION_VERSION,
     ProcessingCalculationContextService,
     ProcessingCalculationContextSpec,
 )
@@ -67,7 +77,11 @@ from style_rotation.v022.processing_runtime import (
     execute_catalog_node,
     execute_representative_graph,
 )
-from style_rotation.v022.runtime_contract import V022RuntimeContractError, V022RuntimeDataError
+from style_rotation.v022.runtime_contract import (
+    INTERMEDIATE_NUMERIC_ENCODING_VERSION,
+    V022RuntimeContractError,
+    V022RuntimeDataError,
+)
 from style_rotation.v022.runtime_telemetry import (
     LocalRuntimeTelemetry,
     PeriodicLeaseHeartbeat,
@@ -76,8 +90,11 @@ from style_rotation.v022.runtime_telemetry import (
 
 RAW_FEATURE_KEYS = ("adjusted_close", "close_raw", "volume_raw")
 _INTERMEDIATE_ENCODING_BATCH_ROWS = 50_000
+_INTERMEDIATE_DECIMAL_PRECISION = 38
+_INTERMEDIATE_DECIMAL_QUANTUM = Decimal("1e-18")
+_INTERMEDIATE_DECIMAL_ROUNDING_LIMIT = Decimal("99999999999999999999.9999999999999999995")
 RAW_DATA_FIELDS = {
-    "adjusted_close": ("adj_close", "price"),
+    "adjusted_close": ("close_adj", "price"),
     "close_raw": ("close_raw", "price"),
     "volume_raw": ("volume_raw", "shares"),
 }
@@ -107,18 +124,24 @@ CATALOG_STAGE1_RAW_INPUTS = {
     PPO_HISTOGRAM_IMPLEMENTATION: {"adjusted_close": "close_adj"},
 }
 CATALOG_SINGLE_OUTPUT_STAGE1_IMPLEMENTATIONS = frozenset(CATALOG_STAGE1_RAW_INPUTS)
+CATALOG_MULTI_OUTPUT_STAGE1_RAW_INPUTS = {
+    AMIHUD_DAILY_PRIMITIVES_IMPLEMENTATION: {
+        "adjusted_close": "close_adj",
+        "close_raw": "close_raw",
+        "volume_raw": "volume_raw",
+    }
+}
+CATALOG_MULTI_OUTPUT_MISSING_REASONS = {
+    AMIHUD_DAILY_PRIMITIVES_IMPLEMENTATION: "insufficient_history_or_zero_volume"
+}
 AMIHUD_STAGE1_WORK_KEY = "amihud_daily_primitives__canonical"
 AMIHUD_STAGE1_OUTPUTS = {
     "simple_return__amihud_daily": ("simple_return", "decimal_return"),
     "dollar_volume__close_times_volume": ("dollar_volume", "currency"),
     "daily_price_impact__amihud": ("daily_price_impact", "return_per_currency"),
 }
-MATERIALIZED_FEATURE_KEYS = (
-    CATALOG_STAGE1_FEATURE_KEYS + (AMIHUD_STAGE1_WORK_KEY,)
-)
-MATERIALIZED_OUTPUT_FEATURE_KEYS = (
-    CATALOG_STAGE1_FEATURE_KEYS + tuple(AMIHUD_STAGE1_OUTPUTS)
-)
+MATERIALIZED_FEATURE_KEYS = CATALOG_STAGE1_FEATURE_KEYS + (AMIHUD_STAGE1_WORK_KEY,)
+MATERIALIZED_OUTPUT_FEATURE_KEYS = CATALOG_STAGE1_FEATURE_KEYS + tuple(AMIHUD_STAGE1_OUTPUTS)
 STAGE2_FEATURE_KEYS = (
     "amihud_illiquidity__w20",
     "price_cross_above_ma__s1_l200",
@@ -293,6 +316,17 @@ class _CompiledTerminalNode:
     implementation_key: str | None = None
     output_unit: str | None = None
     additional_outputs: Mapping[str, tuple[str, str]] = field(default_factory=dict)
+    damage: ProcessingDamageState | None = None
+
+    @property
+    def damage_state(self) -> ProcessingDamageState:
+        return self.damage or ProcessingDamageState(
+            self.execution_fingerprint,
+            self.execution_fingerprint,
+            None,
+            frozenset(),
+            (),
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -485,8 +519,7 @@ def execute_representative_snapshot(
             "raw-close, and volume panel",
         )
     asset_keys = {
-        identity[0]: indexed["adjusted_close"][identity].asset_key
-        for identity in identities
+        identity[0]: indexed["adjusted_close"][identity].asset_key for identity in identities
     }
     for identity in identities:
         expected_key = asset_keys[identity[0]]
@@ -508,9 +541,7 @@ def execute_representative_snapshot(
         volume_raw=panel("volume_raw"),
     )
     known_at_by_identity = {
-        identity: max(
-            points[identity].known_at.astimezone(UTC) for points in indexed.values()
-        )
+        identity: max(points[identity].known_at.astimezone(UTC) for points in indexed.values())
         for identity in identities
     }
     input_revision = sha256_hexdigest(
@@ -618,8 +649,91 @@ def encode_representative_final_signal_parquet(
     )
 
 
+def _intermediate_decimal_details(
+    point: RepresentativeFeaturePoint,
+    *,
+    unit: str,
+    feature_variant_key: str | None,
+    output_port_key: str | None,
+    node_run_id: uuid.UUID | None,
+) -> dict[str, object]:
+    details: dict[str, object] = {
+        "encoding_version": INTERMEDIATE_NUMERIC_ENCODING_VERSION,
+        "physical_type": "decimal128(38,18)",
+        "asset_id": str(point.asset_id),
+        "asset_key": point.asset_key,
+        "session_date": point.session_date.isoformat(),
+        "unit": unit,
+        "value": str(point.value),
+    }
+    if feature_variant_key is not None:
+        details["feature_variant_key"] = feature_variant_key
+    if output_port_key is not None:
+        details["output_port_key"] = output_port_key
+    if node_run_id is not None:
+        details["node_run_id"] = str(node_run_id)
+    return details
+
+
+def _quantize_intermediate_decimal(
+    point: RepresentativeFeaturePoint,
+    *,
+    unit: str,
+    feature_variant_key: str | None,
+    output_port_key: str | None,
+    node_run_id: uuid.UUID | None,
+) -> Decimal | None:
+    value = point.value
+    if value is None:
+        return None
+    details = _intermediate_decimal_details(
+        point,
+        unit=unit,
+        feature_variant_key=feature_variant_key,
+        output_port_key=output_port_key,
+        node_run_id=node_run_id,
+    )
+    if not value.is_finite():
+        raise V022RuntimeDataError(
+            "processing_intermediate_decimal_non_finite",
+            "Processing output contains a non-finite Decimal value",
+            details=details,
+        )
+    if value.copy_abs() >= _INTERMEDIATE_DECIMAL_ROUNDING_LIMIT:
+        raise V022RuntimeDataError(
+            "processing_intermediate_decimal_out_of_range",
+            "Processing output exceeds the decimal128(38,18) physical range",
+            details=details,
+        )
+    try:
+        with localcontext() as context:
+            context.prec = _INTERMEDIATE_DECIMAL_PRECISION
+            context.rounding = ROUND_HALF_EVEN
+            context.traps[InvalidOperation] = True
+            context.clear_flags()
+            quantized = value.quantize(_INTERMEDIATE_DECIMAL_QUANTUM, context=context)
+    except DecimalException as error:
+        raise V022RuntimeDataError(
+            "processing_intermediate_decimal_quantization_failed",
+            "Processing output cannot be quantized to the frozen Q18 contract",
+            details=details,
+        ) from error
+    if quantized.copy_abs() >= Decimal("1e20"):
+        raise V022RuntimeDataError(
+            "processing_intermediate_decimal_out_of_range",
+            "Processing output exceeds the decimal128(38,18) physical range",
+            details=details,
+        )
+    return quantized
+
+
 def encode_intermediate_numeric_parquet(
-    points: tuple[RepresentativeFeaturePoint, ...], *, unit: str
+    points: tuple[RepresentativeFeaturePoint, ...],
+    *,
+    unit: str,
+    feature_variant_key: str | None = None,
+    output_port_key: str | None = None,
+    node_run_id: uuid.UUID | None = None,
 ) -> bytes:
     """Encode the frozen intermediate_numeric_feature v1 contract."""
 
@@ -643,62 +757,66 @@ def encode_intermediate_numeric_parquet(
     buffer = io.BytesIO()
     writer: pq.ParquetWriter | None = None
     try:
-        for offset in range(0, len(points), _INTERMEDIATE_ENCODING_BATCH_ROWS):
-            chunk = points[offset : offset + _INTERMEDIATE_ENCODING_BATCH_ROWS]
-            table = pa.Table.from_arrays(
-                [
-                    pa.array(
-                        [item.session_date for item in chunk], type=pa.date32()
-                    ),
-                    pa.array([str(item.asset_id) for item in chunk], type=pa.string()),
-                    pa.array(
-                        [
-                            item.value.quantize(
-                                Decimal("1e-18"), rounding=ROUND_HALF_EVEN
-                            )
-                            if item.value is not None
-                            else None
-                            for item in chunk
-                        ],
-                        type=pa.decimal128(38, 18),
-                    ),
-                    pa.array(
-                        [item.known_at.astimezone(UTC) for item in chunk],
-                        type=pa.timestamp("us", tz="UTC"),
-                    ),
-                    pa.array(
-                        [item.input_revision for item in chunk], type=pa.string()
-                    ),
-                    pa.array(
-                        [item.missing_reason for item in chunk], type=pa.string()
-                    ),
-                    pa.array([unit] * len(chunk), type=pa.string()),
-                ],
-                schema=schema,
-            )
-            if writer is None:
-                writer = pq.ParquetWriter(
-                    buffer,
-                    schema,
-                    compression="zstd",
-                    use_dictionary=False,
-                    version="2.6",
-                    write_statistics=True,
+        try:
+            for offset in range(0, len(points), _INTERMEDIATE_ENCODING_BATCH_ROWS):
+                chunk = points[offset : offset + _INTERMEDIATE_ENCODING_BATCH_ROWS]
+                table = pa.Table.from_arrays(
+                    [
+                        pa.array([item.session_date for item in chunk], type=pa.date32()),
+                        pa.array([str(item.asset_id) for item in chunk], type=pa.string()),
+                        pa.array(
+                            [
+                                _quantize_intermediate_decimal(
+                                    item,
+                                    unit=unit,
+                                    feature_variant_key=feature_variant_key,
+                                    output_port_key=output_port_key,
+                                    node_run_id=node_run_id,
+                                )
+                                for item in chunk
+                            ],
+                            type=pa.decimal128(38, 18),
+                        ),
+                        pa.array(
+                            [item.known_at.astimezone(UTC) for item in chunk],
+                            type=pa.timestamp("us", tz="UTC"),
+                        ),
+                        pa.array([item.input_revision for item in chunk], type=pa.string()),
+                        pa.array([item.missing_reason for item in chunk], type=pa.string()),
+                        pa.array([unit] * len(chunk), type=pa.string()),
+                    ],
+                    schema=schema,
                 )
-            writer.write_table(table)
-            del table
-    except (pa.ArrowInvalid, pa.ArrowTypeError) as error:
-        raise V022RuntimeDataError(
-            "processing_intermediate_payload_schema_invalid",
-            "Processing output cannot satisfy intermediate_numeric_feature v1",
-        ) from error
+                if writer is None:
+                    writer = pq.ParquetWriter(
+                        buffer,
+                        schema,
+                        compression="zstd",
+                        use_dictionary=False,
+                        version="2.6",
+                        write_statistics=True,
+                    )
+                writer.write_table(table)
+                del table
+        except (pa.ArrowInvalid, pa.ArrowTypeError) as error:
+            raise V022RuntimeDataError(
+                "processing_intermediate_payload_schema_invalid",
+                "Processing output cannot satisfy intermediate_numeric_feature v1",
+                details={
+                    "encoding_version": INTERMEDIATE_NUMERIC_ENCODING_VERSION,
+                    "feature_variant_key": feature_variant_key,
+                    "output_port_key": output_port_key,
+                    "node_run_id": str(node_run_id) if node_run_id is not None else None,
+                    "unit": unit,
+                },
+            ) from error
+        finally:
+            if writer is not None:
+                writer.close()
+        return buffer.getvalue()
     finally:
-        if writer is not None:
-            writer.close()
-    content = buffer.getvalue()
-    buffer.close()
-    pa.default_memory_pool().release_unused()
-    return content
+        buffer.close()
+        pa.default_memory_pool().release_unused()
 
 
 def read_intermediate_numeric_manifest(
@@ -712,9 +830,10 @@ def read_intermediate_numeric_manifest(
     """Read one exact published intermediate_numeric_feature v1 Manifest."""
 
     with engine.connect() as connection:
-        header = connection.execute(
-            text(
-                """
+        header = (
+            connection.execute(
+                text(
+                    """
                 SELECT manifest.artifact_id,manifest.manifest_hash,
                        manifest.partition_count,manifest.materialization_state,
                        artifact.status,family.contract_key,contract.version_number,
@@ -733,9 +852,12 @@ def read_intermediate_numeric_manifest(
                        manifest.physical_encoding_version_id
                  WHERE manifest.payload_manifest_id=:manifest
                 """
-            ),
-            {"manifest": manifest.payload_manifest_id},
-        ).mappings().one_or_none()
+                ),
+                {"manifest": manifest.payload_manifest_id},
+            )
+            .mappings()
+            .one_or_none()
+        )
         partition_statement = text(
             """
             SELECT link.ordinal,object.storage_uri,object.object_content_hash,
@@ -810,14 +932,10 @@ def read_intermediate_numeric_manifest(
                 "Stage-2 input bytes differ from their frozen object identity",
             )
         points.extend(
-            _parse_intermediate_numeric_parquet(
-                content, asset_keys, session_dates=session_dates
-            )
+            _parse_intermediate_numeric_parquet(content, asset_keys, session_dates=session_dates)
         )
     ordered = tuple(points)
-    if ordered != tuple(
-        sorted(ordered, key=lambda item: (item.session_date, str(item.asset_id)))
-    ):
+    if ordered != tuple(sorted(ordered, key=lambda item: (item.session_date, str(item.asset_id)))):
         raise V022RuntimeContractError(
             "processing_intermediate_manifest_not_canonical",
             "Stage-2 input rows are not in canonical order",
@@ -1224,6 +1342,7 @@ def materialize_representative_processing(
     if replayed:
         return _existing_representative_materialization(
             engine,
+            object_store=object_store,
             graph_run_id=graph_run.graph_run_id,
             compiled_research_graph_id=compiled_research_graph_id,
             compiled_execution_data_context_id=context_id,
@@ -1239,10 +1358,7 @@ def materialize_representative_processing(
     )
     source_revisions = {
         session: sha256_hexdigest(
-            tuple(
-                (key, raw_by_key[key].manifest_hash)
-                for key in sorted(raw_by_key)
-            )
+            tuple((key, raw_by_key[key].manifest_hash) for key in sorted(raw_by_key))
             + (("session", session.isoformat()),)
         )
         for session in sessions
@@ -1261,11 +1377,16 @@ def materialize_representative_processing(
                 compiled_research_graph_id=compiled_research_graph_id,
             )
         return raw
+
     materialized: list[_MaterializedNodeTarget] = []
+    phase_targets: list[_MaterializedNodeTarget] = []
     telemetry = LocalRuntimeTelemetry()
     published: dict[str, PublishedNodeOutput] = (
         _existing_materialized_outputs(
-            engine, graph_run_id=graph_run.graph_run_id, compiled=compiled
+            engine,
+            object_store=object_store,
+            graph_run_id=graph_run.graph_run_id,
+            compiled=compiled,
         )
         if replayed
         else {}
@@ -1280,6 +1401,8 @@ def materialize_representative_processing(
                 sessions=sessions,
             ),
             source_revisions=source_revisions,
+            prior_partitions=item.damage_state.prior_partitions,
+            damage_repair_partition_hashes=item.damage_state.damaged_partition_hashes,
         )
         if status in {"completed", "reused"}:
             node_run_id = _bind_reused_node_run(
@@ -1310,9 +1433,16 @@ def materialize_representative_processing(
             executor_version=executor_version,
             environment_fingerprint=environment_fingerprint,
         )
+        record_node_execution_attempt(engine, node_run_id=node_run_id, damage=item.damage_state)
         record_partition_plan(engine, node_run_id=node_run_id, plan=plan)
         current = _MaterializedNodeTarget(item, work_item_id, node_run_id, plan, claim)
         materialized.append(current)
+        if (
+            bool(item.additional_outputs)
+            or item.implementation_key in CATALOG_SINGLE_OUTPUT_STAGE1_IMPLEMENTATIONS
+        ):
+            phase_targets.append(current)
+            continue
         try:
             with telemetry.span(
                 RuntimeTelemetryIdentity(
@@ -1330,65 +1460,19 @@ def materialize_representative_processing(
                 with PeriodicLeaseHeartbeat(
                     partial(dag.renew, claim, worker_key=executor_version)
                 ) as lease:
-                    if item.feature_variant_key == AMIHUD_STAGE1_WORK_KEY:
-                        if item.implementation_key is None or not item.additional_outputs:
-                            raise V022RuntimeContractError(
-                                "catalog_multi_output_compiled_identity_incomplete",
-                                "Compiled Amihud Node lacks its implementation or "
-                                "output identities",
-                            )
-                        result = publish_catalog_multi_output_stage1_node(
-                            engine,
-                            object_store=object_store,
-                            raw=full_raw(),
-                            target=CatalogMultiOutputPublicationTarget(
-                                node_run_id,
-                                item.implementation_key,
-                                item.resolved_parameters,
-                                item.additional_outputs,
-                                plan,
-                            ),
-                        )
-                    elif (
-                        item.implementation_key
-                        in CATALOG_SINGLE_OUTPUT_STAGE1_IMPLEMENTATIONS
-                    ):
-                        if item.implementation_key is None or item.output_unit is None:
-                            raise V022RuntimeContractError(
-                                "catalog_stage1_compiled_identity_incomplete",
-                                "Compiled Stage-1 Node lacks implementation or "
-                                "output-unit identity",
-                            )
-                        result = publish_partitioned_catalog_stage1_node_output(
-                            engine,
-                            object_store=object_store,
-                            compiled_execution_data_context_id=context_id,
-                            target=CatalogStage1PublicationTarget(
+                    result = _publish_representative_node_targets(
+                        engine,
+                        object_store=object_store,
+                        raw=full_raw(),
+                        targets=(
+                            RepresentativeNodePublicationTarget(
                                 item.feature_variant_key,
-                                item.implementation_key,
-                                item.resolved_parameters,
                                 node_run_id,
                                 item.output_port_key,
-                                item.output_unit,
                                 plan,
                             ),
-                            product_input_snapshot_id=product_input_snapshot_id,
-                            compiled_research_graph_id=compiled_research_graph_id,
-                        )
-                    else:
-                        result = _publish_representative_node_targets(
-                            engine,
-                            object_store=object_store,
-                            raw=full_raw(),
-                            targets=(
-                                RepresentativeNodePublicationTarget(
-                                    item.feature_variant_key,
-                                    node_run_id,
-                                    item.output_port_key,
-                                    plan,
-                                ),
-                            ),
-                        )
+                        ),
+                    )
                 if lease.error is not None:
                     raise RuntimeError("Stage-1 Work lease heartbeat failed") from lease.error
                 outputs = tuple(result.outputs.values())
@@ -1397,47 +1481,172 @@ def materialize_representative_processing(
                     executed_partition_count=sum(
                         output.executed_partition_count for output in outputs
                     ),
-                    reused_partition_count=sum(
-                        output.reused_partition_count for output in outputs
-                    ),
+                    reused_partition_count=sum(output.reused_partition_count for output in outputs),
                     cache_hit_count=sum(output.reused_publication for output in outputs),
                 )
                 published.update(result.outputs)
             dag.finish(claim, worker_key=executor_version, status="completed")
-        except Exception:
+        except Exception as error:
+            failure_details = _processing_failure_details(
+                error,
+                reason="representative_processing_failed",
+                compiled=item,
+            )
+            with suppress(Exception):
+                _fail_processing_node_runs(
+                    engine,
+                    node_run_ids=(node_run_id,),
+                    failure_details=failure_details,
+                )
             with suppress(Exception):
                 dag.finish(
                     claim,
                     worker_key=executor_version,
                     status="failed",
-                    details={"reason": "representative_processing_failed"},
+                    details=failure_details,
                 )
+            raise
+    if phase_targets:
+        first_phase_target = phase_targets[0]
+        assert first_phase_target.claim is not None
+
+        def renew_phase_claims() -> None:
+            for phase_target in phase_targets:
+                assert phase_target.claim is not None
+                dag.renew(phase_target.claim, worker_key=executor_version)
+
+        try:
+            with telemetry.span(
+                RuntimeTelemetryIdentity(
+                    worker_key=executor_version,
+                    stage="processing_stage1_phase",
+                    graph_run_id=graph_run.graph_run_id,
+                    graph_work_item_id=first_phase_target.graph_work_item_id,
+                    work_kind="node",
+                ),
+                details={"node_count": len(phase_targets)},
+            ) as span:
+                with PeriodicLeaseHeartbeat(renew_phase_claims) as lease:
+                    if any(
+                        phase_target.compiled.implementation_key is None
+                        or (
+                            not phase_target.compiled.additional_outputs
+                            and phase_target.compiled.output_unit is None
+                        )
+                        for phase_target in phase_targets
+                    ):
+                        raise V022RuntimeContractError(
+                            "catalog_stage1_compiled_identity_incomplete",
+                            "Compiled Stage-1 phase contains an incomplete Node identity",
+                        )
+                    single_targets = tuple(
+                        CatalogStage1PublicationTarget(
+                            phase_target.compiled.feature_variant_key,
+                            cast(str, phase_target.compiled.implementation_key),
+                            phase_target.compiled.resolved_parameters,
+                            phase_target.node_run_id,
+                            phase_target.compiled.output_port_key,
+                            cast(str, phase_target.compiled.output_unit),
+                            phase_target.plan,
+                        )
+                        for phase_target in phase_targets
+                        if not phase_target.compiled.additional_outputs
+                    )
+                    multi_targets = tuple(
+                        CatalogMultiOutputPublicationTarget(
+                            phase_target.node_run_id,
+                            cast(str, phase_target.compiled.implementation_key),
+                            phase_target.compiled.resolved_parameters,
+                            phase_target.compiled.additional_outputs,
+                            phase_target.plan,
+                        )
+                        for phase_target in phase_targets
+                        if phase_target.compiled.additional_outputs
+                    )
+                    result = publish_partitioned_catalog_stage1_phase(
+                        engine,
+                        object_store=object_store,
+                        compiled_execution_data_context_id=context_id,
+                        targets=single_targets,
+                        multi_output_targets=multi_targets,
+                        product_input_snapshot_id=product_input_snapshot_id,
+                        compiled_research_graph_id=compiled_research_graph_id,
+                    )
+                if lease.error is not None:
+                    raise RuntimeError("Stage-1 phase lease heartbeat failed") from lease.error
+                outputs = tuple(result.outputs.values())
+                span.record(
+                    output_count=len(outputs),
+                    executed_partition_count=sum(
+                        output.executed_partition_count for output in outputs
+                    ),
+                    reused_partition_count=sum(output.reused_partition_count for output in outputs),
+                    cache_hit_count=sum(output.reused_publication for output in outputs),
+                )
+                published.update(result.outputs)
+            for phase_target in phase_targets:
+                assert phase_target.claim is not None
+                dag.finish(
+                    phase_target.claim,
+                    worker_key=executor_version,
+                    status="completed",
+                )
+        except Exception as error:
+            common_failure_details = _processing_failure_details(
+                error,
+                reason="representative_processing_phase_failed",
+                feature_variant_keys=tuple(
+                    target.compiled.feature_variant_key for target in phase_targets
+                ),
+            )
+            with suppress(Exception):
+                _fail_processing_node_runs(
+                    engine,
+                    node_run_ids=tuple(target.node_run_id for target in phase_targets),
+                    failure_details=common_failure_details,
+                )
+            for phase_target in phase_targets:
+                if phase_target.claim is None:
+                    continue
+                with suppress(Exception):
+                    dag.finish(
+                        phase_target.claim,
+                        worker_key=executor_version,
+                        status="failed",
+                        details=_processing_failure_details(
+                            error,
+                            reason="representative_processing_phase_failed",
+                            compiled=phase_target.compiled,
+                        ),
+                    )
             raise
     for materialized_item in materialized:
         if materialized_item.claim is None:
-            if materialized_item.compiled.feature_variant_key == AMIHUD_STAGE1_WORK_KEY:
+            if materialized_item.compiled.additional_outputs:
                 published.update(
                     {
                         variant: _existing_node_output(
-                            engine, materialized_item.node_run_id, port
+                            engine, object_store, materialized_item.node_run_id, port
                         )
-                        for variant, (port, _unit) in AMIHUD_STAGE1_OUTPUTS.items()
+                        for variant, (
+                            port,
+                            _unit,
+                        ) in materialized_item.compiled.additional_outputs.items()
                     }
                 )
             else:
-                published[materialized_item.compiled.feature_variant_key] = (
-                    _existing_node_output(
-                        engine,
-                        materialized_item.node_run_id,
-                        materialized_item.compiled.output_port_key,
-                    )
+                published[materialized_item.compiled.feature_variant_key] = _existing_node_output(
+                    engine,
+                    object_store,
+                    materialized_item.node_run_id,
+                    materialized_item.compiled.output_port_key,
                 )
     expected_stage1_outputs = {
         output_key
         for item in compiled
         for output_key in (
             tuple(item.additional_outputs)
-            if item.feature_variant_key == AMIHUD_STAGE1_WORK_KEY
+            if item.additional_outputs
             else (item.feature_variant_key,)
         )
     }
@@ -1490,9 +1699,7 @@ def materialize_representative_processing(
         fallback_graph_run_id=_stage2_run_id,
     )
     published.update(stage3_outputs)
-    aggregation_inputs = _aggregation_input_feature_keys(
-        engine, compiled_research_graph_id
-    )
+    aggregation_inputs = _aggregation_input_feature_keys(engine, compiled_research_graph_id)
     return RepresentativeProcessingMaterialization(
         graph_run_id=stage3_run_id,
         compiled_research_graph_id=compiled_research_graph_id,
@@ -1534,6 +1741,7 @@ def materialize_product_representative_processing(
 def _existing_representative_materialization(
     engine: Engine,
     *,
+    object_store: LocalPayloadObjectStore,
     graph_run_id: uuid.UUID,
     compiled_research_graph_id: uuid.UUID,
     compiled_execution_data_context_id: uuid.UUID,
@@ -1542,20 +1750,23 @@ def _existing_representative_materialization(
     compiled: tuple[_CompiledTerminalNode, ...],
 ) -> RepresentativeProcessingMaterialization:
     with engine.connect() as connection:
-        run = connection.execute(
-            text(
-                "SELECT status FROM workspace.v022_graph_run WHERE graph_run_id=:run"
-            ),
-            {"run": graph_run_id},
-        ).mappings().one()
+        run = (
+            connection.execute(
+                text("SELECT status FROM workspace.v022_graph_run WHERE graph_run_id=:run"),
+                {"run": graph_run_id},
+            )
+            .mappings()
+            .one()
+        )
         if run["status"] != "completed":
             raise V022RuntimeContractError(
                 "representative_processing_replay_incomplete",
                 "The exact representative Processing Run exists but is not complete",
             )
-        bindings = connection.execute(
-            text(
-                """
+        bindings = (
+            connection.execute(
+                text(
+                    """
                 SELECT binding.compiled_graph_node_id,binding.node_run_id,
                        consumer.occurrence_key,work.execution_fingerprint,
                        work.status,node.status AS node_status
@@ -1568,9 +1779,12 @@ def _existing_representative_materialization(
                   JOIN processing.node_run node ON node.node_run_id=binding.node_run_id
                  WHERE consumer.graph_run_id=:run
                 """
-            ),
-            {"run": graph_run_id},
-        ).mappings().all()
+                ),
+                {"run": graph_run_id},
+            )
+            .mappings()
+            .all()
+        )
     expected = {
         (f"representative:{item.compiled_graph_node_id}", item.execution_fingerprint): item
         for item in compiled
@@ -1587,6 +1801,7 @@ def _existing_representative_materialization(
     outputs = {
         item.feature_variant_key: _existing_node_output(
             engine,
+            object_store,
             actual[(f"representative:{item.compiled_graph_node_id}", item.execution_fingerprint)][
                 "node_run_id"
             ],
@@ -1608,6 +1823,7 @@ def _existing_representative_materialization(
 def _existing_materialized_outputs(
     engine: Engine,
     *,
+    object_store: LocalPayloadObjectStore,
     graph_run_id: uuid.UUID,
     compiled: tuple[_CompiledTerminalNode, ...],
 ) -> dict[str, PublishedNodeOutput]:
@@ -1628,16 +1844,16 @@ def _existing_materialized_outputs(
     result: dict[str, PublishedNodeOutput] = {}
     for item in compiled:
         node_run_id = bindings[item.compiled_graph_node_id]
-        if item.feature_variant_key == AMIHUD_STAGE1_WORK_KEY:
+        if item.additional_outputs:
             result.update(
                 {
-                    variant: _existing_node_output(engine, node_run_id, port)
-                    for variant, (port, _unit) in AMIHUD_STAGE1_OUTPUTS.items()
+                    variant: _existing_node_output(engine, object_store, node_run_id, port)
+                    for variant, (port, _unit) in item.additional_outputs.items()
                 }
             )
         else:
             result[item.feature_variant_key] = _existing_node_output(
-                engine, node_run_id, item.output_port_key
+                engine, object_store, node_run_id, item.output_port_key
             )
     return result
 
@@ -1695,26 +1911,20 @@ def publish_catalog_stage1_node_outputs(
             "Stage-1 publisher does not support the requested implementation",
         )
     required_raw = {
-        key
-        for bindings in target_bindings.values()
-        for key in cast(Mapping[str, str], bindings)
+        key for bindings in target_bindings.values() for key in cast(Mapping[str, str], bindings)
     }
     raw_sequences = {
         "adjusted_close": raw.adjusted_close,
         "close_raw": raw.close_raw,
         "volume_raw": raw.volume_raw,
     }
-    raw_points = {
-        key: _index_raw_points(raw_sequences[key], key) for key in sorted(required_raw)
-    }
+    raw_points = {key: _index_raw_points(raw_sequences[key], key) for key in sorted(required_raw)}
     published: dict[str, PublishedNodeOutput] = {}
     for target in sorted(targets, key=lambda item: item.feature_variant_key):
         bindings = cast(Mapping[str, str], target_bindings[target.feature_variant_key])
         selected_inputs = {key: raw_points[key] for key in bindings}
         identities = set(next(iter(selected_inputs.values())))
-        if not identities or any(
-            set(points) != identities for points in selected_inputs.values()
-        ):
+        if not identities or any(set(points) != identities for points in selected_inputs.values()):
             raise V022RuntimeDataError(
                 "catalog_stage1_raw_panel_incomplete",
                 "Stage-1 inputs must contain exact aligned Raw panels",
@@ -1732,9 +1942,7 @@ def publish_catalog_stage1_node_outputs(
                     selected_inputs[key][identity].vintage_id,
                 )
                 for key in sorted(selected_inputs)
-                for identity in sorted(
-                    identities, key=lambda item: (item[1], str(item[0]))
-                )
+                for identity in sorted(identities, key=lambda item: (item[1], str(item[0])))
             )
         )
         execution = execute_catalog_node(
@@ -1774,13 +1982,10 @@ def publish_catalog_stage1_node_outputs(
                 key=lambda item: (item.session_date, str(item.asset_id)),
             )
         )
-        payloads: list[ExecutedPartitionPayload] = []
+        payloads: list[PartitionPayload] = []
         for work in target.plan.partitions:
             if work.disposition != "execute":
-                raise V022RuntimeContractError(
-                    "catalog_stage1_reuse_unsupported",
-                    "The initial Catalog Stage-1 publisher requires fresh partitions",
-                )
+                continue
             output_sessions = frozenset(work.output_sessions)
             partition_points = tuple(
                 point for point in points if point.session_date in output_sessions
@@ -1791,20 +1996,25 @@ def publish_catalog_stage1_node_outputs(
                     "A planned Stage-1 partition has no calculated feature rows",
                 )
             payloads.append(
-                ExecutedPartitionPayload(
-                    partition_key_hash=work.partition_key_hash,
-                    content=encode_intermediate_numeric_parquet(
-                        partition_points, unit=target.output_unit
+                stage_partition_payload(
+                    object_store,
+                    ExecutedPartitionPayload(
+                        partition_key_hash=work.partition_key_hash,
+                        content=encode_intermediate_numeric_parquet(
+                            partition_points,
+                            unit=target.output_unit,
+                            feature_variant_key=target.feature_variant_key,
+                            output_port_key=target.output_port_key,
+                            node_run_id=target.node_run_id,
+                        ),
+                        statistics={
+                            "feature_variant_key": target.feature_variant_key,
+                            "missing_count": sum(point.value is None for point in partition_points),
+                            "finite_count": sum(
+                                point.value is not None for point in partition_points
+                            ),
+                        },
                     ),
-                    statistics={
-                        "feature_variant_key": target.feature_variant_key,
-                        "missing_count": sum(
-                            point.value is None for point in partition_points
-                        ),
-                        "finite_count": sum(
-                            point.value is not None for point in partition_points
-                        ),
-                    },
                 )
             )
         published[target.feature_variant_key] = publish_node_output(
@@ -1850,13 +2060,10 @@ def publish_partitioned_catalog_stage1_node_output(
             compiled_research_graph_id=cast(uuid.UUID, compiled_research_graph_id),
         )
     )
-    payloads: list[ExecutedPartitionPayload] = []
+    payloads: list[PartitionPayload] = []
     for work in target.plan.partitions:
         if work.disposition != "execute":
-            raise V022RuntimeContractError(
-                "catalog_stage1_reuse_unsupported",
-                "The initial Catalog Stage-1 publisher requires fresh partitions",
-            )
+            continue
         raw = _load_raw_inputs_from_context(
             engine,
             context=context,
@@ -1866,11 +2073,14 @@ def publish_partitioned_catalog_stage1_node_output(
             require_all_assets=False,
         )
         payloads.append(
-            _execute_catalog_stage1_partition(
-                raw=raw,
-                target=target,
-                output_sessions=frozenset(work.output_sessions),
-                partition_key_hash=work.partition_key_hash,
+            stage_partition_payload(
+                object_store,
+                _execute_catalog_stage1_partition(
+                    raw=raw,
+                    target=target,
+                    output_sessions=frozenset(work.output_sessions),
+                    partition_key_hash=work.partition_key_hash,
+                ),
             )
         )
     published = publish_node_output(
@@ -1883,6 +2093,333 @@ def publish_partitioned_catalog_stage1_node_output(
         retention_class="research",
     )
     return PublishedRepresentativeNodeOutputs({target.feature_variant_key: published})
+
+
+def publish_partitioned_catalog_stage1_phase(
+    engine: Engine,
+    *,
+    object_store: LocalPayloadObjectStore,
+    compiled_execution_data_context_id: uuid.UUID,
+    targets: tuple[CatalogStage1PublicationTarget, ...] = (),
+    multi_output_targets: tuple[CatalogMultiOutputPublicationTarget, ...] = (),
+    product_input_snapshot_id: uuid.UUID | None = None,
+    compiled_research_graph_id: uuid.UUID | None = None,
+) -> PublishedRepresentativeNodeOutputs:
+    """Execute all single-output Stage-1 Nodes partition-first over shared Raw blocks."""
+
+    if (
+        not targets
+        and not multi_output_targets
+        or len({target.feature_variant_key for target in targets}) != len(targets)
+        or len({target.node_run_id for target in multi_output_targets}) != len(multi_output_targets)
+    ):
+        raise V022RuntimeContractError(
+            "catalog_stage1_phase_targets_invalid",
+            "A Stage-1 phase requires nonempty unique Feature targets",
+        )
+    bindings_by_variant: dict[str, Mapping[str, str]] = {}
+    for single_target in targets:
+        bindings = CATALOG_STAGE1_RAW_INPUTS.get(single_target.implementation_key)
+        if bindings is None:
+            raise V022RuntimeContractError(
+                "catalog_stage1_implementation_unsupported",
+                "Stage-1 phase contains an unsupported implementation",
+            )
+        bindings_by_variant[single_target.feature_variant_key] = bindings
+    if any(
+        target.implementation_key not in CATALOG_MULTI_OUTPUT_STAGE1_RAW_INPUTS
+        for target in multi_output_targets
+    ):
+        raise V022RuntimeContractError(
+            "catalog_multi_output_implementation_unsupported",
+            "Stage-1 phase contains an unsupported multi-output implementation",
+        )
+    all_plans = tuple(target.plan for target in targets) + tuple(
+        target.plan for target in multi_output_targets
+    )
+    context = (
+        _load_dataset_snapshot_context(
+            engine,
+            compiled_execution_data_context_id=compiled_execution_data_context_id,
+            requested_start=min(plan.session_axis[0] for plan in all_plans),
+            requested_end=max(plan.session_axis[-1] for plan in all_plans),
+        )
+        if product_input_snapshot_id is None
+        else _load_product_dataset_snapshot_context(
+            engine,
+            product_input_snapshot_id=product_input_snapshot_id,
+            compiled_research_graph_id=cast(uuid.UUID, compiled_research_graph_id),
+        )
+    )
+    work_groups: defaultdict[
+        tuple[date, ...],
+        list[tuple[CatalogStage1PublicationTarget, PartitionWork]],
+    ] = defaultdict(list)
+    for single_target in targets:
+        for work in single_target.plan.partitions:
+            if work.disposition == "execute":
+                work_groups[work.output_sessions].append((single_target, work))
+    multi_work_groups: defaultdict[
+        tuple[date, ...],
+        list[tuple[CatalogMultiOutputPublicationTarget, PartitionWork]],
+    ] = defaultdict(list)
+    for multi_target in multi_output_targets:
+        for work in multi_target.plan.partitions:
+            if work.disposition == "execute":
+                multi_work_groups[work.output_sessions].append((multi_target, work))
+    staged_by_variant: dict[str, list[PartitionPayload]] = {
+        target.feature_variant_key: [] for target in targets
+    }
+    staged_multi_by_node: dict[uuid.UUID, dict[str, list[PartitionPayload]]] = {
+        target.node_run_id: {
+            port: [] for port, (_variant, _unit) in _multi_variant_by_port(target).items()
+        }
+        for target in multi_output_targets
+    }
+    group_keys = set(work_groups) | set(multi_work_groups)
+    for output_sessions in sorted(group_keys, key=lambda value: (value[0], value[-1])):
+        group = work_groups[output_sessions]
+        multi_group = multi_work_groups[output_sessions]
+        required_features = frozenset(
+            {
+                feature_key
+                for target, _work in group
+                for feature_key in bindings_by_variant[target.feature_variant_key]
+            }
+            | {
+                feature_key
+                for target, _work in multi_group
+                for feature_key in CATALOG_MULTI_OUTPUT_STAGE1_RAW_INPUTS[target.implementation_key]
+            }
+        )
+        calculation_sessions = frozenset(
+            session
+            for _target, work in (*group, *multi_group)
+            for session in work.calculation_sessions
+        )
+        shared_raw = _load_raw_inputs_from_context(
+            engine,
+            context=context,
+            requested_start=min(calculation_sessions),
+            requested_end=max(calculation_sessions),
+            required_features=required_features,
+            require_all_assets=False,
+        )
+        for single_target, work in sorted(group, key=lambda item: item[0].feature_variant_key):
+            exact_raw = _select_raw_sessions(
+                shared_raw,
+                sessions=frozenset(work.calculation_sessions),
+                required_features=frozenset(bindings_by_variant[single_target.feature_variant_key]),
+            )
+            staged_by_variant[single_target.feature_variant_key].append(
+                stage_partition_payload(
+                    object_store,
+                    _execute_catalog_stage1_partition(
+                        raw=exact_raw,
+                        target=single_target,
+                        output_sessions=frozenset(work.output_sessions),
+                        partition_key_hash=work.partition_key_hash,
+                    ),
+                )
+            )
+        for multi_target, work in sorted(multi_group, key=lambda item: str(item[0].node_run_id)):
+            multi_required_features = frozenset(
+                CATALOG_MULTI_OUTPUT_STAGE1_RAW_INPUTS[multi_target.implementation_key]
+            )
+            exact_raw = _select_raw_sessions(
+                shared_raw,
+                sessions=frozenset(work.calculation_sessions),
+                required_features=multi_required_features,
+            )
+            for port, payload in _execute_catalog_multi_output_stage1_partition(
+                raw=exact_raw,
+                target=multi_target,
+                output_sessions=frozenset(work.output_sessions),
+                partition_key_hash=work.partition_key_hash,
+            ).items():
+                staged_multi_by_node[multi_target.node_run_id][port].append(
+                    stage_partition_payload(object_store, payload)
+                )
+    published: dict[str, PublishedNodeOutput] = {}
+    for single_target in sorted(targets, key=lambda item: item.feature_variant_key):
+        published[single_target.feature_variant_key] = publish_node_output(
+            engine,
+            object_store=object_store,
+            node_run_id=single_target.node_run_id,
+            output_port_key=single_target.output_port_key,
+            plan=single_target.plan,
+            executed_payloads=tuple(staged_by_variant[single_target.feature_variant_key]),
+            retention_class="research",
+        )
+    for multi_target in sorted(multi_output_targets, key=lambda item: str(item.node_run_id)):
+        variant_by_port = _multi_variant_by_port(multi_target)
+        payload_outputs = tuple(
+            NodeOutputPayload(
+                port,
+                tuple(staged_multi_by_node[multi_target.node_run_id][port]),
+                "research",
+            )
+            for port in sorted(variant_by_port)
+        )
+        bundle = publish_node_output_bundle(
+            engine,
+            object_store=object_store,
+            node_run_id=multi_target.node_run_id,
+            plan=multi_target.plan,
+            outputs=payload_outputs,
+        )
+        published_by_port = {
+            payload.output_port_key: output
+            for payload, output in zip(payload_outputs, bundle.outputs, strict=True)
+        }
+        published.update(
+            {variant: published_by_port[port] for port, (variant, _unit) in variant_by_port.items()}
+        )
+    return PublishedRepresentativeNodeOutputs(published)
+
+
+def _select_raw_sessions(
+    raw: FrozenRawInputs,
+    *,
+    sessions: frozenset[date],
+    required_features: frozenset[str],
+) -> FrozenRawInputs:
+    if not sessions or not required_features.issubset(RAW_FEATURE_KEYS):
+        raise V022RuntimeContractError(
+            "catalog_stage1_phase_slice_invalid",
+            "Stage-1 Raw slices require sessions and registered Raw features",
+        )
+
+    def selected(
+        feature_key: str,
+        points: tuple[RawSnapshotPoint, ...],
+    ) -> tuple[RawSnapshotPoint, ...]:
+        if feature_key not in required_features:
+            return ()
+        return tuple(point for point in points if point.session_date in sessions)
+
+    return FrozenRawInputs(
+        adjusted_close=selected("adjusted_close", raw.adjusted_close),
+        close_raw=selected("close_raw", raw.close_raw),
+        volume_raw=selected("volume_raw", raw.volume_raw),
+    )
+
+
+def _multi_variant_by_port(
+    target: CatalogMultiOutputPublicationTarget,
+) -> dict[str, tuple[str, str]]:
+    result = {port: (variant, unit) for variant, (port, unit) in target.outputs.items()}
+    if len(result) != len(target.outputs) or not result:
+        raise V022RuntimeContractError(
+            "catalog_multi_output_port_mismatch",
+            "Multi-output Stage-1 target must freeze unique output ports",
+        )
+    return result
+
+
+def _execute_catalog_multi_output_stage1_partition(
+    *,
+    raw: FrozenRawInputs,
+    target: CatalogMultiOutputPublicationTarget,
+    output_sessions: frozenset[date],
+    partition_key_hash: str,
+) -> dict[str, ExecutedPartitionPayload]:
+    variant_by_port = _multi_variant_by_port(target)
+    bindings = CATALOG_MULTI_OUTPUT_STAGE1_RAW_INPUTS.get(target.implementation_key)
+    if bindings is None:
+        raise V022RuntimeContractError(
+            "catalog_multi_output_implementation_unsupported",
+            "Multi-output Stage-1 implementation has no Raw-port binding",
+        )
+    raw_sequences = {
+        "adjusted_close": raw.adjusted_close,
+        "close_raw": raw.close_raw,
+        "volume_raw": raw.volume_raw,
+    }
+    raw_by_port = {
+        port: _index_raw_points(raw_sequences[feature_key], feature_key)
+        for feature_key, port in bindings.items()
+    }
+    identity_port = next(iter(raw_by_port))
+    identities = set(raw_by_port[identity_port])
+    if not identities or any(set(points) != identities for points in raw_by_port.values()):
+        raise V022RuntimeDataError(
+            "catalog_multi_output_raw_panel_incomplete",
+            "Multi-output Raw inputs must reproduce one exact aligned panel",
+        )
+    execution = execute_catalog_node(
+        target.implementation_key,
+        parameters=target.parameters,
+        input_ports={
+            port: {
+                (point.asset_key, identity[1]): point.value for identity, point in points.items()
+            }
+            for port, points in raw_by_port.items()
+        },
+    )
+    if set(execution.output_ports) != set(variant_by_port):
+        raise V022RuntimeContractError(
+            "catalog_multi_output_port_mismatch",
+            "Multi-output execution differs from its frozen output port set",
+        )
+    input_revision = sha256_hexdigest(
+        {
+            "partition_key_hash": partition_key_hash,
+            "inputs": tuple(
+                (
+                    port,
+                    str(identity[0]),
+                    identity[1],
+                    raw_by_port[port][identity].vintage_id,
+                )
+                for port in sorted(raw_by_port)
+                for identity in sorted(identities, key=lambda item: (item[1], str(item[0])))
+            ),
+        }
+    )
+    result: dict[str, ExecutedPartitionPayload] = {}
+    for port, values in execution.output_ports.items():
+        variant, unit = variant_by_port[port]
+        points = tuple(
+            RepresentativeFeaturePoint(
+                identity[0],
+                raw_by_port[identity_port][identity].asset_key,
+                identity[1],
+                values[(raw_by_port[identity_port][identity].asset_key, identity[1])],
+                max(raw_by_port[key][identity].known_at for key in raw_by_port),
+                input_revision,
+                (
+                    CATALOG_MULTI_OUTPUT_MISSING_REASONS.get(
+                        target.implementation_key, "insufficient_history"
+                    )
+                    if values[(raw_by_port[identity_port][identity].asset_key, identity[1])] is None
+                    else None
+                ),
+            )
+            for identity in sorted(identities, key=lambda item: (item[1], str(item[0])))
+            if identity[1] in output_sessions
+        )
+        if not points:
+            raise V022RuntimeDataError(
+                "catalog_multi_output_partition_empty",
+                "A planned multi-output partition has no calculated rows",
+            )
+        result[port] = ExecutedPartitionPayload(
+            partition_key_hash,
+            encode_intermediate_numeric_parquet(
+                points,
+                unit=unit,
+                feature_variant_key=variant,
+                output_port_key=port,
+                node_run_id=target.node_run_id,
+            ),
+            {
+                "feature_variant_key": variant,
+                "missing_count": sum(item.value is None for item in points),
+                "finite_count": sum(item.value is not None for item in points),
+            },
+        )
+    return result
 
 
 def _execute_catalog_stage1_partition(
@@ -1898,9 +2435,7 @@ def _execute_catalog_stage1_partition(
         "close_raw": raw.close_raw,
         "volume_raw": raw.volume_raw,
     }
-    selected_inputs = {
-        key: _index_raw_points(raw_sequences[key], key) for key in bindings
-    }
+    selected_inputs = {key: _index_raw_points(raw_sequences[key], key) for key in bindings}
     identities = set(next(iter(selected_inputs.values())))
     if not identities or any(set(points) != identities for points in selected_inputs.values()):
         raise V022RuntimeDataError(
@@ -1968,7 +2503,13 @@ def _execute_catalog_stage1_partition(
         )
     return ExecutedPartitionPayload(
         partition_key_hash=partition_key_hash,
-        content=encode_intermediate_numeric_parquet(points, unit=target.output_unit),
+        content=encode_intermediate_numeric_parquet(
+            points,
+            unit=target.output_unit,
+            feature_variant_key=target.feature_variant_key,
+            output_port_key=target.output_port_key,
+            node_run_id=target.node_run_id,
+        ),
         statistics={
             "feature_variant_key": target.feature_variant_key,
             "missing_count": sum(point.value is None for point in points),
@@ -1986,7 +2527,7 @@ def publish_catalog_multi_output_stage1_node(
 ) -> PublishedRepresentativeNodeOutputs:
     """Atomically publish every output of the supported Amihud Stage-1 Node."""
 
-    if target.implementation_key != AMIHUD_DAILY_PRIMITIVES_IMPLEMENTATION:
+    if target.implementation_key not in CATALOG_MULTI_OUTPUT_STAGE1_RAW_INPUTS:
         raise V022RuntimeContractError(
             "catalog_multi_output_implementation_unsupported",
             "The initial multi-output publisher supports only Amihud daily primitives",
@@ -2007,8 +2548,7 @@ def publish_catalog_multi_output_stage1_node(
         parameters=target.parameters,
         input_ports={
             port: {
-                (point.asset_key, identity[1]): point.value
-                for identity, point in points.items()
+                (point.asset_key, identity[1]): point.value for identity, point in points.items()
             }
             for port, points in raw_by_port.items()
         },
@@ -2045,38 +2585,41 @@ def publish_catalog_multi_output_stage1_node(
                 input_revision=input_revision,
                 missing_reason=(
                     "insufficient_history_or_zero_volume"
-                    if values[(raw_by_port["close_adj"][identity].asset_key, identity[1])]
-                    is None
+                    if values[(raw_by_port["close_adj"][identity].asset_key, identity[1])] is None
                     else None
                 ),
             )
             for identity in sorted(identities, key=lambda item: (item[1], str(item[0])))
         )
-        partitions: list[ExecutedPartitionPayload] = []
+        partitions: list[PartitionPayload] = []
         for work in target.plan.partitions:
             if work.disposition != "execute":
-                raise V022RuntimeContractError(
-                    "catalog_multi_output_reuse_unsupported",
-                    "The initial Amihud publisher requires fresh partitions",
-                )
+                continue
             output_sessions = frozenset(work.output_sessions)
-            selected = tuple(
-                point for point in points if point.session_date in output_sessions
-            )
+            selected = tuple(point for point in points if point.session_date in output_sessions)
             if not selected:
                 raise V022RuntimeDataError(
                     "catalog_multi_output_partition_empty",
                     "A planned Amihud partition has no calculated rows",
                 )
             partitions.append(
-                ExecutedPartitionPayload(
-                    work.partition_key_hash,
-                    encode_intermediate_numeric_parquet(selected, unit=unit),
-                    {
-                        "feature_variant_key": variant,
-                        "missing_count": sum(point.value is None for point in selected),
-                        "finite_count": sum(point.value is not None for point in selected),
-                    },
+                stage_partition_payload(
+                    object_store,
+                    ExecutedPartitionPayload(
+                        work.partition_key_hash,
+                        encode_intermediate_numeric_parquet(
+                            selected,
+                            unit=unit,
+                            feature_variant_key=variant,
+                            output_port_key=port,
+                            node_run_id=target.node_run_id,
+                        ),
+                        {
+                            "feature_variant_key": variant,
+                            "missing_count": sum(point.value is None for point in selected),
+                            "finite_count": sum(point.value is not None for point in selected),
+                        },
+                    ),
                 )
             )
         payload_outputs.append(NodeOutputPayload(port, tuple(partitions), "research"))
@@ -2096,10 +2639,88 @@ def publish_catalog_multi_output_stage1_node(
         )
     }
     return PublishedRepresentativeNodeOutputs(
-        {
-            variant: published_by_port[port]
-            for variant, (port, _unit) in target.outputs.items()
-        }
+        {variant: published_by_port[port] for variant, (port, _unit) in target.outputs.items()}
+    )
+
+
+def publish_partitioned_catalog_multi_output_stage1_node(
+    engine: Engine,
+    *,
+    object_store: LocalPayloadObjectStore,
+    compiled_execution_data_context_id: uuid.UUID,
+    target: CatalogMultiOutputPublicationTarget,
+    product_input_snapshot_id: uuid.UUID | None = None,
+    compiled_research_graph_id: uuid.UUID | None = None,
+) -> PublishedRepresentativeNodeOutputs:
+    """Execute a multi-output Raw Node with one bounded partition resident at a time."""
+
+    if target.implementation_key != AMIHUD_DAILY_PRIMITIVES_IMPLEMENTATION:
+        raise V022RuntimeContractError(
+            "catalog_multi_output_implementation_unsupported",
+            "The partitioned multi-output publisher has no registered executor",
+        )
+    context = (
+        _load_dataset_snapshot_context(
+            engine,
+            compiled_execution_data_context_id=compiled_execution_data_context_id,
+            requested_start=target.plan.session_axis[0],
+            requested_end=target.plan.session_axis[-1],
+        )
+        if product_input_snapshot_id is None
+        else _load_product_dataset_snapshot_context(
+            engine,
+            product_input_snapshot_id=product_input_snapshot_id,
+            compiled_research_graph_id=cast(uuid.UUID, compiled_research_graph_id),
+        )
+    )
+    variant_by_port = _multi_variant_by_port(target)
+    payloads_by_port: dict[str, list[PartitionPayload]] = {port: [] for port in variant_by_port}
+    for work in target.plan.partitions:
+        if work.disposition != "execute":
+            continue
+        raw = _load_raw_inputs_from_context(
+            engine,
+            context=context,
+            requested_start=work.calculation_sessions[0],
+            requested_end=work.calculation_sessions[-1],
+            required_features=frozenset(
+                CATALOG_MULTI_OUTPUT_STAGE1_RAW_INPUTS[target.implementation_key]
+            ),
+            require_all_assets=False,
+        )
+        for port, payload in _execute_catalog_multi_output_stage1_partition(
+            raw=raw,
+            target=target,
+            output_sessions=frozenset(work.output_sessions),
+            partition_key_hash=work.partition_key_hash,
+        ).items():
+            payloads_by_port[port].append(stage_partition_payload(object_store, payload))
+    bundle = publish_node_output_bundle(
+        engine,
+        object_store=object_store,
+        node_run_id=target.node_run_id,
+        plan=target.plan,
+        outputs=tuple(
+            NodeOutputPayload(port, tuple(payloads_by_port[port]), "research")
+            for port in sorted(payloads_by_port)
+        ),
+    )
+    published_by_port = {
+        output.output_port_key: published
+        for output, published in zip(
+            sorted(
+                (
+                    NodeOutputPayload(port, tuple(payloads_by_port[port]), "research")
+                    for port in payloads_by_port
+                ),
+                key=lambda item: item.output_port_key,
+            ),
+            bundle.outputs,
+            strict=True,
+        )
+    }
+    return PublishedRepresentativeNodeOutputs(
+        {variant: published_by_port[port] for variant, (port, _unit) in target.outputs.items()}
     )
 
 
@@ -2112,9 +2733,7 @@ def publish_catalog_stage2_node_output(
 ) -> PublishedRepresentativeNodeOutputs:
     """Execute one supported Stage-2 Node from an exact intermediate Manifest."""
 
-    panel: Panel = {
-        (item.asset_key, item.session_date): item.value for item in inputs
-    }
+    panel: Panel = {(item.asset_key, item.session_date): item.value for item in inputs}
     if len(panel) != len(inputs):
         raise V022RuntimeDataError(
             "catalog_stage2_input_duplicate",
@@ -2147,17 +2766,12 @@ def publish_catalog_stage2_node_output(
         )
         for source in (indexed[key],)
     )
-    payloads: list[ExecutedPartitionPayload] = []
+    payloads: list[PartitionPayload] = []
     for work in target.plan.partitions:
         if work.disposition != "execute":
-            raise V022RuntimeContractError(
-                "catalog_stage2_reuse_unsupported",
-                "The initial Stage-2 publisher requires fresh partitions",
-            )
+            continue
         output_sessions = frozenset(work.output_sessions)
-        selected = tuple(
-            item for item in points if item.session_date in output_sessions
-        )
+        selected = tuple(item for item in points if item.session_date in output_sessions)
         if not selected:
             raise V022RuntimeDataError(
                 "catalog_stage2_partition_empty",
@@ -2166,17 +2780,26 @@ def publish_catalog_stage2_node_output(
         content = (
             encode_representative_final_signal_parquet(selected)
             if target.output_contract_key == "final_signal_numeric"
-            else encode_intermediate_numeric_parquet(selected, unit=target.output_unit)
+            else encode_intermediate_numeric_parquet(
+                selected,
+                unit=target.output_unit,
+                feature_variant_key=target.feature_variant_key,
+                output_port_key=target.output_port_key,
+                node_run_id=target.node_run_id,
+            )
         )
         payloads.append(
-            ExecutedPartitionPayload(
-                work.partition_key_hash,
-                content,
-                {
-                    "feature_variant_key": target.feature_variant_key,
-                    "missing_count": sum(item.value is None for item in selected),
-                    "finite_count": sum(item.value is not None for item in selected),
-                },
+            stage_partition_payload(
+                object_store,
+                ExecutedPartitionPayload(
+                    work.partition_key_hash,
+                    content,
+                    {
+                        "feature_variant_key": target.feature_variant_key,
+                        "missing_count": sum(item.value is None for item in selected),
+                        "finite_count": sum(item.value is not None for item in selected),
+                    },
+                ),
             )
         )
     published = publish_node_output(
@@ -2225,13 +2848,10 @@ def execute_partitioned_catalog_stage2_from_manifest(
 ) -> PublishedRepresentativeNodeOutputs:
     """Execute a Stage-2/3 node with one source/output partition resident at a time."""
 
-    payloads: list[ExecutedPartitionPayload] = []
+    payloads: list[PartitionPayload] = []
     for work in target.plan.partitions:
         if work.disposition != "execute":
-            raise V022RuntimeContractError(
-                "catalog_stage2_reuse_unsupported",
-                "The initial Stage-2 publisher requires fresh partitions",
-            )
+            continue
         inputs = read_intermediate_numeric_manifest(
             engine,
             object_store=object_store,
@@ -2240,11 +2860,14 @@ def execute_partitioned_catalog_stage2_from_manifest(
             session_dates=frozenset(work.calculation_sessions),
         )
         payloads.append(
-            _execute_catalog_stage2_partition(
-                inputs=inputs,
-                target=target,
-                output_sessions=frozenset(work.output_sessions),
-                partition_key_hash=work.partition_key_hash,
+            stage_partition_payload(
+                object_store,
+                _execute_catalog_stage2_partition(
+                    inputs=inputs,
+                    target=target,
+                    output_sessions=frozenset(work.output_sessions),
+                    partition_key_hash=work.partition_key_hash,
+                ),
             )
         )
     published = publish_node_output(
@@ -2308,7 +2931,13 @@ def _execute_catalog_stage2_partition(
     content = (
         encode_representative_final_signal_parquet(points)
         if target.output_contract_key == "final_signal_numeric"
-        else encode_intermediate_numeric_parquet(points, unit=target.output_unit)
+        else encode_intermediate_numeric_parquet(
+            points,
+            unit=target.output_unit,
+            feature_variant_key=target.feature_variant_key,
+            output_port_key=target.output_port_key,
+            node_run_id=target.node_run_id,
+        )
     )
     return ExecutedPartitionPayload(
         partition_key_hash,
@@ -2339,9 +2968,7 @@ def _materialize_representative_stage2(
     topology: _CatalogLayerTopology | None = None,
     fallback_graph_run_id: uuid.UUID | None = None,
 ) -> tuple[uuid.UUID, dict[str, PublishedNodeOutput]]:
-    topology = topology or _catalog_layer_topology(
-        engine, compiled_research_graph_id, stage_no=2
-    )
+    topology = topology or _catalog_layer_topology(engine, compiled_research_graph_id, stage_no=2)
     if not topology.feature_keys:
         if fallback_graph_run_id is None:
             raise V022RuntimeContractError(
@@ -2379,13 +3006,9 @@ def _materialize_representative_stage3(
     **kwargs: Any,
 ) -> tuple[uuid.UUID, dict[str, PublishedNodeOutput]]:
     compiled_research_graph_id = cast(uuid.UUID, kwargs["compiled_research_graph_id"])
-    topology = topology or _catalog_layer_topology(
-        engine, compiled_research_graph_id, stage_no=3
-    )
+    topology = topology or _catalog_layer_topology(engine, compiled_research_graph_id, stage_no=3)
     if not topology.feature_keys:
-        fallback_graph_run_id = cast(
-            uuid.UUID | None, kwargs.pop("fallback_graph_run_id", None)
-        )
+        fallback_graph_run_id = cast(uuid.UUID | None, kwargs.pop("fallback_graph_run_id", None))
         if fallback_graph_run_id is None:
             raise V022RuntimeContractError(
                 "catalog_manifest_layer_empty_without_predecessor",
@@ -2459,7 +3082,10 @@ def _materialize_representative_manifest_layer(
     )
     if graph_run.reused:
         return graph_run.graph_run_id, _existing_materialized_outputs(
-            engine, graph_run_id=graph_run.graph_run_id, compiled=compiled
+            engine,
+            object_store=object_store,
+            graph_run_id=graph_run.graph_run_id,
+            compiled=compiled,
         )
     telemetry = LocalRuntimeTelemetry()
     published: dict[str, PublishedNodeOutput] = {}
@@ -2478,6 +3104,8 @@ def _materialize_representative_manifest_layer(
                 )
                 for session in sessions
             },
+            prior_partitions=item.damage_state.prior_partitions,
+            damage_repair_partition_hashes=item.damage_state.damaged_partition_hashes,
         )
         status = _graph_work_status(engine, work_item_id)
         if status in {"completed", "reused"}:
@@ -2489,6 +3117,7 @@ def _materialize_representative_manifest_layer(
             )
             published[item.feature_variant_key] = _existing_node_output(
                 engine,
+                object_store,
                 node_run_id,
                 item.output_port_key,
             )
@@ -2499,6 +3128,7 @@ def _materialize_representative_manifest_layer(
                 f"representative_{layer_key}_claim_mismatch",
                 f"{layer_key.title()} Processing could not claim its exact Node Work",
             )
+        active_node_run_id: uuid.UUID | None = None
         try:
             with telemetry.span(
                 RuntimeTelemetryIdentity(
@@ -2517,7 +3147,7 @@ def _materialize_representative_manifest_layer(
                 with PeriodicLeaseHeartbeat(
                     partial(dag.renew, claim, worker_key=executor_version)
                 ) as lease:
-                    node_run_id = _publish_stage2_node_run(
+                    active_node_run_id = _publish_stage2_node_run(
                         engine,
                         graph_run_id=graph_run.graph_run_id,
                         graph_work_item_id=work_item_id,
@@ -2530,7 +3160,12 @@ def _materialize_representative_manifest_layer(
                         executor_version=executor_version,
                         environment_fingerprint=environment_fingerprint,
                     )
-                    record_partition_plan(engine, node_run_id=node_run_id, plan=plan)
+                    record_node_execution_attempt(
+                        engine,
+                        node_run_id=active_node_run_id,
+                        damage=item.damage_state,
+                    )
+                    record_partition_plan(engine, node_run_id=active_node_run_id, plan=plan)
                     result = execute_partitioned_catalog_stage2_from_manifest(
                         engine,
                         object_store=object_store,
@@ -2544,7 +3179,7 @@ def _materialize_representative_manifest_layer(
                             item.output_port_key,
                             cast(str, item.output_unit),
                             output_contracts[item.feature_variant_key],
-                            node_run_id,
+                            active_node_run_id,
                             plan,
                         ),
                     )
@@ -2558,20 +3193,30 @@ def _materialize_representative_manifest_layer(
                     executed_partition_count=sum(
                         output.executed_partition_count for output in outputs
                     ),
-                    reused_partition_count=sum(
-                        output.reused_partition_count for output in outputs
-                    ),
+                    reused_partition_count=sum(output.reused_partition_count for output in outputs),
                     cache_hit_count=sum(output.reused_publication for output in outputs),
                 )
                 published.update(result.outputs)
             dag.finish(claim, worker_key=executor_version, status="completed")
-        except Exception:
+        except Exception as error:
+            failure_details = _processing_failure_details(
+                error,
+                reason=f"representative_{layer_key}_failed",
+                compiled=item,
+            )
+            if active_node_run_id is not None:
+                with suppress(Exception):
+                    _fail_processing_node_runs(
+                        engine,
+                        node_run_ids=(active_node_run_id,),
+                        failure_details=failure_details,
+                    )
             with suppress(Exception):
                 dag.finish(
                     claim,
                     worker_key=executor_version,
                     status="failed",
-                    details={"reason": f"representative_{layer_key}_failed"},
+                    details=failure_details,
                 )
             raise
     return graph_run.graph_run_id, published
@@ -2585,11 +3230,7 @@ def _publish_representative_node_targets(
     targets: tuple[RepresentativeNodePublicationTarget, ...],
 ) -> PublishedRepresentativeNodeOutputs:
     by_key = {item.feature_variant_key: item for item in targets}
-    if (
-        not by_key
-        or len(by_key) != len(targets)
-        or not set(by_key).issubset(FINAL_FEATURE_KEYS)
-    ):
+    if not by_key or len(by_key) != len(targets) or not set(by_key).issubset(FINAL_FEATURE_KEYS):
         raise V022RuntimeContractError(
             "representative_stage3_targets_invalid",
             "Node publication targets must be a unique subset of the representative signals",
@@ -2598,31 +3239,29 @@ def _publish_representative_node_targets(
     published: dict[str, PublishedNodeOutput] = {}
     for feature_key, target in sorted(by_key.items()):
         points = execution.features[feature_key]
-        payloads: list[ExecutedPartitionPayload] = []
+        payloads: list[PartitionPayload] = []
         for work in target.plan.partitions:
             if work.disposition != "execute":
-                raise V022RuntimeContractError(
-                    "representative_stage3_reuse_unsupported",
-                    "The initial representative vertical slice publishes fresh Node partitions",
-                )
+                continue
             output_sessions = frozenset(work.output_sessions)
-            selected = tuple(
-                item for item in points if item.session_date in output_sessions
-            )
+            selected = tuple(item for item in points if item.session_date in output_sessions)
             if not selected:
                 raise V022RuntimeDataError(
                     "representative_stage3_partition_empty",
                     "A planned Stage-3 partition has no calculated signal rows",
                 )
             payloads.append(
-                ExecutedPartitionPayload(
-                    partition_key_hash=work.partition_key_hash,
-                    content=encode_representative_final_signal_parquet(selected),
-                    statistics={
-                        "feature_variant_key": feature_key,
-                        "missing_count": sum(item.value is None for item in selected),
-                        "finite_count": sum(item.value is not None for item in selected),
-                    },
+                stage_partition_payload(
+                    object_store,
+                    ExecutedPartitionPayload(
+                        partition_key_hash=work.partition_key_hash,
+                        content=encode_representative_final_signal_parquet(selected),
+                        statistics={
+                            "feature_variant_key": feature_key,
+                            "missing_count": sum(item.value is None for item in selected),
+                            "finite_count": sum(item.value is not None for item in selected),
+                        },
+                    ),
                 )
             )
         published[feature_key] = publish_node_output(
@@ -2641,9 +3280,10 @@ def _execution_context_for_graph(
     engine: Engine, compiled_research_graph_id: uuid.UUID
 ) -> tuple[uuid.UUID, uuid.UUID]:
     with engine.connect() as connection:
-        row = connection.execute(
-            text(
-                """
+        row = (
+            connection.execute(
+                text(
+                    """
                 SELECT context.compiled_execution_data_context_id,context.artifact_id,
                        artifact.status
                   FROM workspace.v022_compiled_execution_data_context context
@@ -2651,9 +3291,12 @@ def _execution_context_for_graph(
                     ON artifact.artifact_id=context.artifact_id
                  WHERE context.compiled_research_graph_id=:graph
                 """
-            ),
-            {"graph": compiled_research_graph_id},
-        ).mappings().one_or_none()
+                ),
+                {"graph": compiled_research_graph_id},
+            )
+            .mappings()
+            .one_or_none()
+        )
     if row is None or row["status"] != "published":
         raise V022RuntimeContractError(
             "representative_execution_context_missing",
@@ -2674,9 +3317,10 @@ def _load_compiled_terminal_nodes(
     environment_fingerprint: str,
 ) -> tuple[_CompiledTerminalNode, ...]:
     with engine.connect() as connection:
-        rows = connection.execute(
-            text(
-                """
+        rows = (
+            connection.execute(
+                text(
+                    """
                 SELECT occurrence.compiled_graph_node_id,occurrence.output_port_key,
                        feature_variant.variant_key AS feature_variant_key,
                        node.node_version_id,node_version.artifact_id,
@@ -2703,9 +3347,12 @@ def _load_compiled_terminal_nodes(
                    AND node_version.stage_no=1
                  ORDER BY feature_variant.variant_key
                 """
-            ),
-            {"graph": compiled_research_graph_id},
-        ).mappings().all()
+                ),
+                {"graph": compiled_research_graph_id},
+            )
+            .mappings()
+            .all()
+        )
     if not rows or any(row["status"] != "published" for row in rows):
         raise V022RuntimeContractError(
             "representative_compiled_node_set_incomplete",
@@ -2725,8 +3372,7 @@ def _load_compiled_terminal_nodes(
         raise V022RuntimeContractError(
             "catalog_stage1_implementation_unsupported",
             "Compiled Graph contains a Stage-1 implementation not yet available "
-            "in the v0.22 runtime: "
-            + ", ".join(unsupported),
+            "in the v0.22 runtime: " + ", ".join(unsupported),
         )
     result: list[_CompiledTerminalNode] = []
     for row in rows:
@@ -2735,11 +3381,7 @@ def _load_compiled_terminal_nodes(
         contract = _execution_contract(row["execution_contract"])
         input_features = CATALOG_STAGE1_RAW_INPUTS.get(row["implementation_key"])
         selected_raw = (
-            tuple(
-                item
-                for item in raw_payloads
-                if item.feature_variant_key in input_features
-            )
+            tuple(item for item in raw_payloads if item.feature_variant_key in input_features)
             if input_features is not None
             else raw_payloads
         )
@@ -2754,14 +3396,16 @@ def _load_compiled_terminal_nodes(
                 sorted(selected_raw, key=lambda candidate: candidate.feature_variant_key)
             )
         )
-        fingerprint = execution_fingerprint(
+        base_fingerprint = execution_fingerprint(
             component_version_id=row["node_version_id"],
             resolved_parameters=row["parameters"],
             ordered_input_manifests=ordered_inputs,
-            resource_bindings=((
-                processing_context_role,
-                processing_context_artifact_id,
-            ),),
+            resource_bindings=(
+                (
+                    processing_context_role,
+                    processing_context_artifact_id,
+                ),
+            ),
             requested_range=dict(requested_range),
             executor_version=executor_version,
             environment_fingerprint=environment_fingerprint,
@@ -2770,6 +3414,7 @@ def _load_compiled_terminal_nodes(
             payload_reader_contract="representative_frozen_snapshot_v1",
             target_or_fold_identity=row["feature_variant_key"],
         )
+        damage = resolve_processing_damage(engine, base_execution_fingerprint=base_fingerprint)
         result.append(
             _CompiledTerminalNode(
                 feature_variant_key=row["feature_variant_key"],
@@ -2781,14 +3426,13 @@ def _load_compiled_terminal_nodes(
                 determinism_policy=row["determinism_policy"],
                 cache_policy=row["cache_policy"],
                 output_port_key=row["output_port_key"],
-                execution_fingerprint=fingerprint,
+                execution_fingerprint=damage.execution_fingerprint,
+                damage=damage,
                 implementation_key=row["implementation_key"],
                 output_unit=row["output_unit"],
             )
         )
-    amihud_rows = [
-        row for row in rows if row["feature_variant_key"] in AMIHUD_STAGE1_OUTPUTS
-    ]
+    amihud_rows = [row for row in rows if row["feature_variant_key"] in AMIHUD_STAGE1_OUTPUTS]
     amihud_identity = {
         (
             row["compiled_graph_node_id"],
@@ -2816,14 +3460,16 @@ def _load_compiled_terminal_nodes(
                 sorted(raw_payloads, key=lambda candidate: candidate.feature_variant_key)
             )
         )
-        amihud_fingerprint = execution_fingerprint(
+        amihud_base_fingerprint = execution_fingerprint(
             component_version_id=amihud["node_version_id"],
             resolved_parameters=amihud["parameters"],
             ordered_input_manifests=amihud_inputs,
-            resource_bindings=((
-                processing_context_role,
-                processing_context_artifact_id,
-            ),),
+            resource_bindings=(
+                (
+                    processing_context_role,
+                    processing_context_artifact_id,
+                ),
+            ),
             requested_range=dict(requested_range),
             executor_version=executor_version,
             environment_fingerprint=environment_fingerprint,
@@ -2831,6 +3477,9 @@ def _load_compiled_terminal_nodes(
             cache_policy=amihud["cache_policy"],
             payload_reader_contract="representative_frozen_snapshot_v1",
             target_or_fold_identity=AMIHUD_STAGE1_WORK_KEY,
+        )
+        amihud_damage = resolve_processing_damage(
+            engine, base_execution_fingerprint=amihud_base_fingerprint
         )
         result.append(
             _CompiledTerminalNode(
@@ -2843,7 +3492,8 @@ def _load_compiled_terminal_nodes(
                 determinism_policy=amihud["determinism_policy"],
                 cache_policy=amihud["cache_policy"],
                 output_port_key="",
-                execution_fingerprint=amihud_fingerprint,
+                execution_fingerprint=amihud_damage.execution_fingerprint,
+                damage=amihud_damage,
                 implementation_key=amihud["implementation_key"],
                 additional_outputs=AMIHUD_STAGE1_OUTPUTS,
             )
@@ -2866,9 +3516,10 @@ def _load_compiled_manifest_nodes(
     reader_contract: str,
 ) -> tuple[_CompiledTerminalNode, ...]:
     with engine.connect() as connection:
-        rows = connection.execute(
-            text(
-                """
+        rows = (
+            connection.execute(
+                text(
+                    """
                 SELECT occurrence.compiled_graph_node_id,occurrence.output_port_key,
                        feature_variant.variant_key AS feature_variant_key,
                        node.node_version_id,node_version.artifact_id,
@@ -2894,9 +3545,12 @@ def _load_compiled_manifest_nodes(
                    AND feature_variant.variant_key IN :keys
                  ORDER BY feature_variant.variant_key
                 """
-            ).bindparams(bindparam("keys", expanding=True)),
-            {"graph": compiled_research_graph_id, "keys": feature_keys},
-        ).mappings().all()
+                ).bindparams(bindparam("keys", expanding=True)),
+                {"graph": compiled_research_graph_id, "keys": feature_keys},
+            )
+            .mappings()
+            .all()
+        )
     if {row["feature_variant_key"] for row in rows} != set(feature_keys) or any(
         row["status"] != "published" for row in rows
     ):
@@ -2908,19 +3562,23 @@ def _load_compiled_manifest_nodes(
     for row in rows:
         source_key = input_features[row["feature_variant_key"]]
         source = sources[source_key]
-        fingerprint = execution_fingerprint(
+        base_fingerprint = execution_fingerprint(
             component_version_id=row["node_version_id"],
             resolved_parameters=row["parameters"],
-            ordered_input_manifests=((
-                source_key,
-                0,
-                source.payload_manifest_id,
-                source.manifest_hash,
-            ),),
-            resource_bindings=((
-                processing_context_role,
-                processing_context_artifact_id,
-            ),),
+            ordered_input_manifests=(
+                (
+                    source_key,
+                    0,
+                    source.payload_manifest_id,
+                    source.manifest_hash,
+                ),
+            ),
+            resource_bindings=(
+                (
+                    processing_context_role,
+                    processing_context_artifact_id,
+                ),
+            ),
             requested_range=dict(requested_range),
             executor_version=executor_version,
             environment_fingerprint=environment_fingerprint,
@@ -2929,6 +3587,7 @@ def _load_compiled_manifest_nodes(
             payload_reader_contract=reader_contract,
             target_or_fold_identity=row["feature_variant_key"],
         )
+        damage = resolve_processing_damage(engine, base_execution_fingerprint=base_fingerprint)
         result.append(
             _CompiledTerminalNode(
                 row["feature_variant_key"],
@@ -2940,9 +3599,10 @@ def _load_compiled_manifest_nodes(
                 row["determinism_policy"],
                 row["cache_policy"],
                 row["output_port_key"],
-                fingerprint,
+                damage.execution_fingerprint,
                 row["implementation_key"],
                 row["output_unit"],
+                damage=damage,
             )
         )
     return tuple(result)
@@ -2957,9 +3617,10 @@ def _catalog_layer_topology(
     if stage_no not in {2, 3}:
         raise ValueError("Catalog manifest layers must be Stage 2 or Stage 3")
     with engine.connect() as connection:
-        rows = connection.execute(
-            text(
-                """
+        rows = (
+            connection.execute(
+                text(
+                    """
                 SELECT output_variant.variant_key AS feature_variant_key,
                        input.input_port_key,
                        source_variant.variant_key AS source_feature_variant_key,
@@ -2991,9 +3652,12 @@ def _catalog_layer_topology(
                    AND node.stage_no=:stage
                  ORDER BY output_variant.variant_key,input.ordinal
                 """
-            ),
-            {"graph": compiled_research_graph_id, "stage": stage_no},
-        ).mappings().all()
+                ),
+                {"graph": compiled_research_graph_id, "stage": stage_no},
+            )
+            .mappings()
+            .all()
+        )
     grouped: dict[str, list[RowMapping]] = defaultdict(list)
     for row in rows:
         grouped[row["feature_variant_key"]].append(row)
@@ -3198,6 +3862,9 @@ def _load_raw_inputs_from_context(
         context=context,
         requested_start=requested_start,
         requested_end=requested_end,
+        source_fields=frozenset(
+            RAW_DATA_FIELDS[feature_key][0] for feature_key in required_features
+        ),
         require_all_assets=require_all_assets,
     ):
         security_id, asset_key = security_by_legacy[row["asset_id"]]
@@ -3242,17 +3909,21 @@ def _execution_context_asset_keys(
             },
         )
         security_ids = _uuid_array(security_ids_value)
-        rows = connection.execute(
-            text(
-                """
+        rows = (
+            connection.execute(
+                text(
+                    """
                 SELECT security_id,security_key
                   FROM catalog.security
                  WHERE security_id IN :security_ids
                  ORDER BY security_id
                 """
-            ).bindparams(bindparam("security_ids", expanding=True)),
-            {"security_ids": security_ids},
-        ).mappings().all()
+                ).bindparams(bindparam("security_ids", expanding=True)),
+                {"security_ids": security_ids},
+            )
+            .mappings()
+            .all()
+        )
     if len(rows) != len(security_ids):
         raise V022RuntimeDataError(
             "representative_asset_mapping_unavailable",
@@ -3265,17 +3936,21 @@ def _product_input_range(
     engine: Engine, *, product_input_snapshot_id: uuid.UUID
 ) -> tuple[date, date]:
     with engine.connect() as connection:
-        row = connection.execute(
-            text(
-                """
+        row = (
+            connection.execute(
+                text(
+                    """
                 SELECT input.input_start,input.input_end,artifact.status
                   FROM product.v022_product_input_snapshot input
                   JOIN lineage.artifact artifact ON artifact.artifact_id=input.artifact_id
                  WHERE input.product_input_snapshot_id=:snapshot
                 """
-            ),
-            {"snapshot": product_input_snapshot_id},
-        ).mappings().one_or_none()
+                ),
+                {"snapshot": product_input_snapshot_id},
+            )
+            .mappings()
+            .one_or_none()
+        )
     if row is None or row["status"] != "published":
         raise V022RuntimeContractError(
             "product_input_snapshot_unavailable",
@@ -3288,8 +3963,7 @@ def _graph_work_status(engine: Engine, graph_work_item_id: uuid.UUID) -> str:
     with engine.connect() as connection:
         status = connection.scalar(
             text(
-                "SELECT status FROM workspace.v022_graph_work_item "
-                "WHERE graph_work_item_id=:item"
+                "SELECT status FROM workspace.v022_graph_work_item WHERE graph_work_item_id=:item"
             ),
             {"item": graph_work_item_id},
         )
@@ -3298,6 +3972,75 @@ def _graph_work_status(engine: Engine, graph_work_item_id: uuid.UUID) -> str:
             "representative_graph_work_missing", "Planned Node Work is unavailable"
         )
     return status
+
+
+def _processing_failure_details(
+    error: Exception,
+    *,
+    reason: str,
+    compiled: _CompiledTerminalNode | None = None,
+    feature_variant_keys: tuple[str, ...] = (),
+) -> dict[str, object]:
+    details: dict[str, object] = {
+        "reason": reason,
+        "error_type": type(error).__name__,
+        "message": str(error),
+    }
+    if isinstance(error, (V022RuntimeContractError, V022RuntimeDataError)):
+        details["reason_code"] = error.reason_code
+        if error.details:
+            details["error_details"] = error.details
+    if compiled is not None:
+        details.update(
+            {
+                "feature_variant_key": compiled.feature_variant_key,
+                "implementation_key": compiled.implementation_key,
+                "output_port_key": compiled.output_port_key,
+            }
+        )
+    if feature_variant_keys:
+        details["feature_variant_keys"] = tuple(feature_variant_keys)
+    return details
+
+
+def _fail_processing_node_runs(
+    engine: Engine,
+    *,
+    node_run_ids: tuple[uuid.UUID, ...],
+    failure_details: Mapping[str, object],
+) -> None:
+    exact_ids = tuple(sorted(set(node_run_ids), key=str))
+    if not exact_ids:
+        return
+    parameters = {
+        "node_run_ids": exact_ids,
+        "completed_at": datetime.now(UTC),
+        "failure_details": _json(failure_details),
+    }
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                """
+                UPDATE processing.node_run_partition
+                   SET status='failed'
+                 WHERE node_run_id IN :node_run_ids
+                   AND status IN ('planned','running')
+                """
+            ).bindparams(bindparam("node_run_ids", expanding=True)),
+            parameters,
+        )
+        connection.execute(
+            text(
+                """
+                UPDATE processing.node_run
+                   SET status='failed',cache_eligible=false,
+                       completed_at=:completed_at,
+                       failure_details=CAST(:failure_details AS jsonb)
+                 WHERE node_run_id IN :node_run_ids AND status='running'
+                """
+            ).bindparams(bindparam("node_run_ids", expanding=True)),
+            parameters,
+        )
 
 
 def _publish_node_run(
@@ -3627,14 +4370,19 @@ def _node_raw_inputs(
     compiled: _CompiledTerminalNode,
     raw_payloads: tuple[PublishedRawPayload, ...],
 ) -> tuple[PublishedRawPayload, ...]:
-    if compiled.feature_variant_key == AMIHUD_STAGE1_WORK_KEY:
-        return raw_payloads
+    if compiled.implementation_key in CATALOG_MULTI_OUTPUT_STAGE1_RAW_INPUTS:
+        expected = CATALOG_MULTI_OUTPUT_STAGE1_RAW_INPUTS[compiled.implementation_key]
+        selected = tuple(item for item in raw_payloads if item.feature_variant_key in expected)
+        if len(selected) != len(expected):
+            raise V022RuntimeDataError(
+                "catalog_stage1_raw_manifest_missing",
+                "Multi-output Stage-1 execution requires its frozen Raw input set",
+            )
+        return selected
     if compiled.implementation_key not in CATALOG_SINGLE_OUTPUT_STAGE1_IMPLEMENTATIONS:
         return raw_payloads
     expected = CATALOG_STAGE1_RAW_INPUTS[compiled.implementation_key]
-    selected = tuple(
-        item for item in raw_payloads if item.feature_variant_key in expected
-    )
+    selected = tuple(item for item in raw_payloads if item.feature_variant_key in expected)
     if len(selected) != len(expected):
         raise V022RuntimeDataError(
             "catalog_stage1_raw_manifest_missing",
@@ -3646,12 +4394,8 @@ def _node_raw_inputs(
 def _node_input_port(compiled: _CompiledTerminalNode, raw_feature_key: str) -> str:
     if compiled.implementation_key in CATALOG_SINGLE_OUTPUT_STAGE1_IMPLEMENTATIONS:
         return CATALOG_STAGE1_RAW_INPUTS[compiled.implementation_key][raw_feature_key]
-    if compiled.feature_variant_key == AMIHUD_STAGE1_WORK_KEY:
-        return {
-            "adjusted_close": "close_adj",
-            "close_raw": "close_raw",
-            "volume_raw": "volume_raw",
-        }[raw_feature_key]
+    if compiled.implementation_key in CATALOG_MULTI_OUTPUT_STAGE1_RAW_INPUTS:
+        return CATALOG_MULTI_OUTPUT_STAGE1_RAW_INPUTS[compiled.implementation_key][raw_feature_key]
     return "representative_raw"
 
 
@@ -3673,21 +4417,28 @@ def _manifest_node_output_contract(feature_variant_key: str) -> str:
 
 
 def _existing_node_output(
-    engine: Engine, node_run_id: uuid.UUID, output_port_key: str
+    engine: Engine,
+    object_store: LocalPayloadObjectStore,
+    node_run_id: uuid.UUID,
+    output_port_key: str,
 ) -> PublishedNodeOutput:
     with engine.connect() as connection:
-        row = connection.execute(
-            text(
-                """
+        row = (
+            connection.execute(
+                text(
+                    """
                 SELECT output.payload_manifest_id,manifest.artifact_id
                   FROM processing.node_run_output output
                   JOIN data.payload_manifest manifest
                     ON manifest.payload_manifest_id=output.payload_manifest_id
                  WHERE output.node_run_id=:run AND output.output_port_key=:port
                 """
-            ),
-            {"run": node_run_id, "port": output_port_key},
-        ).mappings().one_or_none()
+                ),
+                {"run": node_run_id, "port": output_port_key},
+            )
+            .mappings()
+            .one_or_none()
+        )
         if row is None:
             raise V022RuntimeDataError(
                 "representative_reused_manifest_missing",
@@ -3704,6 +4455,11 @@ def _existing_node_output(
                 {"manifest": row["payload_manifest_id"]},
             )
         )
+    verify_reusable_payload_manifest(
+        engine,
+        object_store=object_store,
+        payload_manifest_id=row["payload_manifest_id"],
+    )
     return PublishedNodeOutput(
         node_run_id=node_run_id,
         payload_manifest_id=row["payload_manifest_id"],
@@ -3772,9 +4528,10 @@ def _load_dataset_snapshot_context(
     requested_end: date,
 ) -> _DatasetSnapshotContext:
     with engine.connect() as connection:
-        header = connection.execute(
-            text(
-                """
+        header = (
+            connection.execute(
+                text(
+                    """
                 SELECT context.compiled_research_graph_id,
                        context.artifact_id AS execution_data_context_artifact_id,
                        graph.catalog_release_id,input.dataset_publication_id,
@@ -3802,9 +4559,15 @@ def _load_dataset_snapshot_context(
                     ON calendar_artifact.artifact_id=calendar.artifact_id
                  WHERE context.compiled_execution_data_context_id=:context
                 """
-            ),
-            {"context": compiled_execution_data_context_id, "input_key": CANONICAL_MARKET_INPUT},
-        ).mappings().one_or_none()
+                ),
+                {
+                    "context": compiled_execution_data_context_id,
+                    "input_key": CANONICAL_MARKET_INPUT,
+                },
+            )
+            .mappings()
+            .one_or_none()
+        )
         if (
             header is None
             or header["value_kind"] != "daily_bar"
@@ -3823,25 +4586,27 @@ def _load_dataset_snapshot_context(
                 "representative_market_calendar_unavailable",
                 "The frozen daily-bar Dataset requires one exact exchange Calendar",
             )
-        session_rows = connection.execute(
-            text(
-                """
+        session_rows = (
+            connection.execute(
+                text(
+                    """
                 SELECT session_date,close_at_utc
                   FROM catalog.calendar_session
                  WHERE calendar_version_id=:calendar
                    AND session_date BETWEEN :start AND :end
                  ORDER BY session_date
                 """
-            ),
-            {
-                "calendar": header["calendar_version_id"],
-                "start": header["coverage_start"],
-                "end": header["coverage_end"],
-            },
-        ).mappings().all()
-        if not session_rows or any(
-            row["close_at_utc"].utcoffset() is None for row in session_rows
-        ):
+                ),
+                {
+                    "calendar": header["calendar_version_id"],
+                    "start": header["coverage_start"],
+                    "end": header["coverage_end"],
+                },
+            )
+            .mappings()
+            .all()
+        )
+        if not session_rows or any(row["close_at_utc"].utcoffset() is None for row in session_rows):
             raise V022RuntimeDataError(
                 "representative_market_calendar_unavailable",
                 "The exact exchange Calendar has no timezone-aware session closes",
@@ -3854,20 +4619,23 @@ def _load_dataset_snapshot_context(
                 "The requested interval falls outside the exact exchange Calendar",
             )
         session_closes = {
-            row["session_date"]: row["close_at_utc"].astimezone(UTC)
-            for row in session_rows
+            row["session_date"]: row["close_at_utc"].astimezone(UTC) for row in session_rows
         }
-        asset_rows = connection.execute(
-            text(
-                """
+        asset_rows = (
+            connection.execute(
+                text(
+                    """
                 SELECT security.security_id,security.legacy_asset_id,security.security_key
                   FROM catalog.security security
                  WHERE security.security_id IN :security_ids
                  ORDER BY security.security_id
                 """
-            ).bindparams(bindparam("security_ids", expanding=True)),
-            {"security_ids": security_ids},
-        ).mappings().all()
+                ).bindparams(bindparam("security_ids", expanding=True)),
+                {"security_ids": security_ids},
+            )
+            .mappings()
+            .all()
+        )
         if len(asset_rows) != len(security_ids) or any(
             row["legacy_asset_id"] is None for row in asset_rows
         ):
@@ -3876,12 +4644,12 @@ def _load_dataset_snapshot_context(
                 "Every frozen Security requires one canonical daily-bar Asset identity",
             )
         assets = {
-            row["security_id"]: (row["legacy_asset_id"], row["security_key"])
-            for row in asset_rows
+            row["security_id"]: (row["legacy_asset_id"], row["security_key"]) for row in asset_rows
         }
-        security_identifier_rows = connection.execute(
-            text(
-                """
+        security_identifier_rows = (
+            connection.execute(
+                text(
+                    """
                 SELECT identifier.security_id,identifier.identifier_value
                   FROM catalog.security_identifier identifier
                  WHERE identifier.security_id IN :security_ids
@@ -3889,15 +4657,18 @@ def _load_dataset_snapshot_context(
                  ORDER BY identifier.security_id,identifier.identifier_type,
                           identifier.identifier_value
                 """
-            ).bindparams(bindparam("security_ids", expanding=True)),
-            {"security_ids": list(assets)},
-        ).mappings().all()
+                ).bindparams(bindparam("security_ids", expanding=True)),
+                {"security_ids": list(assets)},
+            )
+            .mappings()
+            .all()
+        )
         snapshot_rows = cast(
             list[Mapping[str, object]],
             list(
                 connection.execute(
-                text(
-                """
+                    text(
+                        """
                 SELECT snapshot.artifact_id,snapshot.fetched_at,snapshot.as_of_at,
                        lower(coalesce(snapshot.request_parameters->>'tickers',
                                       snapshot.request_parameters->>'ticker')) AS asset_symbol,
@@ -3914,15 +4685,18 @@ def _load_dataset_snapshot_context(
                  WHERE input.dataset_publication_id=:dataset
                  ORDER BY input.ordinal
                 """
-                ),
-                {"dataset": header["dataset_publication_id"]},
-                ).mappings().all()
+                    ),
+                    {"dataset": header["dataset_publication_id"]},
+                )
+                .mappings()
+                .all()
             ),
         )
         if not snapshot_rows:
-            import_proof = connection.execute(
-                text(
-                    """
+            import_proof = (
+                connection.execute(
+                    text(
+                        """
                     SELECT import_manifest.artifact_id,import_manifest.created_at,
                            artifact.status
                       FROM lineage.artifact_dependency dependency
@@ -3934,9 +4708,12 @@ def _load_dataset_snapshot_context(
                        AND dependency.role='external_import_manifest'
                      ORDER BY import_manifest.external_import_manifest_id
                     """
-                ),
-                {"dataset_artifact": header["dataset_artifact_id"]},
-            ).mappings().all()
+                    ),
+                    {"dataset_artifact": header["dataset_artifact_id"]},
+                )
+                .mappings()
+                .all()
+            )
             if len(import_proof) == 1:
                 proof = import_proof[0]
                 snapshot_rows = [
@@ -3952,9 +4729,10 @@ def _load_dataset_snapshot_context(
                     for security_id, (_asset_id, security_key) in assets.items()
                 ]
         else:
-            upstream_import_proof = connection.execute(
-                text(
-                    """
+            upstream_import_proof = (
+                connection.execute(
+                    text(
+                        """
                     SELECT import_manifest.artifact_id,import_manifest.created_at,
                            artifact.status
                       FROM data.dataset_input input
@@ -3972,9 +4750,12 @@ def _load_dataset_snapshot_context(
                      WHERE input.dataset_publication_id=:dataset
                      ORDER BY input.ordinal,import_manifest.external_import_manifest_id
                     """
-                ),
-                {"dataset": header["dataset_publication_id"]},
-            ).mappings().all()
+                    ),
+                    {"dataset": header["dataset_publication_id"]},
+                )
+                .mappings()
+                .all()
+            )
             if len(upstream_import_proof) == 1:
                 proof = upstream_import_proof[0]
                 directly_bound = {
@@ -4002,9 +4783,10 @@ def _load_dataset_snapshot_context(
                 tuple[Mapping[str, object], ...], tuple(security_identifier_rows)
             ),
         )
-        feature_rows = connection.execute(
-            text(
-                """
+        feature_rows = (
+            connection.execute(
+                text(
+                    """
                 SELECT occurrence.feature_version_id,variant.variant_key,
                        feature.artifact_id AS feature_artifact_id,
                        feature.payload_contract_version_id,
@@ -4029,26 +4811,32 @@ def _load_dataset_snapshot_context(
                    AND occurrence.production_kind='raw_input'
                  ORDER BY variant.variant_key
                 """
-            ),
-            {
-                "release": header["catalog_release_id"],
-                "graph": header["compiled_research_graph_id"],
-            },
-        ).mappings().all()
+                ),
+                {
+                    "release": header["catalog_release_id"],
+                    "graph": header["compiled_research_graph_id"],
+                },
+            )
+            .mappings()
+            .all()
+        )
         raw_feature_keys = {row["variant_key"] for row in feature_rows}
-        if not raw_feature_keys or not raw_feature_keys.issubset(RAW_FEATURE_KEYS) or any(
-            row["component_artifact_id"] is None
-            or not row["source_field"]
-            or not row["unit"]
-            for row in feature_rows
+        if (
+            not raw_feature_keys
+            or not raw_feature_keys.issubset(RAW_FEATURE_KEYS)
+            or any(
+                row["component_artifact_id"] is None or not row["source_field"] or not row["unit"]
+                for row in feature_rows
+            )
         ):
             raise V022RuntimeContractError(
                 "representative_raw_catalog_incomplete",
                 "The compiled Graph contains no complete supported Raw Feature Version set",
             )
-        encoding = connection.execute(
-            text(
-                """
+        encoding = (
+            connection.execute(
+                text(
+                    """
                 SELECT encoding.physical_encoding_version_id,encoding.artifact_id
                   FROM data.physical_encoding_version encoding
                   JOIN workspace.v022_catalog_release_component component
@@ -4057,18 +4845,19 @@ def _load_dataset_snapshot_context(
                    AND component.component_kind='physical_encoding_version'
                  WHERE encoding.encoding_key=:key AND encoding.version_number=:version
                 """
-            ),
-            {
-                "release": header["catalog_release_id"],
-                "key": CANONICAL_ENCODING_KEY,
-                "version": CANONICAL_ENCODING_VERSION,
-            },
-        ).mappings().one()
+                ),
+                {
+                    "release": header["catalog_release_id"],
+                    "key": CANONICAL_ENCODING_KEY,
+                    "version": CANONICAL_ENCODING_VERSION,
+                },
+            )
+            .mappings()
+            .one()
+        )
     context = _DatasetSnapshotContext(
         compiled_execution_data_context_id=compiled_execution_data_context_id,
-        execution_data_context_artifact_id=header[
-            "execution_data_context_artifact_id"
-        ],
+        execution_data_context_artifact_id=header["execution_data_context_artifact_id"],
         dataset_publication_id=header["dataset_publication_id"],
         dataset_artifact_id=header["dataset_artifact_id"],
         catalog_release_id=header["catalog_release_id"],
@@ -4134,9 +4923,10 @@ def _load_product_dataset_snapshot_context(
     compiled_research_graph_id: uuid.UUID,
 ) -> _DatasetSnapshotContext:
     with engine.connect() as connection:
-        header = connection.execute(
-            text(
-                """
+        header = (
+            connection.execute(
+                text(
+                    """
                 SELECT input.artifact_id AS product_input_snapshot_artifact_id,
                        input.dataset_publication_id,input.dataset_artifact_id,
                        input.calendar_version_id,input.input_start,input.input_end,
@@ -4172,9 +4962,12 @@ def _load_product_dataset_snapshot_context(
                     ON context_artifact.artifact_id=context.artifact_id
                  WHERE input.product_input_snapshot_id=:snapshot
                 """
-            ),
-            {"snapshot": product_input_snapshot_id, "graph": compiled_research_graph_id},
-        ).mappings().one_or_none()
+                ),
+                {"snapshot": product_input_snapshot_id, "graph": compiled_research_graph_id},
+            )
+            .mappings()
+            .one_or_none()
+        )
         if (
             header is None
             or header["input_status"] != "published"
@@ -4199,18 +4992,22 @@ def _load_product_dataset_snapshot_context(
                 "product_market_member_set_incomplete",
                 "Product Input Snapshot has no canonical member-count identity",
             )
-        member_rows = connection.execute(
-            text(
-                """
+        member_rows = (
+            connection.execute(
+                text(
+                    """
                 SELECT member.security_id,member.legacy_asset_id,member.asset_key,
                        member.ordinal,member.is_uniformly_excluded
                   FROM product.v022_product_input_member member
                  WHERE member.product_input_snapshot_id=:snapshot
                  ORDER BY member.ordinal
                 """
-            ),
-            {"snapshot": product_input_snapshot_id},
-        ).mappings().all()
+                ),
+                {"snapshot": product_input_snapshot_id},
+            )
+            .mappings()
+            .all()
+        )
         expected_member_count = snapshot_document["member_count"]
         if (
             not member_rows
@@ -4222,22 +5019,26 @@ def _load_product_dataset_snapshot_context(
                 "Product Input Snapshot has no exact complete member projection",
             )
         assets = _product_executable_assets(member_rows)
-        session_rows = connection.execute(
-            text(
-                """
+        session_rows = (
+            connection.execute(
+                text(
+                    """
                 SELECT session_date,close_at_utc
                   FROM catalog.calendar_session
                  WHERE calendar_version_id=:calendar
                    AND session_date BETWEEN :start AND :end
                  ORDER BY session_date
                 """
-            ),
-            {
-                "calendar": header["calendar_version_id"],
-                "start": header["input_start"],
-                "end": header["input_end"],
-            },
-        ).mappings().all()
+                ),
+                {
+                    "calendar": header["calendar_version_id"],
+                    "start": header["input_start"],
+                    "end": header["input_end"],
+                },
+            )
+            .mappings()
+            .all()
+        )
         if (
             not session_rows
             or session_rows[0]["session_date"] != header["input_start"]
@@ -4249,12 +5050,12 @@ def _load_product_dataset_snapshot_context(
                 "Product Input Snapshot Calendar does not reproduce its exact input interval",
             )
         session_closes = {
-            row["session_date"]: row["close_at_utc"].astimezone(UTC)
-            for row in session_rows
+            row["session_date"]: row["close_at_utc"].astimezone(UTC) for row in session_rows
         }
-        security_identifier_rows = connection.execute(
-            text(
-                """
+        security_identifier_rows = (
+            connection.execute(
+                text(
+                    """
                 SELECT identifier.security_id,identifier.identifier_value
                   FROM catalog.security_identifier identifier
                  WHERE identifier.security_id IN :security_ids
@@ -4262,12 +5063,16 @@ def _load_product_dataset_snapshot_context(
                  ORDER BY identifier.security_id,identifier.identifier_type,
                           identifier.identifier_value
                 """
-            ).bindparams(bindparam("security_ids", expanding=True)),
-            {"security_ids": list(assets)},
-        ).mappings().all()
-        snapshot_rows = connection.execute(
-            text(
-                """
+                ).bindparams(bindparam("security_ids", expanding=True)),
+                {"security_ids": list(assets)},
+            )
+            .mappings()
+            .all()
+        )
+        snapshot_rows = (
+            connection.execute(
+                text(
+                    """
                 SELECT snapshot.artifact_id,snapshot.fetched_at,snapshot.as_of_at,
                        lower(coalesce(snapshot.request_parameters->>'tickers',
                                       snapshot.request_parameters->>'ticker')) AS asset_symbol,
@@ -4284,9 +5089,12 @@ def _load_product_dataset_snapshot_context(
                  WHERE input.dataset_publication_id=:dataset
                  ORDER BY input.ordinal
                 """
-            ),
-            {"dataset": header["dataset_publication_id"]},
-        ).mappings().all()
+                ),
+                {"dataset": header["dataset_publication_id"]},
+            )
+            .mappings()
+            .all()
+        )
         snapshots = _resolve_asset_snapshot_proofs(
             assets=assets,
             snapshot_rows=cast(tuple[Mapping[str, object], ...], tuple(snapshot_rows)),
@@ -4294,9 +5102,10 @@ def _load_product_dataset_snapshot_context(
                 tuple[Mapping[str, object], ...], tuple(security_identifier_rows)
             ),
         )
-        feature_rows = connection.execute(
-            text(
-                """
+        feature_rows = (
+            connection.execute(
+                text(
+                    """
                 SELECT occurrence.feature_version_id,variant.variant_key,
                        feature.artifact_id AS feature_artifact_id,
                        feature.payload_contract_version_id,
@@ -4320,23 +5129,29 @@ def _load_product_dataset_snapshot_context(
                    AND occurrence.production_kind='raw_input'
                  ORDER BY variant.variant_key
                 """
-            ),
-            {"release": header["catalog_release_id"], "graph": compiled_research_graph_id},
-        ).mappings().all()
+                ),
+                {"release": header["catalog_release_id"], "graph": compiled_research_graph_id},
+            )
+            .mappings()
+            .all()
+        )
         raw_feature_keys = {row["variant_key"] for row in feature_rows}
-        if not raw_feature_keys or not raw_feature_keys.issubset(RAW_FEATURE_KEYS) or any(
-            row["component_artifact_id"] is None
-            or not row["source_field"]
-            or not row["unit"]
-            for row in feature_rows
+        if (
+            not raw_feature_keys
+            or not raw_feature_keys.issubset(RAW_FEATURE_KEYS)
+            or any(
+                row["component_artifact_id"] is None or not row["source_field"] or not row["unit"]
+                for row in feature_rows
+            )
         ):
             raise V022RuntimeContractError(
                 "product_raw_catalog_incomplete",
                 "Compiled Graph contains no complete supported Raw Feature definition set",
             )
-        encoding = connection.execute(
-            text(
-                """
+        encoding = (
+            connection.execute(
+                text(
+                    """
                 SELECT encoding.physical_encoding_version_id,encoding.artifact_id
                   FROM data.physical_encoding_version encoding
                   JOIN workspace.v022_catalog_release_component component
@@ -4345,20 +5160,19 @@ def _load_product_dataset_snapshot_context(
                    AND component.component_kind='physical_encoding_version'
                  WHERE encoding.encoding_key=:key AND encoding.version_number=:version
                 """
-            ),
-            {
-                "release": header["catalog_release_id"],
-                "key": CANONICAL_ENCODING_KEY,
-                "version": CANONICAL_ENCODING_VERSION,
-            },
-        ).mappings().one()
+                ),
+                {
+                    "release": header["catalog_release_id"],
+                    "key": CANONICAL_ENCODING_KEY,
+                    "version": CANONICAL_ENCODING_VERSION,
+                },
+            )
+            .mappings()
+            .one()
+        )
     return _DatasetSnapshotContext(
-        compiled_execution_data_context_id=header[
-            "compiled_execution_data_context_id"
-        ],
-        execution_data_context_artifact_id=header[
-            "execution_data_context_artifact_id"
-        ],
+        compiled_execution_data_context_id=header["compiled_execution_data_context_id"],
+        execution_data_context_artifact_id=header["execution_data_context_artifact_id"],
         dataset_publication_id=header["dataset_publication_id"],
         dataset_artifact_id=header["dataset_artifact_id"],
         catalog_release_id=header["catalog_release_id"],
@@ -4383,18 +5197,14 @@ def _load_product_dataset_snapshot_context(
         coverage_start=header["input_start"],
         coverage_end=header["input_end"],
         product_input_snapshot_id=product_input_snapshot_id,
-        product_input_snapshot_artifact_id=header[
-            "product_input_snapshot_artifact_id"
-        ],
+        product_input_snapshot_artifact_id=header["product_input_snapshot_artifact_id"],
     )
 
 
 def _product_executable_assets(
     member_rows: Sequence[RowMapping | Mapping[str, object]],
 ) -> dict[uuid.UUID, tuple[uuid.UUID, str]]:
-    executable = tuple(
-        row for row in member_rows if row["is_uniformly_excluded"] is not True
-    )
+    executable = tuple(row for row in member_rows if row["is_uniformly_excluded"] is not True)
     assets = {
         cast(uuid.UUID, row["security_id"]): (
             cast(uuid.UUID, row["legacy_asset_id"]),
@@ -4419,24 +5229,28 @@ def _load_market_rows(
 ) -> tuple[RowMapping, ...]:
     legacy_ids = [item[0] for item in context.assets.values()]
     with engine.connect() as connection:
-        rows = connection.execute(
-            text(
-                """
-                SELECT asset_id,session_date,adj_close,close_raw,volume_raw
+        rows = (
+            connection.execute(
+                text(
+                    """
+                SELECT asset_id,session_date,close_adj,close_raw,volume_raw
                   FROM data.daily_bar
                  WHERE dataset_publication_id=:dataset
                    AND asset_id IN :asset_ids
                    AND session_date BETWEEN :start AND :end
                  ORDER BY session_date,asset_id
                 """
-            ).bindparams(bindparam("asset_ids", expanding=True)),
-            {
-                "dataset": context.dataset_publication_id,
-                "asset_ids": legacy_ids,
-                "start": requested_start,
-                "end": requested_end,
-            },
-        ).mappings().all()
+                ).bindparams(bindparam("asset_ids", expanding=True)),
+                {
+                    "dataset": context.dataset_publication_id,
+                    "asset_ids": legacy_ids,
+                    "start": requested_start,
+                    "end": requested_end,
+                },
+            )
+            .mappings()
+            .all()
+        )
     if (
         not rows
         or {row["asset_id"] for row in rows} != set(legacy_ids)
@@ -4455,6 +5269,7 @@ def _iter_market_rows(
     context: _DatasetSnapshotContext,
     requested_start: date,
     requested_end: date,
+    source_fields: frozenset[str] = frozenset({"close_adj", "close_raw", "volume_raw"}),
     batch_rows: int = 50_000,
     require_all_assets: bool = True,
 ) -> Iterator[RowMapping]:
@@ -4462,17 +5277,21 @@ def _iter_market_rows(
 
     if batch_rows <= 0:
         raise ValueError("batch_rows must be positive")
+    supported_fields = {item[0] for item in RAW_DATA_FIELDS.values()}
+    if not source_fields or not source_fields.issubset(supported_fields):
+        raise ValueError("source_fields must be a nonempty supported market field set")
     legacy_ids = [item[0] for item in context.assets.values()]
     observed_assets: set[uuid.UUID] = set()
     observed = 0
+    selected_fields = ",".join(sorted(source_fields))
     statement = text(
-        """
-        SELECT asset_id,session_date,adj_close,close_raw,volume_raw
+        f"""
+        SELECT asset_id,session_date,{selected_fields}
           FROM data.daily_bar
          WHERE dataset_publication_id=:dataset
            AND asset_id IN :asset_ids
            AND session_date BETWEEN :start AND :end
-         ORDER BY session_date,asset_id
+         ORDER BY asset_id,session_date
         """
     ).bindparams(bindparam("asset_ids", expanding=True))
     with engine.connect() as connection:
@@ -4517,6 +5336,18 @@ def _prepare_raw_payload(
     feature: _RawFeatureContext,
     rows: tuple[RowMapping, ...],
 ) -> _PreparedRawPayload:
+    try:
+        physical_source_field, physical_unit = RAW_DATA_FIELDS[feature.feature_variant_key]
+    except KeyError as error:
+        raise V022RuntimeContractError(
+            "raw_feature_physical_mapping_missing",
+            "Raw Feature has no frozen physical market-field mapping",
+        ) from error
+    if feature.unit != physical_unit:
+        raise V022RuntimeContractError(
+            "raw_feature_physical_unit_mismatch",
+            "Raw Feature unit differs from its frozen physical market-field mapping",
+        )
     security_by_legacy = {
         legacy_id: (security_id, asset_key)
         for security_id, (legacy_id, asset_key) in context.assets.items()
@@ -4528,7 +5359,7 @@ def _prepare_raw_payload(
                     asset_id=security_by_legacy[row["asset_id"]][0],
                     asset_key=security_by_legacy[row["asset_id"]][1],
                     session_date=row["session_date"],
-                    value=Decimal(row[feature.source_field]),
+                    value=Decimal(row[physical_source_field]),
                     known_at=context.session_closes[row["session_date"]],
                     vintage_id=str(context.dataset_publication_id),
                     unit=feature.unit,
@@ -4544,6 +5375,9 @@ def _prepare_raw_payload(
     known_at = tuple(item.known_at.astimezone(UTC) for item in points)
     snapshot_semantics: dict[str, object] = {
         "semantic_mode": SNAPSHOT_SEMANTIC_MODE,
+        "raw_materialization_version": RAW_MATERIALIZATION_VERSION,
+        "catalog_source_field": feature.source_field,
+        "physical_source_field": physical_source_field,
         "known_at_rule": "xnys_session_close_at_utc",
         "input_revision_rule": "dataset_publication_id",
         "price_basis": "back_adjusted",
@@ -4567,13 +5401,9 @@ def _prepare_raw_payload(
                 "processing_calculation_context_missing",
                 "Research Raw preparation requires a Calculation Context",
             )
-        snapshot_semantics["calculation_context_id"] = str(
-            context.calculation_context_id
-        )
+        snapshot_semantics["calculation_context_id"] = str(context.calculation_context_id)
     else:
-        snapshot_semantics["product_input_snapshot_id"] = str(
-            context.product_input_snapshot_id
-        )
+        snapshot_semantics["product_input_snapshot_id"] = str(context.product_input_snapshot_id)
         snapshot_semantics["calculation_definition_context_id"] = str(
             context.compiled_execution_data_context_id
         )
@@ -4670,12 +5500,18 @@ def _write_raw_payload(
     connection.execute(
         text(
             """
-            INSERT INTO data.payload_object (
+            INSERT INTO data.payload_object AS existing (
               payload_object_id,object_content_hash,storage_uri,byte_size,
               object_state,verification_status,verified_at
             ) VALUES (
               :id,:hash,:uri,:bytes,'published','verified',:verified_at
-            ) ON CONFLICT (object_content_hash) DO NOTHING
+            ) ON CONFLICT (object_content_hash) DO UPDATE SET
+              object_state='published',verification_status='verified',
+              verified_at=EXCLUDED.verified_at,last_marked_at=now()
+            WHERE existing.payload_object_id=EXCLUDED.payload_object_id
+              AND existing.storage_uri=EXCLUDED.storage_uri
+              AND existing.byte_size=EXCLUDED.byte_size
+              AND existing.object_state IN ('deleting','deleted','quarantined')
             """
         ),
         {

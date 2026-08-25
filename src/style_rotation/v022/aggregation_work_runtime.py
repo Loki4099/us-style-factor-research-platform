@@ -305,12 +305,14 @@ class VerifiedSignalManifestReader:
             contents = tuple(
                 self._read_verified_object(row) for row in selected_partitions
             )
+            tables = tuple(
+                _read_final_signal_table(content, row["file_extension"])
+                for row, content in zip(selected_partitions, contents, strict=True)
+            )
             asset_ids = {
                 asset_id
-                for row, content in zip(selected_partitions, contents, strict=True)
-                for asset_id in _parquet_asset_ids(
-                    content, row["file_extension"]
-                )
+                for table in tables
+                for asset_id in _table_asset_ids(table)
             }
             _validate_manifest_catalog_membership(
                 connection,
@@ -326,17 +328,16 @@ class VerifiedSignalManifestReader:
             else:
                 validate_asset_context_subset(asset_ids, allowed_asset_keys)
         points: list[SignalManifestPoint] = []
-        for row, content in zip(selected_partitions, contents, strict=True):
-            partition_points = parse_final_signal_numeric_parquet(
-                content, allowed_asset_keys, decision_dates=decision_dates
+        for row, table in zip(selected_partitions, tables, strict=True):
+            partition_points = _parse_final_signal_numeric_table(
+                table, allowed_asset_keys, decision_dates=decision_dates
             )
             if decision_dates is None:
                 _validate_partition_coverage(row, partition_points)
                 partition_row_count = len(partition_points)
             else:
-                partition_row_count, partition_dates = _parquet_date_coverage(
-                    content, "decision_date"
-                )
+                partition_row_count = table.num_rows
+                partition_dates = _table_dates(table, "decision_date")
                 if (
                     row["row_or_item_count"] != partition_row_count
                     or row["coverage_document"]
@@ -488,13 +489,33 @@ def parse_final_signal_numeric_parquet(
     *,
     decision_dates: frozenset[date] | None = None,
 ) -> tuple[SignalManifestPoint, ...]:
+    table = _read_final_signal_table(content, "parquet")
+    return _parse_final_signal_numeric_table(
+        table, asset_keys, decision_dates=decision_dates
+    )
+
+
+def _read_final_signal_table(content: bytes, file_extension: str) -> pa.Table:
+    if file_extension != "parquet":
+        raise V022RuntimeContractError(
+            "aggregation_payload_encoding_unsupported",
+            "Aggregation runtime supports canonical Parquet only",
+        )
     try:
-        table = pq.read_table(io.BytesIO(content))
+        return pq.read_table(io.BytesIO(content))
     except Exception as error:
         raise V022RuntimeDataError(
             "aggregation_payload_not_parquet",
             "Aggregation input is not readable canonical Parquet",
         ) from error
+
+
+def _parse_final_signal_numeric_table(
+    table: pa.Table,
+    asset_keys: Mapping[uuid.UUID, str],
+    *,
+    decision_dates: frozenset[date] | None = None,
+) -> tuple[SignalManifestPoint, ...]:
     if tuple(table.column_names) != OUTPUT_COLUMNS:
         raise V022RuntimeContractError(
             "aggregation_payload_schema_mismatch",
@@ -711,16 +732,16 @@ def _validate_native_recipe(
 def _execute_native_recipe(
     recipe: Mapping[str, object],
     inputs: tuple[VerifiedAggregationInput, ...],
-    indexed: tuple[dict[tuple[date, uuid.UUID], SignalManifestPoint], ...],
-    complete: set[tuple[date, uuid.UUID]],
+    complete_indices: tuple[int, ...],
 ) -> dict[tuple[date, uuid.UUID], Decimal]:
-    by_feature = {
-        input_.feature_variant_key: points
-        for input_, points in zip(inputs, indexed, strict=True)
-    }
+    by_feature = {input_.feature_variant_key: input_ for input_ in inputs}
     dimensions_document = cast(list[dict[str, object]], recipe["dimensions"])
     output: dict[tuple[date, uuid.UUID], Decimal] = {}
-    for identity in complete:
+    for index in complete_indices:
+        identity = (
+            inputs[0].points[index].decision_date,
+            inputs[0].points[index].asset_id,
+        )
         dimensions: list[AggregationDimension] = []
         for dimension in dimensions_document:
             components = cast(list[dict[str, object]], dimension["components"])
@@ -733,7 +754,7 @@ def _execute_native_recipe(
                             input_key=cast(str, component["feature_key"]),
                             value=by_feature[
                                 cast(str, component["feature_key"])
-                            ][identity].signal_value,
+                            ].points[index].signal_value,
                             weight=Decimal(
                                 cast(str, component["component_weight"])
                             ),
@@ -783,23 +804,22 @@ def execute_verified_aggregation(
             "aggregation_input_occurrence_duplicate",
             "Aggregation inputs must bind unique compiled Stage 3 occurrences",
         )
-    indexed = tuple(
-        {
-            (point.decision_date, point.asset_id): point
-            for point in item.points
-        }
-        for item in inputs
+    identities = tuple(
+        (point.decision_date, point.asset_id) for point in inputs[0].points
     )
-    if any(len(points) != len(item.points) for points, item in zip(indexed, inputs, strict=True)):
+    if len(set(identities)) != len(identities):
         raise V022RuntimeDataError(
             "aggregation_input_duplicate_point",
             "Aggregation input contains duplicate decision-date Asset identities",
         )
-    identities = set(indexed[0])
-    if not identities or any(set(item) != identities for item in indexed[1:]):
+    if not identities or any(
+        tuple((point.decision_date, point.asset_id) for point in item.points)
+        != identities
+        for item in inputs[1:]
+    ):
         raise V022RuntimeDataError(
             "aggregation_input_panel_mismatch",
-            "Aggregation inputs must reproduce one exact decision-date Asset panel",
+            "Aggregation inputs must reproduce one canonical decision-date Asset matrix",
         )
     if family_key == "single_signal_identity" and len(inputs) != 1:
         raise V022RuntimeContractError(
@@ -836,22 +856,24 @@ def execute_verified_aggregation(
             f"Unsupported deterministic Aggregation Family: {family_key}",
         )
 
-    complete = {
-        identity
-        for identity in identities
-        if all(item[identity].signal_value is not None for item in indexed)
-    }
+    complete_indices = tuple(
+        index
+        for index in range(len(identities))
+        if all(item.points[index].signal_value is not None for item in inputs)
+    )
+    complete = {identities[index] for index in complete_indices}
     calculated: dict[tuple[date, uuid.UUID], Decimal] = {}
     if native_recipe is not None and complete:
-        calculated = _execute_native_recipe(
-            native_recipe, inputs, indexed, complete
-        )
+        calculated = _execute_native_recipe(native_recipe, inputs, complete_indices)
     elif recipe is not None and complete:
         assert recipe_resolver is not None
-        calculated = _execute_frozen_recipe(recipe_resolver, recipe, inputs, indexed, complete)
+        calculated = _execute_frozen_recipe(
+            recipe_resolver, recipe, inputs, complete_indices
+        )
     elif recipe is None:
-        for identity in complete:
-            values = tuple(item[identity].signal_value for item in indexed)
+        for index in complete_indices:
+            identity = identities[index]
+            values = tuple(item.points[index].signal_value for item in inputs)
             dimensions = (
                 AggregationDimension(
                     "flat",
@@ -875,8 +897,8 @@ def execute_verified_aggregation(
             calculated[identity] = value
 
     output: list[AggregationOutputPoint] = []
-    for identity in sorted(identities, key=lambda item: (item[0], str(item[1]))):
-        source_points = tuple(item[identity] for item in indexed)
+    for index, identity in enumerate(identities):
+        source_points = tuple(item.points[index] for item in inputs)
         if len({item.asset_key for item in source_points}) != 1:
             raise V022RuntimeDataError(
                 "aggregation_asset_key_drift",
@@ -1003,13 +1025,16 @@ def _execute_frozen_recipe(
     resolver: FrozenAggregationRecipeResolver,
     record: Mapping[str, Any],
     inputs: tuple[VerifiedAggregationInput, ...],
-    indexed: tuple[dict[tuple[date, uuid.UUID], SignalManifestPoint], ...],
-    complete: set[tuple[date, uuid.UUID]],
+    complete_indices: tuple[int, ...],
 ) -> dict[tuple[date, uuid.UUID], Decimal]:
     recipe = record["legacy_recipe"]
-    by_variant = {
-        input_.feature_variant_key: (input_, points)
-        for input_, points in zip(inputs, indexed, strict=True)
+    by_variant = {input_.feature_variant_key: input_ for input_ in inputs}
+    complete = {
+        (
+            inputs[0].points[index].decision_date,
+            inputs[0].points[index].asset_id,
+        )
+        for index in complete_indices
     }
     signal_points: dict[str, tuple[AggregationSignalPoint, ...]] = {}
     used_variants: set[str] = set()
@@ -1023,15 +1048,15 @@ def _execute_frozen_recipe(
                     "Frozen recipe does not map one unique selected input per component",
                 )
             used_variants.add(variant_key)
-            _, points = by_variant[variant_key]
+            input_ = by_variant[variant_key]
             signal_points[legacy_key] = tuple(
                 AggregationSignalPoint(
-                    asset_id=points[identity].asset_id,
-                    asset_key=points[identity].asset_key,
-                    observation_date=points[identity].decision_date,
-                    score=cast(Decimal, points[identity].signal_value),
+                    asset_id=input_.points[index].asset_id,
+                    asset_key=input_.points[index].asset_key,
+                    observation_date=input_.points[index].decision_date,
+                    score=cast(Decimal, input_.points[index].signal_value),
                 )
-                for identity in sorted(complete, key=lambda item: (item[0], str(item[1])))
+                for index in complete_indices
             )
     if used_variants != set(by_variant):
         raise V022RuntimeContractError(
@@ -1271,14 +1296,8 @@ def _partition_coverage(row: RowMapping) -> tuple[date, date, int]:
     return start, end, session_count
 
 
-def _parquet_asset_ids(content: bytes, file_extension: str) -> set[uuid.UUID]:
-    if file_extension != "parquet":
-        raise V022RuntimeContractError(
-            "aggregation_payload_encoding_unsupported",
-            "Aggregation runtime supports canonical Parquet only",
-        )
+def _table_asset_ids(table: pa.Table) -> set[uuid.UUID]:
     try:
-        table = pq.read_table(io.BytesIO(content), columns=["asset_id"])
         return {
             uuid.UUID(str(value.as_py()))
             for value in pc.unique(table.column("asset_id"))
@@ -1290,11 +1309,12 @@ def _parquet_asset_ids(content: bytes, file_extension: str) -> set[uuid.UUID]:
         ) from error
 
 
-def _parquet_date_coverage(content: bytes, column_name: str) -> tuple[int, set[date]]:
+def _table_dates(table: pa.Table, column_name: str) -> set[date]:
     try:
-        table = pq.read_table(io.BytesIO(content), columns=[column_name])
-        dates = {cast(date, value.as_py()) for value in pc.unique(table.column(column_name))}
-        return table.num_rows, dates
+        return {
+            cast(date, value.as_py())
+            for value in pc.unique(table.column(column_name))
+        }
     except Exception as error:
         raise V022RuntimeDataError(
             "aggregation_payload_coverage_scan_failed",
@@ -2712,13 +2732,19 @@ def _write_aggregation_manifest(
     connection.execute(
         text(
             """
-            INSERT INTO data.payload_object (
+            INSERT INTO data.payload_object AS existing (
               payload_object_id,object_content_hash,storage_uri,byte_size,
               object_state,verification_status,verified_at
             ) VALUES (
               :id,:content_hash,:storage_uri,:byte_size,
               'published','verified',:verified_at
-            ) ON CONFLICT (object_content_hash) DO NOTHING
+            ) ON CONFLICT (object_content_hash) DO UPDATE SET
+              object_state='published',verification_status='verified',
+              verified_at=EXCLUDED.verified_at,last_marked_at=now()
+            WHERE existing.payload_object_id=EXCLUDED.payload_object_id
+              AND existing.storage_uri=EXCLUDED.storage_uri
+              AND existing.byte_size=EXCLUDED.byte_size
+              AND existing.object_state IN ('deleting','deleted','quarantined')
             """
         ),
         {

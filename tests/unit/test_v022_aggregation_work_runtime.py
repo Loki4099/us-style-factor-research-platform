@@ -12,6 +12,7 @@ import pyarrow as pa  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
 import pytest
 
+from style_rotation.v022 import aggregation_work_runtime as aggregation_runtime
 from style_rotation.v022.aggregation_work_runtime import (
     AggregationOutputPoint,
     FrozenAggregationRecipeResolver,
@@ -160,6 +161,52 @@ def test_final_signal_parquet_round_trip_is_canonical_and_deterministic() -> Non
     assert all(item.known_at == KNOWN_AT for item in restored)
 
 
+def test_one_decoded_arrow_table_serves_asset_date_schema_and_point_checks(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    points = tuple(
+        AggregationOutputPoint(
+            asset_id=asset_id,
+            asset_key=asset_key,
+            decision_date=DECISION_DATE,
+            signal_value=Decimal(index).quantize(Decimal("1e-18")),
+            known_at=KNOWN_AT,
+            input_revision=f"revision-{index}",
+            missing_reason=None,
+        )
+        for index, (asset_id, asset_key) in enumerate(sorted(ASSETS), 1)
+    )
+    content = encode_final_signal_numeric_parquet(points)
+    original = aggregation_runtime.pq.read_table
+    decode_count = 0
+
+    def counted_read(*args: Any, **kwargs: Any) -> pa.Table:
+        nonlocal decode_count
+        decode_count += 1
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(aggregation_runtime.pq, "read_table", counted_read)
+    table = aggregation_runtime._read_final_signal_table(content, "parquet")
+
+    assert aggregation_runtime._table_asset_ids(table) == set(dict(ASSETS))
+    assert aggregation_runtime._table_dates(table, "decision_date") == {DECISION_DATE}
+    assert aggregation_runtime._parse_final_signal_numeric_table(
+        table, dict(ASSETS)
+    ) == tuple(
+        SignalManifestPoint(
+            item.asset_id,
+            item.asset_key,
+            item.decision_date,
+            item.signal_value,
+            item.known_at,
+            item.input_revision,
+            item.missing_reason,
+        )
+        for item in points
+    )
+    assert decode_count == 1
+
+
 def test_final_signal_parser_filters_before_python_rows_and_requires_exact_dates() -> None:
     next_date = DECISION_DATE + timedelta(days=1)
     points = tuple(
@@ -273,6 +320,72 @@ def test_flat_equal_runtime_preserves_missingness_and_maximum_known_at() -> None
     assert by_asset[ASSETS[-1][0]].missing_reason == "aggregation_input_missing"
     assert all(item.known_at == second_known_at for item in calculation.points)
     assert len({item.input_revision for item in calculation.points}) == 3
+
+
+def test_single_signal_identity_preserves_q18_values_and_missingness() -> None:
+    source = _input(
+        "identity_signal",
+        0,
+        (
+            (Decimal("0.123456789012345678"), KNOWN_AT, None),
+            (Decimal("-0.500000000000000000"), KNOWN_AT, None),
+            (None, KNOWN_AT, "source_missing"),
+        ),
+    )
+
+    calculation = execute_verified_aggregation(
+        family_key="single_signal_identity",
+        parameter_preset_key=None,
+        inputs=(source,),
+    )
+
+    assert [point.signal_value for point in calculation.points] == [
+        Decimal("0.123456789012345678"),
+        Decimal("-0.500000000000000000"),
+        None,
+    ]
+    assert calculation.points[-1].missing_reason == "aggregation_input_missing"
+
+
+def test_directional_vote_golden_preserves_sign_and_complete_case_missingness() -> None:
+    document = json.loads(REGISTRY.read_text(encoding="utf-8"))
+    record = next(
+        item
+        for item in document["records"]
+        if item["mapping"]["family_key"] == "directional_weighted_vote"
+        and item["mapping"]["parameter_preset_key"] == "legacy_equal_vote_v1"
+    )
+    mapping = record["mapping"]
+    inputs = tuple(
+        _input(
+            variant_key,
+            ordinal,
+            (
+                (Decimal("0.25"), KNOWN_AT, None),
+                (Decimal("-0.25"), KNOWN_AT, None),
+                (
+                    None if ordinal == 0 else Decimal("0.25"),
+                    KNOWN_AT,
+                    "source_missing" if ordinal == 0 else None,
+                ),
+            ),
+        )
+        for ordinal, variant_key in enumerate(mapping["input_signal_variant_keys"])
+    )
+
+    calculation = execute_verified_aggregation(
+        family_key=mapping["family_key"],
+        parameter_preset_key=mapping["parameter_preset_key"],
+        inputs=inputs,
+        recipe_resolver=FrozenAggregationRecipeResolver.from_path(REGISTRY),
+    )
+
+    assert [point.signal_value for point in calculation.points] == [
+        Decimal("1.000000000000000000"),
+        Decimal("-1.000000000000000000"),
+        None,
+    ]
+    assert calculation.points[-1].missing_reason == "aggregation_input_missing"
 
 
 def test_runtime_rejects_a_nonidentical_ordered_input_panel() -> None:

@@ -8,7 +8,10 @@ from decimal import Decimal
 import pytest
 
 from style_rotation.v022.linear_trainable_aggregation import (
+    FittedFoldState,
+    OofPredictionPoint,
     OrdinaryLeastSquaresAdapter,
+    RestoredFoldCheckpoint,
     RidgeRegressionAdapter,
     run_strict_oof_predictions,
 )
@@ -48,9 +51,7 @@ def test_ridge_shrinks_coefficients_without_penalizing_intercept() -> None:
         _row(index, Decimal(index), Decimal(0), Decimal(10 + 3 * index), one_feature=True)
         for index in range(-4, 5)
     )
-    ols = OrdinaryLeastSquaresAdapter().fit(
-        rows, feature_schema=schema, seed=0, hyperparameters={}
-    )
+    ols = OrdinaryLeastSquaresAdapter().fit(rows, feature_schema=schema, seed=0, hyperparameters={})
     ridge = RidgeRegressionAdapter().fit(
         rows, feature_schema=schema, seed=0, hyperparameters={"alpha": Decimal("100")}
     )
@@ -80,9 +81,26 @@ def test_strict_oof_fits_only_train_rows_and_rank_centers_each_prediction_date()
         WalkForwardFold(0, dates[:4], dates[4:5], dates[5:7], "a" * 64),
         WalkForwardFold(1, dates[:6], dates[6:7], dates[7:8], "b" * 64),
     )
+    checkpoints: list[tuple[int, tuple[int, ...]]] = []
+
+    def checkpoint(
+        fitted: FittedFoldState,
+        predictions: tuple[OofPredictionPoint, ...],
+    ) -> None:
+        checkpoints.append(
+            (
+                fitted.fold_ordinal,
+                tuple(point.fold_ordinal for point in predictions),
+            )
+        )
 
     result = run_strict_oof_predictions(
-        OrdinaryLeastSquaresAdapter(), matrix, folds, hyperparameters={}, seed=11
+        OrdinaryLeastSquaresAdapter(),
+        matrix,
+        folds,
+        hyperparameters={},
+        seed=11,
+        fold_checkpoint_sink=checkpoint,
     )
 
     assert {point.decision_date for point in result.predictions} == set(dates[5:])
@@ -99,6 +117,27 @@ def test_strict_oof_fits_only_train_rows_and_rank_centers_each_prediction_date()
             "s3": Decimal("1.000000000000000000"),
         }
     assert len(result.fingerprint) == 64
+    assert checkpoints == [(0, (0,) * 6), (1, (1,) * 3)]
+
+    resumed_emissions: list[int] = []
+    resumed = run_strict_oof_predictions(
+        OrdinaryLeastSquaresAdapter(),
+        matrix,
+        folds,
+        hyperparameters={},
+        seed=11,
+        restored_checkpoints=(
+            RestoredFoldCheckpoint(
+                result.fitted_folds[0],
+                tuple(point for point in result.predictions if point.fold_ordinal == 0),
+            ),
+        ),
+        fold_checkpoint_sink=lambda fitted, _points: resumed_emissions.append(fitted.fold_ordinal),
+    )
+
+    assert resumed_emissions == [1]
+    assert resumed == result
+    assert resumed.fingerprint == result.fingerprint
 
 
 def test_strict_oof_rejects_a_training_label_not_known_before_validation() -> None:

@@ -42,6 +42,7 @@ class V022ReleaseControlResponse(ApiModel):
     shadow_runtime_allowed: bool
     v021_research_creation_allowed: bool
     v022_explicit_creation_allowed: bool
+    workspace_compatibility_epoch: str = "v0.23-research-workspace-3"
 
 
 class SessionContextResponse(ApiModel):
@@ -994,6 +995,7 @@ class AssetDataExportPreviewRequest(ApiModel):
     graph_draft_id: UUID
     graph_draft_revision: int = Field(ge=1)
     export_format: Literal["parquet", "csv"] = "parquet"
+    export_scope: Literal["saved_universe", "full_experiment_dataset"] = "saved_universe"
     start_date: date | None = None
     end_date: date | None = None
     fields: list[str] = Field(
@@ -1362,6 +1364,7 @@ class GraphSuiteStatusResponse(ApiModel):
     terminal: int = Field(ge=0)
     complete: bool
     status_counts: dict[str, int]
+    failure_details: dict[str, Any] | None = None
     suite_mode: Literal["exploratory"] = "exploratory"
 
 
@@ -1397,6 +1400,7 @@ class GraphSuiteSummary(ApiModel):
     terminal: int = Field(ge=0)
     complete: bool
     status_counts: dict[str, int]
+    failure_details: dict[str, Any] | None = None
     strategy_branch_count: int = Field(ge=1)
     backtest_cell_count: int = Field(ge=1)
     suite_mode: Literal["exploratory"] = "exploratory"

@@ -20,8 +20,8 @@ from style_rotation.v022.suite_runtime_worker import SuiteRuntimeWorker
 from style_rotation.v022.workspace_view import representative_workspace_service
 
 ACTOR = "codex-v023-etf-acceptance"
-REGISTRY_VERSION = "0.23.3"
-SMOKE_VERSION = 14
+REGISTRY_VERSION = "0.23.4"
+SMOKE_VERSION = 19
 
 
 def main() -> int:
@@ -48,7 +48,8 @@ def main() -> int:
                 draft.graph_draft_id, actor_key=ACTOR
             )
             if compiled is None:
-                draft = _configure(engine, draft_service, draft)
+                if draft.revision <= 1:
+                    draft = _configure(engine, draft_service, draft)
                 compiled = draft_service.compile(
                     draft.graph_draft_id,
                     expected_revision=draft.revision,

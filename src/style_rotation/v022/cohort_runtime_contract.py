@@ -111,6 +111,7 @@ class CohortRuntimeContractService:
         evaluation_cohort_version_id: uuid.UUID,
         dataset_gate_assessment_id: uuid.UUID,
         created_by: str,
+        deterministic_artifact_id: bool = False,
     ) -> CohortRuntimeContractPublication:
         if not created_by.strip():
             raise ValueError("Cohort runtime contract creator is blank")
@@ -191,6 +192,7 @@ class CohortRuntimeContractService:
             dependencies=tuple(dependencies),
             reason=f"publish M106 Cohort runtime contract for {evaluation_cohort_version_id}",
             draft_writer=write,
+            deterministic_artifact_id=deterministic_artifact_id,
         )
         if publication.reused:
             with self._engine.connect() as connection:

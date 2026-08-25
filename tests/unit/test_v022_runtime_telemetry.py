@@ -59,6 +59,23 @@ def test_runtime_span_records_failure_without_swallowing_it(tmp_path: Path) -> N
     assert failed["details"] == {"error_type": "ValueError", "message": "broken"}
 
 
+def test_runtime_span_emits_progress_for_long_running_work(tmp_path: Path) -> None:
+    path = tmp_path / "runtime.jsonl"
+    telemetry = LocalRuntimeTelemetry(
+        path, sample_seconds=0.005, progress_seconds=0.01
+    )
+
+    with telemetry.span(
+        RuntimeTelemetryIdentity(worker_key="worker-a", stage="aggregation")
+    ):
+        time.sleep(0.03)
+
+    progress = [item for item in _documents(path) if item["event_kind"] == "progress"]
+    assert progress
+    assert all(int(item["wall_time_ms"]) >= 0 for item in progress)
+    assert all(int(item["cpu_time_ms"]) >= 0 for item in progress)
+
+
 def test_periodic_lease_heartbeat_renews_and_stops_cleanly() -> None:
     renewals: list[int] = []
 

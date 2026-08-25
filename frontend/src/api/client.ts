@@ -234,10 +234,11 @@ export const api = {
   }),
   createGraphDraft: async (input: {
     idempotencyKey: string;
+    draftKey?: string;
     frequency?: "weekly" | "monthly";
   }) => postJson<GraphDraftSnapshotResponse>("/api/v2/workspace/graph-drafts", {
     researcher_key: await authenticatedActorKey(),
-    draft_key: "browser_default_v1",
+    draft_key: input.draftKey ?? "browser_default_v1",
     name: "v0.22 Graph Workspace",
     idempotency_key: input.idempotencyKey,
     frequency: input.frequency ?? "weekly",
@@ -464,6 +465,7 @@ export const api = {
     graphDraftId: string;
     graphDraftRevision: number;
     exportFormat: "parquet" | "csv";
+    exportScope?: "saved_universe" | "full_experiment_dataset";
     startDate?: string;
     endDate?: string;
   }) => postJson<AssetDataExportPreviewResponse>(
@@ -473,6 +475,7 @@ export const api = {
       graph_draft_id: input.graphDraftId,
       graph_draft_revision: input.graphDraftRevision,
       export_format: input.exportFormat,
+      export_scope: input.exportScope ?? "saved_universe",
       start_date: input.startDate ?? null,
       end_date: input.endDate ?? null,
     },
@@ -481,6 +484,7 @@ export const api = {
     graphDraftId: string;
     graphDraftRevision: number;
     exportFormat: "parquet" | "csv";
+    exportScope?: "saved_universe" | "full_experiment_dataset";
     startDate?: string;
     endDate?: string;
   }) => postJson<AssetDataExportJobResponse>(
@@ -490,6 +494,7 @@ export const api = {
       graph_draft_id: input.graphDraftId,
       graph_draft_revision: input.graphDraftRevision,
       export_format: input.exportFormat,
+      export_scope: input.exportScope ?? "saved_universe",
       start_date: input.startDate ?? null,
       end_date: input.endDate ?? null,
     },

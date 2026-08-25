@@ -27,7 +27,6 @@ from style_rotation.v022.workspace_context import (
     CANONICAL_MARKET_INPUT,
     UNCONFIGURED_ASSET_CONTEXT_KEY,
     GraphWorkspaceContextResolver,
-    complete_workspace_identity_for_registry,
     require_active_v022_workspace_identity,
     unconfigured_workspace_context,
 )
@@ -1185,16 +1184,8 @@ class GraphDraftService:
                 raw_ids = event.get("security_ids")
                 if not isinstance(raw_ids, list):
                     raise ValueError("Asset Selection requires a Security id list")
-                asset_registry_release_id = current.asset_context.get(
-                    "asset_registry_release_id"
-                )
-                if asset_registry_release_id is None:
-                    asset_registry_release_id = self._asset_registry_release_id_for_selection(
-                        connection, tuple(raw_ids)
-                    )
-                next_context = self._context_resolver.resolve_explicit_selection(
+                next_context = self._context_resolver.resolve_explicit_selection_for_securities(
                     connection,
-                    asset_registry_release_id=uuid.UUID(str(asset_registry_release_id)),
                     security_ids=tuple(raw_ids),
                     data_input_keys=(CANONICAL_MARKET_INPUT,),
                     created_by=actor_key,
@@ -2239,41 +2230,6 @@ class GraphDraftService:
         return require_active_v022_workspace_identity(
             connection
         ).asset_registry_release_id
-
-    @staticmethod
-    def _asset_registry_release_id_for_selection(
-        connection: Connection, security_ids: tuple[Any, ...]
-    ) -> uuid.UUID:
-        parsed = tuple(uuid.UUID(str(item)) for item in security_ids)
-        if len(parsed) != len(set(parsed)) or len(parsed) < 2:
-            raise ValueError("Asset Selection requires at least two unique Securities")
-        candidates = connection.execute(
-            text(
-                """
-                SELECT release.asset_registry_release_id,release.version_number
-                  FROM catalog.asset_registry_release release
-                  JOIN lineage.artifact artifact ON artifact.artifact_id=release.artifact_id
-                   AND artifact.status='published'
-                  JOIN catalog.security_profile profile
-                    ON profile.asset_registry_release_id=release.asset_registry_release_id
-                 WHERE profile.security_id=ANY(:security_ids)
-                 GROUP BY release.asset_registry_release_id,release.version_number
-                HAVING count(DISTINCT profile.security_id)=:security_count
-                 ORDER BY release.version_number DESC,release.asset_registry_release_id
-                """
-            ),
-            {"security_ids": list(parsed), "security_count": len(parsed)},
-        ).all()
-        for registry_id, _version in candidates:
-            try:
-                complete_workspace_identity_for_registry(connection, registry_id)
-            except LookupError:
-                continue
-            return cast(uuid.UUID, registry_id)
-        raise LookupError(
-            "No complete published Registry/Dataset/Gate/runtime environment covers "
-            "every selected Security"
-        )
 
     @staticmethod
     def _insert_event(

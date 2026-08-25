@@ -1,0 +1,46 @@
+{
+  "contract_version": "v0.23.etf_identity_evidence.v1",
+  "retrieved_on": "2026-08-24",
+  "market_data_downloaded": false,
+  "members": [
+    {
+      "symbol": "QQQ",
+      "name": "Invesco QQQ Trust, Series 1",
+      "security_id": "bba8806c-ef56-47b8-821c-9ef3c004e9bb",
+      "ticker": "QQQ",
+      "mic": "XNAS",
+      "currency": "USD",
+      "listing_date": "1999-03-10",
+      "status": "active",
+      "subtype": "broad_market",
+      "cusip": "46090E103",
+      "isin": "US46090E1038",
+      "sec_cik": "0001067839",
+      "sources": [
+        "https://www.sec.gov/edgar/browse/?CIK=0001067839",
+        "https://www.sec.gov/Archives/edgar/data/1067839/000110465925123273/tm2529177d1_485bpos.htm",
+        "https://www.invesco.com/us/financial-products/etfs/product-detail?audienceType=investors&productId=QQQ&ticker=QQQ"
+      ]
+    },
+    {
+      "symbol": "RSP",
+      "name": "Invesco S&P 500 Equal Weight ETF",
+      "security_id": "6ec7ff5b-14c9-452e-a66a-48b9f7386d50",
+      "ticker": "RSP",
+      "mic": "ARCX",
+      "currency": "USD",
+      "listing_date": "2003-04-24",
+      "status": "active",
+      "subtype": "broad_market",
+      "cusip": "46137V357",
+      "isin": "US46137V3574",
+      "sec_cik": "0001209466",
+      "sec_class_contract_id": "C000197628",
+      "sources": [
+        "https://www.sec.gov/Archives/edgar/data/1209466/000119312526265014/0001193125-26-265014-index.htm",
+        "https://www.sec.gov/Archives/edgar/data/1209466/000119312524208161/d752493d497k.htm",
+        "https://www.invesco.com/us/financial-products/etfs/product-detail?audienceType=Investor&ticker=RSP"
+      ]
+    }
+  ]
+}

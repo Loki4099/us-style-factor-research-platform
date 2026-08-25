@@ -17,6 +17,7 @@ from style_rotation.v022.mutation_admission import (
     decide_mutation_admission,
 )
 from style_rotation.v022.suite_runtime_commands import GraphSuiteResultsNotReady
+from style_rotation.v022.workspace_context import AssetSelectionRejected
 
 
 def test_mutation_admission_matrix_matches_cutover_contract() -> None:
@@ -298,6 +299,17 @@ class _GraphDrafts:
         return object()
 
 
+class _RejectingAssetGraphDrafts(_GraphDrafts):
+    def apply_event(self, graph_draft_id: uuid.UUID, **kwargs: object) -> object:
+        assert graph_draft_id == self.draft_id
+        assert kwargs["event_type"] == "set_asset_selection"
+        raise AssetSelectionRejected(
+            "asset_selection_mixed_group",
+            "Stock/ADR and ETF/ETP candidates cannot be mixed in one research.",
+            details={"selection_groups": ["fund", "stock"]},
+        )
+
+
 def _selection() -> dict[str, object]:
     return {
         "frequency": "weekly",
@@ -378,6 +390,39 @@ def test_graph_suite_results_not_ready_is_a_structured_conflict() -> None:
             "status=not_started, terminal=0/0"
         ),
         "details": {"status": "not_started", "total": 0, "terminal": 0},
+    }
+
+
+def test_asset_selection_rejection_is_a_structured_unprocessable_response() -> None:
+    drafts = _RejectingAssetGraphDrafts(replay=False)
+    client = TestClient(
+        create_app(
+            _Reader(),
+            graph_drafts=drafts,  # type: ignore[arg-type]
+            actor_context=TrustedLocalActorContext(
+                actor_key="local", operator_enabled=False
+            ),
+        )
+    )
+
+    response = client.post(
+        f"/api/v2/workspace/graph-drafts/{drafts.draft_id}/events",
+        json={
+            "expected_revision": 1,
+            "actor_key": "local",
+            "idempotency_key": str(uuid.uuid4()),
+            "event_type": "set_asset_selection",
+            "event": {"security_ids": [str(uuid.uuid4()), str(uuid.uuid4())]},
+        },
+    )
+
+    assert response.status_code == 422
+    assert response.json() == {
+        "code": "asset_selection_mixed_group",
+        "message": (
+            "Stock/ADR and ETF/ETP candidates cannot be mixed in one research."
+        ),
+        "details": {"selection_groups": ["fund", "stock"]},
     }
 
 

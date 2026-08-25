@@ -3,15 +3,25 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
+from pathlib import Path
 
+import pytest
+
+import style_rotation.v022.trainable_aggregation_work_runtime as work_runtime
 from style_rotation.v022.aggregation_work_runtime import SignalManifestPoint
+from style_rotation.v022.payload_runtime import LocalPayloadObjectStore
 from style_rotation.v022.trainable_aggregation import (
     AdjustedOpenPoint,
     FixedSessionTarget,
 )
+from style_rotation.v022.trainable_aggregation_publication import (
+    StagedTrainableFoldCheckpoint,
+    _restore_trainable_fold_checkpoint,
+)
 from style_rotation.v022.trainable_aggregation_work_runtime import (
     TrainableAggregationExecutionRequest,
     TrainableFeatureInput,
+    _execute_with_staged_fold_checkpoints,
     execute_trainable_aggregation,
 )
 
@@ -43,9 +53,7 @@ def test_ridge_work_runtime_accepts_canonical_decimal_alpha() -> None:
 
 
 def test_random_forest_work_runtime_emits_strict_oof_predictions() -> None:
-    execution = execute_trainable_aggregation(
-        _request("random_forest_cross_sectional_regression")
-    )
+    execution = execute_trainable_aggregation(_request("random_forest_cross_sectional_regression"))
 
     assert execution.oof_result.adapter_key == "random_forest_cross_sectional_regression"
     assert execution.oof_result.adapter_version == "sklearn_random_forest_regressor_v1"
@@ -54,9 +62,7 @@ def test_random_forest_work_runtime_emits_strict_oof_predictions() -> None:
 
 
 def test_lightgbm_work_runtime_emits_strict_oof_predictions() -> None:
-    execution = execute_trainable_aggregation(
-        _request("lightgbm_cross_sectional_regression")
-    )
+    execution = execute_trainable_aggregation(_request("lightgbm_cross_sectional_regression"))
 
     assert execution.oof_result.adapter_key == "lightgbm_cross_sectional_regression"
     assert execution.oof_result.adapter_version == "lightgbm_regressor_cpu_v1"
@@ -65,9 +71,7 @@ def test_lightgbm_work_runtime_emits_strict_oof_predictions() -> None:
 
 
 def test_xgboost_work_runtime_emits_strict_oof_predictions() -> None:
-    execution = execute_trainable_aggregation(
-        _request("xgboost_cross_sectional_regression")
-    )
+    execution = execute_trainable_aggregation(_request("xgboost_cross_sectional_regression"))
 
     assert execution.oof_result.adapter_key == "xgboost_cross_sectional_regression"
     assert execution.oof_result.adapter_version == "xgboost_regressor_cpu_hist_v1"
@@ -102,6 +106,112 @@ def test_production_request_releases_consumed_feature_rows() -> None:
         isinstance(item.points, list) and all(point is None for point in item.points)
         for item in consumable_inputs
     )
+
+
+def test_ensemble_members_can_reuse_one_read_only_verified_source_panel() -> None:
+    request = _request("ols_cross_sectional_regression")
+    shared_inputs = request.feature_inputs
+    shared_opens = request.adjusted_opens
+
+    first = execute_trainable_aggregation(request)
+    second = execute_trainable_aggregation(request)
+
+    assert first.calculation.calculation_fingerprint == (second.calculation.calculation_fingerprint)
+    assert request.feature_inputs is shared_inputs
+    assert request.adjusted_opens is shared_opens
+    assert all(point is not None for item in shared_inputs for point in item.points)
+
+
+def test_production_execution_stages_two_verified_objects_per_completed_fold(
+    tmp_path: Path,
+) -> None:
+    execution = _execute_with_staged_fold_checkpoints(
+        _request("ols_cross_sectional_regression"),
+        object_store=LocalPayloadObjectStore(tmp_path / "objects"),
+    )
+
+    staged = tuple((tmp_path / "objects" / "sha256").glob("*.parquet"))
+    assert len(execution.folds) == 2
+    assert len(staged) == len(execution.folds) * 2
+
+
+def test_checkpoint_failure_retains_only_the_prior_complete_fold(tmp_path: Path) -> None:
+    class FailAfterFirstFoldStore(LocalPayloadObjectStore):
+        calls = 0
+
+        def publish(self, content: bytes, *, file_extension: str) -> object:
+            if self.calls == 2:
+                raise RuntimeError("injected checkpoint write failure")
+            self.calls += 1
+            return super().publish(content, file_extension=file_extension)
+
+    store = FailAfterFirstFoldStore(tmp_path / "objects")
+
+    with pytest.raises(RuntimeError, match="injected checkpoint write failure"):
+        _execute_with_staged_fold_checkpoints(
+            _request("ols_cross_sectional_regression"),
+            object_store=store,
+        )
+
+    staged = tuple((tmp_path / "objects" / "sha256").glob("*.parquet"))
+    assert len(staged) == 2
+
+
+def test_durable_checkpoint_resume_reuses_only_the_complete_prefix(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    request = _request("ols_cross_sectional_regression")
+    baseline = execute_trainable_aggregation(request)
+    store = LocalPayloadObjectStore(tmp_path / "objects")
+    durable: list[StagedTrainableFoldCheckpoint] = []
+    persisted_on_resume: list[int] = []
+    fail_second = True
+
+    def persist(_engine: object, **arguments: object) -> None:
+        nonlocal fail_second
+        checkpoint = arguments["checkpoint"]
+        assert isinstance(checkpoint, StagedTrainableFoldCheckpoint)
+        if fail_second and checkpoint.fold_ordinal == 1:
+            raise RuntimeError("injected durable checkpoint interruption")
+        durable.append(checkpoint)
+        if not fail_second:
+            persisted_on_resume.append(checkpoint.fold_ordinal)
+
+    def load(_engine: object, **arguments: object) -> tuple[object, ...]:
+        folds = arguments["folds"]
+        return tuple(
+            _restore_trainable_fold_checkpoint(
+                store,
+                staged=checkpoint,
+                matrix_fingerprint=str(arguments["matrix_fingerprint"]),
+                adapter_key=str(arguments["adapter_key"]),
+                adapter_version=str(arguments["adapter_version"]),
+                fold=folds[checkpoint.fold_ordinal],
+            )
+            for checkpoint in durable
+        )
+
+    monkeypatch.setattr(work_runtime, "persist_trainable_fold_checkpoint", persist)
+    monkeypatch.setattr(work_runtime, "load_trainable_fold_checkpoint_prefix", load)
+    durable_arguments = {
+        "engine": object(),
+        "object_store": store,
+        "graph_work_item_id": uuid.uuid4(),
+        "member_ordinal": 0,
+        "worker_key": "worker-a",
+        "fencing_token": 7,
+    }
+    with pytest.raises(RuntimeError, match="injected durable checkpoint interruption"):
+        _execute_with_staged_fold_checkpoints(request, **durable_arguments)
+    assert [checkpoint.fold_ordinal for checkpoint in durable] == [0]
+
+    fail_second = False
+    resumed = _execute_with_staged_fold_checkpoints(request, **durable_arguments)
+
+    assert persisted_on_resume == [1]
+    assert resumed.restored_fold_count == 1
+    assert resumed.oof_result == baseline.oof_result
+    assert resumed.calculation == baseline.calculation
 
 
 def test_work_runtime_uses_the_complete_feature_cross_section() -> None:
@@ -142,9 +252,7 @@ def test_work_runtime_uses_the_complete_feature_cross_section() -> None:
         if point.decision_date == request.prediction_start
     ]
     assert len(first_date_points) == 2
-    assert changed[missing_index].asset_id not in {
-        point.asset_id for point in first_date_points
-    }
+    assert changed[missing_index].asset_id not in {point.asset_id for point in first_date_points}
 
 
 def _request(family_key: str) -> TrainableAggregationExecutionRequest:
@@ -152,8 +260,7 @@ def _request(family_key: str) -> TrainableAggregationExecutionRequest:
     sessions = tuple(start + timedelta(days=index) for index in range(25))
     securities = tuple(uuid.UUID(int=index) for index in (1, 2, 3))
     mapping = {
-        security_id: f"s{ordinal}"
-        for ordinal, security_id in enumerate(securities, start=1)
+        security_id: f"s{ordinal}" for ordinal, security_id in enumerate(securities, start=1)
     }
     cutoffs = {day: datetime.combine(day, time(21), tzinfo=UTC) for day in sessions}
     candidates = {day: frozenset(securities) for day in sessions}

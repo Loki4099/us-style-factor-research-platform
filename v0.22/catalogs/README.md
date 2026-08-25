@@ -4,7 +4,7 @@ This directory is the machine-readable source for published v0.22 Catalog releas
 manifest references only the JSON files that passed review; draft files appearing beside them do
 not automatically become visible or executable.
 
-The current release is `catalog_release.v0.22.13.json` (`catalog_version=0.22.13`). It publishes:
+The current release is `catalog_release.v0.22.16.json` (`catalog_version=0.22.16`). It publishes:
 
 - 9 governed raw inputs;
 - 82 processing features implemented by 80 nodes across three processing stages;

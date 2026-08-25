@@ -4,6 +4,7 @@ import uuid
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from datetime import date
+from pathlib import Path
 from typing import Literal, NoReturn
 
 from sqlalchemy import Engine, bindparam, text
@@ -12,17 +13,35 @@ from sqlalchemy.engine import Connection, RowMapping
 from style_rotation.catalog.versioning import semantic_version_number
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.v022.dag import WorkKind
-from style_rotation.v022.runtime_contract import V022RuntimeContractError
+from style_rotation.v022.runtime_contract import (
+    INTERMEDIATE_NUMERIC_ENCODING_VERSION,
+    V022RuntimeContractError,
+)
 
 CONTRACT_VERSION = "v0.22.0"
-RUNTIME_CATALOG_VERSION = semantic_version_number("0.22.13")
-PROCESSING_RUNTIME_EXECUTOR_VERSION = "v022-first-slice-runtime-20"
+RUNTIME_CATALOG_VERSION = semantic_version_number("0.22.16")
+PROCESSING_RUNTIME_EXECUTOR_VERSION = "v022-first-slice-runtime-24"
 PROCESSING_RUNTIME_ENVIRONMENT_FINGERPRINT = sha256_hexdigest(
     {
         "contract_version": CONTRACT_VERSION,
         "runtime": PROCESSING_RUNTIME_EXECUTOR_VERSION,
+        "intermediate_numeric_encoding": INTERMEDIATE_NUMERIC_ENCODING_VERSION,
     }
 )
+
+
+def processing_runtime_environment_fingerprint(
+    payload_directory: str | Path,
+) -> str:
+    """Bind reusable Processing outputs to one physical Payload namespace."""
+
+    return sha256_hexdigest(
+        {
+            "base_environment_fingerprint": PROCESSING_RUNTIME_ENVIRONMENT_FINGERPRINT,
+            "payload_object_root": str(Path(payload_directory).resolve()).casefold(),
+        }
+    )
+
 
 ProductionKind = Literal["raw_input", "node_output", "layer_projection"]
 
@@ -252,16 +271,12 @@ class SuiteRuntimePlanner:
     def __init__(self, engine: Engine) -> None:
         self._engine = engine
 
-    def load_verified_facts(
-        self, request: SuiteRuntimePlanRequest
-    ) -> VerifiedSuiteRuntimeFacts:
+    def load_verified_facts(self, request: SuiteRuntimePlanRequest) -> VerifiedSuiteRuntimeFacts:
         with self._engine.connect() as connection:
             return load_verified_facts(connection, request)
 
     def preflight(self, request: SuiteRuntimePlanRequest) -> SuiteRuntimePreflight:
-        return build_suite_runtime_preflight(
-            request, self.load_verified_facts(request)
-        )
+        return build_suite_runtime_preflight(request, self.load_verified_facts(request))
 
 
 def load_verified_facts(
@@ -272,12 +287,8 @@ def load_verified_facts(
 
     header = _load_suite_header(connection, request)
     pins = _load_runtime_payload_pins(connection, header["catalog_release_id"])
-    occurrences = _load_runtime_occurrences(
-        connection, header["compiled_research_graph_id"]
-    )
-    aggregations = _load_runtime_aggregations(
-        connection, header["compiled_research_graph_id"]
-    )
+    occurrences = _load_runtime_occurrences(connection, header["compiled_research_graph_id"])
+    aggregations = _load_runtime_aggregations(connection, header["compiled_research_graph_id"])
     branches = _load_runtime_branches(connection, header)
     cells = _load_runtime_cells(connection, header)
     execution_inputs = _load_execution_input_coverage(
@@ -291,9 +302,7 @@ def load_verified_facts(
         cells=cells,
         execution_inputs=execution_inputs,
     )
-    required_terminal_ids = _required_terminal_occurrence_ids(
-        occurrences, aggregations
-    )
+    required_terminal_ids = _required_terminal_occurrence_ids(occurrences, aggregations)
     materializations = _load_exact_source_materializations(
         connection,
         header=header,
@@ -313,8 +322,7 @@ def load_verified_facts(
             else None
         ),
         execution_inputs=tuple(
-            (row["coverage_start"], row["coverage_end"])
-            for row in execution_inputs
+            (row["coverage_start"], row["coverage_end"]) for row in execution_inputs
         ),
         cells=cells,
         materializations=materializations,
@@ -328,15 +336,9 @@ def load_verified_facts(
         graph_fingerprint=header["graph_fingerprint"],
         catalog_release_id=header["catalog_release_id"],
         catalog_release_artifact_id=header["catalog_release_artifact_id"],
-        compiled_execution_data_context_id=header[
-            "compiled_execution_data_context_id"
-        ],
-        execution_data_context_artifact_id=header[
-            "execution_data_context_artifact_id"
-        ],
-        execution_data_context_fingerprint=header[
-            "execution_data_context_fingerprint"
-        ],
+        compiled_execution_data_context_id=header["compiled_execution_data_context_id"],
+        execution_data_context_artifact_id=header["execution_data_context_artifact_id"],
+        execution_data_context_fingerprint=header["execution_data_context_fingerprint"],
         evaluation_cohort_version_id=header["evaluation_cohort_version_id"],
         evaluation_cohort_artifact_id=header["evaluation_cohort_artifact_id"],
         evaluation_cohort_fingerprint=header["evaluation_cohort_fingerprint"],
@@ -359,12 +361,8 @@ def load_verified_facts(
         aggregations=aggregations,
         branches=branches,
         cells=cells,
-        evaluation_cohort_runtime_contract_id=header.get(
-            "evaluation_cohort_runtime_contract_id"
-        ),
-        evaluation_cohort_runtime_fingerprint=header.get(
-            "evaluation_cohort_runtime_fingerprint"
-        ),
+        evaluation_cohort_runtime_contract_id=header.get("evaluation_cohort_runtime_contract_id"),
+        evaluation_cohort_runtime_fingerprint=header.get("evaluation_cohort_runtime_fingerprint"),
         dataset_gate_assessment_id=header.get("dataset_gate_assessment_id"),
         dataset_gate_fingerprint=header.get("dataset_gate_fingerprint"),
     )
@@ -442,9 +440,7 @@ def build_suite_runtime_preflight(
             _fail(
                 "v022_portfolio_evaluation_coverage_invalid",
                 "Portfolio Evaluation Data Context coverage is inverted",
-                portfolio_evaluation_data_context_id=(
-                    cell.portfolio_evaluation_data_context_id
-                ),
+                portfolio_evaluation_data_context_id=(cell.portfolio_evaluation_data_context_id),
             )
         if (
             cell.evaluation_data_coverage_start > effective_start
@@ -453,9 +449,7 @@ def build_suite_runtime_preflight(
             _fail(
                 "v022_portfolio_evaluation_coverage_insufficient",
                 "Portfolio Evaluation Data Context does not cover the effective range",
-                portfolio_evaluation_data_context_id=(
-                    cell.portfolio_evaluation_data_context_id
-                ),
+                portfolio_evaluation_data_context_id=(cell.portfolio_evaluation_data_context_id),
                 coverage_start=cell.evaluation_data_coverage_start,
                 coverage_end=cell.evaluation_data_coverage_end,
                 effective_start=effective_start,
@@ -555,12 +549,8 @@ def build_suite_runtime_preflight(
                 {
                     "slot_key": item.slot_key,
                     "ordinal": item.ordinal,
-                    "compiled_feature_occurrence_id": str(
-                        item.compiled_feature_occurrence_id
-                    ),
-                    "terminal_occurrence_id": str(
-                        terminal.compiled_feature_occurrence_id
-                    ),
+                    "compiled_feature_occurrence_id": str(item.compiled_feature_occurrence_id),
+                    "terminal_occurrence_id": str(terminal.compiled_feature_occurrence_id),
                     "payload_manifest_id": str(binding.payload_manifest_id),
                     "manifest_hash": binding.manifest_hash,
                     "logical_payload_fingerprint": binding.logical_payload_fingerprint,
@@ -601,17 +591,11 @@ def build_suite_runtime_preflight(
                 {
                     "ordinal": member.ordinal,
                     "target_group_ordinal": member.target_group_ordinal,
-                    "member_ordinal_within_target": (
-                        member.member_ordinal_within_target
-                    ),
+                    "member_ordinal_within_target": (member.member_ordinal_within_target),
                     "target_version_id": str(member.target_version_id),
                     "target_semantics": member.target_semantics,
-                    "training_preset_version_id": str(
-                        member.training_preset_version_id
-                    ),
-                    "training_preset_semantics": (
-                        member.training_preset_semantics
-                    ),
+                    "training_preset_version_id": str(member.training_preset_version_id),
+                    "training_preset_semantics": (member.training_preset_semantics),
                 }
                 for member in aggregation.ensemble_members
             ],
@@ -619,9 +603,7 @@ def build_suite_runtime_preflight(
             "output_payload_contract_version_id": str(
                 aggregation.output_payload_contract_version_id
             ),
-            "physical_encoding_version_id": str(
-                facts.payload_pins.physical_encoding_version_id
-            ),
+            "physical_encoding_version_id": str(facts.payload_pins.physical_encoding_version_id),
         }
         blueprint = _new_work(
             request,
@@ -662,9 +644,7 @@ def build_suite_runtime_preflight(
                 if facts.evaluation_cohort_runtime_contract_id is not None
                 else None
             ),
-            "evaluation_cohort_runtime_fingerprint": (
-                facts.evaluation_cohort_runtime_fingerprint
-            ),
+            "evaluation_cohort_runtime_fingerprint": (facts.evaluation_cohort_runtime_fingerprint),
             "dataset_gate_assessment_id": (
                 str(facts.dataset_gate_assessment_id)
                 if facts.dataset_gate_assessment_id is not None
@@ -680,19 +660,13 @@ def build_suite_runtime_preflight(
             "strategy_parameter_preset_version_id": str(
                 branch.strategy_parameter_preset_version_id
             ),
-            "compiled_execution_data_context_id": str(
-                facts.compiled_execution_data_context_id
-            ),
-            "execution_data_context_fingerprint": (
-                facts.execution_data_context_fingerprint
-            ),
+            "compiled_execution_data_context_id": str(facts.compiled_execution_data_context_id),
+            "execution_data_context_fingerprint": (facts.execution_data_context_fingerprint),
             "source_aggregation_execution_fingerprint": source.execution_fingerprint,
             "output_payload_contract_version_id": str(
                 facts.payload_pins.strategy_target_payload_contract_version_id
             ),
-            "physical_encoding_version_id": str(
-                facts.payload_pins.physical_encoding_version_id
-            ),
+            "physical_encoding_version_id": str(facts.payload_pins.physical_encoding_version_id),
         }
         strategy = _new_work(
             request,
@@ -712,12 +686,8 @@ def build_suite_runtime_preflight(
                 "work_kind": "defense_decision",
                 **common,
                 "defense_version_id": str(branch.defense.defense_version_id),
-                "timing_policy_version_id": str(
-                    branch.defense.timing_policy_version_id
-                ),
-                "allocation_policy_version_id": str(
-                    branch.defense.allocation_policy_version_id
-                ),
+                "timing_policy_version_id": str(branch.defense.timing_policy_version_id),
+                "allocation_policy_version_id": str(branch.defense.allocation_policy_version_id),
                 "compiled_defense_execution_context_id": str(
                     branch.defense.compiled_defense_execution_context_id
                 ),
@@ -751,9 +721,7 @@ def build_suite_runtime_preflight(
             "output_payload_contract_version_id": str(
                 facts.payload_pins.sleeve_merge_payload_contract_version_id
             ),
-            "physical_encoding_version_id": str(
-                facts.payload_pins.physical_encoding_version_id
-            ),
+            "physical_encoding_version_id": str(facts.payload_pins.physical_encoding_version_id),
         }
         merge_sources = [strategy.occurrence_key]
         if defense is not None:
@@ -783,19 +751,11 @@ def build_suite_runtime_preflight(
             "compiled_strategy_branch_id": strategy.semantic_identity[
                 "compiled_strategy_branch_id"
             ],
-            "configuration_snapshot_id": strategy.semantic_identity[
-                "configuration_snapshot_id"
-            ],
+            "configuration_snapshot_id": strategy.semantic_identity["configuration_snapshot_id"],
             "evaluation_context_ordinal": cell.evaluation_context_ordinal,
-            "evaluation_policy_context_fingerprint": (
-                cell.evaluation_policy_context_fingerprint
-            ),
-            "portfolio_evaluation_data_context_id": str(
-                cell.portfolio_evaluation_data_context_id
-            ),
-            "evaluation_data_context_fingerprint": (
-                cell.evaluation_data_context_fingerprint
-            ),
+            "evaluation_policy_context_fingerprint": (cell.evaluation_policy_context_fingerprint),
+            "portfolio_evaluation_data_context_id": str(cell.portfolio_evaluation_data_context_id),
+            "evaluation_data_context_fingerprint": (cell.evaluation_data_context_fingerprint),
             "evaluation_data_coverage_start": cell.evaluation_data_coverage_start,
             "evaluation_data_coverage_end": cell.evaluation_data_coverage_end,
             "effective_range": facts.effective_range,
@@ -810,9 +770,7 @@ def build_suite_runtime_preflight(
                 if facts.evaluation_cohort_runtime_contract_id is not None
                 else None
             ),
-            "evaluation_cohort_runtime_fingerprint": (
-                facts.evaluation_cohort_runtime_fingerprint
-            ),
+            "evaluation_cohort_runtime_fingerprint": (facts.evaluation_cohort_runtime_fingerprint),
             "dataset_gate_assessment_id": (
                 str(facts.dataset_gate_assessment_id)
                 if facts.dataset_gate_assessment_id is not None
@@ -823,9 +781,7 @@ def build_suite_runtime_preflight(
             "output_payload_contract_version_id": str(
                 facts.payload_pins.portfolio_cell_payload_contract_version_id
             ),
-            "physical_encoding_version_id": str(
-                facts.payload_pins.physical_encoding_version_id
-            ),
+            "physical_encoding_version_id": str(facts.payload_pins.physical_encoding_version_id),
         }
         cell_work = _new_work(
             request,
@@ -860,9 +816,7 @@ def build_suite_runtime_preflight(
                 else None
             ),
             "evaluation_cohort_fingerprint": facts.evaluation_cohort_fingerprint,
-            "evaluation_cohort_runtime_fingerprint": (
-                facts.evaluation_cohort_runtime_fingerprint
-            ),
+            "evaluation_cohort_runtime_fingerprint": (facts.evaluation_cohort_runtime_fingerprint),
             "dataset_gate_fingerprint": facts.dataset_gate_fingerprint,
             "work": [
                 {
@@ -894,9 +848,7 @@ def build_suite_runtime_preflight(
                 if facts.evaluation_cohort_runtime_contract_id is not None
                 else None
             ),
-            "evaluation_cohort_runtime_fingerprint": (
-                facts.evaluation_cohort_runtime_fingerprint
-            ),
+            "evaluation_cohort_runtime_fingerprint": (facts.evaluation_cohort_runtime_fingerprint),
             "dataset_gate_assessment_id": (
                 str(facts.dataset_gate_assessment_id)
                 if facts.dataset_gate_assessment_id is not None
@@ -921,12 +873,11 @@ def build_suite_runtime_preflight(
     )
 
 
-def _load_suite_header(
-    connection: Connection, request: SuiteRuntimePlanRequest
-) -> RowMapping:
-    rows = connection.execute(
-        text(
-            """
+def _load_suite_header(connection: Connection, request: SuiteRuntimePlanRequest) -> RowMapping:
+    rows = (
+        connection.execute(
+            text(
+                """
             SELECT suite.research_suite_id,
                    suite.artifact_id AS research_suite_artifact_id,
                    suite.suite_fingerprint,suite.branch_count,suite.cell_count,
@@ -1005,9 +956,12 @@ def _load_suite_header(
                 ON runtime_artifact.artifact_id=runtime_contract.artifact_id
              WHERE suite.research_suite_id=:suite
             """
-        ),
-        {"suite": request.research_suite_id},
-    ).mappings().all()
+            ),
+            {"suite": request.research_suite_id},
+        )
+        .mappings()
+        .all()
+    )
     if len(rows) != 1:
         _fail(
             "v022_suite_runtime_identity_not_unique",
@@ -1047,32 +1001,26 @@ def _load_suite_header(
                 row["evaluation_cohort_artifact_status"] != "published"
                 or row["evaluation_cohort_frequency"] != row["frequency"]
                 or row["cohort_evaluation_start"] > row["cohort_evaluation_end"]
-                 or row["cohort_warmup_start"] >= row["cohort_evaluation_start"]
-                 or row["cohort_runtime_artifact_status"] != "published"
-                 or row["evaluation_cohort_runtime_contract_id"] is None
-                 or row["runtime_ranking_eligibility"]
-                    != row["evaluation_cohort_research_tier"]
-                 or not _is_hash(row["evaluation_cohort_runtime_fingerprint"])
-                 or not _is_hash(row["dataset_gate_fingerprint"])
-             )
+                or row["cohort_warmup_start"] >= row["cohort_evaluation_start"]
+                or row["cohort_runtime_artifact_status"] != "published"
+                or row["evaluation_cohort_runtime_contract_id"] is None
+                or row["runtime_ranking_eligibility"] != row["evaluation_cohort_research_tier"]
+                or not _is_hash(row["evaluation_cohort_runtime_fingerprint"])
+                or not _is_hash(row["dataset_gate_fingerprint"])
+            )
         )
     ):
         _fail(
             "v022_suite_runtime_identity_invalid",
             "Suite, Graph, Catalog .6, or Risk Context is not exact and published",
         )
-    if (
-        request.evaluation_cohort_version_id
-        != row["evaluation_cohort_version_id"]
-    ):
+    if request.evaluation_cohort_version_id != row["evaluation_cohort_version_id"]:
         _fail(
             "v022_suite_evaluation_cohort_binding_mismatch",
             "Runtime request must name the exact Evaluation Cohort bound to the Suite",
         )
     if row["evaluation_cohort_version_id"] is not None:
-        requested_start, requested_end = _strict_range(
-            request.requested_range, label="requested"
-        )
+        requested_start, requested_end = _strict_range(request.requested_range, label="requested")
         if (
             requested_start != row["cohort_evaluation_start"]
             or requested_end != row["cohort_evaluation_end"]
@@ -1093,9 +1041,10 @@ def _load_runtime_payload_pins(
         "merged_portfolio_target": "merge",
         "portfolio_cell_result": "cell",
     }
-    contract_rows = connection.execute(
-        text(
-            """
+    contract_rows = (
+        connection.execute(
+            text(
+                """
             SELECT family.contract_key,version.payload_contract_version_id,
                    version.version_number,artifact.status,component.component_kind,
                    component.component_key,component.component_version,
@@ -1110,9 +1059,12 @@ def _load_runtime_payload_pins(
                AND component.component_kind='payload_contract_version'
                AND family.contract_key IN :keys
             """
-        ).bindparams(bindparam("keys", expanding=True)),
-        {"release": catalog_release_id, "keys": tuple(expected)},
-    ).mappings().all()
+            ).bindparams(bindparam("keys", expanding=True)),
+            {"release": catalog_release_id, "keys": tuple(expected)},
+        )
+        .mappings()
+        .all()
+    )
     indexed: dict[str, uuid.UUID] = {}
     for row in contract_rows:
         key = row["contract_key"]
@@ -1134,9 +1086,10 @@ def _load_runtime_payload_pins(
             "v022_runtime_payload_pin_incomplete",
             "Catalog .6 lacks the exact four runtime payload contracts",
         )
-    encoding_rows = connection.execute(
-        text(
-            """
+    encoding_rows = (
+        connection.execute(
+            text(
+                """
             SELECT encoding.physical_encoding_version_id,encoding.version_number,
                    artifact.status,component.component_key,
                    component.component_version,component.component_fingerprint,
@@ -1149,9 +1102,12 @@ def _load_runtime_payload_pins(
                AND component.component_kind='physical_encoding_version'
                AND encoding.encoding_key='canonical_parquet'
             """
-        ),
-        {"release": catalog_release_id},
-    ).mappings().all()
+            ),
+            {"release": catalog_release_id},
+        )
+        .mappings()
+        .all()
+    )
     if len(encoding_rows) != 1:
         _fail(
             "v022_runtime_encoding_pin_not_unique",
@@ -1170,15 +1126,9 @@ def _load_runtime_payload_pins(
             "Canonical Parquet encoding is not an exact published .6 component",
         )
     return RuntimePayloadPins(
-        strategy_target_payload_contract_version_id=indexed[
-            "strategy_unit_risk_target"
-        ],
-        defense_decision_payload_contract_version_id=indexed[
-            "defense_budget_decision"
-        ],
-        sleeve_merge_payload_contract_version_id=indexed[
-            "merged_portfolio_target"
-        ],
+        strategy_target_payload_contract_version_id=indexed["strategy_unit_risk_target"],
+        defense_decision_payload_contract_version_id=indexed["defense_budget_decision"],
+        sleeve_merge_payload_contract_version_id=indexed["merged_portfolio_target"],
         portfolio_cell_payload_contract_version_id=indexed["portfolio_cell_result"],
         physical_encoding_version_id=encoding["physical_encoding_version_id"],
     )
@@ -1187,9 +1137,10 @@ def _load_runtime_payload_pins(
 def _load_runtime_occurrences(
     connection: Connection, compiled_research_graph_id: uuid.UUID
 ) -> tuple[RuntimeOccurrence, ...]:
-    rows = connection.execute(
-        text(
-            """
+    rows = (
+        connection.execute(
+            text(
+                """
             SELECT occurrence.compiled_feature_occurrence_id,
                    occurrence.production_kind,occurrence.source_occurrence_id,
                    occurrence.compiled_graph_node_id,occurrence.output_port_key,
@@ -1214,9 +1165,12 @@ def _load_runtime_occurrences(
              WHERE occurrence.compiled_research_graph_id=:graph
              ORDER BY occurrence.compiled_feature_occurrence_id
             """
-        ),
-        {"graph": compiled_research_graph_id},
-    ).mappings().all()
+            ),
+            {"graph": compiled_research_graph_id},
+        )
+        .mappings()
+        .all()
+    )
     if not rows or any(
         row["feature_status"] != "published"
         or row["component_artifact_id"] is None
@@ -1245,9 +1199,10 @@ def _load_runtime_occurrences(
 def _load_runtime_aggregations(
     connection: Connection, compiled_research_graph_id: uuid.UUID
 ) -> tuple[RuntimeAggregation, ...]:
-    rows = connection.execute(
-        text(
-            """
+    rows = (
+        connection.execute(
+            text(
+                """
             SELECT instance.compiled_aggregation_instance_id,
                    instance.aggregation_version_id,
                    version.artifact_id AS aggregation_version_artifact_id,
@@ -1334,9 +1289,12 @@ def _load_runtime_aggregations(
              WHERE instance.compiled_research_graph_id=:graph
              ORDER BY instance.compiled_aggregation_instance_id
             """
-        ),
-        {"graph": compiled_research_graph_id},
-    ).mappings().all()
+            ),
+            {"graph": compiled_research_graph_id},
+        )
+        .mappings()
+        .all()
+    )
     if not rows or any(not _runtime_aggregation_row_valid(row) for row in rows):
         _fail(
             "v022_runtime_aggregation_catalog_invalid",
@@ -1396,9 +1354,10 @@ def _load_runtime_aggregations(
             "Compiled Aggregation output is not exact final_signal_numeric v1",
         )
     instance_ids = tuple(row["compiled_aggregation_instance_id"] for row in rows)
-    member_rows = connection.execute(
-        text(
-            """
+    member_rows = (
+        connection.execute(
+            text(
+                """
             SELECT binding.compiled_aggregation_instance_id,
                    member.ordinal,member.target_group_ordinal,
                    member.member_ordinal_within_target,
@@ -1451,12 +1410,15 @@ def _load_runtime_aggregations(
              WHERE binding.compiled_aggregation_instance_id IN :instances
              ORDER BY binding.compiled_aggregation_instance_id,member.ordinal
             """
-        ).bindparams(bindparam("instances", expanding=True)),
-        {"instances": instance_ids},
-    ).mappings().all()
-    grouped_members: dict[
-        uuid.UUID, list[RuntimeAggregationEnsembleMember]
-    ] = {item: [] for item in instance_ids}
+            ).bindparams(bindparam("instances", expanding=True)),
+            {"instances": instance_ids},
+        )
+        .mappings()
+        .all()
+    )
+    grouped_members: dict[uuid.UUID, list[RuntimeAggregationEnsembleMember]] = {
+        item: [] for item in instance_ids
+    }
     for member in member_rows:
         if (
             member["target_status"] != "published"
@@ -1474,19 +1436,13 @@ def _load_runtime_aggregations(
             RuntimeAggregationEnsembleMember(
                 ordinal=member["ordinal"],
                 target_group_ordinal=member["target_group_ordinal"],
-                member_ordinal_within_target=member[
-                    "member_ordinal_within_target"
-                ],
+                member_ordinal_within_target=member["member_ordinal_within_target"],
                 target_version_id=member["target_version_id"],
                 target_version_artifact_id=member["target_artifact_id"],
                 target_key=member["target_key"],
                 target_semantics=member["target_semantics"],
-                training_preset_version_id=member[
-                    "training_preset_version_id"
-                ],
-                training_preset_version_artifact_id=member[
-                    "training_artifact_id"
-                ],
+                training_preset_version_id=member["training_preset_version_id"],
+                training_preset_version_artifact_id=member["training_artifact_id"],
                 training_preset_key=member["training_preset_key"],
                 training_preset_semantics=member["training_semantics"],
             )
@@ -1511,21 +1467,23 @@ def _load_runtime_aggregations(
                 "v022_runtime_aggregation_ensemble_member_invalid",
                 "Trainable Ensemble member closure is incomplete or non-contiguous",
             )
-    input_rows = connection.execute(
-        text(
-            """
+    input_rows = (
+        connection.execute(
+            text(
+                """
             SELECT compiled_aggregation_instance_id,slot_key,ordinal,
                    compiled_feature_occurrence_id
               FROM workspace.compiled_aggregation_input
              WHERE compiled_aggregation_instance_id IN :instances
              ORDER BY compiled_aggregation_instance_id,slot_key,ordinal
             """
-        ).bindparams(bindparam("instances", expanding=True)),
-        {"instances": instance_ids},
-    ).mappings().all()
-    grouped: dict[uuid.UUID, list[RuntimeAggregationInput]] = {
-        item: [] for item in instance_ids
-    }
+            ).bindparams(bindparam("instances", expanding=True)),
+            {"instances": instance_ids},
+        )
+        .mappings()
+        .all()
+    )
+    grouped: dict[uuid.UUID, list[RuntimeAggregationInput]] = {item: [] for item in instance_ids}
     for row in input_rows:
         grouped[row["compiled_aggregation_instance_id"]].append(
             RuntimeAggregationInput(
@@ -1555,16 +1513,12 @@ def _load_runtime_aggregations(
             target_version_artifact_id=row["target_version_artifact_id"],
             target_semantics=row["target_semantics"],
             training_preset_version_id=row["training_preset_version_id"],
-            training_preset_version_artifact_id=row[
-                "training_preset_version_artifact_id"
-            ],
+            training_preset_version_artifact_id=row["training_preset_version_artifact_id"],
             ensemble_spec_id=row["ensemble_spec_id"],
             ensemble_spec_artifact_id=row["ensemble_spec_artifact_id"],
             ensemble_fingerprint=row["ensemble_fingerprint"],
             ensemble_document=row["ensemble_document"],
-            ensemble_members=tuple(
-                grouped_members[row["compiled_aggregation_instance_id"]]
-            ),
+            ensemble_members=tuple(grouped_members[row["compiled_aggregation_instance_id"]]),
         )
         for row in rows
     )
@@ -1578,10 +1532,7 @@ def _runtime_aggregation_row_valid(row: RowMapping) -> bool:
             row["target_version_id"] is None
             and row["training_preset_version_id"] is None
             and row["ensemble_spec_id"] is None
-            and (
-                row["parameter_preset_version_id"] is None
-                or row["preset_status"] == "published"
-            )
+            and (row["parameter_preset_version_id"] is None or row["preset_status"] == "published")
         )
     if row["execution_mode"] == "supervised":
         if row["ensemble_spec_id"] is not None:
@@ -1611,12 +1562,11 @@ def _runtime_aggregation_row_valid(row: RowMapping) -> bool:
     return False
 
 
-def _load_runtime_branches(
-    connection: Connection, header: RowMapping
-) -> tuple[RuntimeBranch, ...]:
-    rows = connection.execute(
-        text(
-            """
+def _load_runtime_branches(connection: Connection, header: RowMapping) -> tuple[RuntimeBranch, ...]:
+    rows = (
+        connection.execute(
+            text(
+                """
             SELECT suite_branch.research_suite_branch_id,
                    suite_branch.compiled_strategy_branch_id,
                    suite_branch.configuration_snapshot_id,
@@ -1669,9 +1619,12 @@ def _load_runtime_branches(
              WHERE suite_branch.research_suite_id=:suite
              ORDER BY suite_branch.ordinal
             """
-        ),
-        {"suite": header["research_suite_id"]},
-    ).mappings().all()
+            ),
+            {"suite": header["research_suite_id"]},
+        )
+        .mappings()
+        .all()
+    )
     if len(rows) != header["branch_count"]:
         _fail(
             "v022_runtime_branch_matrix_incomplete",
@@ -1759,8 +1712,7 @@ def _runtime_branch_risk_context_valid(
         # still freezes the exact risk context used by all runtime work.
         return all(row[key] is None for key in binding_keys)
     return (
-        row["compiled_execution_data_context_id"]
-        == header["compiled_execution_data_context_id"]
+        row["compiled_execution_data_context_id"] == header["compiled_execution_data_context_id"]
         and row["execution_data_context_artifact_id"]
         == header["execution_data_context_artifact_id"]
         and row["execution_data_context_fingerprint"]
@@ -1768,12 +1720,11 @@ def _runtime_branch_risk_context_valid(
     )
 
 
-def _load_runtime_cells(
-    connection: Connection, header: RowMapping
-) -> tuple[RuntimeCell, ...]:
-    rows = connection.execute(
-        text(
-            """
+def _load_runtime_cells(connection: Connection, header: RowMapping) -> tuple[RuntimeCell, ...]:
+    rows = (
+        connection.execute(
+            text(
+                """
             SELECT cell.research_cell_id,cell.research_suite_branch_id,
                    cell.evaluation_context_ordinal,
                    cell.evaluation_context_fingerprint,
@@ -1817,9 +1768,12 @@ def _load_runtime_cells(
                       context_artifact.semantic_fingerprint
              ORDER BY cell.ordinal
             """
-        ),
-        {"suite": header["research_suite_id"]},
-    ).mappings().all()
+            ),
+            {"suite": header["research_suite_id"]},
+        )
+        .mappings()
+        .all()
+    )
     if len(rows) != header["cell_count"] or any(
         row["context_status"] != "published"
         or row["data_bundle_version_id"] is None
@@ -1873,10 +1827,7 @@ def _load_execution_input_coverage(
     )
     if not rows or any(
         row["dataset_status"] != "published"
-        or (
-            row["calendar_status"] is not None
-            and row["calendar_status"] != "published"
-        )
+        or (row["calendar_status"] is not None and row["calendar_status"] != "published")
         for row in rows
     ):
         _fail(
@@ -1890,14 +1841,13 @@ def _required_terminal_occurrence_ids(
     occurrences: tuple[RuntimeOccurrence, ...],
     aggregations: tuple[RuntimeAggregation, ...],
 ) -> tuple[uuid.UUID, ...]:
-    indexed = {
-        item.compiled_feature_occurrence_id: item for item in occurrences
-    }
+    indexed = {item.compiled_feature_occurrence_id: item for item in occurrences}
     return tuple(
         sorted(
             {
-                _terminal_occurrence(item.compiled_feature_occurrence_id, indexed)
-                .compiled_feature_occurrence_id
+                _terminal_occurrence(
+                    item.compiled_feature_occurrence_id, indexed
+                ).compiled_feature_occurrence_id
                 for aggregation in aggregations
                 for item in aggregation.inputs
             }
@@ -1914,9 +1864,7 @@ def _load_exact_source_materializations(
     occurrences: tuple[RuntimeOccurrence, ...],
     required_terminal_ids: tuple[uuid.UUID, ...],
 ) -> tuple[ExactSourceMaterialization, ...]:
-    indexed = {
-        item.compiled_feature_occurrence_id: item for item in occurrences
-    }
+    indexed = {item.compiled_feature_occurrence_id: item for item in occurrences}
     result: list[ExactSourceMaterialization] = []
     for occurrence_id in required_terminal_ids:
         occurrence = indexed[occurrence_id]
@@ -1926,9 +1874,10 @@ def _load_exact_source_materializations(
                     "v022_raw_input_feature_identity_missing",
                     "Raw occurrence has no exact Feature Version identity",
                 )
-            row = connection.execute(
-                text(
-                    """
+            row = (
+                connection.execute(
+                    text(
+                        """
                     SELECT manifest.payload_manifest_id,
                            manifest.artifact_id AS payload_manifest_artifact_id,
                            manifest.manifest_hash,
@@ -2010,39 +1959,32 @@ def _load_exact_source_materializations(
                        AND manifest_artifact.status='published'
                        AND quality.quality_status IN ('passed','warning')
                     """
-                ),
-                {
-                    "feature_version": occurrence.feature_version_id,
-                    "release": header["catalog_release_id"],
-                    "context": header["compiled_execution_data_context_id"],
-                    "contract": occurrence.payload_contract_version_id,
-                    "encoding": payload_pins.physical_encoding_version_id,
-                },
-            ).mappings().one_or_none()
+                    ),
+                    {
+                        "feature_version": occurrence.feature_version_id,
+                        "release": header["catalog_release_id"],
+                        "context": header["compiled_execution_data_context_id"],
+                        "contract": occurrence.payload_contract_version_id,
+                        "encoding": payload_pins.physical_encoding_version_id,
+                    },
+                )
+                .mappings()
+                .one_or_none()
+            )
             if row is None:
                 continue
             _validate_manifest_structure_row(row)
-            coverage_start, coverage_end = _manifest_coverage(
-                row["coverage_document"]
-            )
+            coverage_start, coverage_end = _manifest_coverage(row["coverage_document"])
             result.append(
                 ExactSourceMaterialization(
                     terminal_occurrence_id=occurrence_id,
                     source_kind="raw_input",
                     payload_manifest_id=row["payload_manifest_id"],
-                    payload_manifest_artifact_id=row[
-                        "payload_manifest_artifact_id"
-                    ],
+                    payload_manifest_artifact_id=row["payload_manifest_artifact_id"],
                     manifest_hash=row["manifest_hash"],
-                    logical_payload_fingerprint=row[
-                        "logical_payload_fingerprint"
-                    ],
-                    payload_contract_version_id=row[
-                        "payload_contract_version_id"
-                    ],
-                    physical_encoding_version_id=row[
-                        "physical_encoding_version_id"
-                    ],
+                    logical_payload_fingerprint=row["logical_payload_fingerprint"],
+                    payload_contract_version_id=row["payload_contract_version_id"],
+                    physical_encoding_version_id=row["physical_encoding_version_id"],
                     producer_artifact_id=row["producer_artifact_id"],
                     producer_output_port_key=row["producer_output_port_key"],
                     manifest_artifact_status=row["manifest_artifact_status"],
@@ -2058,9 +2000,10 @@ def _load_exact_source_materializations(
                 "v022_runtime_occurrence_terminal_invalid",
                 "Aggregation projection did not terminate in Raw or Node output",
             )
-        rows = connection.execute(
-            text(
-                """
+        rows = (
+            connection.execute(
+                text(
+                    """
                 SELECT DISTINCT manifest.payload_manifest_id,
                        manifest.artifact_id AS payload_manifest_artifact_id,
                        manifest.manifest_hash,
@@ -2161,25 +2104,25 @@ def _load_exact_source_materializations(
                    AND manifest_artifact.status='published'
                    AND quality.quality_status IN ('passed','warning')
                 """
-            ),
-            {
-                "node": occurrence.compiled_graph_node_id,
-                "output_port": occurrence.output_port_key,
-                "requested_range": _plain_json(
-                    request.materialization_range or request.requested_range
                 ),
-                "executor": (
-                    request.source_executor_version or request.executor_version
-                ),
-                "environment": (
-                    request.source_environment_fingerprint
-                    or request.environment_fingerprint
-                ),
-                "contract": occurrence.payload_contract_version_id,
-                "encoding": payload_pins.physical_encoding_version_id,
-                "release": header["catalog_release_id"],
-            },
-        ).mappings().all()
+                {
+                    "node": occurrence.compiled_graph_node_id,
+                    "output_port": occurrence.output_port_key,
+                    "requested_range": _plain_json(
+                        request.materialization_range or request.requested_range
+                    ),
+                    "executor": (request.source_executor_version or request.executor_version),
+                    "environment": (
+                        request.source_environment_fingerprint or request.environment_fingerprint
+                    ),
+                    "contract": occurrence.payload_contract_version_id,
+                    "encoding": payload_pins.physical_encoding_version_id,
+                    "release": header["catalog_release_id"],
+                },
+            )
+            .mappings()
+            .all()
+        )
         if len(rows) == 0:
             continue
         if len(rows) != 1:
@@ -2193,31 +2136,20 @@ def _load_exact_source_materializations(
         _validate_manifest_structure_row(
             row,
             expected_artifact_key=(
-                f"node-output:{row['node_run_id']}:"
-                f"{row['producer_output_port_key']}"
+                f"node-output:{row['node_run_id']}:{row['producer_output_port_key']}"
             ),
         )
-        coverage_start, coverage_end = _manifest_coverage(
-            row["coverage_document"]
-        )
+        coverage_start, coverage_end = _manifest_coverage(row["coverage_document"])
         result.append(
             ExactSourceMaterialization(
                 terminal_occurrence_id=occurrence_id,
                 source_kind="node_output",
                 payload_manifest_id=row["payload_manifest_id"],
-                payload_manifest_artifact_id=row[
-                    "payload_manifest_artifact_id"
-                ],
+                payload_manifest_artifact_id=row["payload_manifest_artifact_id"],
                 manifest_hash=row["manifest_hash"],
-                logical_payload_fingerprint=row[
-                    "logical_payload_fingerprint"
-                ],
-                payload_contract_version_id=row[
-                    "payload_contract_version_id"
-                ],
-                physical_encoding_version_id=row[
-                    "physical_encoding_version_id"
-                ],
+                logical_payload_fingerprint=row["logical_payload_fingerprint"],
+                payload_contract_version_id=row["payload_contract_version_id"],
+                physical_encoding_version_id=row["physical_encoding_version_id"],
                 producer_artifact_id=row["producer_artifact_id"],
                 producer_output_port_key=row["producer_output_port_key"],
                 manifest_artifact_status=row["manifest_artifact_status"],
@@ -2228,9 +2160,7 @@ def _load_exact_source_materializations(
                 compiled_graph_node_id=row["compiled_graph_node_id"],
                 node_run_id=row["node_run_id"],
                 graph_work_item_id=row["graph_work_item_id"],
-                node_execution_fingerprint=row[
-                    "node_execution_fingerprint"
-                ],
+                node_execution_fingerprint=row["node_execution_fingerprint"],
                 node_run_status=row["node_run_status"],
                 graph_work_status=row["graph_work_status"],
             )
@@ -2277,14 +2207,10 @@ def _exact_runtime_range(
     cells: tuple[RuntimeCell, ...],
     materializations: tuple[ExactSourceMaterialization, ...],
 ) -> dict[str, object]:
-    requested_start, requested_end = _strict_range(
-        requested_range, label="requested"
-    )
+    requested_start, requested_end = _strict_range(requested_range, label="requested")
     required_input_start = requested_start
     if cohort_warmup_range is not None:
-        warmup_start, warmup_end = _strict_range(
-            cohort_warmup_range, label="cohort_warmup"
-        )
+        warmup_start, warmup_end = _strict_range(cohort_warmup_range, label="cohort_warmup")
         if warmup_end != requested_end or warmup_start >= requested_start:
             _fail(
                 "v022_evaluation_cohort_range_invalid",
@@ -2511,12 +2437,8 @@ def _validate_request(
             "v022_suite_runtime_request_invalid",
             "Runtime actor and executor version must be nonblank",
         )
-    requested_start, requested_end = _strict_range(
-        request.requested_range, label="requested"
-    )
-    effective_start, effective_end = _strict_range(
-        facts.effective_range, label="effective"
-    )
+    requested_start, requested_end = _strict_range(request.requested_range, label="requested")
+    effective_start, effective_end = _strict_range(facts.effective_range, label="effective")
     if effective_start != requested_start or effective_end != requested_end:
         _fail(
             "v022_suite_runtime_effective_range_mismatch",
@@ -2540,8 +2462,7 @@ def _validate_request(
             )
     if facts.evaluation_cohort_version_id is not None:
         if (
-            request.evaluation_cohort_version_id
-            != facts.evaluation_cohort_version_id
+            request.evaluation_cohort_version_id != facts.evaluation_cohort_version_id
             or facts.evaluation_cohort_research_tier
             not in {"rankable_research", "exploratory_only"}
             or facts.evaluation_cohort_frequency not in {"weekly", "monthly"}
@@ -2560,8 +2481,7 @@ def _validate_request(
             )
         if (
             request.materialization_range is None
-            or request.materialization_range
-            != facts.evaluation_cohort_warmup_range
+            or request.materialization_range != facts.evaluation_cohort_warmup_range
         ):
             _fail(
                 "v022_evaluation_cohort_materialization_range_mismatch",

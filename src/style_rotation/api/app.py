@@ -182,6 +182,10 @@ from style_rotation.v022.suite_runtime_commands import (
     SuiteRuntimeCommandService,
 )
 from style_rotation.v022.suite_worker_readiness import LocalSuiteWorkerHeartbeat
+from style_rotation.v022.workspace_context import (
+    AssetEnvironmentUnavailable,
+    AssetSelectionRejected,
+)
 from style_rotation.v022.workspace_view import (
     ExplicitFeature,
     GraphWorkspacePreviewService,
@@ -617,6 +621,32 @@ def create_app(
             content=ApiError(code="not_found", message=str(error)).model_dump(),
         )
 
+    @app.exception_handler(AssetSelectionRejected)
+    async def asset_selection_rejected(
+        _request: Request, error: AssetSelectionRejected
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=422,
+            content=ApiError(
+                code=error.code,
+                message=str(error),
+                details=error.details,
+            ).model_dump(),
+        )
+
+    @app.exception_handler(AssetEnvironmentUnavailable)
+    async def asset_environment_unavailable(
+        _request: Request, error: AssetEnvironmentUnavailable
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=409,
+            content=ApiError(
+                code="asset_environment_unavailable",
+                message=str(error),
+                details=error.details,
+            ).model_dump(),
+        )
+
     @app.exception_handler(RequestValidationError)
     async def validation_error(_request: Request, error: RequestValidationError) -> JSONResponse:
         return JSONResponse(
@@ -925,6 +955,7 @@ def create_app(
             shadow_runtime_allowed=status.shadow_runtime_allowed,
             v021_research_creation_allowed=status.v021_research_creation_allowed,
             v022_explicit_creation_allowed=status.v022_explicit_creation_allowed,
+            workspace_compatibility_epoch="v0.23-research-workspace-3",
         )
 
     @app.get("/api/v2/session", response_model=SessionContextResponse, tags=["system"])
@@ -2311,9 +2342,24 @@ def create_app(
                 status_code=503,
                 detail="v0.22 Strategy/Defense/Portfolio Suite runtime is not enabled",
             )
+        suite_status = graph_suites.status(research_suite_id)
+        failed = suite_status["status"] == "failed"
+        planning_failed = suite_status.get("failure_details") is not None
         return GraphSuiteStatusResponse(
-            context=_context(), quality=QualitySummary(state="ok"),
-            **graph_suites.status(research_suite_id),
+            context=_context(),
+            quality=QualitySummary(
+                state="warning" if failed else "ok",
+                codes=(
+                    [
+                        "suite_runtime.planning_failed"
+                        if planning_failed
+                        else "suite_runtime.failed"
+                    ]
+                    if failed
+                    else []
+                ),
+            ),
+            **suite_status,
         )
 
     @app.get(
@@ -2743,6 +2789,7 @@ def create_app(
                 graph_draft_id=request.graph_draft_id,
                 graph_draft_revision=request.graph_draft_revision,
                 export_format=request.export_format,
+                export_scope=request.export_scope,
                 start_date=request.start_date,
                 end_date=request.end_date,
                 fields=request.fields,

@@ -2,7 +2,8 @@ param(
     [double]$PollSeconds = 1.0,
     [int]$HealthTimeoutSeconds = 120,
     [switch]$SkipFrontendBuild,
-    [switch]$EnableProductWorker
+    [switch]$EnableProductWorker,
+    [switch]$EnableResearchGC
 )
 
 $ErrorActionPreference = "Stop"
@@ -28,6 +29,12 @@ $pythonCandidates = @(
 )
 if ($pythonCandidates.Count -eq 0) { throw "No v0.22 Python runtime was found" }
 $python = $pythonCandidates[0]
+$runtimeAttestationJson = (& $python -c "import json, pathlib, style_rotation; from style_rotation.v022.runtime_contract import INTERMEDIATE_NUMERIC_ENCODING_VERSION as e; from style_rotation.v022.suite_runtime_commands import SUITE_RUNTIME_EXECUTOR_VERSION as s; from style_rotation.v022.suite_runtime_planner import PROCESSING_RUNTIME_EXECUTOR_VERSION as p, RUNTIME_CATALOG_VERSION as c; print(json.dumps({'suite_runtime':s,'processing_runtime':p,'catalog_version':c,'encoding_version':e,'module_root':str(pathlib.Path(style_rotation.__file__).resolve())},sort_keys=True,separators=(',',':'))) ").Trim()
+if ($LASTEXITCODE -ne 0 -or -not $runtimeAttestationJson) {
+    throw "Unable to resolve the v0.22 runtime attestation"
+}
+$runtimeAttestation = $runtimeAttestationJson | ConvertFrom-Json
+$expectedSuiteWorkerKey = "v022-suite-worker-local|suite=$($runtimeAttestation.suite_runtime)|processing=$($runtimeAttestation.processing_runtime)|catalog=$($runtimeAttestation.catalog_version)|encoding=$($runtimeAttestation.encoding_version)"
 
 if (-not $SkipFrontendBuild) {
     $pnpmCandidates = @(
@@ -56,21 +63,81 @@ function Test-RecordedProcess {
     } catch { return $false }
 }
 
+function Set-ApiRecordFromListener {
+    $listener = Get-NetTCPConnection -LocalAddress "127.0.0.1" -LocalPort 8000 `
+        -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($null -eq $listener) { return $false }
+    $process = Get-Process -Id ([int]$listener.OwningProcess) -ErrorAction SilentlyContinue
+    if ($null -eq $process) { return $false }
+    $records["api"] = [PSCustomObject]@{
+        name = "api"
+        pid = [int]$process.Id
+        started_at = $process.StartTime.ToUniversalTime().ToString("o")
+    }
+    return $true
+}
+
+function Save-ServiceState {
+    [PSCustomObject]@{
+        updated_at = (Get-Date).ToUniversalTime().ToString("o")
+        runtime_attestation_json = $runtimeAttestationJson
+        processes = @($records.Values | Sort-Object name)
+    } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath "$stateFile.tmp" -Encoding UTF8
+    Move-Item -LiteralPath "$stateFile.tmp" -Destination $stateFile -Force
+}
+
 $records = @{}
+$stateAttestationMatches = $false
 if (Test-Path -LiteralPath $stateFile) {
     try {
         $saved = Get-Content -LiteralPath $stateFile -Raw | ConvertFrom-Json
+        $stateAttestationMatches = (
+            [string]$saved.runtime_attestation_json -eq $runtimeAttestationJson
+        )
         @($saved.processes) | ForEach-Object {
             if (Test-RecordedProcess $_) { $records[[string]$_.name] = $_ }
         }
-    } catch { $records = @{} }
+        if (-not $stateAttestationMatches) {
+            foreach ($record in @($records.Values)) {
+                if (-not (Test-RecordedProcess $record)) { continue }
+                & taskkill.exe /PID ([int]$record.pid) /T /F | Out-Null
+                if ($LASTEXITCODE -ne 0) {
+                    throw "Failed to stop obsolete v0.22 service $($record.name)"
+                }
+            }
+            $records = @{}
+        }
+    } catch {
+        if ($records.Count -gt 0) { throw }
+        $records = @{}
+        $stateAttestationMatches = $false
+    }
+}
+
+if (-not $records.ContainsKey("api") -and $stateAttestationMatches) {
+    try {
+        $existingHealth = Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/v2/health" `
+            -TimeoutSec 5
+        if ($existingHealth.quality.state -eq "ok") {
+            Set-ApiRecordFromListener | Out-Null
+        }
+    } catch { }
 }
 
 if (-not $EnableProductWorker -and $records.ContainsKey("product-worker")) {
     throw "A Product worker is already running; stop v0.22 services before starting the frozen build profile"
 }
 
-$requiredServices = @("api", "suite-worker", "asset-export-worker", "gc-worker")
+if (-not $EnableResearchGC -and $records.ContainsKey("gc-worker")) {
+    $gcRecord = $records["gc-worker"]
+    if (Test-RecordedProcess $gcRecord) {
+        Stop-Process -Id ([int]$gcRecord.pid) -Force
+    }
+    $records.Remove("gc-worker")
+}
+
+$requiredServices = @("api", "suite-worker", "asset-export-worker")
+if ($EnableResearchGC) { $requiredServices += "gc-worker" }
 if ($EnableProductWorker) { $requiredServices += "product-worker" }
 
 foreach ($name in $requiredServices) {
@@ -90,11 +157,7 @@ foreach ($name in $requiredServices) {
     }
 }
 
-[PSCustomObject]@{
-    updated_at = (Get-Date).ToUniversalTime().ToString("o")
-    processes = @($records.Values | Sort-Object name)
-} | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath "$stateFile.tmp" -Encoding UTF8
-Move-Item -LiteralPath "$stateFile.tmp" -Destination $stateFile -Force
+Save-ServiceState
 
 $deadline = (Get-Date).AddSeconds($HealthTimeoutSeconds)
 do {
@@ -102,6 +165,9 @@ do {
         $health = Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/v2/health" -TimeoutSec 5
         $readiness = Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/v2/workspace/graph-suite-runtime/readiness" -TimeoutSec 5
         $releaseControl = Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/v2/release-control" -TimeoutSec 5
+        if (-not (Test-RecordedProcess $records["api"])) {
+            Set-ApiRecordFromListener | Out-Null
+        }
         $servicesAlive = @(
             $requiredServices | Where-Object {
                 $records.ContainsKey($_) -and (Test-RecordedProcess $records[$_])
@@ -110,6 +176,7 @@ do {
         if (
             $health.quality.state -eq "ok" -and
             $readiness.ready -eq $true -and
+            $readiness.worker_key -eq $expectedSuiteWorkerKey -and
             $releaseControl.v022_explicit_creation_allowed -eq $true -and
             $servicesAlive
         ) { break }
@@ -118,4 +185,6 @@ do {
 } while ((Get-Date) -lt $deadline)
 
 if ((Get-Date) -ge $deadline) { throw "A required v0.22 API or worker service did not become ready" }
+Save-ServiceState
 Write-Output "v0.22 local services are ready at http://127.0.0.1:8000"
+Write-Output "Runtime attestation: $runtimeAttestationJson"

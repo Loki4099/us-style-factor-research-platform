@@ -1,0 +1,76 @@
+{
+  "schema_version": "v0.23-processing-kernel-optimization-1",
+  "measured_at": "2026-08-24T00:00:00+08:00",
+  "environment": {
+    "python": "3.13.9",
+    "platform": "Windows 11",
+    "offline": true
+  },
+  "fixture": {
+    "assets": 20,
+    "sessions": 5238,
+    "input_rows": 104760,
+    "window": 60
+  },
+  "protocol": {
+    "warmups": 1,
+    "effective_samples": 3,
+    "p95_method": "nearest_rank_ceil_0.95N",
+    "fixture_and_checksum_excluded_from_timing": true
+  },
+  "results": {
+    "realized_volatility": {
+      "baseline_wall_p95_seconds": 7.648115399992093,
+      "optimized_wall_p95_seconds": 0.27312819997314364,
+      "double_input_wall_p95_seconds": 0.5830200999625959,
+      "double_input_ratio": 2.134,
+      "parity": "pointwise_abs_rel_1e-12"
+    },
+    "rolling_mean": {
+      "baseline_wall_seconds": 0.674374700000044,
+      "optimized_wall_p95_seconds": 0.07294749998254701,
+      "output_checksum": "6acd2cdac9c9fad480527bc93e98c3c448bb3481907a16020d7dc18358de1957",
+      "parity": "exact_checksum"
+    },
+    "maximum_drawdown": {
+      "baseline_wall_seconds": 2.3278248999849893,
+      "optimized_wall_p95_seconds": 0.25564590003341436,
+      "double_input_wall_p95_seconds": 0.5408343999879435,
+      "double_input_ratio": 2.115,
+      "output_checksum": "7e0f58671486ff317b34dc478f8b3ce1f5f47b915c2f5486f157cb54977965d5",
+      "parity": "exact_checksum"
+    },
+    "crossover_event": {
+      "baseline_wall_seconds": 17.00424949999433,
+      "optimized_wall_p95_seconds": 0.06635150004876778,
+      "double_input_wall_p95_seconds": 0.15684289997443557,
+      "double_input_ratio": 2.364,
+      "output_checksum": "106f3463b31f252a26c89efecb335254c2fb265e3087559c86b80e31932107a5",
+      "parity": "exact_checksum"
+    }
+  },
+  "structural_gates": {
+    "twenty_three_year_window_bound": "total_output_sessions_plus_at_most_22x60",
+    "partition_payload_staging": true,
+    "final_manifest_publication_atomic": true,
+    "incomplete_staged_object_is_downstream_visible": false,
+    "daily_bar_query_uses_primary_key_order": true,
+    "daily_bar_query_projects_only_required_fields": true,
+    "multi_output_stage1_is_partition_bounded": true,
+    "stage1_phase_raw_load_budget": "one load per shared output partition",
+    "stage1_phase_exact_halo_slice_per_node": true,
+    "stage1_multi_output_dispatch": "compiled additional_outputs plus registered implementation Raw-port binding",
+    "stage1_joint_lease_heartbeat": true,
+    "catalog_processing_dispatch_registry": "18 of 18 supported implementations"
+  },
+  "latest_monitor": {
+    "combined_wp3_wp4_wp5_tests": "96 passed; full unit suite 1075 passed",
+    "realized_volatility_w60_seconds": 0.2525109000271186,
+    "maximum_drawdown_w60_seconds": 0.2683445999864489,
+    "crossover_event_seconds": 0.06555339996702969,
+    "rolling_mean_w60_seconds": 0.07432600000174716,
+    "hard_gate_each_seconds": 1.0,
+    "output_checksums_unchanged": true,
+    "postgresql_multi_claim_and_fencing_integration": "2 passed"
+  }
+}

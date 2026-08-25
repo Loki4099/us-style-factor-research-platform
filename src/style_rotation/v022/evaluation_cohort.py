@@ -37,6 +37,7 @@ class EvaluationCohortSpec:
     evaluation_end: date
     cost_bps_per_side: Decimal
     created_by: str
+    deterministic_artifact_id: bool = False
     required_history_sessions: int = _REQUIRED_HISTORY_SESSIONS
     execution_delay_sessions: int = 1
     benchmark_key: str = "spy"
@@ -188,6 +189,7 @@ class EvaluationCohortPublicationService:
             dependencies=dependencies,
             reason=f"publish v0.22 Evaluation Cohort {spec.cohort_key}",
             draft_writer=write,
+            deterministic_artifact_id=spec.deterministic_artifact_id,
         )
         return EvaluationCohortPublication(
             cohort_id,
@@ -725,6 +727,11 @@ def _write_cohort(
     intervals: tuple[CohortEligibilityInterval, ...],
     document: dict[str, object],
 ) -> None:
+    # The deferred admission trigger evaluates the complete 20 x 5,407 rolling
+    # matrix at commit.  PostgreSQL's 4MB default spills its sort/hash state and a
+    # just-restored database has no useful statistics yet.  Keep this bounded and
+    # transaction-local; it changes no cohort semantics or persistent setting.
+    connection.execute(text("SET LOCAL work_mem='64MB'"))
     fingerprint = sha256_hexdigest(document)
     connection.execute(
         text(
@@ -846,3 +853,8 @@ def _write_cohort(
             for item in intervals
         ],
     )
+    # These rows are new in this transaction, so a database restored from the
+    # portable bundle has no cohort statistics yet.  ANALYZE is transactional
+    # data-neutral and makes the deferred admission trigger plan deterministic.
+    connection.exec_driver_sql("ANALYZE experiment.v022_evaluation_cohort_session")
+    connection.exec_driver_sql("ANALYZE experiment.v022_cohort_eligibility_interval")

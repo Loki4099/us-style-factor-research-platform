@@ -3,7 +3,7 @@ from __future__ import annotations
 import hashlib
 import io
 import uuid
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, replace
 from datetime import date, datetime
 from decimal import ROUND_HALF_EVEN, Decimal
@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import cast
 
 import numpy as np
+import numpy.typing as npt
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
 from sqlalchemy import Engine, bindparam, text
 from sqlalchemy.engine import Connection, RowMapping
@@ -43,7 +44,10 @@ from style_rotation.v022.lightgbm_trainable_aggregation import (
     LightGbmRegressionAdapter,
 )
 from style_rotation.v022.linear_trainable_aggregation import (
+    FittedFoldState,
+    OofPredictionPoint,
     OrdinaryLeastSquaresAdapter,
+    RestoredFoldCheckpoint,
     RidgeRegressionAdapter,
     StrictOofResult,
     run_strict_oof_predictions,
@@ -68,12 +72,15 @@ from style_rotation.v022.trainable_aggregation_publication import (
     OofFoldPublicationLink,
     PublishedTrainablePayload,
     TrainablePayloadBinding,
+    load_trainable_fold_checkpoint_prefix,
+    persist_trainable_fold_checkpoint,
     publish_base_learner_spec,
     publish_fitted_model_state,
     publish_oof_prediction,
     publish_training_folds,
     publish_training_matrix,
     publish_walk_forward_policy,
+    stage_trainable_fold_checkpoint,
 )
 from style_rotation.v022.trainable_ensemble_diagnostic_publication import (
     publish_trainable_aggregation_diagnostic,
@@ -154,6 +161,22 @@ class TrainableAggregationExecution:
     folds: tuple[WalkForwardFold, ...]
     oof_result: StrictOofResult
     calculation: AggregationCalculation
+    restored_fold_count: int = 0
+
+
+TrainableFoldCheckpointSink = Callable[
+    [
+        TrainingMatrix,
+        WalkForwardFold,
+        FittedFoldState,
+        tuple[OofPredictionPoint, ...],
+    ],
+    None,
+]
+TrainableFoldCheckpointSource = Callable[
+    [TrainingMatrix, tuple[WalkForwardFold, ...], str, str],
+    tuple[RestoredFoldCheckpoint, ...],
+]
 
 
 @dataclass(frozen=True, slots=True)
@@ -252,7 +275,15 @@ class TrainableAggregationWorkExecutor:
         if len(publication_members) == 1:
             request = loaded.members[0].request
             del loaded
-            execution = execute_trainable_aggregation(request)
+            execution = _execute_with_staged_fold_checkpoints(
+                request,
+                engine=self._engine,
+                object_store=self._object_store,
+                graph_work_item_id=claim.graph_work_item_id,
+                member_ordinal=publication_members[0].ordinal,
+                worker_key=worker_key,
+                fencing_token=claim.fencing_token,
+            )
             del request
             oof_publications = (self._publish_member(context, publication_members[0], execution),)
             diagnostic = calculate_trainable_ensemble_diagnostic(
@@ -299,21 +330,16 @@ class TrainableAggregationWorkExecutor:
                     # members so a healthy multi-target ensemble never loses its
                     # fence merely because the total group exceeds one base lease.
                     GraphDagService(self._engine).renew(claim, worker_key=worker_key)
-                    if ordinal:
-                        loaded = load_trainable_aggregation_work(
-                            self._engine,
-                            object_root=self._object_root,
-                            graph_run_id=graph_run_id,
-                            claim=claim,
-                            worker_key=worker_key,
-                        )
-                        if loaded.context.execution_fingerprint != context.execution_fingerprint:
-                            raise TrainableAggregationError(
-                                "Trainable Work identity drifted while loading Ensemble members"
-                            )
                     request = loaded.members[ordinal].request
-                    del loaded
-                    execution = execute_trainable_aggregation(request)
+                    execution = _execute_with_staged_fold_checkpoints(
+                        request,
+                        engine=self._engine,
+                        object_store=self._object_store,
+                        graph_work_item_id=claim.graph_work_item_id,
+                        member_ordinal=publication_member.ordinal,
+                        worker_key=worker_key,
+                        fencing_token=claim.fencing_token,
+                    )
                     del request
                     oof_publication_list.append(
                         self._publish_member(context, publication_member, execution)
@@ -329,6 +355,7 @@ class TrainableAggregationWorkExecutor:
                         )
                     )
                     del execution
+                del loaded
                 oof_publications = tuple(oof_publication_list)
                 del oof_publication_list
                 compact_result, diagnostic = combine_compact_trainable_members(
@@ -769,7 +796,10 @@ def load_trainable_aggregation_work(
                 prediction_start=cohort["evaluation_start"],
                 prediction_end=cohort["evaluation_end"],
                 candidate_mask_is_feature_complete=True,
-                consume_source_panels=True,
+                # Single members can release source rows as the compact Matrix
+                # grows. Ensemble members run serially and share these exact
+                # verified sources, avoiding one full DB/Object reload per axis.
+                consume_source_panels=len(axes) == 1,
             ),
         )
         for axis, target in zip(axes, targets, strict=True)
@@ -779,6 +809,9 @@ def load_trainable_aggregation_work(
 
 def execute_trainable_aggregation(
     request: TrainableAggregationExecutionRequest,
+    *,
+    fold_checkpoint_sink: TrainableFoldCheckpointSink | None = None,
+    fold_checkpoint_source: TrainableFoldCheckpointSource | None = None,
 ) -> TrainableAggregationExecution:
     """Execute one strict regression member over an exact frozen daily panel.
 
@@ -840,12 +873,39 @@ def execute_trainable_aggregation(
         prediction_start=prediction_start,
         prediction_end=prediction_end,
     )
+    restored_checkpoints = (
+        fold_checkpoint_source(
+            matrix,
+            folds,
+            adapter.adapter_key,
+            adapter.adapter_version,
+        )
+        if fold_checkpoint_source is not None
+        else ()
+    )
+
+    def emit_fold_checkpoint(
+        fitted: FittedFoldState,
+        predictions: tuple[OofPredictionPoint, ...],
+    ) -> None:
+        if fold_checkpoint_sink is None:
+            return
+        try:
+            fold = folds[fitted.fold_ordinal]
+        except IndexError as error:
+            raise TrainableAggregationError(
+                "Completed Fold cannot map to its frozen schedule"
+            ) from error
+        fold_checkpoint_sink(matrix, fold, fitted, predictions)
+
     oof = run_strict_oof_predictions(
         adapter,
         matrix,
         folds,
         hyperparameters=hyperparameters,
         seed=seed,
+        fold_checkpoint_sink=(emit_fold_checkpoint if fold_checkpoint_sink else None),
+        restored_checkpoints=restored_checkpoints,
     )
     calculation = _oof_calculation(
         family_key=family_key,
@@ -859,7 +919,108 @@ def execute_trainable_aggregation(
         result=oof,
         candidate_security_ids_by_date=model_candidates,
     )
-    return TrainableAggregationExecution(schema, matrix, policy, folds, oof, calculation)
+    return TrainableAggregationExecution(
+        schema,
+        matrix,
+        policy,
+        folds,
+        oof,
+        calculation,
+        restored_fold_count=len(restored_checkpoints),
+    )
+
+
+def _execute_with_staged_fold_checkpoints(
+    request: TrainableAggregationExecutionRequest,
+    *,
+    object_store: LocalPayloadObjectStore,
+    engine: Engine | None = None,
+    graph_work_item_id: uuid.UUID | None = None,
+    member_ordinal: int = 0,
+    worker_key: str | None = None,
+    fencing_token: int | None = None,
+) -> TrainableAggregationExecution:
+    durable_arguments = (engine, graph_work_item_id, worker_key, fencing_token)
+    if any(value is not None for value in durable_arguments) and any(
+        value is None for value in durable_arguments
+    ):
+        raise ValueError("Durable Fold checkpoint arguments must be supplied together")
+    staged_ordinals: list[int] = []
+
+    def restore(
+        matrix: TrainingMatrix,
+        folds: tuple[WalkForwardFold, ...],
+        adapter_key: str,
+        adapter_version: str,
+    ) -> tuple[RestoredFoldCheckpoint, ...]:
+        if engine is None or graph_work_item_id is None:
+            return ()
+        restored = load_trainable_fold_checkpoint_prefix(
+            engine,
+            object_store=object_store,
+            graph_work_item_id=graph_work_item_id,
+            member_ordinal=member_ordinal,
+            matrix_fingerprint=matrix.fingerprint,
+            adapter_key=adapter_key,
+            adapter_version=adapter_version,
+            folds=folds,
+        )
+        staged_ordinals.extend(range(len(restored)))
+        return restored
+
+    def stage(
+        matrix: TrainingMatrix,
+        fold: WalkForwardFold,
+        fitted: FittedFoldState,
+        predictions: tuple[OofPredictionPoint, ...],
+    ) -> None:
+        train_dates = frozenset(fold.train_dates)
+        labels_known_through = max(
+            (
+                row.target_known_at
+                for row in matrix.rows
+                if row.target_available and row.decision_date in train_dates
+            ),
+            default=None,
+        )
+        if labels_known_through is None:
+            raise TrainableAggregationError("Completed Fold lacks mature training labels")
+        checkpoint = stage_trainable_fold_checkpoint(
+            object_store,
+            fitted=fitted,
+            fold=fold,
+            predictions=predictions,
+            matrix_fingerprint=matrix.fingerprint,
+            adapter_key=fitted.model.adapter_key,
+            adapter_version=fitted.model.adapter_version,
+            decision_known_at=request.decision_cutoff_at_by_date,
+            labels_known_through=labels_known_through,
+        )
+        if checkpoint.fold_ordinal != len(staged_ordinals):
+            raise TrainableAggregationError("Staged Fold checkpoint ordinals must be contiguous")
+        if engine is not None and graph_work_item_id is not None:
+            assert worker_key is not None and fencing_token is not None
+            persist_trainable_fold_checkpoint(
+                engine,
+                graph_work_item_id=graph_work_item_id,
+                member_ordinal=member_ordinal,
+                matrix_fingerprint=matrix.fingerprint,
+                adapter_key=fitted.model.adapter_key,
+                adapter_version=fitted.model.adapter_version,
+                checkpoint=checkpoint,
+                worker_key=worker_key,
+                fencing_token=fencing_token,
+            )
+        staged_ordinals.append(checkpoint.fold_ordinal)
+
+    execution = execute_trainable_aggregation(
+        request,
+        fold_checkpoint_sink=stage,
+        fold_checkpoint_source=restore,
+    )
+    if staged_ordinals != list(range(len(execution.folds))):
+        raise TrainableAggregationError("Trainable execution omitted a Fold checkpoint")
+    return execution
 
 
 def _training_configuration(
@@ -1443,9 +1604,9 @@ def _compact_member_from_published_oof(
     expected_end: date,
 ) -> CompactTrainableMember:
     parquet = pq.ParquetFile(io.BytesIO(content))
-    sessions = np.empty(expected_row_count, dtype=np.int32)
-    security_ids = np.empty((expected_row_count, 16), dtype=np.uint8)
-    scores = np.empty(expected_row_count, dtype=np.int64)
+    sessions: npt.NDArray[np.int32] = np.empty(expected_row_count, dtype=np.int32)
+    security_ids: npt.NDArray[np.uint8] = np.empty((expected_row_count, 16), dtype=np.uint8)
+    scores: npt.NDArray[np.int64] = np.empty(expected_row_count, dtype=np.int64)
     offset = 0
     observed_dates: set[date] = set()
     for batch in parquet.iter_batches(

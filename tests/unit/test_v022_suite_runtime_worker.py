@@ -44,6 +44,30 @@ class _CaptureConnection:
         return None
 
 
+class _CandidateScalars:
+    def __init__(self, values: list[uuid.UUID]) -> None:
+        self._values = values
+
+    def all(self) -> list[uuid.UUID]:
+        return self._values
+
+
+class _CandidateConnection:
+    def __init__(self, values: list[uuid.UUID]) -> None:
+        self._values = values
+        self.locked: list[uuid.UUID] = []
+        self.candidate_sql = ""
+
+    def scalars(self, statement: object, _parameters: dict[str, object]) -> _CandidateScalars:
+        self.candidate_sql = str(statement)
+        return _CandidateScalars(self._values)
+
+    def scalar(self, _statement: object, parameters: dict[str, object]) -> bool:
+        suite_id = uuid.UUID(str(parameters["key"]).split(":", 1)[1])
+        self.locked.append(suite_id)
+        return True
+
+
 class _ExecuteCapture:
     sql = ""
     parameters: dict[str, object] = {}
@@ -98,12 +122,23 @@ def test_worker_never_automatically_retries_failed_or_cancelled_suites() -> None
     assert connection.parameters["runtime_executor_version"] == SUITE_RUNTIME_EXECUTOR_VERSION
 
 
+def test_worker_excludes_persisted_planning_failures_before_advisory_lock() -> None:
+    runnable = uuid.uuid4()
+    connection = _CandidateConnection([runnable])
+
+    selected = _lock_next_suite(cast(Any, connection))
+
+    assert selected == runnable
+    assert connection.locked == [runnable]
+    assert "v023_suite_runtime_planning_failure" in connection.candidate_sql
+
+
 def test_processing_identity_is_independent_from_the_trainable_runtime_fix() -> None:
-    assert PROCESSING_RUNTIME_EXECUTOR_VERSION == "v022-first-slice-runtime-20"
-    assert SUITE_RUNTIME_EXECUTOR_VERSION == "v022-first-slice-runtime-37"
+    assert PROCESSING_RUNTIME_EXECUTOR_VERSION == "v022-first-slice-runtime-24"
+    assert SUITE_RUNTIME_EXECUTOR_VERSION == "v022-first-slice-runtime-40"
     assert (
         PROCESSING_RUNTIME_ENVIRONMENT_FINGERPRINT
-        == "12ea0bc3640f5047103a0af474b410109d6feec799e82a7aeff80ac659a88c97"
+        == "4e9ba5ad25cd2e06d2290dc7354bdc4197d81fd55c8b4f738226993d5a9725e8"
     )
 
 

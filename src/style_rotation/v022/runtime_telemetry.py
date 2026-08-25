@@ -11,11 +11,11 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from threading import Event, Lock, Thread
-from time import perf_counter
+from time import perf_counter, process_time
 from types import TracebackType
 from typing import Literal
 
-RuntimeTelemetryEventKind = Literal["started", "completed", "failed"]
+RuntimeTelemetryEventKind = Literal["started", "progress", "completed", "failed"]
 
 
 def default_runtime_telemetry_path() -> Path:
@@ -89,11 +89,18 @@ class RuntimeTelemetryIdentity:
 class LocalRuntimeTelemetry:
     """Append-only local operational telemetry; never enters research identity."""
 
-    def __init__(self, path: Path | None = None, *, sample_seconds: float = 0.5) -> None:
-        if sample_seconds <= 0:
-            raise ValueError("Runtime telemetry sample interval must be positive")
+    def __init__(
+        self,
+        path: Path | None = None,
+        *,
+        sample_seconds: float = 0.5,
+        progress_seconds: float = 30.0,
+    ) -> None:
+        if sample_seconds <= 0 or progress_seconds <= 0:
+            raise ValueError("Runtime telemetry intervals must be positive")
         self.path = (path or default_runtime_telemetry_path()).resolve()
         self.sample_seconds = sample_seconds
+        self.progress_seconds = progress_seconds
         self._write_lock = Lock()
         self.write_error_count = 0
 
@@ -135,6 +142,8 @@ class RuntimeTelemetrySpan(AbstractContextManager["RuntimeTelemetrySpan"]):
         self._span_id = uuid.uuid4()
         self._started_at = datetime.now(UTC)
         self._started_clock = perf_counter()
+        self._started_cpu = process_time()
+        self._last_progress_clock = self._started_clock
         self._peak_rss_bytes = process_rss_bytes()
         self._stop = Event()
         self._sampler = Thread(
@@ -153,6 +162,12 @@ class RuntimeTelemetrySpan(AbstractContextManager["RuntimeTelemetrySpan"]):
 
         with self._details_lock:
             self._details.update(details)
+
+    def progress(self, **details: object) -> None:
+        """Publish one bounded operational progress event."""
+
+        self.record(**details)
+        self._publish_progress()
 
     def __exit__(
         self,
@@ -189,6 +204,21 @@ class RuntimeTelemetrySpan(AbstractContextManager["RuntimeTelemetrySpan"]):
             current = process_rss_bytes()
             if current is not None:
                 self._peak_rss_bytes = max(self._peak_rss_bytes or current, current)
+            if perf_counter() - self._last_progress_clock >= self._telemetry.progress_seconds:
+                self._publish_progress()
+
+    def _publish_progress(self) -> None:
+        now = perf_counter()
+        with self._details_lock:
+            details = dict(self._details)
+        self._telemetry._append(
+            self._document(
+                "progress",
+                details=details,
+                wall_time_ms=max(0, round((now - self._started_clock) * 1000)),
+            )
+        )
+        self._last_progress_clock = now
 
     def _document(
         self,
@@ -211,6 +241,9 @@ class RuntimeTelemetrySpan(AbstractContextManager["RuntimeTelemetrySpan"]):
             "graph_work_item_id": identity.graph_work_item_id,
             "work_kind": identity.work_kind,
             "wall_time_ms": wall_time_ms,
+            "cpu_time_ms": max(
+                0, round((process_time() - self._started_cpu) * 1000)
+            ),
             "peak_rss_bytes": self._peak_rss_bytes,
             "details": details if details is not None else dict(self._details),
         }

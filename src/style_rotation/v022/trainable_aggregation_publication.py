@@ -8,12 +8,13 @@ from collections.abc import Callable, Mapping, Sequence
 from contextlib import nullcontext
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 from typing import cast
 
 import pyarrow as pa  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
 from sqlalchemy import Engine, text
-from sqlalchemy.engine import Connection
+from sqlalchemy.engine import Connection, RowMapping
 
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.lineage.service import (
@@ -23,10 +24,18 @@ from style_rotation.lineage.service import (
 )
 from style_rotation.v022.linear_trainable_aggregation import (
     FittedFoldState,
+    OofPredictionPoint,
+    RestoredFoldCheckpoint,
     StrictOofResult,
 )
-from style_rotation.v022.payload_runtime import LocalPayloadObjectStore
+from style_rotation.v022.payload_runtime import (
+    ExecutedPartitionPayload,
+    LocalPayloadObjectStore,
+    StagedPartitionPayload,
+    stage_partition_payload,
+)
 from style_rotation.v022.trainable_aggregation import (
+    FittedRegressionModel,
     TrainingMatrix,
     WalkForwardFold,
     WalkForwardPolicy,
@@ -68,6 +77,423 @@ class PublishedTrainableIdentity:
     reused: bool
 
 
+@dataclass(frozen=True, slots=True)
+class StagedTrainableFoldCheckpoint:
+    fold_ordinal: int
+    fold_fingerprint: str
+    checkpoint_fingerprint: str
+    model_state: StagedPartitionPayload
+    predictions: StagedPartitionPayload
+
+
+@dataclass(frozen=True, slots=True)
+class DurableTrainableFoldCheckpoint:
+    graph_work_item_id: uuid.UUID
+    member_ordinal: int
+    matrix_fingerprint: str
+    adapter_key: str
+    adapter_version: str
+    staged: StagedTrainableFoldCheckpoint
+
+
+def stage_trainable_fold_checkpoint(
+    object_store: LocalPayloadObjectStore,
+    *,
+    fitted: FittedFoldState,
+    fold: WalkForwardFold,
+    predictions: tuple[OofPredictionPoint, ...],
+    matrix_fingerprint: str,
+    adapter_key: str,
+    adapter_version: str,
+    decision_known_at: Mapping[date, datetime],
+    labels_known_through: datetime,
+) -> StagedTrainableFoldCheckpoint:
+    """Write one complete Fold checkpoint without publishing runtime identity."""
+
+    if fitted.fold_ordinal != fold.ordinal or fitted.fold_fingerprint != fold.fold_fingerprint:
+        raise TrainablePublicationError("Fold checkpoint identity is inconsistent")
+    if len(matrix_fingerprint) != 64:
+        raise TrainablePublicationError("Fold checkpoint lacks a Matrix fingerprint")
+    if labels_known_through.tzinfo is None or labels_known_through.utcoffset() is None:
+        raise ValueError("labels_known_through must be timezone-aware")
+    prediction_dates = {point.decision_date for point in predictions}
+    if (
+        not predictions
+        or any(point.fold_ordinal != fold.ordinal for point in predictions)
+        or prediction_dates != set(fold.prediction_dates)
+    ):
+        raise TrainablePublicationError(
+            "Fold checkpoint predictions do not match their frozen Fold"
+        )
+    relevant_known_at = {
+        day: decision_known_at[day] for day in fold.prediction_dates if day in decision_known_at
+    }
+    if set(relevant_known_at) != prediction_dates:
+        raise TrainablePublicationError("Fold checkpoint lacks exact decision known-at evidence")
+
+    model_encoded = _encode_model_state(
+        fitted,
+        fold.train_dates[-1],
+        labels_known_through,
+    )
+    fold_result = StrictOofResult(
+        adapter_key=adapter_key,
+        adapter_version=adapter_version,
+        matrix_fingerprint=matrix_fingerprint,
+        fitted_folds=(fitted,),
+        predictions=predictions,
+    )
+    prediction_encoded = _encode_oof_prediction(fold_result, relevant_known_at)
+    model_state = _stage_checkpoint_object(
+        object_store,
+        ExecutedPartitionPayload(
+            partition_key_hash=sha256_hexdigest(
+                {
+                    "checkpoint_kind": "trainable_fold_model_state_v1",
+                    "matrix_fingerprint": matrix_fingerprint,
+                    "fold_fingerprint": fold.fold_fingerprint,
+                    "model_fingerprint": fitted.model.model_fingerprint,
+                }
+            ),
+            content=model_encoded.content,
+            statistics=model_encoded.statistics,
+        ),
+    )
+    prediction_payload = _stage_checkpoint_object(
+        object_store,
+        ExecutedPartitionPayload(
+            partition_key_hash=sha256_hexdigest(
+                {
+                    "checkpoint_kind": "trainable_fold_prediction_v1",
+                    "matrix_fingerprint": matrix_fingerprint,
+                    "fold_fingerprint": fold.fold_fingerprint,
+                    "prediction_fingerprint": fold_result.fingerprint,
+                }
+            ),
+            content=prediction_encoded.content,
+            statistics=prediction_encoded.statistics,
+        ),
+    )
+    checkpoint_fingerprint = sha256_hexdigest(
+        {
+            "checkpoint_contract": "trainable_fold_checkpoint_v1",
+            "matrix_fingerprint": matrix_fingerprint,
+            "fold_ordinal": fold.ordinal,
+            "fold_fingerprint": fold.fold_fingerprint,
+            "model_content_hash": model_state.content_hash,
+            "prediction_content_hash": prediction_payload.content_hash,
+        }
+    )
+    return StagedTrainableFoldCheckpoint(
+        fold_ordinal=fold.ordinal,
+        fold_fingerprint=fold.fold_fingerprint,
+        checkpoint_fingerprint=checkpoint_fingerprint,
+        model_state=model_state,
+        predictions=prediction_payload,
+    )
+
+
+def _stage_checkpoint_object(
+    object_store: LocalPayloadObjectStore,
+    payload: ExecutedPartitionPayload,
+) -> StagedPartitionPayload:
+    try:
+        return stage_partition_payload(object_store, payload)
+    except ValueError as error:
+        if "content-addressed object is corrupt" not in str(error):
+            raise
+        object_store.repair(payload.content, file_extension="parquet")
+        return stage_partition_payload(object_store, payload)
+
+
+def persist_trainable_fold_checkpoint(
+    engine: Engine,
+    *,
+    graph_work_item_id: uuid.UUID,
+    member_ordinal: int,
+    matrix_fingerprint: str,
+    adapter_key: str,
+    adapter_version: str,
+    checkpoint: StagedTrainableFoldCheckpoint,
+    worker_key: str,
+    fencing_token: int,
+) -> DurableTrainableFoldCheckpoint:
+    """Index one staged Fold only while its exact Graph Work lease is current."""
+
+    if member_ordinal < 0 or fencing_token < 1:
+        raise ValueError("Fold checkpoint member and fencing token must be positive")
+    checkpoint_id = uuid.uuid5(
+        uuid.NAMESPACE_URL,
+        (
+            "bird-v023:trainable-fold-checkpoint:"
+            f"{graph_work_item_id}:{member_ordinal}:{checkpoint.checkpoint_fingerprint}"
+        ),
+    )
+    parameters = {
+        "id": checkpoint_id,
+        "work": graph_work_item_id,
+        "member": member_ordinal,
+        "matrix": matrix_fingerprint,
+        "fold_ordinal": checkpoint.fold_ordinal,
+        "fold": checkpoint.fold_fingerprint,
+        "checkpoint": checkpoint.checkpoint_fingerprint,
+        "adapter_key": adapter_key,
+        "adapter_version": adapter_version,
+        "model_hash": checkpoint.model_state.content_hash,
+        "model_uri": checkpoint.model_state.storage_uri,
+        "model_bytes": checkpoint.model_state.byte_size,
+        "model_rows": checkpoint.model_state.row_count,
+        "model_statistics": _json(checkpoint.model_state.statistics),
+        "prediction_hash": checkpoint.predictions.content_hash,
+        "prediction_uri": checkpoint.predictions.storage_uri,
+        "prediction_bytes": checkpoint.predictions.byte_size,
+        "prediction_rows": checkpoint.predictions.row_count,
+        "prediction_statistics": _json(checkpoint.predictions.statistics),
+        "worker": worker_key,
+        "fencing": fencing_token,
+    }
+    with engine.begin() as connection:
+        inserted = connection.execute(
+            text(
+                """
+                INSERT INTO aggregation.v023_trainable_fold_checkpoint (
+                  trainable_fold_checkpoint_id,graph_work_item_id,member_ordinal,
+                  matrix_fingerprint,fold_ordinal,fold_fingerprint,
+                  checkpoint_fingerprint,adapter_key,adapter_version,
+                  model_content_hash,model_storage_uri,model_byte_size,model_row_count,
+                  model_statistics,prediction_content_hash,prediction_storage_uri,
+                  prediction_byte_size,prediction_row_count,prediction_statistics
+                )
+                SELECT :id,:work,:member,:matrix,:fold_ordinal,:fold,:checkpoint,
+                       :adapter_key,:adapter_version,:model_hash,:model_uri,
+                       :model_bytes,:model_rows,CAST(:model_statistics AS jsonb),
+                       :prediction_hash,:prediction_uri,:prediction_bytes,
+                       :prediction_rows,CAST(:prediction_statistics AS jsonb)
+                  FROM workspace.v022_graph_work_item work
+                 WHERE work.graph_work_item_id=:work
+                   AND work.status='running'
+                   AND work.lease_owner=:worker
+                   AND work.fencing_token=:fencing
+                   AND work.lease_expires_at>now()
+                   AND work.cancel_requested_at IS NULL
+                ON CONFLICT (
+                  graph_work_item_id,member_ordinal,matrix_fingerprint,fold_ordinal
+                ) DO NOTHING
+                RETURNING trainable_fold_checkpoint_id
+                """
+            ),
+            parameters,
+        ).scalar_one_or_none()
+        if inserted is None:
+            existing = (
+                connection.execute(
+                    text(
+                        """
+                    SELECT checkpoint.checkpoint_fingerprint,
+                           checkpoint.model_content_hash,
+                           checkpoint.prediction_content_hash
+                      FROM aggregation.v023_trainable_fold_checkpoint checkpoint
+                      JOIN workspace.v022_graph_work_item work
+                        ON work.graph_work_item_id=checkpoint.graph_work_item_id
+                     WHERE checkpoint.graph_work_item_id=:work
+                       AND checkpoint.member_ordinal=:member
+                       AND checkpoint.matrix_fingerprint=:matrix
+                       AND checkpoint.fold_ordinal=:fold_ordinal
+                       AND work.status='running'
+                       AND work.lease_owner=:worker
+                       AND work.fencing_token=:fencing
+                       AND work.lease_expires_at>now()
+                       AND work.cancel_requested_at IS NULL
+                    """
+                    ),
+                    parameters,
+                )
+                .mappings()
+                .one_or_none()
+            )
+            if existing is None or (
+                existing["checkpoint_fingerprint"] != checkpoint.checkpoint_fingerprint
+                or existing["model_content_hash"] != checkpoint.model_state.content_hash
+                or existing["prediction_content_hash"] != checkpoint.predictions.content_hash
+            ):
+                raise TrainablePublicationError(
+                    "Fold checkpoint lost its Graph Work lease or conflicts with prior state"
+                )
+    return DurableTrainableFoldCheckpoint(
+        graph_work_item_id,
+        member_ordinal,
+        matrix_fingerprint,
+        adapter_key,
+        adapter_version,
+        checkpoint,
+    )
+
+
+def load_trainable_fold_checkpoint_prefix(
+    engine: Engine,
+    *,
+    object_store: LocalPayloadObjectStore,
+    graph_work_item_id: uuid.UUID,
+    member_ordinal: int,
+    matrix_fingerprint: str,
+    adapter_key: str,
+    adapter_version: str,
+    folds: Sequence[WalkForwardFold],
+) -> tuple[RestoredFoldCheckpoint, ...]:
+    """Load the longest contiguous, object-verified Fold checkpoint prefix."""
+
+    with engine.connect() as connection:
+        rows = tuple(
+            connection.execute(
+                text(
+                    """
+                    SELECT *
+                      FROM aggregation.v023_trainable_fold_checkpoint
+                     WHERE graph_work_item_id=:work
+                       AND member_ordinal=:member
+                       AND matrix_fingerprint=:matrix
+                     ORDER BY fold_ordinal
+                    """
+                ),
+                {
+                    "work": graph_work_item_id,
+                    "member": member_ordinal,
+                    "matrix": matrix_fingerprint,
+                },
+            ).mappings()
+        )
+    restored: list[RestoredFoldCheckpoint] = []
+    for expected_ordinal, row in enumerate(rows):
+        if expected_ordinal >= len(folds):
+            break
+        fold = folds[expected_ordinal]
+        if (
+            row["fold_ordinal"] != expected_ordinal
+            or row["fold_fingerprint"] != fold.fold_fingerprint
+            or row["adapter_key"] != adapter_key
+            or row["adapter_version"] != adapter_version
+        ):
+            break
+        staged = StagedTrainableFoldCheckpoint(
+            fold_ordinal=row["fold_ordinal"],
+            fold_fingerprint=row["fold_fingerprint"],
+            checkpoint_fingerprint=row["checkpoint_fingerprint"],
+            model_state=_staged_payload_from_checkpoint_row(row, "model"),
+            predictions=_staged_payload_from_checkpoint_row(row, "prediction"),
+        )
+        try:
+            restored.append(
+                _restore_trainable_fold_checkpoint(
+                    object_store,
+                    staged=staged,
+                    matrix_fingerprint=matrix_fingerprint,
+                    adapter_key=adapter_key,
+                    adapter_version=adapter_version,
+                    fold=fold,
+                )
+            )
+        except (OSError, ValueError, TrainablePublicationError):
+            break
+    return tuple(restored)
+
+
+def _staged_payload_from_checkpoint_row(row: RowMapping, prefix: str) -> StagedPartitionPayload:
+    statistics = row[f"{prefix}_statistics"]
+    if not isinstance(statistics, Mapping):
+        raise TrainablePublicationError("Fold checkpoint statistics are malformed")
+    return StagedPartitionPayload(
+        partition_key_hash="0" * 64,
+        content_hash=row[f"{prefix}_content_hash"],
+        storage_uri=row[f"{prefix}_storage_uri"],
+        byte_size=row[f"{prefix}_byte_size"],
+        row_count=row[f"{prefix}_row_count"],
+        file_extension="parquet",
+        statistics=dict(statistics),
+    )
+
+
+def _restore_trainable_fold_checkpoint(
+    object_store: LocalPayloadObjectStore,
+    *,
+    staged: StagedTrainableFoldCheckpoint,
+    matrix_fingerprint: str,
+    adapter_key: str,
+    adapter_version: str,
+    fold: WalkForwardFold,
+) -> RestoredFoldCheckpoint:
+    for payload in (staged.model_state, staged.predictions):
+        observed_hash, observed_size = object_store.observe(payload.storage_uri)
+        if observed_hash != payload.content_hash or observed_size != payload.byte_size:
+            raise TrainablePublicationError("Fold checkpoint object identity is invalid")
+    expected_checkpoint_fingerprint = sha256_hexdigest(
+        {
+            "checkpoint_contract": "trainable_fold_checkpoint_v1",
+            "matrix_fingerprint": matrix_fingerprint,
+            "fold_ordinal": fold.ordinal,
+            "fold_fingerprint": fold.fold_fingerprint,
+            "model_content_hash": staged.model_state.content_hash,
+            "prediction_content_hash": staged.predictions.content_hash,
+        }
+    )
+    if staged.checkpoint_fingerprint != expected_checkpoint_fingerprint:
+        raise TrainablePublicationError("Fold checkpoint fingerprint is invalid")
+    model_rows = pq.read_table(
+        io.BytesIO(object_store.read(staged.model_state.storage_uri))
+    ).to_pylist()
+    if len(model_rows) != 1:
+        raise TrainablePublicationError("Fold checkpoint model state is malformed")
+    model_row = model_rows[0]
+    model_document = json.loads(model_row["model_document"])
+    ordered_feature_keys = model_document.get("ordered_feature_keys")
+    if isinstance(ordered_feature_keys, list):
+        model_document["ordered_feature_keys"] = tuple(ordered_feature_keys)
+    statistics = staged.model_state.statistics
+    model = FittedRegressionModel(
+        adapter_key=adapter_key,
+        adapter_version=adapter_version,
+        feature_schema_fingerprint=str(statistics["feature_schema_fingerprint"]),
+        model_document=model_document,
+        model_fingerprint=model_row["state_key"],
+    )
+    fitted = FittedFoldState(
+        fold_ordinal=fold.ordinal,
+        fold_fingerprint=fold.fold_fingerprint,
+        model=model,
+        train_row_count=_checkpoint_stat_int(statistics, "train_row_count"),
+        validation_row_count=_checkpoint_stat_int(statistics, "validation_row_count"),
+        prediction_row_count=_checkpoint_stat_int(statistics, "prediction_row_count"),
+    )
+    prediction_rows = pq.read_table(
+        io.BytesIO(object_store.read(staged.predictions.storage_uri))
+    ).to_pylist()
+    predictions = tuple(
+        OofPredictionPoint(
+            security_id=uuid.UUID(row["asset_id"]),
+            security_key=row["security_key"],
+            decision_date=row["session_date"],
+            raw_prediction=Decimal(row["raw_prediction"]),
+            centered_rank=Decimal(row["feature_value"]),
+            fold_ordinal=row["fold_ordinal"],
+        )
+        for row in prediction_rows
+    )
+    if (
+        model.adapter_key != statistics.get("adapter_key")
+        or model.adapter_version != statistics.get("adapter_version")
+        or model.model_fingerprint != statistics.get("model_fingerprint")
+        or fitted.prediction_row_count != len(predictions)
+    ):
+        raise TrainablePublicationError("Fold checkpoint model evidence is inconsistent")
+    return RestoredFoldCheckpoint(fitted, predictions)
+
+
+def _checkpoint_stat_int(statistics: Mapping[str, object], key: str) -> int:
+    value = statistics.get(key)
+    if type(value) is not int or value < 0:
+        raise TrainablePublicationError("Fold checkpoint row counts are malformed")
+    return value
+
+
 def publish_walk_forward_policy(
     engine: Engine,
     *,
@@ -75,13 +501,9 @@ def publish_walk_forward_policy(
     dependencies: tuple[DependencyInput, ...] = (),
 ) -> PublishedTrainableIdentity:
     document = _policy_document(policy)
-    projection_id = uuid.uuid5(
-        uuid.NAMESPACE_URL, f"bird-v022:fold-policy:{policy.fingerprint}"
-    )
+    projection_id = uuid.uuid5(uuid.NAMESPACE_URL, f"bird-v022:fold-policy:{policy.fingerprint}")
 
-    def insert(
-        connection: Connection, publication: PublicationResult
-    ) -> None:
+    def insert(connection: Connection, publication: PublicationResult) -> None:
         connection.execute(
             text(
                 """
@@ -254,13 +676,9 @@ def publish_base_learner_spec(
         "random_seed": random_seed,
     }
     fingerprint = sha256_hexdigest(document)
-    projection_id = uuid.uuid5(
-        uuid.NAMESPACE_URL, f"bird-v022:base-learner-spec:{fingerprint}"
-    )
+    projection_id = uuid.uuid5(uuid.NAMESPACE_URL, f"bird-v022:base-learner-spec:{fingerprint}")
 
-    def insert(
-        connection: Connection, publication: PublicationResult
-    ) -> None:
+    def insert(connection: Connection, publication: PublicationResult) -> None:
         connection.execute(
             text(
                 """
@@ -336,9 +754,7 @@ class _PreparedPayload:
     coverage_document: Mapping[str, object]
 
 
-ProjectionWriter = Callable[
-    [Connection, uuid.UUID, PublicationResult, _PreparedPayload], None
-]
+ProjectionWriter = Callable[[Connection, uuid.UUID, PublicationResult, _PreparedPayload], None]
 IdentityProjectionWriter = Callable[[Connection, PublicationResult], None]
 
 
@@ -581,9 +997,7 @@ def publish_fitted_model_state(
             "environment_fingerprint": environment_fingerprint,
         }
     )
-    projection_id = uuid.uuid5(
-        uuid.NAMESPACE_URL, f"bird-v022:fitted-model-state:{intrinsic}"
-    )
+    projection_id = uuid.uuid5(uuid.NAMESPACE_URL, f"bird-v022:fitted-model-state:{intrinsic}")
 
     def write_projection(
         connection: Connection,
@@ -655,9 +1069,7 @@ def publish_oof_prediction(
 ) -> PublishedTrainablePayload:
     encoded = _encode_oof_prediction(result, decision_known_at)
     intrinsic = result.fingerprint
-    projection_id = uuid.uuid5(
-        uuid.NAMESPACE_URL, f"bird-v022:oof-prediction:{intrinsic}"
-    )
+    projection_id = uuid.uuid5(uuid.NAMESPACE_URL, f"bird-v022:oof-prediction:{intrinsic}")
     ordered_links = tuple(sorted(fold_links, key=lambda item: item.ordinal))
     if tuple(item.ordinal for item in ordered_links) != tuple(range(len(ordered_links))):
         raise TrainablePublicationError("OOF publication Fold ordinals must be contiguous")
@@ -821,9 +1233,7 @@ def _publish_payload_projection(
                 prepared=prepared,
             ),
         )
-        projection_writer(
-            connection, manifest_publication.artifact_id, publication, prepared
-        )
+        projection_writer(connection, manifest_publication.artifact_id, publication, prepared)
         _verify_projection(
             connection,
             artifact_type=artifact_type,
@@ -977,11 +1387,17 @@ def _write_manifest(
     connection.execute(
         text(
             """
-            INSERT INTO data.payload_object (
+            INSERT INTO data.payload_object AS existing (
               payload_object_id,object_content_hash,storage_uri,byte_size,
               object_state,verification_status,verified_at
             ) VALUES (:id,:hash,:uri,:bytes,'published','verified',:verified)
-            ON CONFLICT (object_content_hash) DO NOTHING
+            ON CONFLICT (object_content_hash) DO UPDATE SET
+              object_state='published',verification_status='verified',
+              verified_at=EXCLUDED.verified_at,last_marked_at=now()
+            WHERE existing.payload_object_id=EXCLUDED.payload_object_id
+              AND existing.storage_uri=EXCLUDED.storage_uri
+              AND existing.byte_size=EXCLUDED.byte_size
+              AND existing.object_state IN ('deleting','deleted','quarantined')
             """
         ),
         {
@@ -1105,9 +1521,7 @@ def _encode_training_matrix(matrix: TrainingMatrix) -> _EncodedPayload:
                 "asset_id": [str(item.security_id) for item in chunk],
                 "security_key": [item.security_key for item in chunk],
                 "decision_cutoff_at": [item.decision_cutoff_at for item in chunk],
-                "feature_values": [
-                    [str(value) for value in item.feature_values] for item in chunk
-                ],
+                "feature_values": [[str(value) for value in item.feature_values] for item in chunk],
                 "target_value": [str(item.target_value) for item in chunk],
                 "target_known_at": [item.target_known_at for item in chunk],
                 "target_entry_date": [item.target_entry_date for item in chunk],
@@ -1147,6 +1561,12 @@ def _encode_model_state(
         statistics={
             "model_fingerprint": fitted.model.model_fingerprint,
             "fold_fingerprint": fitted.fold_fingerprint,
+            "adapter_key": fitted.model.adapter_key,
+            "adapter_version": fitted.model.adapter_version,
+            "feature_schema_fingerprint": fitted.model.feature_schema_fingerprint,
+            "train_row_count": fitted.train_row_count,
+            "validation_row_count": fitted.validation_row_count,
+            "prediction_row_count": fitted.prediction_row_count,
         },
     )
 
@@ -1283,7 +1703,7 @@ def _json(value: object) -> str:
 
 
 def _json_default(value: object) -> object:
-    if isinstance(value, (date, datetime, uuid.UUID)):
+    if isinstance(value, date | datetime | uuid.UUID):
         return str(value)
     raise TypeError(f"Unsupported trainable publication value: {type(value).__name__}")
 

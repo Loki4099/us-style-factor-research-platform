@@ -701,6 +701,15 @@
             "title": "Export Format",
             "type": "string"
           },
+          "export_scope": {
+            "default": "saved_universe",
+            "enum": [
+              "saved_universe",
+              "full_experiment_dataset"
+            ],
+            "title": "Export Scope",
+            "type": "string"
+          },
           "fields": {
             "items": {
               "type": "string"
@@ -6665,6 +6674,18 @@
             "title": "Contract Version",
             "type": "string"
           },
+          "failure_details": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Details"
+          },
           "quality": {
             "$ref": "#/components/schemas/QualitySummary"
           },
@@ -6880,6 +6901,18 @@
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "failure_details": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Details"
           },
           "graph_fingerprint": {
             "title": "Graph Fingerprint",
@@ -13349,6 +13382,11 @@
           "v022_explicit_creation_allowed": {
             "title": "V022 Explicit Creation Allowed",
             "type": "boolean"
+          },
+          "workspace_compatibility_epoch": {
+            "default": "v0.23-research-workspace-3",
+            "title": "Workspace Compatibility Epoch",
+            "type": "string"
           }
         },
         "required": [

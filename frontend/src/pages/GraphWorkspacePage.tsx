@@ -473,7 +473,6 @@ function UniverseBuilder({ chinese }: { chinese: boolean }) {
   const assets = useQuery({
     queryKey: ["catalog", "assets", "v022-universe-builder"],
     queryFn: () => api.allAssets(),
-    enabled: Boolean(graph.snapshot),
     retry: false,
   });
   const exportStatus = useQuery({
@@ -498,6 +497,10 @@ function UniverseBuilder({ chinese }: { chinese: boolean }) {
     .map((id) => byId.get(id))
     .map((item) => item && candidateGroup(item))
     .find((group): group is CandidateGroup => Boolean(group));
+  const currentGroup = currentIds
+    .map((id) => byId.get(id))
+    .map((item) => item && candidateGroup(item))
+    .find((group): group is CandidateGroup => Boolean(group));
   const activeFilter = filter ?? selectedGroup ?? "eligible";
   const activeCandidateGroup = activeFilter === "stock" || activeFilter === "fund"
     ? activeFilter
@@ -513,21 +516,43 @@ function UniverseBuilder({ chinese }: { chinese: boolean }) {
       .some((value) => value.toLocaleLowerCase().includes(needle));
   });
   const changed = [...selectedIds].sort().join("|") !== [...currentIds].sort().join("|");
+  const activeEligibleIds = activeCandidateGroup
+    ? items
+      .filter((item) => isV022Candidate(item) && candidateGroup(item) === activeCandidateGroup)
+      .map((item) => item.security_id)
+    : [];
+  const replacingSavedGroup = Boolean(
+    changed && currentGroup && selectedGroup && currentGroup !== selectedGroup,
+  );
+  const saveDisabledReason = !changed
+    ? (chinese ? "当前选择没有变化。" : "The selection has not changed.")
+    : selectedIds.length < 2
+      ? (chinese ? "至少选择两个同类资产后才能保存。" : "Select at least two assets of one type before saving.")
+      : graph.locked
+        ? (chinese ? "当前研究已锁定，请先重置当前研究。" : "This research is locked. Reset it before saving.")
+        : savingSelection || graph.busy
+          ? (chinese ? "正在处理当前修改。" : "The current change is being processed.")
+          : null;
   const saveSelection = async () => {
     setSavingSelection(true);
     setSaveResult("idle");
-    const saved = await graph.setAssetSelection(selectedIds);
-    setSaveResult(saved ? "saved" : "failed");
-    setSavingSelection(false);
+    try {
+      const saved = await graph.setAssetSelection(selectedIds);
+      setSaveResult(saved ? "saved" : "failed");
+    } finally {
+      setSavingSelection(false);
+    }
   };
   const exportInput = (
     format: "parquet" | "csv" = exportFormat,
     startDate = exportStart,
     endDate = exportEnd,
+    exportScope: "saved_universe" | "full_experiment_dataset" = "saved_universe",
   ) => ({
     graphDraftId: graph.snapshot!.graph_draft_id,
     graphDraftRevision: graph.snapshot!.revision,
     exportFormat: format,
+    exportScope,
     startDate: startDate || undefined,
     endDate: endDate || undefined,
   });
@@ -552,7 +577,7 @@ function UniverseBuilder({ chinese }: { chinese: boolean }) {
     setExportFormat("parquet");
     setExportStart("");
     setExportEnd("");
-    await previewExport(exportInput("parquet", "", ""));
+    await previewExport(exportInput("parquet", "", "", "full_experiment_dataset"));
     window.requestAnimationFrame(() => document.getElementById("asset-data-export")
       ?.scrollIntoView?.({ behavior: "smooth", block: "start" }));
   };
@@ -608,12 +633,12 @@ function UniverseBuilder({ chinese }: { chinese: boolean }) {
             ? (chinese ? "导出任务进行中" : "Export in progress")
             : exportBusy
               ? (chinese ? "正在检查导出范围…" : "Checking export scope…")
-              : (chinese ? "导出全部已选资产数据" : "Export all selected asset data")}</button>
+              : (chinese ? "导出完整实验日线数据集" : "Export complete experiment daily dataset")}</button>
         <small>{changed
           ? (chinese ? "请先保存资产选择" : "Save the asset selection first")
           : (chinese
-              ? `已保存 ${currentIds.length} 项 · 完整日期 · Parquet ZIP`
-              : `${currentIds.length} saved · full history · Parquet ZIP`)}</small>
+              ? "完整实验资产池 · 2007–2026 · Parquet ZIP"
+              : "Full experiment universe · 2007–2026 · Parquet ZIP")}</small>
       </div>
     </header>
 
@@ -630,8 +655,8 @@ function UniverseBuilder({ chinese }: { chinese: boolean }) {
       <nav aria-label={chinese ? "资产类型" : "Asset type"}>
         {([
           ["eligible", chinese ? "当前共同数据集可选" : "Selectable in the shared dataset"],
-          ["stock", chinese ? "股票 / ADR" : "Stocks / ADRs"],
-          ["fund", chinese ? "ETF / ETP" : "ETFs / ETPs"],
+          ["stock", chinese ? "查看股票 / ADR" : "View stocks / ADRs"],
+          ["fund", chinese ? "查看 ETF / ETP" : "View ETFs / ETPs"],
           ["other", chinese ? "参考与后续资产" : "Reference / future"],
         ] as Array<[AssetFilter, string]>).map(([key, label]) => <button
           type="button"
@@ -643,11 +668,13 @@ function UniverseBuilder({ chinese }: { chinese: boolean }) {
       <div className="universe-actions">
         <button
           type="button"
-          disabled={!activeCandidateGroup || graph.busy || graph.locked}
-          onClick={() => setSelectedIds(items
-            .filter((item) => isV022Candidate(item) && candidateGroup(item) === activeCandidateGroup)
-            .map((item) => item.security_id))}
-        >{chinese ? "全选当前共同数据集" : "Select the shared executable dataset"}</button>
+          disabled={!activeCandidateGroup || !activeEligibleIds.length || graph.busy || graph.locked}
+          onClick={() => setSelectedIds(activeEligibleIds)}
+        >{activeCandidateGroup
+            ? (chinese
+              ? `选择全部 ${activeEligibleIds.length} 只合法${activeCandidateGroup === "fund" ? " ETF / ETP" : "股票 / ADR"}`
+              : `Select all ${activeEligibleIds.length} eligible ${activeCandidateGroup === "fund" ? "ETFs / ETPs" : "stocks / ADRs"}`)
+            : (chinese ? "请先查看一种资产" : "Choose one asset type first")}</button>
         <button
           type="button"
           disabled={!selectedIds.length || graph.busy || graph.locked}
@@ -658,7 +685,8 @@ function UniverseBuilder({ chinese }: { chinese: boolean }) {
         </button>
         <button
           type="button"
-          disabled={!changed || selectedIds.length < 2 || graph.busy || graph.locked || savingSelection}
+          disabled={Boolean(saveDisabledReason)}
+          title={saveDisabledReason ?? undefined}
           onClick={() => void saveSelection()}
         >{savingSelection || graph.busy
             ? (chinese ? "正在保存…" : "Saving…")
@@ -667,11 +695,19 @@ function UniverseBuilder({ chinese }: { chinese: boolean }) {
       <p className="universe-save-note" role="status" aria-live="polite">{savingSelection || graph.busy
         ? (chinese ? "正在保存资产选择…" : "Saving asset selection…")
         : saveResult === "failed"
-          ? (chinese ? "资产选择未保存，请查看页面顶部错误信息。" : "Asset selection was not saved. Check the error above.")
+          ? (chinese
+            ? `资产选择未保存：${graph.error ?? "后端拒绝了当前选择，请重试。"}`
+            : `Asset selection was not saved: ${graph.error ?? "The server rejected this selection. Try again."}`)
           : saveResult === "saved" || !changed
             ? (chinese
-              ? `资产选择已保存到版本 ${graph.snapshot?.revision ?? "—"}`
+              ? `已保存 ${currentIds.length} 项${currentGroup === "fund" ? " ETF / ETP" : currentGroup === "stock" ? "股票 / ADR" : "资产"} · 版本 ${graph.snapshot?.revision ?? "—"}`
               : `Asset selection saved in revision ${graph.snapshot?.revision ?? "—"}`)
+            : replacingSavedGroup
+              ? (chinese
+                ? `保存后将用 ${selectedIds.length} 项${selectedGroup === "fund" ? " ETF / ETP" : "股票 / ADR"}替换当前 ${currentIds.length} 项${currentGroup === "fund" ? " ETF / ETP" : "股票 / ADR"}；不会混合两个类别。`
+                : `Saving will replace the current ${currentIds.length}-asset ${currentGroup} universe with ${selectedIds.length} ${selectedGroup} assets; the categories will not be mixed.`)
+              : saveDisabledReason
+                ? saveDisabledReason
             : (chinese
               ? "当前选择尚未保存；确认后请点击“保存资产选择”。"
               : "Current selection is not saved. Confirm it, then choose Save asset selection.")}</p>
@@ -681,10 +717,10 @@ function UniverseBuilder({ chinese }: { chinese: boolean }) {
       <header>
         <div>
           <p className="eyebrow">SAVED UNIVERSE / DATA PACKAGE</p>
-          <h3>{chinese ? "导出当前已保存资产的数据" : "Export data for the saved asset universe"}</h3>
+          <h3>{chinese ? "自定义导出当前已保存资产" : "Custom export for the saved asset universe"}</h3>
           <p>{chinese
-            ? "导出使用当前修订冻结的数据集与质量门。大型 Parquet 包按年份分区，并同时复制到下载文件夹，避免 OneDrive 同步。"
-            : "Exports use the dataset and quality gate frozen by this revision. Large Parquet packages are partitioned by year and copied to Downloads outside OneDrive."}</p>
+            ? "顶部主按钮导出实验使用的完整资产池和 2007–2026 评价日线；这里用于只导出当前修订已保存的资产或自定义日期。大型 Parquet 包按年份分区。"
+            : "The primary action exports the complete experiment universe and 2007–2026 evaluation history. Use this panel for the saved revision only or a custom date range. Large Parquet packages are partitioned by year."}</p>
         </div>
       </header>
       <div className="asset-export-controls">

@@ -8,6 +8,8 @@ import { EmptyState, ErrorState, LoadingState, QualityBadge } from "../component
 import { DecisionExplorer } from "../components/DecisionExplorer";
 import { ResearchKey, researchLabel } from "../components/ResearchText";
 import { V022IdentityPanel } from "../components/V022IdentityPanel";
+import { useV022ReleaseControl } from "../release/useV022ReleaseControl";
+import { currentGraphDraftId, DEFAULT_WORKSPACE_EPOCH } from "../workspace/GraphDraftContext";
 
 const ratio = (value: number | null | undefined) => value == null ? "—" :
   new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 2 }).format(value);
@@ -218,6 +220,7 @@ function V022ExperimentIndex() {
   const { i18n } = useTranslation();
   const chinese = i18n.resolvedLanguage === "zh-CN";
   const [view, setView] = useState<"leaderboard" | "history">("leaderboard");
+  const release = useV022ReleaseControl();
   const suites = useQuery({
     queryKey: ["v022", "graph-suites"],
     queryFn: () => api.graphSuites(),
@@ -226,15 +229,20 @@ function V022ExperimentIndex() {
       : false,
   });
   const currentDraft = useQuery({
-    queryKey: ["v022", "current-graph-draft"],
+    queryKey: ["v022", "current-graph-draft", release.data?.workspace_compatibility_epoch],
     queryFn: async () => {
+      const workspaceEpoch = release.data?.workspace_compatibility_epoch
+        ?? DEFAULT_WORKSPACE_EPOCH;
+      const graphDraftId = currentGraphDraftId(workspaceEpoch);
+      if (!graphDraftId) return null;
       try {
-        return await api.graphDraftByKey("browser_default_v1");
+        return await api.graphDraft(graphDraftId);
       } catch (caught) {
         if (caught instanceof ApiClientError && caught.status === 404) return null;
         throw caught;
       }
     },
+    enabled: Boolean(release.data),
     retry: false,
   });
   const currentCompile = useQuery({

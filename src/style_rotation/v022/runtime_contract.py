@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from typing import Any
 
+INTERMEDIATE_NUMERIC_ENCODING_VERSION = "intermediate_numeric_decimal128_38_18_v2"
+
 
 class V022RuntimeContractError(ValueError):
     """A deterministic runtime request violates a frozen component contract.

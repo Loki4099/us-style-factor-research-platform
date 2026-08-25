@@ -15,6 +15,7 @@ from style_rotation.core.canonical import (
     sha256_hexdigest,
 )
 from style_rotation.lineage.service import ArtifactService, DependencyInput
+from style_rotation.v022.retention_lock import v022_retention_guard
 from style_rotation.v022.suite_identity import GraphSuiteIdentityService
 from style_rotation.v022.suite_runtime_planner import (
     CONTRACT_VERSION,
@@ -33,7 +34,7 @@ BACK_ADJUSTED_RESEARCH_SEMANTICS: dict[str, object] = {
     "product_warning_required": True,
 }
 RESEARCH_DATA_BUNDLE_KEY = "us_style_daily_research_bundle"
-SUITE_RUNTIME_EXECUTOR_VERSION = "v022-first-slice-runtime-37"
+SUITE_RUNTIME_EXECUTOR_VERSION = "v022-first-slice-runtime-40"
 
 
 @dataclass(frozen=True, slots=True)
@@ -108,12 +109,16 @@ class SuiteRuntimeCommandService:
         materialize_sources: Callable[[uuid.UUID, dict[str, object], str, str, str], None]
         | None = None,
         execute_runtime: Callable[[uuid.UUID], None] | None = None,
+        source_environment_fingerprint: str | Callable[[], str] = (
+            PROCESSING_RUNTIME_ENVIRONMENT_FINGERPRINT
+        ),
     ) -> None:
         self._engine = engine
         self._suites = GraphSuiteIdentityService(engine)
         self._artifacts = ArtifactService(engine)
         self._materialize_sources = materialize_sources
         self._execute_runtime = execute_runtime
+        self._source_environment_fingerprint = source_environment_fingerprint
 
     def submit_command(self, command: SuiteRuntimeSubmitCommand) -> SuiteRuntimeSubmission:
         if not command.requested_by.strip():
@@ -139,6 +144,10 @@ class SuiteRuntimeCommandService:
                     evaluation_cohort_version_id=(command.evaluation_cohort_version_id),
                     bound_by=command.requested_by,
                 )
+        # Long Processing runs must never hold the global retention/GC lock.
+        # Once materialization is complete, replay it inside the short lock: the
+        # exact-warm path only verifies/rebinds published Manifests and therefore
+        # closes the GC/reuse race without enclosing computation.
         if self._materialize_sources is not None:
             self._materialize_sources(
                 command.compiled_research_graph_id,
@@ -147,6 +156,22 @@ class SuiteRuntimeCommandService:
                 command.environment_fingerprint,
                 command.requested_by,
             )
+        with v022_retention_guard(self._engine):
+            if self._materialize_sources is not None:
+                self._materialize_sources(
+                    command.compiled_research_graph_id,
+                    command.materialization_range or command.requested_range,
+                    command.executor_version,
+                    command.environment_fingerprint,
+                    command.requested_by,
+                )
+            return self._process_published_suite_locked(research_suite_id, command)
+
+    def _process_published_suite_locked(
+        self,
+        research_suite_id: uuid.UUID,
+        command: SuiteRuntimeSubmitCommand,
+    ) -> SuiteRuntimeSubmission:
         request = SuiteRuntimePlanRequest(
             research_suite_id=research_suite_id,
             requested_by=command.requested_by,
@@ -156,7 +181,11 @@ class SuiteRuntimeCommandService:
             evaluation_cohort_version_id=command.evaluation_cohort_version_id,
             materialization_range=command.materialization_range,
             source_executor_version=PROCESSING_RUNTIME_EXECUTOR_VERSION,
-            source_environment_fingerprint=(PROCESSING_RUNTIME_ENVIRONMENT_FINGERPRINT),
+            source_environment_fingerprint=(
+                self._source_environment_fingerprint()
+                if callable(self._source_environment_fingerprint)
+                else self._source_environment_fingerprint
+            ),
         )
         with self._engine.begin() as connection:
             # Serialize plan publication for one immutable Suite. A retry keeps
@@ -348,6 +377,9 @@ class SuiteRuntimeCommandService:
                         """
                     SELECT suite.research_suite_id,suite.compiled_research_graph_id,
                            suite.suite_mode,run.status AS run_status,
+                           run.created_at AS run_created_at,
+                           planning_failure.failed_at AS planning_failed_at,
+                           planning_failure.failure_details AS planning_failure_details,
                            (SELECT count(*)
                               FROM workspace.v022_graph_work_consumer consumer
                              WHERE consumer.graph_run_id=run.graph_run_id) AS total,
@@ -405,8 +437,15 @@ class SuiteRuntimeCommandService:
                       FROM experiment.v022_research_suite suite
                       LEFT JOIN experiment.v022_research_suite_graph_run_binding binding
                         ON binding.research_suite_id=suite.research_suite_id
-                      LEFT JOIN workspace.v022_graph_run run
-                        ON run.graph_run_id=binding.graph_run_id
+                       LEFT JOIN workspace.v022_graph_run run
+                         ON run.graph_run_id=binding.graph_run_id
+                       LEFT JOIN LATERAL (
+                         SELECT failure.failed_at,failure.failure_details
+                           FROM experiment.v023_suite_runtime_planning_failure failure
+                          WHERE failure.research_suite_id=suite.research_suite_id
+                          ORDER BY failure.attempt_ordinal DESC
+                          LIMIT 1
+                       ) planning_failure ON true
                      WHERE suite.research_suite_id=:suite
                      ORDER BY run.created_at DESC
                      LIMIT 1
@@ -462,7 +501,13 @@ class SuiteRuntimeCommandService:
         if row is None:
             raise LookupError(f"Research Suite not found: {research_suite_id}")
         has_run = row["run_status"] is not None
-        if not has_run and materialization is not None and int(materialization["bound"]) > 0:
+        planning_failed = _planning_failure_is_active(row)
+        if planning_failed:
+            total = 1
+            terminal = 1
+            status_counts = {"failed": 1}
+            status = "failed"
+        elif not has_run and materialization is not None and int(materialization["bound"]) > 0:
             total = int(materialization["total"])
             terminal = int(materialization["terminal"])
             status_counts = dict(materialization["status_counts"])
@@ -484,6 +529,7 @@ class SuiteRuntimeCommandService:
             "complete": has_run and total > 0 and terminal == total,
             "status_counts": status_counts,
             "suite_mode": row["suite_mode"],
+            "failure_details": (row["planning_failure_details"] if planning_failed else None),
         }
 
     def results(self, research_suite_id: uuid.UUID) -> dict[str, Any]:
@@ -625,6 +671,9 @@ class SuiteRuntimeCommandService:
                            graph.graph_fingerprint,suite.suite_fingerprint,
                            suite.branch_count,suite.cell_count,suite.suite_mode,
                            suite.created_at,run.status AS run_status,
+                           run.created_at AS run_created_at,
+                           planning_failure.failed_at AS planning_failed_at,
+                           planning_failure.failure_details AS planning_failure_details,
                            (SELECT count(*)
                               FROM workspace.v022_graph_work_consumer consumer
                              WHERE consumer.graph_run_id=run.graph_run_id) AS total,
@@ -689,14 +738,21 @@ class SuiteRuntimeCommandService:
                         ON research_round.research_round_id=batch_round.research_round_id
                        AND research_round.status='active'
                       LEFT JOIN LATERAL (
-                        SELECT graph_run.status,graph_run.graph_run_id
+                         SELECT graph_run.status,graph_run.graph_run_id,graph_run.created_at
                           FROM experiment.v022_research_suite_graph_run_binding binding
                           JOIN workspace.v022_graph_run graph_run
                             ON graph_run.graph_run_id=binding.graph_run_id
                          WHERE binding.research_suite_id=suite.research_suite_id
                          ORDER BY binding.binding_ordinal DESC
                          LIMIT 1
-                      ) run ON true
+                       ) run ON true
+                       LEFT JOIN LATERAL (
+                         SELECT failure.failed_at,failure.failure_details
+                           FROM experiment.v023_suite_runtime_planning_failure failure
+                          WHERE failure.research_suite_id=suite.research_suite_id
+                          ORDER BY failure.attempt_ordinal DESC
+                          LIMIT 1
+                       ) planning_failure ON true
                      ORDER BY suite.created_at DESC,suite.research_suite_id DESC
                      LIMIT :limit OFFSET :offset
                     """
@@ -711,21 +767,33 @@ class SuiteRuntimeCommandService:
             total = int(row["total"])
             terminal = int(row["terminal"])
             has_run = row["run_status"] is not None
+            planning_failed = _planning_failure_is_active(row)
+            if planning_failed:
+                total = 1
+                terminal = 1
             items.append(
                 {
                     "research_suite_id": row["research_suite_id"],
                     "compiled_research_graph_id": row["compiled_research_graph_id"],
                     "graph_fingerprint": row["graph_fingerprint"],
                     "suite_fingerprint": row["suite_fingerprint"],
-                    "status": _public_status(row["run_status"], row["active_kinds"] or {}),
+                    "status": _public_status(
+                        "failed" if planning_failed else row["run_status"],
+                        row["active_kinds"] or {},
+                    ),
                     "total": total,
                     "terminal": terminal,
                     "complete": has_run and total > 0 and terminal == total,
-                    "status_counts": dict(row["status_counts"] or {}),
+                    "status_counts": (
+                        {"failed": 1} if planning_failed else dict(row["status_counts"] or {})
+                    ),
                     "strategy_branch_count": row["branch_count"],
                     "backtest_cell_count": row["cell_count"],
                     "suite_mode": row["suite_mode"],
                     "created_at": row["created_at"],
+                    "failure_details": (
+                        row["planning_failure_details"] if planning_failed else None
+                    ),
                 }
             )
         return {
@@ -881,6 +949,8 @@ def _public_suite_row(connection: Connection, *, suite_key: str) -> RowMapping |
                    suite.compiled_research_graph_id,suite.suite_fingerprint,
                    suite.branch_count,suite.cell_count,suite.suite_mode,
                    graph.graph_fingerprint,run.status AS run_status,
+                   run.created_at AS run_created_at,
+                   planning_failure.failed_at AS planning_failed_at,
                    plan.suite_runtime_plan_id
               FROM experiment.v022_research_suite suite
               JOIN workspace.compiled_research_graph graph
@@ -892,8 +962,15 @@ def _public_suite_row(connection: Connection, *, suite_key: str) -> RowMapping |
                 ON binding.research_suite_id=suite.research_suite_id
               LEFT JOIN workspace.v022_graph_run run
                 ON run.graph_run_id=binding.graph_run_id
-              LEFT JOIN experiment.v022_suite_runtime_plan plan
-                ON plan.graph_run_id=run.graph_run_id
+               LEFT JOIN experiment.v022_suite_runtime_plan plan
+                 ON plan.graph_run_id=run.graph_run_id
+               LEFT JOIN LATERAL (
+                 SELECT failure.failed_at
+                   FROM experiment.v023_suite_runtime_planning_failure failure
+                  WHERE failure.research_suite_id=suite.research_suite_id
+                  ORDER BY failure.attempt_ordinal DESC
+                  LIMIT 1
+               ) planning_failure ON true
              WHERE suite.suite_key=:key
              ORDER BY run.created_at DESC NULLS LAST
              LIMIT 1
@@ -915,7 +992,9 @@ def _public_submit_document(row: RowMapping, *, reused: bool) -> dict[str, Any]:
         "suite_fingerprint": row["suite_fingerprint"],
         "strategy_branch_count": row["branch_count"],
         "backtest_cell_count": row["cell_count"],
-        "status": _public_status(row["run_status"], {}),
+        "status": _public_status(
+            "failed" if _planning_failure_is_active(row) else row["run_status"], {}
+        ),
         "reused": reused,
         "suite_mode": row["suite_mode"],
     }
@@ -936,6 +1015,16 @@ def _public_status(run_status: object | None, counts: Mapping[str, int]) -> str:
     return "materializing"
 
 
+def _planning_failure_is_active(
+    row: RowMapping | Mapping[str, object],
+) -> bool:
+    failed_at = row.get("planning_failed_at")
+    if failed_at is None:
+        return False
+    run_created_at = row.get("run_created_at")
+    return run_created_at is None or cast(datetime, failed_at) > cast(datetime, run_created_at)
+
+
 def _default_evaluation_cohort(
     connection: Connection, compiled_research_graph_id: uuid.UUID
 ) -> RowMapping:
@@ -954,6 +1043,11 @@ def _default_evaluation_cohort(
                 ON risk_input.compiled_execution_data_context_id=
                    context.compiled_execution_data_context_id
                AND risk_input.input_key='canonical_market_bars'
+              JOIN catalog.asset_registry_release registry
+                ON registry.artifact_id=
+                   (context.asset_context_document->>'asset_registry_artifact_id')::uuid
+              JOIN data.dataset_publication risk_dataset
+                ON risk_dataset.dataset_publication_id=risk_input.dataset_publication_id
               JOIN experiment.v022_evaluation_cohort_version cohort
                 ON cohort.frequency=graph.frequency
                AND cohort.dataset_publication_id=
@@ -992,6 +1086,17 @@ def _default_evaluation_cohort(
                AND gate.security_market_quality_report_id=
                    cohort.security_market_quality_report_id
                AND gate.calendar_version_id=cohort.calendar_version_id
+               AND (
+                 registry.catalog_version<>'0.23.4' OR (
+                   context.asset_context_class='etf'
+                   AND risk_dataset.dataset_key='us_etf_daily_market_exact20'
+                   AND cohort.cohort_key=CASE graph.frequency
+                     WHEN 'weekly' THEN 'us_etf_exact20_weekly'
+                     WHEN 'monthly' THEN 'us_etf_exact20_monthly'
+                     ELSE '__invalid_exact20_frequency__'
+                   END
+                 )
+               )
                AND NOT EXISTS (
                  SELECT 1
                    FROM jsonb_array_elements_text(risk_input.security_ids) selected
@@ -1098,6 +1203,11 @@ def _bind_evaluation_cohort(
                 ON risk_input.compiled_execution_data_context_id=
                    context.compiled_execution_data_context_id
                AND risk_input.input_key='canonical_market_bars'
+              JOIN catalog.asset_registry_release registry
+                ON registry.artifact_id=
+                   (context.asset_context_document->>'asset_registry_artifact_id')::uuid
+              JOIN data.dataset_publication risk_dataset
+                ON risk_dataset.dataset_publication_id=risk_input.dataset_publication_id
               JOIN experiment.v022_evaluation_cohort_version cohort
                 ON cohort.evaluation_cohort_version_id=:cohort
                AND cohort.frequency=graph.frequency
@@ -1133,6 +1243,17 @@ def _bind_evaluation_cohort(
                AND gate.security_market_quality_report_id=
                    cohort.security_market_quality_report_id
                AND gate.calendar_version_id=cohort.calendar_version_id
+               AND (
+                 registry.catalog_version<>'0.23.4' OR (
+                   context.asset_context_class='etf'
+                   AND risk_dataset.dataset_key='us_etf_daily_market_exact20'
+                   AND cohort.cohort_key=CASE graph.frequency
+                     WHEN 'weekly' THEN 'us_etf_exact20_weekly'
+                     WHEN 'monthly' THEN 'us_etf_exact20_monthly'
+                     ELSE '__invalid_exact20_frequency__'
+                   END
+                 )
+               )
                AND NOT EXISTS (
                  SELECT 1
                    FROM jsonb_array_elements_text(risk_input.security_ids) selected

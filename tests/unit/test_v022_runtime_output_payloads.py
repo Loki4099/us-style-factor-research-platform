@@ -346,14 +346,15 @@ def test_portfolio_adapter_uses_only_global_identity_and_caller_frozen_pit() -> 
     assert "research_cell_id" not in serialized
     assert "research_suite_id" not in serialized
     assert "suite_runtime_plan_id" not in serialized
-    for section in (
-        "gross_path",
-        "net_path",
-        "benchmark_gross_path",
-        "benchmark_net_path",
-    ):
+    expected_first_values = {
+        "gross_path": "1.02",
+        "net_path": "1.019",
+        "benchmark_gross_path": "1.01",
+        "benchmark_net_path": "1.009",
+    }
+    for section, expected_first_value in expected_first_values.items():
         rows = payload.document[section]
-        assert [row["normalized_value"] for row in rows][0] == "1"
+        assert [row["normalized_value"] for row in rows][0] == expected_first_value
         assert [row["input_known_at"] for row in rows] == [
             "2025-01-03T23:00:00.000000Z",
             "2025-01-06T23:00:00.000000Z",

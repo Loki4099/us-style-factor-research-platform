@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import ROUND_HALF_EVEN, Decimal
@@ -44,6 +44,18 @@ class FittedFoldState:
     train_row_count: int
     validation_row_count: int
     prediction_row_count: int
+
+
+@dataclass(frozen=True, slots=True)
+class RestoredFoldCheckpoint:
+    fitted: FittedFoldState
+    predictions: tuple[OofPredictionPoint, ...]
+
+
+FoldCheckpointSink = Callable[
+    [FittedFoldState, tuple[OofPredictionPoint, ...]],
+    None,
+]
 
 
 @runtime_checkable
@@ -96,9 +108,7 @@ class StrictOofResult:
             )
             for prediction in self.predictions:
                 digest.update(b"\x00")
-                digest.update(
-                    hashlib.sha256(canonical_json(prediction).encode("utf-8")).digest()
-                )
+                digest.update(hashlib.sha256(canonical_json(prediction).encode("utf-8")).digest())
             object.__setattr__(self, "_fingerprint", digest.hexdigest())
         return self._fingerprint
 
@@ -156,7 +166,7 @@ class RidgeRegressionAdapter:
         if set(hyperparameters) != {"alpha"}:
             raise TrainableAggregationError("Ridge requires exactly one alpha hyperparameter")
         alpha_value = hyperparameters["alpha"]
-        if isinstance(alpha_value, bool) or not isinstance(alpha_value, (int, float, Decimal)):
+        if isinstance(alpha_value, bool) or not isinstance(alpha_value, int | float | Decimal):
             raise TrainableAggregationError("Ridge alpha must be numeric")
         alpha = float(alpha_value)
         if not isfinite(alpha) or alpha <= 0:
@@ -190,6 +200,8 @@ def run_strict_oof_predictions(
     *,
     hyperparameters: Mapping[str, object],
     seed: int,
+    fold_checkpoint_sink: FoldCheckpointSink | None = None,
+    restored_checkpoints: Sequence[RestoredFoldCheckpoint] = (),
 ) -> StrictOofResult:
     if not folds:
         raise TrainableAggregationError("Strict OOF execution requires at least one fold")
@@ -200,15 +212,20 @@ def run_strict_oof_predictions(
             folds,
             hyperparameters=hyperparameters,
             seed=seed,
+            fold_checkpoint_sink=fold_checkpoint_sink,
+            restored_checkpoints=restored_checkpoints,
         )
     rows_by_date: dict[date, list[TrainingMatrixRow]] = {}
     for row in matrix.rows:
         rows_by_date.setdefault(row.decision_date, []).append(row)
 
-    seen_prediction_dates: set[date] = set()
-    fitted_states: list[FittedFoldState] = []
-    predictions: list[OofPredictionPoint] = []
+    fitted_states, predictions, seen_prediction_dates = _restore_checkpoint_prefix(
+        adapter, matrix, folds, restored_checkpoints
+    )
     for expected_ordinal, fold in enumerate(folds):
+        if expected_ordinal < len(fitted_states):
+            continue
+        prediction_offset = len(predictions)
         if fold.ordinal != expected_ordinal:
             raise TrainableAggregationError("Walk-forward fold ordinals must be contiguous")
         train_dates = set(fold.train_dates)
@@ -257,10 +274,7 @@ def run_strict_oof_predictions(
             if not dated:
                 raise TrainableAggregationError("OOF fold omitted a prediction date")
             centered = _average_rank_center(
-                tuple(
-                    (row.security_id, row.security_key, prediction)
-                    for row, prediction in dated
-                )
+                tuple((row.security_id, row.security_key, prediction) for row, prediction in dated)
             )
             for row, prediction in dated:
                 predictions.append(
@@ -273,16 +287,17 @@ def run_strict_oof_predictions(
                         fold_ordinal=fold.ordinal,
                     )
                 )
-        fitted_states.append(
-            FittedFoldState(
-                fold_ordinal=fold.ordinal,
-                fold_fingerprint=fold.fold_fingerprint,
-                model=model,
-                train_row_count=len(train_rows),
-                validation_row_count=len(validation_rows),
-                prediction_row_count=len(prediction_rows),
-            )
+        fitted = FittedFoldState(
+            fold_ordinal=fold.ordinal,
+            fold_fingerprint=fold.fold_fingerprint,
+            model=model,
+            train_row_count=len(train_rows),
+            validation_row_count=len(validation_rows),
+            prediction_row_count=len(prediction_rows),
         )
+        fitted_states.append(fitted)
+        if fold_checkpoint_sink is not None:
+            fold_checkpoint_sink(fitted, tuple(predictions[prediction_offset:]))
     predictions.sort(
         key=lambda item: (item.decision_date, item.security_key, str(item.security_id))
     )
@@ -302,14 +317,16 @@ def _run_dense_oof_predictions(
     *,
     hyperparameters: Mapping[str, object],
     seed: int,
+    fold_checkpoint_sink: FoldCheckpointSink | None,
+    restored_checkpoints: Sequence[RestoredFoldCheckpoint],
 ) -> StrictOofResult:
     """Run exact OOF folds while converting the immutable Matrix only once."""
 
     feature_count = len(matrix.feature_schema.ordered_feature_keys)
     row_count = len(matrix.rows)
-    features = np.empty((row_count, feature_count), dtype=np.float64)
-    targets = np.empty(row_count, dtype=np.float64)
-    target_available = np.empty(row_count, dtype=np.bool_)
+    features: npt.NDArray[np.float64] = np.empty((row_count, feature_count), dtype=np.float64)
+    targets: npt.NDArray[np.float64] = np.empty(row_count, dtype=np.float64)
+    target_available: npt.NDArray[np.bool_] = np.empty(row_count, dtype=np.bool_)
     ranges: dict[date, tuple[int, int]] = {}
     maximum_target_known_at: dict[date, datetime] = {}
     for index, row in enumerate(matrix.rows):
@@ -327,10 +344,13 @@ def _run_dense_oof_predictions(
     if not np.isfinite(features).all() or not np.isfinite(targets[target_available]).all():
         raise TrainableAggregationError("Regression inputs must be finite")
 
-    seen_prediction_dates: set[date] = set()
-    fitted_states: list[FittedFoldState] = []
-    predictions: list[OofPredictionPoint] = []
+    fitted_states, predictions, seen_prediction_dates = _restore_checkpoint_prefix(
+        adapter, matrix, folds, restored_checkpoints
+    )
     for expected_ordinal, fold in enumerate(folds):
+        if expected_ordinal < len(fitted_states):
+            continue
+        prediction_offset = len(predictions)
         if fold.ordinal != expected_ordinal:
             raise TrainableAggregationError("Walk-forward fold ordinals must be contiguous")
         train_dates = set(fold.train_dates)
@@ -412,10 +432,7 @@ def _run_dense_oof_predictions(
             if not dated:
                 raise TrainableAggregationError("OOF fold omitted a prediction date")
             centered = _average_rank_center(
-                tuple(
-                    (row.security_id, row.security_key, prediction)
-                    for row, prediction in dated
-                )
+                tuple((row.security_id, row.security_key, prediction) for row, prediction in dated)
             )
             for row, prediction in dated:
                 predictions.append(
@@ -428,16 +445,17 @@ def _run_dense_oof_predictions(
                         fold_ordinal=fold.ordinal,
                     )
                 )
-        fitted_states.append(
-            FittedFoldState(
-                fold_ordinal=fold.ordinal,
-                fold_fingerprint=fold.fold_fingerprint,
-                model=model,
-                train_row_count=len(train_features),
-                validation_row_count=len(validation_rows),
-                prediction_row_count=len(prediction_rows),
-            )
+        fitted = FittedFoldState(
+            fold_ordinal=fold.ordinal,
+            fold_fingerprint=fold.fold_fingerprint,
+            model=model,
+            train_row_count=len(train_features),
+            validation_row_count=len(validation_rows),
+            prediction_row_count=len(prediction_rows),
         )
+        fitted_states.append(fitted)
+        if fold_checkpoint_sink is not None:
+            fold_checkpoint_sink(fitted, tuple(predictions[prediction_offset:]))
     predictions.sort(
         key=lambda item: (item.decision_date, item.security_key, str(item.security_id))
     )
@@ -448,6 +466,49 @@ def _run_dense_oof_predictions(
         fitted_folds=tuple(fitted_states),
         predictions=tuple(predictions),
     )
+
+
+def _restore_checkpoint_prefix(
+    adapter: RegressionModelAdapter,
+    matrix: TrainingMatrix,
+    folds: Sequence[WalkForwardFold],
+    checkpoints: Sequence[RestoredFoldCheckpoint],
+) -> tuple[list[FittedFoldState], list[OofPredictionPoint], set[date]]:
+    if len(checkpoints) > len(folds):
+        raise TrainableAggregationError("Restored Fold prefix exceeds the frozen schedule")
+    fitted_states: list[FittedFoldState] = []
+    predictions: list[OofPredictionPoint] = []
+    seen_prediction_dates: set[date] = set()
+    for expected_ordinal, checkpoint in enumerate(checkpoints):
+        fold = folds[expected_ordinal]
+        fitted = checkpoint.fitted
+        if (
+            fitted.fold_ordinal != expected_ordinal
+            or fitted.fold_fingerprint != fold.fold_fingerprint
+            or fitted.model.adapter_key != adapter.adapter_key
+            or fitted.model.adapter_version != adapter.adapter_version
+            or fitted.model.feature_schema_fingerprint != matrix.feature_schema.fingerprint
+        ):
+            raise TrainableAggregationError(
+                "Restored Fold checkpoint does not match the frozen execution"
+            )
+        prediction_dates = {point.decision_date for point in checkpoint.predictions}
+        if (
+            not checkpoint.predictions
+            or prediction_dates != set(fold.prediction_dates)
+            or any(point.fold_ordinal != expected_ordinal for point in checkpoint.predictions)
+        ):
+            raise TrainableAggregationError(
+                "Restored Fold predictions do not match the frozen execution"
+            )
+        if seen_prediction_dates & prediction_dates:
+            raise TrainableAggregationError(
+                "Restored Fold prediction dates overlap across checkpoints"
+            )
+        seen_prediction_dates.update(prediction_dates)
+        fitted_states.append(fitted)
+        predictions.extend(checkpoint.predictions)
+    return fitted_states, predictions, seen_prediction_dates
 
 
 def _required_range(
@@ -475,9 +536,7 @@ def _rows_from_ranges(
         dated = rows[start:end]
         result.extend(row for row in dated if row.target_available or not require_target)
         if require_target and not any(row.target_available for row in dated):
-            raise TrainableAggregationError(
-                f"Walk-forward {phase} date has no mature Target rows"
-            )
+            raise TrainableAggregationError(f"Walk-forward {phase} date has no mature Target rows")
     return tuple(result)
 
 
@@ -547,7 +606,7 @@ def _predict_linear(
     coefficients_document = model.model_document.get("coefficients")
     intercept_document = model.model_document.get("intercept")
     if (
-        not isinstance(ordered_keys, (list, tuple))
+        not isinstance(ordered_keys, list | tuple)
         or not isinstance(coefficients_document, list)
         or not isinstance(intercept_document, str)
     ):
@@ -584,13 +643,9 @@ def _rows_for_dates(
         dated = rows_by_date.get(day)
         if not dated:
             raise TrainableAggregationError(f"Walk-forward {phase} date has no matrix rows")
-        rows.extend(
-            row for row in dated if row.target_available or not require_target
-        )
+        rows.extend(row for row in dated if row.target_available or not require_target)
         if require_target and not any(row.target_available for row in dated):
-            raise TrainableAggregationError(
-                f"Walk-forward {phase} date has no mature Target rows"
-            )
+            raise TrainableAggregationError(f"Walk-forward {phase} date has no mature Target rows")
     rows.sort(key=lambda item: (item.decision_date, item.security_key, str(item.security_id)))
     return tuple(rows)
 

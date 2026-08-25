@@ -2,7 +2,8 @@ param(
     [double]$PollSeconds = 1.0,
     [int]$HealthTimeoutSeconds = 120,
     [switch]$SkipFrontendBuild,
-    [switch]$EnableProductWorker
+    [switch]$EnableProductWorker,
+    [switch]$EnableResearchGC
 )
 
 $ErrorActionPreference = "Stop"
@@ -39,5 +40,6 @@ $arguments = @{
     HealthTimeoutSeconds = $HealthTimeoutSeconds
     SkipFrontendBuild = $SkipFrontendBuild
     EnableProductWorker = $EnableProductWorker
+    EnableResearchGC = $EnableResearchGC
 }
 & $starter @arguments

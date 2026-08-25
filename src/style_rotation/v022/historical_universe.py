@@ -102,6 +102,7 @@ class HistoricalSp500UniverseSpec:
     data_cutoff_at: datetime
     published_at: datetime
     created_by: str
+    deterministic_artifact_id: bool = False
 
     def __post_init__(self) -> None:
         for label, value in (
@@ -325,6 +326,7 @@ class HistoricalSp500UniversePublicationService:
             ),
             reason=f"publish source-backed membership ledger {spec.universe_key}",
             draft_writer=write_ledger,
+            deterministic_artifact_id=spec.deterministic_artifact_id,
         )
 
         methodology = self._publish_methodology(spec)
@@ -490,6 +492,7 @@ class HistoricalSp500UniversePublicationService:
             content_payload=payload,
             reason=f"publish source-backed methodology {spec.methodology_key}",
             draft_writer=writer,
+            deterministic_artifact_id=spec.deterministic_artifact_id,
         )
 
     def _publish_history(
@@ -626,6 +629,7 @@ class HistoricalSp500UniversePublicationService:
             ),
             reason=f"publish source-backed Universe History {spec.universe_key}",
             draft_writer=writer,
+            deterministic_artifact_id=spec.deterministic_artifact_id,
         )
 
 

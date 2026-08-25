@@ -97,7 +97,10 @@ class ExplicitAssetSelectionService:
             raise ValueError(
                 "Explicit Asset Selection requires tradable Securities with published daily bars"
             )
-        groups = {_selection_group(str(row["instrument_type"])) for row in rows}
+        groups = {
+            selection_group_for_instrument_type(str(row["instrument_type"]))
+            for row in rows
+        }
         if None in groups or len(groups) != 1:
             raise ValueError(
                 "Explicit Asset Selection must contain only stocks/ADRs or only funds/ETPs"
@@ -207,13 +210,19 @@ class ExplicitAssetSelectionService:
         )
 
 
-def _selection_group(instrument_type: str) -> str | None:
+def selection_group_for_instrument_type(instrument_type: str) -> str | None:
     normalized = instrument_type.casefold().replace("-", " ")
     if normalized in {"common stock", "adr"}:
         return "stock"
     if "etf" in normalized or "etp" in normalized:
         return "fund"
     return None
+
+
+def _selection_group(instrument_type: str) -> str | None:
+    """Backward-compatible private alias for existing unit fixtures."""
+
+    return selection_group_for_instrument_type(instrument_type)
 
 
 class _BoundTransaction:

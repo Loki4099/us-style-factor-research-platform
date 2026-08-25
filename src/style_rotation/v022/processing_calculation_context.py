@@ -14,6 +14,7 @@ from style_rotation.lineage.service import ArtifactService, DependencyInput
 
 CONTRACT_VERSION = "v0.22.processing_calculation_context.v1"
 BINDING_CONTRACT_VERSION = "v0.22.compiled_context_calculation_binding.v1"
+RAW_MATERIALIZATION_VERSION = "back_adjusted_close_v2"
 
 
 @dataclass(frozen=True, slots=True)
@@ -28,10 +29,13 @@ class ProcessingCalculationContextSpec:
     security_ids: tuple[uuid.UUID, ...]
     raw_feature_versions: tuple[tuple[uuid.UUID, uuid.UUID], ...]
     source_snapshot_artifact_ids: tuple[uuid.UUID, ...]
+    raw_materialization_version: str = RAW_MATERIALIZATION_VERSION
 
     def __post_init__(self) -> None:
         if self.coverage_start > self.coverage_end:
             raise ValueError("coverage_start must not follow coverage_end")
+        if not self.raw_materialization_version.strip():
+            raise ValueError("raw_materialization_version must not be blank")
         _require_sorted_unique(self.security_ids, "security_ids")
         _require_sorted_unique(
             tuple(item[0] for item in self.raw_feature_versions),
@@ -47,6 +51,7 @@ class ProcessingCalculationContextSpec:
     def context_document(self) -> dict[str, object]:
         return {
             "contract_version": CONTRACT_VERSION,
+            "raw_materialization_version": self.raw_materialization_version,
             "dataset_publication_id": str(self.dataset_publication_id),
             "calendar_version_id": str(self.calendar_version_id),
             "coverage_start": self.coverage_start.isoformat(),

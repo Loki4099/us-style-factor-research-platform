@@ -45,8 +45,35 @@ class XgBoostRegressionAdapter:
         seed: int,
         hyperparameters: Mapping[str, object],
     ) -> FittedRegressionModel:
-        parameters = _parameters(hyperparameters)
         features, target = _features_and_target(rows, feature_schema)
+        return self.fit_dense(
+            features,
+            target,
+            feature_schema=feature_schema,
+            seed=seed,
+            hyperparameters=hyperparameters,
+        )
+
+    def fit_dense(
+        self,
+        features: np.ndarray,
+        target: np.ndarray,
+        *,
+        feature_schema: FeatureSchema,
+        seed: int,
+        hyperparameters: Mapping[str, object],
+    ) -> FittedRegressionModel:
+        """Fit an already validated dense panel without rebuilding it per Fold."""
+
+        parameters = _parameters(hyperparameters)
+        if (
+            features.ndim != 2
+            or features.shape[1] != len(feature_schema.ordered_feature_keys)
+            or target.shape != (features.shape[0],)
+            or not np.isfinite(features).all()
+            or not np.isfinite(target).all()
+        ):
+            raise TrainableAggregationError("XGBoost dense inputs are malformed")
         estimator = xgb.XGBRegressor(
             booster="gbtree",
             objective="reg:squarederror",
@@ -117,11 +144,8 @@ class XgBoostRegressionAdapter:
         model: FittedRegressionModel,
         rows: Sequence[TrainingMatrixRow],
     ) -> tuple[Decimal, ...]:
-        if model.adapter_key != self.adapter_key or model.adapter_version != self.adapter_version:
-            raise TrainableAggregationError("Fitted XGBoost identity mismatch")
         ordered_keys = model.model_document.get("ordered_feature_keys")
-        model_json = model.model_document.get("model_json")
-        if not isinstance(ordered_keys, (list, tuple)) or not isinstance(model_json, str):
+        if not isinstance(ordered_keys, list | tuple):
             raise TrainableAggregationError("Fitted XGBoost document is malformed")
         if any(len(row.feature_values) != len(ordered_keys) for row in rows):
             raise TrainableAggregationError(
@@ -131,8 +155,27 @@ class XgBoostRegressionAdapter:
             [[float(value) for value in row.feature_values] for row in rows],
             dtype=np.float64,
         )
-        if not np.isfinite(features).all():
-            raise TrainableAggregationError("XGBoost prediction inputs must be finite")
+        return self.predict_dense(model, features)
+
+    def predict_dense(
+        self,
+        model: FittedRegressionModel,
+        features: np.ndarray,
+    ) -> tuple[Decimal, ...]:
+        """Predict one already validated dense batch with one parsed Booster."""
+
+        if model.adapter_key != self.adapter_key or model.adapter_version != self.adapter_version:
+            raise TrainableAggregationError("Fitted XGBoost identity mismatch")
+        ordered_keys = model.model_document.get("ordered_feature_keys")
+        model_json = model.model_document.get("model_json")
+        if not isinstance(ordered_keys, list | tuple) or not isinstance(model_json, str):
+            raise TrainableAggregationError("Fitted XGBoost document is malformed")
+        if (
+            features.ndim != 2
+            or features.shape[1] != len(ordered_keys)
+            or not np.isfinite(features).all()
+        ):
+            raise TrainableAggregationError("XGBoost dense prediction inputs are malformed")
         booster = xgb.Booster(params={"device": "cpu", "nthread": 1})
         booster.load_model(bytearray(model_json, "utf-8"))
         raw_predictions = booster.predict(xgb.DMatrix(features, nthread=1))
@@ -140,7 +183,7 @@ class XgBoostRegressionAdapter:
             Decimal.from_float(float(value)).quantize(VALUE_QUANTUM, rounding=ROUND_HALF_EVEN)
             for value in raw_predictions
         )
-        if len(result) != len(rows) or not all(item.is_finite() for item in result):
+        if len(result) != len(features) or not all(item.is_finite() for item in result):
             raise TrainableAggregationError("XGBoost prediction output is malformed")
         return result
 
@@ -183,7 +226,7 @@ def _bounded_integer(value: object, name: str, minimum: int, maximum: int) -> in
 
 
 def _bounded_float(value: object, name: str, minimum: float, maximum: float) -> float:
-    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+    if isinstance(value, bool) or not isinstance(value, int | float | str):
         raise TrainableAggregationError(f"XGBoost {name} is invalid")
     try:
         scalar = float(value)

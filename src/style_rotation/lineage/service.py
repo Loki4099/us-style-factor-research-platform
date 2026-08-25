@@ -48,6 +48,7 @@ class ArtifactService:
         dependencies: tuple[DependencyInput, ...] = (),
         reason: str = "publish immutable artifact",
         draft_writer: Callable[[Connection, uuid.UUID], None] | None = None,
+        deterministic_artifact_id: bool = False,
     ) -> PublicationResult:
         if version_number < 1:
             raise ValueError("Artifact version_number must be positive")
@@ -114,7 +115,18 @@ class ArtifactService:
                 return self._existing_result(
                     connection, artifact, semantic_fingerprint, content_hash
                 )
-            artifact_id = artifact["artifact_id"] if artifact is not None else uuid.uuid4()
+            artifact_id = (
+                artifact["artifact_id"]
+                if artifact is not None
+                else (
+                    uuid.uuid5(
+                        uuid.NAMESPACE_URL,
+                        f"bird:artifact-semantic:{semantic_fingerprint}",
+                    )
+                    if deterministic_artifact_id
+                    else uuid.uuid4()
+                )
+            )
             if artifact is None:
                 connection.execute(
                     text(

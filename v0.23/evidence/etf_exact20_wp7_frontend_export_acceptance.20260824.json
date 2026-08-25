@@ -1,0 +1,42 @@
+{
+  "contract_version": "v0.23.etf_exact20.wp7.frontend_export_acceptance.v1",
+  "tested_on": "2026-08-24",
+  "result": "PASS",
+  "services": {
+    "api": "ok",
+    "suite_worker": "ready",
+    "frontend_http_status": 200,
+    "frontend_url": "http://127.0.0.1:5174/research-context",
+    "workspace_epoch": "v0.23-research-workspace-2"
+  },
+  "catalog_api": {
+    "total_items": 687,
+    "fully_paged_items": 687,
+    "etf_etp_items": 52,
+    "eligible_etf_etp_items": 20,
+    "eligible_symbols": [
+      "IWD", "IWF", "IWM", "IWN", "IWO", "QQQ", "RSP", "SPY", "VTI",
+      "XLE", "XLF", "XLI", "XLK", "XLP", "XLU", "XLV", "XLY", "IEF", "SHY", "TLT"
+    ],
+    "candidate_dataset_key": "us_etf_daily_market_exact20",
+    "candidate_dataset_version": 3
+  },
+  "full_export_preview": {
+    "graph_draft_id": "9f6e6084-d1a8-45ac-a737-8583979f1354",
+    "graph_draft_revision": 7,
+    "asset_count": 20,
+    "row_count": 98060,
+    "start_date": "2007-01-03",
+    "end_date": "2026-06-30",
+    "dataset_publication_id": "e844cea7-56ee-5c1d-a729-009ce4c132ab",
+    "registry_release_id": "55d8d1b5-19c4-52f3-912d-5d481e0ae1b6",
+    "dataset_gate_assessment_id": "3f1863aa-5dd4-56ed-a03e-54f140c83410",
+    "estimated_bytes": 5491360,
+    "request_fingerprint": "b15e6d42abef2c27135d67e13cea0532a892bfcb8730684f82f65f451146147a",
+    "warnings": [
+      "free_source_retrospective_prices",
+      "historical_membership_and_lifecycle_best_effort",
+      "survivorship_bias_possible_due_to_uniform_exclusions"
+    ]
+  }
+}

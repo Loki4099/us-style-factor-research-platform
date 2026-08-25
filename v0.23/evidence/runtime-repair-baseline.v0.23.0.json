@@ -1,0 +1,183 @@
+{
+  "baseline_id": "v023-runtime-repair-wp0-20260823",
+  "baseline_schema_version": "v0.23-runtime-repair-baseline-1",
+  "frozen_at": "2026-08-23T00:00:00+08:00",
+  "source": {
+    "branch": "v0.2-rebuild",
+    "commit": "0f12a8a12dae27632742c699660368a0b67cbd72",
+    "working_tree_policy": "preserve_preexisting_user_changes",
+    "network_policy": "offline"
+  },
+  "immutable_files": [
+    {
+      "path": "v0.22/catalogs/processing/legacy_parity.v0.22.2.json",
+      "bytes": 236087,
+      "sha256": "84be71256f8e47c12eec87c963cdc2ca4d8aa6e223ce260d2a72cc59a8e7732b"
+    },
+    {
+      "path": "v0.22/catalogs/aggregation/deterministic.v0.22.1.json",
+      "bytes": 11445,
+      "sha256": "244fd63a791f86ccff26c0594adf2fcaed35844887f328238f07490059d494bc"
+    },
+    {
+      "path": "v0.22/catalogs/aggregation/trainable_regression.v0.22.2.json",
+      "bytes": 7042,
+      "sha256": "8897159bdd2b5d3d598ccffbb81285299999249e208d4560f41c512a8e2a3518"
+    },
+    {
+      "path": "v0.22/catalogs/aggregation/trainable_regression.v0.22.3.json",
+      "bytes": 5833,
+      "sha256": "5557d467610d5d3d1300aa7a86284545c10e4117208f000635498661490ae71f"
+    },
+    {
+      "path": "v0.22/catalogs/aggregation/trainable_regression.v0.22.4.json",
+      "bytes": 6052,
+      "sha256": "cd00122c8a5eb0913e7ba17a0ce658eb9bf829a0b60144c1fa91aca368f36c1a"
+    },
+    {
+      "path": "v0.22/catalogs/aggregation/trainable_regression.v0.22.5.json",
+      "bytes": 6026,
+      "sha256": "09b6764262b53c8c106c9c02ffb9e80417e1b71974b94e9122bad8b2298a37ec"
+    },
+    {
+      "path": "v0.22/m0/v021-baseline-manifest.v0.22.0.json",
+      "bytes": 578788,
+      "sha256": "d960df0dfea4d14c73a7b9fd56563627cdddce64bff3a26ddfe0a1e00c55f427"
+    },
+    {
+      "path": "v0.22/m4/parity-evidence.v0.22.0.json",
+      "bytes": 129257,
+      "sha256": "6abab2f09c9848ddd20a0ded34a1f97166cc68e042c4d8139513c26fba44d3ca"
+    },
+    {
+      "path": "v0.22/m5/model-parity-evidence.v0.22.0.json",
+      "bytes": 118425,
+      "sha256": "97285bea7104029a3971b835b40531d0fd44a8224b2175dce1e0226414e46372"
+    },
+    {
+      "path": "v0.22/m5/strategy-defense-product-parity-evidence.v0.22.0.json",
+      "bytes": 5048,
+      "sha256": "add558e24898e0ad61bb5edd8925143ded54a7bf991a322597c3b8f9e05cb732"
+    },
+    {
+      "path": "v0.23/evidence/processing-realized-volatility-baseline.v0.23.0.json",
+      "bytes": 3358,
+      "sha256": "7e84d984b29da55eac670a780ff86b75e97fb221aa2e1d403fcba2eb85a590ad"
+    }
+  ],
+  "catalog_inventory": {
+    "processing_catalog": "v0.22/catalogs/processing/legacy_parity.v0.22.2.json",
+    "processing": {
+      "nodes": 80,
+      "outputs": 82,
+      "implementation_keys": 18,
+      "stage_counts": {
+        "1": 27,
+        "2": 44,
+        "3": 9
+      },
+      "full_recompute_nodes": 80,
+      "checkpoint_none_nodes": 80
+    },
+    "aggregation_catalogs": [
+      "v0.22/catalogs/aggregation/deterministic.v0.22.1.json",
+      "v0.22/catalogs/aggregation/trainable_regression.v0.22.2.json",
+      "v0.22/catalogs/aggregation/trainable_regression.v0.22.3.json",
+      "v0.22/catalogs/aggregation/trainable_regression.v0.22.4.json",
+      "v0.22/catalogs/aggregation/trainable_regression.v0.22.5.json"
+    ],
+    "aggregation_families": [
+      "directional_weighted_vote",
+      "flat_equal_weight_mean",
+      "hierarchical_weighted_mean",
+      "lightgbm_cross_sectional_regression",
+      "ols_cross_sectional_regression",
+      "random_forest_cross_sectional_regression",
+      "ridge_cross_sectional_regression",
+      "single_signal_identity",
+      "xgboost_cross_sectional_regression"
+    ]
+  },
+  "oracle_summaries": {
+    "m4": {
+      "comparison_count": 158,
+      "factor_variant_count": 28,
+      "failed_record_count": 0,
+      "passed": true,
+      "passed_record_count": 79,
+      "signal_version_count": 51
+    },
+    "m5": {
+      "comparison_count": 172,
+      "failed_record_count": 0,
+      "model_specification_count": 86,
+      "passed": true,
+      "passed_record_count": 86
+    },
+    "strategy_defense_product": {
+      "active_product_count": 1,
+      "active_product_decision_count": 1042,
+      "active_product_score_point_count": 102916,
+      "defense_fixed_case_count": 6,
+      "defense_variant_count": 3,
+      "mismatch_count": 0,
+      "passed": true,
+      "strategy_fixed_case_count": 2,
+      "strategy_variant_count": 2
+    }
+  },
+  "baseline_executor_sources": [
+    {
+      "path": "src/style_rotation/v022/processing_runtime.py",
+      "bytes": 36945,
+      "sha256": "066d59552e02d7e54ab8d73b33fbd850132dd867132f7fda6febd47fbf09866c"
+    },
+    {
+      "path": "src/style_rotation/v022/incremental_runtime.py",
+      "bytes": 15069,
+      "sha256": "123839285d13fd4d470c1295b61d74faedcfc8434c1db00bfbecfd4bcbd996da"
+    },
+    {
+      "path": "src/style_rotation/v022/aggregation_work_runtime.py",
+      "bytes": 126553,
+      "sha256": "617abbb373b9be358366d7b56f67071fac1fa174e4977ae69d18e760aadd4ad1"
+    },
+    {
+      "path": "src/style_rotation/v022/trainable_aggregation_work_runtime.py",
+      "bytes": 77316,
+      "sha256": "8d60c5b6c3ed5e81e57b3be2696bcabbb96e220449a15ed72361296fea924c38"
+    },
+    {
+      "path": "src/style_rotation/v022/suite_runtime_worker.py",
+      "bytes": 29486,
+      "sha256": "11558bcd93d537de42db3a8114fd7c8e6241691a31fcc83ee045856f26ce0fe4"
+    }
+  ],
+  "benchmark_protocol": {
+    "fixture": "20 assets x 5238 sessions",
+    "primary_micro_case": "realized_volatility window=60",
+    "p95_warmups": 3,
+    "p95_effective_samples": 20,
+    "p95_method": "nearest_rank_ceil_0.95N",
+    "fixture_and_checksum_excluded_from_timing": true,
+    "cold_namespace_policy": "new isolated DB and object namespace per effective sample",
+    "warm_policy": "exact same catalog/input/range/executor/environment/namespace binding reuse",
+    "user_environment_cleanup_allowed": false
+  },
+  "performance_baseline": {
+    "status": "measured",
+    "evidence": "v0.23/evidence/processing-realized-volatility-baseline.v0.23.0.json",
+    "case": "realized_volatility",
+    "shape": {
+      "assets": 20,
+      "sessions": 5238,
+      "input_rows": 104760,
+      "window": 60
+    },
+    "wall_median_seconds": 6.901732400001492,
+    "wall_p95_seconds": 7.648115399992093,
+    "output_checksum": "eacb1274a12d86a0408b18098498b0e32fac36932e5b3d23f0cbdeb2a58d0ea6",
+    "python_peak_bytes": 25213972,
+    "observer_note": "python memory tracing is recorded separately because it raises wall p95 to 43.3153816999984 seconds"
+  }
+}

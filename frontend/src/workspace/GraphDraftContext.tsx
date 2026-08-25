@@ -23,13 +23,14 @@ import { V022_RELEASE_CONTROL_QUERY_KEY } from "../release/useV022ReleaseControl
 
 const STORAGE_KEY = "style-rotation-v022-graph-draft";
 const COMPILE_STORAGE_KEY = "style-rotation-v022-last-compile";
-const QUERY_KEY = ["v022-graph-draft", "browser_default_v1"] as const;
 const REVISION_CHANNEL = "style-rotation-v022-graph-revisions";
+export const DEFAULT_WORKSPACE_EPOCH = "v0.23-research-workspace-3";
 
 export type GraphDerivedView = GraphDraftDerivedViewResponse;
 type StageNo = 0 | 1 | 2 | 3;
 
 interface StoredIdentity {
+  workspaceEpoch: string;
   graphDraftId?: string;
   createIdempotencyKey: string;
 }
@@ -95,8 +96,15 @@ interface GraphRevisionNotice {
 
 const Context = createContext<GraphDraftContextValue | null>(null);
 
-export function GraphDraftProvider({ children }: { children: ReactNode }) {
+export function GraphDraftProvider({
+  children,
+  workspaceEpoch = DEFAULT_WORKSPACE_EPOCH,
+}: {
+  children: ReactNode;
+  workspaceEpoch?: string;
+}) {
   const queryClient = useQueryClient();
+  const queryKey = ["v022-graph-draft", workspaceEpoch] as const;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pendingImpact, setPendingImpact] = useState<GraphChangePreviewResponse | null>(null);
@@ -121,19 +129,19 @@ export function GraphDraftProvider({ children }: { children: ReactNode }) {
   const sourceId = useRef(crypto.randomUUID());
   const revisionChannel = useRef<BroadcastChannel | null>(null);
   const query = useQuery({
-    queryKey: QUERY_KEY,
-    queryFn: restoreOrCreate,
+    queryKey,
+    queryFn: () => restoreOrCreate(workspaceEpoch),
     retry: false,
   });
 
-  const current = () => queryClient.getQueryData<GraphDraftSnapshotResponse>(QUERY_KEY);
+  const current = () => queryClient.getQueryData<GraphDraftSnapshotResponse>(queryKey);
   const invalidateReleaseAdmission = (caught: unknown) => {
     if (caught instanceof ApiClientError && caught.code === "mutation_admission_blocked") {
       void queryClient.invalidateQueries({ queryKey: V022_RELEASE_CONTROL_QUERY_KEY });
     }
   };
   const storeSnapshot = (snapshot: GraphDraftSnapshotResponse) => {
-    queryClient.setQueryData(QUERY_KEY, snapshot);
+    queryClient.setQueryData(queryKey, snapshot);
     setLastCompile((compiled) => {
       const currentCompile = compiled
         && compiled.graph_draft_id === snapshot.graph_draft_id
@@ -152,8 +160,8 @@ export function GraphDraftProvider({ children }: { children: ReactNode }) {
     } satisfies GraphRevisionNotice);
   };
   const reloadAfterConflict = async () => {
-    await queryClient.invalidateQueries({ queryKey: QUERY_KEY });
-    await queryClient.refetchQueries({ queryKey: QUERY_KEY });
+    await queryClient.invalidateQueries({ queryKey });
+    await queryClient.refetchQueries({ queryKey });
   };
   const applyDirect = async (
     snapshot: GraphDraftSnapshotResponse,
@@ -320,7 +328,7 @@ export function GraphDraftProvider({ children }: { children: ReactNode }) {
     revisionChannel.current = channel;
     channel.onmessage = (message: MessageEvent<GraphRevisionNotice>) => {
       const notice = message.data;
-      const snapshot = queryClient.getQueryData<GraphDraftSnapshotResponse>(QUERY_KEY);
+      const snapshot = queryClient.getQueryData<GraphDraftSnapshotResponse>(queryKey);
       if (
         !snapshot
         || notice.sourceId === sourceId.current
@@ -461,6 +469,7 @@ export function GraphDraftProvider({ children }: { children: ReactNode }) {
         name: `${snapshot.name} / revision ${snapshot.revision} clone`,
       });
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        workspaceEpoch,
         graphDraftId: clone.graph_draft_id,
         createIdempotencyKey: crypto.randomUUID(),
       }));
@@ -645,50 +654,90 @@ export function useGraphDraft() {
   return value;
 }
 
-async function restoreOrCreate(): Promise<GraphDraftSnapshotResponse> {
-  const stored = readIdentity();
+export function currentGraphDraftId(workspaceEpoch: string): string | null {
+  return readIdentity(workspaceEpoch).graphDraftId ?? null;
+}
+
+async function restoreOrCreate(workspaceEpoch: string): Promise<GraphDraftSnapshotResponse> {
+  const stored = readIdentity(workspaceEpoch);
   if (stored.graphDraftId) {
     try {
       return await api.graphDraft(stored.graphDraftId);
     } catch (caught) {
       if (!(caught instanceof ApiClientError) || caught.status !== 404) throw caught;
+      clearDisposableResearchStorage();
     }
   }
-  try {
-    const existing = await api.graphDraftByKey("browser_default_v1");
-    writeIdentity(existing.graph_draft_id, stored.createIdempotencyKey);
-    return existing;
-  } catch (caught) {
-    if (!(caught instanceof ApiClientError) || caught.status !== 404) throw caught;
-  }
-  const identity = {
-    createIdempotencyKey: stored.createIdempotencyKey || crypto.randomUUID(),
-  };
-  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(identity));
-  const snapshot = await api.createGraphDraft({
-    idempotencyKey: identity.createIdempotencyKey,
-  });
-  writeIdentity(snapshot.graph_draft_id, identity.createIdempotencyKey);
-  return snapshot;
+  return createFreshDraft(workspaceEpoch);
 }
 
-function writeIdentity(graphDraftId: string, createIdempotencyKey: string) {
+async function createFreshDraft(workspaceEpoch: string): Promise<GraphDraftSnapshotResponse> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const createIdempotencyKey = crypto.randomUUID();
+    const draftKey = `browser_${safeEpoch(workspaceEpoch)}_${crypto.randomUUID()}`;
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      workspaceEpoch,
+      createIdempotencyKey,
+    } satisfies StoredIdentity));
+    try {
+      const snapshot = await api.createGraphDraft({
+        idempotencyKey: createIdempotencyKey,
+        draftKey,
+      });
+      writeIdentity(snapshot.graph_draft_id, createIdempotencyKey, workspaceEpoch);
+      return snapshot;
+    } catch (caught) {
+      lastError = caught;
+      if (!(caught instanceof ApiClientError) || caught.status !== 409) throw caught;
+    }
+  }
+  throw lastError;
+}
+
+function writeIdentity(
+  graphDraftId: string,
+  createIdempotencyKey: string,
+  workspaceEpoch: string,
+) {
   window.localStorage.setItem(STORAGE_KEY, JSON.stringify({
+    workspaceEpoch,
     graphDraftId,
     createIdempotencyKey,
   }));
 }
 
-function readIdentity(): StoredIdentity {
+function readIdentity(workspaceEpoch: string): StoredIdentity {
   try {
     const parsed = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "{}") as Partial<StoredIdentity>;
+    if (parsed.workspaceEpoch !== workspaceEpoch) {
+      clearDisposableResearchStorage();
+      return { workspaceEpoch, createIdempotencyKey: crypto.randomUUID() };
+    }
     return {
+      workspaceEpoch,
       graphDraftId: typeof parsed.graphDraftId === "string" ? parsed.graphDraftId : undefined,
       createIdempotencyKey: typeof parsed.createIdempotencyKey === "string"
         ? parsed.createIdempotencyKey
         : crypto.randomUUID(),
     };
   } catch {
-    return { createIdempotencyKey: crypto.randomUUID() };
+    clearDisposableResearchStorage();
+    return { workspaceEpoch, createIdempotencyKey: crypto.randomUUID() };
   }
+}
+
+function clearDisposableResearchStorage() {
+  window.localStorage.removeItem(STORAGE_KEY);
+  window.sessionStorage.removeItem(COMPILE_STORAGE_KEY);
+  for (let index = window.sessionStorage.length - 1; index >= 0; index -= 1) {
+    const key = window.sessionStorage.key(index);
+    if (key?.startsWith("v022-suite-command:") || key?.startsWith("v022-suite-launch-batch:")) {
+      window.sessionStorage.removeItem(key);
+    }
+  }
+}
+
+function safeEpoch(workspaceEpoch: string) {
+  return workspaceEpoch.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 48);
 }

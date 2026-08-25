@@ -100,6 +100,7 @@ class DatasetGateAssessmentSpec:
     findings: tuple[DatasetGateFinding, ...]
     uniform_exclusions: tuple[DatasetGateUniformExclusion, ...]
     created_by: str
+    deterministic_artifact_id: bool = False
 
     def __post_init__(self) -> None:
         _require_text("gate_key", self.gate_key)
@@ -299,6 +300,7 @@ class DatasetGateAssessmentService:
             dependencies=dependencies,
             reason=f"publish Dataset Gate Assessment {spec.gate_key}",
             draft_writer=writer,
+            deterministic_artifact_id=spec.deterministic_artifact_id,
         )
         return DatasetGateAssessmentPublication(
             assessment_id,

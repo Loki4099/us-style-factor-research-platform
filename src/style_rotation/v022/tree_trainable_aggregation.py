@@ -7,6 +7,7 @@ from math import isfinite
 from typing import Protocol, cast
 
 import numpy as np
+import numpy.typing as npt
 import sklearn
 from sklearn.ensemble import RandomForestRegressor
 
@@ -27,6 +28,15 @@ class _RandomForestParameters:
     min_samples_leaf: int
     max_features: str | float
     max_samples: float
+
+
+@dataclass(frozen=True, slots=True)
+class _ParsedTree:
+    children_left: tuple[int, ...]
+    children_right: tuple[int, ...]
+    features: tuple[int, ...]
+    thresholds: tuple[float, ...]
+    outputs: tuple[float, ...]
 
 
 class _TreeState(Protocol):
@@ -52,8 +62,35 @@ class RandomForestRegressionAdapter:
         seed: int,
         hyperparameters: Mapping[str, object],
     ) -> FittedRegressionModel:
-        parameters = _parameters(hyperparameters)
         features, target = _features_and_target(rows, feature_schema)
+        return self.fit_dense(
+            features,
+            target,
+            feature_schema=feature_schema,
+            seed=seed,
+            hyperparameters=hyperparameters,
+        )
+
+    def fit_dense(
+        self,
+        features: np.ndarray,
+        target: np.ndarray,
+        *,
+        feature_schema: FeatureSchema,
+        seed: int,
+        hyperparameters: Mapping[str, object],
+    ) -> FittedRegressionModel:
+        """Fit an already validated dense panel without rebuilding it per Fold."""
+
+        parameters = _parameters(hyperparameters)
+        if (
+            features.ndim != 2
+            or features.shape[1] != len(feature_schema.ordered_feature_keys)
+            or target.shape != (features.shape[0],)
+            or not np.isfinite(features).all()
+            or not np.isfinite(target).all()
+        ):
+            raise TrainableAggregationError("Random Forest dense inputs are malformed")
         estimator = RandomForestRegressor(
             n_estimators=parameters.n_estimators,
             max_depth=parameters.max_depth,
@@ -105,6 +142,26 @@ class RandomForestRegressionAdapter:
         model: FittedRegressionModel,
         rows: Sequence[TrainingMatrixRow],
     ) -> tuple[Decimal, ...]:
+        ordered_keys = model.model_document.get("ordered_feature_keys")
+        if not isinstance(ordered_keys, list | tuple):
+            raise TrainableAggregationError("Fitted Random Forest document is malformed")
+        if any(len(row.feature_values) != len(ordered_keys) for row in rows):
+            raise TrainableAggregationError(
+                "Prediction row does not match the Random Forest Feature Schema"
+            )
+        features = np.asarray(
+            [[float(value) for value in row.feature_values] for row in rows],
+            dtype=np.float64,
+        )
+        return self.predict_dense(model, features)
+
+    def predict_dense(
+        self,
+        model: FittedRegressionModel,
+        features: np.ndarray,
+    ) -> tuple[Decimal, ...]:
+        """Parse each published tree once and predict a dense batch exactly."""
+
         if (
             model.adapter_key != self.adapter_key
             or model.adapter_version != self.adapter_version
@@ -112,28 +169,37 @@ class RandomForestRegressionAdapter:
             raise TrainableAggregationError("Fitted Random Forest identity mismatch")
         ordered_keys = model.model_document.get("ordered_feature_keys")
         trees = model.model_document.get("trees")
-        if not isinstance(ordered_keys, (list, tuple)) or not isinstance(trees, (list, tuple)):
+        if not isinstance(ordered_keys, list | tuple) or not isinstance(
+            trees, list | tuple
+        ):
             raise TrainableAggregationError("Fitted Random Forest document is malformed")
         if not trees:
             raise TrainableAggregationError("Fitted Random Forest has no trees")
-        if any(len(row.feature_values) != len(ordered_keys) for row in rows):
-            raise TrainableAggregationError(
-                "Prediction row does not match the Random Forest Feature Schema"
+        if (
+            features.ndim != 2
+            or features.shape[1] != len(ordered_keys)
+            or not np.isfinite(features).all()
+        ):
+            raise TrainableAggregationError("Random Forest dense prediction inputs are malformed")
+        parsed_trees = tuple(_parse_tree(cast(Mapping[str, object], tree)) for tree in trees)
+        float32_features: np.ndarray = features.astype(np.float32, copy=False)
+        # Preserve the published forest's tree-order reduction, but advance all
+        # rows through one tree together instead of interpreting JSON per
+        # row/tree pair in Python.
+        raw_predictions: npt.NDArray[np.float64] = np.zeros(
+            len(float32_features), dtype=np.float64
+        )
+        for tree in parsed_trees:
+            raw_predictions += _predict_parsed_tree_batch(tree, float32_features)
+        raw_predictions /= len(parsed_trees)
+        if not np.isfinite(raw_predictions).all():
+            raise TrainableAggregationError("Random Forest prediction is non-finite")
+        return tuple(
+            Decimal.from_float(float(raw)).quantize(
+                VALUE_QUANTUM, rounding=ROUND_HALF_EVEN
             )
-        predictions: list[Decimal] = []
-        for row in rows:
-            # scikit-learn's tree prediction boundary converts input features
-            # to float32.  Reproduce that exact traversal contract from the
-            # published JSON state rather than using wider Python floats.
-            values = tuple(float(np.float32(value)) for value in row.feature_values)
-            raw = sum(_predict_tree(cast(Mapping[str, object], tree), values) for tree in trees)
-            raw /= len(trees)
-            if not isfinite(raw):
-                raise TrainableAggregationError("Random Forest prediction is non-finite")
-            predictions.append(
-                Decimal.from_float(raw).quantize(VALUE_QUANTUM, rounding=ROUND_HALF_EVEN)
-            )
-        return tuple(predictions)
+            for raw in raw_predictions
+        )
 
 
 def _parameters(hyperparameters: Mapping[str, object]) -> _RandomForestParameters:
@@ -167,7 +233,7 @@ def _parameters(hyperparameters: Mapping[str, object]) -> _RandomForestParameter
         raise TrainableAggregationError("Random Forest integer parameters are invalid")
     if max_features not in {"sqrt", "log2", "all"}:
         raise TrainableAggregationError("Random Forest max_features is invalid")
-    if isinstance(max_samples, bool) or not isinstance(max_samples, (int, float, str)):
+    if isinstance(max_samples, bool) or not isinstance(max_samples, int | float | str):
         raise TrainableAggregationError("Random Forest max_samples is invalid")
     try:
         sample_fraction = float(max_samples)
@@ -179,7 +245,7 @@ def _parameters(hyperparameters: Mapping[str, object]) -> _RandomForestParameter
         n_estimators=n_estimators,
         max_depth=max_depth,
         min_samples_leaf=min_samples_leaf,
-        max_features=1.0 if max_features == "all" else max_features,
+        max_features=1.0 if max_features == "all" else cast(str, max_features),
         max_samples=sample_fraction,
     )
 
@@ -226,7 +292,7 @@ def _tree_document(tree: _TreeState) -> dict[str, object]:
     }
 
 
-def _predict_tree(tree: Mapping[str, object], values: tuple[float, ...]) -> float:
+def _parse_tree(tree: Mapping[str, object]) -> _ParsedTree:
     children_left = _integer_list(tree.get("children_left"))
     children_right = _integer_list(tree.get("children_right"))
     features = _integer_list(tree.get("feature"))
@@ -238,21 +304,74 @@ def _predict_tree(tree: Mapping[str, object], values: tuple[float, ...]) -> floa
         for item in (children_right, features, thresholds, outputs)
     ):
         raise TrainableAggregationError("Fitted Random Forest tree is malformed")
+    return _ParsedTree(children_left, children_right, features, thresholds, outputs)
+
+
+def _predict_parsed_tree(tree: _ParsedTree, values: tuple[float, ...]) -> float:
+    node_count = len(tree.children_left)
     node = 0
     visited = 0
-    while children_left[node] != children_right[node]:
-        feature = features[node]
+    while tree.children_left[node] != tree.children_right[node]:
+        feature = tree.features[node]
         if feature < 0 or feature >= len(values):
             raise TrainableAggregationError("Random Forest split feature is invalid")
-        node = children_left[node] if values[feature] <= thresholds[node] else children_right[node]
+        node = (
+            tree.children_left[node]
+            if values[feature] <= tree.thresholds[node]
+            else tree.children_right[node]
+        )
         visited += 1
         if node < 0 or node >= node_count or visited > node_count:
             raise TrainableAggregationError("Random Forest tree traversal is invalid")
-    return outputs[node]
+    return tree.outputs[node]
+
+
+def _predict_parsed_tree_batch(
+    tree: _ParsedTree,
+    features: np.ndarray,
+) -> npt.NDArray[np.float64]:
+    row_count = len(features)
+    node_count = len(tree.children_left)
+    nodes: npt.NDArray[np.int64] = np.zeros(row_count, dtype=np.int64)
+    children_left = np.asarray(tree.children_left, dtype=np.int64)
+    children_right = np.asarray(tree.children_right, dtype=np.int64)
+    split_features = np.asarray(tree.features, dtype=np.int64)
+    thresholds = np.asarray(tree.thresholds, dtype=np.float64)
+    outputs = np.asarray(tree.outputs, dtype=np.float64)
+    active: npt.NDArray[np.bool_] = np.ones(row_count, dtype=np.bool_)
+    for _visited in range(node_count + 1):
+        if not active.any():
+            return cast(npt.NDArray[np.float64], outputs[nodes])
+        active_rows = np.flatnonzero(active)
+        active_nodes = nodes[active_rows]
+        if (active_nodes < 0).any() or (active_nodes >= node_count).any():
+            raise TrainableAggregationError("Random Forest tree traversal is invalid")
+        left = children_left[active_nodes]
+        right = children_right[active_nodes]
+        branch_mask = left != right
+        active[active_rows[~branch_mask]] = False
+        branch_rows = active_rows[branch_mask]
+        if not len(branch_rows):
+            continue
+        branch_nodes = active_nodes[branch_mask]
+        feature_ordinals = split_features[branch_nodes]
+        if (feature_ordinals < 0).any() or (
+            feature_ordinals >= features.shape[1]
+        ).any():
+            raise TrainableAggregationError("Random Forest split feature is invalid")
+        go_left = (
+            features[branch_rows, feature_ordinals] <= thresholds[branch_nodes]
+        )
+        nodes[branch_rows] = np.where(
+            go_left,
+            children_left[branch_nodes],
+            children_right[branch_nodes],
+        )
+    raise TrainableAggregationError("Random Forest tree traversal is invalid")
 
 
 def _integer_list(value: object) -> tuple[int, ...]:
-    if not isinstance(value, (list, tuple)) or any(
+    if not isinstance(value, list | tuple) or any(
         isinstance(item, bool) or not isinstance(item, int) for item in value
     ):
         raise TrainableAggregationError("Random Forest integer state is malformed")
@@ -260,7 +379,7 @@ def _integer_list(value: object) -> tuple[int, ...]:
 
 
 def _hex_list(value: object) -> tuple[float, ...]:
-    if not isinstance(value, (list, tuple)) or any(
+    if not isinstance(value, list | tuple) or any(
         not isinstance(item, str) for item in value
     ):
         raise TrainableAggregationError("Random Forest floating state is malformed")

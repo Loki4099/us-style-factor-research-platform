@@ -123,6 +123,7 @@ def plan_incremental_run(
     partitions: Sequence[OutputPartition],
     source_revisions: Mapping[date, str],
     prior_partitions: Sequence[PriorPartition] = (),
+    damage_repair_partition_hashes: frozenset[str] = frozenset(),
 ) -> IncrementalRunPlan:
     """Plan partition work without mutating an earlier Manifest.
 
@@ -136,6 +137,8 @@ def plan_incremental_run(
     session_axis = _validate_and_build_axis(ordered, source_revisions)
     positions = {session: index for index, session in enumerate(session_axis)}
     previous = _index_prior_partitions(prior_partitions)
+    if damage_repair_partition_hashes and not previous:
+        raise ValueError("damage repair requires an exact prior partition set")
     work: list[PartitionWork] = []
     for partition in ordered:
         _validate_partition_key(contract, partition)
@@ -157,11 +160,19 @@ def plan_incremental_run(
             tuple((session, source_revisions[session]) for session in calculation)
         )
         prior = previous.get(key_hash)
-        can_reuse = (
-            contract.execution_mode == "windowed"
+        normal_reuse = (
+            not damage_repair_partition_hashes
+            and contract.execution_mode == "windowed"
             and prior is not None
             and prior.source_revision_fingerprint == revision_fingerprint
         )
+        damage_reuse = (
+            bool(damage_repair_partition_hashes)
+            and key_hash not in damage_repair_partition_hashes
+            and prior is not None
+            and prior.source_revision_fingerprint == revision_fingerprint
+        )
+        can_reuse = normal_reuse or damage_reuse
         reused_payload_partition_id = (
             prior.payload_partition_id if can_reuse and prior is not None else None
         )
@@ -176,6 +187,8 @@ def plan_incremental_run(
                 reused_payload_partition_id=reused_payload_partition_id,
             )
         )
+    if damage_repair_partition_hashes - {item.partition_key_hash for item in work}:
+        raise ValueError("damage repair references an unknown partition")
     return IncrementalRunPlan(contract, session_axis, tuple(work))
 
 

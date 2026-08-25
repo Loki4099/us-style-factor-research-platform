@@ -13,11 +13,31 @@ vi.mock("../components/V022IdentityPanel", () => ({
 
 beforeEach(async () => {
   vi.restoreAllMocks();
+  window.localStorage.clear();
+  window.sessionStorage.clear();
   await i18n.changeLanguage("en");
 });
 
 test("experiment history exposes the exact current compile launch action", async () => {
-  vi.spyOn(api, "graphDraftByKey").mockResolvedValue({
+  window.localStorage.setItem("style-rotation-v022-graph-draft", JSON.stringify({
+    workspaceEpoch: "v0.23-research-workspace-3",
+    graphDraftId: "11111111-1111-4111-8111-111111111111",
+    createIdempotencyKey: crypto.randomUUID(),
+  }));
+  vi.spyOn(api, "releaseControl").mockResolvedValue({
+    context: { api_version: "v2", system_version: "0.23.0", read_only: false },
+    quality: { state: "ok", codes: [] },
+    state: "default",
+    transition_sequence: 1,
+    transition_artifact_id: null,
+    default_contract: "v0.22",
+    maintenance_read_only: false,
+    shadow_runtime_allowed: true,
+    v021_research_creation_allowed: false,
+    v022_explicit_creation_allowed: true,
+    workspace_compatibility_epoch: "v0.23-research-workspace-3",
+  });
+  vi.spyOn(api, "graphDraft").mockResolvedValue({
     graph_draft_id: "11111111-1111-4111-8111-111111111111",
     revision: 7,
   } as never);

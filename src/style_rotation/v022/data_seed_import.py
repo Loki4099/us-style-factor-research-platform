@@ -76,6 +76,7 @@ class ExternalImportManifestSpec:
     source_release_key: str
     objects: tuple[ExternalImportObjectSpec, ...]
     created_by: str
+    deterministic_artifact_id: bool = False
 
     def __post_init__(self) -> None:
         for label, value in (
@@ -218,6 +219,7 @@ class ExternalImportManifestService:
             content_payload=document,
             reason=f"publish v0.22 external import manifest {spec.manifest_key}",
             draft_writer=write_projection,
+            deterministic_artifact_id=spec.deterministic_artifact_id,
         )
         return ExternalImportManifestPublication(
             manifest_id,

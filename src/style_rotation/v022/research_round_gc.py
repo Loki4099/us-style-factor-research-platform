@@ -140,7 +140,10 @@ class ResearchRoundGCService:
                                  manifest_partition.payload_partition_id
                             JOIN data.payload_object object
                               ON object.payload_object_id=partition.payload_object_id
-                           WHERE NOT EXISTS (
+                           WHERE object.object_state='published'
+                             AND object.verification_status='verified'
+                             AND object.verified_at IS NOT NULL
+                             AND NOT EXISTS (
                              SELECT 1
                                FROM data.payload_partition other_partition
                                JOIN data.payload_manifest_partition other_link
@@ -288,7 +291,8 @@ class ResearchRoundGCService:
             objects = tuple(
                 connection.execute(
                     text(
-                        "SELECT candidate.*,object.storage_uri AS current_storage_uri "
+                        "SELECT candidate.*,object.storage_uri AS current_storage_uri,"
+                        "object.object_state,object.verification_status "
                         "FROM ops.v022_research_round_gc_object candidate "
                         "JOIN data.payload_object object USING (payload_object_id) "
                         "WHERE research_round_gc_plan_id=:plan ORDER BY ordinal"
@@ -315,6 +319,21 @@ class ResearchRoundGCService:
                     )
                 ):
                     raise ValueError("research_round_gc_object_became_strong_root")
+                if item["object_state"] not in {"published", "deleting"}:
+                    raise ValueError("research_round_gc_object_not_evictable")
+                if item["verification_status"] != "verified":
+                    raise ValueError("research_round_gc_object_not_verified")
+                connection.execute(
+                    text(
+                        """
+                        UPDATE data.payload_object
+                           SET object_state='deleting',last_marked_at=now()
+                         WHERE payload_object_id=:object
+                           AND object_state='published'
+                        """
+                    ),
+                    {"object": item["payload_object_id"]},
+                )
         deleted_bytes = 0
         try:
             for item in objects:
@@ -352,6 +371,20 @@ class ResearchRoundGCService:
             ).mappings().one()
             if locked["status"] not in {"gc_pending", "gc_complete"}:
                 raise ValueError("research_round_status_changed_during_gc")
+            for item in objects:
+                updated = connection.execute(
+                    text(
+                        """
+                        UPDATE data.payload_object
+                           SET object_state='deleted',last_marked_at=now()
+                         WHERE payload_object_id=:object
+                           AND object_state='deleting'
+                        """
+                    ),
+                    {"object": item["payload_object_id"]},
+                )
+                if updated.rowcount != 1:
+                    raise ValueError("research_round_gc_object_state_transition_failed")
             connection.execute(
                 text(
                     "UPDATE ops.v022_research_round_gc_plan SET status='completed',"

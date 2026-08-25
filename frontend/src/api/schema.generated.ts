@@ -1532,6 +1532,12 @@ export interface components {
              * @enum {string}
              */
             export_format: "parquet" | "csv";
+            /**
+             * Export Scope
+             * @default saved_universe
+             * @enum {string}
+             */
+            export_scope: "saved_universe" | "full_experiment_dataset";
             /** Fields */
             fields?: string[];
             /**
@@ -3904,6 +3910,10 @@ export interface components {
              * @constant
              */
             contract_version: "v0.22.0";
+            /** Failure Details */
+            failure_details?: {
+                [key: string]: unknown;
+            } | null;
             quality: components["schemas"]["QualitySummary"];
             /**
              * Research Suite Id
@@ -4024,6 +4034,10 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Failure Details */
+            failure_details?: {
+                [key: string]: unknown;
+            } | null;
             /** Graph Fingerprint */
             graph_fingerprint: string;
             /**
@@ -6714,6 +6728,11 @@ export interface components {
             v021_research_creation_allowed: boolean;
             /** V022 Explicit Creation Allowed */
             v022_explicit_creation_allowed: boolean;
+            /**
+             * Workspace Compatibility Epoch
+             * @default v0.23-research-workspace-3
+             */
+            workspace_compatibility_epoch: string;
         };
         /** ValidationError */
         ValidationError: {

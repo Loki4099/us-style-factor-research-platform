@@ -5,9 +5,11 @@ import uuid
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 
+import numpy as np
 import pytest
 from sklearn.ensemble import RandomForestRegressor
 
+from style_rotation.v022 import tree_trainable_aggregation as tree_runtime
 from style_rotation.v022.trainable_aggregation import (
     FeatureSchema,
     TrainableAggregationError,
@@ -35,7 +37,7 @@ def test_random_forest_model_state_is_deterministic_json_and_predictable() -> No
     assert first.model_document["seed"] == 1729
     assert first.model_document["sklearn_version"]
     trees = first.model_document["trees"]
-    assert isinstance(trees, (list, tuple))
+    assert isinstance(trees, list | tuple)
     assert len(trees) == parameters["n_estimators"]
     json.dumps(first.model_document)
 
@@ -75,6 +77,65 @@ def test_random_forest_seed_is_part_of_fitted_identity() -> None:
     second = adapter.fit(rows, feature_schema=schema, seed=8, hyperparameters=_parameters())
 
     assert first.model_fingerprint != second.model_fingerprint
+
+
+def test_random_forest_prediction_parses_each_tree_once_per_batch(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    schema = FeatureSchema(("momentum", "quality"))
+    rows = _rows()
+    adapter = RandomForestRegressionAdapter()
+    model = adapter.fit(
+        rows,
+        feature_schema=schema,
+        seed=1729,
+        hyperparameters=_parameters(),
+    )
+    parse_count = 0
+    original = tree_runtime._parse_tree
+
+    def counted_parse(tree: object) -> object:
+        nonlocal parse_count
+        parse_count += 1
+        return original(tree)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(tree_runtime, "_parse_tree", counted_parse)
+
+    predictions = adapter.predict(model, rows)
+
+    assert len(predictions) == len(rows)
+    assert parse_count == _parameters()["n_estimators"]
+
+
+def test_random_forest_batch_tree_traversal_is_scalar_exact() -> None:
+    rows = _rows()
+    adapter = RandomForestRegressionAdapter()
+    model = adapter.fit(
+        rows,
+        feature_schema=FeatureSchema(("momentum", "quality")),
+        seed=1729,
+        hyperparameters=_parameters(),
+    )
+    trees = model.model_document["trees"]
+    assert isinstance(trees, list | tuple)
+    parsed = tree_runtime._parse_tree(trees[0])  # type: ignore[arg-type]
+    features = np.asarray(
+        [[float(value) for value in row.feature_values] for row in rows],
+        dtype=np.float32,
+    )
+
+    batch = tree_runtime._predict_parsed_tree_batch(parsed, features)
+    scalar = np.asarray(
+        [
+            tree_runtime._predict_parsed_tree(
+                parsed, tuple(float(value) for value in row)
+            )
+            for row in features
+        ],
+        dtype=np.float64,
+    )
+
+    np.testing.assert_array_equal(batch, scalar)
 
 
 def test_random_forest_rejects_unpublished_hyperparameters() -> None:

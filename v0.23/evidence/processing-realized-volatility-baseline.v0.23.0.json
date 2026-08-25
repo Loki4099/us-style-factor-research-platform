@@ -1,0 +1,58 @@
+{
+  "case": "realized_volatility",
+  "protocol": {
+    "effective_samples": 20,
+    "offline": true,
+    "p95_method": "nearest_rank_ceil_0.95N",
+    "python_memory_tracking": false,
+    "timing_excludes_fixture_and_checksum": true,
+    "warmups": 3
+  },
+  "runtime": {
+    "platform": "Windows-11-10.0.26200-SP0",
+    "python": "3.13.9"
+  },
+  "samples": [
+    {"cpu_seconds": 6.4375, "output_rows": 104760, "python_peak_bytes": null, "wall_seconds": 6.543576500029303},
+    {"cpu_seconds": 6.328125, "output_rows": 104760, "python_peak_bytes": null, "wall_seconds": 6.5147430000361055},
+    {"cpu_seconds": 6.734375, "output_rows": 104760, "python_peak_bytes": null, "wall_seconds": 6.822143699973822},
+    {"cpu_seconds": 6.84375, "output_rows": 104760, "python_peak_bytes": null, "wall_seconds": 6.915821100003086},
+    {"cpu_seconds": 6.703125, "output_rows": 104760, "python_peak_bytes": null, "wall_seconds": 6.827745699963998},
+    {"cpu_seconds": 6.578125, "output_rows": 104760, "python_peak_bytes": null, "wall_seconds": 6.689332500041928},
+    {"cpu_seconds": 6.78125, "output_rows": 104760, "python_peak_bytes": null, "wall_seconds": 6.9036215000087395},
+    {"cpu_seconds": 6.859375, "output_rows": 104760, "python_peak_bytes": null, "wall_seconds": 6.906236100010574},
+    {"cpu_seconds": 6.734375, "output_rows": 104760, "python_peak_bytes": null, "wall_seconds": 6.821163599961437},
+    {"cpu_seconds": 6.75, "output_rows": 104760, "python_peak_bytes": null, "wall_seconds": 6.899843299994245},
+    {"cpu_seconds": 6.890625, "output_rows": 104760, "python_peak_bytes": null, "wall_seconds": 7.015188999997918},
+    {"cpu_seconds": 7.0, "output_rows": 104760, "python_peak_bytes": null, "wall_seconds": 7.076821100024972},
+    {"cpu_seconds": 6.6875, "output_rows": 104760, "python_peak_bytes": null, "wall_seconds": 6.823207200039178},
+    {"cpu_seconds": 6.765625, "output_rows": 104760, "python_peak_bytes": null, "wall_seconds": 6.83390359999612},
+    {"cpu_seconds": 6.6875, "output_rows": 104760, "python_peak_bytes": null, "wall_seconds": 6.844735599996056},
+    {"cpu_seconds": 7.078125, "output_rows": 104760, "python_peak_bytes": null, "wall_seconds": 7.234576500020921},
+    {"cpu_seconds": 6.796875, "output_rows": 104760, "python_peak_bytes": null, "wall_seconds": 7.011558199999854},
+    {"cpu_seconds": 6.828125, "output_rows": 104760, "python_peak_bytes": null, "wall_seconds": 7.036628199974075},
+    {"cpu_seconds": 7.625, "output_rows": 104760, "python_peak_bytes": null, "wall_seconds": 7.868435900018085},
+    {"cpu_seconds": 7.40625, "output_rows": 104760, "python_peak_bytes": null, "wall_seconds": 7.648115399992093}
+  ],
+  "schema_version": "v0.23-runtime-capacity-1",
+  "shape": {
+    "assets": 20,
+    "input_rows": 104760,
+    "sessions": 5238,
+    "window": 60
+  },
+  "summary": {
+    "cpu_median_seconds": 6.7734375,
+    "output_checksum": "eacb1274a12d86a0408b18098498b0e32fac36932e5b3d23f0cbdeb2a58d0ea6",
+    "python_peak_bytes_max": null,
+    "wall_median_seconds": 6.901732400001492,
+    "wall_p95_seconds": 7.648115399992093
+  },
+  "separate_memory_diagnostic": {
+    "effective_samples": 3,
+    "python_memory_tracking": true,
+    "python_peak_bytes_max": 25213972,
+    "wall_median_seconds_with_observer_overhead": 43.09263989998726,
+    "wall_p95_seconds_with_observer_overhead": 43.3153816999984
+  }
+}

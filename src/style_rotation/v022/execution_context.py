@@ -6,7 +6,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
 from functools import partial
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 from pydantic import Field, model_validator
 from sqlalchemy import Engine, bindparam, text
@@ -16,6 +16,7 @@ from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.lineage.service import ArtifactService, DependencyInput
 from style_rotation.v022.contracts import Key, StrictModel
 from style_rotation.v022.graph import AssetContextSnapshot
+from style_rotation.v023.etf_runtime_guard import validate_exact20_runtime_binding
 
 CONTRACT_VERSION = "v0.22.0"
 ARTIFACT_TYPE = "v022_compiled_execution_data_context"
@@ -579,6 +580,7 @@ class ExecutionDataContextService:
                 "execution_data_context_dataset_unpublished: exact Dataset required "
                 f"for {binding.input_key}"
             )
+        _validate_v023_exact20_data_binding(asset_context, binding, row)
         expected_security_ids = tuple(member.security_id for member in asset_context.members)
         if binding.security_ids != expected_security_ids:
             raise ValueError(
@@ -652,7 +654,6 @@ class ExecutionDataContextService:
             _PublishedIdentity(binding.dataset_artifact_id, row["dataset_semantic_fingerprint"]),
             calendar,
         )
-
     @staticmethod
     def _write_projection(
         connection: Connection,
@@ -793,6 +794,21 @@ class ExecutionDataContextService:
             )
         ):
             raise ValueError("Execution Data Context projection identity collision")
+
+
+def _validate_v023_exact20_data_binding(
+    asset_context: AssetContextSnapshot,
+    binding: ResolvedDataInputBinding,
+    dataset: Mapping[str, Any],
+) -> None:
+    """Fail closed at the real execution-context publication boundary."""
+
+    if binding.input_key == "canonical_market_bars":
+        validate_exact20_runtime_binding(
+            registry_catalog_version=asset_context.asset_registry_catalog_version,
+            asset_context_class=asset_context_class(asset_context),
+            dataset_key=cast(str, dataset["dataset_key"]),
+        )
 
 
 def _dependencies(

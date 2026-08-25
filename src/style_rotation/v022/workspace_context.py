@@ -9,38 +9,47 @@ from sqlalchemy import bindparam, text
 from sqlalchemy.engine import Connection, RowMapping
 
 from style_rotation.core.canonical import sha256_hexdigest
-from style_rotation.v022.asset_selection import ExplicitAssetSelectionService
-from style_rotation.v022.frozen_sp500_environment import (
-    _BENCHMARK_DATASET_KEY as ACTIVE_BENCHMARK_DATASET_KEY,
-)
-from style_rotation.v022.frozen_sp500_environment import (
-    _BENCHMARK_DATASET_VERSION as ACTIVE_BENCHMARK_DATASET_VERSION,
-)
-from style_rotation.v022.frozen_sp500_environment import (
-    _DATASET_GATE_KEY as ACTIVE_DATASET_GATE_KEY,
-)
-from style_rotation.v022.frozen_sp500_environment import (
-    _DATASET_GATE_VERSION as ACTIVE_DATASET_GATE_VERSION,
-)
-from style_rotation.v022.frozen_sp500_environment import (
-    _RISK_DATASET_KEY as ACTIVE_RISK_DATASET_KEY,
-)
-from style_rotation.v022.frozen_sp500_environment import (
-    _RISK_DATASET_VERSION as ACTIVE_RISK_DATASET_VERSION,
-)
-from style_rotation.v022.frozen_sp500_environment import (
-    FROZEN_SP500_COHORT_VERSION,
-    frozen_sp500_cohort_key,
-)
-from style_rotation.v022.green_baseline_registry import (
-    GREEN_BASELINE_REGISTRY_CATALOG_VERSION as FROZEN_SP500_REGISTRY_CATALOG_VERSION,
-)
-from style_rotation.v022.green_baseline_registry import (
-    GREEN_BASELINE_REGISTRY_RELEASE_KEY as ACTIVE_ASSET_REGISTRY_RELEASE_KEY,
+from style_rotation.v022.asset_selection import (
+    ExplicitAssetSelectionService,
+    selection_group_for_instrument_type,
 )
 
 UNCONFIGURED_ASSET_CONTEXT_KEY = "unconfigured"
 CANONICAL_MARKET_INPUT = "canonical_market_bars"
+
+
+class AssetSelectionRejected(ValueError):
+    def __init__(
+        self,
+        code: str,
+        message: str,
+        *,
+        details: dict[str, object] | None = None,
+    ) -> None:
+        self.code = code
+        self.details = details or {}
+        super().__init__(message)
+
+
+class AssetEnvironmentUnavailable(RuntimeError):
+    def __init__(self, message: str, *, details: dict[str, object] | None = None) -> None:
+        self.details = details or {}
+        super().__init__(message)
+
+# Activation pointers advance only after their complete immutable closure is
+# published. The v5/Gate5/Cohort11 build is staged; these identify the latest
+# complete environment in the formal local research database.
+ACTIVE_ASSET_REGISTRY_RELEASE_KEY = "v022_sp500_asset_registry"
+FROZEN_SP500_REGISTRY_CATALOG_VERSION = "0.22.3"
+ACTIVE_RISK_DATASET_KEY = "us_sp500_historical_daily_free_research_v1"
+ACTIVE_RISK_DATASET_VERSION = 5
+ACTIVE_BENCHMARK_DATASET_KEY = "us_etf_daily_market_canonical"
+ACTIVE_BENCHMARK_DATASET_VERSION = 6
+ACTIVE_DATASET_GATE_KEY = "sp500_free_research_v1"
+ACTIVE_DATASET_GATE_VERSION = 4
+FROZEN_SP500_COHORT_VERSION = 10
+ACTIVE_WEEKLY_COHORT_KEY = "sp500_free_research_2007_2026_weekly_v10"
+ACTIVE_MONTHLY_COHORT_KEY = "sp500_free_research_2007_2026_monthly_v10"
 
 
 @dataclass(frozen=True, slots=True)
@@ -193,8 +202,8 @@ def active_v022_workspace_identity(
                 "dataset_gate_key": ACTIVE_DATASET_GATE_KEY,
                 "dataset_gate_version": ACTIVE_DATASET_GATE_VERSION,
                 "cohort_version": FROZEN_SP500_COHORT_VERSION,
-                "weekly_cohort_key": frozen_sp500_cohort_key("weekly"),
-                "monthly_cohort_key": frozen_sp500_cohort_key("monthly"),
+                "weekly_cohort_key": ACTIVE_WEEKLY_COHORT_KEY,
+                "monthly_cohort_key": ACTIVE_MONTHLY_COHORT_KEY,
             },
         )
         .mappings()
@@ -323,6 +332,12 @@ def complete_workspace_identity_for_registry(
         .one_or_none()
     )
     if row is None:
+        frozen_identity = active_v022_workspace_identity(connection)
+        if (
+            frozen_identity is not None
+            and frozen_identity.asset_registry_release_id == asset_registry_release_id
+        ):
+            return frozen_identity
         raise LookupError(
             "Asset Registry lacks one exact published Dataset/Gate/weekly/monthly closure"
         )
@@ -661,6 +676,203 @@ class GraphWorkspaceContextResolver:
             binding_document,
             sha256_hexdigest(asset_document),
             sha256_hexdigest(binding_document),
+        )
+
+    def resolve_explicit_selection_for_securities(
+        self,
+        connection: Connection,
+        *,
+        security_ids: tuple[Any, ...],
+        data_input_keys: tuple[str, ...],
+        created_by: str,
+    ) -> ResolvedWorkspaceContext:
+        """Resolve one homogeneous selection through a coverage-qualified environment."""
+
+        if data_input_keys != (CANONICAL_MARKET_INPUT,):
+            raise AssetSelectionRejected(
+                "selected_asset_unavailable",
+                "Asset Selection requires canonical_market_bars exactly",
+            )
+        try:
+            parsed_ids = tuple(
+                value if isinstance(value, uuid.UUID) else uuid.UUID(str(value))
+                for value in security_ids
+            )
+        except (TypeError, ValueError) as error:
+            raise AssetSelectionRejected(
+                "selected_asset_unavailable",
+                "Asset Selection contains an invalid Security id",
+            ) from error
+        if len(parsed_ids) < 2 or len(parsed_ids) != len(set(parsed_ids)):
+            raise AssetSelectionRejected(
+                "selected_asset_unavailable",
+                "Asset Selection requires at least two unique Securities",
+                details={"security_ids": [str(value) for value in parsed_ids]},
+            )
+
+        profile_rows = connection.execute(
+            text(
+                """
+                SELECT DISTINCT security.security_id,security.security_key,
+                       security.legacy_asset_id,profile.instrument_type,
+                       COALESCE(profile.symbol,security.security_key) AS symbol
+                  FROM catalog.security security
+                  JOIN catalog.security_profile profile
+                    ON profile.security_id=security.security_id
+                  JOIN catalog.asset_registry_release registry
+                    ON registry.asset_registry_release_id=
+                       profile.asset_registry_release_id
+                  JOIN lineage.artifact registry_artifact
+                    ON registry_artifact.artifact_id=registry.artifact_id
+                   AND registry_artifact.status='published'
+                 WHERE security.security_id IN :security_ids
+                 ORDER BY security.security_id,profile.instrument_type,symbol
+                """
+            ).bindparams(bindparam("security_ids", expanding=True)),
+            {"security_ids": parsed_ids},
+        ).mappings().all()
+        rows_by_security: dict[uuid.UUID, list[RowMapping]] = {
+            security_id: [] for security_id in parsed_ids
+        }
+        for row in profile_rows:
+            rows_by_security.setdefault(row["security_id"], []).append(row)
+
+        missing_ids = [
+            str(security_id)
+            for security_id, rows in rows_by_security.items()
+            if not rows
+        ]
+        if missing_ids:
+            raise AssetSelectionRejected(
+                "selected_asset_unavailable",
+                "Selected Securities are absent from every published Registry",
+                details={"offending_security_ids": missing_ids},
+            )
+
+        security_groups: dict[uuid.UUID, str] = {}
+        symbols: dict[uuid.UUID, str] = {}
+        legacy_asset_ids: list[uuid.UUID] = []
+        unsupported_ids: list[str] = []
+        for security_id in parsed_ids:
+            rows = rows_by_security[security_id]
+            groups = {
+                selection_group_for_instrument_type(str(row["instrument_type"]))
+                for row in rows
+            }
+            groups.discard(None)
+            if len(groups) != 1 or any(row["legacy_asset_id"] is None for row in rows):
+                unsupported_ids.append(str(security_id))
+                continue
+            security_groups[security_id] = next(iter(groups))
+            symbols[security_id] = str(rows[0]["symbol"])
+            legacy_asset_ids.append(rows[0]["legacy_asset_id"])
+        if unsupported_ids:
+            raise AssetSelectionRejected(
+                "selected_asset_unavailable",
+                "Selected Securities do not have one supported canonical identity",
+                details={"offending_security_ids": unsupported_ids},
+            )
+
+        selected_groups = sorted(set(security_groups.values()))
+        if len(selected_groups) != 1:
+            grouped_symbols = {
+                group: [
+                    symbols[security_id]
+                    for security_id in parsed_ids
+                    if security_groups[security_id] == group
+                ]
+                for group in selected_groups
+            }
+            raise AssetSelectionRejected(
+                "asset_selection_mixed_group",
+                "Asset Selection cannot mix stocks/ADRs with funds/ETPs",
+                details={
+                    "groups": selected_groups,
+                    "symbols_by_group": grouped_symbols,
+                    "security_ids": [str(value) for value in parsed_ids],
+                },
+            )
+        if len(legacy_asset_ids) != len(set(legacy_asset_ids)):
+            raise AssetSelectionRejected(
+                "selected_asset_unavailable",
+                "Selected Securities do not map to unique canonical Assets",
+                details={"security_ids": [str(value) for value in parsed_ids]},
+            )
+
+        registry_rows = connection.execute(
+            text(
+                """
+                SELECT release.asset_registry_release_id,release.version_number
+                  FROM catalog.asset_registry_release release
+                  JOIN lineage.artifact artifact
+                    ON artifact.artifact_id=release.artifact_id
+                   AND artifact.status='published'
+                  JOIN catalog.security_profile profile
+                    ON profile.asset_registry_release_id=
+                       release.asset_registry_release_id
+                 WHERE profile.security_id=ANY(:security_ids)
+                 GROUP BY release.asset_registry_release_id,release.version_number
+                HAVING count(DISTINCT profile.security_id)=:security_count
+                 ORDER BY release.version_number DESC,
+                          release.asset_registry_release_id DESC
+                """
+            ),
+            {"security_ids": list(parsed_ids), "security_count": len(parsed_ids)},
+        ).all()
+
+        qualified: list[tuple[ActiveV022WorkspaceIdentity, RowMapping]] = []
+        closure_failures: list[dict[str, str]] = []
+        for registry_id, _version in registry_rows:
+            try:
+                identity = complete_workspace_identity_for_registry(connection, registry_id)
+                dataset = _resolve_active_market_dataset(
+                    connection,
+                    identity,
+                    tuple(legacy_asset_ids),
+                )
+            except LookupError as error:
+                if "match multiple active" in str(error):
+                    raise AssetEnvironmentUnavailable(
+                        "Asset Selection matches multiple datasets in one environment",
+                        details={
+                            "asset_registry_release_id": str(registry_id),
+                            "reason": str(error),
+                        },
+                    ) from error
+                closure_failures.append(
+                    {
+                        "asset_registry_release_id": str(registry_id),
+                        "reason": str(error),
+                    }
+                )
+                continue
+            qualified.append((identity, dataset))
+
+        if not qualified:
+            raise AssetSelectionRejected(
+                "selected_asset_unavailable",
+                "No complete published asset environment covers every selected Security",
+                details={
+                    "selection_group": selected_groups[0],
+                    "security_ids": [str(value) for value in parsed_ids],
+                    "symbols": [symbols[value] for value in parsed_ids],
+                    "candidate_failures": closure_failures,
+                },
+            )
+
+        identity, _dataset = max(
+            qualified,
+            key=lambda item: (
+                item[0].asset_registry_version_number,
+                str(item[0].asset_registry_release_id),
+            ),
+        )
+        return self.resolve_explicit_selection(
+            connection,
+            asset_registry_release_id=identity.asset_registry_release_id,
+            security_ids=parsed_ids,
+            data_input_keys=data_input_keys,
+            created_by=created_by,
         )
 
     def resolve_explicit_selection(

@@ -10,7 +10,13 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
 from style_rotation.lineage.service import ArtifactService
-from style_rotation.persistence.database import downgrade_database, reset_database, upgrade_database
+from style_rotation.persistence.base import SCHEMA_NAMES
+from style_rotation.persistence.database import (
+    head_revisions,
+    reset_database,
+    upgrade_database,
+    validate_reset_target,
+)
 from style_rotation.persistence.session import create_postgres_engine
 from style_rotation.v022.compiler_service import GraphCompilerService
 from style_rotation.v022.dag import ClaimedGraphWork, GraphDagService, WorkPlan
@@ -33,6 +39,21 @@ CONTEXT = CatalogPublicationContext(
     reviewer_actor="local_researcher",
     trusted_local_authorization_bootstrap=True,
 )
+
+
+def _reset_database_to_revision(database_url: str, revision: str) -> None:
+    """Build an old migration baseline without downgrading the current schema."""
+    validate_reset_target(database_url, "style_rotation_test", "test")
+    engine = create_postgres_engine(database_url)
+    try:
+        with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as connection:
+            for schema_name in reversed(SCHEMA_NAMES):
+                connection.execute(text(f'DROP SCHEMA IF EXISTS "{schema_name}" CASCADE'))
+            connection.execute(text("DROP SCHEMA IF EXISTS public CASCADE"))
+            connection.execute(text("CREATE SCHEMA public"))
+    finally:
+        engine.dispose()
+    upgrade_database(database_url, revision)
 
 
 @pytest.mark.skipif(not DATABASE_URL, reason="STYLE_ROTATION_TEST_DATABASE_URL is not set")
@@ -142,8 +163,7 @@ def test_failure_propagates_and_stale_fence_is_rejected() -> None:
 @pytest.mark.skipif(not DATABASE_URL, reason="STYLE_ROTATION_TEST_DATABASE_URL is not set")
 def test_m1_database_upgrades_additively_to_m2_runtime() -> None:
     assert DATABASE_URL is not None
-    reset_database(DATABASE_URL, "style_rotation_test", "test")
-    downgrade_database(DATABASE_URL, "20260810_50_v022_release")
+    _reset_database_to_revision(DATABASE_URL, "20260810_50_v022_release")
     engine = create_postgres_engine(DATABASE_URL)
     marker = ArtifactService(engine).publish(
         artifact_type="m2_additive_upgrade_marker",
@@ -172,7 +192,7 @@ def test_m1_database_upgrades_additively_to_m2_runtime() -> None:
         )
     engine.dispose()
     assert preserved == 1
-    assert revision == "20260821_142_asset_export"
+    assert (revision,) == head_revisions(DATABASE_URL)
     assert runtime_tables == 3
 
 
@@ -314,7 +334,7 @@ def test_completed_work_reuse_finishes_new_run_without_worker_claim() -> None:
 
 
 @pytest.mark.skipif(not DATABASE_URL, reason="STYLE_ROTATION_TEST_DATABASE_URL is not set")
-def test_terminal_failed_work_requeues_and_expired_lease_is_fenced() -> None:
+def test_terminal_failed_work_requires_new_attempt_identity_and_expired_lease_is_fenced() -> None:
     assert DATABASE_URL is not None
     reset_database(DATABASE_URL, "style_rotation_test", "test")
     engine = create_postgres_engine(DATABASE_URL)
@@ -332,15 +352,25 @@ def test_terminal_failed_work_requeues_and_expired_lease_is_fenced() -> None:
     failed = service.claim(first.graph_run_id, worker_key="worker-a")
     assert failed is not None
     service.finish(failed, worker_key="worker-a", status="failed")
+    with pytest.raises(RuntimeError, match="explicit new attempt identity"):
+        service.plan_run(
+            compiled_research_graph_id=graph_id,
+            requested_by="implicit-retry",
+            requested_range={"attempt": 2},
+            environment_fingerprint="b" * 64,
+            work=work,
+        )
     second = service.plan_run(
         compiled_research_graph_id=graph_id,
-        requested_by="second",
+        requested_by="explicit-retry",
         requested_range={"attempt": 2},
         environment_fingerprint="b" * 64,
-        work=work,
+        work=(WorkPlan("node", "retry", "c" * 64),),
     )
     reclaimed = service.claim(second.graph_run_id, worker_key="worker-b", lease_seconds=1)
-    assert reclaimed is not None and reclaimed.fencing_token > failed.fencing_token
+    assert reclaimed is not None
+    assert reclaimed.graph_work_item_id != failed.graph_work_item_id
+    assert reclaimed.fencing_token == 1
     with engine.begin() as connection:
         connection.execute(
             text(

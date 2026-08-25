@@ -1548,6 +1548,6 @@ def representative_workspace_service() -> GraphWorkspacePreviewService:
         / "v0.22"
         / "catalogs"
         / "releases"
-        / "catalog_release.v0.22.13.json"
+        / "catalog_release.v0.22.16.json"
     )
     return GraphWorkspacePreviewService.from_manifest(manifest)

@@ -6,7 +6,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import ROUND_HALF_EVEN, Decimal
-from typing import Protocol
+from typing import Protocol, cast
 
 from style_rotation.core.canonical import canonical_json, sha256_hexdigest
 
@@ -50,7 +50,7 @@ class FixedSessionTarget:
 
     @property
     def fingerprint(self) -> str:
-        return sha256_hexdigest(self.semantic_document)
+        return cast(str, sha256_hexdigest(self.semantic_document))
 
 
 @dataclass(frozen=True, slots=True)
@@ -116,13 +116,16 @@ class FeatureSchema:
 
     @property
     def fingerprint(self) -> str:
-        return sha256_hexdigest(
-            {
-                "version_number": self.version_number,
-                "ordered_feature_keys": self.ordered_feature_keys,
-                "missing_policy": "complete_case_fail_closed",
-                "known_at_policy": "feature_known_at_not_after_decision_cutoff",
-            }
+        return cast(
+            str,
+            sha256_hexdigest(
+                {
+                    "version_number": self.version_number,
+                    "ordered_feature_keys": self.ordered_feature_keys,
+                    "missing_policy": "complete_case_fail_closed",
+                    "known_at_policy": "feature_known_at_not_after_decision_cutoff",
+                }
+            ),
         )
 
 
@@ -224,18 +227,21 @@ class WalkForwardPolicy:
 
     @property
     def fingerprint(self) -> str:
-        return sha256_hexdigest(
-            {
-                "policy_key": self.policy_key,
-                "version_number": self.version_number,
-                "mode": "expanding_walk_forward",
-                "minimum_train_groups": self.minimum_train_groups,
-                "validation_groups": self.validation_groups,
-                "prediction_groups": self.prediction_groups,
-                "embargo_groups": self.embargo_groups,
-                "purge_policy": "target_known_at_before_next_phase_cutoff",
-                "random_split": False,
-            }
+        return cast(
+            str,
+            sha256_hexdigest(
+                {
+                    "policy_key": self.policy_key,
+                    "version_number": self.version_number,
+                    "mode": "expanding_walk_forward",
+                    "minimum_train_groups": self.minimum_train_groups,
+                    "validation_groups": self.validation_groups,
+                    "prediction_groups": self.prediction_groups,
+                    "embargo_groups": self.embargo_groups,
+                    "purge_policy": "target_known_at_before_next_phase_cutoff",
+                    "random_split": False,
+                }
+            ),
         )
 
 
@@ -546,9 +552,21 @@ def build_expanding_walk_forward_folds(
 ) -> tuple[WalkForwardFold, ...]:
     if prediction_start > prediction_end:
         raise ValueError("Prediction start must not follow end")
-    rows_by_date: dict[date, list[TrainingMatrixRow]] = {}
+    minimum_cutoff_by_date: dict[date, datetime] = {}
+    labelled_count_by_date: dict[date, int] = {}
+    maximum_target_known_at_by_date: dict[date, datetime] = {}
     for row in matrix.rows:
-        rows_by_date.setdefault(row.decision_date, []).append(row)
+        minimum_cutoff = minimum_cutoff_by_date.get(row.decision_date)
+        if minimum_cutoff is None or row.decision_cutoff_at < minimum_cutoff:
+            minimum_cutoff_by_date[row.decision_date] = row.decision_cutoff_at
+        if row.target_available:
+            labelled_count_by_date[row.decision_date] = (
+                labelled_count_by_date.get(row.decision_date, 0) + 1
+            )
+            maximum_known = maximum_target_known_at_by_date.get(row.decision_date)
+            if maximum_known is None or row.target_known_at > maximum_known:
+                maximum_target_known_at_by_date[row.decision_date] = row.target_known_at
+    date_ordinal = {day: ordinal for ordinal, day in enumerate(matrix.decision_dates)}
     prediction_dates = tuple(
         day for day in matrix.decision_dates if prediction_start <= day <= prediction_end
     )
@@ -559,16 +577,14 @@ def build_expanding_walk_forward_folds(
     for block_start in range(0, len(prediction_dates), policy.prediction_groups):
         prediction = prediction_dates[block_start : block_start + policy.prediction_groups]
         first_prediction = prediction[0]
-        prediction_cutoff = min(row.decision_cutoff_at for row in rows_by_date[first_prediction])
-        prior_dates = [day for day in matrix.decision_dates if day < first_prediction]
-        mature_dates = []
-        for day in prior_dates:
-            labelled = [row for row in rows_by_date[day] if row.target_available]
-            if (
-                len(labelled) >= 2
-                and max(row.target_known_at for row in labelled) <= prediction_cutoff
-            ):
-                mature_dates.append(day)
+        prediction_cutoff = minimum_cutoff_by_date[first_prediction]
+        prior_dates = matrix.decision_dates[: date_ordinal[first_prediction]]
+        mature_dates = [
+            day
+            for day in prior_dates
+            if labelled_count_by_date.get(day, 0) >= 2
+            and maximum_target_known_at_by_date[day] <= prediction_cutoff
+        ]
         if policy.embargo_groups:
             if len(mature_dates) <= policy.embargo_groups:
                 raise TrainableAggregationError("Walk-forward fold has no data before embargo")
@@ -576,16 +592,11 @@ def build_expanding_walk_forward_folds(
         if len(mature_dates) <= policy.validation_groups:
             raise TrainableAggregationError("Walk-forward fold lacks validation history")
         validation = tuple(mature_dates[-policy.validation_groups :])
-        validation_cutoff = min(row.decision_cutoff_at for row in rows_by_date[validation[0]])
+        validation_cutoff = minimum_cutoff_by_date[validation[0]]
         train = tuple(
             day
             for day in mature_dates[: -policy.validation_groups]
-            if max(
-                row.target_known_at
-                for row in rows_by_date[day]
-                if row.target_available
-            )
-            <= validation_cutoff
+            if maximum_target_known_at_by_date[day] <= validation_cutoff
         )
         if len(train) < policy.minimum_train_groups:
             raise TrainableAggregationError(

@@ -289,7 +289,7 @@ class RepresentativePortfolioMarketInputLoader:
                 connection.execute(
                     text(
                         """
-                    SELECT asset_id,session_date,open_adj,adj_close
+                    SELECT asset_id,session_date,open_adj,close_adj
                       FROM data.daily_bar
                      WHERE dataset_publication_id=:dataset AND
                            asset_id IN :asset_ids AND
@@ -311,7 +311,7 @@ class RepresentativePortfolioMarketInputLoader:
                 connection.execute(
                     text(
                         """
-                    SELECT asset_id,session_date,open_adj,adj_close
+                    SELECT asset_id,session_date,open_adj,close_adj
                       FROM data.daily_bar
                      WHERE dataset_publication_id=:dataset AND asset_id=:asset AND
                            session_date BETWEEN :start AND :end
@@ -423,7 +423,7 @@ class RepresentativePortfolioMarketInputLoader:
                     identity[1],
                     row["session_date"],
                     Decimal(row["open_adj"]),
-                    Decimal(row["adj_close"]),
+                    Decimal(row["close_adj"]),
                 )
             benchmark_dates = {row["session_date"] for row in benchmark_rows}
             if not benchmark_dates or any(not dates for dates in target_dates.values()):
@@ -475,7 +475,7 @@ class RepresentativePortfolioMarketInputLoader:
                     request.benchmark_asset_key,
                     row["session_date"],
                     Decimal(row["open_adj"]),
-                    Decimal(row["adj_close"]),
+                    Decimal(row["close_adj"]),
                 )
                 for row in benchmark_rows
                 if row["session_date"] in common
@@ -1194,7 +1194,7 @@ def load_ma200_defense_timing_windows(
             connection.execute(
                 text(
                     """
-                    SELECT session.session_date,session.close_at_utc,bar.adj_close
+                    SELECT session.session_date,session.close_at_utc,bar.close_adj
                       FROM catalog.calendar_session session
                       LEFT JOIN data.daily_bar bar
                         ON bar.dataset_publication_id=:dataset
@@ -1220,10 +1220,10 @@ def load_ma200_defense_timing_windows(
         row["session_date"]: DefensePriceObservation(
             row["session_date"],
             cast(datetime, row["close_at_utc"]).astimezone(UTC),
-            Decimal(row["adj_close"]),
+            Decimal(row["close_adj"]),
         )
         for row in rows
-        if row["adj_close"] is not None
+        if row["close_adj"] is not None
         and cast(datetime, row["close_at_utc"]).utcoffset() is not None
     }
     windows: dict[date, DefenseTimingWindow] = {}
@@ -2571,12 +2571,18 @@ def _write_manifest(
     connection.execute(
         text(
             """
-            INSERT INTO data.payload_object (
+            INSERT INTO data.payload_object AS existing (
               payload_object_id,object_content_hash,storage_uri,byte_size,
               object_state,verification_status,verified_at
             ) VALUES (
               :id,:hash,:uri,:bytes,'published','verified',:verified
-            ) ON CONFLICT (object_content_hash) DO NOTHING
+            ) ON CONFLICT (object_content_hash) DO UPDATE SET
+              object_state='published',verification_status='verified',
+              verified_at=EXCLUDED.verified_at,last_marked_at=now()
+            WHERE existing.payload_object_id=EXCLUDED.payload_object_id
+              AND existing.storage_uri=EXCLUDED.storage_uri
+              AND existing.byte_size=EXCLUDED.byte_size
+              AND existing.object_state IN ('deleting','deleted','quarantined')
             """
         ),
         {

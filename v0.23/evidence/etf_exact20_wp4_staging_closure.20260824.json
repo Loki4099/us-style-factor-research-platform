@@ -1,0 +1,85 @@
+{
+  "contract_version": "v0.23.etf_exact20_wp4_staging_closure.v1",
+  "created_on": "2026-08-24",
+  "scope": "WP4 staging only; no formal promotion",
+  "staging": {
+    "container": "migratorybird-wp4-exact20-staging-20260824",
+    "database": "style_rotation_wp4_final",
+    "formal_write_count": 0,
+    "active_registry_switched": false
+  },
+  "locked_inputs": {
+    "raw_batch_fingerprint": "5844f075613a3f99dba03f1db3fdfab9942261d6b661379ad9a97f1f682b2bc2",
+    "canonical_fingerprint": "94b9395ebe4d683df2830d4c88341b7954196ca585e06ca7922515bd7aa74d90",
+    "portable_quality_fingerprint": "b9a7b0718025922de5adfca3f863ebd080b4caef7bb1de1b0b7bedbee7c1a71b"
+  },
+  "publication": {
+    "import_manifest_artifact_id": "193e917f-7674-43e7-a29e-44d179f61b78",
+    "import_manifest_fingerprint": "e45a8f1ec0ac5c71b2856fd377f85b84d7f298f60cee1f17a61502edac26d8fb",
+    "import_object_count": 52,
+    "identity_artifact_id": "69d1b52d-06b7-4dbf-9022-388ed1a2f956",
+    "cleaning_version_id": "a880f8ed-cf87-51c5-a1d0-30ecdf31f675",
+    "calendar_version_id": "71662bd1-3204-46ee-a5d5-f603ad0c09b0",
+    "dataset_publication_id": "26a0cf1f-b222-5df6-921c-323c9f60ec6b",
+    "dataset_fingerprint": "4f40a5d8011ede4eae355dfead043488c7c93c181c5aaa0974533d5832c299f8",
+    "dataset_member_count": 20,
+    "dataset_row_count": 108140,
+    "coverage_start": "2004-12-31",
+    "coverage_end": "2026-06-30",
+    "session_count": 5407,
+    "quality_report_id": "5fed06e1-52a5-586b-a114-0287c0e2c05c",
+    "quality_artifact_id": "dd2aec72-fc6a-4014-8478-5a3f4c63a0d2",
+    "quality_db_fingerprint": "9aafc94d5b0954a0308960102c7bdca9c6bb29981b2f23a189f6cb2268b94a56",
+    "quality_error_count": 0,
+    "quality_warning_count": 125,
+    "quality_resolved_review_count": 125,
+    "universe_history_id": "9786154c-7b28-5ed5-830d-1ae19ebc6822",
+    "universe_fingerprint": "54163679cf920c9dff839e14d42a7ffb3e0d5c91f0219147f59c3256a154f431",
+    "gate_id": "fdbf978c-b4ef-539d-9f84-718eae4bedd3",
+    "gate_fingerprint": "72b0b5b98fe358b0c41f62644856b189bf250318676211fd2e826e8998ed0fc4",
+    "weekly_cohort_id": "fdebb07f-eca1-58c4-9681-d4262f6a952d",
+    "monthly_cohort_id": "5ea337fc-e5ff-5f72-a71e-e5be567e7fd3",
+    "weekly_runtime_id": "ebe55ea5-d3df-5821-9ae7-20099e0f1e68",
+    "weekly_runtime_fingerprint": "eb0deb968775d9b4e89f7e6401ed8b0f2ee581f1a2a0e5fa23aae3381301920b",
+    "monthly_runtime_id": "93bb9c97-dec8-5082-aea6-215cbd66db15",
+    "monthly_runtime_fingerprint": "b533d662515e4e47d0a6aab4210e834d915e37f90c3bdfaf8c9e90afa87ec41a",
+    "registry_release_id": "3dcdef3f-6ce9-5615-99d6-6bbac4c04404",
+    "registry_catalog_version": "0.23.4",
+    "registry_version_number": 23005,
+    "registry_fingerprint": "a394c4c4a3cd8ecb4dc307f08d5907f78f4d48eaf7be62dc9ad14ff3fddc57c3"
+  },
+  "gates": {
+    "weekly_market_data_closure": "passed",
+    "monthly_market_data_closure": "passed",
+    "runtime_503_504_boundary": "passed",
+    "wrong_stock_context_fail_closed": "passed",
+    "idempotent_rerun": "passed",
+    "wp4_gate": "passed"
+  },
+  "performance": {
+    "original_cohort_publish": "canceled at 598.206561 seconds and rolled back",
+    "cause": "spill-prone non-equi range re-scan of rolling_readiness under work_mem=4MB",
+    "migration_revision": "20260824_149_v023_cohort_perf",
+    "fixed_weekly_monthly_publish_seconds": 223.041483718,
+    "fixed_exact_query_explain_execution_ms": 879.487,
+    "fixed_exact_query_temp_read_blocks": 4526,
+    "fixed_exact_query_temp_written_blocks": 4531
+  },
+  "idempotence_counts_before_and_after": {
+    "lineage_artifact": 24,
+    "daily_bar_total_including_old5": 135175,
+    "dataset_publication": 2,
+    "quality_report": 1,
+    "dataset_gate": 1,
+    "evaluation_cohort": 2,
+    "runtime_contract": 2,
+    "asset_registry_release": 2
+  },
+  "formal_read_only_verification": {
+    "active_registry_catalog_version": "0.22.3",
+    "active_registry_release_id": "c8053cc4-b358-52c1-a605-c864a37a3946",
+    "old5_dataset_key": "us_etf_daily_market_canonical",
+    "old5_dataset_row_count": 27035,
+    "exact20_dataset_count": 0
+  }
+}

@@ -27,17 +27,24 @@ from style_rotation.v022.incremental_runtime import (
     plan_incremental_run,
     record_partition_plan,
 )
+from style_rotation.v022.payload_availability import verify_reusable_payload_manifest
+from style_rotation.v022.payload_invalidation import (
+    record_node_execution_attempt,
+    resolve_processing_damage,
+)
 from style_rotation.v022.payload_runtime import (
     ExecutedPartitionPayload,
     LocalPayloadObjectStore,
     NodeOutputPayload,
     publish_node_output,
     publish_node_output_bundle,
+    stage_partition_payload,
 )
 from style_rotation.v022.publication import (
     CatalogPublicationContext,
     publish_catalog_release,
 )
+from style_rotation.v022.runtime_contract import V022RuntimeDataError
 
 pytestmark = pytest.mark.integration
 DATABASE_URL = os.getenv("STYLE_ROTATION_TEST_DATABASE_URL")
@@ -48,6 +55,130 @@ CONTEXT = CatalogPublicationContext(
     reviewer_actor="local_researcher",
     trusted_local_authorization_bootstrap=True,
 )
+
+
+@pytest.mark.skipif(not DATABASE_URL, reason="STYLE_ROTATION_TEST_DATABASE_URL is not set")
+def test_missing_object_invalidates_and_repairs_only_its_exact_partition(
+    tmp_path: Path,
+) -> None:
+    assert DATABASE_URL is not None
+    reset_database(DATABASE_URL, "style_rotation_test", "test")
+    engine = create_postgres_engine(DATABASE_URL)
+    publish_catalog_release(engine, CATALOG, context=CONTEXT)
+    node_version_id, node_version_artifact_id, output_port = _publish_windowed_node(engine)
+    contract = IncrementalExecutionContract("windowed", ("asset_id",), lookback=20)
+    sessions = tuple(date(2026, 1, 5) + timedelta(days=index) for index in range(9))
+    revisions = {session: sha256_hexdigest(("raw", session)) for session in sessions}
+    plan = plan_incremental_run(
+        contract=contract,
+        partitions=_partitions(sessions),
+        source_revisions=revisions,
+    )
+    node_run_id = _publish_node_run(engine, node_version_id, node_version_artifact_id)
+    record_partition_plan(engine, node_run_id=node_run_id, plan=plan)
+    store = LocalPayloadObjectStore(tmp_path / "payloads")
+    published = publish_node_output(
+        engine,
+        object_store=store,
+        node_run_id=node_run_id,
+        output_port_key=output_port,
+        plan=plan,
+        executed_payloads=tuple(
+            _payload(item, ordinal) for ordinal, item in enumerate(plan.partitions)
+        ),
+    )
+    with engine.connect() as connection:
+        base_fingerprint = connection.scalar(
+            text(
+                "SELECT execution_fingerprint FROM processing.node_run "
+                "WHERE node_run_id=:run"
+            ),
+            {"run": node_run_id},
+        )
+        damaged = connection.execute(
+            text(
+                """
+                SELECT object.object_content_hash
+                  FROM data.payload_manifest_partition link
+                  JOIN data.payload_partition partition USING (payload_partition_id)
+                  JOIN data.payload_object object USING (payload_object_id)
+                 WHERE link.payload_manifest_id=:manifest AND link.ordinal=1
+                """
+            ),
+            {"manifest": published.payload_manifest_id},
+        ).scalar_one()
+    (store.root / "sha256" / f"{damaged}.parquet").unlink()
+
+    with pytest.raises(V022RuntimeDataError):
+        verify_reusable_payload_manifest(
+            engine,
+            object_store=store,
+            payload_manifest_id=published.payload_manifest_id,
+        )
+    damage = resolve_processing_damage(
+        engine, base_execution_fingerprint=str(base_fingerprint)
+    )
+    repair = plan_incremental_run(
+        contract=contract,
+        partitions=_partitions(sessions),
+        source_revisions=revisions,
+        prior_partitions=damage.prior_partitions,
+        damage_repair_partition_hashes=damage.damaged_partition_hashes,
+    )
+
+    assert damage.execution_fingerprint != base_fingerprint
+    assert len(damage.damaged_partition_hashes) == 1
+    assert [item.disposition for item in repair.partitions] == [
+        "reuse",
+        "execute",
+        "reuse",
+    ]
+
+    repair_run_id = _publish_node_run(
+        engine,
+        node_version_id,
+        node_version_artifact_id,
+        fingerprint=damage.execution_fingerprint,
+    )
+    record_node_execution_attempt(engine, node_run_id=repair_run_id, damage=damage)
+    record_partition_plan(engine, node_run_id=repair_run_id, plan=repair)
+    staged_payloads = tuple(
+        stage_partition_payload(store, _payload(item, ordinal))
+        for ordinal, item in enumerate(repair.partitions)
+        if item.disposition == "execute"
+    )
+    with engine.connect() as connection:
+        assert connection.scalar(
+            text(
+                "SELECT object_state FROM data.payload_object "
+                "WHERE object_content_hash=:content_hash"
+            ),
+            {"content_hash": staged_payloads[0].content_hash},
+        ) == "deleted"
+        assert connection.scalar(
+            text(
+                "SELECT count(*) FROM processing.node_run_output "
+                "WHERE node_run_id=:run"
+            ),
+            {"run": repair_run_id},
+        ) == 0
+    repaired = publish_node_output(
+        engine,
+        object_store=store,
+        node_run_id=repair_run_id,
+        output_port_key=output_port,
+        plan=repair,
+        executed_payloads=staged_payloads,
+    )
+    verify_reusable_payload_manifest(
+        engine,
+        object_store=store,
+        payload_manifest_id=repaired.payload_manifest_id,
+    )
+    assert repaired.executed_partition_count == 1
+    assert repaired.reused_partition_count == 2
+    assert repaired.payload_partition_ids == published.payload_partition_ids
+    engine.dispose()
 
 
 @pytest.mark.skipif(not DATABASE_URL, reason="STYLE_ROTATION_TEST_DATABASE_URL is not set")
@@ -506,10 +637,14 @@ def _write_windowed_node(
 
 
 def _publish_node_run(
-    engine: Engine, node_version_id: uuid.UUID, node_version_artifact_id: uuid.UUID
+    engine: Engine,
+    node_version_id: uuid.UUID,
+    node_version_artifact_id: uuid.UUID,
+    *,
+    fingerprint: str | None = None,
 ) -> uuid.UUID:
     node_run_id = uuid.uuid4()
-    fingerprint = sha256_hexdigest(("node-run", node_run_id))
+    fingerprint = fingerprint or sha256_hexdigest(("node-run", node_run_id))
     payload = {"node_run_id": node_run_id, "execution_fingerprint": fingerprint}
     ArtifactService(engine).publish(
         artifact_type="v022_node_run",

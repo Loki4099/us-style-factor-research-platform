@@ -23,9 +23,10 @@ from sqlalchemy.engine import Connection, RowMapping
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.domain.enums import WorkFailureClass
 from style_rotation.ops.work_queue import WorkQueueService
-from style_rotation.v022.workspace_context import active_v022_workspace_identity
+from style_rotation.v022.workspace_context import complete_workspace_identity_for_registry
 
 ExportFormat = Literal["parquet", "csv"]
+ExportScope = Literal["saved_universe", "full_experiment_dataset"]
 ExportStatus = Literal["queued", "running", "completed", "failed", "cancelled"]
 
 REQUEST_CONTRACT = "v0.22.asset_data_export_request.v1"
@@ -132,6 +133,7 @@ class AssetDataExportService:
         graph_draft_id: uuid.UUID,
         graph_draft_revision: int,
         export_format: ExportFormat = "parquet",
+        export_scope: ExportScope = "saved_universe",
         start_date: date | None = None,
         end_date: date | None = None,
         fields: Sequence[str] = DEFAULT_FIELDS,
@@ -146,6 +148,7 @@ class AssetDataExportService:
                 graph_draft_id=graph_draft_id,
                 graph_draft_revision=graph_draft_revision,
                 export_format=export_format,
+                export_scope=export_scope,
                 start_date=start_date,
                 end_date=end_date,
                 fields=normalized_fields,
@@ -483,6 +486,12 @@ class AssetDataExportWorker:
                     processed_rows += year_rows
                     processed_bytes += path.stat().st_size
                     _record_checksum(package_root, relative, checksums)
+                expected_rows = int(request["estimated_row_count"])
+                if processed_rows != expected_rows:
+                    raise ValueError(
+                        "asset_export_row_count_mismatch: "
+                        f"expected {expected_rows}, wrote {processed_rows}"
+                    )
                 self._write_metadata_tables(
                     connection,
                     package_root=package_root,
@@ -498,8 +507,10 @@ class AssetDataExportWorker:
                 "schema_version": PACKAGE_SCHEMA,
                 "request_fingerprint": expected,
                 "created_at": datetime.now(UTC).isoformat(),
+                "export_scope": request.get("export_scope", "saved_universe"),
                 "asset_count": len(security_ids),
                 "row_count": processed_rows,
+                "expected_row_count": expected_rows,
                 "start_date": start.isoformat(),
                 "end_date": end.isoformat(),
                 "export_format": export_format,
@@ -837,13 +848,11 @@ def _resolve_preview(
     graph_draft_id: uuid.UUID,
     graph_draft_revision: int,
     export_format: ExportFormat,
+    export_scope: ExportScope,
     start_date: date | None,
     end_date: date | None,
     fields: tuple[str, ...],
 ) -> AssetDataExportPreview:
-    identity = active_v022_workspace_identity(connection)
-    if identity is None:
-        raise LookupError("asset_export_active_environment_unavailable")
     row = (
         connection.execute(
             text(
@@ -870,23 +879,71 @@ def _resolve_preview(
         raise ValueError("asset_export_revision_identity_invalid")
     members = context.get("members")
     bindings = binding.get("bindings")
-    if (
-        not isinstance(members, list)
-        or not members
-        or not isinstance(bindings, list)
-        or len(bindings) != 1
-    ):
+    if export_scope not in {"saved_universe", "full_experiment_dataset"}:
+        raise ValueError("asset_export_scope_invalid")
+    if not isinstance(bindings, list) or len(bindings) != 1:
         raise ValueError("asset_export_saved_selection_required")
     try:
-        security_ids = tuple(
-            sorted({uuid.UUID(str(item["security_id"])) for item in members}, key=str)
-        )
-        dataset_id = uuid.UUID(str(bindings[0]["dataset_publication_id"]))
         registry_id = uuid.UUID(str(context["asset_registry_release_id"]))
     except (KeyError, TypeError, ValueError) as error:
         raise ValueError("asset_export_revision_identity_invalid") from error
-    if len(security_ids) != len(members) or registry_id != identity.asset_registry_release_id:
-        raise ValueError("asset_export_active_registry_mismatch")
+    try:
+        identity = complete_workspace_identity_for_registry(connection, registry_id)
+    except LookupError as error:
+        raise LookupError("asset_export_active_environment_unavailable") from error
+    if export_scope == "full_experiment_dataset":
+        dataset_id = identity.risk_dataset_publication_id
+        security_ids = tuple(
+            connection.execute(
+                text(
+                    """
+                    SELECT member.security_id
+                      FROM data.v022_dataset_gate_assessment gate
+                      JOIN catalog.universe_snapshot snapshot
+                        ON snapshot.universe_history_id=gate.universe_history_id
+                       AND snapshot.effective_session=(
+                         SELECT max(candidate.effective_session)
+                           FROM catalog.universe_snapshot candidate
+                          WHERE candidate.universe_history_id=gate.universe_history_id
+                       )
+                      JOIN catalog.universe_snapshot_member member
+                        ON member.universe_snapshot_id=snapshot.universe_snapshot_id
+                      JOIN catalog.security security
+                        ON security.security_id=member.security_id
+                      JOIN catalog.security_profile profile
+                        ON profile.security_id=security.security_id
+                       AND profile.asset_registry_release_id=:registry
+                     WHERE gate.dataset_gate_assessment_id=:gate
+                       AND gate.dataset_publication_id=:dataset
+                       AND EXISTS (
+                         SELECT 1 FROM data.daily_bar bar
+                          WHERE bar.dataset_publication_id=:dataset
+                            AND bar.asset_id=security.legacy_asset_id
+                       )
+                     ORDER BY member.ordinal
+                    """
+                ),
+                {
+                    "registry": identity.asset_registry_release_id,
+                    "dataset": dataset_id,
+                    "gate": identity.dataset_gate_assessment_id,
+                },
+            ).scalars()
+        )
+        if not security_ids:
+            raise ValueError("asset_export_market_data_unavailable")
+    else:
+        if not isinstance(members, list) or not members:
+            raise ValueError("asset_export_saved_selection_required")
+        try:
+            security_ids = tuple(
+                sorted({uuid.UUID(str(item["security_id"])) for item in members}, key=str)
+            )
+            dataset_id = uuid.UUID(str(bindings[0]["dataset_publication_id"]))
+        except (KeyError, TypeError, ValueError) as error:
+            raise ValueError("asset_export_revision_identity_invalid") from error
+        if len(security_ids) != len(members):
+            raise ValueError("asset_export_revision_identity_invalid")
     allowed_datasets = {
         identity.risk_dataset_publication_id,
         identity.benchmark_dataset_publication_id,
@@ -916,6 +973,40 @@ def _resolve_preview(
     ).scalars().all()
     if excluded:
         raise ValueError("asset_export_selection_contains_excluded_security")
+    evaluation_range: RowMapping | None = None
+    if export_scope == "full_experiment_dataset":
+        evaluation_range = (
+            connection.execute(
+                text(
+                    """
+                    SELECT min(cohort.evaluation_start) AS evaluation_start,
+                           max(cohort.evaluation_start) AS latest_evaluation_start,
+                           min(cohort.evaluation_end) AS evaluation_end,
+                           max(cohort.evaluation_end) AS latest_evaluation_end,
+                           count(DISTINCT cohort.frequency) AS frequency_count
+                      FROM experiment.v022_evaluation_cohort_version cohort
+                      JOIN lineage.artifact artifact ON artifact.artifact_id=cohort.artifact_id
+                     WHERE cohort.universe_history_id=:universe
+                       AND cohort.dataset_publication_id=:dataset
+                       AND cohort.research_tier='rankable_research'
+                       AND artifact.status='published'
+                    """
+                ),
+                {
+                    "universe": identity.universe_history_id,
+                    "dataset": dataset_id,
+                },
+            )
+            .mappings()
+            .one()
+        )
+        if (
+            int(evaluation_range["frequency_count"] or 0) != 2
+            or evaluation_range["evaluation_start"]
+            != evaluation_range["latest_evaluation_start"]
+            or evaluation_range["evaluation_end"] != evaluation_range["latest_evaluation_end"]
+        ):
+            raise ValueError("asset_export_evaluation_range_not_unique")
     coverage = connection.execute(
         text(
             """
@@ -931,8 +1022,18 @@ def _resolve_preview(
     ).mappings().one()
     if not coverage["row_count"] or not coverage["start_date"] or not coverage["end_date"]:
         raise ValueError("asset_export_market_data_unavailable")
-    actual_start = start_date or coverage["start_date"]
-    actual_end = end_date or coverage["end_date"]
+    default_start = (
+        evaluation_range["evaluation_start"]
+        if evaluation_range is not None
+        else coverage["start_date"]
+    )
+    default_end = (
+        evaluation_range["evaluation_end"]
+        if evaluation_range is not None
+        else coverage["end_date"]
+    )
+    actual_start = start_date or default_start
+    actual_end = end_date or default_end
     if (
         actual_start > actual_end
         or actual_start < coverage["start_date"]
@@ -982,6 +1083,7 @@ def _resolve_preview(
     )
     document: dict[str, object] = {
         "contract_version": REQUEST_CONTRACT,
+        "export_scope": export_scope,
         "researcher_key": researcher_key,
         "graph_draft_id": str(graph_draft_id),
         "graph_draft_revision": graph_draft_revision,

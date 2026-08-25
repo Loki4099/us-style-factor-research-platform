@@ -1,0 +1,140 @@
+{
+  "contract": "migratory_bird_v022_docker_recovery_r0_r2_v1",
+  "captured_at": "2026-08-20T20:05:00+08:00",
+  "status": "passed",
+  "destructive_actions_performed": false,
+  "r0": {
+    "candidate_services_stopped": true,
+    "docker_desktop_recovered": true,
+    "postgres_crash_recovery": "passed",
+    "new_io_or_journal_errors": 0,
+    "postgres_health": "healthy"
+  },
+  "storage": {
+    "docker_vhdx_path": "%LOCALAPPDATA%/Docker/wsl/disk/docker_data.vhdx",
+    "docker_vhdx_bytes": 488493809664,
+    "docker_vhdx_gib": 454.95,
+    "c_drive_free_bytes_after_r2": 233995599872,
+    "c_drive_free_gib_after_r2": 217.93,
+    "docker_reported": {
+      "images_bytes_display": "25.74GB",
+      "containers_bytes_display": "3.606GB",
+      "volumes_bytes_display": "22.63GB",
+      "build_cache_bytes_display": "24.88GB"
+    }
+  },
+  "candidate_volumes": [
+    {
+      "name": "signalanalysisamerican_style_rotation_postgres",
+      "bytes": 9465481841,
+      "classification": "blue_production_preserve_until_green_cutover"
+    },
+    {
+      "name": "signalanalysisamerican_style_rotation_postgres_test",
+      "bytes": 538241702,
+      "classification": "rebuildable_candidate_for_later_cleanup"
+    },
+    {
+      "name": "postgres-test_style_rotation_postgres",
+      "bytes": 48238209,
+      "classification": "stale_duplicate_candidate_for_later_cleanup"
+    },
+    {
+      "name": "postgres-test_style_rotation_postgres_test",
+      "bytes": 194547329,
+      "classification": "stale_duplicate_candidate_for_later_cleanup"
+    }
+  ],
+  "postgres": {
+    "version": "16.14",
+    "database_bytes": 8703327255,
+    "database_pretty": "8300 MB",
+    "alembic_head": "20260820_135_v022_cohort_gate",
+    "wal_directory_bytes": 738197504,
+    "largest_relations": {
+      "data.daily_bar": 3592183808,
+      "lineage.lineage_manifest": 2840223744,
+      "experiment.v022_common_evaluation_panel_member": 406732800
+    },
+    "domain_counts": {
+      "artifacts": 43520,
+      "artifact_dependencies": 202274,
+      "lineage_manifests": 43520,
+      "payload_manifests": 982,
+      "strong_payload_manifests": 59,
+      "research_rounds": 32,
+      "research_suites": 36,
+      "portfolio_cell_results": 18,
+      "result_evidence_snapshots": 16,
+      "product_definitions": 2,
+      "product_enrollments": 2
+    }
+  },
+  "object_store": {
+    "host_files": 897,
+    "host_bytes": 880869213,
+    "database_objects": 896,
+    "strong_objects": 34,
+    "strong_bytes": 406476558,
+    "non_strong_objects": 862,
+    "non_strong_bytes": 470464353,
+    "orphan_files": 1,
+    "orphan_bytes": 3928302
+  },
+  "r2": {
+    "root": "%LOCALAPPDATA%/MigratoryBird/recovery/2026-08-20",
+    "database_dump": {
+      "bytes": 2387735896,
+      "sha256": "d482bcaf78787256b828317dc237a0200af7561276d9ea1f9350ec815d75edb2",
+      "pg_restore_list_verified": true
+    },
+    "globals_sha256": "1afd1e4c87939de003afc26877e60805cb5b1e8eb1bbaee5d882618c399cc8ee",
+    "transfer_package": {
+      "bytes": 422378004,
+      "files": 22453,
+      "manifest_sha256": "27646dba05b71bfcfc6998c74abef9dc86c9b17f9bf1f115f16f62640b7d41ee",
+      "partition_records": 22449,
+      "risk_v5_daily_bars": 3034078,
+      "risk_v5_corporate_actions": 34931,
+      "benchmark_v6_daily_bars": 27035,
+      "benchmark_v6_corporate_actions": 434,
+      "metadata_rows": 264365,
+      "per_file_sha256_verified": true,
+      "parquet_row_counts_verified": true,
+      "unexpected_files": 0
+    },
+    "restore_smoke": {
+      "performed": false,
+      "reason": "A full temporary restore would add about 8.3 GB to the already expanded Docker VHDX and would not return physical VHDX space after dropping the temporary database. The two mandatory independent validations passed."
+    }
+  },
+  "later_cleanup_allowlist": {
+    "safe_to_consider_after_xhigh_review": [
+      "signalanalysisamerican-postgres-test-1",
+      "signalanalysisamerican_style_rotation_postgres_test",
+      "postgres-test-postgres-1",
+      "postgres-test-postgres-test-1",
+      "postgres-test_style_rotation_postgres",
+      "postgres-test_style_rotation_postgres_test",
+      "one_exact_orphan_payload_file"
+    ],
+    "must_preserve": [
+      "signalanalysisamerican-postgres-1",
+      "signalanalysisamerican_style_rotation_postgres",
+      "risk_v5",
+      "benchmark_v6",
+      "governance_metadata",
+      "recovery_package",
+      "all_unrelated_docker_projects"
+    ],
+    "forbidden_now": [
+      "docker_system_prune",
+      "docker_volume_prune",
+      "docker_builder_prune",
+      "factory_reset",
+      "vhdx_delete_or_compact",
+      "blue_database_or_v4_delete",
+      "object_store_gc"
+    ]
+  }
+}

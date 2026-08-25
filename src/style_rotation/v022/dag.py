@@ -4,7 +4,7 @@ import json
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Literal
+from typing import Literal, cast
 
 from sqlalchemy import Engine, text
 from sqlalchemy.engine import Connection
@@ -211,38 +211,9 @@ class GraphDagService:
                         "blocked_upstream_failed",
                         "blocked_upstream_cancelled",
                     }:
-                        active_consumer = connection.execute(
-                            text(
-                                """
-                                SELECT EXISTS (
-                                  SELECT 1
-                                    FROM workspace.v022_graph_work_consumer consumer
-                                    JOIN workspace.v022_graph_run run
-                                      ON run.graph_run_id=consumer.graph_run_id
-                                   WHERE consumer.graph_work_item_id=:item
-                                     AND consumer.released_at IS NULL
-                                     AND run.status IN ('planning','ready','running')
-                                )
-                                """
-                            ),
-                            {"item": item_id},
-                        ).scalar_one()
-                        if active_consumer:
-                            raise RuntimeError(
-                                "Failed Graph Work still has an active consumer and "
-                                "cannot be retried"
-                            )
-                        connection.execute(
-                            text(
-                                """
-                                UPDATE workspace.v022_graph_work_item
-                                   SET status='queued',lease_owner=NULL,
-                                       lease_expires_at=NULL,cancel_requested_at=NULL,
-                                       failure_details=NULL,updated_at=now()
-                                 WHERE graph_work_item_id=:item
-                                """
-                            ),
-                            {"item": item_id},
+                        raise RuntimeError(
+                            "Terminal Graph Work cannot be retried with the same execution "
+                            "fingerprint; publish an explicit new attempt identity"
                         )
                     disposition = (
                         "reuse"
@@ -435,20 +406,23 @@ def execution_fingerprint(
     payload_reader_contract: str,
     target_or_fold_identity: str | None = None,
 ) -> str:
-    return sha256_hexdigest(
-        {
-            "component_version_id": component_version_id,
-            "resolved_parameters": resolved_parameters,
-            "ordered_input_manifests": ordered_input_manifests,
-            "resource_bindings": resource_bindings,
-            "requested_range": requested_range,
-            "executor_version": executor_version,
-            "environment_fingerprint": environment_fingerprint,
-            "determinism_policy": determinism_policy,
-            "cache_policy": cache_policy,
-            "payload_reader_contract": payload_reader_contract,
-            "target_or_fold_identity": target_or_fold_identity,
-        }
+    return cast(
+        str,
+        sha256_hexdigest(
+            {
+                "component_version_id": component_version_id,
+                "resolved_parameters": resolved_parameters,
+                "ordered_input_manifests": ordered_input_manifests,
+                "resource_bindings": resource_bindings,
+                "requested_range": requested_range,
+                "executor_version": executor_version,
+                "environment_fingerprint": environment_fingerprint,
+                "determinism_policy": determinism_policy,
+                "cache_policy": cache_policy,
+                "payload_reader_contract": payload_reader_contract,
+                "target_or_fold_identity": target_or_fold_identity,
+            }
+        ),
     )
 
 

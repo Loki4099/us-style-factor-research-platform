@@ -30,6 +30,20 @@ class ExecutedPartitionPayload:
 
 
 @dataclass(frozen=True, slots=True)
+class StagedPartitionPayload:
+    partition_key_hash: str
+    content_hash: str
+    storage_uri: str
+    byte_size: int
+    row_count: int
+    file_extension: str
+    statistics: Mapping[str, object]
+
+
+PartitionPayload = ExecutedPartitionPayload | StagedPartitionPayload
+
+
+@dataclass(frozen=True, slots=True)
 class PublishedNodeOutput:
     node_run_id: uuid.UUID
     payload_manifest_id: uuid.UUID
@@ -43,7 +57,7 @@ class PublishedNodeOutput:
 @dataclass(frozen=True, slots=True)
 class NodeOutputPayload:
     output_port_key: str
-    executed_payloads: tuple[ExecutedPartitionPayload, ...]
+    executed_payloads: tuple[PartitionPayload, ...]
     retention_class: str = "cache"
     reused_partition_ids: Mapping[str, str] = field(default_factory=dict)
 
@@ -103,6 +117,10 @@ class LocalPayloadObjectStore:
     def __init__(self, root: Path) -> None:
         self._root = root.resolve()
 
+    @property
+    def root(self) -> Path:
+        return self._root
+
     def publish(self, content: bytes, *, file_extension: str) -> _StoredObject:
         if not file_extension or any(
             character not in "abcdefghijklmnopqrstuvwxyz0123456789._-"
@@ -130,6 +148,42 @@ class LocalPayloadObjectStore:
             finally:
                 if temporary_name is not None:
                     Path(temporary_name).unlink(missing_ok=True)
+        return _StoredObject(
+            content_hash=content_hash,
+            storage_uri=f"payload-object://sha256/{content_hash}.{file_extension}",
+            byte_size=len(content),
+        )
+
+    def repair(self, content: bytes, *, file_extension: str) -> _StoredObject:
+        """Atomically restore exact bytes at their canonical content address."""
+
+        if not file_extension or any(
+            character not in "abcdefghijklmnopqrstuvwxyz0123456789._-"
+            for character in file_extension
+        ):
+            raise ValueError("file_extension is not storage-safe")
+        content_hash = hashlib.sha256(content).hexdigest()
+        directory = self._root / "sha256"
+        directory.mkdir(parents=True, exist_ok=True)
+        target = directory / f"{content_hash}.{file_extension}"
+        if target.exists() and hashlib.sha256(target.read_bytes()).hexdigest() == content_hash:
+            return _StoredObject(
+                content_hash=content_hash,
+                storage_uri=f"payload-object://sha256/{content_hash}.{file_extension}",
+                byte_size=len(content),
+            )
+        temporary_name: str | None = None
+        try:
+            with tempfile.NamedTemporaryFile(dir=directory, delete=False) as handle:
+                temporary_name = handle.name
+                handle.write(content)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(temporary_name, target)
+            temporary_name = None
+        finally:
+            if temporary_name is not None:
+                Path(temporary_name).unlink(missing_ok=True)
         return _StoredObject(
             content_hash=content_hash,
             storage_uri=f"payload-object://sha256/{content_hash}.{file_extension}",
@@ -207,6 +261,27 @@ class LocalPayloadObjectStore:
         return True
 
 
+def stage_partition_payload(
+    object_store: LocalPayloadObjectStore,
+    payload: ExecutedPartitionPayload,
+    *,
+    file_extension: str = "parquet",
+) -> StagedPartitionPayload:
+    """Persist one complete partition without making it a published output."""
+
+    row_count = _parquet_row_count(payload.content)
+    stored = object_store.publish(payload.content, file_extension=file_extension)
+    return StagedPartitionPayload(
+        partition_key_hash=payload.partition_key_hash,
+        content_hash=stored.content_hash,
+        storage_uri=stored.storage_uri,
+        byte_size=stored.byte_size,
+        row_count=row_count,
+        file_extension=file_extension,
+        statistics=payload.statistics,
+    )
+
+
 def publish_node_output(
     engine: Engine,
     *,
@@ -214,7 +289,7 @@ def publish_node_output(
     node_run_id: uuid.UUID,
     output_port_key: str,
     plan: IncrementalRunPlan,
-    executed_payloads: tuple[ExecutedPartitionPayload, ...],
+    executed_payloads: tuple[PartitionPayload, ...],
     encoding_key: str = "canonical_parquet",
     encoding_version: int = 1,
     retention_class: str = "cache",
@@ -257,14 +332,14 @@ def publish_node_output_bundle(
         encoding_key=encoding_key,
         encoding_version=encoding_version,
     )
-    if len(outputs) > 1 and plan.reuse_count and any(
-        set(item.reused_partition_ids)
-        != {
-            work.partition_key_hash
-            for work in plan.partitions
-            if work.disposition == "reuse"
-        }
-        for item in outputs
+    if (
+        len(outputs) > 1
+        and plan.reuse_count
+        and any(
+            set(item.reused_partition_ids)
+            != {work.partition_key_hash for work in plan.partitions if work.disposition == "reuse"}
+            for item in outputs
+        )
     ):
         raise ValueError(
             "multi-output reuse requires a prior Payload Partition id per port and partition"
@@ -381,7 +456,7 @@ def _prepare_partitions(
     object_store: LocalPayloadObjectStore,
     context: _PublicationContext,
     plan: IncrementalRunPlan,
-    payload_by_hash: Mapping[str, ExecutedPartitionPayload],
+    payload_by_hash: Mapping[str, PartitionPayload],
     reused_partition_ids: Mapping[str, str] | None = None,
 ) -> tuple[_PreparedPartition, ...]:
     result: list[_PreparedPartition] = []
@@ -424,8 +499,19 @@ def _prepare_partitions(
                 )
                 continue
             payload = payload_by_hash[work.partition_key_hash]
-            row_count = _parquet_row_count(payload.content)
-            stored = object_store.publish(payload.content, file_extension=context.file_extension)
+            if isinstance(payload, StagedPartitionPayload):
+                if payload.file_extension != context.file_extension:
+                    raise ValueError("staged partition encoding differs from output context")
+                actual_hash, actual_size = object_store.observe(payload.storage_uri)
+                if actual_hash != payload.content_hash or actual_size != payload.byte_size:
+                    raise ValueError("staged partition bytes changed before publication")
+                row_count = payload.row_count
+                stored = _StoredObject(payload.content_hash, payload.storage_uri, payload.byte_size)
+            else:
+                row_count = _parquet_row_count(payload.content)
+                stored = object_store.publish(
+                    payload.content, file_extension=context.file_extension
+                )
             descriptor_hash = sha256_hexdigest(
                 {
                     "object_content_hash": stored.content_hash,
@@ -602,17 +688,12 @@ def _publish_prepared_bundle(
             artifact_id, artifact_reused, manifest_id = _publish_artifact_in_connection(
                 connection,
                 artifact_type="v022_payload_manifest",
-                artifact_key=(
-                    f"node-output:{node_run_id}:{item.context.output_port_key}"
-                ),
+                artifact_key=(f"node-output:{node_run_id}:{item.context.output_port_key}"),
                 version_number=1,
                 semantic_payload=item.semantic_payload,
                 content_payload=item.content_payload,
                 dependencies=item.dependencies,
-                reason=(
-                    f"publish Node Run output {node_run_id}:"
-                    f"{item.context.output_port_key}"
-                ),
+                reason=(f"publish Node Run output {node_run_id}:{item.context.output_port_key}"),
                 draft_writer=partial(_write_prepared_manifest, output=item),
             )
             if manifest_id is None:
@@ -640,12 +721,10 @@ def _publish_prepared_bundle(
                         partition.payload_partition_id for partition in item.prepared
                     ),
                     executed_partition_count=sum(
-                        partition.work.disposition == "execute"
-                        for partition in item.prepared
+                        partition.work.disposition == "execute" for partition in item.prepared
                     ),
                     reused_partition_count=sum(
-                        partition.work.disposition == "reuse"
-                        for partition in item.prepared
+                        partition.work.disposition == "reuse" for partition in item.prepared
                     ),
                     reused_publication=artifact_reused,
                 )
@@ -656,8 +735,7 @@ def _publish_prepared_bundle(
             "node_run_id": node_run_id,
             "bundle_fingerprint": bundle_fingerprint,
             "outputs": tuple(
-                (item.context.output_port_key, item.logical_fingerprint)
-                for item in outputs
+                (item.context.output_port_key, item.logical_fingerprint) for item in outputs
             ),
         }
         bundle_content: Mapping[str, object] = {
@@ -789,13 +867,17 @@ def _publish_artifact_in_connection(
 ) -> tuple[uuid.UUID, bool, uuid.UUID | None]:
     dependency_rows = []
     for dependency in dependencies:
-        row = connection.execute(
-            text(
-                "SELECT artifact_id,status,semantic_fingerprint,content_hash "
-                "FROM lineage.artifact WHERE artifact_id=:artifact_id"
-            ),
-            {"artifact_id": dependency.artifact_id},
-        ).mappings().one_or_none()
+        row = (
+            connection.execute(
+                text(
+                    "SELECT artifact_id,status,semantic_fingerprint,content_hash "
+                    "FROM lineage.artifact WHERE artifact_id=:artifact_id"
+                ),
+                {"artifact_id": dependency.artifact_id},
+            )
+            .mappings()
+            .one_or_none()
+        )
         if row is None or row["status"] != "published":
             raise ValueError("atomic bundle dependency is not published")
         dependency_rows.append(row)
@@ -831,22 +913,26 @@ def _publish_artifact_in_connection(
             ],
         }
     )
-    artifact = connection.execute(
-        text(
-            """
+    artifact = (
+        connection.execute(
+            text(
+                """
             SELECT artifact_id,status,semantic_fingerprint,content_hash
             FROM lineage.artifact
             WHERE artifact_type=:artifact_type AND artifact_key=:artifact_key
               AND version_number=:version_number
             FOR UPDATE
             """
-        ),
-        {
-            "artifact_type": artifact_type,
-            "artifact_key": artifact_key,
-            "version_number": version_number,
-        },
-    ).mappings().one_or_none()
+            ),
+            {
+                "artifact_type": artifact_type,
+                "artifact_key": artifact_key,
+                "version_number": version_number,
+            },
+        )
+        .mappings()
+        .one_or_none()
+    )
     if artifact is not None and artifact["status"] != "draft":
         if artifact["status"] != "published":
             raise ValueError("atomic bundle artifact is not reusable")
@@ -950,9 +1036,10 @@ def _set_status_context(connection: Connection, reason: str) -> None:
 def _build_lineage_manifest(
     connection: Connection, root_artifact_id: uuid.UUID
 ) -> tuple[dict[str, object], str]:
-    artifacts = connection.execute(
-        text(
-            """
+    artifacts = (
+        connection.execute(
+            text(
+                """
             WITH RECURSIVE tree(artifact_id) AS (
               SELECT :root_artifact_id
               UNION
@@ -965,21 +1052,28 @@ def _build_lineage_manifest(
             FROM lineage.artifact WHERE artifact_id IN (SELECT artifact_id FROM tree)
             ORDER BY artifact_type,artifact_key,version_number,artifact_id
             """
-        ),
-        {"root_artifact_id": root_artifact_id},
-    ).mappings().all()
+            ),
+            {"root_artifact_id": root_artifact_id},
+        )
+        .mappings()
+        .all()
+    )
     artifact_ids = [row["artifact_id"] for row in artifacts]
-    dependencies = connection.execute(
-        text(
-            """
+    dependencies = (
+        connection.execute(
+            text(
+                """
             SELECT artifact_id,depends_on_artifact_id,role,ordinal
             FROM lineage.artifact_dependency
             WHERE artifact_id = ANY(:artifact_ids)
             ORDER BY artifact_id,role,ordinal,depends_on_artifact_id
             """
-        ),
-        {"artifact_ids": artifact_ids},
-    ).mappings().all()
+            ),
+            {"artifact_ids": artifact_ids},
+        )
+        .mappings()
+        .all()
+    )
     manifest: dict[str, object] = {
         "root_artifact_id": str(root_artifact_id),
         "artifacts": [_json_row(row) for row in artifacts],
@@ -1044,13 +1138,19 @@ def _write_manifest(
         connection.execute(
             text(
                 """
-                INSERT INTO data.payload_object (
+                INSERT INTO data.payload_object AS existing (
                   payload_object_id,object_content_hash,storage_uri,byte_size,
                   object_state,verification_status,verified_at
                 ) VALUES (
                   :object_id,:content_hash,:storage_uri,:byte_size,
                   'published','verified',:verified_at
-                ) ON CONFLICT (object_content_hash) DO NOTHING
+                ) ON CONFLICT (object_content_hash) DO UPDATE SET
+                  object_state='published',verification_status='verified',
+                  verified_at=EXCLUDED.verified_at,last_marked_at=now()
+                WHERE existing.payload_object_id=EXCLUDED.payload_object_id
+                  AND existing.storage_uri=EXCLUDED.storage_uri
+                  AND existing.byte_size=EXCLUDED.byte_size
+                  AND existing.object_state IN ('deleting','deleted','quarantined')
                 """
             ),
             {
@@ -1215,12 +1315,8 @@ def _write_manifest(
                 },
             )
     row_count = sum(item.row_count for item in prepared)
-    missing_count = sum(
-        _quality_statistic(item.statistics, "missing_count") for item in prepared
-    )
-    invalid_count = sum(
-        _quality_statistic(item.statistics, "invalid_count") for item in prepared
-    )
+    missing_count = sum(_quality_statistic(item.statistics, "missing_count") for item in prepared)
+    invalid_count = sum(_quality_statistic(item.statistics, "invalid_count") for item in prepared)
     valid_count = max(row_count - missing_count - invalid_count, 0)
     connection.execute(
         text(
@@ -1234,9 +1330,7 @@ def _write_manifest(
             """
         ),
         {
-            "id": uuid.uuid5(
-                uuid.NAMESPACE_URL, f"bird-v022:payload-quality:{manifest_hash}"
-            ),
+            "id": uuid.uuid5(uuid.NAMESPACE_URL, f"bird-v022:payload-quality:{manifest_hash}"),
             "manifest": manifest_id,
             "status": "warning" if missing_count or invalid_count else "passed",
             "missing": missing_count,
@@ -1287,9 +1381,9 @@ def _quality_statistic(statistics: Mapping[str, object], key: str) -> int:
 
 
 def _index_executed_payloads(
-    payloads: tuple[ExecutedPartitionPayload, ...],
-) -> dict[str, ExecutedPartitionPayload]:
-    result: dict[str, ExecutedPartitionPayload] = {}
+    payloads: tuple[PartitionPayload, ...],
+) -> dict[str, PartitionPayload]:
+    result: dict[str, PartitionPayload] = {}
     for payload in payloads:
         if payload.partition_key_hash in result:
             raise ValueError("executed partition payload hashes must be unique")

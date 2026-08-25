@@ -26,7 +26,7 @@ ROOT = Path(__file__).parents[2]
 MANIFEST = ROOT / "v0.22/catalogs/releases/catalog_release.v0.22.1.json"
 CURRENT_MANIFEST = ROOT / "v0.22/catalogs/releases/catalog_release.v0.22.4.json"
 DEFENSE_MANIFEST = ROOT / "v0.22/catalogs/releases/catalog_release.v0.22.5.json"
-RUNTIME_MANIFEST = ROOT / "v0.22/catalogs/releases/catalog_release.v0.22.13.json"
+RUNTIME_MANIFEST = ROOT / "v0.22/catalogs/releases/catalog_release.v0.22.16.json"
 
 
 def _service() -> GraphWorkspacePreviewService:
@@ -227,7 +227,7 @@ def test_production_workspace_uses_runtime_catalog_without_mutating_old_intent()
     rebased, removals = production.rebase_intent(old_intent)
 
     assert production.catalog_identity() == expected.catalog_identity()
-    assert production.catalog_identity()["catalog_version"] == "0.22.13"
+    assert production.catalog_identity()["catalog_version"] == "0.22.16"
     assert old_intent == frozen_old_intent
     assert rebased == old_intent
     assert all(not removed for removed in removals.values())

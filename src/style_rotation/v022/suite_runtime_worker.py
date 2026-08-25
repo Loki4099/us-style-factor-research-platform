@@ -1,15 +1,18 @@
 from __future__ import annotations
 
+import json
+import traceback
 import uuid
 from contextlib import suppress
 from dataclasses import dataclass
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Literal, cast
 
 from sqlalchemy import Engine, bindparam, text
 from sqlalchemy.engine import Connection
 
+from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.data.forward_return_calculator import ForwardReturnCalculationError
 from style_rotation.v022.aggregation_work_runtime import AggregationWorkExecutor
 from style_rotation.v022.dag import GraphDagService
@@ -26,6 +29,7 @@ from style_rotation.v022.runtime_telemetry import (
     LocalRuntimeTelemetry,
     PeriodicLeaseHeartbeat,
     RuntimeTelemetryIdentity,
+    process_rss_bytes,
 )
 from style_rotation.v022.suite_element_diagnostics import SuiteElementDiagnosticService
 from style_rotation.v022.suite_result_evidence import SuiteResultEvidenceService
@@ -34,9 +38,9 @@ from style_rotation.v022.suite_runtime_commands import (
     SuiteRuntimeCommandService,
 )
 from style_rotation.v022.suite_runtime_planner import (
-    PROCESSING_RUNTIME_ENVIRONMENT_FINGERPRINT,
     PROCESSING_RUNTIME_EXECUTOR_VERSION,
     RUNTIME_CATALOG_VERSION,
+    processing_runtime_environment_fingerprint,
 )
 from style_rotation.v022.suite_typed_work_runtime import (
     RepresentativePortfolioMarketInputLoader,
@@ -75,6 +79,12 @@ class SuiteRuntimeWorker:
         self._worker_key = worker_key
         object_root = Path(payload_directory).resolve()
         object_store = LocalPayloadObjectStore(object_root)
+
+        def processing_environment_fingerprint() -> str:
+            return cast(
+                str,
+                processing_runtime_environment_fingerprint(object_root),
+            )
         self._dag = GraphDagService(engine)
         self._telemetry = LocalRuntimeTelemetry()
         self._aggregation = AggregationWorkExecutor(
@@ -97,7 +107,6 @@ class SuiteRuntimeWorker:
         self._evidence = SuiteResultEvidenceService(engine)
         self._ranking = RankingCohortService(engine)
         self._element_diagnostics = SuiteElementDiagnosticService(engine, object_root=object_root)
-
         def materialize_sources(
             compiled_research_graph_id: uuid.UUID,
             requested_range: dict[str, object],
@@ -123,11 +132,8 @@ class SuiteRuntimeWorker:
                     requested_start=date.fromisoformat(cast(str, requested_range["start"])),
                     requested_end=date.fromisoformat(cast(str, requested_range["end"])),
                     requested_by=requested_by,
-                    # Processing semantics did not change with the trainable-target
-                    # fix.  Keep their independent identity stable so a Suite
-                    # runtime retry reuses the exact completed Node outputs.
                     executor_version=PROCESSING_RUNTIME_EXECUTOR_VERSION,
-                    environment_fingerprint=PROCESSING_RUNTIME_ENVIRONMENT_FINGERPRINT,
+                    environment_fingerprint=processing_environment_fingerprint(),
                 )
                 manifests = tuple(
                     item.payload_manifest_id for item in materialized.raw_payloads.outputs
@@ -148,7 +154,11 @@ class SuiteRuntimeWorker:
                     **_payload_manifest_metrics(engine, manifests),
                 )
 
-        self._commands = SuiteRuntimeCommandService(engine, materialize_sources=materialize_sources)
+        self._commands = SuiteRuntimeCommandService(
+            engine,
+            materialize_sources=materialize_sources,
+            source_environment_fingerprint=processing_environment_fingerprint,
+        )
 
     def run_once(
         self, *, research_suite_ids: tuple[uuid.UUID, ...] | None = None
@@ -162,7 +172,16 @@ class SuiteRuntimeWorker:
                 if run_id is None:
                     for obsolete_run_id in _obsolete_active_runs(lock_connection, suite_id):
                         self._dag.cancel_run(obsolete_run_id)
-                    run_id = self._commands.process_suite(suite_id).graph_run_id
+                    try:
+                        run_id = self._commands.process_suite(suite_id).graph_run_id
+                    except Exception as error:
+                        _record_suite_planning_failure(
+                            self._engine,
+                            research_suite_id=suite_id,
+                            worker_key=self._worker_key,
+                            error=error,
+                        )
+                        return SuiteRuntimeWorkerOutcome("failed", suite_id)
                 claim = self._dag.claim(run_id, worker_key=self._worker_key)
                 if claim is None:
                     status = _run_status(lock_connection, run_id)
@@ -242,11 +261,24 @@ class SuiteRuntimeWorker:
                         ) not in {"completed", "reused"}:
                             raise RuntimeError("Graph Work lease heartbeat failed") from lease.error
                 except Exception as error:
-                    runtime_details = (
+                    contract_details = (
                         error.details
-                        if isinstance(error, (V022RuntimeContractError, V022RuntimeDataError))
+                        if isinstance(error, V022RuntimeContractError | V022RuntimeDataError)
                         else {}
                     )
+                    runtime_details = _runtime_failure_evidence(
+                        self._engine,
+                        error=error,
+                        contract_details=contract_details,
+                    )
+                    if claim.work_kind == "aggregation":
+                        _fail_bound_aggregation_run(
+                            self._engine,
+                            graph_run_id=run_id,
+                            graph_work_item_id=claim.graph_work_item_id,
+                            error=error,
+                            details=runtime_details,
+                        )
                     self._dag.finish(
                         claim,
                         worker_key=self._worker_key,
@@ -307,6 +339,151 @@ class SuiteRuntimeWorker:
             )
         ):
             self._element_diagnostics.publish(suite_id)
+
+
+def _fail_bound_aggregation_run(
+    engine: Engine,
+    *,
+    graph_run_id: uuid.UUID,
+    graph_work_item_id: uuid.UUID,
+    error: Exception,
+    details: dict[str, object],
+) -> None:
+    failure = {
+        "error_type": type(error).__name__,
+        "message": str(error),
+        "details": details,
+    }
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                """
+                UPDATE aggregation.aggregation_run run
+                   SET status='failed',completed_at=:completed_at,
+                       failure_details=CAST(:details AS jsonb)
+                  FROM aggregation.graph_run_aggregation_binding binding
+                 WHERE binding.graph_run_id=:graph_run
+                   AND binding.graph_work_item_id=:work_item
+                   AND binding.aggregation_run_id=run.aggregation_run_id
+                   AND run.status='running'
+                """
+            ),
+            {
+                "graph_run": graph_run_id,
+                "work_item": graph_work_item_id,
+                "completed_at": datetime.now(UTC),
+                "details": json.dumps(failure, sort_keys=True),
+            },
+        )
+
+
+def _record_suite_planning_failure(
+    engine: Engine,
+    *,
+    research_suite_id: uuid.UUID,
+    worker_key: str,
+    error: Exception,
+) -> uuid.UUID:
+    stack = "".join(traceback.format_exception(type(error), error, error.__traceback__))
+    details = {
+        "error_type": type(error).__name__,
+        "message": str(error),
+        "reason_code": getattr(error, "reason_code", None),
+        "details": getattr(error, "details", {}),
+        "stack": stack[-32000:],
+    }
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "SELECT research_suite_id FROM experiment.v022_research_suite "
+                "WHERE research_suite_id=:suite FOR UPDATE"
+            ),
+            {"suite": research_suite_id},
+        ).one()
+        attempt_ordinal = int(
+            connection.scalar(
+                text(
+                    "SELECT COALESCE(MAX(attempt_ordinal),-1)+1 "
+                    "FROM experiment.v023_suite_runtime_planning_failure "
+                    "WHERE research_suite_id=:suite"
+                ),
+                {"suite": research_suite_id},
+            )
+        )
+        fingerprint = sha256_hexdigest(
+            {
+                "research_suite_id": str(research_suite_id),
+                "attempt_ordinal": attempt_ordinal,
+                "worker_key": worker_key,
+                "executor_version": SUITE_RUNTIME_EXECUTOR_VERSION,
+                "failure": details,
+            }
+        )
+        failure_id = uuid.uuid5(
+            uuid.NAMESPACE_URL, f"bird:v0.23:suite-planning-failure:{fingerprint}"
+        )
+        connection.execute(
+            text(
+                """
+                INSERT INTO experiment.v023_suite_runtime_planning_failure (
+                  suite_runtime_planning_failure_id,research_suite_id,attempt_ordinal,
+                  failure_fingerprint,worker_key,executor_version,failure_details
+                ) VALUES (
+                  :id,:suite,:ordinal,:fingerprint,:worker,:executor,CAST(:details AS jsonb)
+                )
+                """
+            ),
+            {
+                "id": failure_id,
+                "suite": research_suite_id,
+                "ordinal": attempt_ordinal,
+                "fingerprint": fingerprint,
+                "worker": worker_key,
+                "executor": SUITE_RUNTIME_EXECUTOR_VERSION,
+                "details": json.dumps(details, sort_keys=True),
+            },
+        )
+    return failure_id
+
+
+def _runtime_failure_evidence(
+    engine: Engine,
+    *,
+    error: Exception,
+    contract_details: dict[str, object],
+) -> dict[str, object]:
+    """Capture bounded operational evidence without changing research identity."""
+
+    stack = "".join(traceback.format_exception(type(error), error, error.__traceback__))
+    wait_snapshot: list[dict[str, object]] = []
+    with suppress(Exception), engine.connect() as connection:
+        wait_snapshot = [
+            dict(row)
+            for row in connection.execute(
+                text(
+                    """
+                    SELECT pid,state,wait_event_type,wait_event,backend_type
+                      FROM pg_stat_activity
+                     WHERE datname=current_database()
+                       AND pid<>pg_backend_pid()
+                       AND state<>'idle'
+                     ORDER BY pid
+                     LIMIT 20
+                    """
+                )
+            ).mappings()
+        ]
+    return {
+        "contract_details": contract_details,
+        "python_stack": stack[-32000:],
+        "database_wait_snapshot": wait_snapshot,
+        "last_successful_checkpoint": contract_details.get(
+            "last_successful_checkpoint"
+        ),
+        "partition": contract_details.get("partition"),
+        "fold": contract_details.get("fold"),
+        "resource_snapshot": {"rss_bytes": process_rss_bytes()},
+    }
 
 
 def _payload_manifest_metrics(
@@ -416,7 +593,20 @@ def _lock_next_suite(
                    JOIN workspace.v022_research_round active_round
                      ON active_round.research_round_id=active_batch.research_round_id
                   WHERE active_child.research_suite_id=suite.research_suite_id
-                    AND active_round.status='active'
+                     AND active_round.status='active'
+               )
+               AND NOT EXISTS (
+                 SELECT 1
+                   FROM experiment.v023_suite_runtime_planning_failure failure
+                  WHERE failure.research_suite_id=suite.research_suite_id
+                    AND NOT EXISTS (
+                      SELECT 1
+                        FROM experiment.v022_research_suite_graph_run_binding retry_binding
+                        JOIN workspace.v022_graph_run retry_run
+                          ON retry_run.graph_run_id=retry_binding.graph_run_id
+                       WHERE retry_binding.research_suite_id=suite.research_suite_id
+                         AND retry_run.created_at > failure.failed_at
+                    )
                )
             """
             + allowed_clause

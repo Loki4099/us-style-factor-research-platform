@@ -5,7 +5,7 @@
   ],
   "already_present_object_count": 2,
   "contract_version": "v0.23.verified_payload_promotion.v1",
-  "destination_root": "C:\\Users\\17866\\OneDrive\\\u684c\u9762\\Ltq\\\u6c42\u804c\\\u6fb3\u6d32\u6c42\u804c\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\artifacts\\v022_payloads",
+  "destination_root": "artifacts\\v022_payloads",
   "evidence_fingerprint": "8d31599ca31d61833d3a799a1dd98efed03b70e5a94b051786d77559e416f539",
   "promoted_content_hashes": [
     "0258a56843a35f25dd34c06fafb175103c7a25556105a45e4fd149e7ccde9cac",
@@ -214,7 +214,7 @@
   ],
   "promoted_object_count": 203,
   "source_object_count": 205,
-  "source_root": "C:\\Users\\17866\\AppData\\Local\\Temp\\codex-v023-etf-runtime",
+  "source_root": "%TEMP%\\codex-v023-etf-runtime",
   "usage_scope": "personal_job_search_internal_research_only",
   "verified_at": "2026-08-23T03:39:20.443827+00:00"
 }

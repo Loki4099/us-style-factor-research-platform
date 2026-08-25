@@ -36,8 +36,8 @@ HASH_D = "d" * 64
 
 
 def test_runtime_catalog_version_uses_persisted_semantic_identity() -> None:
-    assert semantic_version_number("0.22.13") == RUNTIME_CATALOG_VERSION
-    assert RUNTIME_CATALOG_VERSION == 22014
+    assert semantic_version_number("0.22.16") == RUNTIME_CATALOG_VERSION
+    assert RUNTIME_CATALOG_VERSION == 22017
 
 
 def test_simple_defense_branch_accepts_deliberately_context_free_snapshot() -> None:
