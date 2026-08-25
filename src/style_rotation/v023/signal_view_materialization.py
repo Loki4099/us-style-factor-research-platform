@@ -8,6 +8,7 @@ import tempfile
 import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 from typing import cast
 
@@ -31,6 +32,9 @@ class SignalViewMaterializationResult:
     row_count: int
     signal_count: int
     partition_count: int
+    requested_start: date
+    effective_start: date
+    evaluation_end: date
     reused: bool
 
 
@@ -55,6 +59,10 @@ class SignalViewMaterializationService:
             security_id_by_asset_id
         ):
             raise ValueError("Signal materialization requires a one-to-one Security projection")
+        factor_manifest = json.loads(
+            factor_materialization.manifest_path.read_text(encoding="utf-8")
+        )
+        requested_start = date.fromisoformat(str(factor_manifest["evaluation_start"]))
         cache_document = {
             "schema_version": "v0.23.signal_view_materialization.v1",
             "factor_materialization_cache_key": factor_materialization.cache_key,
@@ -63,6 +71,9 @@ class SignalViewMaterializationService:
             "signal_fingerprints": tuple(
                 item.signal_fingerprint for item in signal_views
             ),
+            "effective_start": factor_materialization.effective_start.isoformat(),
+            "requested_start": requested_start.isoformat(),
+            "evaluation_end": factor_materialization.evaluation_end.isoformat(),
             "security_id_by_asset_id": tuple(
                 (str(asset_id), str(security_id))
                 for asset_id, security_id in security_id_by_asset_id.items()
@@ -194,6 +205,55 @@ def publish_graph_signal_materialization(
         reason="publish verified v0.23 Signal View materialization",
         deterministic_artifact_id=True,
     )
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                """
+            INSERT INTO workspace.v023_graph_signal_materialization_binding (
+              graph_signal_materialization_binding_id,compiled_research_graph_id,
+              signal_materialization_artifact_id,factor_materialization_artifact_id,
+              cache_key,requested_start,effective_start,evaluation_end,signal_count
+            ) VALUES (:id,:graph,:signal,:factor,:cache,:requested,:start,:end,:count)
+            ON CONFLICT (compiled_research_graph_id,cache_key) DO NOTHING
+            """
+            ),
+            {
+                "id": uuid.uuid5(
+                    uuid.NAMESPACE_URL,
+                    f"bird:v0.23:graph-signal-materialization:{compiled_research_graph_id}:"
+                    f"{result.cache_key}",
+                ),
+                "graph": compiled_research_graph_id,
+                "signal": publication.artifact_id,
+                "factor": factor_materialization_artifact_id,
+                "cache": result.cache_key,
+                "start": result.effective_start,
+                "requested": result.requested_start,
+                "end": result.evaluation_end,
+                "count": result.signal_count,
+            },
+        )
+        bound = connection.execute(
+            text(
+                """
+            SELECT signal_materialization_artifact_id,
+                   factor_materialization_artifact_id,requested_start,
+                   effective_start,evaluation_end,signal_count
+              FROM workspace.v023_graph_signal_materialization_binding
+             WHERE compiled_research_graph_id=:graph AND cache_key=:cache
+            """
+            ),
+            {"graph": compiled_research_graph_id, "cache": result.cache_key},
+        ).mappings().one()
+        if dict(bound) != {
+            "signal_materialization_artifact_id": publication.artifact_id,
+            "factor_materialization_artifact_id": factor_materialization_artifact_id,
+            "effective_start": result.effective_start,
+            "evaluation_end": result.evaluation_end,
+            "signal_count": result.signal_count,
+            "requested_start": result.requested_start,
+        }:
+            raise ValueError("Graph Signal materialization binding identity collision")
     return publication.artifact_id
 
 
@@ -238,6 +298,9 @@ def _result(
         row_count=cast(int, manifest["row_count"]),
         signal_count=cast(int, manifest["signal_count"]),
         partition_count=len(partitions),
+        requested_start=date.fromisoformat(cast(str, manifest["requested_start"])),
+        effective_start=date.fromisoformat(cast(str, manifest["effective_start"])),
+        evaluation_end=date.fromisoformat(cast(str, manifest["evaluation_end"])),
         reused=reused,
     )
 

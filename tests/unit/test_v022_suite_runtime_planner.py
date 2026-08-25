@@ -21,6 +21,7 @@ from style_rotation.v022.suite_runtime_planner import (
     RuntimeOccurrence,
     RuntimePayloadPins,
     SuiteRuntimePlanRequest,
+    V023SignalMaterializationPin,
     VerifiedSuiteRuntimeFacts,
     _exact_runtime_range,
     _runtime_branch_risk_context_valid,
@@ -754,6 +755,25 @@ def test_work_identity_is_reusable_across_suite_plan_identity() -> None:
     assert first.run_fingerprint != second.run_fingerprint
 
 
+def test_signal_materialization_pin_changes_run_and_plan_identity() -> None:
+    facts = _facts()
+    baseline = build_suite_runtime_preflight(_request(), facts)
+    pinned = build_suite_runtime_preflight(
+        _request(),
+        replace(
+            facts,
+            v023_signal_materialization=V023SignalMaterializationPin(
+                artifact_id=_id("v023-signal-materialization"),
+                cache_key=HASH_D,
+                signal_count=1,
+            ),
+        ),
+    )
+
+    assert pinned.run_fingerprint != baseline.run_fingerprint
+    assert pinned.plan_fingerprint != baseline.plan_fingerprint
+
+
 def test_verified_facts_loader_uses_only_read_queries_and_never_latest_fallback(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -781,6 +801,7 @@ def test_verified_facts_loader_uses_only_read_queries_and_never_latest_fallback(
             "compiled_research_graph_id": _id("graph"),
             "compiled_graph_artifact_id": _id("graph-artifact"),
             "graph_fingerprint": HASH_B,
+            "normalized_graph": {},
             "catalog_release_id": _id("catalog-release"),
             "catalog_release_artifact_id": _id("catalog-artifact"),
             "compiled_execution_data_context_id": _id("risk-context"),

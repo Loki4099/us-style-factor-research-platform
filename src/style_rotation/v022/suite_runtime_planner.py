@@ -195,6 +195,13 @@ class RuntimeCell:
 
 
 @dataclass(frozen=True, slots=True)
+class V023SignalMaterializationPin:
+    artifact_id: uuid.UUID
+    cache_key: str
+    signal_count: int
+
+
+@dataclass(frozen=True, slots=True)
 class VerifiedSuiteRuntimeFacts:
     """Published immutable identities loaded by a read-only DB preflight.
 
@@ -234,6 +241,7 @@ class VerifiedSuiteRuntimeFacts:
     evaluation_cohort_runtime_fingerprint: str | None = None
     dataset_gate_assessment_id: uuid.UUID | None = None
     dataset_gate_fingerprint: str | None = None
+    v023_signal_materialization: V023SignalMaterializationPin | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -311,6 +319,11 @@ def load_verified_facts(
         occurrences=occurrences,
         required_terminal_ids=required_terminal_ids,
     )
+    v023_signal_materialization = _load_v023_signal_materialization(
+        connection,
+        header=header,
+        request=request,
+    )
     effective_range = _exact_runtime_range(
         request.requested_range,
         cohort_warmup_range=(
@@ -365,6 +378,7 @@ def load_verified_facts(
         evaluation_cohort_runtime_fingerprint=header.get("evaluation_cohort_runtime_fingerprint"),
         dataset_gate_assessment_id=header.get("dataset_gate_assessment_id"),
         dataset_gate_fingerprint=header.get("dataset_gate_fingerprint"),
+        v023_signal_materialization=v023_signal_materialization,
     )
 
 
@@ -818,6 +832,16 @@ def build_suite_runtime_preflight(
             "evaluation_cohort_fingerprint": facts.evaluation_cohort_fingerprint,
             "evaluation_cohort_runtime_fingerprint": (facts.evaluation_cohort_runtime_fingerprint),
             "dataset_gate_fingerprint": facts.dataset_gate_fingerprint,
+            "v023_signal_materialization_artifact_id": (
+                str(facts.v023_signal_materialization.artifact_id)
+                if facts.v023_signal_materialization is not None
+                else None
+            ),
+            "v023_signal_materialization_cache_key": (
+                facts.v023_signal_materialization.cache_key
+                if facts.v023_signal_materialization is not None
+                else None
+            ),
             "work": [
                 {
                     "occurrence_kind": item.occurrence_kind,
@@ -855,6 +879,16 @@ def build_suite_runtime_preflight(
                 else None
             ),
             "dataset_gate_fingerprint": facts.dataset_gate_fingerprint,
+            "v023_signal_materialization_artifact_id": (
+                str(facts.v023_signal_materialization.artifact_id)
+                if facts.v023_signal_materialization is not None
+                else None
+            ),
+            "v023_signal_materialization_cache_key": (
+                facts.v023_signal_materialization.cache_key
+                if facts.v023_signal_materialization is not None
+                else None
+            ),
             "payload_pins": facts.payload_pins,
             "typed_work_count": typed_count,
             "graph_consumer_count": len(work),
@@ -891,7 +925,8 @@ def _load_suite_header(connection: Connection, request: SuiteRuntimePlanRequest)
                    suite_artifact.semantic_fingerprint
                      AS suite_artifact_semantic_fingerprint,
                    graph.artifact_id AS compiled_graph_artifact_id,
-                   graph.graph_fingerprint,graph.catalog_release_id,graph.frequency,
+                   graph.graph_fingerprint,graph.normalized_graph,
+                   graph.catalog_release_id,graph.frequency,
                    graph.contract_version AS graph_contract_version,
                    graph.strategy_branch_count,graph.aggregation_instance_count,
                    graph.occurrence_count,graph_artifact.artifact_type
@@ -1030,6 +1065,83 @@ def _load_suite_header(connection: Connection, request: SuiteRuntimePlanRequest)
                 "Runtime requested range must exactly equal the bound Cohort evaluation range",
             )
     return row
+
+
+def _load_v023_signal_materialization(
+    connection: Connection,
+    *,
+    header: RowMapping,
+    request: SuiteRuntimePlanRequest,
+) -> V023SignalMaterializationPin | None:
+    normalized_graph = header["normalized_graph"]
+    if not isinstance(normalized_graph, Mapping):
+        _fail(
+            "v023_compiled_graph_document_invalid",
+            "Compiled Graph normalized document is not an object",
+        )
+    signal_views = normalized_graph.get("v023_signal_views")
+    if not signal_views:
+        return None
+    materialization_range = request.materialization_range or request.requested_range
+    requested_start, evaluation_end = _strict_range(
+        materialization_range,
+        label="v023_signal_materialization",
+    )
+    evaluation_start, _ = _strict_range(request.requested_range, label="requested")
+    rows = (
+        connection.execute(
+            text(
+                """
+            SELECT binding.signal_materialization_artifact_id,binding.cache_key,
+                   binding.signal_count,binding.effective_start,
+                   signal_artifact.artifact_type AS signal_artifact_type,
+                   signal_artifact.artifact_key AS signal_artifact_key,
+                   signal_artifact.status AS signal_artifact_status,
+                   factor_artifact.status AS factor_artifact_status
+              FROM workspace.v023_graph_signal_materialization_binding binding
+              JOIN lineage.artifact signal_artifact
+                ON signal_artifact.artifact_id=binding.signal_materialization_artifact_id
+              JOIN lineage.artifact factor_artifact
+                ON factor_artifact.artifact_id=binding.factor_materialization_artifact_id
+             WHERE binding.compiled_research_graph_id=:graph
+               AND binding.requested_start=:requested_start
+               AND binding.evaluation_end=:evaluation_end
+            """
+            ),
+            {
+                "graph": header["compiled_research_graph_id"],
+                "requested_start": requested_start,
+                "evaluation_end": evaluation_end,
+            },
+        )
+        .mappings()
+        .all()
+    )
+    if len(rows) != 1:
+        _fail(
+            "v023_signal_materialization_not_unique",
+            "Suite requires exactly one Signal materialization for its Graph and range",
+            match_count=len(rows),
+        )
+    row = rows[0]
+    if (
+        row["signal_artifact_type"] != "v023_signal_view_materialization"
+        or row["signal_artifact_key"] != row["cache_key"]
+        or row["signal_artifact_status"] != "published"
+        or row["factor_artifact_status"] != "published"
+        or row["signal_count"] != len(signal_views)
+        or row["effective_start"] > evaluation_start
+        or not _is_hash(row["cache_key"])
+    ):
+        _fail(
+            "v023_signal_materialization_invalid",
+            "Suite Signal materialization is not exact, complete, and published",
+        )
+    return V023SignalMaterializationPin(
+        artifact_id=row["signal_materialization_artifact_id"],
+        cache_key=row["cache_key"],
+        signal_count=row["signal_count"],
+    )
 
 
 def _load_runtime_payload_pins(

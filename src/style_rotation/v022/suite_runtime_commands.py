@@ -1885,6 +1885,17 @@ def _write_runtime_plan(
         DependencyInput(facts.research_suite_artifact_id, "research_suite", 0),
         DependencyInput(facts.execution_data_context_artifact_id, "execution_data_context", 1),
         DependencyInput(facts.catalog_release_artifact_id, "catalog_release", 2),
+        *(
+            (
+                DependencyInput(
+                    facts.v023_signal_materialization.artifact_id,
+                    "v023_signal_materialization",
+                    0,
+                ),
+            )
+            if facts.v023_signal_materialization is not None
+            else ()
+        ),
         *tuple(
             DependencyInput(artifact_id, "portfolio_evaluation_data_context", ordinal)
             for ordinal, (artifact_id, _context_ordinal) in enumerate(context_artifacts)
@@ -1908,6 +1919,16 @@ def _write_runtime_plan(
         ),
         "evaluation_cohort_fingerprint": facts.evaluation_cohort_fingerprint,
         "evaluation_cohort_research_tier": facts.evaluation_cohort_research_tier,
+        "v023_signal_materialization_artifact_id": (
+            str(facts.v023_signal_materialization.artifact_id)
+            if facts.v023_signal_materialization is not None
+            else None
+        ),
+        "v023_signal_materialization_cache_key": (
+            facts.v023_signal_materialization.cache_key
+            if facts.v023_signal_materialization is not None
+            else None
+        ),
         "work": [
             {
                 "occurrence_kind": item.occurrence_kind,
@@ -1933,6 +1954,7 @@ def _write_runtime_plan(
                   portfolio_cell_payload_contract_version_id,
                   physical_encoding_version_id,contract_version,requested_range,
                   effective_range,executor_version,environment_fingerprint,
+                  v023_signal_materialization_artifact_id,
                   strategy_target_work_count,defense_decision_work_count,
                   sleeve_merge_work_count,portfolio_cell_work_count,total_work_count,
                   plan_fingerprint,artifact_semantic_fingerprint
@@ -1940,7 +1962,7 @@ def _write_runtime_plan(
                   :id,:artifact,:binding,:suite,:graph,:catalog,:run,:context,
                   :strategy_contract,:defense_contract,:merge_contract,:cell_contract,
                   :encoding,:contract,CAST(:requested AS jsonb),CAST(:effective AS jsonb),
-                  :executor,:environment,:strategy_count,:defense_count,:merge_count,
+                  :executor,:environment,:v023_signal,:strategy_count,:defense_count,:merge_count,
                   :cell_count,:total,:fingerprint,:artifact_fingerprint
                 )
                 """
@@ -1964,6 +1986,11 @@ def _write_runtime_plan(
                 "effective": _json(facts.effective_range),
                 "executor": request.executor_version,
                 "environment": request.environment_fingerprint,
+                "v023_signal": (
+                    facts.v023_signal_materialization.artifact_id
+                    if facts.v023_signal_materialization is not None
+                    else None
+                ),
                 "strategy_count": preflight.strategy_target_work_count,
                 "defense_count": preflight.defense_decision_work_count,
                 "merge_count": preflight.sleeve_merge_work_count,
