@@ -5,7 +5,7 @@ import json
 import uuid
 from dataclasses import dataclass
 from functools import partial
-from typing import Literal, cast
+from typing import Any, Literal, cast
 
 from sqlalchemy import Engine, text
 from sqlalchemy.engine import Connection
@@ -44,6 +44,12 @@ from style_rotation.v022.graph import (
     strategy_branch_identity_document,
     strategy_required_instrument_types,
 )
+from style_rotation.v023.aggregation_v2 import (
+    AggregationV2CompileRequest,
+    CompiledAggregationV2,
+    compile_aggregation_v2,
+    publish_compiled_aggregation_v2,
+)
 from style_rotation.v023.factor_library_api import (
     FeaturePackCompileRequest,
     compile_feature_pack_request,
@@ -75,6 +81,13 @@ class CompileOutcome:
     execution_data_context_fingerprint: str | None = None
     execution_data_context_reused: bool | None = None
     defense_execution_contexts: tuple[DefenseExecutionContextPublication, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class _AggregationV2MemberPublication:
+    member_ordinal: int
+    compiled: CompiledAggregationV2
+    publication: PublicationResult
 
 
 class GraphCompilerService:
@@ -366,6 +379,9 @@ class GraphCompilerService:
         service = ArtifactService(self._engine)
         v023_selection_artifact_id: uuid.UUID | None = None
         v023_signal_view_artifact_ids: list[uuid.UUID] = []
+        v023_aggregation_v2_publications: dict[
+            str, tuple[_AggregationV2MemberPublication, ...]
+        ] = {}
         if intent.v023_feature_selection is not None:
             selection = intent.v023_feature_selection
             selection_request = FeaturePackCompileRequest(
@@ -411,6 +427,59 @@ class GraphCompilerService:
                     feature_selection_request=selection_request,
                 )
                 v023_signal_view_artifact_ids.append(publication.artifact_id)
+            for instance in compiled.aggregation_instances:
+                if instance.feature_schema_document is None:
+                    continue
+                axes = (
+                    tuple(
+                        (
+                            member.ordinal,
+                            member.target_key,
+                            member.training_preset_key,
+                        )
+                        for member in instance.ensemble_members
+                    )
+                    if instance.ensemble_members
+                    else ((0, instance.target_key, instance.training_preset_key),)
+                )
+                members: list[_AggregationV2MemberPublication] = []
+                for ordinal, target_key, training_preset_key in axes:
+                    if target_key is None or training_preset_key is None:
+                        raise ValueError(
+                            "v0.23 supervised Aggregation requires exact target and "
+                            "training preset axes"
+                        )
+                    aggregation_request = AggregationV2CompileRequest(
+                        asset_type=selection.asset_type,
+                        family_key=cast(Any, instance.family_key),
+                        target_key=cast(Any, target_key),
+                        training_preset_key=training_preset_key,
+                    )
+                    reproduced_aggregation = compile_aggregation_v2(
+                        aggregation_request,
+                        feature_selection_request=selection_request,
+                    )
+                    aggregation_publication = publish_compiled_aggregation_v2(
+                        self._engine,
+                        aggregation_request,
+                        feature_selection_request=selection_request,
+                    )
+                    members.append(
+                        _AggregationV2MemberPublication(
+                            member_ordinal=ordinal,
+                            compiled=reproduced_aggregation,
+                            publication=aggregation_publication,
+                        )
+                    )
+                if tuple(item.member_ordinal for item in members) != tuple(
+                    range(len(members))
+                ):
+                    raise ValueError(
+                        "v0.23 supervised Aggregation members are not contiguous"
+                    )
+                v023_aggregation_v2_publications[instance.instance_key] = tuple(
+                    members
+                )
         recipe_artifact_ids: dict[str, uuid.UUID] = {}
         feature_schema_publications: dict[str, PublicationResult] = {}
         ensemble_spec_publications: dict[str, PublicationResult] = {}
@@ -537,6 +606,18 @@ class GraphCompilerService:
             for ordinal, artifact_id in enumerate(v023_signal_view_artifact_ids)
         )
         dependencies.extend(
+            DependencyInput(
+                member.publication.artifact_id,
+                "v023_compiled_aggregation_v2",
+                ordinal,
+            )
+            for ordinal, member in enumerate(
+                member
+                for instance_key in sorted(v023_aggregation_v2_publications)
+                for member in v023_aggregation_v2_publications[instance_key]
+            )
+        )
+        dependencies.extend(
             DependencyInput(artifact_id, "aggregation_recipe", ordinal)
             for ordinal, artifact_id in enumerate(
                 recipe_artifact_ids[key] for key in sorted(recipe_artifact_ids)
@@ -594,6 +675,9 @@ class GraphCompilerService:
                 recipe_artifact_ids=recipe_artifact_ids,
                 feature_schema_publications=feature_schema_publications,
                 ensemble_spec_publications=ensemble_spec_publications,
+                v023_aggregation_v2_publications=(
+                    v023_aggregation_v2_publications
+                ),
             ),
         )
         with self._engine.connect() as connection:
@@ -781,6 +865,9 @@ class GraphCompilerService:
         recipe_artifact_ids: dict[str, uuid.UUID],
         feature_schema_publications: dict[str, PublicationResult],
         ensemble_spec_publications: dict[str, PublicationResult],
+        v023_aggregation_v2_publications: dict[
+            str, tuple[_AggregationV2MemberPublication, ...]
+        ],
     ) -> None:
         graph_id = uuid.uuid4()
         connection.execute(
@@ -931,6 +1018,52 @@ class GraphCompilerService:
                         "instance": instance_id,
                         "ordinal": ordinal,
                         "occurrence": occurrence_ids[occurrence_key],
+                    },
+                )
+            for v2_member in v023_aggregation_v2_publications.get(
+                instance.instance_key, ()
+            ):
+                binding_id = uuid.uuid5(
+                    uuid.NAMESPACE_URL,
+                    f"bird:v0.23:compiled-aggregation-v2-binding:{instance_id}:"
+                    f"{v2_member.member_ordinal}",
+                )
+                connection.execute(
+                    text(
+                        """
+                        INSERT INTO workspace.v023_compiled_aggregation_v2_binding (
+                          compiled_aggregation_v2_binding_id,
+                          compiled_research_graph_id,
+                          compiled_aggregation_instance_id,member_ordinal,
+                          compiled_aggregation_v2_artifact_id,
+                          aggregation_fingerprint,feature_selection_fingerprint,
+                          ordered_definition_count,aggregation_document
+                        ) VALUES (
+                          :id,:graph,:instance,:ordinal,:artifact,
+                          :aggregation_fingerprint,:selection_fingerprint,
+                          :definition_count,CAST(:document AS jsonb)
+                        )
+                        """
+                    ),
+                    {
+                        "id": binding_id,
+                        "graph": graph_id,
+                        "instance": instance_id,
+                        "ordinal": v2_member.member_ordinal,
+                        "artifact": v2_member.publication.artifact_id,
+                        "aggregation_fingerprint": (
+                            v2_member.compiled.aggregation_fingerprint
+                        ),
+                        "selection_fingerprint": (
+                            v2_member.compiled.feature_selection_fingerprint
+                        ),
+                        "definition_count": len(
+                            v2_member.compiled.ordered_definition_ids
+                        ),
+                        "document": json.dumps(
+                            v2_member.compiled.model_dump(mode="json"),
+                            sort_keys=True,
+                        ),
                     },
                 )
             if instance.recipe_document is not None:

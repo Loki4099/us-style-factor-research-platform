@@ -2239,7 +2239,10 @@ def _write_aggregation_runs(
                 f"bird:v0.22:aggregation-run:{blueprint.execution_fingerprint}",
             )
             ordered_inputs: list[tuple[str, int, Any]] = []
-            if facts.v023_signal_materialization is None:
+            if (
+                facts.v023_signal_materialization is None
+                and not aggregation.v023_members
+            ):
                 for compiled_input in sorted(
                     aggregation.inputs, key=lambda item: item.ordinal
                 ):
@@ -2277,6 +2280,27 @@ def _write_aggregation_runs(
                         "v023_signal_materialization",
                         len(dependency_items),
                     )
+                )
+            if aggregation.v023_members:
+                if facts.v023_factor_materialization is None:
+                    raise ValueError(
+                        "Aggregation v2 lacks its pinned Factor materialization"
+                    )
+                dependency_items.append(
+                    DependencyInput(
+                        facts.v023_factor_materialization.artifact_id,
+                        "v023_factor_materialization",
+                        len(dependency_items),
+                    )
+                )
+                v2_dependency_ordinal = len(dependency_items)
+                dependency_items.extend(
+                    DependencyInput(
+                        member.artifact_id,
+                        "v023_compiled_aggregation_v2",
+                        v2_dependency_ordinal + ordinal,
+                    )
+                    for ordinal, member in enumerate(aggregation.v023_members)
                 )
             if aggregation.execution_mode == "supervised":
                 if aggregation.ensemble_spec_id is not None:
@@ -2347,6 +2371,26 @@ def _write_aggregation_runs(
                     if facts.v023_signal_materialization is not None
                     else None
                 ),
+                "v023_factor_materialization_artifact_id": (
+                    str(facts.v023_factor_materialization.artifact_id)
+                    if aggregation.v023_members
+                    and facts.v023_factor_materialization is not None
+                    else None
+                ),
+                "v023_factor_materialization_cache_key": (
+                    facts.v023_factor_materialization.cache_key
+                    if aggregation.v023_members
+                    and facts.v023_factor_materialization is not None
+                    else None
+                ),
+                "v023_aggregation_v2_members": [
+                    {
+                        "member_ordinal": member.member_ordinal,
+                        "artifact_id": str(member.artifact_id),
+                        "aggregation_fingerprint": member.aggregation_fingerprint,
+                    }
+                    for member in aggregation.v023_members
+                ],
                 "inputs": [
                     {
                         "slot_key": slot,
