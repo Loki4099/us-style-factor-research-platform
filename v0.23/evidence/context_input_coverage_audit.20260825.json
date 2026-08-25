@@ -1,0 +1,34 @@
+{
+  "schema_version": "v0.23.context_input_coverage_audit.v1",
+  "recorded_at": "2026-08-25",
+  "status": "incomplete",
+  "frozen_context_definition_count": 19,
+  "runnable_definition_count": 15,
+  "blocked_definition_count": 4,
+  "available_formal_inputs": [
+    "SPY.close_adj",
+    "SPY.close_raw",
+    "SPY.volume_provider_split_normalized",
+    "RSP.close_adj",
+    "FRED.DGS3MO",
+    "eligible_universe.close_adj",
+    "eligible_universe.log_return_1d"
+  ],
+  "missing_formal_inputs": [
+    "VIX.close_raw",
+    "FRED.DGS10",
+    "FRED.DGS2"
+  ],
+  "blocked_definitions": {
+    "context.VIX_LOG_LEVEL": ["VIX.close_raw"],
+    "context.VIX_RV21_VARIANCE_GAP": ["VIX.close_raw"],
+    "context.YC_10Y3M_SLOPE": ["FRED.DGS10"],
+    "context.YC_10Y2Y_SLOPE": ["FRED.DGS10", "FRED.DGS2"]
+  },
+  "publication_decision": "do_not_publish_the_19_context_pack_as_fully_runnable_until_the_three_missing_series_are_versioned_and_imported",
+  "forbidden_fallbacks": [
+    "do_not_replace_VIX_with_realized_volatility",
+    "do_not_replace_DGS10_or_DGS2_with_DGS3MO",
+    "do_not_zero_fill_missing_reference_series"
+  ]
+}
