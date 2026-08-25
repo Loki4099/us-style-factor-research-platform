@@ -30,6 +30,7 @@ from style_rotation.v022.graph import (
     StrategySpec,
     compile_intent,
 )
+from style_rotation.v023.feature_packs import compile_feature_pack_selection
 
 HASH_A = "a" * 64
 HASH_B = "b" * 64
@@ -174,6 +175,25 @@ def test_three_processing_nodes_expand_to_a_stable_human_defined_graph() -> None
         "defense_key",
         "defense_version_id",
     }
+
+
+def test_v023_factor_selection_is_part_of_compiled_graph_identity() -> None:
+    catalog = _catalog()
+    baseline = compile_intent(_intent(), catalog)
+    selection = compile_feature_pack_selection(
+        ("core_technical_28",),
+        asset_type="etf",
+    )
+
+    compiled = compile_intent(
+        _intent(v023_feature_selection=selection),
+        catalog,
+    )
+
+    assert compiled.graph_fingerprint != baseline.graph_fingerprint
+    assert compiled.normalized_graph["v023_feature_selection"] == selection.model_dump(
+        mode="json"
+    )
 
 
 def test_legacy_defense_normalized_graph_fingerprint_is_frozen() -> None:

@@ -44,6 +44,11 @@ from style_rotation.v022.graph import (
     strategy_branch_identity_document,
     strategy_required_instrument_types,
 )
+from style_rotation.v023.factor_library_api import (
+    FeaturePackCompileRequest,
+    compile_feature_pack_request,
+)
+from style_rotation.v023.publication import publish_compiled_feature_selection
 
 
 @dataclass(frozen=True, slots=True)
@@ -297,6 +302,7 @@ class GraphCompilerService:
                     intent,
                     asset_context_snapshot if execution_context_requested else None,
                 )
+                _validate_v023_selection_context(intent, asset_context_snapshot)
             except ValueError as error:
                 context_preflight_error = error
         try:
@@ -354,6 +360,24 @@ class GraphCompilerService:
                 )
             raise
         service = ArtifactService(self._engine)
+        v023_selection_publication: PublicationResult | None = None
+        if intent.v023_feature_selection is not None:
+            selection = intent.v023_feature_selection
+            selection_request = FeaturePackCompileRequest(
+                asset_type=selection.asset_type,
+                pack_keys=selection.selected_pack_keys,
+                explicit_definition_ids=selection.explicit_definition_ids,
+                broadcast_context=selection.context_broadcast_policy is not None,
+            )
+            reproduced_selection = compile_feature_pack_request(selection_request)
+            if reproduced_selection.selection_fingerprint != selection.selection_fingerprint:
+                raise ValueError(
+                    "Published v0.23 Factor Selection does not reproduce the Draft"
+                )
+            v023_selection_publication = publish_compiled_feature_selection(
+                self._engine,
+                selection_request,
+            )
         recipe_artifact_ids: dict[str, uuid.UUID] = {}
         feature_schema_publications: dict[str, PublicationResult] = {}
         ensemble_spec_publications: dict[str, PublicationResult] = {}
@@ -467,6 +491,14 @@ class GraphCompilerService:
         dependencies = [
             DependencyInput(cast(uuid.UUID, release_artifact_id), "catalog_release", 0)
         ]
+        if v023_selection_publication is not None:
+            dependencies.append(
+                DependencyInput(
+                    v023_selection_publication.artifact_id,
+                    "v023_feature_selection",
+                    0,
+                )
+            )
         dependencies.extend(
             DependencyInput(artifact_id, "aggregation_recipe", ordinal)
             for ordinal, artifact_id in enumerate(
@@ -699,6 +731,7 @@ class GraphCompilerService:
             execution_context.reused if execution_context is not None else None,
             tuple(defense_contexts),
         )
+
 
     def _write_graph(
         self,
@@ -2000,3 +2033,42 @@ def _node_stage(value: int) -> Literal[1, 2, 3]:
     if value not in {1, 2, 3}:
         raise ValueError(f"Invalid Processing Node stage: {value}")
     return cast(Literal[1, 2, 3], value)
+
+
+def _validate_v023_selection_context(
+    intent: DraftIntent,
+    asset_context_snapshot: AssetContextSnapshot | None,
+) -> None:
+    selection = intent.v023_feature_selection
+    if selection is None:
+        return
+    if asset_context_snapshot is None:
+        raise ValueError(
+            "v023_feature_selection_requires_asset_context: freeze the candidate universe"
+        )
+    expected = (
+        "stock"
+        if asset_context_snapshot.selection_group == "stock"
+        else "etf"
+        if asset_context_snapshot.selection_group == "fund"
+        else None
+    )
+    if expected is None:
+        instruments = {
+            item.instrument_type.casefold()
+            for item in asset_context_snapshot.members
+        }
+        if instruments and all(
+            "etf" in item or "etp" in item for item in instruments
+        ):
+            expected = "etf"
+        elif instruments and all(
+            "stock" in item or "equity" in item or "adr" in item
+            for item in instruments
+        ):
+            expected = "stock"
+    if expected is None or selection.asset_type != expected:
+        raise ValueError(
+            "v023_feature_selection_asset_context_mismatch: saved Factors do not "
+            "match the frozen candidate universe"
+        )

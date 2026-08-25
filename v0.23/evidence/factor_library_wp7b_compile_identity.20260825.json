@@ -1,0 +1,33 @@
+{
+  "schema_version": "v0.23.factor_library_wp7b_compile_identity.v1",
+  "status": "passed",
+  "scope": "saved v0.23 factor selection enters immutable DraftIntent and compiled graph identity",
+  "contracts": {
+    "draft_bridge": "GraphDraft saved ordered selection is validated as CompiledFeaturePackSelection and copied into DraftIntent",
+    "graph_identity": "full ordered selection document participates in normalized graph and graph fingerprint",
+    "asset_context": "selection is rejected when it has no frozen asset context or conflicts with the frozen stock/ETF group",
+    "lineage": "compiled graph depends on the immutable v023_compiled_feature_selection artifact",
+    "cache_safety": "different ordered factor selections cannot reuse one compiled graph fingerprint"
+  },
+  "verification": {
+    "pytest": {
+      "passed": 52,
+      "failed": 0,
+      "targets": [
+        "tests/unit/test_v022_graph_compiler.py",
+        "tests/unit/test_v022_workspace_view.py",
+        "tests/unit/test_v023_factor_library_api.py",
+        "tests/unit/test_v022_execution_context.py"
+      ]
+    },
+    "ruff": "passed",
+    "mypy": "passed",
+    "python_compile": "passed",
+    "git_diff_check": "passed"
+  },
+  "non_claims": [
+    "This evidence does not claim v0.23 factor payload materialization is connected to Suite execution.",
+    "This evidence does not claim weekly/monthly backtest or result/export E2E completion."
+  ],
+  "next_scope": "bind the exact ordered selection to selected-output materialization, durable cold/warm reuse and Suite aggregation consumption"
+}

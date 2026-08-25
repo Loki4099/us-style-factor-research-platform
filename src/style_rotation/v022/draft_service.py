@@ -39,6 +39,7 @@ from style_rotation.v023.factor_library_api import (
     FeaturePackCompileRequest,
     compile_feature_pack_request,
 )
+from style_rotation.v023.feature_packs import CompiledFeaturePackSelection
 
 
 class GraphDraftRevisionConflict(RuntimeError):
@@ -1722,6 +1723,12 @@ class GraphDraftService:
                     ),
                 )
             )
+        raw_v023_selection = snapshot.intent.get("v023_feature_selection")
+        v023_selection = (
+            CompiledFeaturePackSelection.model_validate(raw_v023_selection)
+            if raw_v023_selection is not None
+            else None
+        )
         return DraftIntent(
             catalog_release_fingerprint=release_fingerprint,
             asset_context_fingerprint=asset_context_fingerprint,
@@ -1744,6 +1751,7 @@ class GraphDraftService:
                 )
             ),
             defense_keys=tuple(snapshot.intent["defense_keys"]),
+            v023_feature_selection=v023_selection,
         )
 
     @staticmethod

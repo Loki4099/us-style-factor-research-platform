@@ -14,6 +14,7 @@ from style_rotation.v022.trainable_ensemble import (
     TrainableEnsembleMemberSpec,
     compile_trainable_ensemble_spec,
 )
+from style_rotation.v023.feature_packs import CompiledFeaturePackSelection
 
 Stage = Literal[0, 1, 2, 3]
 
@@ -130,6 +131,7 @@ class DraftIntent(StrictModel):
     strategy_keys: tuple[Key, ...] = Field(min_length=1)
     strategy_parameter_preset_keys: tuple[tuple[Key, tuple[Key, ...]], ...] = ()
     defense_keys: tuple[Key | Literal["none"], ...] = ("none",)
+    v023_feature_selection: CompiledFeaturePackSelection | None = None
 
     @model_validator(mode="after")
     def validate_identity(self) -> DraftIntent:
@@ -147,6 +149,13 @@ class DraftIntent(StrictModel):
         for strategy_key, preset_keys in self.strategy_parameter_preset_keys:
             _unique(f"strategy parameter preset for {strategy_key}", preset_keys)
         _unique("defense", self.defense_keys)
+        if self.v023_feature_selection is not None:
+            if not self.v023_feature_selection.ordered_definition_ids:
+                raise ValueError("v0.23 Factor Selection cannot be empty")
+            if len(self.v023_feature_selection.ordered_definition_ids) != len(
+                self.v023_feature_selection.ordered_stage3_occurrences
+            ):
+                raise ValueError("v0.23 Factor Selection occurrence closure is incomplete")
         return self
 
 
@@ -712,6 +721,15 @@ def _normalized_graph(
         "asset_context_fingerprint": intent.asset_context_fingerprint,
         "resolved_data_binding_fingerprint": intent.resolved_data_binding_fingerprint,
         "frequency": intent.frequency,
+        **(
+            {
+                "v023_feature_selection": intent.v023_feature_selection.model_dump(
+                    mode="json"
+                )
+            }
+            if intent.v023_feature_selection is not None
+            else {}
+        ),
         "occurrences": [item.__dict__ if hasattr(item, "__dict__") else {
             "feature_key": item.feature_key,
             "feature_version_id": item.feature_version_id,
