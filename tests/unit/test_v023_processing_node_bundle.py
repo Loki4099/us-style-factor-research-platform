@@ -10,7 +10,7 @@ import pytest
 from style_rotation.experiment.diagnostics.contracts import (
     load_processing_diagnostic_policy,
 )
-from style_rotation.v023.processing_node_bundle import (
+from style_rotation.experiment.diagnostics.node_bundle import (
     ProcessingNodeBundleRequest,
     bundle_coverage,
     load_processing_node_values,
