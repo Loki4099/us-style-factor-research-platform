@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from style_rotation.v023.construction_index import build_construction_index
+from style_rotation.factor.construction_index import build_construction_index
 
 
 def test_construction_index_covers_every_definition_and_ast() -> None:

@@ -8,8 +8,8 @@ from functools import partial
 from sqlalchemy import Engine, text
 from sqlalchemy.engine import Connection
 
+from style_rotation.factor.construction_index import ConstructionIndex, construction_index
 from style_rotation.lineage.service import ArtifactService, DependencyInput
-from style_rotation.v023.construction_index import ConstructionIndex, construction_index
 
 
 @dataclass(frozen=True, slots=True)

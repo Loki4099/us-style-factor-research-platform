@@ -9,13 +9,13 @@ from uuid import UUID
 import pandas as pd
 from sqlalchemy import create_engine
 
+from style_rotation.factor.construction_index import construction_index
 from style_rotation.factor.feature_packs import compile_feature_pack_selection
 from style_rotation.signal.views import (
     CrossSectionalRankStep,
     SignalViewCompileRequest,
     compile_signal_view,
 )
-from style_rotation.v023.construction_index import construction_index
 from style_rotation.v023.context_input_adapter import ContextInputBatch
 from style_rotation.v023.factor_materialization import (
     ContextMaterializationBindings,

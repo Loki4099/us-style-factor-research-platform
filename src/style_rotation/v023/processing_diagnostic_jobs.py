@@ -9,8 +9,8 @@ from typing import Literal, cast
 from sqlalchemy import Engine, text
 
 from style_rotation.core.canonical import sha256_hexdigest
+from style_rotation.factor.construction_index import construction_entry
 from style_rotation.factor.library_api import FactorConstructionGraph
-from style_rotation.v023.construction_index import construction_entry
 from style_rotation.v023.processing_diagnostic_contracts import (
     DiagnosticAvailability,
     DiagnosticJobState,

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from style_rotation.v023.construction_index import construction_index
-from style_rotation.v023.construction_publication import construction_snapshot_document
+from style_rotation.factor.construction_index import construction_index
+from style_rotation.factor.construction_publication import construction_snapshot_document
 
 
 def test_construction_snapshot_document_is_complete_and_stable() -> None:

@@ -17,8 +17,8 @@ from sqlalchemy import Engine, bindparam, text
 from sqlalchemy.exc import SQLAlchemyError
 
 from style_rotation.core.canonical import sha256_hexdigest
+from style_rotation.factor.construction_index import construction_entry, construction_index
 from style_rotation.factor.library_catalog import AssetType, build_factor_library_manifest
-from style_rotation.v023.construction_index import construction_entry, construction_index
 from style_rotation.v023.context_input_adapter import (
     ContextInputBatch,
     ContextMarketBinding,

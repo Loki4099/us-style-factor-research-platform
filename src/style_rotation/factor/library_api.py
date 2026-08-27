@@ -579,7 +579,7 @@ def factor_construction_graph(definition_id: str) -> FactorConstructionGraph:
     Keeping this public function preserves the v0.23 API while making the index
     the sole resolver used by HTTP, materialization and diagnostic callers.
     """
-    from style_rotation.v023.construction_index import construction_entry
+    from style_rotation.factor.construction_index import construction_entry
 
     return construction_entry(definition_id).graph
 
