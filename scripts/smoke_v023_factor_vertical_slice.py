@@ -14,8 +14,8 @@ from sqlalchemy import text
 
 from style_rotation.factor.expression_runtime import ExpressionRuntime
 from style_rotation.factor.library_catalog import build_factor_library_manifest
+from style_rotation.factor.market_input_adapter import load_market_input_batch
 from style_rotation.persistence.session import create_postgres_engine
-from style_rotation.v023.market_input_adapter import load_market_input_batch
 
 DEFAULT_DATASET = UUID("e844cea7-56ee-5c1d-a729-009ce4c132ab")
 DEFAULT_OUTPUT = Path("v0.23/evidence/factor_library_vertical_slice.v0.23.0.json")

@@ -18,15 +18,19 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.factor.construction_index import construction_entry, construction_index
-from style_rotation.factor.expression_runtime import EvaluationStats, ExpressionRuntime
-from style_rotation.factor.library_catalog import AssetType, build_factor_library_manifest
-from style_rotation.v023.context_input_adapter import (
+from style_rotation.factor.context_input_adapter import (
     ContextInputBatch,
     ContextMarketBinding,
     ContextRateBinding,
     load_context_input_batch,
 )
-from style_rotation.v023.market_input_adapter import MarketInputBatch, load_market_input_batch
+from style_rotation.factor.expression_runtime import EvaluationStats, ExpressionRuntime
+from style_rotation.factor.library_catalog import AssetType, build_factor_library_manifest
+from style_rotation.factor.market_input_adapter import MarketInputBatch, load_market_input_batch
+from style_rotation.factor.reference_input_adapter import (
+    ReferenceMarketBinding,
+    load_reference_market_inputs,
+)
 from style_rotation.v023.processing_diagnostic_contracts import (
     load_processing_diagnostic_policy,
 )
@@ -37,10 +41,6 @@ from style_rotation.v023.processing_node_bundle import (
     load_processing_node_bundle,
     missing_bundle_nodes,
     write_processing_node_bundle,
-)
-from style_rotation.v023.reference_input_adapter import (
-    ReferenceMarketBinding,
-    load_reference_market_inputs,
 )
 
 

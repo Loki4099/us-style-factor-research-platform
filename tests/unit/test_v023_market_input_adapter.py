@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from style_rotation.v023.market_input_adapter import (
+from style_rotation.factor.market_input_adapter import (
     MarketInputBatch,
     qlib_adjusted_volume,
 )

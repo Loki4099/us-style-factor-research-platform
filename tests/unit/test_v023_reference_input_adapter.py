@@ -5,7 +5,7 @@ from uuid import UUID
 import pandas as pd
 import pytest
 
-from style_rotation.v023.reference_input_adapter import ReferenceMarketBinding
+from style_rotation.factor.reference_input_adapter import ReferenceMarketBinding
 
 
 def test_reference_market_binding_rejects_unscoped_or_unknown_fields() -> None:
@@ -18,11 +18,11 @@ def test_reference_market_binding_rejects_unscoped_or_unknown_fields() -> None:
 def test_xs_materialization_accepts_explicit_reference_revision(tmp_path) -> None:
     from sqlalchemy import create_engine
 
+    from style_rotation.factor.market_input_adapter import MarketInputBatch
     from style_rotation.v023.factor_materialization import (
         FactorMaterializationRequest,
         FactorMaterializationService,
     )
-    from style_rotation.v023.market_input_adapter import MarketInputBatch
 
     sessions = pd.date_range("2006-01-02", periods=400, freq="B")
     rows = []

@@ -10,13 +10,14 @@ import pandas as pd
 from sqlalchemy import create_engine
 
 from style_rotation.factor.construction_index import construction_index
+from style_rotation.factor.context_input_adapter import ContextInputBatch
 from style_rotation.factor.feature_packs import compile_feature_pack_selection
+from style_rotation.factor.market_input_adapter import MarketInputBatch
 from style_rotation.signal.views import (
     CrossSectionalRankStep,
     SignalViewCompileRequest,
     compile_signal_view,
 )
-from style_rotation.v023.context_input_adapter import ContextInputBatch
 from style_rotation.v023.factor_materialization import (
     ContextMaterializationBindings,
     FactorMaterializationRequest,
@@ -31,7 +32,6 @@ from style_rotation.v023.factor_payload_adapter import (
     load_ordered_factor_panel,
 )
 from style_rotation.v023.graph_factor_materialization import _combine_axis_materializations
-from style_rotation.v023.market_input_adapter import MarketInputBatch
 from style_rotation.v023.signal_view_materialization import (
     SignalViewMaterializationService,
     _signal_materialization_dependencies,

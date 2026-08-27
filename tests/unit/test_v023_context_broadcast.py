@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from style_rotation.v023.context_broadcast import broadcast_context_to_asset_panel
+from style_rotation.factor.context_broadcast import broadcast_context_to_asset_panel
 
 
 def _series() -> pd.Series:

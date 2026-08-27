@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 from sqlalchemy import Engine, text
 
-from style_rotation.v023.reference_input_adapter import REFERENCE_MARKET_FIELDS
+from style_rotation.factor.reference_input_adapter import REFERENCE_MARKET_FIELDS
 
 
 @dataclass(frozen=True, slots=True)

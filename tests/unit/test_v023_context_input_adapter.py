@@ -3,7 +3,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from style_rotation.v023.context_input_adapter import _context_series, _eligible_panel
+from style_rotation.factor.context_input_adapter import _context_series, _eligible_panel
 
 
 def test_context_series_aligns_sparse_reference_data_to_sessions() -> None:

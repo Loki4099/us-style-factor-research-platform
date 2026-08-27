@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from style_rotation.v023.context_input_audit import audit_context_inputs
+from style_rotation.factor.context_input_audit import audit_context_inputs
 
 
 def test_formal_environment_without_vix_and_long_rates_reports_exact_four_blockers() -> None:
