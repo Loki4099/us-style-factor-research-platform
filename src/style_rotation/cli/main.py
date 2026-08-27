@@ -16,6 +16,11 @@ from typing import NoReturn
 from sqlalchemy import Engine, text
 
 from style_rotation import __version__
+from style_rotation.aggregation.contracts import (
+    AggregationV2CompileRequest,
+    publish_aggregation_v2_catalog,
+    publish_compiled_aggregation_v2,
+)
 from style_rotation.api.actor_context import TrustedLocalActorContext, require_actor_role
 from style_rotation.architecture import DOMAIN_BOUNDARIES
 from style_rotation.catalog.asset_registry import publish_asset_identities, publish_asset_registry
@@ -149,11 +154,6 @@ from style_rotation.v022.operations_slo import OperationsReadinessService
 from style_rotation.v022.payload_runtime import LocalPayloadObjectStore
 from style_rotation.v022.recovery_drill import RestoreDrillService, RollbackDrillService
 from style_rotation.v022.release_control import ReleaseControlService, TransitionTarget
-from style_rotation.v023.aggregation_v2 import (
-    AggregationV2CompileRequest,
-    publish_aggregation_v2_catalog,
-    publish_compiled_aggregation_v2,
-)
 from style_rotation.v023.context_reference_assets import publish_context_reference_assets
 from style_rotation.v023.daily_refresh import RefreshScopeSnapshot, plan_incremental_refresh
 from style_rotation.v023.daily_refresh_contracts import load_daily_refresh_policy

@@ -12,6 +12,7 @@ from sqlalchemy import Engine, text
 
 import style_rotation.v022.draft_service as draft_service_module
 import style_rotation.workspace.context as workspace_context
+from style_rotation.aggregation.contracts import publish_aggregation_v2_catalog
 from style_rotation.api.app import create_app
 from style_rotation.api.query import ArtifactQueryService
 from style_rotation.catalog.asset_registry import (
@@ -83,7 +84,6 @@ from style_rotation.v022.shadow_plan import (
     ShadowRepresentative,
 )
 from style_rotation.v022.workspace_view import GraphWorkspacePreviewService
-from style_rotation.v023.aggregation_v2 import publish_aggregation_v2_catalog
 from style_rotation.v023.publication import publish_factor_library_and_packs
 from style_rotation.workspace.context import ActiveV022WorkspaceIdentity
 

@@ -10,6 +10,12 @@ from typing import Any, Literal, cast
 from sqlalchemy import Engine, text
 from sqlalchemy.engine import Connection
 
+from style_rotation.aggregation.contracts import (
+    AggregationV2CompileRequest,
+    CompiledAggregationV2,
+    compile_aggregation_v2,
+    publish_compiled_aggregation_v2,
+)
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.lineage.service import (
     ArtifactService,
@@ -46,12 +52,6 @@ from style_rotation.v022.graph import (
 )
 from style_rotation.v022.graph import (
     CurrentResearchDraftIntent as DraftIntent,
-)
-from style_rotation.v023.aggregation_v2 import (
-    AggregationV2CompileRequest,
-    CompiledAggregationV2,
-    compile_aggregation_v2,
-    publish_compiled_aggregation_v2,
 )
 from style_rotation.v023.factor_library_api import (
     FeaturePackCompileRequest,

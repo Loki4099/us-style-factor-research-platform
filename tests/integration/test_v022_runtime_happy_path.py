@@ -13,6 +13,7 @@ import pytest
 from sqlalchemy import Engine, text
 from sqlalchemy.engine import Connection, make_url
 
+from style_rotation.aggregation.contracts import publish_aggregation_v2_catalog
 from style_rotation.api.app import _production_graph_suite_commands
 from style_rotation.api.query import ArtifactQueryService
 from style_rotation.catalog.asset_registry import (
@@ -97,7 +98,6 @@ from style_rotation.v022.suite_launch_batch import (
 )
 from style_rotation.v022.suite_runtime_worker import SuiteRuntimeWorker
 from style_rotation.v022.workspace_view import GraphWorkspacePreviewService
-from style_rotation.v023.aggregation_v2 import publish_aggregation_v2_catalog
 from style_rotation.v023.publication import publish_factor_library_and_packs
 from style_rotation.workspace import context as workspace_context
 from style_rotation.workspace.context import ActiveV022WorkspaceIdentity

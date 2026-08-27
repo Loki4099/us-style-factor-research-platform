@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from style_rotation.v023.aggregation_v2 import (
+from style_rotation.aggregation.contracts import (
     AggregationV2CompileRequest,
     aggregation_v2_catalog_document,
     compile_aggregation_v2,
@@ -35,4 +35,3 @@ def test_full_stock_pack_compiles_to_ordered_fold_local_aggregation() -> None:
     assert len(compiled.ordered_stage3_occurrences) == 196
     assert compiled.model_feature_schema.maximum_inputs == 256
     assert compiled.preprocessing_scope == "train_fold_only"
-

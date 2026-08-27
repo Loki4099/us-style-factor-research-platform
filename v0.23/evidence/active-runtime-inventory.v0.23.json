@@ -1,7 +1,7 @@
 {
   "schema": "v0.23.active-runtime-inventory.v1",
-  "generated_at": "2026-08-27T06:55:50.502962+00:00",
-  "source_commit": "5ca4ce38ef1de8432f56be4c780dbc68c0e128db",
+  "generated_at": "2026-08-27T06:59:38.290315+00:00",
+  "source_commit": "ab7d35a3d23d652f1f865dbb1b17e011e50568d7",
   "scope": {
     "python_root": "src/style_rotation",
     "frontend_root": "frontend/src",
@@ -15,6 +15,7 @@
         "reachable_module_count": 105,
         "reachable_modules": [
           "style_rotation",
+          "style_rotation.aggregation.contracts",
           "style_rotation.api.actor_context",
           "style_rotation.api.app",
           "style_rotation.api.commands",
@@ -101,7 +102,6 @@
           "style_rotation.v022.trainable_aggregation",
           "style_rotation.v022.trainable_ensemble",
           "style_rotation.v022.workspace_view",
-          "style_rotation.v023.aggregation_v2",
           "style_rotation.v023.construction_index",
           "style_rotation.v023.daily_refresh_status",
           "style_rotation.v023.etf_runtime_guard",
@@ -469,6 +469,7 @@
         "reachable_module_count": 149,
         "reachable_modules": [
           "style_rotation",
+          "style_rotation.aggregation.contracts",
           "style_rotation.api.actor_context",
           "style_rotation.architecture",
           "style_rotation.catalog.asset_registry",
@@ -589,7 +590,6 @@
           "style_rotation.v022.shadow_dual_run",
           "style_rotation.v022.shadow_runtime_worker",
           "style_rotation.v022.shadow_v021_replay",
-          "style_rotation.v023.aggregation_v2",
           "style_rotation.v023.construction_index",
           "style_rotation.v023.context_input_adapter",
           "style_rotation.v023.context_reference_assets",
@@ -964,6 +964,7 @@
         "source": "src/style_rotation/cli/v022_suite_worker.py",
         "reachable_module_count": 79,
         "reachable_modules": [
+          "style_rotation.aggregation.contracts",
           "style_rotation.catalog.versioning",
           "style_rotation.cli.v022_suite_worker",
           "style_rotation.config.current_release",
@@ -1026,7 +1027,6 @@
           "style_rotation.v022.trainable_ensemble_diagnostics",
           "style_rotation.v022.tree_trainable_aggregation",
           "style_rotation.v022.xgboost_trainable_aggregation",
-          "style_rotation.v023.aggregation_v2",
           "style_rotation.v023.construction_index",
           "style_rotation.v023.context_input_adapter",
           "style_rotation.v023.expression_runtime",
@@ -1249,6 +1249,7 @@
         "source": "src/style_rotation/cli/v022_product_worker.py",
         "reachable_module_count": 86,
         "reachable_modules": [
+          "style_rotation.aggregation.contracts",
           "style_rotation.catalog.versioning",
           "style_rotation.cli.v022_product_worker",
           "style_rotation.config.current_release",
@@ -1318,7 +1319,6 @@
           "style_rotation.v022.trainable_ensemble_diagnostics",
           "style_rotation.v022.tree_trainable_aggregation",
           "style_rotation.v022.xgboost_trainable_aggregation",
-          "style_rotation.v023.aggregation_v2",
           "style_rotation.v023.construction_index",
           "style_rotation.v023.context_input_adapter",
           "style_rotation.v023.expression_runtime",
@@ -2941,6 +2941,7 @@
     ],
     "reachable_modules": [
       "style_rotation",
+      "style_rotation.aggregation.contracts",
       "style_rotation.api.actor_context",
       "style_rotation.api.app",
       "style_rotation.api.commands",
@@ -3152,7 +3153,6 @@
       "style_rotation.v022.tree_trainable_aggregation",
       "style_rotation.v022.workspace_view",
       "style_rotation.v022.xgboost_trainable_aggregation",
-      "style_rotation.v023.aggregation_v2",
       "style_rotation.v023.construction_index",
       "style_rotation.v023.context_input_adapter",
       "style_rotation.v023.context_reference_assets",
@@ -3206,6 +3206,7 @@
       "style_rotation.workspace.release_gates"
     ],
     "unreachable_candidates": [
+      "style_rotation.aggregation",
       "style_rotation.api",
       "style_rotation.backtest",
       "style_rotation.backtest.calculator",
@@ -3346,6 +3347,13 @@
       "style_rotation": [
         "style_rotation.config.current_release"
       ],
+      "style_rotation.aggregation.contracts": [
+        "style_rotation.core.canonical",
+        "style_rotation.factor.feature_packs",
+        "style_rotation.factor.library_contracts",
+        "style_rotation.lineage.service",
+        "style_rotation.v023.factor_library_api"
+      ],
       "style_rotation.api.actor_context": [],
       "style_rotation.api.app": [
         "style_rotation",
@@ -3455,6 +3463,7 @@
       "style_rotation.catalog.versioning": [],
       "style_rotation.cli.main": [
         "style_rotation",
+        "style_rotation.aggregation.contracts",
         "style_rotation.api.actor_context",
         "style_rotation.architecture",
         "style_rotation.catalog.asset_registry",
@@ -3520,7 +3529,6 @@
         "style_rotation.v022.payload_runtime",
         "style_rotation.v022.recovery_drill",
         "style_rotation.v022.release_control",
-        "style_rotation.v023.aggregation_v2",
         "style_rotation.v023.context_reference_assets",
         "style_rotation.v023.daily_refresh",
         "style_rotation.v023.daily_refresh_contracts",
@@ -4019,6 +4027,7 @@
       "style_rotation.v022.admission": [],
       "style_rotation.v022.aggregation_runtime": [],
       "style_rotation.v022.aggregation_work_runtime": [
+        "style_rotation.aggregation.contracts",
         "style_rotation.core.canonical",
         "style_rotation.lineage.service",
         "style_rotation.v022.aggregation_runtime",
@@ -4027,7 +4036,6 @@
         "style_rotation.v022.model_migration",
         "style_rotation.v022.payload_runtime",
         "style_rotation.v022.runtime_contract",
-        "style_rotation.v023.aggregation_v2",
         "style_rotation.v023.signal_view_materialization"
       ],
       "style_rotation.v022.compact_trainable_ensemble": [
@@ -4037,13 +4045,13 @@
         "style_rotation.v022.trainable_ensemble_diagnostics"
       ],
       "style_rotation.v022.compiler_service": [
+        "style_rotation.aggregation.contracts",
         "style_rotation.core.canonical",
         "style_rotation.lineage.service",
         "style_rotation.signal.views",
         "style_rotation.v022.defense_context",
         "style_rotation.v022.execution_context",
         "style_rotation.v022.graph",
-        "style_rotation.v023.aggregation_v2",
         "style_rotation.v023.factor_library_api",
         "style_rotation.v023.publication"
       ],
@@ -4358,12 +4366,12 @@
         "style_rotation.v022.suite_runtime_planner"
       ],
       "style_rotation.v022.suite_runtime_planner": [
+        "style_rotation.aggregation.contracts",
         "style_rotation.catalog.versioning",
         "style_rotation.config.current_release",
         "style_rotation.core.canonical",
         "style_rotation.v022.dag",
-        "style_rotation.v022.runtime_contract",
-        "style_rotation.v023.aggregation_v2"
+        "style_rotation.v022.runtime_contract"
       ],
       "style_rotation.v022.suite_runtime_worker": [
         "style_rotation.core.canonical",
@@ -4459,13 +4467,6 @@
       "style_rotation.v022.xgboost_trainable_aggregation": [
         "style_rotation.core.canonical",
         "style_rotation.v022.trainable_aggregation"
-      ],
-      "style_rotation.v023.aggregation_v2": [
-        "style_rotation.core.canonical",
-        "style_rotation.factor.feature_packs",
-        "style_rotation.factor.library_contracts",
-        "style_rotation.lineage.service",
-        "style_rotation.v023.factor_library_api"
       ],
       "style_rotation.v023.construction_index": [
         "style_rotation.core.canonical",

@@ -22,6 +22,7 @@ import pyarrow.parquet as pq  # type: ignore[import-untyped]
 from sqlalchemy import Engine, text
 from sqlalchemy.engine import Connection, RowMapping
 
+from style_rotation.aggregation.contracts import CompiledAggregationV2
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.lineage.service import ArtifactService, DependencyInput
 from style_rotation.v022.aggregation_runtime import (
@@ -40,7 +41,6 @@ from style_rotation.v022.runtime_contract import (
     V022RuntimeContractError,
     V022RuntimeDataError,
 )
-from style_rotation.v023.aggregation_v2 import CompiledAggregationV2
 from style_rotation.v023.signal_view_materialization import load_verified_signal_panel
 
 FINAL_SIGNAL_CONTRACT_KEY = "final_signal_numeric"

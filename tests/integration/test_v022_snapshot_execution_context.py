@@ -11,6 +11,7 @@ from sqlalchemy.engine import make_url
 
 import style_rotation.v022.draft_service as draft_service_module
 import style_rotation.workspace.context as workspace_context
+from style_rotation.aggregation.contracts import publish_aggregation_v2_catalog
 from style_rotation.catalog.asset_registry import (
     publish_asset_identities,
     publish_asset_registry,
@@ -37,7 +38,6 @@ from style_rotation.v022.suite_identity import (
     GraphSuiteIdentityService,
 )
 from style_rotation.v022.workspace_view import GraphWorkspacePreviewService
-from style_rotation.v023.aggregation_v2 import publish_aggregation_v2_catalog
 from style_rotation.v023.publication import publish_factor_library_and_packs
 from style_rotation.workspace.context import ActiveV022WorkspaceIdentity
 

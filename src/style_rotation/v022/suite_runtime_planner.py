@@ -10,6 +10,7 @@ from typing import Literal, NoReturn
 from sqlalchemy import Engine, bindparam, text
 from sqlalchemy.engine import Connection, RowMapping
 
+from style_rotation.aggregation.contracts import CompiledAggregationV2
 from style_rotation.catalog.versioning import semantic_version_number
 from style_rotation.config.current_release import current_release_manifest
 from style_rotation.core.canonical import sha256_hexdigest
@@ -18,7 +19,6 @@ from style_rotation.v022.runtime_contract import (
     INTERMEDIATE_NUMERIC_ENCODING_VERSION,
     V022RuntimeContractError,
 )
-from style_rotation.v023.aggregation_v2 import CompiledAggregationV2
 
 CONTRACT_VERSION = "v0.22.0"
 TYPED_WORK_RUNTIME_VERSION = "v022-typed-work-runtime-2"
