@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pandas as pd
 
-from style_rotation.v023.dataset_revision import publish_dataset_revision
-from style_rotation.v023.dataset_revision_quality import assess_dataset_revision
+from style_rotation.data.revision.contracts import publish_dataset_revision
+from style_rotation.data.revision.quality import assess_dataset_revision
 
 
 def _manifest(tmp_path: Path, frame: pd.DataFrame):

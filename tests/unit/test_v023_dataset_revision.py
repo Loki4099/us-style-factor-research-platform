@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from style_rotation.v023.dataset_revision import (
+from style_rotation.data.revision.contracts import (
     publish_dataset_revision,
     resolve_dataset_revision,
     revision_diff,

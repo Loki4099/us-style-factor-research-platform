@@ -10,9 +10,9 @@ from typing import Literal
 from sqlalchemy import Engine, text
 from sqlalchemy.engine import Connection
 
+from style_rotation.data.revision.contracts import DatasetRevisionManifest
+from style_rotation.data.revision.quality import RevisionQualityReport
 from style_rotation.lineage.service import ArtifactService, DependencyInput
-from style_rotation.v023.dataset_revision import DatasetRevisionManifest
-from style_rotation.v023.dataset_revision_quality import RevisionQualityReport
 
 ChannelKey = Literal[
     "logical_current", "research_consumable", "product_consumable", "export_consumable"

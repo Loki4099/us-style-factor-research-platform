@@ -7,7 +7,7 @@ from typing import Literal
 import pandas as pd
 
 from style_rotation.core.canonical import sha256_hexdigest
-from style_rotation.v023.dataset_revision import DatasetRevisionManifest
+from style_rotation.data.revision.contracts import DatasetRevisionManifest
 
 
 @dataclass(frozen=True, slots=True)
