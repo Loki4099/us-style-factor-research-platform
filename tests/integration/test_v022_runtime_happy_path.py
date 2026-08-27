@@ -65,6 +65,7 @@ from style_rotation.data.yahoo_ingestion import (
     YahooIngestionPlanSpec,
     load_yahoo_equity_contract,
 )
+from style_rotation.experiment.cohort_runtime import CohortRuntimeContractService
 from style_rotation.experiment.evaluation_cohort import (
     EvaluationCohortPublicationService,
     EvaluationCohortSpec,
@@ -76,7 +77,6 @@ from style_rotation.v022.aggregation_work_runtime import (
     SignalManifestPoint,
     VerifiedAggregationInput,
 )
-from style_rotation.v022.cohort_runtime_contract import CohortRuntimeContractService
 from style_rotation.v022.draft_service import GraphDraftService
 from style_rotation.v022.frozen_sp500_environment import (
     FROZEN_SP500_COHORT_VERSION,

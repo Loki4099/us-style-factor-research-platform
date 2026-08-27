@@ -7,8 +7,8 @@ import uuid
 from dataclasses import asdict
 
 from style_rotation.config.settings import get_settings
+from style_rotation.experiment.cohort_runtime import CohortRuntimeContractService
 from style_rotation.persistence.session import create_postgres_engine
-from style_rotation.v022.cohort_runtime_contract import CohortRuntimeContractService
 
 
 def build_parser() -> argparse.ArgumentParser:

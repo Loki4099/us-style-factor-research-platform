@@ -9,12 +9,12 @@ from typing import cast
 from sqlalchemy import Engine, text
 
 from style_rotation.data.bundle import BUNDLE_KEY, publish_data_bundle
+from style_rotation.experiment.cohort_runtime import CohortRuntimeContractService
 from style_rotation.experiment.evaluation_cohort import (
     EvaluationCohortPublication,
     EvaluationCohortPublicationService,
     EvaluationCohortSpec,
 )
-from style_rotation.v022.cohort_runtime_contract import CohortRuntimeContractService
 from style_rotation.v023.exact20_consumer_materialization import (
     Exact20ConsumerMaterialization,
 )

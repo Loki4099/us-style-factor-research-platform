@@ -1,7 +1,7 @@
 {
   "schema": "v0.23.active-runtime-inventory.v1",
-  "generated_at": "2026-08-27T06:38:33.292545+00:00",
-  "source_commit": "52a3d35a1859c6ca10e6b76fa914dc7fc6c90f8f",
+  "generated_at": "2026-08-27T06:40:44.740656+00:00",
+  "source_commit": "c5dfb611ec7ca396ba8842aa3b3b05570924ea33",
   "scope": {
     "python_root": "src/style_rotation",
     "frontend_root": "frontend/src",
@@ -1627,10 +1627,10 @@
           "style_rotation.data.seed_import",
           "style_rotation.data.service",
           "style_rotation.data.types",
+          "style_rotation.experiment.cohort_runtime",
           "style_rotation.experiment.evaluation_cohort",
           "style_rotation.lineage.service",
           "style_rotation.persistence.session",
-          "style_rotation.v022.cohort_runtime_contract",
           "style_rotation.v022.product_input_refresh",
           "style_rotation.v022.product_input_snapshot",
           "style_rotation.v023.contracts",
@@ -1738,6 +1738,7 @@
           "data.v023_dataset_revision_partition",
           "data.v023_refresh_raw_snapshot",
           "data.v023_refresh_scope_snapshot",
+          "experiment.cohort_runtime",
           "experiment.evaluation_cohort",
           "experiment.reserve_return_model_definition",
           "experiment.reserve_return_model_version",
@@ -2977,6 +2978,7 @@
       "style_rotation.experiment.benchmark",
       "style_rotation.experiment.benchmark_engine",
       "style_rotation.experiment.benchmark_publication",
+      "style_rotation.experiment.cohort_runtime",
       "style_rotation.experiment.compare",
       "style_rotation.experiment.comparison",
       "style_rotation.experiment.contracts",
@@ -3057,7 +3059,6 @@
       "style_rotation.v022.admission",
       "style_rotation.v022.aggregation_runtime",
       "style_rotation.v022.aggregation_work_runtime",
-      "style_rotation.v022.cohort_runtime_contract",
       "style_rotation.v022.compact_trainable_ensemble",
       "style_rotation.v022.compiler_service",
       "style_rotation.v022.dag",
@@ -3655,6 +3656,10 @@
         "style_rotation.experiment.contracts",
         "style_rotation.lineage.service"
       ],
+      "style_rotation.experiment.cohort_runtime": [
+        "style_rotation.core.canonical",
+        "style_rotation.lineage.service"
+      ],
       "style_rotation.experiment.compare": [],
       "style_rotation.experiment.comparison": [
         "style_rotation.core.canonical",
@@ -3992,10 +3997,6 @@
         "style_rotation.v022.runtime_contract",
         "style_rotation.v023.aggregation_v2",
         "style_rotation.v023.signal_view_materialization"
-      ],
-      "style_rotation.v022.cohort_runtime_contract": [
-        "style_rotation.core.canonical",
-        "style_rotation.lineage.service"
       ],
       "style_rotation.v022.compact_trainable_ensemble": [
         "style_rotation.core.canonical",
@@ -4543,8 +4544,8 @@
       "style_rotation.v023.etf_runtime_guard": [],
       "style_rotation.v023.exact20_consumer_environment": [
         "style_rotation.data.bundle",
+        "style_rotation.experiment.cohort_runtime",
         "style_rotation.experiment.evaluation_cohort",
-        "style_rotation.v022.cohort_runtime_contract",
         "style_rotation.v023.exact20_consumer_materialization"
       ],
       "style_rotation.v023.exact20_consumer_materialization": [

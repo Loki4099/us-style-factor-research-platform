@@ -34,12 +34,12 @@ from style_rotation.data.seed_import import (
     ExternalImportManifestSpec,
     ExternalImportObjectSpec,
 )
+from style_rotation.experiment.cohort_runtime import CohortRuntimeContractService
 from style_rotation.experiment.evaluation_cohort import (
     EvaluationCohortPublicationService,
     EvaluationCohortSpec,
 )
 from style_rotation.lineage.service import ArtifactService, DependencyInput
-from style_rotation.v022.cohort_runtime_contract import CohortRuntimeContractService
 from style_rotation.v022.market_data_closure import MarketDataClosureAuditor
 
 RAW_FINGERPRINT = "5844f075613a3f99dba03f1db3fdfab9942261d6b661379ad9a97f1f682b2bc2"
