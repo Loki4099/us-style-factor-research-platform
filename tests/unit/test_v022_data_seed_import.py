@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 
 from style_rotation.core.canonical import sha256_hexdigest
-from style_rotation.v022.data_seed_import import (
+from style_rotation.data.seed_import import (
     ExternalImportManifestSpec,
     ExternalImportObjectSpec,
 )

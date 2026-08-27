@@ -13,15 +13,22 @@ from sqlalchemy.engine import make_url
 from style_rotation.catalog.scope import publish_research_scope
 from style_rotation.data.calendar import CalendarPublicationService, XNYSCalendarGenerator
 from style_rotation.data.providers.snapshots import RawFetch
-from style_rotation.data.service import publish_data_contracts
-from style_rotation.persistence.database import reset_database
-from style_rotation.persistence.session import create_postgres_engine
-from style_rotation.v022.data_seed_import import (
+from style_rotation.data.seed_import import (
     ExternalImportManifestService,
     ExternalImportManifestSpec,
     ExternalImportObjectSpec,
     ProviderSecurityIdentityService,
 )
+from style_rotation.data.service import publish_data_contracts
+from style_rotation.data.yahoo_ingestion import (
+    YahooEquityContractService,
+    YahooIngestionExecutionService,
+    YahooIngestionPlanService,
+    YahooIngestionPlanSpec,
+    load_yahoo_equity_contract,
+)
+from style_rotation.persistence.database import reset_database
+from style_rotation.persistence.session import create_postgres_engine
 from style_rotation.v022.dataset_gate import (
     DatasetGateAssessmentService,
     DatasetGateAssessmentSpec,
@@ -37,13 +44,6 @@ from style_rotation.v022.historical_universe import (
 from style_rotation.v022.security_market_data import (
     SecurityMarketDataPublicationService,
     SecurityMarketPublicationSpec,
-)
-from style_rotation.v022.yahoo_ingestion import (
-    YahooEquityContractService,
-    YahooIngestionExecutionService,
-    YahooIngestionPlanService,
-    YahooIngestionPlanSpec,
-    load_yahoo_equity_contract,
 )
 
 pytestmark = pytest.mark.integration

@@ -14,14 +14,14 @@ import pyarrow.parquet as parquet  # type: ignore[import-untyped]
 from sqlalchemy import Engine, text
 from sqlalchemy.engine import Connection
 
-from style_rotation.lineage.service import ArtifactService, DependencyInput
-from style_rotation.v022.data_seed_import import (
+from style_rotation.data.seed_import import (
     ExternalImportManifestPublication,
     ExternalImportManifestService,
     ExternalImportManifestSpec,
     ExternalImportObjectSpec,
     ProviderSecurityIdentityService,
 )
+from style_rotation.lineage.service import ArtifactService, DependencyInput
 from style_rotation.v022.historical_universe import (
     HistoricalMembershipSnapshot,
     HistoricalSp500UniversePublication,

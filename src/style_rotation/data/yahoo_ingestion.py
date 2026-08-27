@@ -15,9 +15,9 @@ from sqlalchemy.engine import Connection, RowMapping
 from style_rotation.catalog.versioning import semantic_version_number
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.data.providers.snapshots import RawFetch, snapshot_key
+from style_rotation.data.seed_import import SourceSnapshotSecuritySubjectService
 from style_rotation.data.service import SourceSnapshotService
 from style_rotation.lineage.service import ArtifactService, DependencyInput
-from style_rotation.v022.data_seed_import import SourceSnapshotSecuritySubjectService
 
 _PLAN_CONTRACT_VERSION = "v0.22.yahoo_ingestion_plan.v1"
 _PROVIDER_KEY = "yahoo_yfinance"

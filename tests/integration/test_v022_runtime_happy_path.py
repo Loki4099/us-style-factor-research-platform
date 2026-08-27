@@ -31,10 +31,23 @@ from style_rotation.data.calendar import CalendarPublicationService, XNYSCalenda
 from style_rotation.data.forward_return_publication import publish_forward_return_catalog
 from style_rotation.data.providers.snapshots import RawFetch
 from style_rotation.data.publication import CanonicalDataPublicationService
+from style_rotation.data.seed_import import (
+    ExternalImportManifestService,
+    ExternalImportManifestSpec,
+    ExternalImportObjectSpec,
+    ProviderSecurityIdentityService,
+)
 from style_rotation.data.service import (
     SnapshotInput,
     SourceSnapshotService,
     publish_data_contracts,
+)
+from style_rotation.data.yahoo_ingestion import (
+    YahooEquityContractService,
+    YahooIngestionExecutionService,
+    YahooIngestionPlanService,
+    YahooIngestionPlanSpec,
+    load_yahoo_equity_contract,
 )
 from style_rotation.lineage.service import ArtifactService, DependencyInput
 from style_rotation.persistence.database import reset_database
@@ -44,12 +57,6 @@ from style_rotation.v022.aggregation_work_runtime import (
     VerifiedAggregationInput,
 )
 from style_rotation.v022.cohort_runtime_contract import CohortRuntimeContractService
-from style_rotation.v022.data_seed_import import (
-    ExternalImportManifestService,
-    ExternalImportManifestSpec,
-    ExternalImportObjectSpec,
-    ProviderSecurityIdentityService,
-)
 from style_rotation.v022.dataset_gate import (
     DatasetGateAssessmentService,
     DatasetGateAssessmentSpec,
@@ -90,13 +97,6 @@ from style_rotation.v022.suite_launch_batch import (
 )
 from style_rotation.v022.suite_runtime_worker import SuiteRuntimeWorker
 from style_rotation.v022.workspace_view import GraphWorkspacePreviewService
-from style_rotation.v022.yahoo_ingestion import (
-    YahooEquityContractService,
-    YahooIngestionExecutionService,
-    YahooIngestionPlanService,
-    YahooIngestionPlanSpec,
-    load_yahoo_equity_contract,
-)
 from style_rotation.v023.aggregation_v2 import publish_aggregation_v2_catalog
 from style_rotation.v023.publication import publish_factor_library_and_packs
 from style_rotation.workspace import context as workspace_context

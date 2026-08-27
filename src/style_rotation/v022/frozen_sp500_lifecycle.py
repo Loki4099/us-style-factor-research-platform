@@ -7,7 +7,7 @@ from decimal import Decimal
 
 from sqlalchemy import Engine, text
 
-from style_rotation.v022.data_seed_import import (
+from style_rotation.data.seed_import import (
     ExternalImportManifestPublication,
     ExternalImportManifestService,
     ExternalImportManifestSpec,

@@ -13,14 +13,18 @@ from sqlalchemy.exc import DBAPIError
 
 from style_rotation.catalog.scope import publish_research_scope
 from style_rotation.data.calendar import CalendarPublicationService, XNYSCalendarGenerator
-from style_rotation.data.service import SnapshotInput, SourceSnapshotService, publish_data_contracts
-from style_rotation.lineage.service import ArtifactService, DependencyInput
-from style_rotation.persistence.database import reset_database
-from style_rotation.persistence.session import create_postgres_engine
-from style_rotation.v022.data_seed_import import (
+from style_rotation.data.seed_import import (
     ProviderSecurityIdentityService,
     SourceSnapshotSecuritySubjectService,
 )
+from style_rotation.data.service import SnapshotInput, SourceSnapshotService, publish_data_contracts
+from style_rotation.data.yahoo_ingestion import (
+    YahooEquityContractService,
+    load_yahoo_equity_contract,
+)
+from style_rotation.lineage.service import ArtifactService, DependencyInput
+from style_rotation.persistence.database import reset_database
+from style_rotation.persistence.session import create_postgres_engine
 from style_rotation.v022.market_reconciliation import (
     AlternateObservationService,
     AlternateObservationSetSpec,
@@ -29,10 +33,6 @@ from style_rotation.v022.market_reconciliation import (
     MarketGapResolutionSpec,
     MarketReconciliationService,
     MarketReconciliationSpec,
-)
-from style_rotation.v022.yahoo_ingestion import (
-    YahooEquityContractService,
-    load_yahoo_equity_contract,
 )
 
 pytestmark = pytest.mark.integration

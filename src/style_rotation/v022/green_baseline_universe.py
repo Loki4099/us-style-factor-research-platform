@@ -11,7 +11,7 @@ from typing import Any
 
 from sqlalchemy import Engine
 
-from style_rotation.v022.data_seed_import import (
+from style_rotation.data.seed_import import (
     ExternalImportManifestService,
     ExternalImportManifestSpec,
     ExternalImportObjectSpec,

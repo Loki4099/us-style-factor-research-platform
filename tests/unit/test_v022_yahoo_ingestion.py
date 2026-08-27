@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from style_rotation.v022.yahoo_ingestion import (
+from style_rotation.data.yahoo_ingestion import (
     YahooIngestionPlanSpec,
     load_yahoo_equity_contract,
 )

@@ -13,12 +13,12 @@ from typing import Any
 
 from sqlalchemy import Engine
 
-from style_rotation.lineage.service import ArtifactService, DependencyInput
-from style_rotation.v022.data_seed_import import (
+from style_rotation.data.seed_import import (
     ExternalImportManifestService,
     ExternalImportManifestSpec,
     ExternalImportObjectSpec,
 )
+from style_rotation.lineage.service import ArtifactService, DependencyInput
 from style_rotation.v022.green_baseline_import import (
     GreenBaselineImportPlan,
     build_green_baseline_import_plan,

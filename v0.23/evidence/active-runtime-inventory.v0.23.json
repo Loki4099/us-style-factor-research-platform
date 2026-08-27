@@ -1,7 +1,7 @@
 {
   "schema": "v0.23.active-runtime-inventory.v1",
-  "generated_at": "2026-08-27T06:23:14.731682+00:00",
-  "source_commit": "cf83c416a63960591639d5fe1086c7c246ee3f77",
+  "generated_at": "2026-08-27T06:30:51.143888+00:00",
+  "source_commit": "6f972f3a057c5d75a12bc45d8ae2758f2e809ddb",
   "scope": {
     "python_root": "src/style_rotation",
     "frontend_root": "frontend/src",
@@ -1622,12 +1622,12 @@
           "style_rotation.data.providers.yahoo",
           "style_rotation.data.publication",
           "style_rotation.data.reserve",
+          "style_rotation.data.seed_import",
           "style_rotation.data.service",
           "style_rotation.data.types",
           "style_rotation.lineage.service",
           "style_rotation.persistence.session",
           "style_rotation.v022.cohort_runtime_contract",
-          "style_rotation.v022.data_seed_import",
           "style_rotation.v022.dataset_gate",
           "style_rotation.v022.evaluation_cohort",
           "style_rotation.v022.historical_universe",
@@ -1712,6 +1712,7 @@
           "data.rate_observation",
           "data.reserve",
           "data.reserve_return",
+          "data.seed_import",
           "data.service",
           "data.source_provider",
           "data.source_snapshot",
@@ -2962,6 +2963,7 @@
       "style_rotation.data.providers.yahoo",
       "style_rotation.data.publication",
       "style_rotation.data.reserve",
+      "style_rotation.data.seed_import",
       "style_rotation.data.service",
       "style_rotation.data.types",
       "style_rotation.domain.enums",
@@ -3053,7 +3055,6 @@
       "style_rotation.v022.compact_trainable_ensemble",
       "style_rotation.v022.compiler_service",
       "style_rotation.v022.dag",
-      "style_rotation.v022.data_seed_import",
       "style_rotation.v022.dataset_gate",
       "style_rotation.v022.defense_context",
       "style_rotation.v022.defense_runtime",
@@ -3234,6 +3235,7 @@
       "style_rotation.data.providers.base",
       "style_rotation.data.providers.fred",
       "style_rotation.data.repository",
+      "style_rotation.data.yahoo_ingestion",
       "style_rotation.domain",
       "style_rotation.domain.fingerprints",
       "style_rotation.experiment",
@@ -3303,7 +3305,6 @@
       "style_rotation.v022.strategy_product_migration",
       "style_rotation.v022.strategy_product_parity",
       "style_rotation.v022.targeted_yahoo_market_repair",
-      "style_rotation.v022.yahoo_ingestion",
       "style_rotation.v023",
       "style_rotation.v023.admission",
       "style_rotation.v023.construction_publication",
@@ -3611,6 +3612,10 @@
         "style_rotation.lineage.service"
       ],
       "style_rotation.data.reserve": [],
+      "style_rotation.data.seed_import": [
+        "style_rotation.core.canonical",
+        "style_rotation.lineage.service"
+      ],
       "style_rotation.data.service": [
         "style_rotation.catalog.versioning",
         "style_rotation.data.contracts",
@@ -3996,10 +4001,6 @@
       ],
       "style_rotation.v022.dag": [
         "style_rotation.core.canonical"
-      ],
-      "style_rotation.v022.data_seed_import": [
-        "style_rotation.core.canonical",
-        "style_rotation.lineage.service"
       ],
       "style_rotation.v022.dataset_gate": [
         "style_rotation.core.canonical",
@@ -4546,8 +4547,8 @@
       "style_rotation.v023.exact20_consumer_materialization": [
         "style_rotation.core.canonical",
         "style_rotation.data.calendar",
+        "style_rotation.data.seed_import",
         "style_rotation.lineage.service",
-        "style_rotation.v022.data_seed_import",
         "style_rotation.v022.dataset_gate",
         "style_rotation.v022.historical_universe",
         "style_rotation.v023.daily_raw_snapshot",

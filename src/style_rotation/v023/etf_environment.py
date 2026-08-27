@@ -10,12 +10,12 @@ from typing import Any, cast
 
 from sqlalchemy import Engine, text
 
-from style_rotation.v022.cohort_runtime_contract import CohortRuntimeContractService
-from style_rotation.v022.data_seed_import import (
+from style_rotation.data.seed_import import (
     ExternalImportManifestService,
     ExternalImportManifestSpec,
     ExternalImportObjectSpec,
 )
+from style_rotation.v022.cohort_runtime_contract import CohortRuntimeContractService
 from style_rotation.v022.dataset_gate import (
     DatasetGateAssessmentService,
     DatasetGateAssessmentSpec,

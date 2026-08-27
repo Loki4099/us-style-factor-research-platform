@@ -10,16 +10,16 @@ from sqlalchemy import text
 from sqlalchemy.engine import make_url
 
 from style_rotation.catalog.scope import publish_research_scope
-from style_rotation.data.service import SnapshotInput, SourceSnapshotService, publish_data_contracts
-from style_rotation.persistence.database import reset_database
-from style_rotation.persistence.session import create_postgres_engine
-from style_rotation.v022.data_seed_import import (
+from style_rotation.data.seed_import import (
     ExternalImportManifestService,
     ExternalImportManifestSpec,
     ExternalImportObjectSpec,
     ProviderSecurityIdentityService,
     SourceSnapshotSecuritySubjectService,
 )
+from style_rotation.data.service import SnapshotInput, SourceSnapshotService, publish_data_contracts
+from style_rotation.persistence.database import reset_database
+from style_rotation.persistence.session import create_postgres_engine
 
 pytestmark = pytest.mark.integration
 DATABASE_URL = os.getenv("STYLE_ROTATION_TEST_DATABASE_URL")
