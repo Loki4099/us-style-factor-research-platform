@@ -40,6 +40,20 @@ from style_rotation.api.schemas import (
     AssetSeriesResponse,
     CapabilitiesResponse,
     CommandIdempotencyRequest,
+    CurrentExperimentIdentityCatalogResponse,
+    CurrentExperimentIdentityDetailResponse,
+    CurrentExperimentLeaderboardResponse,
+    CurrentExperimentSeriesResponse,
+    CurrentProductCandidateRequest,
+    CurrentProductCandidateResponse,
+    CurrentProductEnrollmentRequest,
+    CurrentProductEnrollmentResponse,
+    CurrentProductIdentityCatalogResponse,
+    CurrentProductIdentityDetailResponse,
+    CurrentProductLifecycleRequest,
+    CurrentProductLifecycleResponse,
+    CurrentProductPromotionResponse,
+    CurrentReleaseControlResponse,
     DataOverviewResponse,
     DataRequirementResponse,
     DatasetPublicationItem,
@@ -101,20 +115,6 @@ from style_rotation.api.schemas import (
     SignalResearchExportRequest,
     StrategyOverviewResponse,
     StrategyTargetPathResponse,
-    V022ExperimentIdentityCatalogResponse,
-    V022ExperimentIdentityDetailResponse,
-    V022ExperimentLeaderboardResponse,
-    V022ExperimentSeriesResponse,
-    V022ProductCandidateRequest,
-    V022ProductCandidateResponse,
-    V022ProductEnrollmentRequest,
-    V022ProductEnrollmentResponse,
-    V022ProductIdentityCatalogResponse,
-    V022ProductIdentityDetailResponse,
-    V022ProductLifecycleRequest,
-    V022ProductLifecycleResponse,
-    V022ProductPromotionResponse,
-    V022ReleaseControlResponse,
     V023DataRefreshStatusResponse,
     V023ProcessingDiagnosticJobResponse,
     V023ProcessingDiagnosticRequest,
@@ -172,13 +172,7 @@ from style_rotation.ops.idempotency import CommandIdempotencyService, Idempotenc
 from style_rotation.persistence.session import create_postgres_engine
 from style_rotation.product.lifecycle_service import ProductRevisionConflict
 from style_rotation.product.recommendation import ProductRecommendationService
-from style_rotation.signal.export_jobs import SignalExportJob, SignalResearchExportJobService
-from style_rotation.signal.views import (
-    CompiledSignalView,
-    SignalViewCompileRequest,
-    compile_signal_view,
-)
-from style_rotation.v022.draft_service import (
+from style_rotation.runtime.draft_service import (
     CascadeConfirmationRequired,
     ChangePreviewExpired,
     GraphCatalogRebaseRequired,
@@ -191,42 +185,48 @@ from style_rotation.v022.draft_service import (
     GraphViewTokenConflict,
     GraphWorkspaceViewIncompatible,
 )
-from style_rotation.v022.mutation_admission import (
+from style_rotation.runtime.mutation_admission import (
     MutationAdmissionDenied,
     MutationAdmissionService,
     MutationScope,
 )
-from style_rotation.v022.product_candidate import ProductCandidateService
-from style_rotation.v022.product_enrollment_command import (
+from style_rotation.runtime.product_candidate import ProductCandidateService
+from style_rotation.runtime.product_enrollment_command import (
     ProductEnrollmentCommand,
     ProductEnrollmentCommandService,
 )
-from style_rotation.v022.product_monitoring import (
+from style_rotation.runtime.product_monitoring import (
     EnrollmentLifecycleService,
     LifecycleSequenceConflict,
 )
-from style_rotation.v022.product_promotion import ProductPromotionService
-from style_rotation.v022.product_runtime import DecisionSessionInput
-from style_rotation.v022.release_control import (
+from style_rotation.runtime.product_promotion import ProductPromotionService
+from style_rotation.runtime.product_runtime import DecisionSessionInput
+from style_rotation.runtime.release_control import (
     LocalDevelopmentReleaseControlService,
     ReleaseControlService,
 )
-from style_rotation.v022.suite_launch_batch import (
+from style_rotation.runtime.suite_launch_batch import (
     SuiteLaunchBatchRequest,
     SuiteLaunchBatchService,
     SuiteLaunchBatchStageError,
 )
-from style_rotation.v022.suite_runtime_commands import (
+from style_rotation.runtime.suite_runtime_commands import (
     GraphSuiteCommandsAdapter,
     GraphSuiteResultsNotReady,
     SuiteRuntimeCommandService,
 )
-from style_rotation.v022.suite_worker_readiness import LocalSuiteWorkerHeartbeat
-from style_rotation.v022.workspace_view import (
+from style_rotation.runtime.suite_worker_readiness import LocalSuiteWorkerHeartbeat
+from style_rotation.runtime.workspace_view import (
     ExplicitFeature,
     GraphWorkspacePreviewService,
     WorkspacePreviewIntent,
     representative_workspace_service,
+)
+from style_rotation.signal.export_jobs import SignalExportJob, SignalResearchExportJobService
+from style_rotation.signal.views import (
+    CompiledSignalView,
+    SignalViewCompileRequest,
+    compile_signal_view,
 )
 from style_rotation.workspace.context import (
     AssetEnvironmentUnavailable,
@@ -423,7 +423,7 @@ def _signal_export_job_response(job: SignalExportJob) -> SignalResearchExportJob
 
 
 def _asset_data_export_job_response(job: AssetDataExportJob) -> AssetDataExportJobResponse:
-    status_url = f"/api/v2/v022/asset-data-exports/{job.export_job_id}"
+    status_url = f"/api/v2/current/asset-data-exports/{job.export_job_id}"
     downloadable = (
         job.status == "completed"
         and job.expires_at is not None
@@ -978,14 +978,14 @@ def create_app(
 
     @app.get(
         "/api/v2/release-control",
-        response_model=V022ReleaseControlResponse,
+        response_model=CurrentReleaseControlResponse,
         tags=["system", "v0.22"],
     )
-    def release_control_status() -> V022ReleaseControlResponse:
+    def release_control_status() -> CurrentReleaseControlResponse:
         if release_control is None:
             raise HTTPException(status_code=503, detail="Release Control unavailable")
         status = release_control.current()
-        return V022ReleaseControlResponse(
+        return CurrentReleaseControlResponse(
             context=ApiContext(
                 system_version=__version__, read_only=status.maintenance_read_only
             ),
@@ -1160,20 +1160,20 @@ def create_app(
         )
 
     @app.get(
-        "/api/v2/v022/experiments",
-        response_model=V022ExperimentIdentityCatalogResponse,
+        "/api/v2/current/experiments",
+        response_model=CurrentExperimentIdentityCatalogResponse,
         tags=["experiment", "v0.22"],
     )
-    def v022_experiment_identities() -> V022ExperimentIdentityCatalogResponse:
-        return V022ExperimentIdentityCatalogResponse(
+    def v022_experiment_identities() -> CurrentExperimentIdentityCatalogResponse:
+        return CurrentExperimentIdentityCatalogResponse(
             context=_context(),
             quality=QualitySummary(state="ok"),
             **reader.v022_experiment_identity_catalog(),
         )
 
     @app.get(
-        "/api/v2/v022/experiments/leaderboard",
-        response_model=V022ExperimentLeaderboardResponse,
+        "/api/v2/current/experiments/leaderboard",
+        response_model=CurrentExperimentLeaderboardResponse,
         tags=["experiment", "v0.22"],
     )
     def v022_experiment_leaderboard(
@@ -1185,8 +1185,8 @@ def create_app(
         ] = "sharpe_ratio",
         limit: Annotated[int, Query(ge=1, le=200)] = 50,
         offset: Annotated[int, Query(ge=0)] = 0,
-    ) -> V022ExperimentLeaderboardResponse:
-        return V022ExperimentLeaderboardResponse(
+    ) -> CurrentExperimentLeaderboardResponse:
+        return CurrentExperimentLeaderboardResponse(
             context=_context(),
             quality=QualitySummary(state="ok"),
             **reader.v022_experiment_leaderboard(
@@ -1199,29 +1199,29 @@ def create_app(
         )
 
     @app.get(
-        "/api/v2/v022/experiments/{evidence_id}",
-        response_model=V022ExperimentIdentityDetailResponse,
+        "/api/v2/current/experiments/{evidence_id}",
+        response_model=CurrentExperimentIdentityDetailResponse,
         tags=["experiment", "v0.22"],
     )
     def v022_experiment_identity(
         evidence_id: uuid.UUID,
-    ) -> V022ExperimentIdentityDetailResponse:
-        return V022ExperimentIdentityDetailResponse(
+    ) -> CurrentExperimentIdentityDetailResponse:
+        return CurrentExperimentIdentityDetailResponse(
             context=_context(),
             quality=QualitySummary(state="ok"),
             **reader.v022_experiment_identity_detail(evidence_id),
         )
 
     @app.get(
-        "/api/v2/v022/experiments/{evidence_id}/series",
-        response_model=V022ExperimentSeriesResponse,
+        "/api/v2/current/experiments/{evidence_id}/series",
+        response_model=CurrentExperimentSeriesResponse,
         tags=["experiment", "v0.22"],
     )
     def v022_experiment_series(
         evidence_id: uuid.UUID,
         max_points: Annotated[int, Query(ge=2, le=2000)] = 600,
-    ) -> V022ExperimentSeriesResponse:
-        return V022ExperimentSeriesResponse(
+    ) -> CurrentExperimentSeriesResponse:
+        return CurrentExperimentSeriesResponse(
             context=_context(),
             quality=QualitySummary(state="ok"),
             **reader.v022_experiment_result_series(
@@ -1231,19 +1231,19 @@ def create_app(
         )
 
     @app.post(
-        "/api/v2/v022/experiments/{evidence_id}/promote",
-        response_model=V022ProductCandidateResponse,
+        "/api/v2/current/experiments/{evidence_id}/promote",
+        response_model=CurrentProductCandidateResponse,
         tags=["experiment", "product", "v0.22"],
     )
     def promote_v022_product_candidate(
         evidence_id: uuid.UUID,
-        request: V022ProductCandidateRequest,
-    ) -> V022ProductCandidateResponse:
+        request: CurrentProductCandidateRequest,
+    ) -> CurrentProductCandidateResponse:
         if v022_product_candidates is None:
             raise HTTPException(status_code=503, detail="v0.22 Product candidates unavailable")
         actor_key = authenticated_actor(request.researcher_id)
         require_mutation("v022_research")
-        return V022ProductCandidateResponse(
+        return CurrentProductCandidateResponse(
             context=_context(),
             quality=QualitySummary(
                 state="warning",
@@ -1261,14 +1261,14 @@ def create_app(
         )
 
     @app.post(
-        "/api/v2/v022/experiment-results/{evidence_id}/promote-and-enroll",
-        response_model=V022ProductPromotionResponse,
+        "/api/v2/current/experiment-results/{evidence_id}/promote-and-enroll",
+        response_model=CurrentProductPromotionResponse,
         tags=["experiment", "product", "v0.22"],
     )
     def promote_and_enroll_v022_product(
         evidence_id: uuid.UUID,
-        request: V022ProductCandidateRequest,
-    ) -> V022ProductPromotionResponse:
+        request: CurrentProductCandidateRequest,
+    ) -> CurrentProductPromotionResponse:
         if v022_product_promotions is None:
             raise HTTPException(status_code=503, detail="v0.22 Product promotion unavailable")
         actor_key = authenticated_actor(request.researcher_id)
@@ -1282,7 +1282,7 @@ def create_app(
             description=request.description,
             version_number=request.version_number,
         )
-        return V022ProductPromotionResponse(
+        return CurrentProductPromotionResponse(
             context=_context(),
             quality=QualitySummary(
                 state=(
@@ -1296,19 +1296,19 @@ def create_app(
         )
 
     @app.post(
-        "/api/v2/v022/product-candidates/{execution_version_id}/enroll",
-        response_model=V022ProductEnrollmentResponse,
+        "/api/v2/current/product-candidates/{execution_version_id}/enroll",
+        response_model=CurrentProductEnrollmentResponse,
         tags=["product", "v0.22"],
     )
     def enroll_v022_product_candidate(
         execution_version_id: uuid.UUID,
-        request: V022ProductEnrollmentRequest,
-    ) -> V022ProductEnrollmentResponse:
+        request: CurrentProductEnrollmentRequest,
+    ) -> CurrentProductEnrollmentResponse:
         if v022_product_enrollments is None:
             raise HTTPException(status_code=503, detail="v0.22 Product enrollment unavailable")
         actor_key = authenticated_actor(request.researcher_id)
         require_mutation("v022_research")
-        return V022ProductEnrollmentResponse(
+        return CurrentProductEnrollmentResponse(
             context=_context(),
             quality=QualitySummary(
                 state="warning",
@@ -1866,7 +1866,7 @@ def create_app(
     @app.post(
         "/api/v2/workspace/graph-preview",
         response_model=GraphWorkspacePreviewResponse,
-        tags=["workspace-v022"],
+        tags=["workspace-current"],
     )
     def graph_workspace_preview(
         request: GraphWorkspacePreviewRequest,
@@ -1905,7 +1905,7 @@ def create_app(
         )
 
     @app.get(
-        "/api/v2/v023/factor-library",
+        "/api/v2/current/factor-library",
         response_model=FactorLibraryPage,
         tags=["factor-v023"],
     )
@@ -1929,7 +1929,7 @@ def create_app(
         )
 
     @app.get(
-        "/api/v2/v023/factor-library/facets",
+        "/api/v2/current/factor-library/facets",
         response_model=FactorLibraryFacets,
         tags=["factor-v023"],
     )
@@ -1939,7 +1939,7 @@ def create_app(
         return factor_library_facets(asset_type=asset_type)
 
     @app.get(
-        "/api/v2/v023/factor-library/{definition_id}/construction",
+        "/api/v2/current/factor-library/{definition_id}/construction",
         response_model=FactorConstructionGraph,
         tags=["factor-v023"],
     )
@@ -1950,10 +1950,10 @@ def create_app(
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     @app.get(
-        "/api/v2/v023/experiment-results/{result_artifact_id}/factors/"
+        "/api/v2/current/experiment-results/{result_artifact_id}/factors/"
         "{definition_id}/processing-diagnostics",
         response_model=V023ProcessingDiagnosticResponse,
-        tags=["factor-v023", "experiment-v022"],
+        tags=["factor-v023", "experiment-current"],
     )
     def v023_processing_diagnostics(
         result_artifact_id: uuid.UUID,
@@ -1987,9 +1987,9 @@ def create_app(
         )
 
     @app.get(
-        "/api/v2/v023/processing-diagnostic-sets/{diagnostic_set_id}/export.zip",
+        "/api/v2/current/processing-diagnostic-sets/{diagnostic_set_id}/export.zip",
         response_class=FileResponse,
-        tags=["factor-v023", "experiment-v022"],
+        tags=["factor-v023", "experiment-current"],
     )
     def v023_processing_diagnostic_export(
         diagnostic_set_id: uuid.UUID,
@@ -2023,11 +2023,11 @@ def create_app(
         )
 
     @app.post(
-        "/api/v2/v023/experiment-results/{result_artifact_id}/factors/"
+        "/api/v2/current/experiment-results/{result_artifact_id}/factors/"
         "{definition_id}/processing-diagnostics",
         response_model=V023ProcessingDiagnosticResponse,
         status_code=202,
-        tags=["factor-v023", "experiment-v022"],
+        tags=["factor-v023", "experiment-current"],
     )
     def v023_request_processing_diagnostics(
         result_artifact_id: uuid.UUID,
@@ -2061,9 +2061,9 @@ def create_app(
         )
 
     @app.get(
-        "/api/v2/v023/processing-diagnostic-jobs/{job_id}",
+        "/api/v2/current/processing-diagnostic-jobs/{job_id}",
         response_model=V023ProcessingDiagnosticJobResponse,
-        tags=["factor-v023", "experiment-v022"],
+        tags=["factor-v023", "experiment-current"],
     )
     def v023_processing_diagnostic_job(
         job_id: uuid.UUID,
@@ -2083,9 +2083,9 @@ def create_app(
         )
 
     @app.post(
-        "/api/v2/v023/processing-diagnostic-jobs/{job_id}/retry",
+        "/api/v2/current/processing-diagnostic-jobs/{job_id}/retry",
         response_model=V023ProcessingDiagnosticJobResponse,
-        tags=["factor-v023", "experiment-v022"],
+        tags=["factor-v023", "experiment-current"],
     )
     def v023_retry_processing_diagnostic_job(
         job_id: uuid.UUID,
@@ -2103,9 +2103,9 @@ def create_app(
         )
 
     @app.post(
-        "/api/v2/v023/processing-diagnostic-jobs/{job_id}/cancel",
+        "/api/v2/current/processing-diagnostic-jobs/{job_id}/cancel",
         response_model=V023ProcessingDiagnosticJobResponse,
-        tags=["factor-v023", "experiment-v022"],
+        tags=["factor-v023", "experiment-current"],
     )
     def v023_cancel_processing_diagnostic_job(
         job_id: uuid.UUID,
@@ -2123,7 +2123,7 @@ def create_app(
         )
 
     @app.get(
-        "/api/v2/v023/data-refresh/status",
+        "/api/v2/current/data-refresh/status",
         response_model=V023DataRefreshStatusResponse,
         tags=["data-v023"],
     )
@@ -2150,7 +2150,7 @@ def create_app(
         )
 
     @app.get(
-        "/api/v2/v023/factor-library/{definition_id}",
+        "/api/v2/current/factor-library/{definition_id}",
         response_model=FactorDefinitionDetail,
         tags=["factor-v023"],
     )
@@ -2161,7 +2161,7 @@ def create_app(
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     @app.get(
-        "/api/v2/v023/operators",
+        "/api/v2/current/operators",
         response_model=OperatorCatalog,
         tags=["factor-v023"],
     )
@@ -2169,7 +2169,7 @@ def create_app(
         return operator_catalog()
 
     @app.get(
-        "/api/v2/v023/operators/{operator_key}",
+        "/api/v2/current/operators/{operator_key}",
         response_model=OperatorSpec,
         tags=["factor-v023"],
     )
@@ -2180,7 +2180,7 @@ def create_app(
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     @app.post(
-        "/api/v2/v023/factor-selections/closure-preview",
+        "/api/v2/current/factor-selections/closure-preview",
         response_model=FactorClosurePreview,
         tags=["factor-v023"],
     )
@@ -2193,7 +2193,7 @@ def create_app(
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @app.get(
-        "/api/v2/v023/feature-packs",
+        "/api/v2/current/feature-packs",
         response_model=FeaturePackCatalog,
         tags=["factor-v023"],
     )
@@ -2203,7 +2203,7 @@ def create_app(
         return feature_pack_catalog(asset_type)
 
     @app.post(
-        "/api/v2/v023/feature-packs/compile-preview",
+        "/api/v2/current/feature-packs/compile-preview",
         response_model=CompiledFeaturePackSelection,
         tags=["factor-v023"],
     )
@@ -2216,7 +2216,7 @@ def create_app(
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @app.post(
-        "/api/v2/v023/signal-views/compile-preview",
+        "/api/v2/current/signal-views/compile-preview",
         response_model=CompiledSignalView,
         tags=["factor-v023"],
     )
@@ -2259,7 +2259,7 @@ def create_app(
     @app.post(
         "/api/v2/workspace/graph-drafts",
         response_model=GraphDraftSnapshotResponse,
-        tags=["workspace-v022"],
+        tags=["workspace-current"],
     )
     def create_graph_draft(request: GraphDraftCreateRequest) -> GraphDraftSnapshotResponse:
         if graph_drafts is None:
@@ -2280,7 +2280,7 @@ def create_app(
     @app.get(
         "/api/v2/workspace/graph-drafts/by-key/{draft_key}",
         response_model=GraphDraftSnapshotResponse,
-        tags=["workspace-v022"],
+        tags=["workspace-current"],
     )
     def get_graph_draft_by_key(draft_key: str) -> GraphDraftSnapshotResponse:
         if graph_drafts is None:
@@ -2295,7 +2295,7 @@ def create_app(
     @app.get(
         "/api/v2/workspace/graph-drafts/{graph_draft_id}",
         response_model=GraphDraftSnapshotResponse,
-        tags=["workspace-v022"],
+        tags=["workspace-current"],
     )
     def get_graph_draft(graph_draft_id: uuid.UUID) -> GraphDraftSnapshotResponse:
         if graph_drafts is None:
@@ -2305,7 +2305,7 @@ def create_app(
     @app.get(
         "/api/v2/workspace/graph-drafts/{graph_draft_id}/current-compile",
         response_model=GraphDraftCompileResponse,
-        tags=["workspace-v022"],
+        tags=["workspace-current"],
     )
     def get_current_graph_draft_compile(
         graph_draft_id: uuid.UUID,
@@ -2334,7 +2334,7 @@ def create_app(
     @app.post(
         "/api/v2/workspace/graph-drafts/{graph_draft_id}/clones",
         response_model=GraphDraftSnapshotResponse,
-        tags=["workspace-v022"],
+        tags=["workspace-current"],
     )
     def clone_graph_draft_revision(
         graph_draft_id: uuid.UUID, request: GraphDraftCloneRequest
@@ -2357,7 +2357,7 @@ def create_app(
     @app.get(
         "/api/v2/workspace/graph-drafts/{graph_draft_id}/stages/{stage_no}/families",
         response_model=GraphStageFamilyPageResponse,
-        tags=["workspace-v022"],
+        tags=["workspace-current"],
     )
     def graph_draft_stage_families(
         graph_draft_id: uuid.UUID,
@@ -2394,7 +2394,7 @@ def create_app(
     @app.post(
         "/api/v2/workspace/graph-drafts/{graph_draft_id}/events",
         response_model=GraphDraftSnapshotResponse,
-        tags=["workspace-v022"],
+        tags=["workspace-current"],
     )
     def apply_graph_draft_event(
         graph_draft_id: uuid.UUID, request: GraphDraftEventRequest
@@ -2416,7 +2416,7 @@ def create_app(
     @app.post(
         "/api/v2/workspace/graph-drafts/{graph_draft_id}/reset",
         response_model=GraphDraftSnapshotResponse,
-        tags=["workspace-v022"],
+        tags=["workspace-current"],
     )
     def reset_graph_draft(
         graph_draft_id: uuid.UUID, request: GraphDraftResetRequest
@@ -2444,7 +2444,7 @@ def create_app(
     @app.post(
         "/api/v2/workspace/graph-drafts/{graph_draft_id}/change-previews",
         response_model=GraphChangePreviewResponse,
-        tags=["workspace-v022"],
+        tags=["workspace-current"],
     )
     def preview_graph_draft_change(
         graph_draft_id: uuid.UUID, request: GraphChangePreviewRequest
@@ -2467,7 +2467,7 @@ def create_app(
     @app.post(
         "/api/v2/workspace/graph-drafts/{graph_draft_id}/rebase-previews",
         response_model=GraphChangePreviewResponse,
-        tags=["workspace-v022"],
+        tags=["workspace-current"],
     )
     def preview_graph_catalog_rebase(
         graph_draft_id: uuid.UUID, request: GraphCatalogRebasePreviewRequest
@@ -2488,7 +2488,7 @@ def create_app(
     @app.post(
         "/api/v2/workspace/graph-drafts/{graph_draft_id}/change-previews/{impact_token}/confirm",
         response_model=GraphDraftSnapshotResponse,
-        tags=["workspace-v022"],
+        tags=["workspace-current"],
     )
     def confirm_graph_draft_change(
         graph_draft_id: uuid.UUID,
@@ -2511,7 +2511,7 @@ def create_app(
     @app.post(
         "/api/v2/workspace/graph-drafts/{graph_draft_id}/compile",
         response_model=GraphDraftCompileResponse,
-        tags=["workspace-v022"],
+        tags=["workspace-current"],
     )
     def compile_graph_draft(
         graph_draft_id: uuid.UUID, request: GraphDraftCompileRequest
@@ -2543,7 +2543,7 @@ def create_app(
     @app.post(
         "/api/v2/workspace/graph-suite-launch-batches",
         response_model=GraphSuiteLaunchBatchResponse,
-        tags=["workspace-v022", "experiment-v022"],
+        tags=["workspace-current", "experiment-current"],
     )
     def submit_graph_suite_launch_batch(
         request: GraphSuiteLaunchBatchRequest,
@@ -2585,7 +2585,7 @@ def create_app(
     @app.get(
         "/api/v2/workspace/graph-suite-launch-batches/{suite_launch_batch_id}",
         response_model=GraphSuiteLaunchBatchResponse,
-        tags=["workspace-v022", "experiment-v022"],
+        tags=["workspace-current", "experiment-current"],
     )
     def graph_suite_launch_batch_status(
         suite_launch_batch_id: uuid.UUID,
@@ -2603,7 +2603,7 @@ def create_app(
     @app.post(
         "/api/v2/workspace/graph-suites",
         response_model=GraphSuiteSubmitResponse,
-        tags=["workspace-v022", "experiment-v022"],
+        tags=["workspace-current", "experiment-current"],
     )
     def submit_graph_suite(request: GraphSuiteSubmitRequest) -> GraphSuiteSubmitResponse:
         actor_key = authenticated_actor(request.actor_key)
@@ -2662,7 +2662,7 @@ def create_app(
     @app.get(
         "/api/v2/workspace/graph-suites",
         response_model=GraphSuiteListResponse,
-        tags=["workspace-v022", "experiment-v022"],
+        tags=["workspace-current", "experiment-current"],
     )
     def graph_suite_list(
         limit: Annotated[int, Query(ge=1, le=100)] = 50,
@@ -2681,7 +2681,7 @@ def create_app(
     @app.get(
         "/api/v2/workspace/graph-suite-runtime/readiness",
         response_model=GraphSuiteRuntimeReadinessResponse,
-        tags=["workspace-v022", "experiment-v022"],
+        tags=["workspace-current", "experiment-current"],
     )
     def graph_suite_runtime_readiness() -> GraphSuiteRuntimeReadinessResponse:
         readiness = runtime_heartbeat.read()
@@ -2703,7 +2703,7 @@ def create_app(
     @app.get(
         "/api/v2/workspace/graph-suites/{research_suite_id}",
         response_model=GraphSuiteStatusResponse,
-        tags=["workspace-v022", "experiment-v022"],
+        tags=["workspace-current", "experiment-current"],
     )
     def graph_suite_status(research_suite_id: uuid.UUID) -> GraphSuiteStatusResponse:
         if graph_suites is None:
@@ -2738,7 +2738,7 @@ def create_app(
     @app.get(
         "/api/v2/workspace/graph-suites/{research_suite_id}/results",
         response_model=GraphSuiteResultsResponse,
-        tags=["workspace-v022", "experiment-v022"],
+        tags=["workspace-current", "experiment-current"],
     )
     def graph_suite_results(research_suite_id: uuid.UUID) -> GraphSuiteResultsResponse:
         if graph_suites is None:
@@ -2754,7 +2754,7 @@ def create_app(
     @app.get(
         "/api/v2/workspace/graph-suites/{research_suite_id}/results/"
         "{result_artifact_id}/download.json",
-        tags=["workspace-v022", "experiment-v022"],
+        tags=["workspace-current", "experiment-current"],
     )
     def graph_suite_result_download(
         research_suite_id: uuid.UUID,
@@ -2963,40 +2963,40 @@ def create_app(
         )
 
     @app.get(
-        "/api/v2/v022/products",
-        response_model=V022ProductIdentityCatalogResponse,
+        "/api/v2/current/products",
+        response_model=CurrentProductIdentityCatalogResponse,
         tags=["product", "v0.22"],
     )
-    def v022_product_identities() -> V022ProductIdentityCatalogResponse:
-        return V022ProductIdentityCatalogResponse(
+    def v022_product_identities() -> CurrentProductIdentityCatalogResponse:
+        return CurrentProductIdentityCatalogResponse(
             context=_context(),
             quality=QualitySummary(state="ok"),
             **reader.v022_product_identity_catalog(),
         )
 
     @app.get(
-        "/api/v2/v022/products/{enrollment_id}",
-        response_model=V022ProductIdentityDetailResponse,
+        "/api/v2/current/products/{enrollment_id}",
+        response_model=CurrentProductIdentityDetailResponse,
         tags=["product", "v0.22"],
     )
     def v022_product_identity(
         enrollment_id: uuid.UUID,
-    ) -> V022ProductIdentityDetailResponse:
-        return V022ProductIdentityDetailResponse(
+    ) -> CurrentProductIdentityDetailResponse:
+        return CurrentProductIdentityDetailResponse(
             context=_context(),
             quality=QualitySummary(state="ok"),
             **reader.v022_product_identity_detail(enrollment_id),
         )
 
     @app.post(
-        "/api/v2/v022/products/{enrollment_id}/lifecycle",
-        response_model=V022ProductLifecycleResponse,
+        "/api/v2/current/products/{enrollment_id}/lifecycle",
+        response_model=CurrentProductLifecycleResponse,
         tags=["product", "v0.22"],
     )
     def change_v022_product_lifecycle(
         enrollment_id: uuid.UUID,
-        request: V022ProductLifecycleRequest,
-    ) -> V022ProductLifecycleResponse:
+        request: CurrentProductLifecycleRequest,
+    ) -> CurrentProductLifecycleResponse:
         if v022_product_lifecycle is None or v022_command_idempotency is None:
             raise HTTPException(status_code=503, detail="v0.22 Product lifecycle unavailable")
         actor_key = require_actor_claim(
@@ -3036,7 +3036,7 @@ def create_app(
             },
             operation=operation,
         )
-        return V022ProductLifecycleResponse(
+        return CurrentProductLifecycleResponse(
             context=_context(),
             quality=QualitySummary(state="ok"),
             **payload,
@@ -3223,9 +3223,9 @@ def create_app(
         return actor_key, preview
 
     @app.post(
-        "/api/v2/v022/asset-data-exports/preview",
+        "/api/v2/current/asset-data-exports/preview",
         response_model=AssetDataExportPreviewResponse,
-        tags=["workspace-v022"],
+        tags=["workspace-current"],
     )
     def preview_asset_data_export(
         request: AssetDataExportPreviewRequest,
@@ -3234,10 +3234,10 @@ def create_app(
         return _asset_data_export_preview_response(preview)
 
     @app.post(
-        "/api/v2/v022/asset-data-exports",
+        "/api/v2/current/asset-data-exports",
         response_model=AssetDataExportJobResponse,
         status_code=202,
-        tags=["workspace-v022"],
+        tags=["workspace-current"],
     )
     def create_asset_data_export(
         request: AssetDataExportPreviewRequest,
@@ -3254,9 +3254,9 @@ def create_app(
         return _asset_data_export_job_response(job)
 
     @app.get(
-        "/api/v2/v022/asset-data-exports/{export_job_id}",
+        "/api/v2/current/asset-data-exports/{export_job_id}",
         response_model=AssetDataExportJobResponse,
-        tags=["workspace-v022"],
+        tags=["workspace-current"],
     )
     def asset_data_export_status(export_job_id: uuid.UUID) -> AssetDataExportJobResponse:
         if asset_data_exports is None or actor_context is None:
@@ -3267,9 +3267,9 @@ def create_app(
         )
 
     @app.post(
-        "/api/v2/v022/asset-data-exports/{export_job_id}/cancel",
+        "/api/v2/current/asset-data-exports/{export_job_id}/cancel",
         response_model=AssetDataExportJobResponse,
-        tags=["workspace-v022"],
+        tags=["workspace-current"],
     )
     def cancel_asset_data_export(export_job_id: uuid.UUID) -> AssetDataExportJobResponse:
         if asset_data_exports is None or actor_context is None:
@@ -3281,9 +3281,9 @@ def create_app(
         )
 
     @app.get(
-        "/api/v2/v022/asset-data-exports/{export_job_id}/download",
+        "/api/v2/current/asset-data-exports/{export_job_id}/download",
         response_class=FileResponse,
-        tags=["workspace-v022"],
+        tags=["workspace-current"],
     )
     def asset_data_export_download(export_job_id: uuid.UUID) -> FileResponse:
         if asset_data_exports is None or actor_context is None:

@@ -8,7 +8,7 @@ from pathlib import Path
 if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from style_rotation.v022.green_baseline_import import (  # noqa: E402
+from style_rotation.runtime.green_baseline_import import (  # noqa: E402
     write_green_baseline_import_plan,
 )
 

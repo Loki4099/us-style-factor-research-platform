@@ -6,7 +6,7 @@ import pytest
 from sqlalchemy.engine import RowMapping
 
 from style_rotation.core.canonical import sha256_hexdigest
-from style_rotation.v022.product_identity import _configuration_ensemble_fingerprint
+from style_rotation.runtime.product_identity import _configuration_ensemble_fingerprint
 
 
 def _configuration(specification: dict[str, object], fingerprint: str) -> RowMapping:

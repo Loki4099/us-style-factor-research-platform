@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime
 
-from style_rotation.v022.product_promotion import _decision_sessions
+from style_rotation.runtime.product_promotion import _decision_sessions
 
 
 def _row(day: int) -> tuple[date, datetime]:

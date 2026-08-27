@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from typing import Any, cast
 
-from style_rotation.v022.product_runtime import (
+from style_rotation.runtime.product_runtime import (
     ProductDecisionService,
     ProductRuntimeBindingIdentity,
     RuntimeArtifactSet,

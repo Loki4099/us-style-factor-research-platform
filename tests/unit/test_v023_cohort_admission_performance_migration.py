@@ -31,7 +31,11 @@ def test_cohort_admission_performance_downgrade_is_fail_closed() -> None:
 
 def test_cohort_writer_uses_bounded_transaction_local_work_mem() -> None:
     source = (
-        Path(__file__).parents[2] / "src" / "style_rotation" / "v022" / "evaluation_cohort.py"
+        Path(__file__).parents[2]
+        / "src"
+        / "style_rotation"
+        / "experiment"
+        / "evaluation_cohort.py"
     ).read_text(encoding="utf-8")
     assert "SET LOCAL work_mem='64MB'" in source
     assert "ANALYZE experiment.v022_evaluation_cohort_session" in source

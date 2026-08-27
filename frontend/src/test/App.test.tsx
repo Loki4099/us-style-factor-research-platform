@@ -57,7 +57,7 @@ const graphDraftSnapshot = {
     })),
     blockers: [{ layer: "stage3", object_key: "aggregation_inputs", reason_codes: ["stage3_input_required"], feature_keys: [] }],
     warnings: [],
-    resources: { policy_id: "v022-m0-policy-v0.22.0", state: "accepted", estimates: { explicit_stage3_inputs: 0, feature_occurrences: 0, ancestor_occurrences: 0, graph_edges: 0, aggregation_candidates: 0, aggregation_instances: 0, strategy_candidates: 0, defense_candidates: 0, strategy_branches: 0, backtest_cells: 0, work_items: 0 }, checks: [], reason_codes: [] },
+    resources: { policy_id: "current-m0-policy-v0.22.0", state: "accepted", estimates: { explicit_stage3_inputs: 0, feature_occurrences: 0, ancestor_occurrences: 0, graph_edges: 0, aggregation_candidates: 0, aggregation_instances: 0, strategy_candidates: 0, defense_candidates: 0, strategy_branches: 0, backtest_cells: 0, work_items: 0 }, checks: [], reason_codes: [] },
   },
 };
 const assetCatalog = {
@@ -628,25 +628,6 @@ test.skip("retired v0.21 Workspace route", async () => {
   expect(screen.queryByRole("link", { name: "加工层 1" })).not.toBeInTheDocument();
 });
 
-test("retired split workspace returns to the current research entry without creating a Graph Draft", async () => {
-  renderRoute("/workspace-v022?lang=zh-CN&frequency=weekly");
-
-  await waitFor(() => expect(screen.getByTestId("current-location")).toHaveTextContent(
-    "/research-context?lang=zh-CN&frequency=weekly",
-  ));
-  expect(await screen.findByRole("heading", { name: "v0.22 研究编辑尚未开放" })).toBeInTheDocument();
-  expect(screen.queryByRole("link", { name: "加工层 1" })).not.toBeInTheDocument();
-  expect(screen.queryByRole("link", { name: "加工层 2" })).not.toBeInTheDocument();
-  expect(screen.queryByRole("link", { name: "加工层 3" })).not.toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "聚合层" })).toBeInTheDocument();
-  expect(screen.queryByRole("link", { name: "检查并编译" })).not.toBeInTheDocument();
-  expect(screen.queryByText("三层加工工作台")).not.toBeInTheDocument();
-  const graphCreates = vi.mocked(globalThis.fetch).mock.calls.filter(([input, init]) => (
-    String(input).endsWith("/api/v2/workspace/graph-drafts") && init?.method === "POST"
-  ));
-  expect(graphCreates).toHaveLength(0);
-});
-
 test("default workspace exposes the consolidated v0.23 Factor and Aggregation navigation", async () => {
   releaseControlFixture = {
     ...hiddenReleaseControl,
@@ -872,17 +853,6 @@ test("the current review alias redirects inside the current Graph workflow", asy
   ))).toHaveLength(1));
 });
 
-test("the retired split review route returns to the current research entry without creating a Draft", async () => {
-  renderRoute("/workspace-v022/review?lang=zh-CN&frequency=weekly&contract=v0.22");
-
-  await waitFor(() => expect(screen.getByTestId("current-location")).toHaveTextContent(
-    "/research-context?lang=zh-CN&frequency=weekly&contract=v0.22",
-  ));
-  expect(vi.mocked(globalThis.fetch).mock.calls.filter(([input, init]) => (
-    String(input).endsWith("/api/v2/workspace/graph-drafts") && init?.method === "POST"
-  ))).toHaveLength(0);
-});
-
 test.skip("superseded split-contract release failure presentation", async () => {
   releaseControlFixture = null;
   renderRoute("/?lang=zh-CN");
@@ -1060,7 +1030,7 @@ test("language switch keeps the current asset route and translates its heading",
 
 test("mobile navigation closes after selecting a current route", async () => {
   await i18n.changeLanguage("en");
-  vi.spyOn(api, "v022Products").mockResolvedValue({
+  vi.spyOn(api, "currentProducts").mockResolvedValue({
     context: { api_version: "v2", system_version: "0.22.0", read_only: true },
     quality: { state: "ok", codes: [] },
     items: [],
@@ -1321,17 +1291,4 @@ test.skip("retired legacy Workspace Product copy", async () => {
   renderRoute("/?lang=zh-CN");
   expect(await screen.findByText(/可升级为带警告的样本外研究候选/)).toBeInTheDocument();
   expect(screen.queryByText(/不能升级为Product/)).not.toBeInTheDocument();
-});
-
-test("legacy compare route opens the current v0.22 Product catalog", async () => {
-  await i18n.changeLanguage("en");
-  vi.spyOn(api, "v022Products").mockResolvedValue({
-    context: { api_version: "v2", system_version: "0.22.0", read_only: true },
-    quality: { state: "ok", codes: [] },
-    items: [],
-  });
-  renderRoute("/compare?lang=en");
-  expect(await screen.findByRole("heading", { name: "Research candidate Products" })).toBeInTheDocument();
-  expect(screen.getByRole("heading", { name: "No Product yet" })).toBeInTheDocument();
-  expect(screen.queryByRole("link", { name: "Compare" })).not.toBeInTheDocument();
 });

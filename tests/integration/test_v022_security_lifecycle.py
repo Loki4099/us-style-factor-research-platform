@@ -12,7 +12,7 @@ from sqlalchemy.engine import make_url
 from style_rotation.lineage.service import ArtifactService
 from style_rotation.persistence.database import reset_database
 from style_rotation.persistence.session import create_postgres_engine
-from style_rotation.v022.security_lifecycle import (
+from style_rotation.runtime.security_lifecycle import (
     LifecycleEvidenceRef,
     SecurityLifecycleEventService,
     SecurityLifecycleEventSpec,

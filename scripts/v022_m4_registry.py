@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from style_rotation.core.canonical import sha256_hexdigest
-from style_rotation.v022.migration import load_migration_registry, migration_registry_summary
+from style_rotation.runtime.migration import load_migration_registry, migration_registry_summary
 
 PROJECT_ROOT = Path(__file__).parents[1]
 FACTOR_CATALOG = PROJECT_ROOT / "v0.2/catalogs/factors.v0.2.0.json"

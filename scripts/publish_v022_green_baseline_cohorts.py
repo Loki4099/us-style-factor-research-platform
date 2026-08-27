@@ -9,8 +9,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from sqlalchemy import create_engine
-
-from style_rotation.v022.evaluation_cohort import (
+from style_rotation.runtime.evaluation_cohort import (
     EvaluationCohortPublicationService,
     EvaluationCohortSpec,
 )

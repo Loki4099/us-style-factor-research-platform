@@ -13,8 +13,8 @@ from style_rotation.catalog.publication import (
 )
 from style_rotation.persistence.database import reset_database
 from style_rotation.persistence.session import create_postgres_engine
-from style_rotation.v022.compiler_service import GraphCompilerService
-from style_rotation.v022.graph import AggregationSelection, DraftIntent
+from style_rotation.runtime.compiler_service import GraphCompilerService
+from style_rotation.runtime.graph import AggregationSelection, DraftIntent
 
 pytestmark = pytest.mark.integration
 DATABASE_URL = os.getenv("STYLE_ROTATION_TEST_DATABASE_URL")

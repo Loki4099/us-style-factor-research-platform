@@ -9,7 +9,7 @@ import pytest
 from style_rotation.factor.expression_runtime import ExpressionRuntime
 from style_rotation.factor.library_catalog import build_factor_library_manifest
 from style_rotation.factor.library_contracts import ExpressionNode
-from style_rotation.v022 import processing_runtime as legacy_runtime
+from style_rotation.runtime import processing_runtime as legacy_runtime
 
 
 def _inputs() -> dict[str, pd.Series]:

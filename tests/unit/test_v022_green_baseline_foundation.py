@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from style_rotation.v022 import green_baseline_foundation as subject
+from style_rotation.runtime import green_baseline_foundation as subject
 from tests.unit.test_v022_green_baseline_import import _root, _write_csv
 
 

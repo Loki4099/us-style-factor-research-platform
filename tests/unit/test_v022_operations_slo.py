@@ -6,7 +6,7 @@ from decimal import Decimal
 
 import pytest
 
-from style_rotation.v022.operations_slo import (
+from style_rotation.runtime.operations_slo import (
     SLOMeasurement,
     SLORule,
     evaluate_slo_rules,

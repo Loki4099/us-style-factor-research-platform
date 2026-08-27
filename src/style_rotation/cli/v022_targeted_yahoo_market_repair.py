@@ -12,7 +12,7 @@ from typing import Any, cast
 from style_rotation.config.settings import get_settings
 from style_rotation.data.providers.snapshots import YahooYFinanceSnapshotAdapter
 from style_rotation.persistence.session import create_postgres_engine
-from style_rotation.v022.targeted_yahoo_market_repair import (
+from style_rotation.runtime.targeted_yahoo_market_repair import (
     PRIMARY_V3_DATASET_PUBLICATION_ID,
     RepairGapType,
     TargetedYahooMarketRepairService,

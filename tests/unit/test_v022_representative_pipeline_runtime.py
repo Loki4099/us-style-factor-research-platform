@@ -12,18 +12,18 @@ from typing import Any, cast
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
 import pytest
 
-from style_rotation.v022.dag import ClaimedGraphWork
-from style_rotation.v022.incremental_runtime import (
+from style_rotation.runtime.dag import ClaimedGraphWork
+from style_rotation.runtime.incremental_runtime import (
     IncrementalExecutionContract,
     IncrementalRunPlan,
     PartitionWork,
 )
-from style_rotation.v022.payload_runtime import (
+from style_rotation.runtime.payload_runtime import (
     LocalPayloadObjectStore,
     PublishedNodeOutput,
     PublishedNodeOutputBundle,
 )
-from style_rotation.v022.representative_pipeline_runtime import (
+from style_rotation.runtime.representative_pipeline_runtime import (
     AMIHUD_STAGE1_OUTPUTS,
     AMIHUD_STAGE1_WORK_KEY,
     CATALOG_STAGE1_FEATURE_KEYS,
@@ -60,7 +60,7 @@ from style_rotation.v022.representative_pipeline_runtime import (
     publish_partitioned_catalog_stage1_node_output,
     publish_partitioned_catalog_stage1_phase,
 )
-from style_rotation.v022.runtime_contract import (
+from style_rotation.runtime.runtime_contract import (
     V022RuntimeContractError,
     V022RuntimeDataError,
 )
@@ -152,7 +152,7 @@ def test_amihud_dollar_volume_encodes_realistic_spy_value() -> None:
 
     target = CatalogMultiOutputPublicationTarget(
         node_run_id=uuid.UUID("00000000-0000-0000-0000-000000000004"),
-        implementation_key="style_rotation.v022.processing.amihud_daily_primitives_v1",
+        implementation_key="style_rotation.runtime.processing.amihud_daily_primitives_v1",
         parameters={},
         outputs=AMIHUD_STAGE1_OUTPUTS,
         plan=cast(Any, object()),
@@ -290,7 +290,7 @@ def test_product_raw_payload_uses_snapshot_semantics_and_binding(tmp_path: Any) 
 def test_existing_raw_bundle_skips_full_market_history_reload(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Any
 ) -> None:
-    from style_rotation.v022 import representative_pipeline_runtime as runtime
+    from style_rotation.runtime import representative_pipeline_runtime as runtime
 
     context = cast(Any, SimpleNamespace())
     bundle = PublishedRawPayloadBundle(
@@ -319,7 +319,7 @@ def test_existing_raw_bundle_skips_full_market_history_reload(
 def test_frozen_raw_inputs_stream_rows_without_materializing_query_result(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from style_rotation.v022 import representative_pipeline_runtime as runtime
+    from style_rotation.runtime import representative_pipeline_runtime as runtime
 
     security_id = uuid.uuid4()
     legacy_asset_id = uuid.uuid4()
@@ -371,7 +371,7 @@ def test_frozen_raw_inputs_stream_rows_without_materializing_query_result(
 def test_product_processing_rejects_range_drift_before_publishing(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Any
 ) -> None:
-    from style_rotation.v022 import representative_pipeline_runtime as runtime
+    from style_rotation.runtime import representative_pipeline_runtime as runtime
 
     published: list[object] = []
     snapshot_id = uuid.uuid4()
@@ -412,7 +412,7 @@ def test_product_processing_rejects_range_drift_before_publishing(
 def test_product_processing_wrapper_uses_snapshot_range(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Any
 ) -> None:
-    from style_rotation.v022 import representative_pipeline_runtime as runtime
+    from style_rotation.runtime import representative_pipeline_runtime as runtime
 
     snapshot_id = uuid.uuid4()
     graph_id = uuid.uuid4()
@@ -558,7 +558,7 @@ def test_representative_snapshot_fails_closed_when_one_raw_input_is_missing() ->
 def test_catalog_stage1_nodes_publish_intermediate_payloads(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Any
 ) -> None:
-    from style_rotation.v022 import representative_pipeline_runtime as runtime
+    from style_rotation.runtime import representative_pipeline_runtime as runtime
 
     raw = _raw_inputs()
     sessions = tuple(sorted({point.session_date for point in raw.adjusted_close}))
@@ -582,7 +582,7 @@ def test_catalog_stage1_nodes_publish_intermediate_payloads(
     targets = (
         CatalogStage1PublicationTarget(
             "total_return__w120",
-            "style_rotation.v022.processing.total_return_v1",
+            "style_rotation.runtime.processing.total_return_v1",
             {"window": 120},
             uuid.uuid4(),
             "total_return",
@@ -591,7 +591,7 @@ def test_catalog_stage1_nodes_publish_intermediate_payloads(
         ),
         CatalogStage1PublicationTarget(
             "moving_average_ratio__s1_l200",
-            "style_rotation.v022.processing.moving_average_ratio_v1",
+            "style_rotation.runtime.processing.moving_average_ratio_v1",
             {"short_window": 1, "long_window": 200},
             uuid.uuid4(),
             "ma_ratio",
@@ -600,7 +600,7 @@ def test_catalog_stage1_nodes_publish_intermediate_payloads(
         ),
         CatalogStage1PublicationTarget(
             "relative_dollar_volume__w20",
-            "style_rotation.v022.processing.compat.relative_dollar_volume_v1",
+            "style_rotation.runtime.processing.compat.relative_dollar_volume_v1",
             {"window": 20},
             uuid.uuid4(),
             "factor_value",
@@ -687,7 +687,7 @@ def test_catalog_stage1_nodes_publish_intermediate_payloads(
 def test_partitioned_catalog_stage1_loads_only_one_halo_partition_at_a_time(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Any
 ) -> None:
-    from style_rotation.v022 import representative_pipeline_runtime as runtime
+    from style_rotation.runtime import representative_pipeline_runtime as runtime
 
     first_sessions = (date(2024, 12, 30), date(2024, 12, 31))
     second_sessions = (date(2024, 12, 31), date(2025, 1, 2))
@@ -717,7 +717,7 @@ def test_partitioned_catalog_stage1_loads_only_one_halo_partition_at_a_time(
     )
     target = CatalogStage1PublicationTarget(
         "total_return__w60",
-        "style_rotation.v022.processing.total_return_v1",
+        "style_rotation.runtime.processing.total_return_v1",
         {"window": 60},
         uuid.uuid4(),
         "total_return",
@@ -786,7 +786,7 @@ def test_partitioned_catalog_stage1_loads_only_one_halo_partition_at_a_time(
 def test_catalog_amihud_node_publishes_three_outputs_atomically(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Any
 ) -> None:
-    from style_rotation.v022 import representative_pipeline_runtime as runtime
+    from style_rotation.runtime import representative_pipeline_runtime as runtime
 
     raw = _raw_inputs()
     sessions = tuple(sorted({point.session_date for point in raw.adjusted_close}))
@@ -813,7 +813,7 @@ def test_catalog_amihud_node_publishes_three_outputs_atomically(
     )
     target = CatalogMultiOutputPublicationTarget(
         uuid.uuid4(),
-        "style_rotation.v022.processing.amihud_daily_primitives_v1",
+        "style_rotation.runtime.processing.amihud_daily_primitives_v1",
         {},
         {
             "simple_return__amihud_daily": ("simple_return", "decimal_return"),
@@ -876,7 +876,7 @@ def test_partitioned_stage1_phase_loads_each_raw_partition_once_for_all_nodes(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Any,
 ) -> None:
-    from style_rotation.v022 import representative_pipeline_runtime as runtime
+    from style_rotation.runtime import representative_pipeline_runtime as runtime
 
     sessions = (date(2024, 12, 30), date(2024, 12, 31), date(2025, 1, 2))
     works = (
@@ -917,13 +917,13 @@ def test_partitioned_stage1_phase_loads_each_raw_partition_once_for_all_nodes(
         for variant, implementation, parameters, unit in (
             (
                 "total_return__w60",
-                "style_rotation.v022.processing.total_return_v1",
+                "style_rotation.runtime.processing.total_return_v1",
                 {"window": 60},
                 "decimal_return",
             ),
             (
                 "maximum_drawdown__w60",
-                "style_rotation.v022.processing.compat.maximum_drawdown_v1",
+                "style_rotation.runtime.processing.compat.maximum_drawdown_v1",
                 {"window": 60},
                 "decimal_drawdown",
             ),
@@ -1012,7 +1012,7 @@ def test_partitioned_stage1_phase_shares_raw_with_multi_output_node(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Any,
 ) -> None:
-    from style_rotation.v022 import representative_pipeline_runtime as runtime
+    from style_rotation.runtime import representative_pipeline_runtime as runtime
 
     raw = _raw_inputs()
     sessions = tuple(sorted({point.session_date for point in raw.adjusted_close}))
@@ -1040,7 +1040,7 @@ def test_partitioned_stage1_phase_shares_raw_with_multi_output_node(
     )
     single = CatalogStage1PublicationTarget(
         "total_return__w2",
-        "style_rotation.v022.processing.total_return_v1",
+        "style_rotation.runtime.processing.total_return_v1",
         {"window": 2},
         uuid.uuid4(),
         "total_return",
@@ -1049,7 +1049,7 @@ def test_partitioned_stage1_phase_shares_raw_with_multi_output_node(
     )
     multi = CatalogMultiOutputPublicationTarget(
         uuid.uuid4(),
-        "style_rotation.v022.processing.amihud_daily_primitives_v1",
+        "style_rotation.runtime.processing.amihud_daily_primitives_v1",
         {},
         {
             "simple_return__amihud_daily": ("simple_return", "decimal_return"),
@@ -1116,7 +1116,7 @@ def test_partitioned_stage1_phase_shares_raw_with_multi_output_node(
 def test_catalog_stage2_node_publishes_from_intermediate_points(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Any
 ) -> None:
-    from style_rotation.v022 import representative_pipeline_runtime as runtime
+    from style_rotation.runtime import representative_pipeline_runtime as runtime
 
     raw = _raw_inputs()
     source = execute_representative_snapshot(raw).features["moving_average_ratio__s1_l200"]
@@ -1140,7 +1140,7 @@ def test_catalog_stage2_node_publishes_from_intermediate_points(
     )
     target = CatalogStage2PublicationTarget(
         "price_cross_above_ma__s1_l200",
-        "style_rotation.v022.processing.price_cross_above_ma_v1",
+        "style_rotation.runtime.processing.price_cross_above_ma_v1",
         {"short_window": 1, "long_window": 200},
         "ma_ratio",
         "event_score",
@@ -1181,7 +1181,7 @@ def test_catalog_stage2_node_publishes_from_intermediate_points(
 def test_representative_stage2_plans_two_manifest_backed_node_runs(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Any
 ) -> None:
-    from style_rotation.v022 import representative_pipeline_runtime as runtime
+    from style_rotation.runtime import representative_pipeline_runtime as runtime
 
     work_ids = (uuid.uuid4(), uuid.uuid4())
     node_runs = {key: uuid.uuid4() for key in runtime.STAGE2_FEATURE_KEYS}
@@ -1205,9 +1205,9 @@ def test_representative_stage2_plans_two_manifest_backed_node_runs(
             ("rolling_mean_impact" if key == "amihud_illiquidity__w20" else "event_score"),
             character * 64,
             (
-                "style_rotation.v022.processing.amihud_illiquidity_v1"
+                "style_rotation.runtime.processing.amihud_illiquidity_v1"
                 if key == "amihud_illiquidity__w20"
-                else "style_rotation.v022.processing.price_cross_above_ma_v1"
+                else "style_rotation.runtime.processing.price_cross_above_ma_v1"
             ),
             "return_per_currency" if key == "amihud_illiquidity__w20" else "event_score",
         )
@@ -1299,7 +1299,7 @@ def test_representative_stage2_plans_two_manifest_backed_node_runs(
 def test_materialize_representative_processing_builds_stage1_and_terminal_node_targets(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Any
 ) -> None:
-    from style_rotation.v022 import representative_pipeline_runtime as runtime
+    from style_rotation.runtime import representative_pipeline_runtime as runtime
 
     graph_id = uuid.uuid4()
     context_id = uuid.uuid4()
@@ -1353,7 +1353,7 @@ def test_materialize_representative_processing_builds_stage1_and_terminal_node_t
             cache_policy="content_addressed",
             output_port_key="ma_ratio",
             execution_fingerprint="g" * 64,
-            implementation_key="style_rotation.v022.processing.moving_average_ratio_v1",
+            implementation_key="style_rotation.runtime.processing.moving_average_ratio_v1",
             output_unit="ratio_minus_one",
         ),
         _CompiledTerminalNode(
@@ -1367,7 +1367,7 @@ def test_materialize_representative_processing_builds_stage1_and_terminal_node_t
             cache_policy="content_addressed",
             output_port_key="total_return",
             execution_fingerprint="h" * 64,
-            implementation_key="style_rotation.v022.processing.total_return_v1",
+            implementation_key="style_rotation.runtime.processing.total_return_v1",
             output_unit="decimal_return",
         ),
     )
@@ -1382,7 +1382,7 @@ def test_materialize_representative_processing_builds_stage1_and_terminal_node_t
         cache_policy="content_addressed",
         output_port_key="",
         execution_fingerprint="i" * 64,
-        implementation_key="style_rotation.v022.processing.amihud_daily_primitives_v1",
+        implementation_key="style_rotation.runtime.processing.amihud_daily_primitives_v1",
         additional_outputs=AMIHUD_STAGE1_OUTPUTS,
     )
     parity_compiled = (
@@ -1397,7 +1397,7 @@ def test_materialize_representative_processing_builds_stage1_and_terminal_node_t
             cache_policy="content_addressed",
             output_port_key="factor_value",
             execution_fingerprint="j" * 64,
-            implementation_key="style_rotation.v022.processing.compat.lagged_return_v1",
+            implementation_key="style_rotation.runtime.processing.compat.lagged_return_v1",
             output_unit="decimal_return",
         ),
         _CompiledTerminalNode(
@@ -1411,7 +1411,7 @@ def test_materialize_representative_processing_builds_stage1_and_terminal_node_t
             cache_policy="content_addressed",
             output_port_key="factor_value",
             execution_fingerprint="k" * 64,
-            implementation_key="style_rotation.v022.processing.compat.maximum_drawdown_v1",
+            implementation_key="style_rotation.runtime.processing.compat.maximum_drawdown_v1",
             output_unit="decimal_drawdown",
         ),
     )
@@ -1630,7 +1630,7 @@ def test_materialize_representative_processing_builds_stage1_and_terminal_node_t
 
 
 def test_empty_catalog_layer_reuses_predecessor_graph_run(tmp_path: Any) -> None:
-    from style_rotation.v022 import representative_pipeline_runtime as runtime
+    from style_rotation.runtime import representative_pipeline_runtime as runtime
 
     predecessor = uuid.uuid4()
     empty = runtime._CatalogLayerTopology((), {}, {}, {})
@@ -1664,7 +1664,7 @@ def test_empty_catalog_layer_reuses_predecessor_graph_run(tmp_path: Any) -> None
 def test_materialize_representative_processing_replays_exact_completed_run(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Any
 ) -> None:
-    from style_rotation.v022 import representative_pipeline_runtime as runtime
+    from style_rotation.runtime import representative_pipeline_runtime as runtime
 
     graph_id = uuid.uuid4()
     context_id = uuid.uuid4()

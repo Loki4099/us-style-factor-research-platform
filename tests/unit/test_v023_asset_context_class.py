@@ -1,7 +1,7 @@
 import uuid
 
-from style_rotation.v022.execution_context import asset_context_class
-from style_rotation.v022.graph import AssetContextSnapshot
+from style_rotation.runtime.execution_context import asset_context_class
+from style_rotation.runtime.graph import AssetContextSnapshot
 
 
 def _snapshot(*instrument_types: str, selection_group: str | None = None) -> AssetContextSnapshot:

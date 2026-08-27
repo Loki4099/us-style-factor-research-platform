@@ -7,8 +7,8 @@ from sqlalchemy import Engine, text
 from sqlalchemy.engine import Connection, RowMapping
 
 from style_rotation.core.canonical import sha256_hexdigest
-from style_rotation.v022.dag import finalize_released_graph_run
-from style_rotation.v022.retention_lock import v022_retention_guard
+from style_rotation.runtime.dag import finalize_released_graph_run
+from style_rotation.runtime.retention_lock import v022_retention_guard
 
 
 @dataclass(frozen=True, slots=True)

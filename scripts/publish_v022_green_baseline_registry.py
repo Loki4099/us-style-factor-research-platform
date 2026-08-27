@@ -6,7 +6,7 @@ from pathlib import Path
 
 from sqlalchemy import create_engine
 
-from style_rotation.v022.green_baseline_registry import GreenBaselineRegistryService
+from style_rotation.runtime.green_baseline_registry import GreenBaselineRegistryService
 
 
 def main() -> None:

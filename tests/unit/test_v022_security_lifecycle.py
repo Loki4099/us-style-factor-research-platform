@@ -6,7 +6,7 @@ from decimal import Decimal
 
 import pytest
 
-from style_rotation.v022.security_lifecycle import (
+from style_rotation.runtime.security_lifecycle import (
     LifecycleEvidenceRef,
     SecurityLifecycleEventSpec,
     SecuritySettlementLegSpec,

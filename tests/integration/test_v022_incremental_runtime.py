@@ -15,7 +15,7 @@ from style_rotation.catalog.publication import (
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.persistence.database import reset_database
 from style_rotation.persistence.session import create_postgres_engine
-from style_rotation.v022.incremental_runtime import (
+from style_rotation.runtime.incremental_runtime import (
     IncrementalExecutionContract,
     OutputPartition,
     plan_incremental_run,

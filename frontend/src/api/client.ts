@@ -3,7 +3,7 @@ import type { components } from "./schema.generated";
 export type HealthResponse = components["schemas"]["HealthResponse"];
 export type CapabilitiesResponse = components["schemas"]["CapabilitiesResponse"];
 export type SessionContextResponse = components["schemas"]["SessionContextResponse"];
-export type V022ReleaseControlResponse = components["schemas"]["V022ReleaseControlResponse"];
+export type CurrentReleaseControlResponse = components["schemas"]["CurrentReleaseControlResponse"];
 export type ArtifactListResponse = components["schemas"]["ArtifactListResponse"];
 export type ArtifactDetailResponse = components["schemas"]["ArtifactDetailResponse"];
 export type LineageManifestResponse = components["schemas"]["LineageManifestResponse"];
@@ -51,16 +51,16 @@ export type ExperimentResultResponse = components["schemas"]["ExperimentResultRe
 export type ProductRankingResponse = components["schemas"]["ProductRankingResponse"];
 export type ProductCompareResponse = components["schemas"]["ProductCompareResponse"];
 export type DecisionExplorerResponse = components["schemas"]["DecisionExplorerResponse"];
-export type V022ExperimentIdentityCatalogResponse = components["schemas"]["V022ExperimentIdentityCatalogResponse"];
-export type V022ExperimentIdentityDetailResponse = components["schemas"]["V022ExperimentIdentityDetailResponse"];
-export type V022ExperimentLeaderboardResponse = components["schemas"]["V022ExperimentLeaderboardResponse"];
-export type V022ExperimentSeriesResponse = components["schemas"]["V022ExperimentSeriesResponse"];
-export type V022ProductCandidateResponse = components["schemas"]["V022ProductCandidateResponse"];
-export type V022ProductPromotionResponse = components["schemas"]["V022ProductPromotionResponse"];
-export type V022ProductEnrollmentResponse = components["schemas"]["V022ProductEnrollmentResponse"];
-export type V022ProductIdentityCatalogResponse = components["schemas"]["V022ProductIdentityCatalogResponse"];
-export type V022ProductIdentityDetailResponse = components["schemas"]["V022ProductIdentityDetailResponse"];
-export type V022ProductLifecycleResponse = components["schemas"]["V022ProductLifecycleResponse"];
+export type CurrentExperimentIdentityCatalogResponse = components["schemas"]["CurrentExperimentIdentityCatalogResponse"];
+export type CurrentExperimentIdentityDetailResponse = components["schemas"]["CurrentExperimentIdentityDetailResponse"];
+export type CurrentExperimentLeaderboardResponse = components["schemas"]["CurrentExperimentLeaderboardResponse"];
+export type CurrentExperimentSeriesResponse = components["schemas"]["CurrentExperimentSeriesResponse"];
+export type CurrentProductCandidateResponse = components["schemas"]["CurrentProductCandidateResponse"];
+export type CurrentProductPromotionResponse = components["schemas"]["CurrentProductPromotionResponse"];
+export type CurrentProductEnrollmentResponse = components["schemas"]["CurrentProductEnrollmentResponse"];
+export type CurrentProductIdentityCatalogResponse = components["schemas"]["CurrentProductIdentityCatalogResponse"];
+export type CurrentProductIdentityDetailResponse = components["schemas"]["CurrentProductIdentityDetailResponse"];
+export type CurrentProductLifecycleResponse = components["schemas"]["CurrentProductLifecycleResponse"];
 type GeneratedV023FactorLibraryPage = components["schemas"]["FactorLibraryPage"];
 export type V023FactorSummary = GeneratedV023FactorLibraryPage["items"][number] & {
   definition_kind: "asset_factor" | "market_context";
@@ -390,10 +390,10 @@ function assetCatalogPage(filters: AssetCatalogFilters = {}) {
 export const api = {
   health: () => getJson<HealthResponse>("/api/v2/health"),
   session: authenticatedSession,
-  releaseControl: () => getJson<V022ReleaseControlResponse>("/api/v2/release-control"),
+  releaseControl: () => getJson<CurrentReleaseControlResponse>("/api/v2/release-control"),
   capabilities: () => getJson<CapabilitiesResponse>("/api/v2/capabilities"),
   v023DataRefreshStatus: () => getJson<V023DataRefreshStatusResponse>(
-    "/api/v2/v023/data-refresh/status",
+    "/api/v2/current/data-refresh/status",
   ),
   assets: assetCatalogPage,
   allAssets: async (filters: Omit<AssetCatalogFilters, "limit" | "offset"> = {}) => {
@@ -420,21 +420,21 @@ export const api = {
     if (input.search) search.set("search", input.search);
     search.set("offset", String(input.offset ?? 0));
     search.set("limit", String(input.limit ?? 200));
-    return getJson<V023FactorLibraryPage>(`/api/v2/v023/factor-library?${search}`);
+    return getJson<V023FactorLibraryPage>(`/api/v2/current/factor-library?${search}`);
   },
   v023FactorFacets: (assetType: "stock" | "adr" | "etf" | "etp") =>
     getJson<V023FactorFacets>(
-      `/api/v2/v023/factor-library/facets?asset_type=${encodeURIComponent(assetType)}`,
+      `/api/v2/current/factor-library/facets?asset_type=${encodeURIComponent(assetType)}`,
     ),
   v023FactorDetail: (definitionId: string) => getJson<V023FactorDetail>(
-    `/api/v2/v023/factor-library/${encodeURIComponent(definitionId)}`,
+    `/api/v2/current/factor-library/${encodeURIComponent(definitionId)}`,
   ),
   v023FactorConstruction: (definitionId: string) => getJson<V023FactorConstructionGraph>(
-    `/api/v2/v023/factor-library/${encodeURIComponent(definitionId)}/construction`,
+    `/api/v2/current/factor-library/${encodeURIComponent(definitionId)}/construction`,
   ),
   v023ProcessingDiagnostics: (resultId: string, definitionId: string) =>
     getJson<V023ProcessingDiagnosticResponse>(
-      `/api/v2/v023/experiment-results/${encodeURIComponent(resultId)}/factors/`
+      `/api/v2/current/experiment-results/${encodeURIComponent(resultId)}/factors/`
       + `${encodeURIComponent(definitionId)}/processing-diagnostics`,
     ),
   requestV023FullPathDiagnostics: (
@@ -442,7 +442,7 @@ export const api = {
     definitionId: string,
     expectedConstructionFingerprint: string,
   ) => postJson<V023ProcessingDiagnosticResponse>(
-    `/api/v2/v023/experiment-results/${encodeURIComponent(resultId)}/factors/`
+    `/api/v2/current/experiment-results/${encodeURIComponent(resultId)}/factors/`
     + `${encodeURIComponent(definitionId)}/processing-diagnostics`,
     {
       mode: "full_path",
@@ -452,20 +452,20 @@ export const api = {
   retryV023ProcessingDiagnostics: (jobId: string) => postJson<{
     job: Record<string, unknown>;
   }>(
-    `/api/v2/v023/processing-diagnostic-jobs/${encodeURIComponent(jobId)}/retry`,
+    `/api/v2/current/processing-diagnostic-jobs/${encodeURIComponent(jobId)}/retry`,
     {},
   ),
   cancelV023ProcessingDiagnostics: (jobId: string) => postJson<{
     job: Record<string, unknown>;
   }>(
-    `/api/v2/v023/processing-diagnostic-jobs/${encodeURIComponent(jobId)}/cancel`,
+    `/api/v2/current/processing-diagnostic-jobs/${encodeURIComponent(jobId)}/cancel`,
     {},
   ),
   v023Operators: () => getJson<{
     total_count: number;
     items: V023OperatorSpec[];
     catalog_fingerprint: string;
-  }>("/api/v2/v023/operators"),
+  }>("/api/v2/current/operators"),
   v023FactorClosurePreview: (input: {
     assetType: "stock" | "adr" | "etf" | "etp";
     packKeys: string[];
@@ -473,7 +473,7 @@ export const api = {
     contextDefinitionIds: string[];
     broadcastContext: boolean;
   }) => postJson<V023FactorClosurePreview>(
-    "/api/v2/v023/factor-selections/closure-preview",
+    "/api/v2/current/factor-selections/closure-preview",
     {
       asset_type: input.assetType,
       pack_keys: input.packKeys,
@@ -484,7 +484,7 @@ export const api = {
   ),
   v023FeaturePacks: (assetType: "stock" | "adr" | "etf" | "etp") =>
     getJson<V023FeaturePackCatalog>(
-      `/api/v2/v023/feature-packs?asset_type=${encodeURIComponent(assetType)}`,
+      `/api/v2/current/feature-packs?asset_type=${encodeURIComponent(assetType)}`,
     ),
   v023CompileFeatureSelection: (input: {
     assetType: "stock" | "adr" | "etf" | "etp";
@@ -492,7 +492,7 @@ export const api = {
     explicitDefinitionIds: string[];
     broadcastContext: boolean;
   }) => postJson<V023CompiledFeatureSelection>(
-    "/api/v2/v023/feature-packs/compile-preview",
+    "/api/v2/current/feature-packs/compile-preview",
     {
       asset_type: input.assetType,
       pack_keys: input.packKeys,
@@ -804,7 +804,7 @@ export const api = {
     startDate?: string;
     endDate?: string;
   }) => postJson<AssetDataExportPreviewResponse>(
-    "/api/v2/v022/asset-data-exports/preview",
+    "/api/v2/current/asset-data-exports/preview",
     {
       researcher_key: await authenticatedActorKey(),
       graph_draft_id: input.graphDraftId,
@@ -823,7 +823,7 @@ export const api = {
     startDate?: string;
     endDate?: string;
   }) => postJson<AssetDataExportJobResponse>(
-    "/api/v2/v022/asset-data-exports",
+    "/api/v2/current/asset-data-exports",
     {
       researcher_key: await authenticatedActorKey(),
       graph_draft_id: input.graphDraftId,
@@ -836,11 +836,11 @@ export const api = {
   ),
   assetDataExportStatus: (exportJobId: string) =>
     getJson<AssetDataExportJobResponse>(
-      `/api/v2/v022/asset-data-exports/${encodeURIComponent(exportJobId)}`,
+      `/api/v2/current/asset-data-exports/${encodeURIComponent(exportJobId)}`,
     ),
   cancelAssetDataExport: (exportJobId: string) =>
     postJson<AssetDataExportJobResponse>(
-      `/api/v2/v022/asset-data-exports/${encodeURIComponent(exportJobId)}/cancel`,
+      `/api/v2/current/asset-data-exports/${encodeURIComponent(exportJobId)}/cancel`,
       {},
     ),
   exportSelectedSignals: (input: {
@@ -865,37 +865,37 @@ export const api = {
       idempotency_key: crypto.randomUUID(),
     }),
   products: () => getJson<ProductCatalogResponse>("/api/v2/products"),
-  v022Experiments: () =>
-    getJson<V022ExperimentIdentityCatalogResponse>("/api/v2/v022/experiments"),
-  v022Experiment: (evidenceId: string) =>
-    getJson<V022ExperimentIdentityDetailResponse>(`/api/v2/v022/experiments/${evidenceId}`),
-  v022ExperimentLeaderboard: (input: {
+  currentExperiments: () =>
+    getJson<CurrentExperimentIdentityCatalogResponse>("/api/v2/current/experiments"),
+  currentExperiment: (evidenceId: string) =>
+    getJson<CurrentExperimentIdentityDetailResponse>(`/api/v2/current/experiments/${evidenceId}`),
+  currentExperimentLeaderboard: (input: {
     frequency: "weekly" | "monthly";
     sort: "sharpe_ratio" | "cagr" | "cagr_spread" | "maximum_drawdown";
     limit?: number;
     offset?: number;
-  }) => getJson<V022ExperimentLeaderboardResponse>(
-    `/api/v2/v022/experiments/leaderboard?${new URLSearchParams({
+  }) => getJson<CurrentExperimentLeaderboardResponse>(
+    `/api/v2/current/experiments/leaderboard?${new URLSearchParams({
       frequency: input.frequency,
       sort: input.sort,
       limit: String(input.limit ?? 200),
       offset: String(input.offset ?? 0),
     })}`,
   ),
-  v022ExperimentSeries: (evidenceId: string, maxPoints = 600) =>
-    getJson<V022ExperimentSeriesResponse>(
-      `/api/v2/v022/experiments/${encodeURIComponent(evidenceId)}/series?${new URLSearchParams({
+  currentExperimentSeries: (evidenceId: string, maxPoints = 600) =>
+    getJson<CurrentExperimentSeriesResponse>(
+      `/api/v2/current/experiments/${encodeURIComponent(evidenceId)}/series?${new URLSearchParams({
         max_points: String(maxPoints),
       })}`,
     ),
-  promoteAndEnrollV022Product: async (evidenceId: string, input: {
+  promoteAndEnrollCurrentProduct: async (evidenceId: string, input: {
     idempotencyKey: string;
     productKey: string;
     name: string;
     description?: string;
     versionNumber?: number;
-  }) => postJson<V022ProductPromotionResponse>(
-    `/api/v2/v022/experiment-results/${encodeURIComponent(evidenceId)}/promote-and-enroll`,
+  }) => postJson<CurrentProductPromotionResponse>(
+    `/api/v2/current/experiment-results/${encodeURIComponent(evidenceId)}/promote-and-enroll`,
     {
       idempotency_key: input.idempotencyKey,
       researcher_id: await authenticatedActorKey(),
@@ -905,14 +905,14 @@ export const api = {
       version_number: input.versionNumber ?? 1,
     },
   ),
-  promoteV022ProductCandidate: async (evidenceId: string, input: {
+  promoteCurrentProductCandidate: async (evidenceId: string, input: {
     idempotencyKey: string;
     productKey: string;
     name: string;
     description?: string;
     versionNumber?: number;
-  }) => postJson<V022ProductCandidateResponse>(
-    `/api/v2/v022/experiments/${encodeURIComponent(evidenceId)}/promote`,
+  }) => postJson<CurrentProductCandidateResponse>(
+    `/api/v2/current/experiments/${encodeURIComponent(evidenceId)}/promote`,
     {
       idempotency_key: input.idempotencyKey,
       researcher_id: await authenticatedActorKey(),
@@ -922,7 +922,7 @@ export const api = {
       version_number: input.versionNumber ?? 1,
     },
   ),
-  enrollV022ProductCandidate: async (executionVersionId: string, input: {
+  enrollCurrentProductCandidate: async (executionVersionId: string, input: {
     idempotencyKey: string;
     qualificationVersionId: string;
     monitoringPolicyVersionId: string;
@@ -932,8 +932,8 @@ export const api = {
     sessions: Array<{ sessionDate: string; decisionCutoffAt: string }>;
     oosAnchorCutoffAt: string;
     activationEffectiveAt: string;
-  }) => postJson<V022ProductEnrollmentResponse>(
-    `/api/v2/v022/product-candidates/${encodeURIComponent(executionVersionId)}/enroll`,
+  }) => postJson<CurrentProductEnrollmentResponse>(
+    `/api/v2/current/product-candidates/${encodeURIComponent(executionVersionId)}/enroll`,
     {
       idempotency_key: input.idempotencyKey,
       researcher_id: await authenticatedActorKey(),
@@ -950,19 +950,19 @@ export const api = {
       activation_effective_at: input.activationEffectiveAt,
     },
   ),
-  v022Products: () =>
-    getJson<V022ProductIdentityCatalogResponse>("/api/v2/v022/products"),
-  v022Product: (enrollmentId: string) =>
-    getJson<V022ProductIdentityDetailResponse>(`/api/v2/v022/products/${enrollmentId}`),
-  changeV022ProductLifecycle: async (enrollmentId: string, input: {
+  currentProducts: () =>
+    getJson<CurrentProductIdentityCatalogResponse>("/api/v2/current/products"),
+  currentProduct: (enrollmentId: string) =>
+    getJson<CurrentProductIdentityDetailResponse>(`/api/v2/current/products/${enrollmentId}`),
+  changeCurrentProductLifecycle: async (enrollmentId: string, input: {
     idempotencyKey: string;
     expectedSequence: number;
     target: "active" | "suspended" | "retired" | "invalidated";
     reasonCode: string;
     reason: string;
     effectiveAt: string;
-  }) => postJson<V022ProductLifecycleResponse>(
-    `/api/v2/v022/products/${encodeURIComponent(enrollmentId)}/lifecycle`,
+  }) => postJson<CurrentProductLifecycleResponse>(
+    `/api/v2/current/products/${encodeURIComponent(enrollmentId)}/lifecycle`,
     {
       idempotency_key: input.idempotencyKey,
       researcher_id: await authenticatedActorKey(),

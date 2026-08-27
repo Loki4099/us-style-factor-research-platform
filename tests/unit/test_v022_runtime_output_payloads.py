@@ -14,15 +14,15 @@ from style_rotation.experiment.contracts import (
     NetDailyNav,
 )
 from style_rotation.metrics.types import MetricValue
-from style_rotation.v022.defense_runtime import (
+from style_rotation.runtime.defense_runtime import (
     DefenseAllocationMember,
     DefenseDecision,
     evaluate_defense_timing,
     merge_sleeves,
 )
-from style_rotation.v022.portfolio_runtime import PortfolioCellEvaluation
-from style_rotation.v022.runtime_contract import V022RuntimeContractError
-from style_rotation.v022.runtime_output_payloads import (
+from style_rotation.runtime.portfolio_runtime import PortfolioCellEvaluation
+from style_rotation.runtime.runtime_contract import V022RuntimeContractError
+from style_rotation.runtime.runtime_output_payloads import (
     CanonicalRuntimePayload,
     PortfolioEvaluationPitEvidence,
     PortfolioExecutionIdentity,
@@ -34,7 +34,7 @@ from style_rotation.v022.runtime_output_payloads import (
     adapt_strategy_unit_risk_targets,
     validate_canonical_runtime_payload,
 )
-from style_rotation.v022.strategy_compat_runtime import (
+from style_rotation.runtime.strategy_compat_runtime import (
     StrategyUnitRiskTarget,
     UnitRiskPosition,
 )

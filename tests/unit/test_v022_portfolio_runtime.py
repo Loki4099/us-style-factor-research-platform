@@ -11,13 +11,13 @@ from style_rotation.experiment.contracts import (
     AccountingMarketBar,
     AccountingReserveInterval,
 )
-from style_rotation.v022.defense_runtime import MergedPortfolioTarget, merge_sleeves
-from style_rotation.v022.portfolio_runtime import PortfolioCellSpec, evaluate_portfolio_cell
-from style_rotation.v022.runtime_contract import (
+from style_rotation.runtime.defense_runtime import MergedPortfolioTarget, merge_sleeves
+from style_rotation.runtime.portfolio_runtime import PortfolioCellSpec, evaluate_portfolio_cell
+from style_rotation.runtime.runtime_contract import (
     V022RuntimeContractError,
     V022RuntimeDataError,
 )
-from style_rotation.v022.strategy_compat_runtime import (
+from style_rotation.runtime.strategy_compat_runtime import (
     StrategyUnitRiskTarget,
     UnitRiskPosition,
 )

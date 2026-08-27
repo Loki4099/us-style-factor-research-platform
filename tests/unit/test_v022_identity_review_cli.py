@@ -5,7 +5,7 @@ from datetime import date
 from pathlib import Path
 
 from style_rotation.cli import v022_identity_review
-from style_rotation.v022.sp500_data_audit import (
+from style_rotation.runtime.sp500_data_audit import (
     HistoricalIdentityReviewItem,
     Sp500CandidateDates,
 )

@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from style_rotation.v022.operations_probes import _ratio_measurement
+from style_rotation.runtime.operations_probes import _ratio_measurement
 
 
 def _window() -> tuple[datetime, datetime, datetime]:

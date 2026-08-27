@@ -6,15 +6,15 @@ from typing import Any
 
 import pytest
 
-import style_rotation.v022.product_decision_worker as decision_worker_module
+import style_rotation.runtime.product_decision_worker as decision_worker_module
+from style_rotation.cli.product_worker import _run_cycle
 from style_rotation.cli.v022_product_input import _aware_datetime
-from style_rotation.cli.v022_product_worker import _run_cycle
-from style_rotation.v022.product_decision_worker import (
+from style_rotation.runtime.product_decision_worker import (
     ProductDecisionWorker,
     _DueDecision,
 )
-from style_rotation.v022.product_input_refresh import ProductInputRefreshService
-from style_rotation.v022.product_input_snapshot import (
+from style_rotation.runtime.product_input_refresh import ProductInputRefreshService
+from style_rotation.runtime.product_input_snapshot import (
     ProductInputSnapshotPublication,
     ProductInputSnapshotSpec,
 )

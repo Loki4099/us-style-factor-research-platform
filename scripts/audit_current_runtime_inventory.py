@@ -17,12 +17,12 @@ OUTPUT = ROOT / "v0.23" / "evidence" / "active-runtime-inventory.v0.23.json"
 PYTHON_ENTRYPOINTS = {
     "api": "style_rotation.api.app",
     "cli": "style_rotation.cli.main",
-    "suite-worker": "style_rotation.cli.v022_suite_worker",
-    "asset-export-worker": "style_rotation.cli.v022_asset_data_export_worker",
-    "product-worker": "style_rotation.cli.v022_product_worker",
-    "gc-worker": "style_rotation.cli.v022_research_round_gc",
-    "processing-diagnostic-worker": "style_rotation.cli.v023_processing_diagnostic_worker",
-    "daily-refresh-worker": "style_rotation.cli.v023_daily_refresh_worker",
+    "suite-worker": "style_rotation.cli.suite_worker",
+    "asset-export-worker": "style_rotation.cli.asset_data_export_worker",
+    "product-worker": "style_rotation.cli.product_worker",
+    "gc-worker": "style_rotation.cli.research_round_gc_worker",
+    "processing-diagnostic-worker": "style_rotation.cli.processing_diagnostic_worker",
+    "daily-refresh-worker": "style_rotation.cli.daily_refresh_worker",
 }
 
 TABLE_PATTERN = re.compile(

@@ -7,8 +7,8 @@ from pathlib import Path
 import pytest
 
 from style_rotation.core.canonical import sha256_hexdigest
-from style_rotation.v022.migration import load_migration_registry
-from style_rotation.v022.parity_publication import load_and_validate_parity_evidence
+from style_rotation.runtime.migration import load_migration_registry
+from style_rotation.runtime.parity_publication import load_and_validate_parity_evidence
 
 REGISTRY = Path("v0.22/m4/migration-registry.v0.22.3.json")
 EVIDENCE = Path("v0.22/m4/parity-evidence.v0.22.0.json")

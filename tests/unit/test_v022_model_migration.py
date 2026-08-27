@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from style_rotation.v022.model_migration import (
+from style_rotation.runtime.model_migration import (
     model_registry_summary,
     validate_model_migration_registry,
 )

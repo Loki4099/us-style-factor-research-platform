@@ -13,8 +13,8 @@ from style_rotation.api.actor_context import TrustedLocalActorContext
 from style_rotation.api.app import create_app
 from style_rotation.lineage.service import ArtifactService
 from style_rotation.persistence.database import create_postgres_engine, reset_database
-from style_rotation.v022.mutation_admission import MutationAdmissionService
-from style_rotation.v022.release_control import ReleaseControlService
+from style_rotation.runtime.mutation_admission import MutationAdmissionService
+from style_rotation.runtime.release_control import ReleaseControlService
 
 DATABASE_URL = os.getenv("STYLE_ROTATION_TEST_DATABASE_URL")
 

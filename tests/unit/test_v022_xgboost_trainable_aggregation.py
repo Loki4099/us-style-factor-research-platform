@@ -8,12 +8,12 @@ from decimal import Decimal
 import pytest
 import xgboost
 
-from style_rotation.v022.trainable_aggregation import (
+from style_rotation.runtime.trainable_aggregation import (
     FeatureSchema,
     TrainableAggregationError,
     TrainingMatrixRow,
 )
-from style_rotation.v022.xgboost_trainable_aggregation import (
+from style_rotation.runtime.xgboost_trainable_aggregation import (
     XgBoostRegressionAdapter,
 )
 

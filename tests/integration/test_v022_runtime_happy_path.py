@@ -74,30 +74,30 @@ from style_rotation.experiment.evaluation_cohort import (
 from style_rotation.lineage.service import ArtifactService, DependencyInput
 from style_rotation.persistence.database import reset_database
 from style_rotation.persistence.session import create_postgres_engine
-from style_rotation.v022.aggregation_work_runtime import (
+from style_rotation.runtime.aggregation_work_runtime import (
     SignalManifestPoint,
     VerifiedAggregationInput,
 )
-from style_rotation.v022.draft_service import GraphDraftService
-from style_rotation.v022.frozen_sp500_environment import (
+from style_rotation.runtime.draft_service import GraphDraftService
+from style_rotation.runtime.frozen_sp500_environment import (
     FROZEN_SP500_COHORT_VERSION,
     frozen_sp500_cohort_key,
 )
-from style_rotation.v022.payload_runtime import LocalPayloadObjectStore
-from style_rotation.v022.product_promotion import ProductPromotionService
-from style_rotation.v022.product_runtime_pipeline import ProductStrategyContract
-from style_rotation.v022.product_runtime_worker import (
+from style_rotation.runtime.payload_runtime import LocalPayloadObjectStore
+from style_rotation.runtime.product_promotion import ProductPromotionService
+from style_rotation.runtime.product_runtime_pipeline import ProductStrategyContract
+from style_rotation.runtime.product_runtime_worker import (
     _AggregationInputIdentity,
     _load_active_product_ensemble_state,
     _predict_product_ensemble,
     _RuntimeConfiguration,
 )
-from style_rotation.v022.suite_launch_batch import (
+from style_rotation.runtime.suite_launch_batch import (
     SuiteLaunchBatchRequest,
     SuiteLaunchBatchService,
 )
-from style_rotation.v022.suite_runtime_worker import SuiteRuntimeWorker
-from style_rotation.v022.workspace_view import GraphWorkspacePreviewService
+from style_rotation.runtime.suite_runtime_worker import SuiteRuntimeWorker
+from style_rotation.runtime.workspace_view import GraphWorkspacePreviewService
 from style_rotation.workspace import context as workspace_context
 from style_rotation.workspace.context import ActiveV022WorkspaceIdentity
 from style_rotation.workspace.publication import publish_factor_library_and_packs
@@ -359,11 +359,11 @@ def test_graph_suite_reaches_typed_portfolio_result(
         )
 
         monkeypatch.setattr(
-            "style_rotation.v022.suite_runtime_planner.RUNTIME_CATALOG_VERSION",
+            "style_rotation.runtime.suite_runtime_planner.RUNTIME_CATALOG_VERSION",
             22014,
         )
         monkeypatch.setattr(
-            "style_rotation.v022.suite_runtime_worker.RUNTIME_CATALOG_VERSION",
+            "style_rotation.runtime.suite_runtime_worker.RUNTIME_CATALOG_VERSION",
             22014,
         )
 
@@ -720,11 +720,11 @@ def test_candidate_catalog_runs_one_exact_supervised_aggregation(
 
         candidate_version = 22014
         monkeypatch.setattr(
-            "style_rotation.v022.suite_runtime_planner.RUNTIME_CATALOG_VERSION",
+            "style_rotation.runtime.suite_runtime_planner.RUNTIME_CATALOG_VERSION",
             candidate_version,
         )
         monkeypatch.setattr(
-            "style_rotation.v022.suite_runtime_worker.RUNTIME_CATALOG_VERSION",
+            "style_rotation.runtime.suite_runtime_worker.RUNTIME_CATALOG_VERSION",
             candidate_version,
         )
         commands = _production_graph_suite_commands(
@@ -1067,11 +1067,11 @@ def test_v023_supervised_factor_panel_canary_completes_without_legacy_nodes(
 
         candidate_version = 22014
         monkeypatch.setattr(
-            "style_rotation.v022.suite_runtime_planner.RUNTIME_CATALOG_VERSION",
+            "style_rotation.runtime.suite_runtime_planner.RUNTIME_CATALOG_VERSION",
             candidate_version,
         )
         monkeypatch.setattr(
-            "style_rotation.v022.suite_runtime_worker.RUNTIME_CATALOG_VERSION",
+            "style_rotation.runtime.suite_runtime_worker.RUNTIME_CATALOG_VERSION",
             candidate_version,
         )
         payload_directory = tmp_path / "v023-supervised-payloads"
@@ -1749,7 +1749,7 @@ def _patch_fixture_active_identity(
         fixture_identity_for_registry,
     )
     monkeypatch.setattr(
-        "style_rotation.v022.draft_service.require_active_v022_workspace_identity",
+        "style_rotation.runtime.draft_service.require_active_v022_workspace_identity",
         lambda _connection: identity,
     )
 

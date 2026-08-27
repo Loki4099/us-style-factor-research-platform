@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from style_rotation.v022.green_baseline_quality import _policy, _report_document
+from style_rotation.runtime.green_baseline_quality import _policy, _report_document
 
 
 def test_policy_rejects_duplicate_security(tmp_path: Path) -> None:

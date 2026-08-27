@@ -14,15 +14,15 @@ from style_rotation.experiment.contracts import (
     AccountingMarketBar,
     AccountingReserveInterval,
 )
-from style_rotation.v022.aggregation_work_runtime import SignalManifestPoint
-from style_rotation.v022.defense_runtime import (
+from style_rotation.runtime.aggregation_work_runtime import SignalManifestPoint
+from style_rotation.runtime.defense_runtime import (
     DefenseAllocationMember,
     DefenseDecision,
     DefensePriceObservation,
 )
-from style_rotation.v022.runtime_contract import V022RuntimeDataError
-from style_rotation.v022.runtime_output_payloads import PortfolioExecutionIdentity
-from style_rotation.v022.suite_typed_work_runtime import (
+from style_rotation.runtime.runtime_contract import V022RuntimeDataError
+from style_rotation.runtime.runtime_output_payloads import PortfolioExecutionIdentity
+from style_rotation.runtime.suite_typed_work_runtime import (
     DefenseTimingWindow,
     PortfolioMarketInputRequest,
     PortfolioMarketInputs,

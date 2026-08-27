@@ -7,8 +7,8 @@ from pathlib import Path
 
 from style_rotation.config.settings import get_settings
 from style_rotation.persistence.session import create_postgres_engine
-from style_rotation.v022.frozen_sp500_market import FrozenSp500MarketPublicationService
-from style_rotation.v022.frozen_sp500_seed import (
+from style_rotation.runtime.frozen_sp500_market import FrozenSp500MarketPublicationService
+from style_rotation.runtime.frozen_sp500_seed import (
     FrozenSp500PreparationService,
     load_frozen_sp500_seed,
 )

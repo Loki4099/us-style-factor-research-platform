@@ -13,7 +13,9 @@ from style_rotation.experiment.compare import classify_comparison
 from style_rotation.experiment.ranking import RankableValue, competition_ranks
 from style_rotation.experiment.result_payload import hydrate_cell_result_row
 from style_rotation.workspace.context import (
-    ActiveV022WorkspaceIdentity,
+    ActiveV022WorkspaceIdentity as ActiveCurrentWorkspaceIdentity,
+)
+from style_rotation.workspace.context import (
     active_v022_workspace_identity,
     complete_workspace_identity_for_catalog_version,
 )
@@ -35,7 +37,7 @@ _RANKING_METRICS = {
 
 def _v022_candidate_dataset_members(
     connection: Connection,
-    identity: ActiveV022WorkspaceIdentity,
+    identity: ActiveCurrentWorkspaceIdentity,
     *,
     candidate_group: str | None = None,
 ) -> dict[uuid.UUID, tuple[str, int]]:
@@ -119,7 +121,7 @@ def _v022_candidate_dataset_members(
 
 def _v022_benchmark_candidate_members(
     connection: Connection,
-    identity: ActiveV022WorkspaceIdentity,
+    identity: ActiveCurrentWorkspaceIdentity,
 ) -> dict[uuid.UUID, tuple[str, int]]:
     """Expose only ETF/ETP profiles covered by the active benchmark Dataset."""
     rows = connection.execute(
@@ -330,7 +332,7 @@ _STRATEGY_TARGET_SUMMARY_SQL = """
     WHERE true
 """
 
-_V022_PRODUCT_IDENTITY_SQL = """
+_Current_PRODUCT_IDENTITY_SQL = """
     SELECT enrollment.product_enrollment_id,enrollment.artifact_id AS enrollment_artifact_id,
            enrollment.first_eligible_decision_session_id,enrollment.oos_anchor_cutoff_at,
            enrollment.activation_effective_at,schedule.frequency,
@@ -868,7 +870,7 @@ class ArtifactQueryService:
             connection.execute(text("SET TRANSACTION READ ONLY"))
             stock_identity = active_v022_workspace_identity(connection)
             expanded_etf_environment = True
-            etf_identity: ActiveV022WorkspaceIdentity | None
+            etf_identity: ActiveCurrentWorkspaceIdentity | None
             try:
                 etf_identity = complete_workspace_identity_for_catalog_version(
                     connection, "0.23.4"
@@ -1875,7 +1877,7 @@ class ArtifactQueryService:
             connection.execute(text("SET TRANSACTION READ ONLY"))
             rows = tuple(
                 connection.execute(
-                    text(_V022_PRODUCT_IDENTITY_SQL + " ORDER BY enrollment.created_at DESC")
+                    text(_Current_PRODUCT_IDENTITY_SQL + " ORDER BY enrollment.created_at DESC")
                 ).mappings()
             )
         return {"items": [_v022_product_item(row) for row in rows]}
@@ -1886,7 +1888,7 @@ class ArtifactQueryService:
             row = (
                 connection.execute(
                     text(
-                        _V022_PRODUCT_IDENTITY_SQL
+                        _Current_PRODUCT_IDENTITY_SQL
                         + " AND enrollment.product_enrollment_id=:enrollment"
                     ),
                     {"enrollment": enrollment_id},

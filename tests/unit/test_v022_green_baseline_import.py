@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from style_rotation.v022 import green_baseline_import as subject
+from style_rotation.runtime import green_baseline_import as subject
 
 
 def _write_csv(root: Path, table: str, rows: list[dict[str, str]]) -> None:

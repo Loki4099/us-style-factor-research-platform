@@ -17,7 +17,7 @@ from style_rotation.data.market_reconciliation import (
 )
 from style_rotation.data.providers.snapshots import RawFetch
 from style_rotation.lineage.service import PublicationResult
-from style_rotation.v022.targeted_yahoo_market_repair import (
+from style_rotation.runtime.targeted_yahoo_market_repair import (
     PRIMARY_V3_DATASET_PUBLICATION_ID,
     TargetedYahooMarketRepairService,
     TargetedYahooProviderIdentity,

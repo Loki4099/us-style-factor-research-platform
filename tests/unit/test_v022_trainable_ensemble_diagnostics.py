@@ -6,9 +6,9 @@ from decimal import Decimal
 
 import pytest
 
-from style_rotation.v022.linear_trainable_aggregation import OofPredictionPoint
-from style_rotation.v022.trainable_aggregation import TrainingMatrixRow
-from style_rotation.v022.trainable_ensemble_diagnostics import (
+from style_rotation.runtime.linear_trainable_aggregation import OofPredictionPoint
+from style_rotation.runtime.trainable_aggregation import TrainingMatrixRow
+from style_rotation.runtime.trainable_ensemble_diagnostics import (
     EnsembleDiagnosticMemberInput,
     calculate_trainable_ensemble_diagnostic,
 )

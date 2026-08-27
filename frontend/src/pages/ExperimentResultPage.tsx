@@ -15,13 +15,13 @@ export function ExperimentResultPage() {
   const { i18n } = useTranslation();
   const chinese = i18n.resolvedLanguage !== "en";
   const detail = useQuery({
-    queryKey: ["v022", "experiment-result", evidenceId],
-    queryFn: () => api.v022Experiment(evidenceId),
+    queryKey: ["current", "experiment-result", evidenceId],
+    queryFn: () => api.currentExperiment(evidenceId),
     enabled: Boolean(evidenceId),
   });
   const series = useQuery({
-    queryKey: ["v022", "experiment-result", evidenceId, "series"],
-    queryFn: () => api.v022ExperimentSeries(evidenceId),
+    queryKey: ["current", "experiment-result", evidenceId, "series"],
+    queryFn: () => api.currentExperimentSeries(evidenceId),
     enabled: Boolean(evidenceId),
   });
   const promote = useMutation({
@@ -36,7 +36,7 @@ export function ExperimentResultPage() {
         display.strategy?.name,
         display.strategy?.parameter_preset?.name,
       ].filter(Boolean).join(" · ") || `v0.22 ${evidenceId.slice(0, 8)}`;
-      return api.promoteAndEnrollV022Product(evidenceId, {
+      return api.promoteAndEnrollCurrentProduct(evidenceId, {
         idempotencyKey: crypto.randomUUID(),
         productKey: `result_${evidenceId.replaceAll("-", "").slice(0, 24)}`,
         name,
@@ -165,10 +165,10 @@ export function ExperimentResultPage() {
   </div>;
 }
 
-type PathPoint = Awaited<ReturnType<typeof api.v022ExperimentSeries>>["points"][number];
+type PathPoint = Awaited<ReturnType<typeof api.currentExperimentSeries>>["points"][number];
 type PathField = "strategy_nav" | "benchmark_nav" | "excess_nav" | "drawdown";
-type BacktestDetail = Awaited<ReturnType<typeof api.v022Experiment>>;
-type BacktestSeries = Awaited<ReturnType<typeof api.v022ExperimentSeries>>;
+type BacktestDetail = Awaited<ReturnType<typeof api.currentExperiment>>;
+type BacktestSeries = Awaited<ReturnType<typeof api.currentExperimentSeries>>;
 
 export function FrozenBacktestPanel({
   detail,

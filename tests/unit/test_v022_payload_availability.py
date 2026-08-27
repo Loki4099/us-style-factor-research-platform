@@ -7,9 +7,9 @@ from typing import Any
 
 import pytest
 
-from style_rotation.v022.payload_availability import verify_reusable_payload_manifest
-from style_rotation.v022.payload_runtime import LocalPayloadObjectStore
-from style_rotation.v022.runtime_contract import V022RuntimeDataError
+from style_rotation.runtime.payload_availability import verify_reusable_payload_manifest
+from style_rotation.runtime.payload_runtime import LocalPayloadObjectStore
+from style_rotation.runtime.runtime_contract import V022RuntimeDataError
 
 
 class _Result:

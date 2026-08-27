@@ -9,10 +9,10 @@ from pathlib import Path
 
 import pytest
 
-from style_rotation.v022.migration import load_migration_registry
-from style_rotation.v022.model_compat_runtime import AggregationPoint
-from style_rotation.v022.model_migration import load_model_migration_registry
-from style_rotation.v022.model_parity import (
+from style_rotation.runtime.migration import load_migration_registry
+from style_rotation.runtime.model_compat_runtime import AggregationPoint
+from style_rotation.runtime.model_migration import load_model_migration_registry
+from style_rotation.runtime.model_parity import (
     compare_model_points,
     validate_model_parity_evidence,
 )

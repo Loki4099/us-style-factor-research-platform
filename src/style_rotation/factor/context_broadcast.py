@@ -8,7 +8,7 @@ from decimal import Decimal
 
 import pandas as pd
 
-from style_rotation.v022.aggregation_work_runtime import SignalManifestPoint
+from style_rotation.runtime.aggregation_work_runtime import SignalManifestPoint
 
 
 def broadcast_context_to_asset_panel(

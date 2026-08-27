@@ -10,14 +10,14 @@ from sqlalchemy import Engine, text
 
 from style_rotation.config.settings import get_settings
 from style_rotation.persistence.session import create_postgres_engine
-from style_rotation.v022.draft_service import GraphDraftService, GraphDraftSnapshot
-from style_rotation.v022.suite_launch_batch import (
+from style_rotation.runtime.draft_service import GraphDraftService, GraphDraftSnapshot
+from style_rotation.runtime.suite_launch_batch import (
     SuiteLaunchBatchRequest,
     SuiteLaunchBatchService,
 )
-from style_rotation.v022.suite_runtime_commands import SuiteRuntimeCommandService
-from style_rotation.v022.suite_runtime_worker import SuiteRuntimeWorker
-from style_rotation.v022.workspace_view import representative_workspace_service
+from style_rotation.runtime.suite_runtime_commands import SuiteRuntimeCommandService
+from style_rotation.runtime.suite_runtime_worker import SuiteRuntimeWorker
+from style_rotation.runtime.workspace_view import representative_workspace_service
 
 REGISTRY_VERSION = "0.23.4"
 ACCEPTANCE_VERSION = 6

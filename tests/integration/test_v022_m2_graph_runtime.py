@@ -22,9 +22,9 @@ from style_rotation.persistence.database import (
     validate_reset_target,
 )
 from style_rotation.persistence.session import create_postgres_engine
-from style_rotation.v022.compiler_service import GraphCompilerService
-from style_rotation.v022.dag import ClaimedGraphWork, GraphDagService, WorkPlan
-from style_rotation.v022.graph import (
+from style_rotation.runtime.compiler_service import GraphCompilerService
+from style_rotation.runtime.dag import ClaimedGraphWork, GraphDagService, WorkPlan
+from style_rotation.runtime.graph import (
     AggregationSelection,
     DraftIntent,
     FeatureSelection,

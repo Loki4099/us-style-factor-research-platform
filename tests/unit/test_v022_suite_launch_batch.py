@@ -7,7 +7,7 @@ from typing import Any, cast
 
 import pytest
 
-from style_rotation.v022.suite_launch_batch import (
+from style_rotation.runtime.suite_launch_batch import (
     _batch_status,
     _normalize_frequencies,
     _require_rankable_frequency_graph,

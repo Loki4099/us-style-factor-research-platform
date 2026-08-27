@@ -7,8 +7,8 @@ from typing import Any, cast
 import pytest
 
 from style_rotation.lineage.service import PublicationResult
-from style_rotation.v022 import product_runtime_execution as runtime
-from style_rotation.v022.product_runtime_execution import (
+from style_rotation.runtime import product_runtime_execution as runtime
+from style_rotation.runtime.product_runtime_execution import (
     ProductRuntimeExecutionService,
     ProductRuntimeStageInput,
 )

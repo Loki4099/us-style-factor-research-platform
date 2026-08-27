@@ -7,19 +7,19 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from style_rotation.v022.aggregation_work_runtime import (
+from style_rotation.runtime.aggregation_work_runtime import (
     AggregationCalculation,
     AggregationOutputPoint,
     SignalManifestPoint,
     VerifiedAggregationInput,
 )
-from style_rotation.v022.linear_trainable_aggregation import OrdinaryLeastSquaresAdapter
-from style_rotation.v022.product_runtime_pipeline import (
+from style_rotation.runtime.linear_trainable_aggregation import OrdinaryLeastSquaresAdapter
+from style_rotation.runtime.product_runtime_pipeline import (
     ProductMemberState,
     ProductStrategyContract,
     calculate_product_target,
 )
-from style_rotation.v022.product_runtime_worker import (
+from style_rotation.runtime.product_runtime_worker import (
     _AggregationInputIdentity,
     _decision_document,
     _load_product_executable_asset_keys,
@@ -31,8 +31,8 @@ from style_rotation.v022.product_runtime_worker import (
     _ProductModelMember,
     _RuntimeConfiguration,
 )
-from style_rotation.v022.runtime_contract import V022RuntimeContractError
-from style_rotation.v022.trainable_aggregation import FeatureSchema, TrainingMatrixRow
+from style_rotation.runtime.runtime_contract import V022RuntimeContractError
+from style_rotation.runtime.trainable_aggregation import FeatureSchema, TrainingMatrixRow
 
 
 def test_product_runtime_decision_document_is_single_configuration_target() -> None:

@@ -30,19 +30,19 @@ _CATALOG_VERSION_NUMBER = 230000
 
 _IMPLEMENTATIONS: dict[AggregationFamilyKey, str] = {
     "ols_cross_sectional_regression": (
-        "style_rotation.v022.linear_trainable_aggregation.OrdinaryLeastSquaresAdapter"
+        "style_rotation.runtime.linear_trainable_aggregation.OrdinaryLeastSquaresAdapter"
     ),
     "ridge_cross_sectional_regression": (
-        "style_rotation.v022.linear_trainable_aggregation.RidgeRegressionAdapter"
+        "style_rotation.runtime.linear_trainable_aggregation.RidgeRegressionAdapter"
     ),
     "random_forest_cross_sectional_regression": (
-        "style_rotation.v022.tree_trainable_aggregation.RandomForestRegressionAdapter"
+        "style_rotation.runtime.tree_trainable_aggregation.RandomForestRegressionAdapter"
     ),
     "lightgbm_cross_sectional_regression": (
-        "style_rotation.v022.lightgbm_trainable_aggregation.LightGbmRegressionAdapter"
+        "style_rotation.runtime.lightgbm_trainable_aggregation.LightGbmRegressionAdapter"
     ),
     "xgboost_cross_sectional_regression": (
-        "style_rotation.v022.xgboost_trainable_aggregation.XGBoostRegressionAdapter"
+        "style_rotation.runtime.xgboost_trainable_aggregation.XGBoostRegressionAdapter"
     ),
 }
 

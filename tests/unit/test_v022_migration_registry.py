@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from style_rotation.v022.migration import (
+from style_rotation.runtime.migration import (
     load_migration_registry,
     migration_registry_summary,
 )

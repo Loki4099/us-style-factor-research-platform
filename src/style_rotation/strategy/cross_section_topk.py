@@ -6,7 +6,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal
 
-from style_rotation.v022.runtime_contract import (
+from style_rotation.runtime.runtime_contract import (
     V022RuntimeContractError,
     V022RuntimeDataError,
 )
@@ -190,7 +190,7 @@ def build_unit_risk_topk_target(
 
     Defense is deliberately absent from this boundary: a Strategy always publishes
     a complete unit-risk target, and the composed Defense package scales it only in
-    :func:`style_rotation.v022.defense_runtime.merge_sleeves`.
+    :func:`style_rotation.runtime.defense_runtime.merge_sleeves`.
     """
 
     if not assets:

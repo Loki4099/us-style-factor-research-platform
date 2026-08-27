@@ -503,40 +503,6 @@ class UnifiedCliTests(unittest.TestCase):
         self.assertEqual(result, 0)
         command.assert_called_once_with("export-recovery-worker", 1, True, 0.5)
 
-    def test_v022_shadow_worker_is_available_from_the_primary_cli(self) -> None:
-        with patch(
-            "style_rotation.cli.main._run_v022_shadow_worker", return_value=0
-        ) as command:
-            result = main(
-                [
-                    "experiment",
-                    "run-v022-shadow-worker",
-                    "--v021-compiler-version",
-                    "compiler-21.9",
-                    "--v021-executor-version",
-                    "executor-21.9",
-                    "--v021-environment-fingerprint",
-                    "1" * 64,
-                    "--v021-capability-key",
-                    "legacy-product",
-                    "--v022-compiler-version",
-                    "compiler-22.0",
-                    "--v022-executor-version",
-                    "executor-22.0",
-                    "--v022-environment-fingerprint",
-                    "2" * 64,
-                    "--v022-capability-key",
-                    "v022-product",
-                    "--forever",
-                ]
-            )
-
-        self.assertEqual(result, 0)
-        args = command.call_args.args[0]
-        self.assertEqual(args.v021_capability_key, "legacy-product")
-        self.assertEqual(args.v022_capability_key, "v022-product")
-        self.assertTrue(args.forever)
-
     def test_v022_operations_probes_default_to_read_only_observation(self) -> None:
         with patch(
             "style_rotation.cli.main._operations_collect_v022_probes", return_value=0

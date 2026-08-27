@@ -9,7 +9,7 @@ import pytest
 from sqlalchemy import Engine
 
 from style_rotation.core.canonical import sha256_hexdigest
-from style_rotation.v022.experiment_identity import (
+from style_rotation.runtime.experiment_identity import (
     CommonEvaluationPanelService,
     EvidenceClass,
     PanelObservation,

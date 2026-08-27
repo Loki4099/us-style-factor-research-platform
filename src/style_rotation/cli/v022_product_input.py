@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 
 from style_rotation.config.settings import get_settings
 from style_rotation.persistence.session import create_postgres_engine
-from style_rotation.v022.product_input_refresh import ProductInputRefreshService
+from style_rotation.runtime.product_input_refresh import ProductInputRefreshService
 
 
 def build_parser() -> argparse.ArgumentParser:

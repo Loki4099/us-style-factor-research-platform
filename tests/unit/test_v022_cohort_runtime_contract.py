@@ -8,9 +8,9 @@ import pytest
 
 from style_rotation.experiment.cohort_runtime import _derive_runtime_mask, _Inputs
 from style_rotation.experiment.contracts import AccountingMarketBar
-from style_rotation.v022.aggregation_work_runtime import SignalManifestPoint
-from style_rotation.v022.runtime_contract import V022RuntimeDataError
-from style_rotation.v022.suite_typed_work_runtime import (
+from style_rotation.runtime.aggregation_work_runtime import SignalManifestPoint
+from style_rotation.runtime.runtime_contract import V022RuntimeDataError
+from style_rotation.runtime.suite_typed_work_runtime import (
     _masked_accounting_bars,
     build_strategy_target_payload,
 )

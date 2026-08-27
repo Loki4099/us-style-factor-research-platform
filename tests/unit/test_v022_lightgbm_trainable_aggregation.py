@@ -7,10 +7,10 @@ from decimal import Decimal
 
 import pytest
 
-from style_rotation.v022.lightgbm_trainable_aggregation import (
+from style_rotation.runtime.lightgbm_trainable_aggregation import (
     LightGbmRegressionAdapter,
 )
-from style_rotation.v022.trainable_aggregation import (
+from style_rotation.runtime.trainable_aggregation import (
     FeatureSchema,
     TrainableAggregationError,
     TrainingMatrixRow,

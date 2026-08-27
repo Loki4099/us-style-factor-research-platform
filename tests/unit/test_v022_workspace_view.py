@@ -9,13 +9,13 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from style_rotation.v022.draft_service import (
+from style_rotation.runtime.draft_service import (
     GraphCatalogRebaseRequired,
     GraphDraftService,
     GraphDraftSnapshot,
     GraphWorkspaceViewIncompatible,
 )
-from style_rotation.v022.workspace_view import (
+from style_rotation.runtime.workspace_view import (
     ExplicitFeature,
     GraphWorkspacePreviewService,
     WorkspacePreviewIntent,

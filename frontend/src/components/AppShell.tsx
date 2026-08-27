@@ -4,22 +4,14 @@ import { useTranslation } from "react-i18next";
 
 import { setLanguage, type SupportedLanguage } from "../i18n";
 import fledglingLogo from "../assets/fledgling-logo.svg";
-import { useV022ReleaseControl } from "../release/useV022ReleaseControl";
+import { useCurrentReleaseControl } from "../release/useCurrentReleaseControl";
 
-function workspaceNavigation(prefix: "" | "/workspace-v022") {
-  const researchItems = prefix
-    ? [
-        ["nav.assets", `${prefix}/context`],
-        ["nav.processing1", `${prefix}/processing-1`],
-        ["nav.processing2", `${prefix}/processing-2`],
-        ["nav.processing3", `${prefix}/processing-3`],
-        ["nav.aggregation", `${prefix}/aggregation`],
-      ] as const
-    : [
-        ["nav.assets", "/research-context"],
-        ["nav.factors", "/factors"],
-        ["nav.aggregation", "/aggregation"],
-      ] as const;
+function workspaceNavigation() {
+  const researchItems = [
+    ["nav.assets", "/research-context"],
+    ["nav.factors", "/factors"],
+    ["nav.aggregation", "/aggregation"],
+  ] as const;
   return [
     {
       label: "nav.research",
@@ -28,7 +20,7 @@ function workspaceNavigation(prefix: "" | "/workspace-v022") {
     {
       label: "nav.products",
       items: [
-        ["nav.strategies", prefix ? `${prefix}/strategy` : "/strategy-configuration"],
+        ["nav.strategies", "/strategy-configuration"],
         ["nav.experiments", "/experiments"],
         ["nav.products", "/products"],
       ],
@@ -51,13 +43,12 @@ function buildNavigationSearch(
   locationSearch: string,
   language: SupportedLanguage,
   frequency: "weekly" | "monthly",
-  previewMode: boolean,
 ) {
   const current = new URLSearchParams(locationSearch);
   const params = new URLSearchParams({
     lang: language,
     frequency,
-    contract: previewMode ? "v0.22" : "v0.23",
+    contract: "v0.23",
   });
   const launchBatchId = current.get("launch_batch");
   const graphSuiteId = current.get("graph_suite");
@@ -69,16 +60,15 @@ function buildNavigationSearch(
 export function AppShell() {
   const { t, i18n } = useTranslation();
   const location = useLocation();
-  const release = useV022ReleaseControl();
-  const previewMode = location.pathname === "/workspace-v022" || location.pathname.startsWith("/workspace-v022/");
+  const release = useCurrentReleaseControl();
   const neutralMode = release.isLoading || release.isError || release.data?.maintenance_read_only === true;
   const language = (i18n.resolvedLanguage ?? "zh-CN") as SupportedLanguage;
   const requestedFrequency = new URLSearchParams(location.search).get("frequency");
   const frequency = requestedFrequency === "monthly" ? "monthly" : "weekly";
-  const navigationSearch = buildNavigationSearch(location.search, language, frequency, previewMode);
+  const navigationSearch = buildNavigationSearch(location.search, language, frequency);
   const navigation = neutralMode
     ? neutralNavigation
-    : workspaceNavigation(previewMode ? "/workspace-v022" : "");
+    : workspaceNavigation();
   const [navigationOpen, setNavigationOpen] = useState(false);
 
   return (
@@ -87,7 +77,7 @@ export function AppShell() {
       <aside className={`sidebar${navigationOpen ? " nav-open" : ""}`}>
         <div className="brand-lockup">
           <img className="brand-mark" src={fledglingLogo} alt="" aria-hidden="true" />
-          <div><strong>{t("brand.name")}</strong><small>{language === "zh-CN" ? `研究与产品工作台 · ${previewMode ? "v0.22" : "v0.23"}` : `Research and product workspace · ${previewMode ? "v0.22" : "v0.23"}`}</small></div>
+          <div><strong>{t("brand.name")}</strong><small>{language === "zh-CN" ? "研究与产品工作台 · v0.23" : "Research and product workspace · v0.23"}</small></div>
         </div>
         <button
           className="mobile-nav-toggle"
@@ -101,7 +91,7 @@ export function AppShell() {
             <section className="nav-group" key={group.label}>
               <p>{t(group.label)}</p>
               {group.items.map(([label, path]) => (
-                <NavLink key={path} to={{ pathname: path, search: navigationSearch }} end={path === "/"} onClick={() => setNavigationOpen(false)}>
+                <NavLink key={path} to={{ pathname: path, search: navigationSearch }} onClick={() => setNavigationOpen(false)}>
                   {t(label)}
                 </NavLink>
               ))}
@@ -114,7 +104,7 @@ export function AppShell() {
       </aside>
       <div className="workspace">
         <header className="topbar">
-          <span className="topbar-context">MIGRATORY BIRD LAB · {previewMode ? "v0.22" : "v0.23"}</span>
+          <span className="topbar-context">MIGRATORY BIRD LAB · v0.23</span>
           <div className="language-switch" aria-label={t("common.language")}>
             {(["zh-CN", "en"] as const).map((item) => (
               <button

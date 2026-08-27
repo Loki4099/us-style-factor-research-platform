@@ -8,11 +8,11 @@ import pytest
 from sqlalchemy.engine import Connection, Engine, RowMapping
 
 from style_rotation.core.canonical import sha256_hexdigest
-from style_rotation.v022.experiment_identity import (
+from style_rotation.runtime.experiment_identity import (
     ConfigurationSnapshotService,
     _configuration_execution_context_binding,
 )
-from style_rotation.v022.suite_identity import _suite_execution_contexts
+from style_rotation.runtime.suite_identity import _suite_execution_contexts
 
 
 class _Rows:

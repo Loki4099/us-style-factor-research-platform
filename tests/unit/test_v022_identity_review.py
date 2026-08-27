@@ -6,7 +6,7 @@ from datetime import UTC, date, datetime
 import pytest
 
 from style_rotation.core.canonical import sha256_hexdigest
-from style_rotation.v022.identity_review import (
+from style_rotation.runtime.identity_review import (
     SecurityIdentityEvidenceSpec,
     SecurityIdentityResolutionSpec,
     SecurityIdentityReviewCaseSpec,

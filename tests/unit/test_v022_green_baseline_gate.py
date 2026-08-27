@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import uuid
 
-from style_rotation.v022.green_baseline_gate import _quality_projection
+from style_rotation.runtime.green_baseline_gate import _quality_projection
 
 
 def test_quality_projection_freezes_exclusions_and_large_move_warnings() -> None:

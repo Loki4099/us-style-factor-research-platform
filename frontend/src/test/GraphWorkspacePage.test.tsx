@@ -372,7 +372,7 @@ function derivedView(
     }],
     warnings: [],
     resources: {
-      policy_id: "v022-m0-policy-v0.22.0",
+      policy_id: "current-m0-policy-v0.22.0",
       state: "accepted",
       estimates: {
         explicit_stage3_inputs: selected ? 1 : 0,
@@ -553,7 +553,7 @@ test("a clean browser creates a disposable version-scoped Draft", async () => {
     idempotencyKey: expect.any(String),
     draftKey: expect.stringMatching(/^browser_v0_23-research-workspace-7_/),
   }));
-  expect(JSON.parse(window.localStorage.getItem("style-rotation-v022-graph-draft") ?? "{}"))
+  expect(JSON.parse(window.localStorage.getItem("style-rotation-current-graph-draft") ?? "{}"))
     .toMatchObject({
       workspaceEpoch: "v0.23-research-workspace-7",
       graphDraftId: "11111111-1111-4111-8111-111111111111",
@@ -620,13 +620,13 @@ test("a failed reset keeps the current v0.23 page open", async () => {
 });
 
 test("an incompatible stored Draft is discarded with its transient research state", async () => {
-  window.localStorage.setItem("style-rotation-v022-graph-draft", JSON.stringify({
+  window.localStorage.setItem("style-rotation-current-graph-draft", JSON.stringify({
     workspaceEpoch: "obsolete-workspace",
     graphDraftId: "99999999-9999-4999-8999-999999999999",
     createIdempotencyKey: "88888888-8888-4888-8888-888888888888",
   }));
-  window.sessionStorage.setItem("style-rotation-v022-last-compile", "obsolete");
-  window.sessionStorage.setItem("v022-suite-command:obsolete", "obsolete");
+  window.sessionStorage.setItem("style-rotation-current-last-compile", "obsolete");
+  window.sessionStorage.setItem("current-suite-command:obsolete", "obsolete");
   const graphDraft = vi.spyOn(api, "graphDraft");
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
@@ -638,8 +638,8 @@ test("an incompatible stored Draft is discarded with its transient research stat
 
   expect(await screen.findByRole("heading", { level: 1, name: "加工层 1" })).toBeInTheDocument();
   expect(graphDraft).not.toHaveBeenCalledWith("99999999-9999-4999-8999-999999999999");
-  expect(window.sessionStorage.getItem("style-rotation-v022-last-compile")).toBeNull();
-  expect(window.sessionStorage.getItem("v022-suite-command:obsolete")).toBeNull();
+  expect(window.sessionStorage.getItem("style-rotation-current-last-compile")).toBeNull();
+  expect(window.sessionStorage.getItem("current-suite-command:obsolete")).toBeNull();
 });
 
 test("the asset catalog remains visible when Draft creation fails", async () => {
@@ -681,7 +681,7 @@ test("a clean browser restores the current compile from the server", async () =>
     defense_execution_contexts: [],
     selection_fingerprint: restored.derived_view.selection_fingerprint,
   };
-  window.localStorage.setItem("style-rotation-v022-graph-draft", JSON.stringify({
+  window.localStorage.setItem("style-rotation-current-graph-draft", JSON.stringify({
     workspaceEpoch: "v0.23-research-workspace-7",
     graphDraftId: restored.graph_draft_id,
     createIdempotencyKey: crypto.randomUUID(),
@@ -700,7 +700,7 @@ test("a clean browser restores the current compile from the server", async () =>
     restored.graph_draft_id,
   ));
   await waitFor(() => expect(
-    JSON.parse(window.sessionStorage.getItem("style-rotation-v022-last-compile") ?? "null"),
+    JSON.parse(window.sessionStorage.getItem("style-rotation-current-last-compile") ?? "null"),
   ).toMatchObject({ compiled_research_graph_id: compiled.compiled_research_graph_id }));
 });
 
@@ -999,8 +999,8 @@ test("saved Universe exposes a top-level full export action and reuses the previ
     total_rows: 9806,
     estimated_bytes: 549136,
     request_fingerprint: "a".repeat(64),
-    status_url: "/api/v2/v022/asset-data-exports/job",
-    download_url: "/api/v2/v022/asset-data-exports/job/download",
+    status_url: "/api/v2/current/asset-data-exports/job",
+    download_url: "/api/v2/current/asset-data-exports/job/download",
     content_hash: "b".repeat(64),
     byte_size: 400000,
     filename: "assets.zip",
@@ -1155,7 +1155,7 @@ test("strategy page embeds structural resource admission before compile", async 
   await waitFor(() => expect(
     screen.getByRole("button", { name: "重置当前研究" }),
   ).toBeEnabled());
-  expect(screen.getByText("v022-m0-policy-v0.22.0")).toBeInTheDocument();
+  expect(screen.getByText("current-m0-policy-v0.22.0")).toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "配置检查与编译" })).toBeInTheDocument();
   expect(screen.getByText("4 occurrences · 3 edges · 7 work items")).toBeInTheDocument();
   expect(screen.getByText("1 / 7")).toBeInTheDocument();
@@ -1319,11 +1319,11 @@ test("configuration blockers keep whole-graph compilation visibly disabled", asy
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={["/workspace-v022/strategy"]}>
+      <MemoryRouter initialEntries={["/strategy-configuration"]}>
         <GraphDraftProvider>
           <Routes>
-            <Route path="/workspace-v022/strategy" element={<GraphWorkspacePage view="strategy" />} />
-            <Route path="/workspace-v022/processing-3" element={<GraphWorkspacePage view={3} />} />
+            <Route path="/strategy-configuration" element={<GraphWorkspacePage view="strategy" />} />
+            <Route path="/aggregation" element={<GraphWorkspacePage view={3} />} />
           </Routes>
         </GraphDraftProvider>
       </MemoryRouter>

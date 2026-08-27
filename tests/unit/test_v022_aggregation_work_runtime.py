@@ -13,8 +13,8 @@ import pyarrow as pa  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
 import pytest
 
-from style_rotation.v022 import aggregation_work_runtime as aggregation_runtime
-from style_rotation.v022.aggregation_work_runtime import (
+from style_rotation.runtime import aggregation_work_runtime as aggregation_runtime
+from style_rotation.runtime.aggregation_work_runtime import (
     AggregationOutputPoint,
     FrozenAggregationRecipeResolver,
     SignalManifestPoint,
@@ -29,7 +29,7 @@ from style_rotation.v022.aggregation_work_runtime import (
     validate_exact_asset_context,
     validate_exact_decision_date_coverage,
 )
-from style_rotation.v022.runtime_contract import (
+from style_rotation.runtime.runtime_contract import (
     V022RuntimeContractError,
     V022RuntimeDataError,
 )

@@ -57,14 +57,14 @@ def test_v023_factor_and_pack_http_contracts_are_public_and_ordered() -> None:
     client = TestClient(create_app(cast(Any, object())))
 
     factors = client.get(
-        "/api/v2/v023/factor-library",
+        "/api/v2/current/factor-library",
         params={"asset_type": "etf", "namespace": "core", "limit": 50},
     )
     assert factors.status_code == 200
     assert factors.json()["total_count"] == 28
 
     packs = client.get(
-        "/api/v2/v023/feature-packs", params={"asset_type": "etf"}
+        "/api/v2/current/feature-packs", params={"asset_type": "etf"}
     )
     assert packs.status_code == 200
     assert "xs_market_11" not in {
@@ -72,7 +72,7 @@ def test_v023_factor_and_pack_http_contracts_are_public_and_ordered() -> None:
     }
 
     compiled = client.post(
-        "/api/v2/v023/feature-packs/compile-preview",
+        "/api/v2/current/feature-packs/compile-preview",
         json={"asset_type": "etf", "pack_keys": ["etf_research_185"]},
     )
     assert compiled.status_code == 200
@@ -81,7 +81,7 @@ def test_v023_factor_and_pack_http_contracts_are_public_and_ordered() -> None:
     assert payload["model_feature_schema"]["maximum_inputs"] == 256
 
     signal = client.post(
-        "/api/v2/v023/signal-views/compile-preview",
+        "/api/v2/current/signal-views/compile-preview",
         json={
             "definition_id": "core.total_return.w5",
             "asset_type": "etf",
@@ -100,7 +100,7 @@ def test_v023_pack_http_contract_rejects_stock_only_pack_for_etf() -> None:
     client = TestClient(create_app(cast(Any, object())))
 
     response = client.post(
-        "/api/v2/v023/feature-packs/compile-preview",
+        "/api/v2/current/feature-packs/compile-preview",
         json={"asset_type": "etf", "pack_keys": ["xs_market_11"]},
     )
 
@@ -108,7 +108,7 @@ def test_v023_pack_http_contract_rejects_stock_only_pack_for_etf() -> None:
     assert "incompatible with etf" in response.json()["message"]
 
     explicit = client.post(
-        "/api/v2/v023/feature-packs/compile-preview",
+        "/api/v2/current/feature-packs/compile-preview",
         json={
             "asset_type": "etf",
             "explicit_definition_ids": ["xs.XS001_MOM_255_0"],
@@ -126,10 +126,10 @@ def test_v023_pack_http_contract_requires_and_exposes_context_broadcast() -> Non
     }
 
     rejected = client.post(
-        "/api/v2/v023/feature-packs/compile-preview", json=request
+        "/api/v2/current/feature-packs/compile-preview", json=request
     )
     accepted = client.post(
-        "/api/v2/v023/feature-packs/compile-preview",
+        "/api/v2/current/feature-packs/compile-preview",
         json={**request, "broadcast_context": True},
     )
 

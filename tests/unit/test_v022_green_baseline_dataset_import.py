@@ -6,7 +6,7 @@ from pathlib import Path
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from style_rotation.v022 import green_baseline_dataset_import as subject
+from style_rotation.runtime import green_baseline_dataset_import as subject
 
 
 def test_partition_manifest_hash_is_ordered_and_path_sensitive() -> None:

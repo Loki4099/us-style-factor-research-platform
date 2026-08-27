@@ -4,7 +4,7 @@ import csv
 import json
 from pathlib import Path
 
-from style_rotation.v022 import green_baseline_universe as subject
+from style_rotation.runtime import green_baseline_universe as subject
 
 
 def _write(path: Path, name: str, fieldnames: list[str], rows: list[dict[str, str]]) -> None:

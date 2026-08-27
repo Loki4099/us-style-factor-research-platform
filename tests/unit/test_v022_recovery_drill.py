@@ -6,7 +6,7 @@ from typing import Any, cast
 import pytest
 from sqlalchemy.engine import RowMapping
 
-from style_rotation.v022.recovery_drill import (
+from style_rotation.runtime.recovery_drill import (
     RestoredObjectObservation,
     evaluate_restored_objects,
 )

@@ -15,7 +15,7 @@ beforeEach(async () => {
 });
 
 test("result detail displays the exact configuration, metrics, and published paths", async () => {
-  vi.spyOn(api, "v022Experiment").mockResolvedValue({
+  vi.spyOn(api, "currentExperiment").mockResolvedValue({
     context: { api_version: "v2", system_version: "0.22.0", read_only: true },
     quality: { state: "ok", codes: [] },
     result_evidence_snapshot_id: evidenceId,
@@ -124,7 +124,7 @@ test("result detail displays the exact configuration, metrics, and published pat
       product_enrollment_id: null,
     },
   });
-  vi.spyOn(api, "v022ExperimentSeries").mockResolvedValue({
+  vi.spyOn(api, "currentExperimentSeries").mockResolvedValue({
     context: { api_version: "v2", system_version: "0.22.0", read_only: true },
     quality: { state: "ok", codes: [] },
     result_evidence_snapshot_id: evidenceId,

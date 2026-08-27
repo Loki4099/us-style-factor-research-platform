@@ -5,13 +5,13 @@ from datetime import UTC, date, datetime
 
 import pytest
 
-from style_rotation.v022.shadow_dual_run import (
+from style_rotation.runtime.shadow_dual_run import (
     RuntimeCapability,
     RuntimeContract,
     _v021_reference_document,
     worker_supports,
 )
-from style_rotation.v022.shadow_v021_replay import V021ShadowReplayDecision
+from style_rotation.runtime.shadow_v021_replay import V021ShadowReplayDecision
 
 
 def _capability(

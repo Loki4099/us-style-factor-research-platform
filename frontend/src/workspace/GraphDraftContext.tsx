@@ -19,11 +19,11 @@ import {
   type GraphSuiteLaunchBatchResponse,
   type GraphSuiteSubmitResponse,
 } from "../api/client";
-import { V022_RELEASE_CONTROL_QUERY_KEY } from "../release/useV022ReleaseControl";
+import { Current_RELEASE_CONTROL_QUERY_KEY } from "../release/useCurrentReleaseControl";
 
-const STORAGE_KEY = "style-rotation-v022-graph-draft";
-const COMPILE_STORAGE_KEY = "style-rotation-v022-last-compile";
-const REVISION_CHANNEL = "style-rotation-v022-graph-revisions";
+const STORAGE_KEY = "style-rotation-current-graph-draft";
+const COMPILE_STORAGE_KEY = "style-rotation-current-last-compile";
+const REVISION_CHANNEL = "style-rotation-current-graph-revisions";
 export const DEFAULT_WORKSPACE_EPOCH = "v0.23-research-workspace-7";
 
 export type GraphDerivedView = GraphDraftDerivedViewResponse;
@@ -115,7 +115,7 @@ export function GraphDraftProvider({
   workspaceEpoch?: string;
 }) {
   const queryClient = useQueryClient();
-  const queryKey = ["v022-graph-draft", workspaceEpoch] as const;
+  const queryKey = ["current-graph-draft", workspaceEpoch] as const;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pendingImpact, setPendingImpact] = useState<GraphChangePreviewResponse | null>(null);
@@ -148,7 +148,7 @@ export function GraphDraftProvider({
   const current = () => queryClient.getQueryData<GraphDraftSnapshotResponse>(queryKey);
   const invalidateReleaseAdmission = (caught: unknown) => {
     if (caught instanceof ApiClientError && caught.code === "mutation_admission_blocked") {
-      void queryClient.invalidateQueries({ queryKey: V022_RELEASE_CONTROL_QUERY_KEY });
+      void queryClient.invalidateQueries({ queryKey: Current_RELEASE_CONTROL_QUERY_KEY });
     }
   };
   const storeSnapshot = (snapshot: GraphDraftSnapshotResponse) => {
@@ -625,7 +625,7 @@ export function GraphDraftProvider({
       setBusy(true);
       setError(null);
       try {
-        const storageKey = `v022-suite-command:${compiled.compiled_research_graph_id}`;
+        const storageKey = `current-suite-command:${compiled.compiled_research_graph_id}`;
         const idempotencyKey = window.sessionStorage.getItem(storageKey) ?? crypto.randomUUID();
         window.sessionStorage.setItem(storageKey, idempotencyKey);
         const submitted = await api.submitGraphSuite(
@@ -668,7 +668,7 @@ export function GraphDraftProvider({
       try {
         const normalized = [...new Set(frequencies)].sort();
         const storageKey = [
-          "v022-suite-launch-batch",
+          "current-suite-launch-batch",
           compiled.compiled_research_graph_id,
           normalized.join("+"),
         ].join(":");
@@ -709,7 +709,7 @@ export function GraphDraftProvider({
         setLastCompile(null);
         setLastSuite(null);
         setLastLaunchBatch(null);
-        await queryClient.invalidateQueries({ queryKey: ["v022"] });
+        await queryClient.invalidateQueries({ queryKey: ["current"] });
         reset = true;
       });
       return reset;
@@ -810,7 +810,7 @@ function clearResearchSessionArtifacts() {
   window.sessionStorage.removeItem(COMPILE_STORAGE_KEY);
   for (let index = window.sessionStorage.length - 1; index >= 0; index -= 1) {
     const key = window.sessionStorage.key(index);
-    if (key?.startsWith("v022-suite-command:") || key?.startsWith("v022-suite-launch-batch:")) {
+    if (key?.startsWith("current-suite-command:") || key?.startsWith("current-suite-launch-batch:")) {
       window.sessionStorage.removeItem(key);
     }
   }

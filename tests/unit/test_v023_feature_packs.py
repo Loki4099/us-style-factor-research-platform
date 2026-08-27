@@ -14,8 +14,8 @@ from style_rotation.factor.feature_packs import (
     compile_feature_pack_selection,
     expand_feature_packs,
 )
-from style_rotation.v022.trainable_aggregation import FixedSessionTarget
-from style_rotation.v022.trainable_aggregation_work_runtime import (
+from style_rotation.runtime.trainable_aggregation import FixedSessionTarget
+from style_rotation.runtime.trainable_aggregation_work_runtime import (
     TrainableAggregationExecutionRequest,
     TrainableFeatureInput,
 )

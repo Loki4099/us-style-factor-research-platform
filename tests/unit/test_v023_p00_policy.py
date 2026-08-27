@@ -5,8 +5,8 @@ from decimal import Decimal
 
 import pytest
 
+from style_rotation.runtime.runtime_contract import V022RuntimeContractError
 from style_rotation.strategy.p00_policy import P00WeeklyScore, evaluate_p00_path
-from style_rotation.v022.runtime_contract import V022RuntimeContractError
 
 
 def _scores() -> tuple[P00WeeklyScore, ...]:

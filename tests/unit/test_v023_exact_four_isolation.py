@@ -15,7 +15,7 @@ def test_exact_four_assumptions_are_frozen_as_legacy_replay_only() -> None:
     assert policy["modern_policy"] == "selected_security_set_cardinality_is_not_fixed"
     assert all((root / item).is_file() for item in policy["legacy_paths"])
     assert policy["legacy_import_exception"] == (
-        "src/style_rotation/v022/legacy_compat_runtime.py"
+        "src/style_rotation/runtime/legacy_compat_runtime.py"
     )
 
     modern_sources = tuple(

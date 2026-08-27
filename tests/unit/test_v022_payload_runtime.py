@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from style_rotation.v022.payload_runtime import LocalPayloadObjectStore
+from style_rotation.runtime.payload_runtime import LocalPayloadObjectStore
 
 
 def test_local_object_store_uses_raw_content_hash_and_is_idempotent(tmp_path: Path) -> None:

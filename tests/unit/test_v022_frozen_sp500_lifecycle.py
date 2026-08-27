@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import uuid
 
-from style_rotation.v022.frozen_sp500_lifecycle import (
+from style_rotation.runtime.frozen_sp500_lifecycle import (
     frozen_aet_lifecycle_event_spec,
     frozen_esrx_lifecycle_event_spec,
     frozen_l3_lifecycle_event_spec,

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from style_rotation.v022.admission import StructuralEstimate, structural_admission
+from style_rotation.runtime.admission import StructuralEstimate, structural_admission
 
 
 def _estimate(**overrides: int) -> StructuralEstimate:

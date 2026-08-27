@@ -5,7 +5,7 @@ from typing import Any, cast
 import pytest
 
 from style_rotation.catalog.versioning import semantic_version_number
-from style_rotation.v022.frozen_sp500_registry import (
+from style_rotation.runtime.frozen_sp500_registry import (
     FROZEN_SP500_REGISTRY_CATALOG_VERSION,
     FrozenSp500RegistryPublicationService,
 )

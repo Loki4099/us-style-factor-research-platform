@@ -1,7 +1,7 @@
 {
   "schema": "v0.23.active-runtime-inventory.v1",
-  "generated_at": "2026-08-27T08:19:53.019413+00:00",
-  "source_commit": "7b81343d19190c686f03f280bb213dcd2bdd7e63",
+  "generated_at": "2026-08-27T09:03:22.642458+00:00",
+  "source_commit": "e5de5423eabc7a4089317add44f2cd4504f4e86c",
   "scope": {
     "python_root": "src/style_rotation",
     "frontend_root": "frontend/src",
@@ -75,41 +75,41 @@
           "style_rotation.product.recommendation",
           "style_rotation.product.review_service",
           "style_rotation.product.v021_monitoring",
+          "style_rotation.runtime.admission",
+          "style_rotation.runtime.compiler_service",
+          "style_rotation.runtime.dag",
+          "style_rotation.runtime.defense_context",
+          "style_rotation.runtime.draft_service",
+          "style_rotation.runtime.execution_context",
+          "style_rotation.runtime.experiment_identity",
+          "style_rotation.runtime.graph",
+          "style_rotation.runtime.linear_trainable_aggregation",
+          "style_rotation.runtime.model_migration",
+          "style_rotation.runtime.mutation_admission",
+          "style_rotation.runtime.product_candidate",
+          "style_rotation.runtime.product_data_disclosure",
+          "style_rotation.runtime.product_enrollment_command",
+          "style_rotation.runtime.product_ensemble_state",
+          "style_rotation.runtime.product_identity",
+          "style_rotation.runtime.product_monitoring",
+          "style_rotation.runtime.product_promotion",
+          "style_rotation.runtime.product_runtime",
+          "style_rotation.runtime.release_control",
+          "style_rotation.runtime.retention_lock",
+          "style_rotation.runtime.runtime_contract",
+          "style_rotation.runtime.suite_identity",
+          "style_rotation.runtime.suite_launch_batch",
+          "style_rotation.runtime.suite_runtime_commands",
+          "style_rotation.runtime.suite_runtime_planner",
+          "style_rotation.runtime.suite_worker_readiness",
+          "style_rotation.runtime.trainable_aggregation",
+          "style_rotation.runtime.trainable_ensemble",
+          "style_rotation.runtime.workspace_view",
           "style_rotation.signal.calculator",
           "style_rotation.signal.export_jobs",
           "style_rotation.signal.research_export",
           "style_rotation.signal.views",
           "style_rotation.strategy.v021_topk",
-          "style_rotation.v022.admission",
-          "style_rotation.v022.compiler_service",
-          "style_rotation.v022.dag",
-          "style_rotation.v022.defense_context",
-          "style_rotation.v022.draft_service",
-          "style_rotation.v022.execution_context",
-          "style_rotation.v022.experiment_identity",
-          "style_rotation.v022.graph",
-          "style_rotation.v022.linear_trainable_aggregation",
-          "style_rotation.v022.model_migration",
-          "style_rotation.v022.mutation_admission",
-          "style_rotation.v022.product_candidate",
-          "style_rotation.v022.product_data_disclosure",
-          "style_rotation.v022.product_enrollment_command",
-          "style_rotation.v022.product_ensemble_state",
-          "style_rotation.v022.product_identity",
-          "style_rotation.v022.product_monitoring",
-          "style_rotation.v022.product_promotion",
-          "style_rotation.v022.product_runtime",
-          "style_rotation.v022.release_control",
-          "style_rotation.v022.retention_lock",
-          "style_rotation.v022.runtime_contract",
-          "style_rotation.v022.suite_identity",
-          "style_rotation.v022.suite_launch_batch",
-          "style_rotation.v022.suite_runtime_commands",
-          "style_rotation.v022.suite_runtime_planner",
-          "style_rotation.v022.suite_worker_readiness",
-          "style_rotation.v022.trainable_aggregation",
-          "style_rotation.v022.trainable_ensemble",
-          "style_rotation.v022.workspace_view",
           "style_rotation.workspace.compiler",
           "style_rotation.workspace.context",
           "style_rotation.workspace.contracts",
@@ -472,7 +472,7 @@
       "cli": {
         "module": "style_rotation.cli.main",
         "source": "src/style_rotation/cli/main.py",
-        "reachable_module_count": 149,
+        "reachable_module_count": 143,
         "reachable_modules": [
           "style_rotation",
           "style_rotation.aggregation.contracts",
@@ -486,7 +486,6 @@
           "style_rotation.catalog.v021_assets",
           "style_rotation.catalog.versioning",
           "style_rotation.cli.main",
-          "style_rotation.cli.v022_shadow_worker",
           "style_rotation.config.current_release",
           "style_rotation.config.settings",
           "style_rotation.contracts.spec",
@@ -584,6 +583,14 @@
           "style_rotation.product.monitoring",
           "style_rotation.product.monitoring_service",
           "style_rotation.product.v021_monitoring",
+          "style_rotation.runtime.incremental_runtime",
+          "style_rotation.runtime.mutation_admission",
+          "style_rotation.runtime.object_backup",
+          "style_rotation.runtime.operations_probes",
+          "style_rotation.runtime.operations_slo",
+          "style_rotation.runtime.payload_runtime",
+          "style_rotation.runtime.recovery_drill",
+          "style_rotation.runtime.release_control",
           "style_rotation.signal.calculator",
           "style_rotation.signal.contracts",
           "style_rotation.signal.diagnostic_engine",
@@ -605,19 +612,6 @@
           "style_rotation.strategy.service",
           "style_rotation.strategy.target_publication",
           "style_rotation.strategy.v021_topk",
-          "style_rotation.v022.incremental_runtime",
-          "style_rotation.v022.mutation_admission",
-          "style_rotation.v022.object_backup",
-          "style_rotation.v022.operations_probes",
-          "style_rotation.v022.operations_slo",
-          "style_rotation.v022.payload_runtime",
-          "style_rotation.v022.recovery_drill",
-          "style_rotation.v022.release_control",
-          "style_rotation.v022.shadow_comparator",
-          "style_rotation.v022.shadow_coverage",
-          "style_rotation.v022.shadow_dual_run",
-          "style_rotation.v022.shadow_runtime_worker",
-          "style_rotation.v022.shadow_v021_replay",
           "style_rotation.workspace.catalog",
           "style_rotation.workspace.contracts",
           "style_rotation.workspace.materialization",
@@ -888,7 +882,6 @@
           "ops.v022_shadow_work_item",
           "ops.v022_slo_measurement",
           "ops.v022_slo_policy_version",
-          "ops.v022_worker_capability_lease",
           "ops.v023_data_refresh_run",
           "ops.work_item",
           "ops.work_item_event",
@@ -916,7 +909,6 @@
           "product.v021_monitoring",
           "product.v022_decision_schedule_session",
           "product.v022_enrollment_lifecycle_event",
-          "product.v022_execution_version",
           "product.v022_product_decision",
           "product.v022_product_enrollment",
           "product.v023_current_pricing_snapshot",
@@ -979,13 +971,13 @@
         ]
       },
       "suite-worker": {
-        "module": "style_rotation.cli.v022_suite_worker",
-        "source": "src/style_rotation/cli/v022_suite_worker.py",
+        "module": "style_rotation.cli.suite_worker",
+        "source": "src/style_rotation/cli/suite_worker.py",
         "reachable_module_count": 79,
         "reachable_modules": [
           "style_rotation.aggregation.contracts",
           "style_rotation.catalog.versioning",
-          "style_rotation.cli.v022_suite_worker",
+          "style_rotation.cli.suite_worker",
           "style_rotation.config.current_release",
           "style_rotation.config.settings",
           "style_rotation.core.canonical",
@@ -1015,52 +1007,52 @@
           "style_rotation.lineage.service",
           "style_rotation.metrics.types",
           "style_rotation.persistence.session",
+          "style_rotation.runtime.aggregation_runtime",
+          "style_rotation.runtime.aggregation_work_runtime",
+          "style_rotation.runtime.compact_trainable_ensemble",
+          "style_rotation.runtime.dag",
+          "style_rotation.runtime.defense_runtime",
+          "style_rotation.runtime.element_diagnostic_publication",
+          "style_rotation.runtime.element_diagnostics",
+          "style_rotation.runtime.experiment_identity",
+          "style_rotation.runtime.incremental_runtime",
+          "style_rotation.runtime.lightgbm_trainable_aggregation",
+          "style_rotation.runtime.linear_trainable_aggregation",
+          "style_rotation.runtime.model_compat_runtime",
+          "style_rotation.runtime.model_migration",
+          "style_rotation.runtime.payload_availability",
+          "style_rotation.runtime.payload_invalidation",
+          "style_rotation.runtime.payload_runtime",
+          "style_rotation.runtime.portfolio_runtime",
+          "style_rotation.runtime.processing_calculation_context",
+          "style_rotation.runtime.processing_runtime",
+          "style_rotation.runtime.ranking_cohort",
+          "style_rotation.runtime.representative_pipeline_runtime",
+          "style_rotation.runtime.retention_lock",
+          "style_rotation.runtime.runtime_contract",
+          "style_rotation.runtime.runtime_output_payloads",
+          "style_rotation.runtime.runtime_telemetry",
+          "style_rotation.runtime.settlement_accounting",
+          "style_rotation.runtime.suite_element_diagnostics",
+          "style_rotation.runtime.suite_identity",
+          "style_rotation.runtime.suite_result_evidence",
+          "style_rotation.runtime.suite_runtime_commands",
+          "style_rotation.runtime.suite_runtime_planner",
+          "style_rotation.runtime.suite_runtime_worker",
+          "style_rotation.runtime.suite_typed_work_runtime",
+          "style_rotation.runtime.suite_worker_readiness",
+          "style_rotation.runtime.trainable_aggregation",
+          "style_rotation.runtime.trainable_aggregation_publication",
+          "style_rotation.runtime.trainable_aggregation_work_runtime",
+          "style_rotation.runtime.trainable_ensemble",
+          "style_rotation.runtime.trainable_ensemble_diagnostic_publication",
+          "style_rotation.runtime.trainable_ensemble_diagnostics",
+          "style_rotation.runtime.tree_trainable_aggregation",
+          "style_rotation.runtime.xgboost_trainable_aggregation",
           "style_rotation.signal.materialization",
           "style_rotation.signal.views",
           "style_rotation.strategy.cross_section_topk",
           "style_rotation.strategy.p00_policy",
-          "style_rotation.v022.aggregation_runtime",
-          "style_rotation.v022.aggregation_work_runtime",
-          "style_rotation.v022.compact_trainable_ensemble",
-          "style_rotation.v022.dag",
-          "style_rotation.v022.defense_runtime",
-          "style_rotation.v022.element_diagnostic_publication",
-          "style_rotation.v022.element_diagnostics",
-          "style_rotation.v022.experiment_identity",
-          "style_rotation.v022.incremental_runtime",
-          "style_rotation.v022.lightgbm_trainable_aggregation",
-          "style_rotation.v022.linear_trainable_aggregation",
-          "style_rotation.v022.model_compat_runtime",
-          "style_rotation.v022.model_migration",
-          "style_rotation.v022.payload_availability",
-          "style_rotation.v022.payload_invalidation",
-          "style_rotation.v022.payload_runtime",
-          "style_rotation.v022.portfolio_runtime",
-          "style_rotation.v022.processing_calculation_context",
-          "style_rotation.v022.processing_runtime",
-          "style_rotation.v022.ranking_cohort",
-          "style_rotation.v022.representative_pipeline_runtime",
-          "style_rotation.v022.retention_lock",
-          "style_rotation.v022.runtime_contract",
-          "style_rotation.v022.runtime_output_payloads",
-          "style_rotation.v022.runtime_telemetry",
-          "style_rotation.v022.settlement_accounting",
-          "style_rotation.v022.suite_element_diagnostics",
-          "style_rotation.v022.suite_identity",
-          "style_rotation.v022.suite_result_evidence",
-          "style_rotation.v022.suite_runtime_commands",
-          "style_rotation.v022.suite_runtime_planner",
-          "style_rotation.v022.suite_runtime_worker",
-          "style_rotation.v022.suite_typed_work_runtime",
-          "style_rotation.v022.suite_worker_readiness",
-          "style_rotation.v022.trainable_aggregation",
-          "style_rotation.v022.trainable_aggregation_publication",
-          "style_rotation.v022.trainable_aggregation_work_runtime",
-          "style_rotation.v022.trainable_ensemble",
-          "style_rotation.v022.trainable_ensemble_diagnostic_publication",
-          "style_rotation.v022.trainable_ensemble_diagnostics",
-          "style_rotation.v022.tree_trainable_aggregation",
-          "style_rotation.v022.xgboost_trainable_aggregation",
           "style_rotation.workspace.publication"
         ],
         "database_tables": [
@@ -1206,12 +1198,12 @@
         ]
       },
       "asset-export-worker": {
-        "module": "style_rotation.cli.v022_asset_data_export_worker",
-        "source": "src/style_rotation/cli/v022_asset_data_export_worker.py",
+        "module": "style_rotation.cli.asset_data_export_worker",
+        "source": "src/style_rotation/cli/asset_data_export_worker.py",
         "reachable_module_count": 12,
         "reachable_modules": [
           "style_rotation.catalog.asset_selection",
-          "style_rotation.cli.v022_asset_data_export_worker",
+          "style_rotation.cli.asset_data_export_worker",
           "style_rotation.config.current_release",
           "style_rotation.config.settings",
           "style_rotation.core.canonical",
@@ -1276,13 +1268,13 @@
         "artifact_configuration_tokens": []
       },
       "product-worker": {
-        "module": "style_rotation.cli.v022_product_worker",
-        "source": "src/style_rotation/cli/v022_product_worker.py",
+        "module": "style_rotation.cli.product_worker",
+        "source": "src/style_rotation/cli/product_worker.py",
         "reachable_module_count": 86,
         "reachable_modules": [
           "style_rotation.aggregation.contracts",
           "style_rotation.catalog.versioning",
-          "style_rotation.cli.v022_product_worker",
+          "style_rotation.cli.product_worker",
           "style_rotation.config.current_release",
           "style_rotation.config.settings",
           "style_rotation.core.canonical",
@@ -1312,59 +1304,59 @@
           "style_rotation.lineage.service",
           "style_rotation.metrics.types",
           "style_rotation.persistence.session",
+          "style_rotation.runtime.aggregation_runtime",
+          "style_rotation.runtime.aggregation_work_runtime",
+          "style_rotation.runtime.compact_trainable_ensemble",
+          "style_rotation.runtime.dag",
+          "style_rotation.runtime.defense_runtime",
+          "style_rotation.runtime.element_diagnostic_publication",
+          "style_rotation.runtime.element_diagnostics",
+          "style_rotation.runtime.experiment_identity",
+          "style_rotation.runtime.incremental_runtime",
+          "style_rotation.runtime.lightgbm_trainable_aggregation",
+          "style_rotation.runtime.linear_trainable_aggregation",
+          "style_rotation.runtime.model_compat_runtime",
+          "style_rotation.runtime.model_migration",
+          "style_rotation.runtime.payload_availability",
+          "style_rotation.runtime.payload_invalidation",
+          "style_rotation.runtime.payload_runtime",
+          "style_rotation.runtime.portfolio_runtime",
+          "style_rotation.runtime.processing_calculation_context",
+          "style_rotation.runtime.processing_runtime",
+          "style_rotation.runtime.product_decision_worker",
+          "style_rotation.runtime.product_input_refresh",
+          "style_rotation.runtime.product_input_snapshot",
+          "style_rotation.runtime.product_monitoring",
+          "style_rotation.runtime.product_runtime",
+          "style_rotation.runtime.product_runtime_execution",
+          "style_rotation.runtime.product_runtime_pipeline",
+          "style_rotation.runtime.product_runtime_worker",
+          "style_rotation.runtime.ranking_cohort",
+          "style_rotation.runtime.representative_pipeline_runtime",
+          "style_rotation.runtime.retention_lock",
+          "style_rotation.runtime.runtime_contract",
+          "style_rotation.runtime.runtime_output_payloads",
+          "style_rotation.runtime.runtime_telemetry",
+          "style_rotation.runtime.settlement_accounting",
+          "style_rotation.runtime.suite_element_diagnostics",
+          "style_rotation.runtime.suite_identity",
+          "style_rotation.runtime.suite_result_evidence",
+          "style_rotation.runtime.suite_runtime_commands",
+          "style_rotation.runtime.suite_runtime_planner",
+          "style_rotation.runtime.suite_runtime_worker",
+          "style_rotation.runtime.suite_typed_work_runtime",
+          "style_rotation.runtime.trainable_aggregation",
+          "style_rotation.runtime.trainable_aggregation_publication",
+          "style_rotation.runtime.trainable_aggregation_work_runtime",
+          "style_rotation.runtime.trainable_ensemble",
+          "style_rotation.runtime.trainable_ensemble_diagnostic_publication",
+          "style_rotation.runtime.trainable_ensemble_diagnostics",
+          "style_rotation.runtime.tree_trainable_aggregation",
+          "style_rotation.runtime.xgboost_trainable_aggregation",
           "style_rotation.signal.materialization",
           "style_rotation.signal.views",
           "style_rotation.strategy.cross_section_topk",
           "style_rotation.strategy.p00_policy",
-          "style_rotation.v022.aggregation_runtime",
-          "style_rotation.v022.aggregation_work_runtime",
-          "style_rotation.v022.compact_trainable_ensemble",
-          "style_rotation.v022.dag",
-          "style_rotation.v022.defense_runtime",
-          "style_rotation.v022.element_diagnostic_publication",
-          "style_rotation.v022.element_diagnostics",
-          "style_rotation.v022.experiment_identity",
-          "style_rotation.v022.incremental_runtime",
-          "style_rotation.v022.lightgbm_trainable_aggregation",
-          "style_rotation.v022.linear_trainable_aggregation",
-          "style_rotation.v022.model_compat_runtime",
-          "style_rotation.v022.model_migration",
-          "style_rotation.v022.payload_availability",
-          "style_rotation.v022.payload_invalidation",
-          "style_rotation.v022.payload_runtime",
-          "style_rotation.v022.portfolio_runtime",
-          "style_rotation.v022.processing_calculation_context",
-          "style_rotation.v022.processing_runtime",
-          "style_rotation.v022.product_decision_worker",
-          "style_rotation.v022.product_input_refresh",
-          "style_rotation.v022.product_input_snapshot",
-          "style_rotation.v022.product_monitoring",
-          "style_rotation.v022.product_runtime",
-          "style_rotation.v022.product_runtime_execution",
-          "style_rotation.v022.product_runtime_pipeline",
-          "style_rotation.v022.product_runtime_worker",
-          "style_rotation.v022.ranking_cohort",
-          "style_rotation.v022.representative_pipeline_runtime",
-          "style_rotation.v022.retention_lock",
-          "style_rotation.v022.runtime_contract",
-          "style_rotation.v022.runtime_output_payloads",
-          "style_rotation.v022.runtime_telemetry",
-          "style_rotation.v022.settlement_accounting",
-          "style_rotation.v022.suite_element_diagnostics",
-          "style_rotation.v022.suite_identity",
-          "style_rotation.v022.suite_result_evidence",
-          "style_rotation.v022.suite_runtime_commands",
-          "style_rotation.v022.suite_runtime_planner",
-          "style_rotation.v022.suite_runtime_worker",
-          "style_rotation.v022.suite_typed_work_runtime",
-          "style_rotation.v022.trainable_aggregation",
-          "style_rotation.v022.trainable_aggregation_publication",
-          "style_rotation.v022.trainable_aggregation_work_runtime",
-          "style_rotation.v022.trainable_ensemble",
-          "style_rotation.v022.trainable_ensemble_diagnostic_publication",
-          "style_rotation.v022.trainable_ensemble_diagnostics",
-          "style_rotation.v022.tree_trainable_aggregation",
-          "style_rotation.v022.xgboost_trainable_aggregation",
           "style_rotation.workspace.publication"
         ],
         "database_tables": [
@@ -1538,20 +1530,20 @@
         ]
       },
       "gc-worker": {
-        "module": "style_rotation.cli.v022_research_round_gc",
-        "source": "src/style_rotation/cli/v022_research_round_gc.py",
+        "module": "style_rotation.cli.research_round_gc_worker",
+        "source": "src/style_rotation/cli/research_round_gc_worker.py",
         "reachable_module_count": 10,
         "reachable_modules": [
-          "style_rotation.cli.v022_research_round_gc",
+          "style_rotation.cli.research_round_gc_worker",
           "style_rotation.config.current_release",
           "style_rotation.config.settings",
           "style_rotation.core.canonical",
           "style_rotation.lineage.service",
           "style_rotation.persistence.session",
-          "style_rotation.v022.incremental_runtime",
-          "style_rotation.v022.payload_runtime",
-          "style_rotation.v022.research_round_gc",
-          "style_rotation.v022.retention_lock"
+          "style_rotation.runtime.incremental_runtime",
+          "style_rotation.runtime.payload_runtime",
+          "style_rotation.runtime.research_round_gc",
+          "style_rotation.runtime.retention_lock"
         ],
         "database_tables": [
           "data.payload_manifest",
@@ -1577,11 +1569,11 @@
         "artifact_configuration_tokens": []
       },
       "processing-diagnostic-worker": {
-        "module": "style_rotation.cli.v023_processing_diagnostic_worker",
-        "source": "src/style_rotation/cli/v023_processing_diagnostic_worker.py",
+        "module": "style_rotation.cli.processing_diagnostic_worker",
+        "source": "src/style_rotation/cli/processing_diagnostic_worker.py",
         "reachable_module_count": 31,
         "reachable_modules": [
-          "style_rotation.cli.v023_processing_diagnostic_worker",
+          "style_rotation.cli.processing_diagnostic_worker",
           "style_rotation.config.current_release",
           "style_rotation.config.settings",
           "style_rotation.core.canonical",
@@ -1672,13 +1664,13 @@
         "artifact_configuration_tokens": []
       },
       "daily-refresh-worker": {
-        "module": "style_rotation.cli.v023_daily_refresh_worker",
-        "source": "src/style_rotation/cli/v023_daily_refresh_worker.py",
+        "module": "style_rotation.cli.daily_refresh_worker",
+        "source": "src/style_rotation/cli/daily_refresh_worker.py",
         "reachable_module_count": 45,
         "reachable_modules": [
           "style_rotation.catalog.historical_universe",
           "style_rotation.catalog.versioning",
-          "style_rotation.cli.v023_daily_refresh_worker",
+          "style_rotation.cli.daily_refresh_worker",
           "style_rotation.config.current_release",
           "style_rotation.config.settings",
           "style_rotation.contracts.spec",
@@ -1719,8 +1711,8 @@
           "style_rotation.factor.library_contracts",
           "style_rotation.lineage.service",
           "style_rotation.persistence.session",
-          "style_rotation.v022.product_input_refresh",
-          "style_rotation.v022.product_input_snapshot"
+          "style_rotation.runtime.product_input_refresh",
+          "style_rotation.runtime.product_input_snapshot"
         ],
         "database_tables": [
           "catalog.accrual_method",
@@ -1971,6 +1963,359 @@
         ]
       },
       {
+        "method": "POST",
+        "path": "/api/v2/current/asset-data-exports",
+        "handler": "create_asset_data_export",
+        "direct_call_symbols": [
+          "HTTPException",
+          "_asset_data_export_job_response",
+          "asset_export_preview",
+          "require_mutation",
+          "str"
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/api/v2/current/asset-data-exports/preview",
+        "handler": "preview_asset_data_export",
+        "direct_call_symbols": [
+          "_asset_data_export_preview_response",
+          "asset_export_preview"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v2/current/asset-data-exports/{export_job_id}",
+        "handler": "asset_data_export_status",
+        "direct_call_symbols": [
+          "HTTPException",
+          "_asset_data_export_job_response",
+          "require_actor_role"
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/api/v2/current/asset-data-exports/{export_job_id}/cancel",
+        "handler": "cancel_asset_data_export",
+        "direct_call_symbols": [
+          "HTTPException",
+          "_asset_data_export_job_response",
+          "require_actor_role",
+          "require_mutation"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v2/current/asset-data-exports/{export_job_id}/download",
+        "handler": "asset_data_export_download",
+        "direct_call_symbols": [
+          "FileResponse",
+          "HTTPException",
+          "require_actor_role"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v2/current/data-refresh/status",
+        "handler": "v023_data_refresh_status",
+        "direct_call_symbols": [
+          "HTTPException",
+          "QualitySummary",
+          "V023DataRefreshStatusResponse",
+          "_context",
+          "bool",
+          "cast",
+          "daily_refresh_status"
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/api/v2/current/experiment-results/{evidence_id}/promote-and-enroll",
+        "handler": "promote_and_enroll_v022_product",
+        "direct_call_symbols": [
+          "CurrentProductPromotionResponse",
+          "HTTPException",
+          "QualitySummary",
+          "_context",
+          "authenticated_actor",
+          "list",
+          "require_mutation"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v2/current/experiment-results/{result_artifact_id}/factors/{definition_id}/processing-diagnostics",
+        "handler": "v023_processing_diagnostics",
+        "direct_call_symbols": [
+          "HTTPException",
+          "QualitySummary",
+          "V023ProcessingDiagnosticResponse",
+          "_context",
+          "cast",
+          "str"
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/api/v2/current/experiment-results/{result_artifact_id}/factors/{definition_id}/processing-diagnostics",
+        "handler": "v023_request_processing_diagnostics",
+        "direct_call_symbols": [
+          "HTTPException",
+          "QualitySummary",
+          "V023ProcessingDiagnosticResponse",
+          "_context",
+          "cast",
+          "str"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v2/current/experiments",
+        "handler": "v022_experiment_identities",
+        "direct_call_symbols": [
+          "CurrentExperimentIdentityCatalogResponse",
+          "QualitySummary",
+          "_context"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v2/current/experiments/leaderboard",
+        "handler": "v022_experiment_leaderboard",
+        "direct_call_symbols": [
+          "CurrentExperimentLeaderboardResponse",
+          "QualitySummary",
+          "Query",
+          "_context"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v2/current/experiments/{evidence_id}",
+        "handler": "v022_experiment_identity",
+        "direct_call_symbols": [
+          "CurrentExperimentIdentityDetailResponse",
+          "QualitySummary",
+          "_context"
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/api/v2/current/experiments/{evidence_id}/promote",
+        "handler": "promote_v022_product_candidate",
+        "direct_call_symbols": [
+          "CurrentProductCandidateResponse",
+          "HTTPException",
+          "QualitySummary",
+          "_context",
+          "authenticated_actor",
+          "require_mutation"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v2/current/experiments/{evidence_id}/series",
+        "handler": "v022_experiment_series",
+        "direct_call_symbols": [
+          "CurrentExperimentSeriesResponse",
+          "QualitySummary",
+          "Query",
+          "_context"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v2/current/factor-library",
+        "handler": "v023_factor_library",
+        "direct_call_symbols": [
+          "Query",
+          "factor_library_page"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v2/current/factor-library/facets",
+        "handler": "v023_factor_library_facets",
+        "direct_call_symbols": [
+          "factor_library_facets"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v2/current/factor-library/{definition_id}",
+        "handler": "v023_factor_detail",
+        "direct_call_symbols": [
+          "HTTPException",
+          "factor_definition_detail",
+          "str"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v2/current/factor-library/{definition_id}/construction",
+        "handler": "v023_factor_construction",
+        "direct_call_symbols": [
+          "HTTPException",
+          "factor_construction_graph",
+          "str"
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/api/v2/current/factor-selections/closure-preview",
+        "handler": "v023_factor_closure_preview",
+        "direct_call_symbols": [
+          "HTTPException",
+          "factor_closure_preview",
+          "str"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v2/current/feature-packs",
+        "handler": "v023_feature_packs",
+        "direct_call_symbols": [
+          "feature_pack_catalog"
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/api/v2/current/feature-packs/compile-preview",
+        "handler": "v023_compile_feature_packs",
+        "direct_call_symbols": [
+          "HTTPException",
+          "compile_feature_pack_request",
+          "str"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v2/current/operators",
+        "handler": "v023_operators",
+        "direct_call_symbols": [
+          "operator_catalog"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v2/current/operators/{operator_key}",
+        "handler": "v023_operator_detail",
+        "direct_call_symbols": [
+          "HTTPException",
+          "operator_detail",
+          "str"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v2/current/processing-diagnostic-jobs/{job_id}",
+        "handler": "v023_processing_diagnostic_job",
+        "direct_call_symbols": [
+          "HTTPException",
+          "QualitySummary",
+          "V023ProcessingDiagnosticJobResponse",
+          "_context",
+          "str"
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/api/v2/current/processing-diagnostic-jobs/{job_id}/cancel",
+        "handler": "v023_cancel_processing_diagnostic_job",
+        "direct_call_symbols": [
+          "HTTPException",
+          "QualitySummary",
+          "V023ProcessingDiagnosticJobResponse",
+          "_context",
+          "str"
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/api/v2/current/processing-diagnostic-jobs/{job_id}/retry",
+        "handler": "v023_retry_processing_diagnostic_job",
+        "direct_call_symbols": [
+          "HTTPException",
+          "QualitySummary",
+          "V023ProcessingDiagnosticJobResponse",
+          "_context",
+          "str"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v2/current/processing-diagnostic-sets/{diagnostic_set_id}/export.zip",
+        "handler": "v023_processing_diagnostic_export",
+        "direct_call_symbols": [
+          "FileResponse",
+          "HTTPException",
+          "Path",
+          "build_processing_diagnostic_export",
+          "get_settings",
+          "str"
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/api/v2/current/product-candidates/{execution_version_id}/enroll",
+        "handler": "enroll_v022_product_candidate",
+        "direct_call_symbols": [
+          "CurrentProductEnrollmentResponse",
+          "DecisionSessionInput",
+          "HTTPException",
+          "ProductEnrollmentCommand",
+          "QualitySummary",
+          "_context",
+          "authenticated_actor",
+          "require_mutation",
+          "tuple"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v2/current/products",
+        "handler": "v022_product_identities",
+        "direct_call_symbols": [
+          "CurrentProductIdentityCatalogResponse",
+          "QualitySummary",
+          "_context"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v2/current/products/{enrollment_id}",
+        "handler": "v022_product_identity",
+        "direct_call_symbols": [
+          "CurrentProductIdentityDetailResponse",
+          "QualitySummary",
+          "_context"
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/api/v2/current/products/{enrollment_id}/lifecycle",
+        "handler": "change_v022_product_lifecycle",
+        "direct_call_symbols": [
+          "CurrentProductLifecycleResponse",
+          "HTTPException",
+          "QualitySummary",
+          "_context",
+          "require_actor_claim",
+          "require_mutation",
+          "str"
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/api/v2/current/signal-views/compile-preview",
+        "handler": "v023_compile_signal_view",
+        "direct_call_symbols": [
+          "HTTPException",
+          "compile_signal_view",
+          "str"
+        ]
+      },
+      {
         "method": "GET",
         "path": "/api/v2/data/overview",
         "handler": "data_overview",
@@ -2182,9 +2527,9 @@
         "handler": "release_control_status",
         "direct_call_symbols": [
           "ApiContext",
+          "CurrentReleaseControlResponse",
           "HTTPException",
           "QualitySummary",
-          "V022ReleaseControlResponse",
           "current_release_manifest"
         ]
       },
@@ -2289,359 +2634,6 @@
           "QualitySummary",
           "_context",
           "_etag_response"
-        ]
-      },
-      {
-        "method": "POST",
-        "path": "/api/v2/v022/asset-data-exports",
-        "handler": "create_asset_data_export",
-        "direct_call_symbols": [
-          "HTTPException",
-          "_asset_data_export_job_response",
-          "asset_export_preview",
-          "require_mutation",
-          "str"
-        ]
-      },
-      {
-        "method": "POST",
-        "path": "/api/v2/v022/asset-data-exports/preview",
-        "handler": "preview_asset_data_export",
-        "direct_call_symbols": [
-          "_asset_data_export_preview_response",
-          "asset_export_preview"
-        ]
-      },
-      {
-        "method": "GET",
-        "path": "/api/v2/v022/asset-data-exports/{export_job_id}",
-        "handler": "asset_data_export_status",
-        "direct_call_symbols": [
-          "HTTPException",
-          "_asset_data_export_job_response",
-          "require_actor_role"
-        ]
-      },
-      {
-        "method": "POST",
-        "path": "/api/v2/v022/asset-data-exports/{export_job_id}/cancel",
-        "handler": "cancel_asset_data_export",
-        "direct_call_symbols": [
-          "HTTPException",
-          "_asset_data_export_job_response",
-          "require_actor_role",
-          "require_mutation"
-        ]
-      },
-      {
-        "method": "GET",
-        "path": "/api/v2/v022/asset-data-exports/{export_job_id}/download",
-        "handler": "asset_data_export_download",
-        "direct_call_symbols": [
-          "FileResponse",
-          "HTTPException",
-          "require_actor_role"
-        ]
-      },
-      {
-        "method": "POST",
-        "path": "/api/v2/v022/experiment-results/{evidence_id}/promote-and-enroll",
-        "handler": "promote_and_enroll_v022_product",
-        "direct_call_symbols": [
-          "HTTPException",
-          "QualitySummary",
-          "V022ProductPromotionResponse",
-          "_context",
-          "authenticated_actor",
-          "list",
-          "require_mutation"
-        ]
-      },
-      {
-        "method": "GET",
-        "path": "/api/v2/v022/experiments",
-        "handler": "v022_experiment_identities",
-        "direct_call_symbols": [
-          "QualitySummary",
-          "V022ExperimentIdentityCatalogResponse",
-          "_context"
-        ]
-      },
-      {
-        "method": "GET",
-        "path": "/api/v2/v022/experiments/leaderboard",
-        "handler": "v022_experiment_leaderboard",
-        "direct_call_symbols": [
-          "QualitySummary",
-          "Query",
-          "V022ExperimentLeaderboardResponse",
-          "_context"
-        ]
-      },
-      {
-        "method": "GET",
-        "path": "/api/v2/v022/experiments/{evidence_id}",
-        "handler": "v022_experiment_identity",
-        "direct_call_symbols": [
-          "QualitySummary",
-          "V022ExperimentIdentityDetailResponse",
-          "_context"
-        ]
-      },
-      {
-        "method": "POST",
-        "path": "/api/v2/v022/experiments/{evidence_id}/promote",
-        "handler": "promote_v022_product_candidate",
-        "direct_call_symbols": [
-          "HTTPException",
-          "QualitySummary",
-          "V022ProductCandidateResponse",
-          "_context",
-          "authenticated_actor",
-          "require_mutation"
-        ]
-      },
-      {
-        "method": "GET",
-        "path": "/api/v2/v022/experiments/{evidence_id}/series",
-        "handler": "v022_experiment_series",
-        "direct_call_symbols": [
-          "QualitySummary",
-          "Query",
-          "V022ExperimentSeriesResponse",
-          "_context"
-        ]
-      },
-      {
-        "method": "POST",
-        "path": "/api/v2/v022/product-candidates/{execution_version_id}/enroll",
-        "handler": "enroll_v022_product_candidate",
-        "direct_call_symbols": [
-          "DecisionSessionInput",
-          "HTTPException",
-          "ProductEnrollmentCommand",
-          "QualitySummary",
-          "V022ProductEnrollmentResponse",
-          "_context",
-          "authenticated_actor",
-          "require_mutation",
-          "tuple"
-        ]
-      },
-      {
-        "method": "GET",
-        "path": "/api/v2/v022/products",
-        "handler": "v022_product_identities",
-        "direct_call_symbols": [
-          "QualitySummary",
-          "V022ProductIdentityCatalogResponse",
-          "_context"
-        ]
-      },
-      {
-        "method": "GET",
-        "path": "/api/v2/v022/products/{enrollment_id}",
-        "handler": "v022_product_identity",
-        "direct_call_symbols": [
-          "QualitySummary",
-          "V022ProductIdentityDetailResponse",
-          "_context"
-        ]
-      },
-      {
-        "method": "POST",
-        "path": "/api/v2/v022/products/{enrollment_id}/lifecycle",
-        "handler": "change_v022_product_lifecycle",
-        "direct_call_symbols": [
-          "HTTPException",
-          "QualitySummary",
-          "V022ProductLifecycleResponse",
-          "_context",
-          "require_actor_claim",
-          "require_mutation",
-          "str"
-        ]
-      },
-      {
-        "method": "GET",
-        "path": "/api/v2/v023/data-refresh/status",
-        "handler": "v023_data_refresh_status",
-        "direct_call_symbols": [
-          "HTTPException",
-          "QualitySummary",
-          "V023DataRefreshStatusResponse",
-          "_context",
-          "bool",
-          "cast",
-          "daily_refresh_status"
-        ]
-      },
-      {
-        "method": "GET",
-        "path": "/api/v2/v023/experiment-results/{result_artifact_id}/factors/{definition_id}/processing-diagnostics",
-        "handler": "v023_processing_diagnostics",
-        "direct_call_symbols": [
-          "HTTPException",
-          "QualitySummary",
-          "V023ProcessingDiagnosticResponse",
-          "_context",
-          "cast",
-          "str"
-        ]
-      },
-      {
-        "method": "POST",
-        "path": "/api/v2/v023/experiment-results/{result_artifact_id}/factors/{definition_id}/processing-diagnostics",
-        "handler": "v023_request_processing_diagnostics",
-        "direct_call_symbols": [
-          "HTTPException",
-          "QualitySummary",
-          "V023ProcessingDiagnosticResponse",
-          "_context",
-          "cast",
-          "str"
-        ]
-      },
-      {
-        "method": "GET",
-        "path": "/api/v2/v023/factor-library",
-        "handler": "v023_factor_library",
-        "direct_call_symbols": [
-          "Query",
-          "factor_library_page"
-        ]
-      },
-      {
-        "method": "GET",
-        "path": "/api/v2/v023/factor-library/facets",
-        "handler": "v023_factor_library_facets",
-        "direct_call_symbols": [
-          "factor_library_facets"
-        ]
-      },
-      {
-        "method": "GET",
-        "path": "/api/v2/v023/factor-library/{definition_id}",
-        "handler": "v023_factor_detail",
-        "direct_call_symbols": [
-          "HTTPException",
-          "factor_definition_detail",
-          "str"
-        ]
-      },
-      {
-        "method": "GET",
-        "path": "/api/v2/v023/factor-library/{definition_id}/construction",
-        "handler": "v023_factor_construction",
-        "direct_call_symbols": [
-          "HTTPException",
-          "factor_construction_graph",
-          "str"
-        ]
-      },
-      {
-        "method": "POST",
-        "path": "/api/v2/v023/factor-selections/closure-preview",
-        "handler": "v023_factor_closure_preview",
-        "direct_call_symbols": [
-          "HTTPException",
-          "factor_closure_preview",
-          "str"
-        ]
-      },
-      {
-        "method": "GET",
-        "path": "/api/v2/v023/feature-packs",
-        "handler": "v023_feature_packs",
-        "direct_call_symbols": [
-          "feature_pack_catalog"
-        ]
-      },
-      {
-        "method": "POST",
-        "path": "/api/v2/v023/feature-packs/compile-preview",
-        "handler": "v023_compile_feature_packs",
-        "direct_call_symbols": [
-          "HTTPException",
-          "compile_feature_pack_request",
-          "str"
-        ]
-      },
-      {
-        "method": "GET",
-        "path": "/api/v2/v023/operators",
-        "handler": "v023_operators",
-        "direct_call_symbols": [
-          "operator_catalog"
-        ]
-      },
-      {
-        "method": "GET",
-        "path": "/api/v2/v023/operators/{operator_key}",
-        "handler": "v023_operator_detail",
-        "direct_call_symbols": [
-          "HTTPException",
-          "operator_detail",
-          "str"
-        ]
-      },
-      {
-        "method": "GET",
-        "path": "/api/v2/v023/processing-diagnostic-jobs/{job_id}",
-        "handler": "v023_processing_diagnostic_job",
-        "direct_call_symbols": [
-          "HTTPException",
-          "QualitySummary",
-          "V023ProcessingDiagnosticJobResponse",
-          "_context",
-          "str"
-        ]
-      },
-      {
-        "method": "POST",
-        "path": "/api/v2/v023/processing-diagnostic-jobs/{job_id}/cancel",
-        "handler": "v023_cancel_processing_diagnostic_job",
-        "direct_call_symbols": [
-          "HTTPException",
-          "QualitySummary",
-          "V023ProcessingDiagnosticJobResponse",
-          "_context",
-          "str"
-        ]
-      },
-      {
-        "method": "POST",
-        "path": "/api/v2/v023/processing-diagnostic-jobs/{job_id}/retry",
-        "handler": "v023_retry_processing_diagnostic_job",
-        "direct_call_symbols": [
-          "HTTPException",
-          "QualitySummary",
-          "V023ProcessingDiagnosticJobResponse",
-          "_context",
-          "str"
-        ]
-      },
-      {
-        "method": "GET",
-        "path": "/api/v2/v023/processing-diagnostic-sets/{diagnostic_set_id}/export.zip",
-        "handler": "v023_processing_diagnostic_export",
-        "direct_call_symbols": [
-          "FileResponse",
-          "HTTPException",
-          "Path",
-          "build_processing_diagnostic_export",
-          "get_settings",
-          "str"
-        ]
-      },
-      {
-        "method": "POST",
-        "path": "/api/v2/v023/signal-views/compile-preview",
-        "handler": "v023_compile_signal_view",
-        "direct_call_symbols": [
-          "HTTPException",
-          "compile_signal_view",
-          "str"
         ]
       },
       {
@@ -3017,14 +3009,13 @@
       "style_rotation.catalog.scope",
       "style_rotation.catalog.v021_assets",
       "style_rotation.catalog.versioning",
+      "style_rotation.cli.asset_data_export_worker",
+      "style_rotation.cli.daily_refresh_worker",
       "style_rotation.cli.main",
-      "style_rotation.cli.v022_asset_data_export_worker",
-      "style_rotation.cli.v022_product_worker",
-      "style_rotation.cli.v022_research_round_gc",
-      "style_rotation.cli.v022_shadow_worker",
-      "style_rotation.cli.v022_suite_worker",
-      "style_rotation.cli.v023_daily_refresh_worker",
-      "style_rotation.cli.v023_processing_diagnostic_worker",
+      "style_rotation.cli.processing_diagnostic_worker",
+      "style_rotation.cli.product_worker",
+      "style_rotation.cli.research_round_gc_worker",
+      "style_rotation.cli.suite_worker",
       "style_rotation.config.current_release",
       "style_rotation.config.settings",
       "style_rotation.contracts.spec",
@@ -3153,6 +3144,77 @@
       "style_rotation.product.recommendation",
       "style_rotation.product.review_service",
       "style_rotation.product.v021_monitoring",
+      "style_rotation.runtime.admission",
+      "style_rotation.runtime.aggregation_runtime",
+      "style_rotation.runtime.aggregation_work_runtime",
+      "style_rotation.runtime.compact_trainable_ensemble",
+      "style_rotation.runtime.compiler_service",
+      "style_rotation.runtime.dag",
+      "style_rotation.runtime.defense_context",
+      "style_rotation.runtime.defense_runtime",
+      "style_rotation.runtime.draft_service",
+      "style_rotation.runtime.element_diagnostic_publication",
+      "style_rotation.runtime.element_diagnostics",
+      "style_rotation.runtime.execution_context",
+      "style_rotation.runtime.experiment_identity",
+      "style_rotation.runtime.graph",
+      "style_rotation.runtime.incremental_runtime",
+      "style_rotation.runtime.lightgbm_trainable_aggregation",
+      "style_rotation.runtime.linear_trainable_aggregation",
+      "style_rotation.runtime.model_compat_runtime",
+      "style_rotation.runtime.model_migration",
+      "style_rotation.runtime.mutation_admission",
+      "style_rotation.runtime.object_backup",
+      "style_rotation.runtime.operations_probes",
+      "style_rotation.runtime.operations_slo",
+      "style_rotation.runtime.payload_availability",
+      "style_rotation.runtime.payload_invalidation",
+      "style_rotation.runtime.payload_runtime",
+      "style_rotation.runtime.portfolio_runtime",
+      "style_rotation.runtime.processing_calculation_context",
+      "style_rotation.runtime.processing_runtime",
+      "style_rotation.runtime.product_candidate",
+      "style_rotation.runtime.product_data_disclosure",
+      "style_rotation.runtime.product_decision_worker",
+      "style_rotation.runtime.product_enrollment_command",
+      "style_rotation.runtime.product_ensemble_state",
+      "style_rotation.runtime.product_identity",
+      "style_rotation.runtime.product_input_refresh",
+      "style_rotation.runtime.product_input_snapshot",
+      "style_rotation.runtime.product_monitoring",
+      "style_rotation.runtime.product_promotion",
+      "style_rotation.runtime.product_runtime",
+      "style_rotation.runtime.product_runtime_execution",
+      "style_rotation.runtime.product_runtime_pipeline",
+      "style_rotation.runtime.product_runtime_worker",
+      "style_rotation.runtime.ranking_cohort",
+      "style_rotation.runtime.recovery_drill",
+      "style_rotation.runtime.release_control",
+      "style_rotation.runtime.representative_pipeline_runtime",
+      "style_rotation.runtime.research_round_gc",
+      "style_rotation.runtime.retention_lock",
+      "style_rotation.runtime.runtime_contract",
+      "style_rotation.runtime.runtime_output_payloads",
+      "style_rotation.runtime.runtime_telemetry",
+      "style_rotation.runtime.settlement_accounting",
+      "style_rotation.runtime.suite_element_diagnostics",
+      "style_rotation.runtime.suite_identity",
+      "style_rotation.runtime.suite_launch_batch",
+      "style_rotation.runtime.suite_result_evidence",
+      "style_rotation.runtime.suite_runtime_commands",
+      "style_rotation.runtime.suite_runtime_planner",
+      "style_rotation.runtime.suite_runtime_worker",
+      "style_rotation.runtime.suite_typed_work_runtime",
+      "style_rotation.runtime.suite_worker_readiness",
+      "style_rotation.runtime.trainable_aggregation",
+      "style_rotation.runtime.trainable_aggregation_publication",
+      "style_rotation.runtime.trainable_aggregation_work_runtime",
+      "style_rotation.runtime.trainable_ensemble",
+      "style_rotation.runtime.trainable_ensemble_diagnostic_publication",
+      "style_rotation.runtime.trainable_ensemble_diagnostics",
+      "style_rotation.runtime.tree_trainable_aggregation",
+      "style_rotation.runtime.workspace_view",
+      "style_rotation.runtime.xgboost_trainable_aggregation",
       "style_rotation.signal.calculator",
       "style_rotation.signal.contracts",
       "style_rotation.signal.diagnostic_engine",
@@ -3176,82 +3238,6 @@
       "style_rotation.strategy.service",
       "style_rotation.strategy.target_publication",
       "style_rotation.strategy.v021_topk",
-      "style_rotation.v022.admission",
-      "style_rotation.v022.aggregation_runtime",
-      "style_rotation.v022.aggregation_work_runtime",
-      "style_rotation.v022.compact_trainable_ensemble",
-      "style_rotation.v022.compiler_service",
-      "style_rotation.v022.dag",
-      "style_rotation.v022.defense_context",
-      "style_rotation.v022.defense_runtime",
-      "style_rotation.v022.draft_service",
-      "style_rotation.v022.element_diagnostic_publication",
-      "style_rotation.v022.element_diagnostics",
-      "style_rotation.v022.execution_context",
-      "style_rotation.v022.experiment_identity",
-      "style_rotation.v022.graph",
-      "style_rotation.v022.incremental_runtime",
-      "style_rotation.v022.lightgbm_trainable_aggregation",
-      "style_rotation.v022.linear_trainable_aggregation",
-      "style_rotation.v022.model_compat_runtime",
-      "style_rotation.v022.model_migration",
-      "style_rotation.v022.mutation_admission",
-      "style_rotation.v022.object_backup",
-      "style_rotation.v022.operations_probes",
-      "style_rotation.v022.operations_slo",
-      "style_rotation.v022.payload_availability",
-      "style_rotation.v022.payload_invalidation",
-      "style_rotation.v022.payload_runtime",
-      "style_rotation.v022.portfolio_runtime",
-      "style_rotation.v022.processing_calculation_context",
-      "style_rotation.v022.processing_runtime",
-      "style_rotation.v022.product_candidate",
-      "style_rotation.v022.product_data_disclosure",
-      "style_rotation.v022.product_decision_worker",
-      "style_rotation.v022.product_enrollment_command",
-      "style_rotation.v022.product_ensemble_state",
-      "style_rotation.v022.product_identity",
-      "style_rotation.v022.product_input_refresh",
-      "style_rotation.v022.product_input_snapshot",
-      "style_rotation.v022.product_monitoring",
-      "style_rotation.v022.product_promotion",
-      "style_rotation.v022.product_runtime",
-      "style_rotation.v022.product_runtime_execution",
-      "style_rotation.v022.product_runtime_pipeline",
-      "style_rotation.v022.product_runtime_worker",
-      "style_rotation.v022.ranking_cohort",
-      "style_rotation.v022.recovery_drill",
-      "style_rotation.v022.release_control",
-      "style_rotation.v022.representative_pipeline_runtime",
-      "style_rotation.v022.research_round_gc",
-      "style_rotation.v022.retention_lock",
-      "style_rotation.v022.runtime_contract",
-      "style_rotation.v022.runtime_output_payloads",
-      "style_rotation.v022.runtime_telemetry",
-      "style_rotation.v022.settlement_accounting",
-      "style_rotation.v022.shadow_comparator",
-      "style_rotation.v022.shadow_coverage",
-      "style_rotation.v022.shadow_dual_run",
-      "style_rotation.v022.shadow_runtime_worker",
-      "style_rotation.v022.shadow_v021_replay",
-      "style_rotation.v022.suite_element_diagnostics",
-      "style_rotation.v022.suite_identity",
-      "style_rotation.v022.suite_launch_batch",
-      "style_rotation.v022.suite_result_evidence",
-      "style_rotation.v022.suite_runtime_commands",
-      "style_rotation.v022.suite_runtime_planner",
-      "style_rotation.v022.suite_runtime_worker",
-      "style_rotation.v022.suite_typed_work_runtime",
-      "style_rotation.v022.suite_worker_readiness",
-      "style_rotation.v022.trainable_aggregation",
-      "style_rotation.v022.trainable_aggregation_publication",
-      "style_rotation.v022.trainable_aggregation_work_runtime",
-      "style_rotation.v022.trainable_ensemble",
-      "style_rotation.v022.trainable_ensemble_diagnostic_publication",
-      "style_rotation.v022.trainable_ensemble_diagnostics",
-      "style_rotation.v022.tree_trainable_aggregation",
-      "style_rotation.v022.workspace_view",
-      "style_rotation.v022.xgboost_trainable_aggregation",
       "style_rotation.workspace.catalog",
       "style_rotation.workspace.compiler",
       "style_rotation.workspace.context",
@@ -3282,6 +3268,7 @@
       "style_rotation.cli.factor_update",
       "style_rotation.cli.metrics_update",
       "style_rotation.cli.pipeline_update",
+      "style_rotation.cli.research_epoch_retirement",
       "style_rotation.cli.signal_update",
       "style_rotation.cli.v022_catalog",
       "style_rotation.cli.v022_cohort_runtime",
@@ -3299,7 +3286,6 @@
       "style_rotation.cli.v022_security_lifecycle",
       "style_rotation.cli.v022_sp500_data",
       "style_rotation.cli.v022_targeted_yahoo_market_repair",
-      "style_rotation.cli.v023_research_epoch_retirement",
       "style_rotation.cli.web",
       "style_rotation.compatibility",
       "style_rotation.compatibility.v021_baseline",
@@ -3357,6 +3343,41 @@
       "style_rotation.persistence",
       "style_rotation.persistence.models",
       "style_rotation.product",
+      "style_rotation.runtime",
+      "style_rotation.runtime.comparison_identity",
+      "style_rotation.runtime.frozen_sp500_data_repair",
+      "style_rotation.runtime.frozen_sp500_environment",
+      "style_rotation.runtime.frozen_sp500_lifecycle",
+      "style_rotation.runtime.frozen_sp500_market",
+      "style_rotation.runtime.frozen_sp500_registry",
+      "style_rotation.runtime.frozen_sp500_seed",
+      "style_rotation.runtime.green_baseline_dataset_import",
+      "style_rotation.runtime.green_baseline_foundation",
+      "style_rotation.runtime.green_baseline_gate",
+      "style_rotation.runtime.green_baseline_import",
+      "style_rotation.runtime.green_baseline_lifecycle",
+      "style_rotation.runtime.green_baseline_quality",
+      "style_rotation.runtime.green_baseline_registry",
+      "style_rotation.runtime.green_baseline_universe",
+      "style_rotation.runtime.identity_review",
+      "style_rotation.runtime.legacy_compat_runtime",
+      "style_rotation.runtime.migration",
+      "style_rotation.runtime.model_parity",
+      "style_rotation.runtime.parity",
+      "style_rotation.runtime.parity_publication",
+      "style_rotation.runtime.payload_store_reconciliation",
+      "style_rotation.runtime.security_lifecycle",
+      "style_rotation.runtime.shadow_comparator",
+      "style_rotation.runtime.shadow_coverage",
+      "style_rotation.runtime.shadow_dual_run",
+      "style_rotation.runtime.shadow_plan",
+      "style_rotation.runtime.shadow_runtime_worker",
+      "style_rotation.runtime.shadow_v021_replay",
+      "style_rotation.runtime.sp500_data_audit",
+      "style_rotation.runtime.strategy_compat_runtime",
+      "style_rotation.runtime.strategy_product_migration",
+      "style_rotation.runtime.strategy_product_parity",
+      "style_rotation.runtime.targeted_yahoo_market_repair",
       "style_rotation.signal",
       "style_rotation.signal.models",
       "style_rotation.signals",
@@ -3367,40 +3388,6 @@
       "style_rotation.signals.types",
       "style_rotation.storage",
       "style_rotation.strategy",
-      "style_rotation.v022",
-      "style_rotation.v022.comparison_identity",
-      "style_rotation.v022.frozen_sp500_data_repair",
-      "style_rotation.v022.frozen_sp500_environment",
-      "style_rotation.v022.frozen_sp500_lifecycle",
-      "style_rotation.v022.frozen_sp500_market",
-      "style_rotation.v022.frozen_sp500_registry",
-      "style_rotation.v022.frozen_sp500_seed",
-      "style_rotation.v022.green_baseline_dataset_import",
-      "style_rotation.v022.green_baseline_foundation",
-      "style_rotation.v022.green_baseline_gate",
-      "style_rotation.v022.green_baseline_import",
-      "style_rotation.v022.green_baseline_lifecycle",
-      "style_rotation.v022.green_baseline_quality",
-      "style_rotation.v022.green_baseline_registry",
-      "style_rotation.v022.green_baseline_universe",
-      "style_rotation.v022.identity_review",
-      "style_rotation.v022.legacy_compat_runtime",
-      "style_rotation.v022.migration",
-      "style_rotation.v022.model_parity",
-      "style_rotation.v022.parity",
-      "style_rotation.v022.parity_publication",
-      "style_rotation.v022.payload_store_reconciliation",
-      "style_rotation.v022.security_lifecycle",
-      "style_rotation.v022.shadow_plan",
-      "style_rotation.v022.sp500_data_audit",
-      "style_rotation.v022.strategy_compat_runtime",
-      "style_rotation.v022.strategy_product_migration",
-      "style_rotation.v022.strategy_product_parity",
-      "style_rotation.v022.targeted_yahoo_market_repair",
-      "style_rotation.v023",
-      "style_rotation.v023.etf_environment",
-      "style_rotation.v023.etf_exact20_environment",
-      "style_rotation.v023.etf_v7_environment",
       "style_rotation.web",
       "style_rotation.web.app",
       "style_rotation.web.repository",
@@ -3440,20 +3427,20 @@
         "style_rotation.persistence.session",
         "style_rotation.product.lifecycle_service",
         "style_rotation.product.recommendation",
+        "style_rotation.runtime.draft_service",
+        "style_rotation.runtime.mutation_admission",
+        "style_rotation.runtime.product_candidate",
+        "style_rotation.runtime.product_enrollment_command",
+        "style_rotation.runtime.product_monitoring",
+        "style_rotation.runtime.product_promotion",
+        "style_rotation.runtime.product_runtime",
+        "style_rotation.runtime.release_control",
+        "style_rotation.runtime.suite_launch_batch",
+        "style_rotation.runtime.suite_runtime_commands",
+        "style_rotation.runtime.suite_worker_readiness",
+        "style_rotation.runtime.workspace_view",
         "style_rotation.signal.export_jobs",
         "style_rotation.signal.views",
-        "style_rotation.v022.draft_service",
-        "style_rotation.v022.mutation_admission",
-        "style_rotation.v022.product_candidate",
-        "style_rotation.v022.product_enrollment_command",
-        "style_rotation.v022.product_monitoring",
-        "style_rotation.v022.product_promotion",
-        "style_rotation.v022.product_runtime",
-        "style_rotation.v022.release_control",
-        "style_rotation.v022.suite_launch_batch",
-        "style_rotation.v022.suite_runtime_commands",
-        "style_rotation.v022.suite_worker_readiness",
-        "style_rotation.v022.workspace_view",
         "style_rotation.workspace.context",
         "style_rotation.workspace.drafts",
         "style_rotation.workspace.release_gates"
@@ -3524,6 +3511,19 @@
       ],
       "style_rotation.catalog.v021_assets": [],
       "style_rotation.catalog.versioning": [],
+      "style_rotation.cli.asset_data_export_worker": [
+        "style_rotation.config.settings",
+        "style_rotation.data.asset_export",
+        "style_rotation.persistence.session"
+      ],
+      "style_rotation.cli.daily_refresh_worker": [
+        "style_rotation.config.settings",
+        "style_rotation.data.calendar",
+        "style_rotation.data.refresh.contracts",
+        "style_rotation.data.refresh.planning",
+        "style_rotation.data.refresh.runtime",
+        "style_rotation.persistence.session"
+      ],
       "style_rotation.cli.main": [
         "style_rotation",
         "style_rotation.aggregation.contracts",
@@ -3533,7 +3533,6 @@
         "style_rotation.catalog.bootstrap",
         "style_rotation.catalog.eligibility",
         "style_rotation.catalog.scope",
-        "style_rotation.cli.v022_shadow_worker",
         "style_rotation.config.settings",
         "style_rotation.data.acquisition",
         "style_rotation.data.bundle",
@@ -3580,6 +3579,12 @@
         "style_rotation.persistence.session",
         "style_rotation.product.monitoring_service",
         "style_rotation.product.v021_monitoring",
+        "style_rotation.runtime.object_backup",
+        "style_rotation.runtime.operations_probes",
+        "style_rotation.runtime.operations_slo",
+        "style_rotation.runtime.payload_runtime",
+        "style_rotation.runtime.recovery_drill",
+        "style_rotation.runtime.release_control",
         "style_rotation.signal.diagnostic_engine",
         "style_rotation.signal.diagnostic_publication",
         "style_rotation.signal.engine",
@@ -3593,59 +3598,33 @@
         "style_rotation.strategy.product_service",
         "style_rotation.strategy.service",
         "style_rotation.strategy.target_publication",
-        "style_rotation.v022.object_backup",
-        "style_rotation.v022.operations_probes",
-        "style_rotation.v022.operations_slo",
-        "style_rotation.v022.payload_runtime",
-        "style_rotation.v022.recovery_drill",
-        "style_rotation.v022.release_control",
         "style_rotation.workspace.catalog",
         "style_rotation.workspace.publication",
         "style_rotation.workspace.release_gates"
       ],
-      "style_rotation.cli.v022_asset_data_export_worker": [
-        "style_rotation.config.settings",
-        "style_rotation.data.asset_export",
-        "style_rotation.persistence.session"
-      ],
-      "style_rotation.cli.v022_product_worker": [
-        "style_rotation.config.settings",
-        "style_rotation.persistence.session",
-        "style_rotation.v022.product_decision_worker",
-        "style_rotation.v022.product_input_refresh"
-      ],
-      "style_rotation.cli.v022_research_round_gc": [
-        "style_rotation.config.settings",
-        "style_rotation.persistence.session",
-        "style_rotation.v022.payload_runtime",
-        "style_rotation.v022.research_round_gc"
-      ],
-      "style_rotation.cli.v022_shadow_worker": [
-        "style_rotation.config.settings",
-        "style_rotation.persistence.session",
-        "style_rotation.v022.shadow_comparator",
-        "style_rotation.v022.shadow_dual_run",
-        "style_rotation.v022.shadow_runtime_worker"
-      ],
-      "style_rotation.cli.v022_suite_worker": [
-        "style_rotation.config.settings",
-        "style_rotation.persistence.session",
-        "style_rotation.v022.suite_runtime_worker",
-        "style_rotation.v022.suite_worker_readiness"
-      ],
-      "style_rotation.cli.v023_daily_refresh_worker": [
-        "style_rotation.config.settings",
-        "style_rotation.data.calendar",
-        "style_rotation.data.refresh.contracts",
-        "style_rotation.data.refresh.planning",
-        "style_rotation.data.refresh.runtime",
-        "style_rotation.persistence.session"
-      ],
-      "style_rotation.cli.v023_processing_diagnostic_worker": [
+      "style_rotation.cli.processing_diagnostic_worker": [
         "style_rotation.config.settings",
         "style_rotation.experiment.diagnostics.jobs",
         "style_rotation.experiment.diagnostics.processor",
         "style_rotation.persistence.session"
+      ],
+      "style_rotation.cli.product_worker": [
+        "style_rotation.config.settings",
+        "style_rotation.persistence.session",
+        "style_rotation.runtime.product_decision_worker",
+        "style_rotation.runtime.product_input_refresh"
+      ],
+      "style_rotation.cli.research_round_gc_worker": [
+        "style_rotation.config.settings",
+        "style_rotation.persistence.session",
+        "style_rotation.runtime.payload_runtime",
+        "style_rotation.runtime.research_round_gc"
+      ],
+      "style_rotation.cli.suite_worker": [
+        "style_rotation.config.settings",
+        "style_rotation.persistence.session",
+        "style_rotation.runtime.suite_runtime_worker",
+        "style_rotation.runtime.suite_worker_readiness"
       ],
       "style_rotation.config.current_release": [],
       "style_rotation.config.settings": [
@@ -3808,7 +3787,7 @@
         "style_rotation.data.revision.publication",
         "style_rotation.data.revision.quality",
         "style_rotation.lineage.service",
-        "style_rotation.v022.product_input_refresh"
+        "style_rotation.runtime.product_input_refresh"
       ],
       "style_rotation.data.refresh.status": [],
       "style_rotation.data.reserve": [],
@@ -4214,6 +4193,424 @@
         "style_rotation.product.monitoring_service",
         "style_rotation.strategy.v021_topk"
       ],
+      "style_rotation.runtime.admission": [],
+      "style_rotation.runtime.aggregation_runtime": [],
+      "style_rotation.runtime.aggregation_work_runtime": [
+        "style_rotation.aggregation.contracts",
+        "style_rotation.core.canonical",
+        "style_rotation.lineage.service",
+        "style_rotation.runtime.aggregation_runtime",
+        "style_rotation.runtime.dag",
+        "style_rotation.runtime.model_compat_runtime",
+        "style_rotation.runtime.model_migration",
+        "style_rotation.runtime.payload_runtime",
+        "style_rotation.runtime.runtime_contract",
+        "style_rotation.signal.materialization"
+      ],
+      "style_rotation.runtime.compact_trainable_ensemble": [
+        "style_rotation.core.canonical",
+        "style_rotation.runtime.linear_trainable_aggregation",
+        "style_rotation.runtime.trainable_aggregation",
+        "style_rotation.runtime.trainable_ensemble_diagnostics"
+      ],
+      "style_rotation.runtime.compiler_service": [
+        "style_rotation.aggregation.contracts",
+        "style_rotation.core.canonical",
+        "style_rotation.factor.library_api",
+        "style_rotation.lineage.service",
+        "style_rotation.runtime.defense_context",
+        "style_rotation.runtime.execution_context",
+        "style_rotation.runtime.graph",
+        "style_rotation.signal.views",
+        "style_rotation.workspace.publication"
+      ],
+      "style_rotation.runtime.dag": [
+        "style_rotation.core.canonical"
+      ],
+      "style_rotation.runtime.defense_context": [
+        "style_rotation.catalog.runtime_contracts",
+        "style_rotation.core.canonical",
+        "style_rotation.lineage.service",
+        "style_rotation.runtime.graph"
+      ],
+      "style_rotation.runtime.defense_runtime": [
+        "style_rotation.runtime.runtime_contract",
+        "style_rotation.strategy.cross_section_topk"
+      ],
+      "style_rotation.runtime.draft_service": [
+        "style_rotation.core.canonical",
+        "style_rotation.factor.feature_packs",
+        "style_rotation.factor.library_api",
+        "style_rotation.runtime.compiler_service",
+        "style_rotation.runtime.dag",
+        "style_rotation.runtime.defense_context",
+        "style_rotation.runtime.execution_context",
+        "style_rotation.runtime.graph",
+        "style_rotation.runtime.workspace_view",
+        "style_rotation.signal.views",
+        "style_rotation.workspace.context"
+      ],
+      "style_rotation.runtime.element_diagnostic_publication": [
+        "style_rotation.core.canonical",
+        "style_rotation.lineage.service",
+        "style_rotation.runtime.element_diagnostics"
+      ],
+      "style_rotation.runtime.element_diagnostics": [
+        "style_rotation.core.canonical",
+        "style_rotation.data.forward_return_calculator",
+        "style_rotation.runtime.aggregation_work_runtime"
+      ],
+      "style_rotation.runtime.execution_context": [
+        "style_rotation.catalog.runtime_contracts",
+        "style_rotation.core.canonical",
+        "style_rotation.data.consumer.runtime_guard",
+        "style_rotation.lineage.service",
+        "style_rotation.runtime.graph"
+      ],
+      "style_rotation.runtime.experiment_identity": [
+        "style_rotation.core.canonical",
+        "style_rotation.factor.library_catalog",
+        "style_rotation.lineage.service"
+      ],
+      "style_rotation.runtime.graph": [
+        "style_rotation.catalog.runtime_contracts",
+        "style_rotation.core.canonical",
+        "style_rotation.factor.feature_packs",
+        "style_rotation.runtime.trainable_ensemble",
+        "style_rotation.signal.views"
+      ],
+      "style_rotation.runtime.incremental_runtime": [
+        "style_rotation.core.canonical"
+      ],
+      "style_rotation.runtime.lightgbm_trainable_aggregation": [
+        "style_rotation.core.canonical",
+        "style_rotation.runtime.trainable_aggregation"
+      ],
+      "style_rotation.runtime.linear_trainable_aggregation": [
+        "style_rotation.core.canonical",
+        "style_rotation.runtime.trainable_aggregation"
+      ],
+      "style_rotation.runtime.model_compat_runtime": [
+        "style_rotation.core.canonical",
+        "style_rotation.runtime.aggregation_runtime",
+        "style_rotation.runtime.model_migration"
+      ],
+      "style_rotation.runtime.model_migration": [
+        "style_rotation.core.canonical"
+      ],
+      "style_rotation.runtime.mutation_admission": [
+        "style_rotation.runtime.release_control"
+      ],
+      "style_rotation.runtime.object_backup": [
+        "style_rotation.core.canonical",
+        "style_rotation.persistence.session",
+        "style_rotation.runtime.recovery_drill"
+      ],
+      "style_rotation.runtime.operations_probes": [
+        "style_rotation.runtime.operations_slo"
+      ],
+      "style_rotation.runtime.operations_slo": [
+        "style_rotation.core.canonical",
+        "style_rotation.lineage.service"
+      ],
+      "style_rotation.runtime.payload_availability": [
+        "style_rotation.core.canonical",
+        "style_rotation.runtime.payload_runtime",
+        "style_rotation.runtime.runtime_contract"
+      ],
+      "style_rotation.runtime.payload_invalidation": [
+        "style_rotation.core.canonical",
+        "style_rotation.runtime.incremental_runtime"
+      ],
+      "style_rotation.runtime.payload_runtime": [
+        "style_rotation.core.canonical",
+        "style_rotation.lineage.service",
+        "style_rotation.runtime.incremental_runtime"
+      ],
+      "style_rotation.runtime.portfolio_runtime": [
+        "style_rotation.experiment.accounting",
+        "style_rotation.experiment.contracts",
+        "style_rotation.experiment.cost_accounting",
+        "style_rotation.experiment.intervals",
+        "style_rotation.experiment.performance",
+        "style_rotation.metrics.types",
+        "style_rotation.runtime.defense_runtime",
+        "style_rotation.runtime.runtime_contract",
+        "style_rotation.runtime.settlement_accounting"
+      ],
+      "style_rotation.runtime.processing_calculation_context": [
+        "style_rotation.core.canonical",
+        "style_rotation.lineage.service"
+      ],
+      "style_rotation.runtime.processing_runtime": [
+        "style_rotation.runtime.aggregation_runtime"
+      ],
+      "style_rotation.runtime.product_candidate": [
+        "style_rotation.core.canonical",
+        "style_rotation.runtime.product_identity"
+      ],
+      "style_rotation.runtime.product_data_disclosure": [
+        "style_rotation.core.canonical",
+        "style_rotation.lineage.service"
+      ],
+      "style_rotation.runtime.product_decision_worker": [
+        "style_rotation.core.canonical",
+        "style_rotation.lineage.service",
+        "style_rotation.runtime.payload_runtime",
+        "style_rotation.runtime.product_monitoring",
+        "style_rotation.runtime.product_runtime",
+        "style_rotation.runtime.product_runtime_worker",
+        "style_rotation.runtime.runtime_contract",
+        "style_rotation.runtime.suite_runtime_worker"
+      ],
+      "style_rotation.runtime.product_enrollment_command": [
+        "style_rotation.core.canonical",
+        "style_rotation.runtime.product_runtime"
+      ],
+      "style_rotation.runtime.product_ensemble_state": [
+        "style_rotation.core.canonical",
+        "style_rotation.lineage.service"
+      ],
+      "style_rotation.runtime.product_identity": [
+        "style_rotation.core.canonical",
+        "style_rotation.lineage.service"
+      ],
+      "style_rotation.runtime.product_input_refresh": [
+        "style_rotation.runtime.product_input_snapshot"
+      ],
+      "style_rotation.runtime.product_input_snapshot": [
+        "style_rotation.core.canonical",
+        "style_rotation.lineage.service"
+      ],
+      "style_rotation.runtime.product_monitoring": [
+        "style_rotation.core.canonical",
+        "style_rotation.lineage.service"
+      ],
+      "style_rotation.runtime.product_promotion": [
+        "style_rotation.runtime.product_candidate",
+        "style_rotation.runtime.product_data_disclosure",
+        "style_rotation.runtime.product_enrollment_command",
+        "style_rotation.runtime.product_ensemble_state",
+        "style_rotation.runtime.product_runtime",
+        "style_rotation.runtime.retention_lock"
+      ],
+      "style_rotation.runtime.product_runtime": [
+        "style_rotation.core.canonical",
+        "style_rotation.lineage.service"
+      ],
+      "style_rotation.runtime.product_runtime_execution": [
+        "style_rotation.core.canonical",
+        "style_rotation.lineage.service",
+        "style_rotation.runtime.aggregation_work_runtime",
+        "style_rotation.runtime.product_runtime_pipeline",
+        "style_rotation.runtime.runtime_output_payloads"
+      ],
+      "style_rotation.runtime.product_runtime_pipeline": [
+        "style_rotation.runtime.aggregation_work_runtime",
+        "style_rotation.runtime.defense_runtime",
+        "style_rotation.runtime.runtime_contract",
+        "style_rotation.strategy.cross_section_topk"
+      ],
+      "style_rotation.runtime.product_runtime_worker": [
+        "style_rotation.core.canonical",
+        "style_rotation.runtime.aggregation_work_runtime",
+        "style_rotation.runtime.defense_runtime",
+        "style_rotation.runtime.lightgbm_trainable_aggregation",
+        "style_rotation.runtime.linear_trainable_aggregation",
+        "style_rotation.runtime.payload_runtime",
+        "style_rotation.runtime.product_input_snapshot",
+        "style_rotation.runtime.product_runtime",
+        "style_rotation.runtime.product_runtime_execution",
+        "style_rotation.runtime.product_runtime_pipeline",
+        "style_rotation.runtime.representative_pipeline_runtime",
+        "style_rotation.runtime.runtime_contract",
+        "style_rotation.runtime.trainable_aggregation",
+        "style_rotation.runtime.trainable_ensemble",
+        "style_rotation.runtime.tree_trainable_aggregation",
+        "style_rotation.runtime.xgboost_trainable_aggregation"
+      ],
+      "style_rotation.runtime.ranking_cohort": [
+        "style_rotation.core.canonical",
+        "style_rotation.lineage.service"
+      ],
+      "style_rotation.runtime.recovery_drill": [
+        "style_rotation.core.canonical",
+        "style_rotation.lineage.service",
+        "style_rotation.ops.idempotency",
+        "style_rotation.runtime.mutation_admission",
+        "style_rotation.runtime.payload_runtime"
+      ],
+      "style_rotation.runtime.release_control": [
+        "style_rotation.core.canonical",
+        "style_rotation.lineage.service"
+      ],
+      "style_rotation.runtime.representative_pipeline_runtime": [
+        "style_rotation.core.canonical",
+        "style_rotation.lineage.service",
+        "style_rotation.runtime.aggregation_work_runtime",
+        "style_rotation.runtime.dag",
+        "style_rotation.runtime.incremental_runtime",
+        "style_rotation.runtime.payload_availability",
+        "style_rotation.runtime.payload_invalidation",
+        "style_rotation.runtime.payload_runtime",
+        "style_rotation.runtime.processing_calculation_context",
+        "style_rotation.runtime.processing_runtime",
+        "style_rotation.runtime.runtime_contract",
+        "style_rotation.runtime.runtime_telemetry"
+      ],
+      "style_rotation.runtime.research_round_gc": [
+        "style_rotation.core.canonical",
+        "style_rotation.lineage.service",
+        "style_rotation.runtime.payload_runtime",
+        "style_rotation.runtime.retention_lock"
+      ],
+      "style_rotation.runtime.retention_lock": [],
+      "style_rotation.runtime.runtime_contract": [],
+      "style_rotation.runtime.runtime_output_payloads": [
+        "style_rotation.core.canonical",
+        "style_rotation.metrics.types",
+        "style_rotation.runtime.defense_runtime",
+        "style_rotation.runtime.portfolio_runtime",
+        "style_rotation.runtime.runtime_contract",
+        "style_rotation.strategy.cross_section_topk"
+      ],
+      "style_rotation.runtime.runtime_telemetry": [],
+      "style_rotation.runtime.settlement_accounting": [
+        "style_rotation.experiment.accounting",
+        "style_rotation.experiment.contracts"
+      ],
+      "style_rotation.runtime.suite_element_diagnostics": [
+        "style_rotation.data.forward_return_calculator",
+        "style_rotation.data.forward_return_contracts",
+        "style_rotation.runtime.aggregation_work_runtime",
+        "style_rotation.runtime.element_diagnostic_publication",
+        "style_rotation.runtime.element_diagnostics",
+        "style_rotation.runtime.payload_runtime",
+        "style_rotation.runtime.representative_pipeline_runtime"
+      ],
+      "style_rotation.runtime.suite_identity": [
+        "style_rotation.core.canonical",
+        "style_rotation.lineage.service",
+        "style_rotation.runtime.experiment_identity"
+      ],
+      "style_rotation.runtime.suite_launch_batch": [
+        "style_rotation.core.canonical",
+        "style_rotation.runtime.draft_service"
+      ],
+      "style_rotation.runtime.suite_result_evidence": [
+        "style_rotation.lineage.service",
+        "style_rotation.runtime.experiment_identity"
+      ],
+      "style_rotation.runtime.suite_runtime_commands": [
+        "style_rotation.core.canonical",
+        "style_rotation.lineage.service",
+        "style_rotation.runtime.retention_lock",
+        "style_rotation.runtime.suite_identity",
+        "style_rotation.runtime.suite_runtime_planner"
+      ],
+      "style_rotation.runtime.suite_runtime_planner": [
+        "style_rotation.aggregation.contracts",
+        "style_rotation.catalog.versioning",
+        "style_rotation.config.current_release",
+        "style_rotation.core.canonical",
+        "style_rotation.runtime.dag",
+        "style_rotation.runtime.runtime_contract"
+      ],
+      "style_rotation.runtime.suite_runtime_worker": [
+        "style_rotation.core.canonical",
+        "style_rotation.data.forward_return_calculator",
+        "style_rotation.experiment.diagnostics.jobs",
+        "style_rotation.factor.graph_materialization",
+        "style_rotation.runtime.aggregation_work_runtime",
+        "style_rotation.runtime.dag",
+        "style_rotation.runtime.payload_runtime",
+        "style_rotation.runtime.ranking_cohort",
+        "style_rotation.runtime.representative_pipeline_runtime",
+        "style_rotation.runtime.runtime_contract",
+        "style_rotation.runtime.runtime_telemetry",
+        "style_rotation.runtime.suite_element_diagnostics",
+        "style_rotation.runtime.suite_result_evidence",
+        "style_rotation.runtime.suite_runtime_commands",
+        "style_rotation.runtime.suite_runtime_planner",
+        "style_rotation.runtime.suite_typed_work_runtime",
+        "style_rotation.runtime.trainable_aggregation_work_runtime"
+      ],
+      "style_rotation.runtime.suite_typed_work_runtime": [
+        "style_rotation.core.canonical",
+        "style_rotation.experiment.contracts",
+        "style_rotation.lineage.service",
+        "style_rotation.runtime.aggregation_work_runtime",
+        "style_rotation.runtime.dag",
+        "style_rotation.runtime.defense_runtime",
+        "style_rotation.runtime.payload_runtime",
+        "style_rotation.runtime.portfolio_runtime",
+        "style_rotation.runtime.runtime_contract",
+        "style_rotation.runtime.runtime_output_payloads",
+        "style_rotation.runtime.settlement_accounting",
+        "style_rotation.strategy.cross_section_topk",
+        "style_rotation.strategy.p00_policy"
+      ],
+      "style_rotation.runtime.suite_worker_readiness": [],
+      "style_rotation.runtime.trainable_aggregation": [
+        "style_rotation.core.canonical"
+      ],
+      "style_rotation.runtime.trainable_aggregation_publication": [
+        "style_rotation.core.canonical",
+        "style_rotation.lineage.service",
+        "style_rotation.runtime.linear_trainable_aggregation",
+        "style_rotation.runtime.payload_runtime",
+        "style_rotation.runtime.trainable_aggregation"
+      ],
+      "style_rotation.runtime.trainable_aggregation_work_runtime": [
+        "style_rotation.core.canonical",
+        "style_rotation.factor.materialization",
+        "style_rotation.factor.payload_adapter",
+        "style_rotation.lineage.service",
+        "style_rotation.runtime.aggregation_work_runtime",
+        "style_rotation.runtime.compact_trainable_ensemble",
+        "style_rotation.runtime.dag",
+        "style_rotation.runtime.lightgbm_trainable_aggregation",
+        "style_rotation.runtime.linear_trainable_aggregation",
+        "style_rotation.runtime.payload_runtime",
+        "style_rotation.runtime.trainable_aggregation",
+        "style_rotation.runtime.trainable_aggregation_publication",
+        "style_rotation.runtime.trainable_ensemble_diagnostic_publication",
+        "style_rotation.runtime.trainable_ensemble_diagnostics",
+        "style_rotation.runtime.tree_trainable_aggregation",
+        "style_rotation.runtime.xgboost_trainable_aggregation"
+      ],
+      "style_rotation.runtime.trainable_ensemble": [
+        "style_rotation.core.canonical",
+        "style_rotation.runtime.linear_trainable_aggregation",
+        "style_rotation.runtime.trainable_aggregation"
+      ],
+      "style_rotation.runtime.trainable_ensemble_diagnostic_publication": [
+        "style_rotation.core.canonical",
+        "style_rotation.lineage.service",
+        "style_rotation.runtime.trainable_ensemble_diagnostics"
+      ],
+      "style_rotation.runtime.trainable_ensemble_diagnostics": [
+        "style_rotation.core.canonical",
+        "style_rotation.runtime.linear_trainable_aggregation",
+        "style_rotation.runtime.trainable_aggregation",
+        "style_rotation.runtime.trainable_ensemble"
+      ],
+      "style_rotation.runtime.tree_trainable_aggregation": [
+        "style_rotation.core.canonical",
+        "style_rotation.runtime.trainable_aggregation"
+      ],
+      "style_rotation.runtime.workspace_view": [
+        "style_rotation.catalog.runtime",
+        "style_rotation.config.current_release",
+        "style_rotation.core.canonical",
+        "style_rotation.runtime.admission",
+        "style_rotation.runtime.graph",
+        "style_rotation.runtime.model_migration"
+      ],
+      "style_rotation.runtime.xgboost_trainable_aggregation": [
+        "style_rotation.core.canonical",
+        "style_rotation.runtime.trainable_aggregation"
+      ],
       "style_rotation.signal.calculator": [],
       "style_rotation.signal.contracts": [],
       "style_rotation.signal.diagnostic_engine": [
@@ -4278,7 +4675,7 @@
       "style_rotation.strategy.calculator": [],
       "style_rotation.strategy.contracts": [],
       "style_rotation.strategy.cross_section_topk": [
-        "style_rotation.v022.runtime_contract"
+        "style_rotation.runtime.runtime_contract"
       ],
       "style_rotation.strategy.engine": [
         "style_rotation",
@@ -4291,7 +4688,7 @@
         "style_rotation.strategy.target_publication"
       ],
       "style_rotation.strategy.p00_policy": [
-        "style_rotation.v022.runtime_contract"
+        "style_rotation.runtime.runtime_contract"
       ],
       "style_rotation.strategy.product_service": [
         "style_rotation.core.canonical",
@@ -4309,450 +4706,6 @@
         "style_rotation.strategy.calculator"
       ],
       "style_rotation.strategy.v021_topk": [],
-      "style_rotation.v022.admission": [],
-      "style_rotation.v022.aggregation_runtime": [],
-      "style_rotation.v022.aggregation_work_runtime": [
-        "style_rotation.aggregation.contracts",
-        "style_rotation.core.canonical",
-        "style_rotation.lineage.service",
-        "style_rotation.signal.materialization",
-        "style_rotation.v022.aggregation_runtime",
-        "style_rotation.v022.dag",
-        "style_rotation.v022.model_compat_runtime",
-        "style_rotation.v022.model_migration",
-        "style_rotation.v022.payload_runtime",
-        "style_rotation.v022.runtime_contract"
-      ],
-      "style_rotation.v022.compact_trainable_ensemble": [
-        "style_rotation.core.canonical",
-        "style_rotation.v022.linear_trainable_aggregation",
-        "style_rotation.v022.trainable_aggregation",
-        "style_rotation.v022.trainable_ensemble_diagnostics"
-      ],
-      "style_rotation.v022.compiler_service": [
-        "style_rotation.aggregation.contracts",
-        "style_rotation.core.canonical",
-        "style_rotation.factor.library_api",
-        "style_rotation.lineage.service",
-        "style_rotation.signal.views",
-        "style_rotation.v022.defense_context",
-        "style_rotation.v022.execution_context",
-        "style_rotation.v022.graph",
-        "style_rotation.workspace.publication"
-      ],
-      "style_rotation.v022.dag": [
-        "style_rotation.core.canonical"
-      ],
-      "style_rotation.v022.defense_context": [
-        "style_rotation.catalog.runtime_contracts",
-        "style_rotation.core.canonical",
-        "style_rotation.lineage.service",
-        "style_rotation.v022.graph"
-      ],
-      "style_rotation.v022.defense_runtime": [
-        "style_rotation.strategy.cross_section_topk",
-        "style_rotation.v022.runtime_contract"
-      ],
-      "style_rotation.v022.draft_service": [
-        "style_rotation.core.canonical",
-        "style_rotation.factor.feature_packs",
-        "style_rotation.factor.library_api",
-        "style_rotation.signal.views",
-        "style_rotation.v022.compiler_service",
-        "style_rotation.v022.dag",
-        "style_rotation.v022.defense_context",
-        "style_rotation.v022.execution_context",
-        "style_rotation.v022.graph",
-        "style_rotation.v022.workspace_view",
-        "style_rotation.workspace.context"
-      ],
-      "style_rotation.v022.element_diagnostic_publication": [
-        "style_rotation.core.canonical",
-        "style_rotation.lineage.service",
-        "style_rotation.v022.element_diagnostics"
-      ],
-      "style_rotation.v022.element_diagnostics": [
-        "style_rotation.core.canonical",
-        "style_rotation.data.forward_return_calculator",
-        "style_rotation.v022.aggregation_work_runtime"
-      ],
-      "style_rotation.v022.execution_context": [
-        "style_rotation.catalog.runtime_contracts",
-        "style_rotation.core.canonical",
-        "style_rotation.data.consumer.runtime_guard",
-        "style_rotation.lineage.service",
-        "style_rotation.v022.graph"
-      ],
-      "style_rotation.v022.experiment_identity": [
-        "style_rotation.core.canonical",
-        "style_rotation.factor.library_catalog",
-        "style_rotation.lineage.service"
-      ],
-      "style_rotation.v022.graph": [
-        "style_rotation.catalog.runtime_contracts",
-        "style_rotation.core.canonical",
-        "style_rotation.factor.feature_packs",
-        "style_rotation.signal.views",
-        "style_rotation.v022.trainable_ensemble"
-      ],
-      "style_rotation.v022.incremental_runtime": [
-        "style_rotation.core.canonical"
-      ],
-      "style_rotation.v022.lightgbm_trainable_aggregation": [
-        "style_rotation.core.canonical",
-        "style_rotation.v022.trainable_aggregation"
-      ],
-      "style_rotation.v022.linear_trainable_aggregation": [
-        "style_rotation.core.canonical",
-        "style_rotation.v022.trainable_aggregation"
-      ],
-      "style_rotation.v022.model_compat_runtime": [
-        "style_rotation.core.canonical",
-        "style_rotation.v022.aggregation_runtime",
-        "style_rotation.v022.model_migration"
-      ],
-      "style_rotation.v022.model_migration": [
-        "style_rotation.core.canonical"
-      ],
-      "style_rotation.v022.mutation_admission": [
-        "style_rotation.v022.release_control"
-      ],
-      "style_rotation.v022.object_backup": [
-        "style_rotation.core.canonical",
-        "style_rotation.persistence.session",
-        "style_rotation.v022.recovery_drill"
-      ],
-      "style_rotation.v022.operations_probes": [
-        "style_rotation.v022.operations_slo"
-      ],
-      "style_rotation.v022.operations_slo": [
-        "style_rotation.core.canonical",
-        "style_rotation.lineage.service"
-      ],
-      "style_rotation.v022.payload_availability": [
-        "style_rotation.core.canonical",
-        "style_rotation.v022.payload_runtime",
-        "style_rotation.v022.runtime_contract"
-      ],
-      "style_rotation.v022.payload_invalidation": [
-        "style_rotation.core.canonical",
-        "style_rotation.v022.incremental_runtime"
-      ],
-      "style_rotation.v022.payload_runtime": [
-        "style_rotation.core.canonical",
-        "style_rotation.lineage.service",
-        "style_rotation.v022.incremental_runtime"
-      ],
-      "style_rotation.v022.portfolio_runtime": [
-        "style_rotation.experiment.accounting",
-        "style_rotation.experiment.contracts",
-        "style_rotation.experiment.cost_accounting",
-        "style_rotation.experiment.intervals",
-        "style_rotation.experiment.performance",
-        "style_rotation.metrics.types",
-        "style_rotation.v022.defense_runtime",
-        "style_rotation.v022.runtime_contract",
-        "style_rotation.v022.settlement_accounting"
-      ],
-      "style_rotation.v022.processing_calculation_context": [
-        "style_rotation.core.canonical",
-        "style_rotation.lineage.service"
-      ],
-      "style_rotation.v022.processing_runtime": [
-        "style_rotation.v022.aggregation_runtime"
-      ],
-      "style_rotation.v022.product_candidate": [
-        "style_rotation.core.canonical",
-        "style_rotation.v022.product_identity"
-      ],
-      "style_rotation.v022.product_data_disclosure": [
-        "style_rotation.core.canonical",
-        "style_rotation.lineage.service"
-      ],
-      "style_rotation.v022.product_decision_worker": [
-        "style_rotation.core.canonical",
-        "style_rotation.lineage.service",
-        "style_rotation.v022.payload_runtime",
-        "style_rotation.v022.product_monitoring",
-        "style_rotation.v022.product_runtime",
-        "style_rotation.v022.product_runtime_worker",
-        "style_rotation.v022.runtime_contract",
-        "style_rotation.v022.suite_runtime_worker"
-      ],
-      "style_rotation.v022.product_enrollment_command": [
-        "style_rotation.core.canonical",
-        "style_rotation.v022.product_runtime"
-      ],
-      "style_rotation.v022.product_ensemble_state": [
-        "style_rotation.core.canonical",
-        "style_rotation.lineage.service"
-      ],
-      "style_rotation.v022.product_identity": [
-        "style_rotation.core.canonical",
-        "style_rotation.lineage.service"
-      ],
-      "style_rotation.v022.product_input_refresh": [
-        "style_rotation.v022.product_input_snapshot"
-      ],
-      "style_rotation.v022.product_input_snapshot": [
-        "style_rotation.core.canonical",
-        "style_rotation.lineage.service"
-      ],
-      "style_rotation.v022.product_monitoring": [
-        "style_rotation.core.canonical",
-        "style_rotation.lineage.service"
-      ],
-      "style_rotation.v022.product_promotion": [
-        "style_rotation.v022.product_candidate",
-        "style_rotation.v022.product_data_disclosure",
-        "style_rotation.v022.product_enrollment_command",
-        "style_rotation.v022.product_ensemble_state",
-        "style_rotation.v022.product_runtime",
-        "style_rotation.v022.retention_lock"
-      ],
-      "style_rotation.v022.product_runtime": [
-        "style_rotation.core.canonical",
-        "style_rotation.lineage.service"
-      ],
-      "style_rotation.v022.product_runtime_execution": [
-        "style_rotation.core.canonical",
-        "style_rotation.lineage.service",
-        "style_rotation.v022.aggregation_work_runtime",
-        "style_rotation.v022.product_runtime_pipeline",
-        "style_rotation.v022.runtime_output_payloads"
-      ],
-      "style_rotation.v022.product_runtime_pipeline": [
-        "style_rotation.strategy.cross_section_topk",
-        "style_rotation.v022.aggregation_work_runtime",
-        "style_rotation.v022.defense_runtime",
-        "style_rotation.v022.runtime_contract"
-      ],
-      "style_rotation.v022.product_runtime_worker": [
-        "style_rotation.core.canonical",
-        "style_rotation.v022.aggregation_work_runtime",
-        "style_rotation.v022.defense_runtime",
-        "style_rotation.v022.lightgbm_trainable_aggregation",
-        "style_rotation.v022.linear_trainable_aggregation",
-        "style_rotation.v022.payload_runtime",
-        "style_rotation.v022.product_input_snapshot",
-        "style_rotation.v022.product_runtime",
-        "style_rotation.v022.product_runtime_execution",
-        "style_rotation.v022.product_runtime_pipeline",
-        "style_rotation.v022.representative_pipeline_runtime",
-        "style_rotation.v022.runtime_contract",
-        "style_rotation.v022.trainable_aggregation",
-        "style_rotation.v022.trainable_ensemble",
-        "style_rotation.v022.tree_trainable_aggregation",
-        "style_rotation.v022.xgboost_trainable_aggregation"
-      ],
-      "style_rotation.v022.ranking_cohort": [
-        "style_rotation.core.canonical",
-        "style_rotation.lineage.service"
-      ],
-      "style_rotation.v022.recovery_drill": [
-        "style_rotation.core.canonical",
-        "style_rotation.lineage.service",
-        "style_rotation.ops.idempotency",
-        "style_rotation.v022.mutation_admission",
-        "style_rotation.v022.payload_runtime"
-      ],
-      "style_rotation.v022.release_control": [
-        "style_rotation.core.canonical",
-        "style_rotation.lineage.service"
-      ],
-      "style_rotation.v022.representative_pipeline_runtime": [
-        "style_rotation.core.canonical",
-        "style_rotation.lineage.service",
-        "style_rotation.v022.aggregation_work_runtime",
-        "style_rotation.v022.dag",
-        "style_rotation.v022.incremental_runtime",
-        "style_rotation.v022.payload_availability",
-        "style_rotation.v022.payload_invalidation",
-        "style_rotation.v022.payload_runtime",
-        "style_rotation.v022.processing_calculation_context",
-        "style_rotation.v022.processing_runtime",
-        "style_rotation.v022.runtime_contract",
-        "style_rotation.v022.runtime_telemetry"
-      ],
-      "style_rotation.v022.research_round_gc": [
-        "style_rotation.core.canonical",
-        "style_rotation.lineage.service",
-        "style_rotation.v022.payload_runtime",
-        "style_rotation.v022.retention_lock"
-      ],
-      "style_rotation.v022.retention_lock": [],
-      "style_rotation.v022.runtime_contract": [],
-      "style_rotation.v022.runtime_output_payloads": [
-        "style_rotation.core.canonical",
-        "style_rotation.metrics.types",
-        "style_rotation.strategy.cross_section_topk",
-        "style_rotation.v022.defense_runtime",
-        "style_rotation.v022.portfolio_runtime",
-        "style_rotation.v022.runtime_contract"
-      ],
-      "style_rotation.v022.runtime_telemetry": [],
-      "style_rotation.v022.settlement_accounting": [
-        "style_rotation.experiment.accounting",
-        "style_rotation.experiment.contracts"
-      ],
-      "style_rotation.v022.shadow_comparator": [
-        "style_rotation.core.canonical",
-        "style_rotation.lineage.service",
-        "style_rotation.v022.shadow_coverage"
-      ],
-      "style_rotation.v022.shadow_coverage": [
-        "style_rotation.core.canonical",
-        "style_rotation.lineage.service"
-      ],
-      "style_rotation.v022.shadow_dual_run": [
-        "style_rotation.core.canonical",
-        "style_rotation.lineage.service",
-        "style_rotation.v022.shadow_comparator",
-        "style_rotation.v022.shadow_v021_replay"
-      ],
-      "style_rotation.v022.shadow_runtime_worker": [
-        "style_rotation.v022.shadow_comparator",
-        "style_rotation.v022.shadow_dual_run"
-      ],
-      "style_rotation.v022.shadow_v021_replay": [
-        "style_rotation.core.canonical",
-        "style_rotation.lineage.service",
-        "style_rotation.ops.v021_execution",
-        "style_rotation.product.v021_monitoring",
-        "style_rotation.strategy.v021_topk"
-      ],
-      "style_rotation.v022.suite_element_diagnostics": [
-        "style_rotation.data.forward_return_calculator",
-        "style_rotation.data.forward_return_contracts",
-        "style_rotation.v022.aggregation_work_runtime",
-        "style_rotation.v022.element_diagnostic_publication",
-        "style_rotation.v022.element_diagnostics",
-        "style_rotation.v022.payload_runtime",
-        "style_rotation.v022.representative_pipeline_runtime"
-      ],
-      "style_rotation.v022.suite_identity": [
-        "style_rotation.core.canonical",
-        "style_rotation.lineage.service",
-        "style_rotation.v022.experiment_identity"
-      ],
-      "style_rotation.v022.suite_launch_batch": [
-        "style_rotation.core.canonical",
-        "style_rotation.v022.draft_service"
-      ],
-      "style_rotation.v022.suite_result_evidence": [
-        "style_rotation.lineage.service",
-        "style_rotation.v022.experiment_identity"
-      ],
-      "style_rotation.v022.suite_runtime_commands": [
-        "style_rotation.core.canonical",
-        "style_rotation.lineage.service",
-        "style_rotation.v022.retention_lock",
-        "style_rotation.v022.suite_identity",
-        "style_rotation.v022.suite_runtime_planner"
-      ],
-      "style_rotation.v022.suite_runtime_planner": [
-        "style_rotation.aggregation.contracts",
-        "style_rotation.catalog.versioning",
-        "style_rotation.config.current_release",
-        "style_rotation.core.canonical",
-        "style_rotation.v022.dag",
-        "style_rotation.v022.runtime_contract"
-      ],
-      "style_rotation.v022.suite_runtime_worker": [
-        "style_rotation.core.canonical",
-        "style_rotation.data.forward_return_calculator",
-        "style_rotation.experiment.diagnostics.jobs",
-        "style_rotation.factor.graph_materialization",
-        "style_rotation.v022.aggregation_work_runtime",
-        "style_rotation.v022.dag",
-        "style_rotation.v022.payload_runtime",
-        "style_rotation.v022.ranking_cohort",
-        "style_rotation.v022.representative_pipeline_runtime",
-        "style_rotation.v022.runtime_contract",
-        "style_rotation.v022.runtime_telemetry",
-        "style_rotation.v022.suite_element_diagnostics",
-        "style_rotation.v022.suite_result_evidence",
-        "style_rotation.v022.suite_runtime_commands",
-        "style_rotation.v022.suite_runtime_planner",
-        "style_rotation.v022.suite_typed_work_runtime",
-        "style_rotation.v022.trainable_aggregation_work_runtime"
-      ],
-      "style_rotation.v022.suite_typed_work_runtime": [
-        "style_rotation.core.canonical",
-        "style_rotation.experiment.contracts",
-        "style_rotation.lineage.service",
-        "style_rotation.strategy.cross_section_topk",
-        "style_rotation.strategy.p00_policy",
-        "style_rotation.v022.aggregation_work_runtime",
-        "style_rotation.v022.dag",
-        "style_rotation.v022.defense_runtime",
-        "style_rotation.v022.payload_runtime",
-        "style_rotation.v022.portfolio_runtime",
-        "style_rotation.v022.runtime_contract",
-        "style_rotation.v022.runtime_output_payloads",
-        "style_rotation.v022.settlement_accounting"
-      ],
-      "style_rotation.v022.suite_worker_readiness": [],
-      "style_rotation.v022.trainable_aggregation": [
-        "style_rotation.core.canonical"
-      ],
-      "style_rotation.v022.trainable_aggregation_publication": [
-        "style_rotation.core.canonical",
-        "style_rotation.lineage.service",
-        "style_rotation.v022.linear_trainable_aggregation",
-        "style_rotation.v022.payload_runtime",
-        "style_rotation.v022.trainable_aggregation"
-      ],
-      "style_rotation.v022.trainable_aggregation_work_runtime": [
-        "style_rotation.core.canonical",
-        "style_rotation.factor.materialization",
-        "style_rotation.factor.payload_adapter",
-        "style_rotation.lineage.service",
-        "style_rotation.v022.aggregation_work_runtime",
-        "style_rotation.v022.compact_trainable_ensemble",
-        "style_rotation.v022.dag",
-        "style_rotation.v022.lightgbm_trainable_aggregation",
-        "style_rotation.v022.linear_trainable_aggregation",
-        "style_rotation.v022.payload_runtime",
-        "style_rotation.v022.trainable_aggregation",
-        "style_rotation.v022.trainable_aggregation_publication",
-        "style_rotation.v022.trainable_ensemble_diagnostic_publication",
-        "style_rotation.v022.trainable_ensemble_diagnostics",
-        "style_rotation.v022.tree_trainable_aggregation",
-        "style_rotation.v022.xgboost_trainable_aggregation"
-      ],
-      "style_rotation.v022.trainable_ensemble": [
-        "style_rotation.core.canonical",
-        "style_rotation.v022.linear_trainable_aggregation",
-        "style_rotation.v022.trainable_aggregation"
-      ],
-      "style_rotation.v022.trainable_ensemble_diagnostic_publication": [
-        "style_rotation.core.canonical",
-        "style_rotation.lineage.service",
-        "style_rotation.v022.trainable_ensemble_diagnostics"
-      ],
-      "style_rotation.v022.trainable_ensemble_diagnostics": [
-        "style_rotation.core.canonical",
-        "style_rotation.v022.linear_trainable_aggregation",
-        "style_rotation.v022.trainable_aggregation",
-        "style_rotation.v022.trainable_ensemble"
-      ],
-      "style_rotation.v022.tree_trainable_aggregation": [
-        "style_rotation.core.canonical",
-        "style_rotation.v022.trainable_aggregation"
-      ],
-      "style_rotation.v022.workspace_view": [
-        "style_rotation.catalog.runtime",
-        "style_rotation.config.current_release",
-        "style_rotation.core.canonical",
-        "style_rotation.v022.admission",
-        "style_rotation.v022.graph",
-        "style_rotation.v022.model_migration"
-      ],
-      "style_rotation.v022.xgboost_trainable_aggregation": [
-        "style_rotation.core.canonical",
-        "style_rotation.v022.trainable_aggregation"
-      ],
       "style_rotation.workspace.catalog": [
         "style_rotation.catalog.versioning",
         "style_rotation.factor.contracts",
@@ -4808,7 +4761,6 @@
       "artifacts",
       "artifacts/:artifactId",
       "assets",
-      "compare",
       "data",
       "data-ops",
       "experiment-launch",
@@ -4827,8 +4779,7 @@
       "runs",
       "signals",
       "strategies",
-      "strategy-configuration",
-      "workspace-v022/*"
+      "strategy-configuration"
     ],
     "api_endpoint_literals": [
       "/api/v2/artifacts",
@@ -4842,6 +4793,26 @@
       "/api/v2/catalog/data-requirements",
       "/api/v2/compare/products",
       "/api/v2/compare/products{",
+      "/api/v2/current/asset-data-exports",
+      "/api/v2/current/asset-data-exports/",
+      "/api/v2/current/asset-data-exports/preview",
+      "/api/v2/current/data-refresh/status",
+      "/api/v2/current/experiment-results/",
+      "/api/v2/current/experiments",
+      "/api/v2/current/experiments/",
+      "/api/v2/current/experiments/leaderboard",
+      "/api/v2/current/factor-library",
+      "/api/v2/current/factor-library/",
+      "/api/v2/current/factor-library/facets",
+      "/api/v2/current/factor-selections/closure-preview",
+      "/api/v2/current/feature-packs",
+      "/api/v2/current/feature-packs/compile-preview",
+      "/api/v2/current/operators",
+      "/api/v2/current/processing-diagnostic-jobs/",
+      "/api/v2/current/processing-diagnostic-sets/",
+      "/api/v2/current/product-candidates/",
+      "/api/v2/current/products",
+      "/api/v2/current/products/",
       "/api/v2/data/overview",
       "/api/v2/data/overview{",
       "/api/v2/docs",
@@ -4871,27 +4842,6 @@
       "/api/v2/strategies/overview",
       "/api/v2/strategies/overview{",
       "/api/v2/strategies/targets/",
-      "/api/v2/v022/asset-data-exports",
-      "/api/v2/v022/asset-data-exports/",
-      "/api/v2/v022/asset-data-exports/preview",
-      "/api/v2/v022/experiment-results/",
-      "/api/v2/v022/experiments",
-      "/api/v2/v022/experiments/",
-      "/api/v2/v022/experiments/leaderboard",
-      "/api/v2/v022/product-candidates/",
-      "/api/v2/v022/products",
-      "/api/v2/v022/products/",
-      "/api/v2/v023/data-refresh/status",
-      "/api/v2/v023/experiment-results/",
-      "/api/v2/v023/factor-library",
-      "/api/v2/v023/factor-library/",
-      "/api/v2/v023/factor-library/facets",
-      "/api/v2/v023/factor-selections/closure-preview",
-      "/api/v2/v023/feature-packs",
-      "/api/v2/v023/feature-packs/compile-preview",
-      "/api/v2/v023/operators",
-      "/api/v2/v023/processing-diagnostic-jobs/",
-      "/api/v2/v023/processing-diagnostic-sets/",
       "/api/v2/workspace/compile-preview",
       "/api/v2/workspace/drafts/",
       "/api/v2/workspace/graph-drafts",
@@ -4911,16 +4861,17 @@
       "frontend/src/App.tsx",
       "frontend/src/api/client.ts",
       "frontend/src/components/AppShell.tsx",
+      "frontend/src/components/CurrentIdentityPanel.tsx",
       "frontend/src/components/DecisionExplorer.tsx",
       "frontend/src/components/QueryState.tsx",
       "frontend/src/components/ResearchText.tsx",
-      "frontend/src/components/V022IdentityPanel.tsx",
       "frontend/src/components/V023FactorSelectionPanel.tsx",
       "frontend/src/components/V023SignalViewPanel.tsx",
       "frontend/src/i18n.ts",
       "frontend/src/pages/ApiPage.tsx",
       "frontend/src/pages/ArtifactDetailPage.tsx",
       "frontend/src/pages/ArtifactsPage.tsx",
+      "frontend/src/pages/CurrentProductsPage.tsx",
       "frontend/src/pages/DataOpsPage.tsx",
       "frontend/src/pages/ExperimentResultPage.tsx",
       "frontend/src/pages/ExperimentsPage.tsx",
@@ -4928,8 +4879,7 @@
       "frontend/src/pages/GraphWorkspacePage.tsx",
       "frontend/src/pages/PlannedPage.tsx",
       "frontend/src/pages/RunsPage.tsx",
-      "frontend/src/pages/V022ProductsPage.tsx",
-      "frontend/src/release/useV022ReleaseControl.ts",
+      "frontend/src/release/useCurrentReleaseControl.ts",
       "frontend/src/workspace/GraphDraftContext.tsx",
       "frontend/src/workspace/GraphWorkspaceRoute.tsx"
     ],
@@ -4950,12 +4900,12 @@
       "frontend/src/researchCatalogText.ts",
       "frontend/src/test/ApiClient.test.ts",
       "frontend/src/test/App.test.tsx",
+      "frontend/src/test/CurrentIdentityPanel.test.tsx",
+      "frontend/src/test/CurrentProductsPage.test.tsx",
       "frontend/src/test/ExperimentResultPage.test.tsx",
       "frontend/src/test/ExperimentsPage.test.tsx",
       "frontend/src/test/GraphWorkspacePage.test.tsx",
       "frontend/src/test/SignalsPage.test.tsx",
-      "frontend/src/test/V022IdentityPanel.test.tsx",
-      "frontend/src/test/V022ProductsPage.test.tsx",
       "frontend/src/test/V023FactorSelectionPanel.test.tsx",
       "frontend/src/test/V023SignalViewPanel.test.tsx",
       "frontend/src/test/WorkbenchPages.test.tsx",
@@ -4966,8 +4916,8 @@
   },
   "artifact_filesystem": {
     "root": "artifacts",
-    "files": 8604,
-    "bytes": 16177599977,
+    "files": 8730,
+    "bytes": 16182562600,
     "children": [
       {
         "root": "backups",
@@ -4981,8 +4931,8 @@
       },
       {
         "root": "v022_payloads",
-        "files": 8327,
-        "bytes": 1137737261
+        "files": 8432,
+        "bytes": 1141655020
       },
       {
         "root": "cell_result_payloads",
@@ -5028,6 +4978,11 @@
         "root": "v022-ui.stdout.log",
         "files": 1,
         "bytes": 1217261
+      },
+      {
+        "root": "v023_factor_cache",
+        "files": 21,
+        "bytes": 1044864
       },
       {
         "root": "v021-test-recovery.dump",

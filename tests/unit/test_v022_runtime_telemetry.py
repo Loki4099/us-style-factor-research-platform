@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from style_rotation.v022.runtime_telemetry import (
+from style_rotation.runtime.runtime_telemetry import (
     LocalRuntimeTelemetry,
     PeriodicLeaseHeartbeat,
     RuntimeTelemetryIdentity,

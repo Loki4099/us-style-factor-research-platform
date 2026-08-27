@@ -7,7 +7,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from style_rotation.v022.object_backup import StrongObjectBackupService
+from style_rotation.runtime.object_backup import StrongObjectBackupService
 
 
 def _inventory(content: bytes) -> tuple[dict[str, object], ...]:
@@ -68,7 +68,7 @@ def test_strong_root_bundle_round_trip_is_deterministic_and_reusable(tmp_path: P
     with (
         patch.object(service, "_backup_record", return_value=backup),
         patch(
-            "style_rotation.v022.object_backup.strong_object_inventory",
+            "style_rotation.runtime.object_backup.strong_object_inventory",
             return_value=_inventory(content),
         ),
     ):
@@ -97,7 +97,7 @@ def test_strong_root_bundle_rejects_corrupt_object_bytes(tmp_path: Path) -> None
     with (
         patch.object(service, "_backup_record", return_value=backup),
         patch(
-            "style_rotation.v022.object_backup.strong_object_inventory",
+            "style_rotation.runtime.object_backup.strong_object_inventory",
             return_value=_inventory(content),
         ),
         pytest.raises(ValueError, match="hash or size mismatch"),
@@ -117,7 +117,7 @@ def test_joint_verifier_rejects_database_object_inventory_drift(tmp_path: Path) 
     with (
         patch.object(service, "_backup_record", return_value=backup),
         patch(
-            "style_rotation.v022.object_backup.strong_object_inventory",
+            "style_rotation.runtime.object_backup.strong_object_inventory",
             return_value=_inventory(content),
         ),
     ):
@@ -130,11 +130,11 @@ def test_joint_verifier_rejects_database_object_inventory_drift(tmp_path: Path) 
     restored_engine = MagicMock()
     with (
         patch(
-            "style_rotation.v022.object_backup.create_postgres_engine",
+            "style_rotation.runtime.object_backup.create_postgres_engine",
             return_value=restored_engine,
         ),
         patch(
-            "style_rotation.v022.object_backup.strong_object_inventory",
+            "style_rotation.runtime.object_backup.strong_object_inventory",
             return_value=(),
         ),
         pytest.raises(RuntimeError, match="does not match"),

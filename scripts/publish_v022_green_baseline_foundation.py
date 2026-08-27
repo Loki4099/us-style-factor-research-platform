@@ -7,11 +7,11 @@ from typing import Any
 
 from sqlalchemy import create_engine
 
-from style_rotation.v022.green_baseline_foundation import (
+from style_rotation.runtime.green_baseline_foundation import (
     GreenBaselineFoundationSpec,
     publish_green_baseline_foundation,
 )
-from style_rotation.v022.green_baseline_import import (
+from style_rotation.runtime.green_baseline_import import (
     DatasetImportPlan,
     FreshIdentity,
     GreenBaselineImportPlan,

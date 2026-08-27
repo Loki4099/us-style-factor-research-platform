@@ -8,7 +8,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 $workspace = Split-Path -Parent $PSScriptRoot
-$starter = Join-Path $PSScriptRoot "start-v022-services.ps1"
+$starter = Join-Path $PSScriptRoot "start-services.ps1"
 $greenDatabaseUrl = "postgresql+psycopg://style_rotation:style_rotation@127.0.0.1:55433/style_rotation_green"
 $greenPayloadDirectory = if ($env:LOCALAPPDATA) {
     Join-Path $env:LOCALAPPDATA "MigratoryBird\green_v022_payloads"
@@ -33,7 +33,7 @@ if ($resolvedPayload -like "$workspace*") {
 $env:STYLE_ROTATION_DATABASE_URL = $greenDatabaseUrl
 $env:STYLE_ROTATION_V022_PAYLOAD_DIRECTORY = $resolvedPayload
 $env:STYLE_ROTATION_ENVIRONMENT = "local"
-$env:STYLE_ROTATION_V022_LOCAL_DEVELOPMENT_ENABLED = "true"
+$env:STYLE_ROTATION_LOCAL_DEVELOPMENT_ENABLED = "true"
 
 $arguments = @{
     PollSeconds = $PollSeconds

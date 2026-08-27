@@ -11,8 +11,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from style_rotation.api.app import create_app
-from style_rotation.cli import v022_suite_worker as worker_cli
-from style_rotation.v022.suite_worker_readiness import LocalSuiteWorkerHeartbeat
+from style_rotation.cli import suite_worker as worker_cli
+from style_rotation.runtime.suite_worker_readiness import LocalSuiteWorkerHeartbeat
 
 
 class _Reader:

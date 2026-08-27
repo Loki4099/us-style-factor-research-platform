@@ -5,7 +5,7 @@ from datetime import date, timedelta
 import pytest
 
 from style_rotation.core.canonical import sha256_hexdigest
-from style_rotation.v022.incremental_runtime import (
+from style_rotation.runtime.incremental_runtime import (
     IncrementalExecutionContract,
     OutputPartition,
     PriorPartition,

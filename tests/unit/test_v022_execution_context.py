@@ -8,12 +8,12 @@ import pytest
 from pydantic import ValidationError
 
 from style_rotation.api.schemas import GraphDraftCompileResponse
-from style_rotation.v022.draft_service import (
+from style_rotation.runtime.draft_service import (
     GraphDraftCompileResult,
     GraphDraftDefenseExecutionContext,
     GraphDraftService,
 )
-from style_rotation.v022.execution_context import ResolvedDataBindingSnapshot
+from style_rotation.runtime.execution_context import ResolvedDataBindingSnapshot
 
 
 def _binding_document() -> dict[str, Any]:

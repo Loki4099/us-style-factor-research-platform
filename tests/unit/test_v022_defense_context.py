@@ -8,7 +8,7 @@ from typing import Any, cast
 import pytest
 from sqlalchemy.engine import Connection
 
-from style_rotation.v022.defense_context import (
+from style_rotation.runtime.defense_context import (
     DefenseExecutionContextService,
     DefenseResolvedInputBinding,
     _BaseContext,
@@ -16,7 +16,7 @@ from style_rotation.v022.defense_context import (
     _Package,
     _ResolvedInput,
 )
-from style_rotation.v022.graph import AssetContextSnapshot
+from style_rotation.runtime.graph import AssetContextSnapshot
 
 
 class _Rows:

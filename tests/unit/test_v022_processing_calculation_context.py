@@ -6,7 +6,7 @@ from datetime import date
 
 import pytest
 
-from style_rotation.v022.processing_calculation_context import (
+from style_rotation.runtime.processing_calculation_context import (
     ProcessingCalculationContextSpec,
 )
 

@@ -16,13 +16,13 @@ from style_rotation.model.calculator import (
     SignalScoreInput,
     calculate_model,
 )
-from style_rotation.v022.aggregation_runtime import (
+from style_rotation.runtime.aggregation_runtime import (
     AggregationDimension,
     WeightedAggregationInput,
     directional_weighted_vote,
     hierarchical_weighted_mean,
 )
-from style_rotation.v022.model_compat_runtime import (
+from style_rotation.runtime.model_compat_runtime import (
     AggregationSignalPoint,
     LegacyModelCompatibilityRuntime,
 )

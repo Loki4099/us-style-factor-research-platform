@@ -74,7 +74,7 @@ from style_rotation.data.revision.quality import (
     assess_dataset_revision,
 )
 from style_rotation.lineage.service import DependencyInput
-from style_rotation.v022.product_input_refresh import ProductInputRefreshService
+from style_rotation.runtime.product_input_refresh import ProductInputRefreshService
 
 _CLEANING_VERSION = sha256_hexdigest(
     {

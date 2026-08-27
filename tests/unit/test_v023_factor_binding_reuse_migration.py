@@ -20,7 +20,7 @@ def test_factor_binding_reuse_migration_removes_artifact_uniqueness() -> None:
 
 def test_native_factor_runtime_resolves_raw_features_from_catalog_release() -> None:
     source = (
-        PROJECT_ROOT / "src/style_rotation/v022/representative_pipeline_runtime.py"
+        PROJECT_ROOT / "src/style_rotation/runtime/representative_pipeline_runtime.py"
     ).read_text(encoding="utf-8")
 
     assert 'normalized_graph.get("factor_selection")' in source
@@ -55,7 +55,7 @@ def test_every_native_factor_graph_can_bind_catalog_raw_features() -> None:
 
 def test_native_runtime_planner_allows_published_factor_route_without_occurrences() -> None:
     source = (
-        PROJECT_ROOT / "src/style_rotation/v022/suite_runtime_planner.py"
+        PROJECT_ROOT / "src/style_rotation/runtime/suite_runtime_planner.py"
     ).read_text(encoding="utf-8")
 
     assert "workspace.v023_graph_factor_materialization_binding" in source
@@ -69,7 +69,7 @@ def test_signal_binding_reuse_and_runtime_joins_are_graph_scoped() -> None:
         / "migrations/versions/20260826_160_v023_signal_binding_reuse.py"
     ).read_text(encoding="utf-8")
     runtime = (
-        PROJECT_ROOT / "src/style_rotation/v022/aggregation_work_runtime.py"
+        PROJECT_ROOT / "src/style_rotation/runtime/aggregation_work_runtime.py"
     ).read_text(encoding="utf-8")
 
     assert 'down_revision = "20260826_159_v023_calc_raw"' in migration

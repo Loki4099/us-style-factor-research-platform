@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from style_rotation.factor.calculator import FactorBar
-from style_rotation.v022.legacy_compat_runtime import LegacyCompatibilityRuntime
+from style_rotation.runtime.legacy_compat_runtime import LegacyCompatibilityRuntime
 
 REGISTRY = Path("v0.22/m4/migration-registry.v0.22.3.json")
 

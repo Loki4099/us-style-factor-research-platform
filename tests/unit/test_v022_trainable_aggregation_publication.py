@@ -12,12 +12,12 @@ import pytest
 from sqlalchemy import Engine
 
 from style_rotation.core.canonical import sha256_hexdigest
-from style_rotation.v022.linear_trainable_aggregation import (
+from style_rotation.runtime.linear_trainable_aggregation import (
     OrdinaryLeastSquaresAdapter,
     run_strict_oof_predictions,
 )
-from style_rotation.v022.payload_runtime import LocalPayloadObjectStore
-from style_rotation.v022.trainable_aggregation import (
+from style_rotation.runtime.payload_runtime import LocalPayloadObjectStore
+from style_rotation.runtime.trainable_aggregation import (
     FeatureSchema,
     FixedSessionTarget,
     TrainingMatrix,
@@ -25,7 +25,7 @@ from style_rotation.v022.trainable_aggregation import (
     WalkForwardFold,
     WalkForwardPolicy,
 )
-from style_rotation.v022.trainable_aggregation_publication import (
+from style_rotation.runtime.trainable_aggregation_publication import (
     PublishedTrainableIdentity,
     TrainablePublicationError,
     _encode_model_state,

@@ -7,7 +7,7 @@ from typing import Any
 
 from style_rotation.config.settings import get_settings
 from style_rotation.persistence.session import create_postgres_engine
-from style_rotation.v022.strategy_product_parity import (
+from style_rotation.runtime.strategy_product_parity import (
     build_strategy_product_parity_evidence,
     validate_strategy_product_parity_evidence,
 )

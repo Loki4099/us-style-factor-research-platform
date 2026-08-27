@@ -9,13 +9,13 @@ import numpy as np
 import pytest
 from sklearn.ensemble import RandomForestRegressor
 
-from style_rotation.v022 import tree_trainable_aggregation as tree_runtime
-from style_rotation.v022.trainable_aggregation import (
+from style_rotation.runtime import tree_trainable_aggregation as tree_runtime
+from style_rotation.runtime.trainable_aggregation import (
     FeatureSchema,
     TrainableAggregationError,
     TrainingMatrixRow,
 )
-from style_rotation.v022.tree_trainable_aggregation import (
+from style_rotation.runtime.tree_trainable_aggregation import (
     RandomForestRegressionAdapter,
 )
 

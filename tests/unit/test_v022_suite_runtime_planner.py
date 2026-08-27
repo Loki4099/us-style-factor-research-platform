@@ -8,8 +8,8 @@ from pathlib import Path
 import pytest
 
 from style_rotation.catalog.versioning import semantic_version_number
-from style_rotation.v022.runtime_contract import V022RuntimeContractError
-from style_rotation.v022.suite_runtime_planner import (
+from style_rotation.runtime.runtime_contract import V022RuntimeContractError
+from style_rotation.runtime.suite_runtime_planner import (
     RUNTIME_CATALOG_VERSION,
     ExactSourceMaterialization,
     RuntimeAggregation,
@@ -35,7 +35,7 @@ from style_rotation.v022.suite_runtime_planner import (
 
 
 def test_v023_signal_pin_selects_exact_current_artifact_version() -> None:
-    source = Path("src/style_rotation/v022/suite_runtime_planner.py").read_text(
+    source = Path("src/style_rotation/runtime/suite_runtime_planner.py").read_text(
         encoding="utf-8"
     )
 
@@ -280,7 +280,7 @@ def test_supervised_aggregation_work_pins_exact_target_and_training_axes() -> No
         parameter_preset_version_id=None,
         execution_mode="supervised",
         implementation_key=(
-            "style_rotation.v022.aggregation.ols_cross_sectional_regression_v1"
+            "style_rotation.runtime.aggregation.ols_cross_sectional_regression_v1"
         ),
         target_version_id=target_id,
         target_version_artifact_id=_id("forward-rank-h5-artifact"),
@@ -343,7 +343,7 @@ def test_supervised_ensemble_work_pins_ordered_internal_members() -> None:
         parameter_preset_version_id=None,
         execution_mode="supervised",
         implementation_key=(
-            "style_rotation.v022.aggregation.ridge_cross_sectional_regression_v1"
+            "style_rotation.runtime.aggregation.ridge_cross_sectional_regression_v1"
         ),
         resolved_parameters=document,
         ensemble_spec_id=_id("ensemble-spec"),
@@ -538,7 +538,7 @@ def test_effective_range_cannot_drift_from_frozen_request() -> None:
 
 
 def test_manifest_loader_requires_verified_timestamp_and_matching_object_size() -> None:
-    source = Path("src/style_rotation/v022/suite_runtime_planner.py").read_text(
+    source = Path("src/style_rotation/runtime/suite_runtime_planner.py").read_text(
         encoding="utf-8"
     )
 
@@ -547,7 +547,7 @@ def test_manifest_loader_requires_verified_timestamp_and_matching_object_size() 
 
 
 def test_loader_pins_exact_cell_binding_and_deduplicates_reused_node_binding() -> None:
-    source = Path("src/style_rotation/v022/suite_runtime_planner.py").read_text(
+    source = Path("src/style_rotation/runtime/suite_runtime_planner.py").read_text(
         encoding="utf-8"
     )
 
@@ -789,7 +789,7 @@ def test_signal_materialization_pin_changes_run_and_plan_identity() -> None:
             replace(
                 facts.aggregations[0],
                 implementation_key=(
-                    "style_rotation.v022.aggregation.single_signal_identity_v1"
+                    "style_rotation.runtime.aggregation.single_signal_identity_v1"
                 ),
             ),
         ),
@@ -827,7 +827,7 @@ def test_signal_and_factor_materializations_route_to_their_own_aggregation_branc
     deterministic = replace(
         facts.aggregations[0],
         implementation_key=(
-            "style_rotation.v022.aggregation.single_signal_identity_v1"
+            "style_rotation.runtime.aggregation.single_signal_identity_v1"
         ),
     )
     supervised = replace(
@@ -837,7 +837,7 @@ def test_signal_and_factor_materializations_route_to_their_own_aggregation_branc
         inputs=(),
         execution_mode="supervised",
         implementation_key=(
-            "style_rotation.v022.aggregation.ols_cross_sectional_regression_v1"
+            "style_rotation.runtime.aggregation.ols_cross_sectional_regression_v1"
         ),
         v023_members=(
             RuntimeAggregationV2Member(
@@ -952,7 +952,7 @@ def test_verified_facts_loader_uses_only_read_queries_and_never_latest_fallback(
             return Result()
 
     monkeypatch.setattr(
-        "style_rotation.v022.suite_runtime_planner._load_suite_header",
+        "style_rotation.runtime.suite_runtime_planner._load_suite_header",
         lambda connection, request: {
             "research_suite_id": request.research_suite_id,
             "research_suite_artifact_id": _id("suite-artifact"),
@@ -981,31 +981,31 @@ def test_verified_facts_loader_uses_only_read_queries_and_never_latest_fallback(
         },
     )
     monkeypatch.setattr(
-        "style_rotation.v022.suite_runtime_planner._load_runtime_payload_pins",
+        "style_rotation.runtime.suite_runtime_planner._load_runtime_payload_pins",
         lambda connection, release: _facts().payload_pins,
     )
     monkeypatch.setattr(
-        "style_rotation.v022.suite_runtime_planner._load_runtime_occurrences",
+        "style_rotation.runtime.suite_runtime_planner._load_runtime_occurrences",
         lambda connection, graph: _facts().occurrences,
     )
     monkeypatch.setattr(
-        "style_rotation.v022.suite_runtime_planner._load_runtime_aggregations",
+        "style_rotation.runtime.suite_runtime_planner._load_runtime_aggregations",
         lambda connection, graph: _facts().aggregations,
     )
     monkeypatch.setattr(
-        "style_rotation.v022.suite_runtime_planner._load_runtime_branches",
+        "style_rotation.runtime.suite_runtime_planner._load_runtime_branches",
         lambda connection, header: _facts().branches,
     )
     monkeypatch.setattr(
-        "style_rotation.v022.suite_runtime_planner._load_runtime_cells",
+        "style_rotation.runtime.suite_runtime_planner._load_runtime_cells",
         lambda connection, header: _facts().cells,
     )
     monkeypatch.setattr(
-        "style_rotation.v022.suite_runtime_planner._load_exact_source_materializations",
+        "style_rotation.runtime.suite_runtime_planner._load_exact_source_materializations",
         lambda *args, **kwargs: _facts().source_materializations,
     )
     monkeypatch.setattr(
-        "style_rotation.v022.suite_runtime_planner._load_execution_input_coverage",
+        "style_rotation.runtime.suite_runtime_planner._load_execution_input_coverage",
         lambda connection, context: (
             {
                 "coverage_start": date(2019, 1, 1),
@@ -1018,7 +1018,7 @@ def test_verified_facts_loader_uses_only_read_queries_and_never_latest_fallback(
 
     assert facts.research_suite_id == _id("suite")
     assert statements == []
-    source = Path("src/style_rotation/v022/suite_runtime_planner.py").read_text(
+    source = Path("src/style_rotation/runtime/suite_runtime_planner.py").read_text(
         encoding="utf-8"
     )
     upper = source.upper()

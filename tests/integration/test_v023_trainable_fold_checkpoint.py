@@ -8,8 +8,8 @@ from sqlalchemy import text
 
 from style_rotation.persistence.database import reset_database
 from style_rotation.persistence.session import create_postgres_engine
-from style_rotation.v022.payload_runtime import StagedPartitionPayload
-from style_rotation.v022.trainable_aggregation_publication import (
+from style_rotation.runtime.payload_runtime import StagedPartitionPayload
+from style_rotation.runtime.trainable_aggregation_publication import (
     StagedTrainableFoldCheckpoint,
     TrainablePublicationError,
     persist_trainable_fold_checkpoint,

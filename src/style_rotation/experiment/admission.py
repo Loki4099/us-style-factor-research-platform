@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from style_rotation.v022.admission import ADMISSION_LIMITS, StructuralEstimate
+from style_rotation.runtime.admission import ADMISSION_LIMITS, StructuralEstimate
 
 POLICY_ID = "v023-factor-library-policy-v0.23.0"
 V023_ADMISSION_LIMITS = {

@@ -6,7 +6,7 @@ from pathlib import Path
 
 from style_rotation.config.settings import get_settings
 from style_rotation.persistence.session import create_postgres_engine
-from style_rotation.v022.model_migration import (
+from style_rotation.runtime.model_migration import (
     extract_model_migration_registry,
     model_registry_summary,
     validate_model_migration_registry,

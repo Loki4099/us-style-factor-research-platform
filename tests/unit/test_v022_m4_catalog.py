@@ -3,8 +3,8 @@ from __future__ import annotations
 from pathlib import Path
 
 from style_rotation.catalog.runtime import catalog_component_plan, load_catalog_release
-from style_rotation.v022.migration import load_migration_registry
-from style_rotation.v022.workspace_view import (
+from style_rotation.runtime.migration import load_migration_registry
+from style_rotation.runtime.workspace_view import (
     ExplicitFeature,
     GraphWorkspacePreviewService,
     WorkspacePreviewIntent,

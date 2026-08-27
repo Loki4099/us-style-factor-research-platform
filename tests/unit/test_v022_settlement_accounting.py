@@ -12,7 +12,7 @@ from style_rotation.experiment.contracts import (
     ExecutableTarget,
     TargetAssetWeight,
 )
-from style_rotation.v022.settlement_accounting import (
+from style_rotation.runtime.settlement_accounting import (
     RuntimeSettlementInstruction,
     RuntimeSettlementLeg,
     calculate_settlement_aware_gross_portfolio_path,

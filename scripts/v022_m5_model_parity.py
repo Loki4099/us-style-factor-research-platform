@@ -7,9 +7,9 @@ from typing import Any
 
 from style_rotation.config.settings import get_settings
 from style_rotation.persistence.session import create_postgres_engine
-from style_rotation.v022.migration import load_migration_registry
-from style_rotation.v022.model_migration import load_model_migration_registry
-from style_rotation.v022.model_parity import (
+from style_rotation.runtime.migration import load_migration_registry
+from style_rotation.runtime.model_migration import load_model_migration_registry
+from style_rotation.runtime.model_parity import (
     V021ModelParityHarness,
     validate_model_parity_evidence,
 )

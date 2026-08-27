@@ -9,7 +9,7 @@ import pytest
 from sqlalchemy import Engine, text
 from sqlalchemy.engine import make_url
 
-import style_rotation.v022.draft_service as draft_service_module
+import style_rotation.runtime.draft_service as draft_service_module
 import style_rotation.workspace.context as workspace_context
 from style_rotation.aggregation.contracts import publish_aggregation_v2_catalog
 from style_rotation.catalog.asset_registry import (
@@ -31,13 +31,13 @@ from style_rotation.data.service import (
 )
 from style_rotation.persistence.database import reset_database
 from style_rotation.persistence.session import create_postgres_engine
-from style_rotation.v022.draft_service import GraphDraftService
-from style_rotation.v022.experiment_identity import ConfigurationSnapshotService
-from style_rotation.v022.suite_identity import (
+from style_rotation.runtime.draft_service import GraphDraftService
+from style_rotation.runtime.experiment_identity import ConfigurationSnapshotService
+from style_rotation.runtime.suite_identity import (
     EXPLORATORY_EXECUTION_POLICY,
     GraphSuiteIdentityService,
 )
-from style_rotation.v022.workspace_view import GraphWorkspacePreviewService
+from style_rotation.runtime.workspace_view import GraphWorkspacePreviewService
 from style_rotation.workspace.context import ActiveV022WorkspaceIdentity
 from style_rotation.workspace.publication import publish_factor_library_and_packs
 

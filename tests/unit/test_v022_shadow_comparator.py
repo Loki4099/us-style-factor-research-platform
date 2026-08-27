@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from style_rotation.v022.shadow_comparator import (
+from style_rotation.runtime.shadow_comparator import (
     ComparatorField,
     compare_projected_documents,
 )

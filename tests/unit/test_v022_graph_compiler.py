@@ -8,17 +8,12 @@ import pytest
 
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.factor.feature_packs import compile_feature_pack_selection
-from style_rotation.signal.views import (
-    CrossSectionalRankStep,
-    SignalViewCompileRequest,
-    compile_signal_view,
-)
-from style_rotation.v022.aggregation_runtime import (
+from style_rotation.runtime.aggregation_runtime import (
     flat_equal_weight_mean,
     single_signal_identity,
 )
-from style_rotation.v022.dag import execution_fingerprint
-from style_rotation.v022.graph import (
+from style_rotation.runtime.dag import execution_fingerprint
+from style_rotation.runtime.graph import (
     AggregationFeatureTaxonomyEntrySpec,
     AggregationFeatureTaxonomySpec,
     AggregationSelection,
@@ -36,6 +31,11 @@ from style_rotation.v022.graph import (
     StrategyParameterPresetSpec,
     StrategySpec,
     compile_intent,
+)
+from style_rotation.signal.views import (
+    CrossSectionalRankStep,
+    SignalViewCompileRequest,
+    compile_signal_view,
 )
 
 HASH_A = "a" * 64

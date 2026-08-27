@@ -17,7 +17,7 @@ def test_wp1_acceptance_supports_direct_execution_and_writes_before_validation()
 
 
 def test_service_launcher_fails_fast_on_foreign_api_port_owner() -> None:
-    source = (PROJECT_ROOT / "scripts/start-v022-services.ps1").read_text(
+    source = (PROJECT_ROOT / "scripts/start-services.ps1").read_text(
         encoding="utf-8"
     )
 

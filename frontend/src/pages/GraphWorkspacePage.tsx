@@ -174,7 +174,7 @@ export function GraphWorkspacePage({ view }: { view: GraphWorkspaceView }) {
     || graph.queuePaused
     || Boolean(graph.pendingImpact);
   const runtimeReadiness = useQuery({
-    queryKey: ["v022", "graph-suite-runtime", "readiness"],
+    queryKey: ["current", "graph-suite-runtime", "readiness"],
     queryFn: api.graphSuiteRuntimeReadiness,
     enabled: view === "launch",
     refetchInterval: view === "launch" ? 3_000 : false,
@@ -183,12 +183,11 @@ export function GraphWorkspacePage({ view }: { view: GraphWorkspaceView }) {
   const stageNo: StageNo = view === "context" ? 0 : typeof view === "number" ? view : 3;
   const pageCopy = graphPageCopy(view, chinese);
   const navigateToView = (target: StageTab) => {
-    const prefix = location.pathname.startsWith("/workspace-v022/") ? "/workspace-v022" : "";
-    const path = target === 0 ? (prefix ? "context" : "research-context")
-      : typeof target === "number" ? (prefix ? `processing-${target}` : target === 3 ? "aggregation" : "factors")
-      : target === "strategy" ? (prefix ? "strategy" : "strategy-configuration")
+    const path = target === 0 ? "research-context"
+      : typeof target === "number" ? (target === 3 ? "aggregation" : "factors")
+      : target === "strategy" ? "strategy-configuration"
       : "aggregation";
-    navigate(`${prefix}/${path}${location.search}`);
+    navigate(`/${path}${location.search}`);
   };
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedSearch(search), 250);
@@ -369,13 +368,9 @@ export function GraphWorkspacePage({ view }: { view: GraphWorkspaceView }) {
         onNavigate={navigateToView}
         onCompile={() => void graph.compile().then((compiled) => {
           if (!compiled) return;
-          navigate(location.pathname.startsWith("/workspace-v022/")
-            ? `/workspace-v022/launch${location.search}`
-            : `/experiment-launch${location.search}`);
+          navigate(`/experiment-launch${location.search}`);
         })}
-        onProceed={() => navigate(location.pathname.startsWith("/workspace-v022/")
-          ? `/workspace-v022/launch${location.search}`
-          : `/experiment-launch${location.search}`)}
+        onProceed={() => navigate(`/experiment-launch${location.search}`)}
         disabled={mutationDisabled}
         compiledFingerprint={currentCompileFingerprint}
         factorIds={v023FactorIds}
@@ -405,15 +400,13 @@ export function GraphWorkspacePage({ view }: { view: GraphWorkspaceView }) {
       runtimeReadinessError={runtimeReadiness.error instanceof Error
         ? runtimeReadiness.error.message
         : null}
-      onBack={() => navigate(location.pathname.startsWith("/workspace-v022/")
-        ? `/workspace-v022/strategy${location.search}`
-        : `/strategy-configuration${location.search}`)}
+      onBack={() => navigate(`/strategy-configuration${location.search}`)}
       onStart={(frequencies) => void graph.submitLaunchBatch(frequencies).then((batch) => {
         if (!batch) return;
         const params = new URLSearchParams(location.search);
         params.delete("graph_suite");
         params.set("launch_batch", batch.suite_launch_batch_id);
-        params.set("contract", "v0.22");
+        params.set("contract", "v0.23");
         navigate(`/experiments?${params.toString()}`);
       })}
     /> : null}
@@ -432,11 +425,10 @@ export function GraphWorkspacePage({ view }: { view: GraphWorkspaceView }) {
       onConfirm={() => void graph.resetCurrentResearch().then((reset) => {
         if (!reset) return;
         setResetOpen(false);
-        const preview = location.pathname.startsWith("/workspace-v022/");
         const params = new URLSearchParams(location.search);
         params.set("frequency", "weekly");
-        params.set("contract", preview ? "v0.22" : "v0.23");
-        navigate(`${preview ? "/workspace-v022/context" : "/research-context"}?${params.toString()}`, { replace: true });
+        params.set("contract", "v0.23");
+        navigate(`/research-context?${params.toString()}`, { replace: true });
       })}
     /> : null}
   </div>;
@@ -498,7 +490,7 @@ function UniverseBuilder({ chinese }: { chinese: boolean }) {
     });
   };
   const assets = useQuery({
-    queryKey: ["catalog", "assets", "v022-universe-builder"],
+    queryKey: ["catalog", "assets", "current-universe-builder"],
     queryFn: () => api.allAssets(),
     retry: false,
   });
@@ -534,7 +526,7 @@ function UniverseBuilder({ chinese }: { chinese: boolean }) {
     : selectedGroup;
   const visible = items.filter((item) => {
     const group = candidateGroup(item);
-    const eligible = isV022Candidate(item);
+    const eligible = isCurrentCandidate(item);
     if (activeFilter === "eligible" && !eligible) return false;
     if ((activeFilter === "stock" || activeFilter === "fund") && group !== activeFilter) return false;
     if (activeFilter === "other" && group) return false;
@@ -545,7 +537,7 @@ function UniverseBuilder({ chinese }: { chinese: boolean }) {
   const changed = [...selectedIds].sort().join("|") !== [...currentIds].sort().join("|");
   const activeEligibleIds = activeCandidateGroup
     ? items
-      .filter((item) => isV022Candidate(item) && candidateGroup(item) === activeCandidateGroup)
+      .filter((item) => isCurrentCandidate(item) && candidateGroup(item) === activeCandidateGroup)
       .map((item) => item.security_id)
     : [];
   const replacingSavedGroup = Boolean(
@@ -632,7 +624,7 @@ function UniverseBuilder({ chinese }: { chinese: boolean }) {
       setSelectedIds((ids) => ids.filter((id) => id !== item.security_id));
       return;
     }
-    if (!isV022Candidate(item)) return;
+    if (!isCurrentCandidate(item)) return;
     const group = candidateGroup(item);
     if (selectedGroup && group !== selectedGroup) return;
     setSelectedIds((ids) => [...ids, item.security_id]);
@@ -801,7 +793,7 @@ function UniverseBuilder({ chinese }: { chinese: boolean }) {
     {!assets.isLoading && !assets.error ? <div className="universe-asset-grid">
       {visible.map((item) => {
         const group = candidateGroup(item);
-        const eligible = isV022Candidate(item);
+        const eligible = isCurrentCandidate(item);
         const selected = selectedIds.includes(item.security_id);
         const incompatible = Boolean(selectedGroup && group && group !== selectedGroup);
         const disabled = graph.locked || (!selected && (!eligible || incompatible));
@@ -883,7 +875,7 @@ function candidateGroup(item: AssetCatalogItem): CandidateGroup | null {
   return null;
 }
 
-function isV022Candidate(item: AssetCatalogItem): boolean {
+function isCurrentCandidate(item: AssetCatalogItem): boolean {
   return Boolean(candidateGroup(item) && item.v022_candidate_selectable);
 }
 
@@ -1710,7 +1702,7 @@ function downloadStageManifest(stage: StageView) {
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;
-  anchor.download = `v022-stage-${stage.stage_no}-lineage-manifest.json`;
+  anchor.download = `current-stage-${stage.stage_no}-lineage-manifest.json`;
   anchor.click();
   URL.revokeObjectURL(url);
 }

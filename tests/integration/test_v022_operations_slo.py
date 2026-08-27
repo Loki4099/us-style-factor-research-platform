@@ -7,14 +7,14 @@ from decimal import Decimal
 import pytest
 
 from style_rotation.persistence.database import create_postgres_engine, reset_database
-from style_rotation.v022.operations_slo import (
+from style_rotation.runtime.operations_slo import (
     OperationsReadinessService,
     SLOMeasurementInput,
     SLOMeasurementService,
     SLOPolicyService,
     SLORule,
 )
-from style_rotation.v022.release_control import ReleaseControlService
+from style_rotation.runtime.release_control import ReleaseControlService
 
 pytestmark = pytest.mark.integration
 DATABASE_URL = os.getenv("STYLE_ROTATION_TEST_DATABASE_URL")

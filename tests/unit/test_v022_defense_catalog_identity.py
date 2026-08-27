@@ -37,7 +37,9 @@ def test_defense_packages_freeze_independent_timing_and_allocation_identity() ->
     assert packages["ma200_tiered_defense"].version_number == 2
     assert {item.research_status for item in packages.values()} == {"parity"}
     assert all(
-        item.implementation_key.startswith("style_rotation.v022.defense_package.")
+        item.implementation_key.startswith(
+            ("style_rotation.v022.defense_package.", "style_rotation.runtime.defense_package.")
+        )
         for item in packages.values()
     )
     assert {
@@ -152,7 +154,7 @@ def test_release_adds_only_nine_explicit_policy_identities() -> None:
             lambda document: document["defenses"][0].update(
                 {"implementation_key": "style_rotation.strategy.v021_topk.fixed20"}
             ),
-            "v0.22-owned implementation",
+            "current-owned implementation",
         ),
         (
             lambda document: document["allocation_policies"][0].update(

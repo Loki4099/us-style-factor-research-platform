@@ -8,18 +8,18 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-import style_rotation.v022.trainable_aggregation_work_runtime as work_runtime
-from style_rotation.v022.aggregation_work_runtime import SignalManifestPoint
-from style_rotation.v022.payload_runtime import LocalPayloadObjectStore
-from style_rotation.v022.trainable_aggregation import (
+import style_rotation.runtime.trainable_aggregation_work_runtime as work_runtime
+from style_rotation.runtime.aggregation_work_runtime import SignalManifestPoint
+from style_rotation.runtime.payload_runtime import LocalPayloadObjectStore
+from style_rotation.runtime.trainable_aggregation import (
     AdjustedOpenPoint,
     FixedSessionTarget,
 )
-from style_rotation.v022.trainable_aggregation_publication import (
+from style_rotation.runtime.trainable_aggregation_publication import (
     StagedTrainableFoldCheckpoint,
     _restore_trainable_fold_checkpoint,
 )
-from style_rotation.v022.trainable_aggregation_work_runtime import (
+from style_rotation.runtime.trainable_aggregation_work_runtime import (
     TrainableAggregationExecutionRequest,
     TrainableFeatureInput,
     _execute_with_staged_fold_checkpoints,

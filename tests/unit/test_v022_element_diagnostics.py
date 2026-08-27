@@ -5,8 +5,8 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 
 from style_rotation.data.forward_return_calculator import ForwardReturnPoint
-from style_rotation.v022.aggregation_work_runtime import SignalManifestPoint
-from style_rotation.v022.element_diagnostics import calculate_element_diagnostic
+from style_rotation.runtime.aggregation_work_runtime import SignalManifestPoint
+from style_rotation.runtime.element_diagnostics import calculate_element_diagnostic
 
 
 def test_element_diagnostic_reports_distribution_coverage_and_rank_ic() -> None:

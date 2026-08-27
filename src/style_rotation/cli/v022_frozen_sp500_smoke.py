@@ -9,16 +9,16 @@ from sqlalchemy import text
 
 from style_rotation.config.settings import get_settings
 from style_rotation.persistence.session import create_postgres_engine
-from style_rotation.v022.draft_service import GraphDraftService, GraphDraftSnapshot
-from style_rotation.v022.green_baseline_registry import (
+from style_rotation.runtime.draft_service import GraphDraftService, GraphDraftSnapshot
+from style_rotation.runtime.green_baseline_registry import (
     GREEN_BASELINE_REGISTRY_CATALOG_VERSION,
 )
-from style_rotation.v022.suite_launch_batch import (
+from style_rotation.runtime.suite_launch_batch import (
     SuiteLaunchBatchRequest,
     SuiteLaunchBatchService,
 )
-from style_rotation.v022.suite_runtime_commands import SuiteRuntimeCommandService
-from style_rotation.v022.workspace_view import representative_workspace_service
+from style_rotation.runtime.suite_runtime_commands import SuiteRuntimeCommandService
+from style_rotation.runtime.workspace_view import representative_workspace_service
 
 _REGISTRY_RELEASE_KEY = "v022_sp500_asset_registry"
 _SMOKE_FEATURE = "return_continuation__w120"

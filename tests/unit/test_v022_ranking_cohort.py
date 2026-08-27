@@ -7,7 +7,7 @@ from typing import cast
 import pytest
 from sqlalchemy.engine import RowMapping
 
-from style_rotation.v022.ranking_cohort import RankingCohortService
+from style_rotation.runtime.ranking_cohort import RankingCohortService
 
 
 def _row(*, missing: str | None = None) -> RowMapping:

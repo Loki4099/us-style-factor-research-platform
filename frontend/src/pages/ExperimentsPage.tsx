@@ -7,8 +7,8 @@ import { api, ApiClientError } from "../api/client";
 import { EmptyState, ErrorState, LoadingState, QualityBadge } from "../components/QueryState";
 import { DecisionExplorer } from "../components/DecisionExplorer";
 import { ResearchKey, researchLabel } from "../components/ResearchText";
-import { V022IdentityPanel } from "../components/V022IdentityPanel";
-import { useV022ReleaseControl } from "../release/useV022ReleaseControl";
+import { CurrentIdentityPanel } from "../components/CurrentIdentityPanel";
+import { useCurrentReleaseControl } from "../release/useCurrentReleaseControl";
 import { currentGraphDraftId, DEFAULT_WORKSPACE_EPOCH } from "../workspace/GraphDraftContext";
 
 const ratio = (value: number | null | undefined) => value == null ? "—" :
@@ -138,16 +138,16 @@ export function ExperimentsPage() {
   const [searchParams] = useSearchParams();
   const launchBatchId = searchParams.get("launch_batch") ?? "";
   const graphSuiteId = searchParams.get("graph_suite") ?? "";
-  if (launchBatchId) return <V022LaunchBatchExperiment batchId={launchBatchId} />;
-  if (graphSuiteId) return <V022GraphSuiteExperiment suiteId={graphSuiteId} />;
-  return <V022ExperimentIndex />;
+  if (launchBatchId) return <CurrentLaunchBatchExperiment batchId={launchBatchId} />;
+  if (graphSuiteId) return <CurrentGraphSuiteExperiment suiteId={graphSuiteId} />;
+  return <CurrentExperimentIndex />;
 }
 
-function V022LaunchBatchExperiment({ batchId }: { batchId: string }) {
+function CurrentLaunchBatchExperiment({ batchId }: { batchId: string }) {
   const { i18n } = useTranslation();
   const chinese = i18n.resolvedLanguage === "zh-CN";
   const batch = useQuery({
-    queryKey: ["v022", "graph-suite-launch-batch", batchId],
+    queryKey: ["current", "graph-suite-launch-batch", batchId],
     queryFn: () => api.graphSuiteLaunchBatchStatus(batchId),
     refetchInterval: (query) => query.state.data?.status === "completed"
       || query.state.data?.status === "failed"
@@ -156,7 +156,7 @@ function V022LaunchBatchExperiment({ batchId }: { batchId: string }) {
       : 2_000,
   });
   const runtimeReadiness = useQuery({
-    queryKey: ["v022", "graph-suite-runtime", "readiness"],
+    queryKey: ["current", "graph-suite-runtime", "readiness"],
     queryFn: api.graphSuiteRuntimeReadiness,
     enabled: batch.data?.status !== "completed",
     refetchInterval: batch.data?.status !== "completed" ? 2_000 : false,
@@ -191,7 +191,7 @@ function V022LaunchBatchExperiment({ batchId }: { batchId: string }) {
           : null}
         chinese={chinese}
       />}
-      {batch.data.status === "completed" && <V022Leaderboard chinese={chinese} />}
+      {batch.data.status === "completed" && <CurrentLeaderboard chinese={chinese} />}
     </>}
   </div>;
 }
@@ -204,7 +204,7 @@ function LaunchBatchChildCard({ child, chinese }: {
     <header><div><p className="eyebrow">{child.frequency}</p><h3>{child.frequency === "weekly"
       ? (chinese ? "周频实验" : "Weekly experiment")
       : (chinese ? "月频实验" : "Monthly experiment")}</h3></div>
-      {child.research_suite_id && <Link className="arrow-link" to={`/experiments?graph_suite=${encodeURIComponent(child.research_suite_id)}&contract=v0.22`}>{chinese ? "查看独立运行" : "Open Suite"} →</Link>}
+      {child.research_suite_id && <Link className="arrow-link" to={`/experiments?graph_suite=${encodeURIComponent(child.research_suite_id)}&contract=v0.23`}>{chinese ? "查看独立运行" : "Open Suite"} →</Link>}
     </header>
     <SuiteProgress suite={{
       status: child.status,
@@ -216,20 +216,20 @@ function LaunchBatchChildCard({ child, chinese }: {
   </article>;
 }
 
-function V022ExperimentIndex() {
+function CurrentExperimentIndex() {
   const { i18n } = useTranslation();
   const chinese = i18n.resolvedLanguage === "zh-CN";
   const [view, setView] = useState<"leaderboard" | "history">("leaderboard");
-  const release = useV022ReleaseControl();
+  const release = useCurrentReleaseControl();
   const suites = useQuery({
-    queryKey: ["v022", "graph-suites"],
+    queryKey: ["current", "graph-suites"],
     queryFn: () => api.graphSuites(),
     refetchInterval: (query) => query.state.data?.items.some((item) => !item.complete)
       ? 3_000
       : false,
   });
   const currentDraft = useQuery({
-    queryKey: ["v022", "current-graph-draft", release.data?.workspace_compatibility_epoch],
+    queryKey: ["current", "current-graph-draft", release.data?.workspace_compatibility_epoch],
     queryFn: async () => {
       const workspaceEpoch = release.data?.workspace_compatibility_epoch
         ?? DEFAULT_WORKSPACE_EPOCH;
@@ -272,7 +272,7 @@ function V022ExperimentIndex() {
       <button type="button" className={view === "leaderboard" ? "active" : ""} onClick={() => setView("leaderboard")}>{chinese ? "排行榜" : "Leaderboard"}</button>
       <button type="button" className={view === "history" ? "active" : ""} onClick={() => setView("history")}>{chinese ? "运行与历史" : "Runs & history"}</button>
     </nav>
-    {view === "leaderboard" ? <V022Leaderboard chinese={chinese} /> : <>
+    {view === "leaderboard" ? <CurrentLeaderboard chinese={chinese} /> : <>
     <section className="catalog-section current-research-launch">
       <div className="section-heading"><div>
         <p className="eyebrow">CURRENT RESEARCH / COMPILE / START</p>
@@ -307,7 +307,7 @@ function V022ExperimentIndex() {
     {suites.error && <ErrorState error={suites.error} retry={() => void suites.refetch()} />}
     {suites.data && <section className="catalog-section">
       <div className="section-heading"><div><p className="eyebrow">PERSISTED / NEWEST FIRST</p><h2>{chinese ? "v0.22 实验历史" : "v0.22 experiment history"}</h2><p>{chinese ? `共 ${suites.data.total_count} 个实验；列表来自后端持久身份，不依赖当前浏览器。` : `${suites.data.total_count} experiments from persisted backend identities, independent of this browser.`}</p></div><QualityBadge state={suites.data.quality.state} /></div>
-      {suites.data.items.length ? <div className="v022-suite-history">{suites.data.items.map((suite) => <article className="v022-suite-history-card" key={suite.research_suite_id}>
+      {suites.data.items.length ? <div className="current-suite-history">{suites.data.items.map((suite) => <article className="current-suite-history-card" key={suite.research_suite_id}>
         <div className="section-heading"><div><p className="eyebrow">{researchLabel(suite.status, i18n.resolvedLanguage)} · {suite.suite_mode}</p><h3>{new Intl.DateTimeFormat(chinese ? "zh-CN" : "en", { dateStyle: "medium", timeStyle: "short" }).format(new Date(suite.created_at))}</h3></div><Link className="arrow-link" to={`/experiments?graph_suite=${suite.research_suite_id}`}>{suite.complete ? (chinese ? "查看结果" : "Open results") : (chinese ? "查看进度" : "Open progress")} →</Link></div>
         <SuiteProgress suite={suite} chinese={chinese} />
         <div className="experiment-detail-strip">
@@ -322,18 +322,18 @@ function V022ExperimentIndex() {
   </div>;
 }
 
-function V022Leaderboard({ chinese }: { chinese: boolean }) {
+function CurrentLeaderboard({ chinese }: { chinese: boolean }) {
   const [frequency, setFrequency] = useState<"weekly" | "monthly">("weekly");
   const [sort, setSort] = useState<"sharpe_ratio" | "cagr" | "cagr_spread" | "maximum_drawdown">("sharpe_ratio");
   const leaderboard = useQuery({
-    queryKey: ["v022", "experiment-leaderboard", frequency, sort],
-    queryFn: () => api.v022ExperimentLeaderboard({ frequency, sort }),
+    queryKey: ["current", "experiment-leaderboard", frequency, sort],
+    queryFn: () => api.currentExperimentLeaderboard({ frequency, sort }),
     retry: false,
   });
   const promotion = useMutation({
     mutationFn: async (row: NonNullable<typeof leaderboard.data>["rows"][number]) => {
       const display = row.display as { aggregation?: { name?: string }; strategy?: { name?: string } };
-      return api.promoteAndEnrollV022Product(row.result_evidence_snapshot_id, {
+      return api.promoteAndEnrollCurrentProduct(row.result_evidence_snapshot_id, {
         idempotencyKey: crypto.randomUUID(),
         productKey: `result_${row.result_evidence_snapshot_id.replaceAll("-", "").slice(0, 24)}`,
         name: [display.aggregation?.name, display.strategy?.name].filter(Boolean).join(" · ") || `v0.22 ${row.result_evidence_snapshot_id.slice(0, 8)}`,
@@ -343,19 +343,19 @@ function V022Leaderboard({ chinese }: { chinese: boolean }) {
     onSuccess: () => void leaderboard.refetch(),
   });
 
-  return <section className="catalog-section v022-leaderboard">
+  return <section className="catalog-section current-leaderboard">
     <div className="section-heading"><div><p className="eyebrow">STRICT COMPARISON / ONE CELL PER ROW</p><h2>{chinese ? "统一实验环境排行榜" : "Frozen-environment leaderboard"}</h2><p>{chinese ? "周频与月频永不混排；年化超额严格等于策略 CAGR 减 SPY CAGR。" : "Weekly and monthly results never mix. Annualized excess is strategy CAGR minus SPY CAGR."}</p></div><div className="experiment-filters"><label className="experiment-filter">{chinese ? "排序" : "Sort"}<select value={sort} onChange={(event) => setSort(event.target.value as typeof sort)}><option value="sharpe_ratio">Sharpe</option><option value="cagr">CAGR</option><option value="cagr_spread">{chinese ? "年化超额" : "Annualized excess"}</option><option value="maximum_drawdown">{chinese ? "最大回撤" : "Maximum drawdown"}</option></select></label></div></div>
     <nav className="frequency-tabs" aria-label={chinese ? "实验频率" : "Experiment frequency"}>{(["weekly", "monthly"] as const).map((item) => <button type="button" key={item} className={frequency === item ? "active" : ""} onClick={() => setFrequency(item)}>{item === "weekly" ? (chinese ? "周频" : "Weekly") : (chinese ? "月频" : "Monthly")}</button>)}</nav>
     {leaderboard.isLoading && <LoadingState />}
     {leaderboard.error && <div className="factor-empty-note"><strong>{chinese ? "该频率尚未发布统一排行榜" : "No strict leaderboard has been published for this frequency"}</strong><p>{leaderboard.error instanceof Error ? leaderboard.error.message : String(leaderboard.error)}</p></div>}
     {leaderboard.data && <>
       {leaderboard.data.comparison_context && <div className="scope-strip experiment-scope-strip"><div><span>{chinese ? "评价区间" : "Evaluation"}</span><strong>{leaderboard.data.comparison_context.evaluation_start} → {leaderboard.data.comparison_context.evaluation_end}</strong></div><div><span>{chinese ? "暖机起点" : "Warm-up start"}</span><strong>{leaderboard.data.comparison_context.warmup_start}</strong></div><div><span>{chinese ? "基准" : "Benchmark"}</span><strong>SPY</strong></div><div><span>{chinese ? "成本" : "Cost"}</span><strong>{leaderboard.data.comparison_context.cost_bps_per_side} bps/side</strong></div></div>}
-      <div className="experiment-table v022-ranking-table">
+      <div className="experiment-table current-ranking-table">
         <div className="experiment-table-head"><span># / {chinese ? "配置" : "Configuration"}</span><span>{chinese ? "输入摘要" : "Inputs"}</span><span>CAGR</span><span>{chinese ? "年化超额" : "Excess CAGR"}</span><span>Sharpe</span><span>{chinese ? "最大回撤" : "Max drawdown"}</span><span>{chinese ? "操作" : "Actions"}</span></div>
         {(leaderboard.data.rows ?? []).map((row) => {
           const display = row.display as { direct_inputs?: Array<{ name?: string }>; aggregation?: { name?: string }; strategy?: { name?: string }; defense?: { name?: string; none?: boolean } };
           const resultPath = `/experiments/results/${row.result_evidence_snapshot_id}`;
-          return <div className="v022-ranking-row" key={row.result_evidence_snapshot_id}>
+          return <div className="current-ranking-row" key={row.result_evidence_snapshot_id}>
             <Link className="ranking-result-link" to={resultPath} aria-label={chinese ? `查看第 ${row.rank} 名实验的详细回测` : `Open detailed backtest for rank ${row.rank}`}>
               <strong><b>{row.rank}</b> · {display.aggregation?.name ?? "—"}<small>{display.strategy?.name ?? "—"} · {display.defense?.none ? (chinese ? "无防御" : "No defense") : display.defense?.name ?? "—"}</small></strong>
               <span>{chinese ? "查看指标与回撤图表" : "Open metrics and drawdown charts"} →</span>
@@ -371,22 +371,22 @@ function V022Leaderboard({ chinese }: { chinese: boolean }) {
   </section>;
 }
 
-function V022GraphSuiteExperiment({ suiteId }: { suiteId: string }) {
+function CurrentGraphSuiteExperiment({ suiteId }: { suiteId: string }) {
   const { i18n } = useTranslation();
   const chinese = i18n.resolvedLanguage === "zh-CN";
   const [completedView, setCompletedView] = useState<"leaderboard" | "run">("leaderboard");
   const suite = useQuery({
-    queryKey: ["v022", "graph-suite", suiteId],
+    queryKey: ["current", "graph-suite", suiteId],
     queryFn: () => api.graphSuiteStatus(suiteId),
     refetchInterval: (query) => query.state.data?.complete ? false : 2_000,
   });
   const results = useQuery({
-    queryKey: ["v022", "graph-suite", suiteId, "results"],
+    queryKey: ["current", "graph-suite", suiteId, "results"],
     queryFn: () => api.graphSuiteResults(suiteId),
     enabled: suite.data?.complete === true,
   });
   const runtimeReadiness = useQuery({
-    queryKey: ["v022", "graph-suite-runtime", "readiness"],
+    queryKey: ["current", "graph-suite-runtime", "readiness"],
     queryFn: api.graphSuiteRuntimeReadiness,
     enabled: suite.data?.complete === false,
     refetchInterval: suite.data?.complete === false ? 2_000 : false,
@@ -401,7 +401,7 @@ function V022GraphSuiteExperiment({ suiteId }: { suiteId: string }) {
       <button type="button" className={completedView === "leaderboard" ? "active" : ""} onClick={() => setCompletedView("leaderboard")}>{chinese ? "统一排行榜" : "Leaderboard"}</button>
       <button type="button" className={completedView === "run" ? "active" : ""} onClick={() => setCompletedView("run")}>{chinese ? "本次运行详情" : "This run"}</button>
     </nav>}
-    {suite.data?.complete && completedView === "leaderboard" ? <V022Leaderboard chinese={chinese} /> : <>
+    {suite.data?.complete && completedView === "leaderboard" ? <CurrentLeaderboard chinese={chinese} /> : <>
     <section className="workspace-release-gate experiment-progress" role="status">
       {suite.isLoading && <><strong>{chinese ? "正在读取实验队列" : "Loading experiment queue"}</strong><span>{suiteId}</span></>}
       {suite.error && <ErrorState error={suite.error} retry={() => void suite.refetch()} />}
@@ -417,12 +417,12 @@ function V022GraphSuiteExperiment({ suiteId }: { suiteId: string }) {
     </section>
     {suite.data?.complete && results.isLoading && <LoadingState />}
     {results.error && <ErrorState error={results.error} retry={() => void results.refetch()} />}
-    {results.data && <V022TypedResults data={results.data} chinese={chinese} />}
+    {results.data && <CurrentTypedResults data={results.data} chinese={chinese} />}
     </>}
   </div>;
 }
 
-function V022TypedResults({ data, chinese }: { data: GraphSuiteResults; chinese: boolean }) {
+function CurrentTypedResults({ data, chinese }: { data: GraphSuiteResults; chinese: boolean }) {
   return <section className="catalog-section">
     <div className="section-heading"><div><p className="eyebrow">PUBLISHED / IMMUTABLE / SUITE-SCOPED</p><h2>{chinese ? "Portfolio Cell 结果" : "Portfolio Cell results"}</h2></div><QualityBadge state={data.quality.state} /></div>
     <div className="scope-strip experiment-scope-strip">
@@ -431,11 +431,11 @@ function V022TypedResults({ data, chinese }: { data: GraphSuiteResults; chinese:
       <div><span>{chinese ? "状态" : "Status"}</span><strong>{data.status}</strong></div>
       <div><span>{chinese ? "完整" : "Complete"}</span><strong>{data.complete ? (chinese ? "是" : "yes") : (chinese ? "否" : "no")}</strong></div>
     </div>
-    {data.results.map((result) => <V022ResultCard key={result.result_artifact_id} result={result} suiteId={data.research_suite_id} chinese={chinese} />)}
+    {data.results.map((result) => <CurrentResultCard key={result.result_artifact_id} result={result} suiteId={data.research_suite_id} chinese={chinese} />)}
   </section>;
 }
 
-function V022ResultCard({ result, suiteId, chinese }: { result: GraphSuiteResult; suiteId: string; chinese: boolean }) {
+function CurrentResultCard({ result, suiteId, chinese }: { result: GraphSuiteResult; suiteId: string; chinese: boolean }) {
   const [view, setView] = useState<"overview" | "elements" | "quality" | "lineage">("overview");
   const diagnostic = result.diagnostic;
   const diagnosticStages = ([1, 2, 3] as const).map((stageNo) => ({
@@ -445,7 +445,7 @@ function V022ResultCard({ result, suiteId, chinese }: { result: GraphSuiteResult
     ),
   })).filter((stage) => stage.elements.length > 0);
   const evidenceId = diagnostic.evidence.result_evidence_snapshot_id;
-  return <article className="catalog-card v022-result-card">
+  return <article className="catalog-card current-result-card">
       <div className="section-heading"><div><p className="eyebrow">{result.outcome} / {result.quality_status}</p><h3>{result.effective_start} → {result.effective_end}</h3></div><div className="experiment-detail-actions">{evidenceId && <Link className="arrow-link" to={`/experiments/results/${evidenceId}`}>{chinese ? "查看完整回测" : "Open full backtest"} →</Link>}<a className="arrow-link" href={`/api/v2/workspace/graph-suites/${encodeURIComponent(suiteId)}/results/${encodeURIComponent(result.result_artifact_id)}/download.json`}>{chinese ? "导出冻结结果" : "Export frozen result"} ↓</a><Link className="arrow-link" to={`/artifacts/${result.result_artifact_id}`}>{chinese ? "查看血缘" : "Open lineage"} →</Link></div></div>
       <div className="experiment-detail-strip">
         <div><span>Research Cell</span><strong>{result.research_cell_id}</strong></div>
@@ -453,7 +453,7 @@ function V022ResultCard({ result, suiteId, chinese }: { result: GraphSuiteResult
         <div><span>Result fingerprint</span><strong>{result.result_fingerprint.slice(0, 16)}…</strong></div>
         <div><span>Manifest</span><strong>{result.payload_manifest_id}</strong></div>
       </div>
-      <div className="v022-result-tabs" role="tablist" aria-label={chinese ? "结果视图" : "Result views"}>
+      <div className="current-result-tabs" role="tablist" aria-label={chinese ? "结果视图" : "Result views"}>
         {(["overview", "elements", "quality", "lineage"] as const).map((item) => <button
           aria-selected={view === item}
           className={view === item ? "active" : ""}
@@ -463,7 +463,7 @@ function V022ResultCard({ result, suiteId, chinese }: { result: GraphSuiteResult
           type="button"
         >{{ overview: chinese ? "收益概览" : "Performance", elements: chinese ? "元素诊断" : "Element diagnostics", quality: chinese ? "数据质量" : "Data quality", lineage: chinese ? "证据与血缘" : "Evidence & lineage" }[item]}</button>)}
       </div>
-      {view === "overview" && <div className="experiment-metrics v022-diagnostic-metrics">
+      {view === "overview" && <div className="experiment-metrics current-diagnostic-metrics">
         {diagnostic.metrics.map((metric) => <div key={`${metric.metric_group}:${metric.metric_key}`}>
           <span><ResearchKey value={metric.metric_key} /> · {metric.metric_group === "absolute" ? (chinese ? "组合" : "portfolio") : (chinese ? "相对基准" : "relative")}</span>
           <strong>{formatDiagnosticMetric(metric)}</strong>
@@ -471,11 +471,11 @@ function V022ResultCard({ result, suiteId, chinese }: { result: GraphSuiteResult
         </div>)}
         {!diagnostic.metrics.length && <p className="factor-empty-note">{chinese ? "该终态结果没有可发布的收益指标。" : "This terminal result has no publishable performance metrics."}</p>}
       </div>}
-      {view === "elements" && <div className="v022-element-diagnostics">
-        <p className="v022-diagnostic-note">{chinese
+      {view === "elements" && <div className="current-element-diagnostics">
+        <p className="current-diagnostic-note">{chinese
           ? "以下指标覆盖实际执行血缘中的加工层 1–3，并使用同一冻结样本与评价目标。它们只用于辅助研究，不表示因果归因；无预测方向的中间量只计算覆盖率与分布指标。"
           : "Diagnostics cover processing stages 1–3 on the exact executed lineage and the same frozen sample and target. They are non-causal; unsigned intermediates only receive coverage and distribution metrics."}</p>
-        {diagnosticStages.map(({ stageNo, elements }) => <section className="v022-diagnostic-stage" key={stageNo}>
+        {diagnosticStages.map(({ stageNo, elements }) => <section className="current-diagnostic-stage" key={stageNo}>
           <div className="section-heading"><div>
             <p className="eyebrow">PROCESSING STAGE {stageNo}</p>
             <h3>{chinese ? `加工层 ${stageNo} 诊断` : `Processing stage ${stageNo} diagnostics`}</h3>
@@ -485,15 +485,15 @@ function V022ResultCard({ result, suiteId, chinese }: { result: GraphSuiteResult
           </div></div>
           {elements.map((element) => {
           const document = element.diagnostic_document;
-          return <article className="v022-element-diagnostic-card" key={element.result_element_diagnostic_id}>
+          return <article className="current-element-diagnostic-card" key={element.result_element_diagnostic_id}>
             <header><div><p className="eyebrow">STAGE {document.stage_no} / {document.research_direction}</p><h4><ResearchKey value={document.feature_variant_key} /></h4></div><div className="experiment-detail-actions"><Link className="arrow-link" to={`/factors?factor=${encodeURIComponent(document.feature_variant_key)}&graph_suite=${encodeURIComponent(suiteId)}&result=${encodeURIComponent(result.result_artifact_id)}&element=${encodeURIComponent(element.result_element_diagnostic_id)}#factor-diagnostics`}>{chinese ? "在因子路径中查看" : "Open in Factor path"} →</Link><Link className="arrow-link" to={`/artifacts/${element.artifact_id}`}>{chinese ? "诊断血缘" : "Diagnostic lineage"} →</Link></div></header>
-            <div className="v022-element-context">
+            <div className="current-element-context">
               <div><span>{chinese ? "评价目标" : "Evaluation target"}</span><strong><ResearchKey value={document.target_key} /></strong></div>
               <div><span>{chinese ? "覆盖区间" : "Coverage"}</span><strong>{document.coverage_start} → {document.coverage_end}</strong></div>
               <div><span>{chinese ? "有效 IC 期数" : "Valid IC periods"}</span><strong>{document.valid_ic_count} / {document.evaluation_period_count}</strong></div>
               <div><span>{chinese ? "观测覆盖" : "Observed coverage"}</span><strong>{document.observed_value_count} / {document.expected_observation_count}</strong></div>
             </div>
-            <div className="experiment-metrics v022-element-metrics">{document.metrics.map((metric) => <div key={metric.metric_key}>
+            <div className="experiment-metrics current-element-metrics">{document.metrics.map((metric) => <div key={metric.metric_key}>
               <span><ResearchKey value={metric.metric_key} /></span>
               <strong>{formatElementMetric(metric)}</strong>
               {metric.reason_code && <small>{metric.reason_code}</small>}
@@ -504,7 +504,7 @@ function V022ResultCard({ result, suiteId, chinese }: { result: GraphSuiteResult
           ? "该结果的逐元素诊断尚未发布。"
           : "Direct-element diagnostics have not been published for this result yet."}</p>}
       </div>}
-      {view === "quality" && <div className="v022-diagnostic-grid">
+      {view === "quality" && <div className="current-diagnostic-grid">
         <div><span>{chinese ? "质量结论" : "Quality status"}</span><strong>{diagnostic.quality.status}</strong></div>
         <div><span>{chinese ? "有效会话" : "Path sessions"}</span><strong>{diagnostic.quality.path_session_count}</strong></div>
         <div><span>{chinese ? "基准" : "Benchmark"}</span><strong>{diagnostic.execution.benchmark_asset_key ?? "—"}</strong></div>
@@ -513,7 +513,7 @@ function V022ResultCard({ result, suiteId, chinese }: { result: GraphSuiteResult
         <div><span>{chinese ? "输入截止" : "Input cutoff"}</span><strong>{diagnostic.execution.evaluation_input_cutoff_at ?? "—"}</strong></div>
         {diagnostic.quality.reason_code && <div className="wide"><span>{chinese ? "原因" : "Reason"}</span><strong>{diagnostic.quality.reason_code}</strong></div>}
       </div>}
-      {view === "lineage" && <div className="v022-diagnostic-grid">
+      {view === "lineage" && <div className="current-diagnostic-grid">
         <div><span>Result Artifact</span><Link to={`/artifacts/${result.result_artifact_id}`}>{result.result_artifact_id}</Link></div>
         <div><span>Manifest Artifact</span><Link to={`/artifacts/${result.payload_manifest_artifact_id}`}>{result.payload_manifest_artifact_id}</Link></div>
         <div><span>{chinese ? "结果证据" : "Result evidence"}</span><strong>{diagnostic.evidence.publication_status}</strong></div>
@@ -593,7 +593,7 @@ export function LegacyExperimentsPage() {
     refetchInterval: (query) => query.state.data?.complete ? false : 2_000,
   });
   const graphSuite = useQuery({
-    queryKey: ["v022", "graph-suite", graphSuiteId],
+    queryKey: ["current", "graph-suite", graphSuiteId],
     queryFn: () => api.graphSuiteStatus(graphSuiteId),
     enabled: Boolean(graphSuiteId),
     refetchInterval: (query) => query.state.data?.complete ? false : 2_000,
@@ -680,7 +680,7 @@ export function LegacyExperimentsPage() {
       <div><span>{t("experiment.accepted")}</span><strong>{accepted}</strong></div>
       <div><span>{t("experiment.failed")}</span><strong>{failed}</strong></div>
     </section>
-    <V022IdentityPanel kind="experiment" />
+    <CurrentIdentityPanel kind="experiment" />
     {graphSuiteId && <section className="workspace-release-gate experiment-progress" role="status">
       {graphSuite.isLoading && <><strong>{chinese ? "v0.22 实验已提交，正在读取队列状态" : "v0.22 experiment submitted; loading queue status"}</strong><span>{graphSuiteId}</span></>}
       {graphSuite.error && <><strong>{chinese ? "暂时无法读取 v0.22 实验进度" : "The v0.22 experiment status is temporarily unavailable"}</strong><span>{graphSuiteId}</span></>}

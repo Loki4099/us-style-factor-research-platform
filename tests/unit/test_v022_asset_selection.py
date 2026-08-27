@@ -6,7 +6,7 @@ import pytest
 from pydantic import ValidationError
 
 from style_rotation.catalog.asset_selection import _selection_group
-from style_rotation.v022.graph import AssetContextSnapshot
+from style_rotation.runtime.graph import AssetContextSnapshot
 
 
 def _explicit_document() -> dict[str, object]:

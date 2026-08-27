@@ -3,12 +3,12 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime
 
-from style_rotation.v022.shadow_comparator import ComparisonCoordinationResult
-from style_rotation.v022.shadow_dual_run import (
+from style_rotation.runtime.shadow_comparator import ComparisonCoordinationResult
+from style_rotation.runtime.shadow_dual_run import (
     ShadowV021ReferenceOutcome,
     ShadowV022DecisionOutcome,
 )
-from style_rotation.v022.shadow_runtime_worker import ShadowRuntimeCycle
+from style_rotation.runtime.shadow_runtime_worker import ShadowRuntimeCycle
 
 
 class _V021Worker:

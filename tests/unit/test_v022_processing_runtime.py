@@ -7,7 +7,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from style_rotation.catalog.runtime import load_catalog_release
-from style_rotation.v022.processing_runtime import (
+from style_rotation.runtime.processing_runtime import (
     AMIHUD_DAILY_PRIMITIVES_IMPLEMENTATION,
     AMIHUD_ILLIQUIDITY_IMPLEMENTATION,
     CATALOG_NODE_EXECUTORS,

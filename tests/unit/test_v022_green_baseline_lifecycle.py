@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from style_rotation.v022 import green_baseline_lifecycle as subject
+from style_rotation.runtime import green_baseline_lifecycle as subject
 
 
 def test_leg_rebuilds_exact_successor_terms() -> None:

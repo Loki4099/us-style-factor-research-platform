@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from style_rotation.v022.strategy_product_migration import (
+from style_rotation.runtime.strategy_product_migration import (
     load_strategy_product_registry,
     strategy_product_summary,
 )

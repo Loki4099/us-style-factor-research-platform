@@ -5,9 +5,9 @@ from datetime import date
 from decimal import Decimal
 
 from style_rotation.factor.calculator import FactorPoint
+from style_rotation.runtime.migration import LegacyOracleOutput
+from style_rotation.runtime.parity import compare_factor_points, compare_signal_points
 from style_rotation.signal.calculator import SignalPoint
-from style_rotation.v022.migration import LegacyOracleOutput
-from style_rotation.v022.parity import compare_factor_points, compare_signal_points
 
 
 def test_factor_comparison_reports_numeric_and_identity_drift() -> None:

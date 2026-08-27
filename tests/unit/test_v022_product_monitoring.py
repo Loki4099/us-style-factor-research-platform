@@ -5,7 +5,7 @@ from typing import cast
 import pytest
 from sqlalchemy.engine import RowMapping
 
-from style_rotation.v022.product_monitoring import _evaluate_health
+from style_rotation.runtime.product_monitoring import _evaluate_health
 
 POLICY = {
     "minimum_completed_decisions": 1,

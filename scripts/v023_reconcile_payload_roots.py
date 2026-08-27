@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 
 from style_rotation.persistence.session import create_postgres_engine
-from style_rotation.v022.payload_store_reconciliation import (
+from style_rotation.runtime.payload_store_reconciliation import (
     published_payload_objects,
     reconcile_payload_stores,
 )

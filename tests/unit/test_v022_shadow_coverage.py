@@ -1,6 +1,6 @@
 import uuid
 
-from style_rotation.v022.shadow_coverage import (
+from style_rotation.runtime.shadow_coverage import (
     ShadowCoverageInput,
     ShadowObservation,
     evaluate_shadow_coverage,

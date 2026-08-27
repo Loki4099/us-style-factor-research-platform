@@ -1,6 +1,6 @@
 from unittest.mock import patch
 
-from style_rotation.v022.release_control import (
+from style_rotation.runtime.release_control import (
     LocalDevelopmentReleaseControlService,
     ReleaseControlService,
     ReleaseControlStatus,

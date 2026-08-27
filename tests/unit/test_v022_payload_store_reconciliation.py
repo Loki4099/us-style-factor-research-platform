@@ -3,12 +3,12 @@ from __future__ import annotations
 import hashlib
 from pathlib import Path
 
-from style_rotation.v022.payload_runtime import LocalPayloadObjectStore
-from style_rotation.v022.payload_store_reconciliation import (
+from style_rotation.runtime.payload_runtime import LocalPayloadObjectStore
+from style_rotation.runtime.payload_store_reconciliation import (
     PayloadObjectRecord,
     reconcile_payload_stores,
 )
-from style_rotation.v022.suite_runtime_planner import (
+from style_rotation.runtime.suite_runtime_planner import (
     processing_runtime_environment_fingerprint,
 )
 

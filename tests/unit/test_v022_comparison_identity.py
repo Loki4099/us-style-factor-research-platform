@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from style_rotation.v022.comparison_identity import _classify_comparison
+from style_rotation.runtime.comparison_identity import _classify_comparison
 
 
 @pytest.mark.parametrize(

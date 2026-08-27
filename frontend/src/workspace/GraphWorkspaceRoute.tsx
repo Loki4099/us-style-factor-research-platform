@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 import { Outlet } from "react-router-dom";
 
 import { GraphWorkspacePage } from "../pages/GraphWorkspacePage";
-import { useV022ReleaseControl } from "../release/useV022ReleaseControl";
+import { useCurrentReleaseControl } from "../release/useCurrentReleaseControl";
 import { DEFAULT_WORKSPACE_EPOCH, GraphDraftProvider } from "./GraphDraftContext";
 
 export type GraphWorkspaceRouteView = "context" | 1 | 2 | 3 | "aggregation" | "strategy" | "launch";
@@ -10,7 +10,7 @@ export type GraphWorkspaceRouteView = "context" | 1 | 2 | 3 | "aggregation" | "s
 export default function GraphWorkspaceRoute() {
   const { i18n } = useTranslation();
   const chinese = (i18n.resolvedLanguage ?? "zh-CN") === "zh-CN";
-  const release = useV022ReleaseControl();
+  const release = useCurrentReleaseControl();
   if (release.isLoading) return <p role="status">{chinese ? "正在检查 v0.22 发布状态…" : "Checking v0.22 release state…"}</p>;
   if (release.error || release.data?.v022_explicit_creation_allowed !== true) {
     const maintenance = release.data?.state === "maintenance_read_only";

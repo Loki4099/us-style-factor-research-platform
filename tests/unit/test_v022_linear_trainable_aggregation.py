@@ -7,7 +7,7 @@ from decimal import Decimal
 
 import pytest
 
-from style_rotation.v022.linear_trainable_aggregation import (
+from style_rotation.runtime.linear_trainable_aggregation import (
     FittedFoldState,
     OofPredictionPoint,
     OrdinaryLeastSquaresAdapter,
@@ -15,7 +15,7 @@ from style_rotation.v022.linear_trainable_aggregation import (
     RidgeRegressionAdapter,
     run_strict_oof_predictions,
 )
-from style_rotation.v022.trainable_aggregation import (
+from style_rotation.runtime.trainable_aggregation import (
     FeatureSchema,
     FixedSessionTarget,
     TrainableAggregationError,

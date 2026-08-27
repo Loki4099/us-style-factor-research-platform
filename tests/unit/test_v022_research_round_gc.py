@@ -6,13 +6,15 @@ from typing import Any
 
 import pytest
 
-from style_rotation.cli import v022_research_round_gc
-from style_rotation.v022.payload_runtime import LocalPayloadObjectStore
-from style_rotation.v022.research_round_gc import (
+from style_rotation.cli import research_round_gc_worker
+from style_rotation.runtime.payload_runtime import LocalPayloadObjectStore
+from style_rotation.runtime.research_round_gc import (
     TERMINAL_GRAPH_WORK_STATUSES,
     _count_nonterminal_graph_work,
     _finalize_expired_released_graph_work,
 )
+
+v022_research_round_gc = research_round_gc_worker
 
 
 class _DisposableEngine:

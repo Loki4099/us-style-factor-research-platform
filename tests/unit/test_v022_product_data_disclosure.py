@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any, cast
 
-from style_rotation.v022.product_data_disclosure import _warning_codes
+from style_rotation.runtime.product_data_disclosure import _warning_codes
 
 
 def test_product_disclosure_freezes_free_source_warning_summary() -> None:

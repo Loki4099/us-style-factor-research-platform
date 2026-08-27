@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import inspect
 
-from style_rotation.v022.suite_result_evidence import SuiteResultEvidenceService
+from style_rotation.runtime.suite_result_evidence import SuiteResultEvidenceService
 
 
 def test_result_evidence_uses_plan_risk_context_for_simple_and_composed_graphs() -> None:

@@ -7,7 +7,7 @@ from pathlib import Path
 
 from sqlalchemy import create_engine
 
-from style_rotation.v022.green_baseline_gate import (
+from style_rotation.runtime.green_baseline_gate import (
     GreenBaselineGateService,
     GreenBaselineGateSpec,
 )

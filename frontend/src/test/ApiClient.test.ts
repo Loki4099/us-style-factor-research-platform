@@ -180,7 +180,7 @@ test("v0.23 Factor selection preview preserves ordered Packs and context policy"
   });
 
   expect(fetch).toHaveBeenCalledWith(
-    "/api/v2/v023/feature-packs/compile-preview",
+    "/api/v2/current/feature-packs/compile-preview",
     expect.any(Object),
   );
   expect(body).toEqual({

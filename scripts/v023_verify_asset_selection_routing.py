@@ -6,13 +6,13 @@ from pathlib import Path
 from typing import Any
 
 from sqlalchemy import text
-
-from style_rotation.config.settings import get_settings
-from style_rotation.persistence.session import create_postgres_engine
-from style_rotation.v022.workspace_context import (
+from style_rotation.runtime.workspace_context import (
     AssetSelectionRejected,
     GraphWorkspaceContextResolver,
 )
+
+from style_rotation.config.settings import get_settings
+from style_rotation.persistence.session import create_postgres_engine
 
 ROOT = Path(__file__).resolve().parents[1]
 ETF_MANIFEST = ROOT / "v0.23" / "manifests" / "us_etf_exact20_v1.json"

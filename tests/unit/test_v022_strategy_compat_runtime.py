@@ -6,11 +6,11 @@ from decimal import Decimal
 
 import pytest
 
-from style_rotation.v022.runtime_contract import (
+from style_rotation.runtime.runtime_contract import (
     V022RuntimeContractError,
     V022RuntimeDataError,
 )
-from style_rotation.v022.strategy_compat_runtime import (
+from style_rotation.runtime.strategy_compat_runtime import (
     RankedAsset,
     StrategyAssetInput,
     build_cross_section_topk_decision,

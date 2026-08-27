@@ -157,6 +157,534 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/current/asset-data-exports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Asset Data Export */
+        post: operations["create_asset_data_export_api_v2_current_asset_data_exports_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/current/asset-data-exports/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Asset Data Export */
+        post: operations["preview_asset_data_export_api_v2_current_asset_data_exports_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/current/asset-data-exports/{export_job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Asset Data Export Status */
+        get: operations["asset_data_export_status_api_v2_current_asset_data_exports__export_job_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/current/asset-data-exports/{export_job_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel Asset Data Export */
+        post: operations["cancel_asset_data_export_api_v2_current_asset_data_exports__export_job_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/current/asset-data-exports/{export_job_id}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Asset Data Export Download */
+        get: operations["asset_data_export_download_api_v2_current_asset_data_exports__export_job_id__download_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/current/data-refresh/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** V023 Data Refresh Status */
+        get: operations["v023_data_refresh_status_api_v2_current_data_refresh_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/current/experiment-results/{evidence_id}/promote-and-enroll": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Promote And Enroll V022 Product */
+        post: operations["promote_and_enroll_v022_product_api_v2_current_experiment_results__evidence_id__promote_and_enroll_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/current/experiment-results/{result_artifact_id}/factors/{definition_id}/processing-diagnostics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** V023 Processing Diagnostics */
+        get: operations["v023_processing_diagnostics_api_v2_current_experiment_results__result_artifact_id__factors__definition_id__processing_diagnostics_get"];
+        put?: never;
+        /** V023 Request Processing Diagnostics */
+        post: operations["v023_request_processing_diagnostics_api_v2_current_experiment_results__result_artifact_id__factors__definition_id__processing_diagnostics_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/current/experiments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** V022 Experiment Identities */
+        get: operations["v022_experiment_identities_api_v2_current_experiments_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/current/experiments/leaderboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** V022 Experiment Leaderboard */
+        get: operations["v022_experiment_leaderboard_api_v2_current_experiments_leaderboard_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/current/experiments/{evidence_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** V022 Experiment Identity */
+        get: operations["v022_experiment_identity_api_v2_current_experiments__evidence_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/current/experiments/{evidence_id}/promote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Promote V022 Product Candidate */
+        post: operations["promote_v022_product_candidate_api_v2_current_experiments__evidence_id__promote_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/current/experiments/{evidence_id}/series": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** V022 Experiment Series */
+        get: operations["v022_experiment_series_api_v2_current_experiments__evidence_id__series_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/current/factor-library": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** V023 Factor Library */
+        get: operations["v023_factor_library_api_v2_current_factor_library_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/current/factor-library/facets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** V023 Factor Library Facets */
+        get: operations["v023_factor_library_facets_api_v2_current_factor_library_facets_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/current/factor-library/{definition_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** V023 Factor Detail */
+        get: operations["v023_factor_detail_api_v2_current_factor_library__definition_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/current/factor-library/{definition_id}/construction": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** V023 Factor Construction */
+        get: operations["v023_factor_construction_api_v2_current_factor_library__definition_id__construction_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/current/factor-selections/closure-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** V023 Factor Closure Preview */
+        post: operations["v023_factor_closure_preview_api_v2_current_factor_selections_closure_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/current/feature-packs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** V023 Feature Packs */
+        get: operations["v023_feature_packs_api_v2_current_feature_packs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/current/feature-packs/compile-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** V023 Compile Feature Packs */
+        post: operations["v023_compile_feature_packs_api_v2_current_feature_packs_compile_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/current/operators": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** V023 Operators */
+        get: operations["v023_operators_api_v2_current_operators_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/current/operators/{operator_key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** V023 Operator Detail */
+        get: operations["v023_operator_detail_api_v2_current_operators__operator_key__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/current/processing-diagnostic-jobs/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** V023 Processing Diagnostic Job */
+        get: operations["v023_processing_diagnostic_job_api_v2_current_processing_diagnostic_jobs__job_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/current/processing-diagnostic-jobs/{job_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** V023 Cancel Processing Diagnostic Job */
+        post: operations["v023_cancel_processing_diagnostic_job_api_v2_current_processing_diagnostic_jobs__job_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/current/processing-diagnostic-jobs/{job_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** V023 Retry Processing Diagnostic Job */
+        post: operations["v023_retry_processing_diagnostic_job_api_v2_current_processing_diagnostic_jobs__job_id__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/current/processing-diagnostic-sets/{diagnostic_set_id}/export.zip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** V023 Processing Diagnostic Export */
+        get: operations["v023_processing_diagnostic_export_api_v2_current_processing_diagnostic_sets__diagnostic_set_id__export_zip_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/current/product-candidates/{execution_version_id}/enroll": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Enroll V022 Product Candidate */
+        post: operations["enroll_v022_product_candidate_api_v2_current_product_candidates__execution_version_id__enroll_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/current/products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** V022 Product Identities */
+        get: operations["v022_product_identities_api_v2_current_products_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/current/products/{enrollment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** V022 Product Identity */
+        get: operations["v022_product_identity_api_v2_current_products__enrollment_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/current/products/{enrollment_id}/lifecycle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Change V022 Product Lifecycle */
+        post: operations["change_v022_product_lifecycle_api_v2_current_products__enrollment_id__lifecycle_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/current/signal-views/compile-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** V023 Compile Signal View */
+        post: operations["v023_compile_signal_view_api_v2_current_signal_views_compile_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/data/overview": {
         parameters: {
             query?: never;
@@ -610,534 +1138,6 @@ export interface paths {
         get: operations["strategy_target_path_api_v2_strategies_targets__artifact_id__get"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v2/v022/asset-data-exports": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Create Asset Data Export */
-        post: operations["create_asset_data_export_api_v2_v022_asset_data_exports_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v2/v022/asset-data-exports/preview": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Preview Asset Data Export */
-        post: operations["preview_asset_data_export_api_v2_v022_asset_data_exports_preview_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v2/v022/asset-data-exports/{export_job_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Asset Data Export Status */
-        get: operations["asset_data_export_status_api_v2_v022_asset_data_exports__export_job_id__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v2/v022/asset-data-exports/{export_job_id}/cancel": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Cancel Asset Data Export */
-        post: operations["cancel_asset_data_export_api_v2_v022_asset_data_exports__export_job_id__cancel_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v2/v022/asset-data-exports/{export_job_id}/download": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Asset Data Export Download */
-        get: operations["asset_data_export_download_api_v2_v022_asset_data_exports__export_job_id__download_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v2/v022/experiment-results/{evidence_id}/promote-and-enroll": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Promote And Enroll V022 Product */
-        post: operations["promote_and_enroll_v022_product_api_v2_v022_experiment_results__evidence_id__promote_and_enroll_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v2/v022/experiments": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** V022 Experiment Identities */
-        get: operations["v022_experiment_identities_api_v2_v022_experiments_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v2/v022/experiments/leaderboard": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** V022 Experiment Leaderboard */
-        get: operations["v022_experiment_leaderboard_api_v2_v022_experiments_leaderboard_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v2/v022/experiments/{evidence_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** V022 Experiment Identity */
-        get: operations["v022_experiment_identity_api_v2_v022_experiments__evidence_id__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v2/v022/experiments/{evidence_id}/promote": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Promote V022 Product Candidate */
-        post: operations["promote_v022_product_candidate_api_v2_v022_experiments__evidence_id__promote_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v2/v022/experiments/{evidence_id}/series": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** V022 Experiment Series */
-        get: operations["v022_experiment_series_api_v2_v022_experiments__evidence_id__series_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v2/v022/product-candidates/{execution_version_id}/enroll": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Enroll V022 Product Candidate */
-        post: operations["enroll_v022_product_candidate_api_v2_v022_product_candidates__execution_version_id__enroll_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v2/v022/products": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** V022 Product Identities */
-        get: operations["v022_product_identities_api_v2_v022_products_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v2/v022/products/{enrollment_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** V022 Product Identity */
-        get: operations["v022_product_identity_api_v2_v022_products__enrollment_id__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v2/v022/products/{enrollment_id}/lifecycle": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Change V022 Product Lifecycle */
-        post: operations["change_v022_product_lifecycle_api_v2_v022_products__enrollment_id__lifecycle_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v2/v023/data-refresh/status": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** V023 Data Refresh Status */
-        get: operations["v023_data_refresh_status_api_v2_v023_data_refresh_status_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v2/v023/experiment-results/{result_artifact_id}/factors/{definition_id}/processing-diagnostics": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** V023 Processing Diagnostics */
-        get: operations["v023_processing_diagnostics_api_v2_v023_experiment_results__result_artifact_id__factors__definition_id__processing_diagnostics_get"];
-        put?: never;
-        /** V023 Request Processing Diagnostics */
-        post: operations["v023_request_processing_diagnostics_api_v2_v023_experiment_results__result_artifact_id__factors__definition_id__processing_diagnostics_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v2/v023/factor-library": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** V023 Factor Library */
-        get: operations["v023_factor_library_api_v2_v023_factor_library_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v2/v023/factor-library/facets": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** V023 Factor Library Facets */
-        get: operations["v023_factor_library_facets_api_v2_v023_factor_library_facets_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v2/v023/factor-library/{definition_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** V023 Factor Detail */
-        get: operations["v023_factor_detail_api_v2_v023_factor_library__definition_id__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v2/v023/factor-library/{definition_id}/construction": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** V023 Factor Construction */
-        get: operations["v023_factor_construction_api_v2_v023_factor_library__definition_id__construction_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v2/v023/factor-selections/closure-preview": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** V023 Factor Closure Preview */
-        post: operations["v023_factor_closure_preview_api_v2_v023_factor_selections_closure_preview_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v2/v023/feature-packs": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** V023 Feature Packs */
-        get: operations["v023_feature_packs_api_v2_v023_feature_packs_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v2/v023/feature-packs/compile-preview": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** V023 Compile Feature Packs */
-        post: operations["v023_compile_feature_packs_api_v2_v023_feature_packs_compile_preview_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v2/v023/operators": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** V023 Operators */
-        get: operations["v023_operators_api_v2_v023_operators_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v2/v023/operators/{operator_key}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** V023 Operator Detail */
-        get: operations["v023_operator_detail_api_v2_v023_operators__operator_key__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v2/v023/processing-diagnostic-jobs/{job_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** V023 Processing Diagnostic Job */
-        get: operations["v023_processing_diagnostic_job_api_v2_v023_processing_diagnostic_jobs__job_id__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v2/v023/processing-diagnostic-jobs/{job_id}/cancel": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** V023 Cancel Processing Diagnostic Job */
-        post: operations["v023_cancel_processing_diagnostic_job_api_v2_v023_processing_diagnostic_jobs__job_id__cancel_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v2/v023/processing-diagnostic-jobs/{job_id}/retry": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** V023 Retry Processing Diagnostic Job */
-        post: operations["v023_retry_processing_diagnostic_job_api_v2_v023_processing_diagnostic_jobs__job_id__retry_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v2/v023/processing-diagnostic-sets/{diagnostic_set_id}/export.zip": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** V023 Processing Diagnostic Export */
-        get: operations["v023_processing_diagnostic_export_api_v2_v023_processing_diagnostic_sets__diagnostic_set_id__export_zip_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v2/v023/signal-views/compile-preview": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** V023 Compile Signal View */
-        post: operations["v023_compile_signal_view_api_v2_v023_signal_views_compile_preview_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2282,6 +2282,980 @@ export interface components {
              * @enum {string}
              */
             transform: "cs_zscore";
+        };
+        /** CurrentDecisionSessionInput */
+        CurrentDecisionSessionInput: {
+            /**
+             * Decision Cutoff At
+             * Format: date-time
+             */
+            decision_cutoff_at: string;
+            /**
+             * Session Date
+             * Format: date
+             */
+            session_date: string;
+        };
+        /** CurrentExperimentComparisonContext */
+        CurrentExperimentComparisonContext: {
+            /**
+             * Benchmark Key
+             * @constant
+             */
+            benchmark_key: "spy";
+            /** Cohort Key */
+            cohort_key: string;
+            /** Cost Bps Per Side */
+            cost_bps_per_side: string;
+            /** Evaluation Cohort Fingerprint */
+            evaluation_cohort_fingerprint: string;
+            /**
+             * Evaluation Cohort Version Id
+             * Format: uuid
+             */
+            evaluation_cohort_version_id: string;
+            /**
+             * Evaluation End
+             * Format: date
+             */
+            evaluation_end: string;
+            /**
+             * Evaluation Start
+             * Format: date
+             */
+            evaluation_start: string;
+            /** Execution Delay Sessions */
+            execution_delay_sessions: number;
+            /**
+             * Frequency
+             * @enum {string}
+             */
+            frequency: "weekly" | "monthly";
+            /** Price Semantics */
+            price_semantics: string;
+            /**
+             * Warmup Start
+             * Format: date
+             */
+            warmup_start: string;
+        };
+        /** CurrentExperimentIdentityCatalogResponse */
+        CurrentExperimentIdentityCatalogResponse: {
+            context: components["schemas"]["ApiContext"];
+            /** Items */
+            items: components["schemas"]["CurrentExperimentIdentityItem"][];
+            quality: components["schemas"]["QualitySummary"];
+        };
+        /** CurrentExperimentIdentityDetailResponse */
+        CurrentExperimentIdentityDetailResponse: {
+            comparison_context: components["schemas"]["CurrentExperimentComparisonContext"] | null;
+            /** Comparisons */
+            comparisons: {
+                [key: string]: unknown;
+            }[];
+            /** Configuration */
+            configuration: {
+                [key: string]: unknown;
+            };
+            /** Configuration Fingerprint */
+            configuration_fingerprint: string;
+            /**
+             * Configuration Snapshot Id
+             * Format: uuid
+             */
+            configuration_snapshot_id: string;
+            context: components["schemas"]["ApiContext"];
+            /** Core Metrics */
+            core_metrics: {
+                [key: string]: string | null;
+            };
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Display */
+            display: {
+                [key: string]: unknown;
+            };
+            /**
+             * Effective End
+             * Format: date
+             */
+            effective_end: string;
+            /**
+             * Effective Start
+             * Format: date
+             */
+            effective_start: string;
+            /** Evidence */
+            evidence: {
+                [key: string]: unknown;
+            };
+            /**
+             * Evidence Artifact Id
+             * Format: uuid
+             */
+            evidence_artifact_id: string;
+            /** Evidence Class */
+            evidence_class: string;
+            /** Evidence Quality */
+            evidence_quality: {
+                [key: string]: unknown;
+            };
+            /** Matched Baselines */
+            matched_baselines: {
+                [key: string]: unknown;
+            }[];
+            /** Metrics */
+            metrics: {
+                [key: string]: unknown;
+            };
+            /** Outcome */
+            outcome: string;
+            /** Product */
+            product: {
+                [key: string]: unknown;
+            };
+            quality: components["schemas"]["QualitySummary"];
+            /** Quality Status */
+            quality_status: string;
+            /**
+             * Result Artifact Id
+             * Format: uuid
+             */
+            result_artifact_id: string;
+            /**
+             * Result Evidence Snapshot Id
+             * Format: uuid
+             */
+            result_evidence_snapshot_id: string;
+        };
+        /** CurrentExperimentIdentityItem */
+        CurrentExperimentIdentityItem: {
+            /** Configuration */
+            configuration: {
+                [key: string]: unknown;
+            };
+            /** Configuration Fingerprint */
+            configuration_fingerprint: string;
+            /**
+             * Configuration Snapshot Id
+             * Format: uuid
+             */
+            configuration_snapshot_id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Display */
+            display: {
+                [key: string]: unknown;
+            };
+            /**
+             * Evidence Artifact Id
+             * Format: uuid
+             */
+            evidence_artifact_id: string;
+            /** Evidence Class */
+            evidence_class: string;
+            /**
+             * Result Artifact Id
+             * Format: uuid
+             */
+            result_artifact_id: string;
+            /**
+             * Result Evidence Snapshot Id
+             * Format: uuid
+             */
+            result_evidence_snapshot_id: string;
+        };
+        /** CurrentExperimentLeaderboardResponse */
+        CurrentExperimentLeaderboardResponse: {
+            /** Available Frequencies */
+            available_frequencies: ("weekly" | "monthly")[];
+            comparison_context: components["schemas"]["CurrentLeaderboardContext"];
+            context: components["schemas"]["ApiContext"];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            quality: components["schemas"]["QualitySummary"];
+            /** Rows */
+            rows: components["schemas"]["CurrentLeaderboardRow"][];
+            /**
+             * Sort
+             * @enum {string}
+             */
+            sort: "sharpe_ratio" | "cagr" | "cagr_spread" | "maximum_drawdown";
+            /** Total */
+            total: number;
+        };
+        /** CurrentExperimentSeriesPoint */
+        CurrentExperimentSeriesPoint: {
+            /** Benchmark Nav */
+            benchmark_nav: string;
+            /** Drawdown */
+            drawdown: string;
+            /** Excess Nav */
+            excess_nav: string;
+            /**
+             * Session Date
+             * Format: date
+             */
+            session_date: string;
+            /** Strategy Nav */
+            strategy_nav: string;
+        };
+        /** CurrentExperimentSeriesResponse */
+        CurrentExperimentSeriesResponse: {
+            context: components["schemas"]["ApiContext"];
+            /**
+             * Effective End
+             * Format: date
+             */
+            effective_end: string;
+            /**
+             * Effective Start
+             * Format: date
+             */
+            effective_start: string;
+            /** Points */
+            points: components["schemas"]["CurrentExperimentSeriesPoint"][];
+            quality: components["schemas"]["QualitySummary"];
+            /**
+             * Result Evidence Snapshot Id
+             * Format: uuid
+             */
+            result_evidence_snapshot_id: string;
+            /** Returned Points */
+            returned_points: number;
+            /** Total Points */
+            total_points: number;
+        };
+        /** CurrentLeaderboardContext */
+        CurrentLeaderboardContext: {
+            /**
+             * Benchmark Key
+             * @constant
+             */
+            benchmark_key: "spy";
+            /** Cohort Key */
+            cohort_key: string;
+            /** Cost Bps Per Side */
+            cost_bps_per_side: string;
+            /** Evaluation Cohort Fingerprint */
+            evaluation_cohort_fingerprint: string;
+            /**
+             * Evaluation Cohort Version Id
+             * Format: uuid
+             */
+            evaluation_cohort_version_id: string;
+            /**
+             * Evaluation End
+             * Format: date
+             */
+            evaluation_end: string;
+            /**
+             * Evaluation Start
+             * Format: date
+             */
+            evaluation_start: string;
+            /** Execution Delay Sessions */
+            execution_delay_sessions: number;
+            /**
+             * Frequency
+             * @enum {string}
+             */
+            frequency: "weekly" | "monthly";
+            /** Member Count */
+            member_count: number;
+            /** Price Semantics */
+            price_semantics: string;
+            /**
+             * Ranking Cohort Artifact Id
+             * Format: uuid
+             */
+            ranking_cohort_artifact_id: string;
+            /**
+             * Ranking Cohort Release Id
+             * Format: uuid
+             */
+            ranking_cohort_release_id: string;
+            /** Ranking Version Number */
+            ranking_version_number: number;
+            /**
+             * Warmup Start
+             * Format: date
+             */
+            warmup_start: string;
+        };
+        /** CurrentLeaderboardRow */
+        CurrentLeaderboardRow: {
+            /** Benchmark Cagr */
+            benchmark_cagr: string;
+            /** Cagr */
+            cagr: string;
+            /** Cagr Spread */
+            cagr_spread: string;
+            /** Configuration */
+            configuration: {
+                [key: string]: unknown;
+            };
+            /** Configuration Fingerprint */
+            configuration_fingerprint: string;
+            /**
+             * Configuration Snapshot Id
+             * Format: uuid
+             */
+            configuration_snapshot_id: string;
+            /** Display */
+            display: {
+                [key: string]: unknown;
+            };
+            /** Execution Version Id */
+            execution_version_id: string | null;
+            /** Maximum Drawdown */
+            maximum_drawdown: string;
+            /** Product Candidate */
+            product_candidate: boolean;
+            /** Product Definition Id */
+            product_definition_id: string | null;
+            /** Product Enrollment Id */
+            product_enrollment_id: string | null;
+            /** Rank */
+            rank: number;
+            /**
+             * Result Artifact Id
+             * Format: uuid
+             */
+            result_artifact_id: string;
+            /**
+             * Result Evidence Snapshot Id
+             * Format: uuid
+             */
+            result_evidence_snapshot_id: string;
+            /** Sharpe Ratio */
+            sharpe_ratio: string;
+        };
+        /** CurrentProductCandidateRequest */
+        CurrentProductCandidateRequest: {
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /**
+             * Idempotency Key
+             * Format: uuid
+             */
+            idempotency_key: string;
+            /** Name */
+            name: string;
+            /** Product Key */
+            product_key: string;
+            /** Researcher Id */
+            researcher_id: string;
+            /**
+             * Version Number
+             * @default 1
+             */
+            version_number: number;
+        };
+        /** CurrentProductCandidateResponse */
+        CurrentProductCandidateResponse: {
+            context: components["schemas"]["ApiContext"];
+            /**
+             * Execution Version Artifact Id
+             * Format: uuid
+             */
+            execution_version_artifact_id: string;
+            /**
+             * Execution Version Id
+             * Format: uuid
+             */
+            execution_version_id: string;
+            /**
+             * Lifecycle
+             * @constant
+             */
+            lifecycle: "candidate";
+            /**
+             * Monitoring Policy Version Artifact Id
+             * Format: uuid
+             */
+            monitoring_policy_version_artifact_id: string;
+            /**
+             * Monitoring Policy Version Id
+             * Format: uuid
+             */
+            monitoring_policy_version_id: string;
+            /**
+             * Product Definition Artifact Id
+             * Format: uuid
+             */
+            product_definition_artifact_id: string;
+            /**
+             * Product Definition Id
+             * Format: uuid
+             */
+            product_definition_id: string;
+            /**
+             * Qualification Version Artifact Id
+             * Format: uuid
+             */
+            qualification_version_artifact_id: string;
+            /**
+             * Qualification Version Id
+             * Format: uuid
+             */
+            qualification_version_id: string;
+            quality: components["schemas"]["QualitySummary"];
+            /**
+             * Result Evidence Snapshot Id
+             * Format: uuid
+             */
+            result_evidence_snapshot_id: string;
+            /** Reused */
+            reused: boolean;
+            /** Version Number */
+            version_number: number;
+        };
+        /** CurrentProductEnrollmentRequest */
+        CurrentProductEnrollmentRequest: {
+            /**
+             * Activation Effective At
+             * Format: date-time
+             */
+            activation_effective_at: string;
+            /**
+             * Frequency
+             * @enum {string}
+             */
+            frequency: "weekly" | "monthly";
+            /**
+             * Idempotency Key
+             * Format: uuid
+             */
+            idempotency_key: string;
+            /**
+             * Monitoring Policy Version Id
+             * Format: uuid
+             */
+            monitoring_policy_version_id: string;
+            /**
+             * Oos Anchor Cutoff At
+             * Format: date-time
+             */
+            oos_anchor_cutoff_at: string;
+            /**
+             * Qualification Version Id
+             * Format: uuid
+             */
+            qualification_version_id: string;
+            /** Researcher Id */
+            researcher_id: string;
+            /** Schedule Key */
+            schedule_key: string;
+            /**
+             * Schedule Version Number
+             * @default 1
+             */
+            schedule_version_number: number;
+            /** Sessions */
+            sessions: components["schemas"]["CurrentDecisionSessionInput"][];
+        };
+        /** CurrentProductEnrollmentResponse */
+        CurrentProductEnrollmentResponse: {
+            context: components["schemas"]["ApiContext"];
+            /**
+             * Decision Schedule Artifact Id
+             * Format: uuid
+             */
+            decision_schedule_artifact_id: string;
+            /**
+             * Decision Schedule Version Id
+             * Format: uuid
+             */
+            decision_schedule_version_id: string;
+            /**
+             * Enrollment Artifact Id
+             * Format: uuid
+             */
+            enrollment_artifact_id: string;
+            /**
+             * First Eligible Decision Session Id
+             * Format: uuid
+             */
+            first_eligible_decision_session_id: string;
+            /**
+             * Lifecycle
+             * @constant
+             */
+            lifecycle: "active";
+            /**
+             * Product Enrollment Id
+             * Format: uuid
+             */
+            product_enrollment_id: string;
+            quality: components["schemas"]["QualitySummary"];
+            /** Reused */
+            reused: boolean;
+        };
+        /** CurrentProductIdentityCatalogResponse */
+        CurrentProductIdentityCatalogResponse: {
+            context: components["schemas"]["ApiContext"];
+            /** Items */
+            items: components["schemas"]["CurrentProductIdentityItem"][];
+            quality: components["schemas"]["QualitySummary"];
+        };
+        /** CurrentProductIdentityDetailResponse */
+        CurrentProductIdentityDetailResponse: {
+            /**
+             * Activation Effective At
+             * Format: date-time
+             */
+            activation_effective_at: string;
+            /** Active Ensemble State */
+            active_ensemble_state?: {
+                [key: string]: unknown;
+            } | null;
+            /** Allowed Lifecycle Targets */
+            allowed_lifecycle_targets: ("active" | "suspended" | "retired" | "invalidated")[];
+            /** Completed Decision Count */
+            completed_decision_count: number;
+            /** Configuration */
+            configuration: {
+                [key: string]: unknown;
+            };
+            /** Configuration Fingerprint */
+            configuration_fingerprint: string;
+            /**
+             * Configuration Snapshot Id
+             * Format: uuid
+             */
+            configuration_snapshot_id: string;
+            context: components["schemas"]["ApiContext"];
+            /** Current Pricing */
+            current_pricing?: {
+                [key: string]: unknown;
+            } | null;
+            /** Data Disclosure */
+            data_disclosure: {
+                [key: string]: unknown;
+            };
+            /** Decision Count */
+            decision_count: number;
+            /**
+             * Decision Pipeline State
+             * @enum {string}
+             */
+            decision_pipeline_state: "inactive" | "scheduled" | "waiting_for_input" | "input_prepared" | "runtime_published" | "schedule_complete";
+            /** Decisions */
+            decisions: {
+                [key: string]: unknown;
+            }[];
+            /** Display */
+            display: {
+                [key: string]: unknown;
+            };
+            /**
+             * Enrollment Artifact Id
+             * Format: uuid
+             */
+            enrollment_artifact_id: string;
+            /** Execution Fingerprint */
+            execution_fingerprint: string;
+            /** Execution Version Number */
+            execution_version_number: number;
+            /**
+             * First Eligible Decision Session
+             * Format: date
+             */
+            first_eligible_decision_session: string;
+            /**
+             * First Eligible Decision Session Id
+             * Format: uuid
+             */
+            first_eligible_decision_session_id: string;
+            /**
+             * Frequency
+             * @enum {string}
+             */
+            frequency: "weekly" | "monthly";
+            /** Health */
+            health: string;
+            /** Latest Decision */
+            latest_decision: {
+                [key: string]: unknown;
+            } | null;
+            /** Latest Decision Session */
+            latest_decision_session: string | null;
+            /** Latest Decision Status */
+            latest_decision_status: ("completed" | "missing") | null;
+            /** Lifecycle */
+            lifecycle: string;
+            /** Lifecycle Events */
+            lifecycle_events: {
+                [key: string]: unknown;
+            }[];
+            /** Missing Decision Count */
+            missing_decision_count: number;
+            /** Monitoring Policy */
+            monitoring_policy: {
+                [key: string]: unknown;
+            };
+            /** Monitoring Snapshots */
+            monitoring_snapshots: {
+                [key: string]: unknown;
+            }[];
+            /** Name */
+            name: string;
+            /** Next Lifecycle Sequence */
+            next_lifecycle_sequence: number;
+            /** Next Pending Decision Cutoff At */
+            next_pending_decision_cutoff_at: string | null;
+            /** Next Pending Decision Session */
+            next_pending_decision_session: string | null;
+            /** Next Product Input Available At */
+            next_product_input_available_at: string | null;
+            /** Next Product Input Snapshot Id */
+            next_product_input_snapshot_id: string | null;
+            /** Next Product Runtime Execution Id */
+            next_product_runtime_execution_id: string | null;
+            /**
+             * Oos Anchor Cutoff At
+             * Format: date-time
+             */
+            oos_anchor_cutoff_at: string;
+            /** Product Data Disclosure Fingerprint */
+            product_data_disclosure_fingerprint: string | null;
+            /** Product Data Disclosure Id */
+            product_data_disclosure_id: string | null;
+            /** Product Eligibility */
+            product_eligibility: ("eligible" | "eligible_with_warnings") | null;
+            /**
+             * Product Enrollment Id
+             * Format: uuid
+             */
+            product_enrollment_id: string;
+            /** Product Key */
+            product_key: string;
+            /** Qualification */
+            qualification: {
+                [key: string]: unknown;
+            };
+            quality: components["schemas"]["QualitySummary"];
+            /**
+             * Source Result Evidence Snapshot Id
+             * Format: uuid
+             */
+            source_result_evidence_snapshot_id: string;
+            /** Warning Codes */
+            warning_codes: string[];
+        };
+        /** CurrentProductIdentityItem */
+        CurrentProductIdentityItem: {
+            /**
+             * Activation Effective At
+             * Format: date-time
+             */
+            activation_effective_at: string;
+            /** Completed Decision Count */
+            completed_decision_count: number;
+            /** Configuration */
+            configuration: {
+                [key: string]: unknown;
+            };
+            /** Configuration Fingerprint */
+            configuration_fingerprint: string;
+            /**
+             * Configuration Snapshot Id
+             * Format: uuid
+             */
+            configuration_snapshot_id: string;
+            /** Decision Count */
+            decision_count: number;
+            /**
+             * Decision Pipeline State
+             * @enum {string}
+             */
+            decision_pipeline_state: "inactive" | "scheduled" | "waiting_for_input" | "input_prepared" | "runtime_published" | "schedule_complete";
+            /** Display */
+            display: {
+                [key: string]: unknown;
+            };
+            /**
+             * Enrollment Artifact Id
+             * Format: uuid
+             */
+            enrollment_artifact_id: string;
+            /** Execution Fingerprint */
+            execution_fingerprint: string;
+            /** Execution Version Number */
+            execution_version_number: number;
+            /**
+             * First Eligible Decision Session
+             * Format: date
+             */
+            first_eligible_decision_session: string;
+            /**
+             * First Eligible Decision Session Id
+             * Format: uuid
+             */
+            first_eligible_decision_session_id: string;
+            /**
+             * Frequency
+             * @enum {string}
+             */
+            frequency: "weekly" | "monthly";
+            /** Health */
+            health: string;
+            /** Latest Decision Session */
+            latest_decision_session: string | null;
+            /** Latest Decision Status */
+            latest_decision_status: ("completed" | "missing") | null;
+            /** Lifecycle */
+            lifecycle: string;
+            /** Missing Decision Count */
+            missing_decision_count: number;
+            /** Name */
+            name: string;
+            /** Next Pending Decision Cutoff At */
+            next_pending_decision_cutoff_at: string | null;
+            /** Next Pending Decision Session */
+            next_pending_decision_session: string | null;
+            /** Next Product Input Available At */
+            next_product_input_available_at: string | null;
+            /** Next Product Input Snapshot Id */
+            next_product_input_snapshot_id: string | null;
+            /** Next Product Runtime Execution Id */
+            next_product_runtime_execution_id: string | null;
+            /**
+             * Oos Anchor Cutoff At
+             * Format: date-time
+             */
+            oos_anchor_cutoff_at: string;
+            /** Product Data Disclosure Fingerprint */
+            product_data_disclosure_fingerprint: string | null;
+            /** Product Data Disclosure Id */
+            product_data_disclosure_id: string | null;
+            /** Product Eligibility */
+            product_eligibility: ("eligible" | "eligible_with_warnings") | null;
+            /**
+             * Product Enrollment Id
+             * Format: uuid
+             */
+            product_enrollment_id: string;
+            /** Product Key */
+            product_key: string;
+            /**
+             * Source Result Evidence Snapshot Id
+             * Format: uuid
+             */
+            source_result_evidence_snapshot_id: string;
+            /** Warning Codes */
+            warning_codes: string[];
+        };
+        /** CurrentProductLifecycleRequest */
+        CurrentProductLifecycleRequest: {
+            /**
+             * Effective At
+             * Format: date-time
+             */
+            effective_at: string;
+            /** Expected Sequence */
+            expected_sequence: number;
+            /**
+             * Idempotency Key
+             * Format: uuid
+             */
+            idempotency_key: string;
+            /** Reason */
+            reason: string;
+            /** Reason Code */
+            reason_code: string;
+            /**
+             * Requested At
+             * Format: date-time
+             */
+            requested_at: string;
+            /** Researcher Id */
+            researcher_id: string;
+            /**
+             * Target
+             * @enum {string}
+             */
+            target: "active" | "suspended" | "retired" | "invalidated";
+        };
+        /** CurrentProductLifecycleResponse */
+        CurrentProductLifecycleResponse: {
+            /**
+             * Artifact Id
+             * Format: uuid
+             */
+            artifact_id: string;
+            context: components["schemas"]["ApiContext"];
+            /**
+             * Enrollment Lifecycle Event Id
+             * Format: uuid
+             */
+            enrollment_lifecycle_event_id: string;
+            /** Event Fingerprint */
+            event_fingerprint: string;
+            /** From Lifecycle */
+            from_lifecycle: string;
+            /**
+             * Product Enrollment Id
+             * Format: uuid
+             */
+            product_enrollment_id: string;
+            quality: components["schemas"]["QualitySummary"];
+            /** Reused */
+            reused: boolean;
+            /** Sequence Number */
+            sequence_number: number;
+            /** To Lifecycle */
+            to_lifecycle: string;
+        };
+        /** CurrentProductPromotionResponse */
+        CurrentProductPromotionResponse: {
+            context: components["schemas"]["ApiContext"];
+            /**
+             * Decision Schedule Artifact Id
+             * Format: uuid
+             */
+            decision_schedule_artifact_id: string;
+            /**
+             * Decision Schedule Version Id
+             * Format: uuid
+             */
+            decision_schedule_version_id: string;
+            /**
+             * Enrollment Artifact Id
+             * Format: uuid
+             */
+            enrollment_artifact_id: string;
+            /**
+             * Execution Version Artifact Id
+             * Format: uuid
+             */
+            execution_version_artifact_id: string;
+            /**
+             * Execution Version Id
+             * Format: uuid
+             */
+            execution_version_id: string;
+            /**
+             * First Eligible Decision Session Id
+             * Format: uuid
+             */
+            first_eligible_decision_session_id: string;
+            /**
+             * Lifecycle
+             * @constant
+             */
+            lifecycle: "active";
+            /**
+             * Monitoring Policy Version Artifact Id
+             * Format: uuid
+             */
+            monitoring_policy_version_artifact_id: string;
+            /**
+             * Monitoring Policy Version Id
+             * Format: uuid
+             */
+            monitoring_policy_version_id: string;
+            /**
+             * Product Data Disclosure Artifact Id
+             * Format: uuid
+             */
+            product_data_disclosure_artifact_id: string;
+            /** Product Data Disclosure Fingerprint */
+            product_data_disclosure_fingerprint: string;
+            /**
+             * Product Data Disclosure Id
+             * Format: uuid
+             */
+            product_data_disclosure_id: string;
+            /**
+             * Product Definition Artifact Id
+             * Format: uuid
+             */
+            product_definition_artifact_id: string;
+            /**
+             * Product Definition Id
+             * Format: uuid
+             */
+            product_definition_id: string;
+            /**
+             * Product Eligibility
+             * @enum {string}
+             */
+            product_eligibility: "eligible" | "eligible_with_warnings";
+            /**
+             * Product Enrollment Id
+             * Format: uuid
+             */
+            product_enrollment_id: string;
+            /** Product Ensemble State Artifact Id */
+            product_ensemble_state_artifact_id?: string | null;
+            /** Product Ensemble State Fingerprint */
+            product_ensemble_state_fingerprint?: string | null;
+            /** Product Ensemble State Id */
+            product_ensemble_state_id?: string | null;
+            /**
+             * Qualification Version Artifact Id
+             * Format: uuid
+             */
+            qualification_version_artifact_id: string;
+            /**
+             * Qualification Version Id
+             * Format: uuid
+             */
+            qualification_version_id: string;
+            quality: components["schemas"]["QualitySummary"];
+            /**
+             * Result Evidence Snapshot Id
+             * Format: uuid
+             */
+            result_evidence_snapshot_id: string;
+            /** Reused */
+            reused: boolean;
+            /** Version Number */
+            version_number: number;
+            /** Warning Codes */
+            warning_codes: string[];
+        };
+        /** CurrentReleaseControlResponse */
+        CurrentReleaseControlResponse: {
+            context: components["schemas"]["ApiContext"];
+            /**
+             * Default Contract
+             * @enum {string}
+             */
+            default_contract: "v0.21" | "v0.22";
+            /** Maintenance Read Only */
+            maintenance_read_only: boolean;
+            quality: components["schemas"]["QualitySummary"];
+            /** Shadow Runtime Allowed */
+            shadow_runtime_allowed: boolean;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "hidden" | "shadow" | "explicit_eligible" | "default" | "maintenance_read_only";
+            /** Transition Artifact Id */
+            transition_artifact_id: string | null;
+            /** Transition Sequence */
+            transition_sequence: number;
+            /** V021 Research Creation Allowed */
+            v021_research_creation_allowed: boolean;
+            /** V022 Explicit Creation Allowed */
+            v022_explicit_creation_allowed: boolean;
+            /** Workspace Compatibility Epoch */
+            workspace_compatibility_epoch?: string;
         };
         /** CurrentResearchDraftIntent */
         CurrentResearchDraftIntent: {
@@ -6886,980 +7860,6 @@ export interface components {
              */
             true_score: number;
         };
-        /** V022DecisionSessionInput */
-        V022DecisionSessionInput: {
-            /**
-             * Decision Cutoff At
-             * Format: date-time
-             */
-            decision_cutoff_at: string;
-            /**
-             * Session Date
-             * Format: date
-             */
-            session_date: string;
-        };
-        /** V022ExperimentComparisonContext */
-        V022ExperimentComparisonContext: {
-            /**
-             * Benchmark Key
-             * @constant
-             */
-            benchmark_key: "spy";
-            /** Cohort Key */
-            cohort_key: string;
-            /** Cost Bps Per Side */
-            cost_bps_per_side: string;
-            /** Evaluation Cohort Fingerprint */
-            evaluation_cohort_fingerprint: string;
-            /**
-             * Evaluation Cohort Version Id
-             * Format: uuid
-             */
-            evaluation_cohort_version_id: string;
-            /**
-             * Evaluation End
-             * Format: date
-             */
-            evaluation_end: string;
-            /**
-             * Evaluation Start
-             * Format: date
-             */
-            evaluation_start: string;
-            /** Execution Delay Sessions */
-            execution_delay_sessions: number;
-            /**
-             * Frequency
-             * @enum {string}
-             */
-            frequency: "weekly" | "monthly";
-            /** Price Semantics */
-            price_semantics: string;
-            /**
-             * Warmup Start
-             * Format: date
-             */
-            warmup_start: string;
-        };
-        /** V022ExperimentIdentityCatalogResponse */
-        V022ExperimentIdentityCatalogResponse: {
-            context: components["schemas"]["ApiContext"];
-            /** Items */
-            items: components["schemas"]["V022ExperimentIdentityItem"][];
-            quality: components["schemas"]["QualitySummary"];
-        };
-        /** V022ExperimentIdentityDetailResponse */
-        V022ExperimentIdentityDetailResponse: {
-            comparison_context: components["schemas"]["V022ExperimentComparisonContext"] | null;
-            /** Comparisons */
-            comparisons: {
-                [key: string]: unknown;
-            }[];
-            /** Configuration */
-            configuration: {
-                [key: string]: unknown;
-            };
-            /** Configuration Fingerprint */
-            configuration_fingerprint: string;
-            /**
-             * Configuration Snapshot Id
-             * Format: uuid
-             */
-            configuration_snapshot_id: string;
-            context: components["schemas"]["ApiContext"];
-            /** Core Metrics */
-            core_metrics: {
-                [key: string]: string | null;
-            };
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            /** Display */
-            display: {
-                [key: string]: unknown;
-            };
-            /**
-             * Effective End
-             * Format: date
-             */
-            effective_end: string;
-            /**
-             * Effective Start
-             * Format: date
-             */
-            effective_start: string;
-            /** Evidence */
-            evidence: {
-                [key: string]: unknown;
-            };
-            /**
-             * Evidence Artifact Id
-             * Format: uuid
-             */
-            evidence_artifact_id: string;
-            /** Evidence Class */
-            evidence_class: string;
-            /** Evidence Quality */
-            evidence_quality: {
-                [key: string]: unknown;
-            };
-            /** Matched Baselines */
-            matched_baselines: {
-                [key: string]: unknown;
-            }[];
-            /** Metrics */
-            metrics: {
-                [key: string]: unknown;
-            };
-            /** Outcome */
-            outcome: string;
-            /** Product */
-            product: {
-                [key: string]: unknown;
-            };
-            quality: components["schemas"]["QualitySummary"];
-            /** Quality Status */
-            quality_status: string;
-            /**
-             * Result Artifact Id
-             * Format: uuid
-             */
-            result_artifact_id: string;
-            /**
-             * Result Evidence Snapshot Id
-             * Format: uuid
-             */
-            result_evidence_snapshot_id: string;
-        };
-        /** V022ExperimentIdentityItem */
-        V022ExperimentIdentityItem: {
-            /** Configuration */
-            configuration: {
-                [key: string]: unknown;
-            };
-            /** Configuration Fingerprint */
-            configuration_fingerprint: string;
-            /**
-             * Configuration Snapshot Id
-             * Format: uuid
-             */
-            configuration_snapshot_id: string;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            /** Display */
-            display: {
-                [key: string]: unknown;
-            };
-            /**
-             * Evidence Artifact Id
-             * Format: uuid
-             */
-            evidence_artifact_id: string;
-            /** Evidence Class */
-            evidence_class: string;
-            /**
-             * Result Artifact Id
-             * Format: uuid
-             */
-            result_artifact_id: string;
-            /**
-             * Result Evidence Snapshot Id
-             * Format: uuid
-             */
-            result_evidence_snapshot_id: string;
-        };
-        /** V022ExperimentLeaderboardResponse */
-        V022ExperimentLeaderboardResponse: {
-            /** Available Frequencies */
-            available_frequencies: ("weekly" | "monthly")[];
-            comparison_context: components["schemas"]["V022LeaderboardContext"];
-            context: components["schemas"]["ApiContext"];
-            /** Limit */
-            limit: number;
-            /** Offset */
-            offset: number;
-            quality: components["schemas"]["QualitySummary"];
-            /** Rows */
-            rows: components["schemas"]["V022LeaderboardRow"][];
-            /**
-             * Sort
-             * @enum {string}
-             */
-            sort: "sharpe_ratio" | "cagr" | "cagr_spread" | "maximum_drawdown";
-            /** Total */
-            total: number;
-        };
-        /** V022ExperimentSeriesPoint */
-        V022ExperimentSeriesPoint: {
-            /** Benchmark Nav */
-            benchmark_nav: string;
-            /** Drawdown */
-            drawdown: string;
-            /** Excess Nav */
-            excess_nav: string;
-            /**
-             * Session Date
-             * Format: date
-             */
-            session_date: string;
-            /** Strategy Nav */
-            strategy_nav: string;
-        };
-        /** V022ExperimentSeriesResponse */
-        V022ExperimentSeriesResponse: {
-            context: components["schemas"]["ApiContext"];
-            /**
-             * Effective End
-             * Format: date
-             */
-            effective_end: string;
-            /**
-             * Effective Start
-             * Format: date
-             */
-            effective_start: string;
-            /** Points */
-            points: components["schemas"]["V022ExperimentSeriesPoint"][];
-            quality: components["schemas"]["QualitySummary"];
-            /**
-             * Result Evidence Snapshot Id
-             * Format: uuid
-             */
-            result_evidence_snapshot_id: string;
-            /** Returned Points */
-            returned_points: number;
-            /** Total Points */
-            total_points: number;
-        };
-        /** V022LeaderboardContext */
-        V022LeaderboardContext: {
-            /**
-             * Benchmark Key
-             * @constant
-             */
-            benchmark_key: "spy";
-            /** Cohort Key */
-            cohort_key: string;
-            /** Cost Bps Per Side */
-            cost_bps_per_side: string;
-            /** Evaluation Cohort Fingerprint */
-            evaluation_cohort_fingerprint: string;
-            /**
-             * Evaluation Cohort Version Id
-             * Format: uuid
-             */
-            evaluation_cohort_version_id: string;
-            /**
-             * Evaluation End
-             * Format: date
-             */
-            evaluation_end: string;
-            /**
-             * Evaluation Start
-             * Format: date
-             */
-            evaluation_start: string;
-            /** Execution Delay Sessions */
-            execution_delay_sessions: number;
-            /**
-             * Frequency
-             * @enum {string}
-             */
-            frequency: "weekly" | "monthly";
-            /** Member Count */
-            member_count: number;
-            /** Price Semantics */
-            price_semantics: string;
-            /**
-             * Ranking Cohort Artifact Id
-             * Format: uuid
-             */
-            ranking_cohort_artifact_id: string;
-            /**
-             * Ranking Cohort Release Id
-             * Format: uuid
-             */
-            ranking_cohort_release_id: string;
-            /** Ranking Version Number */
-            ranking_version_number: number;
-            /**
-             * Warmup Start
-             * Format: date
-             */
-            warmup_start: string;
-        };
-        /** V022LeaderboardRow */
-        V022LeaderboardRow: {
-            /** Benchmark Cagr */
-            benchmark_cagr: string;
-            /** Cagr */
-            cagr: string;
-            /** Cagr Spread */
-            cagr_spread: string;
-            /** Configuration */
-            configuration: {
-                [key: string]: unknown;
-            };
-            /** Configuration Fingerprint */
-            configuration_fingerprint: string;
-            /**
-             * Configuration Snapshot Id
-             * Format: uuid
-             */
-            configuration_snapshot_id: string;
-            /** Display */
-            display: {
-                [key: string]: unknown;
-            };
-            /** Execution Version Id */
-            execution_version_id: string | null;
-            /** Maximum Drawdown */
-            maximum_drawdown: string;
-            /** Product Candidate */
-            product_candidate: boolean;
-            /** Product Definition Id */
-            product_definition_id: string | null;
-            /** Product Enrollment Id */
-            product_enrollment_id: string | null;
-            /** Rank */
-            rank: number;
-            /**
-             * Result Artifact Id
-             * Format: uuid
-             */
-            result_artifact_id: string;
-            /**
-             * Result Evidence Snapshot Id
-             * Format: uuid
-             */
-            result_evidence_snapshot_id: string;
-            /** Sharpe Ratio */
-            sharpe_ratio: string;
-        };
-        /** V022ProductCandidateRequest */
-        V022ProductCandidateRequest: {
-            /**
-             * Description
-             * @default
-             */
-            description: string;
-            /**
-             * Idempotency Key
-             * Format: uuid
-             */
-            idempotency_key: string;
-            /** Name */
-            name: string;
-            /** Product Key */
-            product_key: string;
-            /** Researcher Id */
-            researcher_id: string;
-            /**
-             * Version Number
-             * @default 1
-             */
-            version_number: number;
-        };
-        /** V022ProductCandidateResponse */
-        V022ProductCandidateResponse: {
-            context: components["schemas"]["ApiContext"];
-            /**
-             * Execution Version Artifact Id
-             * Format: uuid
-             */
-            execution_version_artifact_id: string;
-            /**
-             * Execution Version Id
-             * Format: uuid
-             */
-            execution_version_id: string;
-            /**
-             * Lifecycle
-             * @constant
-             */
-            lifecycle: "candidate";
-            /**
-             * Monitoring Policy Version Artifact Id
-             * Format: uuid
-             */
-            monitoring_policy_version_artifact_id: string;
-            /**
-             * Monitoring Policy Version Id
-             * Format: uuid
-             */
-            monitoring_policy_version_id: string;
-            /**
-             * Product Definition Artifact Id
-             * Format: uuid
-             */
-            product_definition_artifact_id: string;
-            /**
-             * Product Definition Id
-             * Format: uuid
-             */
-            product_definition_id: string;
-            /**
-             * Qualification Version Artifact Id
-             * Format: uuid
-             */
-            qualification_version_artifact_id: string;
-            /**
-             * Qualification Version Id
-             * Format: uuid
-             */
-            qualification_version_id: string;
-            quality: components["schemas"]["QualitySummary"];
-            /**
-             * Result Evidence Snapshot Id
-             * Format: uuid
-             */
-            result_evidence_snapshot_id: string;
-            /** Reused */
-            reused: boolean;
-            /** Version Number */
-            version_number: number;
-        };
-        /** V022ProductEnrollmentRequest */
-        V022ProductEnrollmentRequest: {
-            /**
-             * Activation Effective At
-             * Format: date-time
-             */
-            activation_effective_at: string;
-            /**
-             * Frequency
-             * @enum {string}
-             */
-            frequency: "weekly" | "monthly";
-            /**
-             * Idempotency Key
-             * Format: uuid
-             */
-            idempotency_key: string;
-            /**
-             * Monitoring Policy Version Id
-             * Format: uuid
-             */
-            monitoring_policy_version_id: string;
-            /**
-             * Oos Anchor Cutoff At
-             * Format: date-time
-             */
-            oos_anchor_cutoff_at: string;
-            /**
-             * Qualification Version Id
-             * Format: uuid
-             */
-            qualification_version_id: string;
-            /** Researcher Id */
-            researcher_id: string;
-            /** Schedule Key */
-            schedule_key: string;
-            /**
-             * Schedule Version Number
-             * @default 1
-             */
-            schedule_version_number: number;
-            /** Sessions */
-            sessions: components["schemas"]["V022DecisionSessionInput"][];
-        };
-        /** V022ProductEnrollmentResponse */
-        V022ProductEnrollmentResponse: {
-            context: components["schemas"]["ApiContext"];
-            /**
-             * Decision Schedule Artifact Id
-             * Format: uuid
-             */
-            decision_schedule_artifact_id: string;
-            /**
-             * Decision Schedule Version Id
-             * Format: uuid
-             */
-            decision_schedule_version_id: string;
-            /**
-             * Enrollment Artifact Id
-             * Format: uuid
-             */
-            enrollment_artifact_id: string;
-            /**
-             * First Eligible Decision Session Id
-             * Format: uuid
-             */
-            first_eligible_decision_session_id: string;
-            /**
-             * Lifecycle
-             * @constant
-             */
-            lifecycle: "active";
-            /**
-             * Product Enrollment Id
-             * Format: uuid
-             */
-            product_enrollment_id: string;
-            quality: components["schemas"]["QualitySummary"];
-            /** Reused */
-            reused: boolean;
-        };
-        /** V022ProductIdentityCatalogResponse */
-        V022ProductIdentityCatalogResponse: {
-            context: components["schemas"]["ApiContext"];
-            /** Items */
-            items: components["schemas"]["V022ProductIdentityItem"][];
-            quality: components["schemas"]["QualitySummary"];
-        };
-        /** V022ProductIdentityDetailResponse */
-        V022ProductIdentityDetailResponse: {
-            /**
-             * Activation Effective At
-             * Format: date-time
-             */
-            activation_effective_at: string;
-            /** Active Ensemble State */
-            active_ensemble_state?: {
-                [key: string]: unknown;
-            } | null;
-            /** Allowed Lifecycle Targets */
-            allowed_lifecycle_targets: ("active" | "suspended" | "retired" | "invalidated")[];
-            /** Completed Decision Count */
-            completed_decision_count: number;
-            /** Configuration */
-            configuration: {
-                [key: string]: unknown;
-            };
-            /** Configuration Fingerprint */
-            configuration_fingerprint: string;
-            /**
-             * Configuration Snapshot Id
-             * Format: uuid
-             */
-            configuration_snapshot_id: string;
-            context: components["schemas"]["ApiContext"];
-            /** Current Pricing */
-            current_pricing?: {
-                [key: string]: unknown;
-            } | null;
-            /** Data Disclosure */
-            data_disclosure: {
-                [key: string]: unknown;
-            };
-            /** Decision Count */
-            decision_count: number;
-            /**
-             * Decision Pipeline State
-             * @enum {string}
-             */
-            decision_pipeline_state: "inactive" | "scheduled" | "waiting_for_input" | "input_prepared" | "runtime_published" | "schedule_complete";
-            /** Decisions */
-            decisions: {
-                [key: string]: unknown;
-            }[];
-            /** Display */
-            display: {
-                [key: string]: unknown;
-            };
-            /**
-             * Enrollment Artifact Id
-             * Format: uuid
-             */
-            enrollment_artifact_id: string;
-            /** Execution Fingerprint */
-            execution_fingerprint: string;
-            /** Execution Version Number */
-            execution_version_number: number;
-            /**
-             * First Eligible Decision Session
-             * Format: date
-             */
-            first_eligible_decision_session: string;
-            /**
-             * First Eligible Decision Session Id
-             * Format: uuid
-             */
-            first_eligible_decision_session_id: string;
-            /**
-             * Frequency
-             * @enum {string}
-             */
-            frequency: "weekly" | "monthly";
-            /** Health */
-            health: string;
-            /** Latest Decision */
-            latest_decision: {
-                [key: string]: unknown;
-            } | null;
-            /** Latest Decision Session */
-            latest_decision_session: string | null;
-            /** Latest Decision Status */
-            latest_decision_status: ("completed" | "missing") | null;
-            /** Lifecycle */
-            lifecycle: string;
-            /** Lifecycle Events */
-            lifecycle_events: {
-                [key: string]: unknown;
-            }[];
-            /** Missing Decision Count */
-            missing_decision_count: number;
-            /** Monitoring Policy */
-            monitoring_policy: {
-                [key: string]: unknown;
-            };
-            /** Monitoring Snapshots */
-            monitoring_snapshots: {
-                [key: string]: unknown;
-            }[];
-            /** Name */
-            name: string;
-            /** Next Lifecycle Sequence */
-            next_lifecycle_sequence: number;
-            /** Next Pending Decision Cutoff At */
-            next_pending_decision_cutoff_at: string | null;
-            /** Next Pending Decision Session */
-            next_pending_decision_session: string | null;
-            /** Next Product Input Available At */
-            next_product_input_available_at: string | null;
-            /** Next Product Input Snapshot Id */
-            next_product_input_snapshot_id: string | null;
-            /** Next Product Runtime Execution Id */
-            next_product_runtime_execution_id: string | null;
-            /**
-             * Oos Anchor Cutoff At
-             * Format: date-time
-             */
-            oos_anchor_cutoff_at: string;
-            /** Product Data Disclosure Fingerprint */
-            product_data_disclosure_fingerprint: string | null;
-            /** Product Data Disclosure Id */
-            product_data_disclosure_id: string | null;
-            /** Product Eligibility */
-            product_eligibility: ("eligible" | "eligible_with_warnings") | null;
-            /**
-             * Product Enrollment Id
-             * Format: uuid
-             */
-            product_enrollment_id: string;
-            /** Product Key */
-            product_key: string;
-            /** Qualification */
-            qualification: {
-                [key: string]: unknown;
-            };
-            quality: components["schemas"]["QualitySummary"];
-            /**
-             * Source Result Evidence Snapshot Id
-             * Format: uuid
-             */
-            source_result_evidence_snapshot_id: string;
-            /** Warning Codes */
-            warning_codes: string[];
-        };
-        /** V022ProductIdentityItem */
-        V022ProductIdentityItem: {
-            /**
-             * Activation Effective At
-             * Format: date-time
-             */
-            activation_effective_at: string;
-            /** Completed Decision Count */
-            completed_decision_count: number;
-            /** Configuration */
-            configuration: {
-                [key: string]: unknown;
-            };
-            /** Configuration Fingerprint */
-            configuration_fingerprint: string;
-            /**
-             * Configuration Snapshot Id
-             * Format: uuid
-             */
-            configuration_snapshot_id: string;
-            /** Decision Count */
-            decision_count: number;
-            /**
-             * Decision Pipeline State
-             * @enum {string}
-             */
-            decision_pipeline_state: "inactive" | "scheduled" | "waiting_for_input" | "input_prepared" | "runtime_published" | "schedule_complete";
-            /** Display */
-            display: {
-                [key: string]: unknown;
-            };
-            /**
-             * Enrollment Artifact Id
-             * Format: uuid
-             */
-            enrollment_artifact_id: string;
-            /** Execution Fingerprint */
-            execution_fingerprint: string;
-            /** Execution Version Number */
-            execution_version_number: number;
-            /**
-             * First Eligible Decision Session
-             * Format: date
-             */
-            first_eligible_decision_session: string;
-            /**
-             * First Eligible Decision Session Id
-             * Format: uuid
-             */
-            first_eligible_decision_session_id: string;
-            /**
-             * Frequency
-             * @enum {string}
-             */
-            frequency: "weekly" | "monthly";
-            /** Health */
-            health: string;
-            /** Latest Decision Session */
-            latest_decision_session: string | null;
-            /** Latest Decision Status */
-            latest_decision_status: ("completed" | "missing") | null;
-            /** Lifecycle */
-            lifecycle: string;
-            /** Missing Decision Count */
-            missing_decision_count: number;
-            /** Name */
-            name: string;
-            /** Next Pending Decision Cutoff At */
-            next_pending_decision_cutoff_at: string | null;
-            /** Next Pending Decision Session */
-            next_pending_decision_session: string | null;
-            /** Next Product Input Available At */
-            next_product_input_available_at: string | null;
-            /** Next Product Input Snapshot Id */
-            next_product_input_snapshot_id: string | null;
-            /** Next Product Runtime Execution Id */
-            next_product_runtime_execution_id: string | null;
-            /**
-             * Oos Anchor Cutoff At
-             * Format: date-time
-             */
-            oos_anchor_cutoff_at: string;
-            /** Product Data Disclosure Fingerprint */
-            product_data_disclosure_fingerprint: string | null;
-            /** Product Data Disclosure Id */
-            product_data_disclosure_id: string | null;
-            /** Product Eligibility */
-            product_eligibility: ("eligible" | "eligible_with_warnings") | null;
-            /**
-             * Product Enrollment Id
-             * Format: uuid
-             */
-            product_enrollment_id: string;
-            /** Product Key */
-            product_key: string;
-            /**
-             * Source Result Evidence Snapshot Id
-             * Format: uuid
-             */
-            source_result_evidence_snapshot_id: string;
-            /** Warning Codes */
-            warning_codes: string[];
-        };
-        /** V022ProductLifecycleRequest */
-        V022ProductLifecycleRequest: {
-            /**
-             * Effective At
-             * Format: date-time
-             */
-            effective_at: string;
-            /** Expected Sequence */
-            expected_sequence: number;
-            /**
-             * Idempotency Key
-             * Format: uuid
-             */
-            idempotency_key: string;
-            /** Reason */
-            reason: string;
-            /** Reason Code */
-            reason_code: string;
-            /**
-             * Requested At
-             * Format: date-time
-             */
-            requested_at: string;
-            /** Researcher Id */
-            researcher_id: string;
-            /**
-             * Target
-             * @enum {string}
-             */
-            target: "active" | "suspended" | "retired" | "invalidated";
-        };
-        /** V022ProductLifecycleResponse */
-        V022ProductLifecycleResponse: {
-            /**
-             * Artifact Id
-             * Format: uuid
-             */
-            artifact_id: string;
-            context: components["schemas"]["ApiContext"];
-            /**
-             * Enrollment Lifecycle Event Id
-             * Format: uuid
-             */
-            enrollment_lifecycle_event_id: string;
-            /** Event Fingerprint */
-            event_fingerprint: string;
-            /** From Lifecycle */
-            from_lifecycle: string;
-            /**
-             * Product Enrollment Id
-             * Format: uuid
-             */
-            product_enrollment_id: string;
-            quality: components["schemas"]["QualitySummary"];
-            /** Reused */
-            reused: boolean;
-            /** Sequence Number */
-            sequence_number: number;
-            /** To Lifecycle */
-            to_lifecycle: string;
-        };
-        /** V022ProductPromotionResponse */
-        V022ProductPromotionResponse: {
-            context: components["schemas"]["ApiContext"];
-            /**
-             * Decision Schedule Artifact Id
-             * Format: uuid
-             */
-            decision_schedule_artifact_id: string;
-            /**
-             * Decision Schedule Version Id
-             * Format: uuid
-             */
-            decision_schedule_version_id: string;
-            /**
-             * Enrollment Artifact Id
-             * Format: uuid
-             */
-            enrollment_artifact_id: string;
-            /**
-             * Execution Version Artifact Id
-             * Format: uuid
-             */
-            execution_version_artifact_id: string;
-            /**
-             * Execution Version Id
-             * Format: uuid
-             */
-            execution_version_id: string;
-            /**
-             * First Eligible Decision Session Id
-             * Format: uuid
-             */
-            first_eligible_decision_session_id: string;
-            /**
-             * Lifecycle
-             * @constant
-             */
-            lifecycle: "active";
-            /**
-             * Monitoring Policy Version Artifact Id
-             * Format: uuid
-             */
-            monitoring_policy_version_artifact_id: string;
-            /**
-             * Monitoring Policy Version Id
-             * Format: uuid
-             */
-            monitoring_policy_version_id: string;
-            /**
-             * Product Data Disclosure Artifact Id
-             * Format: uuid
-             */
-            product_data_disclosure_artifact_id: string;
-            /** Product Data Disclosure Fingerprint */
-            product_data_disclosure_fingerprint: string;
-            /**
-             * Product Data Disclosure Id
-             * Format: uuid
-             */
-            product_data_disclosure_id: string;
-            /**
-             * Product Definition Artifact Id
-             * Format: uuid
-             */
-            product_definition_artifact_id: string;
-            /**
-             * Product Definition Id
-             * Format: uuid
-             */
-            product_definition_id: string;
-            /**
-             * Product Eligibility
-             * @enum {string}
-             */
-            product_eligibility: "eligible" | "eligible_with_warnings";
-            /**
-             * Product Enrollment Id
-             * Format: uuid
-             */
-            product_enrollment_id: string;
-            /** Product Ensemble State Artifact Id */
-            product_ensemble_state_artifact_id?: string | null;
-            /** Product Ensemble State Fingerprint */
-            product_ensemble_state_fingerprint?: string | null;
-            /** Product Ensemble State Id */
-            product_ensemble_state_id?: string | null;
-            /**
-             * Qualification Version Artifact Id
-             * Format: uuid
-             */
-            qualification_version_artifact_id: string;
-            /**
-             * Qualification Version Id
-             * Format: uuid
-             */
-            qualification_version_id: string;
-            quality: components["schemas"]["QualitySummary"];
-            /**
-             * Result Evidence Snapshot Id
-             * Format: uuid
-             */
-            result_evidence_snapshot_id: string;
-            /** Reused */
-            reused: boolean;
-            /** Version Number */
-            version_number: number;
-            /** Warning Codes */
-            warning_codes: string[];
-        };
-        /** V022ReleaseControlResponse */
-        V022ReleaseControlResponse: {
-            context: components["schemas"]["ApiContext"];
-            /**
-             * Default Contract
-             * @enum {string}
-             */
-            default_contract: "v0.21" | "v0.22";
-            /** Maintenance Read Only */
-            maintenance_read_only: boolean;
-            quality: components["schemas"]["QualitySummary"];
-            /** Shadow Runtime Allowed */
-            shadow_runtime_allowed: boolean;
-            /**
-             * State
-             * @enum {string}
-             */
-            state: "hidden" | "shadow" | "explicit_eligible" | "default" | "maintenance_read_only";
-            /** Transition Artifact Id */
-            transition_artifact_id: string | null;
-            /** Transition Sequence */
-            transition_sequence: number;
-            /** V021 Research Creation Allowed */
-            v021_research_creation_allowed: boolean;
-            /** V022 Explicit Creation Allowed */
-            v022_explicit_creation_allowed: boolean;
-            /** Workspace Compatibility Epoch */
-            workspace_compatibility_epoch?: string;
-        };
         /** V023DataRefreshStatusResponse */
         V023DataRefreshStatusResponse: {
             /** Channels */
@@ -8752,6 +8752,993 @@ export interface operations {
             };
         };
     };
+    create_asset_data_export_api_v2_current_asset_data_exports_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssetDataExportPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetDataExportJobResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_asset_data_export_api_v2_current_asset_data_exports_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssetDataExportPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetDataExportPreviewResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    asset_data_export_status_api_v2_current_asset_data_exports__export_job_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                export_job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetDataExportJobResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_asset_data_export_api_v2_current_asset_data_exports__export_job_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                export_job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetDataExportJobResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    asset_data_export_download_api_v2_current_asset_data_exports__export_job_id__download_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                export_job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    v023_data_refresh_status_api_v2_current_data_refresh_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["V023DataRefreshStatusResponse"];
+                };
+            };
+        };
+    };
+    promote_and_enroll_v022_product_api_v2_current_experiment_results__evidence_id__promote_and_enroll_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                evidence_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CurrentProductCandidateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentProductPromotionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    v023_processing_diagnostics_api_v2_current_experiment_results__result_artifact_id__factors__definition_id__processing_diagnostics_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                result_artifact_id: string;
+                definition_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["V023ProcessingDiagnosticResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    v023_request_processing_diagnostics_api_v2_current_experiment_results__result_artifact_id__factors__definition_id__processing_diagnostics_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                result_artifact_id: string;
+                definition_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["V023ProcessingDiagnosticRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["V023ProcessingDiagnosticResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    v022_experiment_identities_api_v2_current_experiments_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentExperimentIdentityCatalogResponse"];
+                };
+            };
+        };
+    };
+    v022_experiment_leaderboard_api_v2_current_experiments_leaderboard_get: {
+        parameters: {
+            query?: {
+                frequency?: "weekly" | "monthly";
+                ranking_cohort_release_id?: string | null;
+                sort?: "sharpe_ratio" | "cagr" | "cagr_spread" | "maximum_drawdown";
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentExperimentLeaderboardResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    v022_experiment_identity_api_v2_current_experiments__evidence_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                evidence_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentExperimentIdentityDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    promote_v022_product_candidate_api_v2_current_experiments__evidence_id__promote_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                evidence_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CurrentProductCandidateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentProductCandidateResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    v022_experiment_series_api_v2_current_experiments__evidence_id__series_get: {
+        parameters: {
+            query?: {
+                max_points?: number;
+            };
+            header?: never;
+            path: {
+                evidence_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentExperimentSeriesResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    v023_factor_library_api_v2_current_factor_library_get: {
+        parameters: {
+            query?: {
+                asset_type?: ("stock" | "adr" | "etf" | "etp") | null;
+                namespace?: ("core" | "qlib_alpha158_no_vwap_v0_9_7" | "xs" | "context") | null;
+                scope?: "asset" | "context";
+                search?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FactorLibraryPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    v023_factor_library_facets_api_v2_current_factor_library_facets_get: {
+        parameters: {
+            query?: {
+                asset_type?: ("stock" | "adr" | "etf" | "etp") | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FactorLibraryFacets"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    v023_factor_detail_api_v2_current_factor_library__definition_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                definition_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FactorDefinitionDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    v023_factor_construction_api_v2_current_factor_library__definition_id__construction_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                definition_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FactorConstructionGraph"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    v023_factor_closure_preview_api_v2_current_factor_selections_closure_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FactorClosurePreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FactorClosurePreview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    v023_feature_packs_api_v2_current_feature_packs_get: {
+        parameters: {
+            query: {
+                asset_type: "stock" | "adr" | "etf" | "etp";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeaturePackCatalog"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    v023_compile_feature_packs_api_v2_current_feature_packs_compile_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FeaturePackCompileRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompiledFeaturePackSelection"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    v023_operators_api_v2_current_operators_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperatorCatalog"];
+                };
+            };
+        };
+    };
+    v023_operator_detail_api_v2_current_operators__operator_key__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                operator_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperatorSpec"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    v023_processing_diagnostic_job_api_v2_current_processing_diagnostic_jobs__job_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["V023ProcessingDiagnosticJobResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    v023_cancel_processing_diagnostic_job_api_v2_current_processing_diagnostic_jobs__job_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["V023ProcessingDiagnosticJobResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    v023_retry_processing_diagnostic_job_api_v2_current_processing_diagnostic_jobs__job_id__retry_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["V023ProcessingDiagnosticJobResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    v023_processing_diagnostic_export_api_v2_current_processing_diagnostic_sets__diagnostic_set_id__export_zip_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                diagnostic_set_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    enroll_v022_product_candidate_api_v2_current_product_candidates__execution_version_id__enroll_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                execution_version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CurrentProductEnrollmentRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentProductEnrollmentResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    v022_product_identities_api_v2_current_products_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentProductIdentityCatalogResponse"];
+                };
+            };
+        };
+    };
+    v022_product_identity_api_v2_current_products__enrollment_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                enrollment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentProductIdentityDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_v022_product_lifecycle_api_v2_current_products__enrollment_id__lifecycle_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                enrollment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CurrentProductLifecycleRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentProductLifecycleResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    v023_compile_signal_view_api_v2_current_signal_views_compile_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignalViewCompileRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompiledSignalView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     data_overview_api_v2_data_overview_get: {
         parameters: {
             query?: never;
@@ -9357,7 +10344,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["V022ReleaseControlResponse"];
+                    "application/json": components["schemas"]["CurrentReleaseControlResponse"];
                 };
             };
         };
@@ -9632,993 +10619,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    create_asset_data_export_api_v2_v022_asset_data_exports_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AssetDataExportPreviewRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AssetDataExportJobResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    preview_asset_data_export_api_v2_v022_asset_data_exports_preview_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AssetDataExportPreviewRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AssetDataExportPreviewResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    asset_data_export_status_api_v2_v022_asset_data_exports__export_job_id__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                export_job_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AssetDataExportJobResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    cancel_asset_data_export_api_v2_v022_asset_data_exports__export_job_id__cancel_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                export_job_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AssetDataExportJobResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    asset_data_export_download_api_v2_v022_asset_data_exports__export_job_id__download_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                export_job_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    promote_and_enroll_v022_product_api_v2_v022_experiment_results__evidence_id__promote_and_enroll_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                evidence_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["V022ProductCandidateRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["V022ProductPromotionResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    v022_experiment_identities_api_v2_v022_experiments_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["V022ExperimentIdentityCatalogResponse"];
-                };
-            };
-        };
-    };
-    v022_experiment_leaderboard_api_v2_v022_experiments_leaderboard_get: {
-        parameters: {
-            query?: {
-                frequency?: "weekly" | "monthly";
-                ranking_cohort_release_id?: string | null;
-                sort?: "sharpe_ratio" | "cagr" | "cagr_spread" | "maximum_drawdown";
-                limit?: number;
-                offset?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["V022ExperimentLeaderboardResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    v022_experiment_identity_api_v2_v022_experiments__evidence_id__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                evidence_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["V022ExperimentIdentityDetailResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    promote_v022_product_candidate_api_v2_v022_experiments__evidence_id__promote_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                evidence_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["V022ProductCandidateRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["V022ProductCandidateResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    v022_experiment_series_api_v2_v022_experiments__evidence_id__series_get: {
-        parameters: {
-            query?: {
-                max_points?: number;
-            };
-            header?: never;
-            path: {
-                evidence_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["V022ExperimentSeriesResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    enroll_v022_product_candidate_api_v2_v022_product_candidates__execution_version_id__enroll_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                execution_version_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["V022ProductEnrollmentRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["V022ProductEnrollmentResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    v022_product_identities_api_v2_v022_products_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["V022ProductIdentityCatalogResponse"];
-                };
-            };
-        };
-    };
-    v022_product_identity_api_v2_v022_products__enrollment_id__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                enrollment_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["V022ProductIdentityDetailResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    change_v022_product_lifecycle_api_v2_v022_products__enrollment_id__lifecycle_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                enrollment_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["V022ProductLifecycleRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["V022ProductLifecycleResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    v023_data_refresh_status_api_v2_v023_data_refresh_status_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["V023DataRefreshStatusResponse"];
-                };
-            };
-        };
-    };
-    v023_processing_diagnostics_api_v2_v023_experiment_results__result_artifact_id__factors__definition_id__processing_diagnostics_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                result_artifact_id: string;
-                definition_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["V023ProcessingDiagnosticResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    v023_request_processing_diagnostics_api_v2_v023_experiment_results__result_artifact_id__factors__definition_id__processing_diagnostics_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                result_artifact_id: string;
-                definition_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["V023ProcessingDiagnosticRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["V023ProcessingDiagnosticResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    v023_factor_library_api_v2_v023_factor_library_get: {
-        parameters: {
-            query?: {
-                asset_type?: ("stock" | "adr" | "etf" | "etp") | null;
-                namespace?: ("core" | "qlib_alpha158_no_vwap_v0_9_7" | "xs" | "context") | null;
-                scope?: "asset" | "context";
-                search?: string;
-                offset?: number;
-                limit?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FactorLibraryPage"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    v023_factor_library_facets_api_v2_v023_factor_library_facets_get: {
-        parameters: {
-            query?: {
-                asset_type?: ("stock" | "adr" | "etf" | "etp") | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FactorLibraryFacets"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    v023_factor_detail_api_v2_v023_factor_library__definition_id__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                definition_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FactorDefinitionDetail"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    v023_factor_construction_api_v2_v023_factor_library__definition_id__construction_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                definition_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FactorConstructionGraph"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    v023_factor_closure_preview_api_v2_v023_factor_selections_closure_preview_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["FactorClosurePreviewRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FactorClosurePreview"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    v023_feature_packs_api_v2_v023_feature_packs_get: {
-        parameters: {
-            query: {
-                asset_type: "stock" | "adr" | "etf" | "etp";
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FeaturePackCatalog"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    v023_compile_feature_packs_api_v2_v023_feature_packs_compile_preview_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["FeaturePackCompileRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CompiledFeaturePackSelection"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    v023_operators_api_v2_v023_operators_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["OperatorCatalog"];
-                };
-            };
-        };
-    };
-    v023_operator_detail_api_v2_v023_operators__operator_key__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                operator_key: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["OperatorSpec"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    v023_processing_diagnostic_job_api_v2_v023_processing_diagnostic_jobs__job_id__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                job_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["V023ProcessingDiagnosticJobResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    v023_cancel_processing_diagnostic_job_api_v2_v023_processing_diagnostic_jobs__job_id__cancel_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                job_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["V023ProcessingDiagnosticJobResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    v023_retry_processing_diagnostic_job_api_v2_v023_processing_diagnostic_jobs__job_id__retry_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                job_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["V023ProcessingDiagnosticJobResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    v023_processing_diagnostic_export_api_v2_v023_processing_diagnostic_sets__diagnostic_set_id__export_zip_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                diagnostic_set_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    v023_compile_signal_view_api_v2_v023_signal_views_compile_preview_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SignalViewCompileRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CompiledSignalView"];
-                };
             };
             /** @description Validation Error */
             422: {

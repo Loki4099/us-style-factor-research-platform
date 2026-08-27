@@ -23,14 +23,14 @@ from style_rotation.data.publication import CanonicalDataPublicationService
 from style_rotation.data.service import SnapshotInput, SourceSnapshotService, publish_data_contracts
 from style_rotation.persistence.database import reset_database
 from style_rotation.persistence.session import create_postgres_engine
-from style_rotation.v022.compiler_service import CompileOutcome, GraphCompilerService
-from style_rotation.v022.execution_context import ResolvedDataBindingSnapshot
-from style_rotation.v022.graph import (
+from style_rotation.runtime.compiler_service import CompileOutcome, GraphCompilerService
+from style_rotation.runtime.execution_context import ResolvedDataBindingSnapshot
+from style_rotation.runtime.graph import (
     AggregationSelection,
     AssetContextSnapshot,
     DraftIntent,
 )
-from style_rotation.v022.suite_identity import GraphSuiteIdentityService
+from style_rotation.runtime.suite_identity import GraphSuiteIdentityService
 from style_rotation.workspace.context import (
     CANONICAL_MARKET_INPUT,
     ActiveV022WorkspaceIdentity,

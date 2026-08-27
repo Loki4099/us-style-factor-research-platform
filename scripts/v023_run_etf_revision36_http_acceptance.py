@@ -18,9 +18,9 @@ from scripts.v023_run_etf_trainable_acceptance import (
 )
 from style_rotation.config.settings import get_settings
 from style_rotation.persistence.session import create_postgres_engine
-from style_rotation.v022.runtime_contract import INTERMEDIATE_NUMERIC_ENCODING_VERSION
-from style_rotation.v022.suite_runtime_commands import SUITE_RUNTIME_EXECUTOR_VERSION
-from style_rotation.v022.suite_runtime_planner import (
+from style_rotation.runtime.runtime_contract import INTERMEDIATE_NUMERIC_ENCODING_VERSION
+from style_rotation.runtime.suite_runtime_commands import SUITE_RUNTIME_EXECUTOR_VERSION
+from style_rotation.runtime.suite_runtime_planner import (
     PROCESSING_RUNTIME_EXECUTOR_VERSION,
     RUNTIME_CATALOG_VERSION,
 )
@@ -51,7 +51,7 @@ def main() -> int:
             actor = str(session["actor_key"])
             readiness = _get(client, "/api/v2/workspace/graph-suite-runtime/readiness")
             expected_worker_key = (
-                "v022-suite-worker-local"
+                "current-suite-worker-local"
                 f"|suite={SUITE_RUNTIME_EXECUTOR_VERSION}"
                 f"|processing={PROCESSING_RUNTIME_EXECUTOR_VERSION}"
                 f"|catalog={RUNTIME_CATALOG_VERSION}"

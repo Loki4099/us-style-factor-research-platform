@@ -784,10 +784,13 @@ class DefenseCatalog(StrictModel):
                     "and research-status identity"
                 )
             if not package.implementation_key.startswith(
-                "style_rotation.v022.defense_package."
+                (
+                    "style_rotation.runtime.defense_package.",
+                    "style_rotation.v022.defense_package.",
+                )
             ):
                 raise ValueError(
-                    "A composed Defense Package must use a v0.22-owned implementation"
+                    "A composed Defense Package must use a current-owned implementation"
                 )
             _unique(
                 "Defense Package supported Asset Context",

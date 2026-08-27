@@ -7,7 +7,7 @@ from style_rotation.cli.v022_frozen_sp500_smoke import (
     _SMOKE_VERSION,
     build_parser,
 )
-from style_rotation.v022.green_baseline_registry import (
+from style_rotation.runtime.green_baseline_registry import (
     GREEN_BASELINE_REGISTRY_CATALOG_VERSION,
 )
 

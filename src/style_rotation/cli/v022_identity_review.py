@@ -13,13 +13,13 @@ from typing import Any, cast
 from style_rotation.config.settings import get_settings
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.persistence.session import create_postgres_engine
-from style_rotation.v022.identity_review import (
+from style_rotation.runtime.identity_review import (
     SecurityIdentityEvidenceSpec,
     SecurityIdentityResolutionSpec,
     SecurityIdentityReviewCaseSpec,
     SecurityIdentityReviewService,
 )
-from style_rotation.v022.sp500_data_audit import (
+from style_rotation.runtime.sp500_data_audit import (
     Sp500CandidateDates,
     audit_unmapped_historical_identities,
 )

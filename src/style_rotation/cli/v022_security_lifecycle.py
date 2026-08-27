@@ -12,7 +12,7 @@ from typing import Any, cast
 
 from style_rotation.config.settings import get_settings
 from style_rotation.persistence.session import create_postgres_engine
-from style_rotation.v022.security_lifecycle import (
+from style_rotation.runtime.security_lifecycle import (
     LifecycleEvidenceRef,
     SecurityLifecycleEventService,
     SecurityLifecycleEventSpec,

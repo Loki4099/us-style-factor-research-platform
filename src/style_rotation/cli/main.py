@@ -27,12 +27,6 @@ from style_rotation.catalog.asset_registry import publish_asset_identities, publ
 from style_rotation.catalog.bootstrap import publish_catalogs
 from style_rotation.catalog.eligibility import EligibilityPublicationService
 from style_rotation.catalog.scope import publish_research_scope
-from style_rotation.cli.v022_shadow_worker import (
-    configure_parser as _configure_v022_shadow_worker,
-)
-from style_rotation.cli.v022_shadow_worker import (
-    run_parsed as _run_v022_shadow_worker,
-)
 from style_rotation.config.settings import get_settings
 from style_rotation.data.acquisition import SourceAcquisitionService
 from style_rotation.data.bundle import (
@@ -141,6 +135,12 @@ from style_rotation.persistence.database import database_status, reset_database,
 from style_rotation.persistence.session import create_postgres_engine
 from style_rotation.product.monitoring_service import MonitoringScheduler
 from style_rotation.product.v021_monitoring import build_v021_monitoring_worker
+from style_rotation.runtime.object_backup import StrongObjectBackupService
+from style_rotation.runtime.operations_probes import OperationsSLOProbeService
+from style_rotation.runtime.operations_slo import OperationsReadinessService
+from style_rotation.runtime.payload_runtime import LocalPayloadObjectStore
+from style_rotation.runtime.recovery_drill import RestoreDrillService, RollbackDrillService
+from style_rotation.runtime.release_control import ReleaseControlService, TransitionTarget
 from style_rotation.signal.diagnostic_engine import (
     build_signal_evaluation_engine_spec,
     publish_signal_evaluation_engine,
@@ -163,12 +163,6 @@ from style_rotation.strategy.grid import publish_strategy_target_grid
 from style_rotation.strategy.product_service import publish_strategy_product
 from style_rotation.strategy.service import publish_strategy_catalog
 from style_rotation.strategy.target_publication import StrategyTargetPublicationService
-from style_rotation.v022.object_backup import StrongObjectBackupService
-from style_rotation.v022.operations_probes import OperationsSLOProbeService
-from style_rotation.v022.operations_slo import OperationsReadinessService
-from style_rotation.v022.payload_runtime import LocalPayloadObjectStore
-from style_rotation.v022.recovery_drill import RestoreDrillService, RollbackDrillService
-from style_rotation.v022.release_control import ReleaseControlService, TransitionTarget
 from style_rotation.workspace.catalog import publish_component_catalog
 from style_rotation.workspace.publication import (
     publication_result_document,
@@ -3123,12 +3117,6 @@ def build_parser() -> argparse.ArgumentParser:
             args.worker_id, args.max_items, args.forever, args.poll_seconds
         )
     )
-    v022_shadow_parser = experiment_subparsers.add_parser(
-        "run-v022-shadow-worker",
-        help="Advance exact v0.21/v0.22 Shadow Product decisions and comparisons",
-    )
-    _configure_v022_shadow_worker(v022_shadow_parser)
-    v022_shadow_parser.set_defaults(handler=_run_v022_shadow_worker)
     v021_schedule_parser = experiment_subparsers.add_parser(
         "schedule-v021-monitoring",
         help="Schedule every active Product candidate for one newly published Data Bundle",

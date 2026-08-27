@@ -7,8 +7,8 @@ import { api } from "../api/client";
 import i18n from "../i18n";
 import { ExperimentsPage } from "../pages/ExperimentsPage";
 
-vi.mock("../components/V022IdentityPanel", () => ({
-  V022IdentityPanel: () => <div data-testid="identity-panel" />,
+vi.mock("../components/CurrentIdentityPanel", () => ({
+  CurrentIdentityPanel: () => <div data-testid="identity-panel" />,
 }));
 
 beforeEach(async () => {
@@ -19,7 +19,7 @@ beforeEach(async () => {
 });
 
 test("experiment history exposes the exact current compile launch action", async () => {
-  window.localStorage.setItem("style-rotation-v022-graph-draft", JSON.stringify({
+  window.localStorage.setItem("style-rotation-current-graph-draft", JSON.stringify({
     workspaceEpoch: "v0.23-research-workspace-7",
     graphDraftId: "11111111-1111-4111-8111-111111111111",
     createIdempotencyKey: crypto.randomUUID(),
@@ -74,7 +74,7 @@ test("experiment history exposes the exact current compile launch action", async
 });
 
 test("leaderboard renders one exact cell per row and switches frequency", async () => {
-  const leaderboard = vi.spyOn(api, "v022ExperimentLeaderboard").mockImplementation(async ({ frequency }) => ({
+  const leaderboard = vi.spyOn(api, "currentExperimentLeaderboard").mockImplementation(async ({ frequency }) => ({
     context: { api_version: "v2", system_version: "0.22.0", read_only: true },
     quality: { state: "ok", codes: [] },
     available_frequencies: ["weekly", "monthly"],
@@ -163,7 +163,7 @@ test("a completed Suite opens the leaderboard with frequency controls and keeps 
     result_count: 0,
     results: [],
   });
-  const leaderboard = vi.spyOn(api, "v022ExperimentLeaderboard").mockImplementation(async ({ frequency }) => ({
+  const leaderboard = vi.spyOn(api, "currentExperimentLeaderboard").mockImplementation(async ({ frequency }) => ({
     context: { api_version: "v2", system_version: "0.22.0", read_only: true },
     quality: { state: "ok", codes: [] },
     available_frequencies: ["weekly", "monthly"],

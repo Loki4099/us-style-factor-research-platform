@@ -19,7 +19,7 @@
       },
       "version_number": 1,
       "execution_mode": "supervised",
-      "implementation_key": "style_rotation.v022.aggregation.xgboost_cross_sectional_regression_v1",
+      "implementation_key": "style_rotation.runtime.aggregation.xgboost_cross_sectional_regression_v1",
       "input_payload_contract_key": "final_signal_numeric",
       "output_payload_contract_key": "final_signal_numeric",
       "minimum_inputs": 1,

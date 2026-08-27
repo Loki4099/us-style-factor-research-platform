@@ -12,7 +12,7 @@ from style_rotation.api.commands import ApplicationCommandService
 from style_rotation.api.query import ArtifactQueryService
 from style_rotation.persistence.database import reset_database
 from style_rotation.persistence.session import create_postgres_engine
-from style_rotation.v022.mutation_admission import MutationAdmissionService
+from style_rotation.runtime.mutation_admission import MutationAdmissionService
 
 pytestmark = pytest.mark.integration
 DATABASE_URL = os.getenv("STYLE_ROTATION_TEST_DATABASE_URL")

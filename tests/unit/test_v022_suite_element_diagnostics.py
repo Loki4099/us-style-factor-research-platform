@@ -5,7 +5,7 @@ from datetime import date
 
 import pytest
 
-from style_rotation.v022.suite_element_diagnostics import (
+from style_rotation.runtime.suite_element_diagnostics import (
     SuiteElementDiagnosticService,
     _asset_members,
     _candidate_mask_from_rows,

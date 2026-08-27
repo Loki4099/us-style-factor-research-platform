@@ -6,7 +6,7 @@ from decimal import Decimal
 
 import pytest
 
-from style_rotation.v022.trainable_aggregation import (
+from style_rotation.runtime.trainable_aggregation import (
     AdjustedOpenPoint,
     CrossSectionalTargetPoint,
     FeatureSchema,

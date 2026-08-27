@@ -11,7 +11,7 @@ import pytest
 from sqlalchemy import Engine, text
 from sqlalchemy.exc import DBAPIError
 
-import style_rotation.v022.draft_service as draft_service_module
+import style_rotation.runtime.draft_service as draft_service_module
 import style_rotation.workspace.context as workspace_context
 from style_rotation.aggregation.contracts import publish_aggregation_v2_catalog
 from style_rotation.catalog.asset_registry import (
@@ -26,16 +26,16 @@ from style_rotation.data.publication import CanonicalDataPublicationService
 from style_rotation.data.service import SnapshotInput, SourceSnapshotService, publish_data_contracts
 from style_rotation.persistence.database import reset_database
 from style_rotation.persistence.session import create_postgres_engine
-from style_rotation.v022 import compiler_service as compiler_service_module
-from style_rotation.v022.dag import GraphDagService, WorkPlan
-from style_rotation.v022.draft_service import (
+from style_rotation.runtime import compiler_service as compiler_service_module
+from style_rotation.runtime.dag import GraphDagService, WorkPlan
+from style_rotation.runtime.draft_service import (
     GraphDraftCompileResult,
     GraphDraftService,
     GraphDraftSnapshot,
 )
-from style_rotation.v022.execution_context import ExecutionDataContextService
-from style_rotation.v022.suite_identity import GraphSuiteIdentityService
-from style_rotation.v022.workspace_view import GraphWorkspacePreviewService
+from style_rotation.runtime.execution_context import ExecutionDataContextService
+from style_rotation.runtime.suite_identity import GraphSuiteIdentityService
+from style_rotation.runtime.workspace_view import GraphWorkspacePreviewService
 from style_rotation.workspace.context import ActiveV022WorkspaceIdentity
 from style_rotation.workspace.publication import publish_factor_library_and_packs
 

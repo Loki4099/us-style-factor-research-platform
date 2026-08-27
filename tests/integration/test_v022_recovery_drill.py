@@ -13,18 +13,18 @@ from style_rotation.catalog.publication import publish_catalog_release
 from style_rotation.lineage.service import ArtifactService
 from style_rotation.ops.idempotency import CommandIdempotencyService
 from style_rotation.persistence.database import create_postgres_engine, reset_database
-from style_rotation.v022.incremental_runtime import (
+from style_rotation.runtime.incremental_runtime import (
     IncrementalExecutionContract,
     plan_incremental_run,
     record_partition_plan,
 )
-from style_rotation.v022.payload_runtime import LocalPayloadObjectStore, publish_node_output
-from style_rotation.v022.recovery_drill import (
+from style_rotation.runtime.payload_runtime import LocalPayloadObjectStore, publish_node_output
+from style_rotation.runtime.recovery_drill import (
     RestoreDrillService,
     RollbackDrillService,
     RollbackProbeService,
 )
-from style_rotation.v022.release_control import ReleaseControlService
+from style_rotation.runtime.release_control import ReleaseControlService
 from tests.integration.test_v022_payload_runtime import (
     CATALOG,
     CONTEXT,

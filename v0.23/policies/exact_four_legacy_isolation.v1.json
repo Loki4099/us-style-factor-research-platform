@@ -20,6 +20,6 @@
     "src/style_rotation/v023"
   ],
   "modern_policy": "selected_security_set_cardinality_is_not_fixed",
-  "legacy_import_exception": "src/style_rotation/v022/legacy_compat_runtime.py",
+  "legacy_import_exception": "src/style_rotation/runtime/legacy_compat_runtime.py",
   "usage_scope": "personal_job_search_internal_research_only"
 }

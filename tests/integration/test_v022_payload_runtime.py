@@ -23,20 +23,20 @@ from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.lineage.service import ArtifactService, DependencyInput
 from style_rotation.persistence.database import reset_database
 from style_rotation.persistence.session import create_postgres_engine
-from style_rotation.v022 import payload_runtime
-from style_rotation.v022.incremental_runtime import (
+from style_rotation.runtime import payload_runtime
+from style_rotation.runtime.incremental_runtime import (
     IncrementalExecutionContract,
     OutputPartition,
     PriorPartition,
     plan_incremental_run,
     record_partition_plan,
 )
-from style_rotation.v022.payload_availability import verify_reusable_payload_manifest
-from style_rotation.v022.payload_invalidation import (
+from style_rotation.runtime.payload_availability import verify_reusable_payload_manifest
+from style_rotation.runtime.payload_invalidation import (
     record_node_execution_attempt,
     resolve_processing_damage,
 )
-from style_rotation.v022.payload_runtime import (
+from style_rotation.runtime.payload_runtime import (
     ExecutedPartitionPayload,
     LocalPayloadObjectStore,
     NodeOutputPayload,
@@ -44,7 +44,7 @@ from style_rotation.v022.payload_runtime import (
     publish_node_output_bundle,
     stage_partition_payload,
 )
-from style_rotation.v022.runtime_contract import V022RuntimeDataError
+from style_rotation.runtime.runtime_contract import V022RuntimeDataError
 
 pytestmark = pytest.mark.integration
 DATABASE_URL = os.getenv("STYLE_ROTATION_TEST_DATABASE_URL")

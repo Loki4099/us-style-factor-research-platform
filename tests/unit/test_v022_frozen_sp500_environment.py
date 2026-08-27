@@ -9,7 +9,7 @@ import pytest
 
 from style_rotation.cli.v022_frozen_sp500_environment import build_parser
 from style_rotation.experiment.evaluation_cohort import EvaluationCohortPublication
-from style_rotation.v022.frozen_sp500_environment import (
+from style_rotation.runtime.frozen_sp500_environment import (
     _EVALUATION_END,
     _EVALUATION_START,
     _WARMUP_START,
@@ -153,11 +153,11 @@ def test_cohort_phase_does_not_require_or_publish_gate_runtime(
             raise AssertionError("Cohort phase must not touch runtime/Gate")
 
     monkeypatch.setattr(
-        "style_rotation.v022.frozen_sp500_environment.EvaluationCohortPublicationService",
+        "style_rotation.runtime.frozen_sp500_environment.EvaluationCohortPublicationService",
         _CohortService,
     )
     monkeypatch.setattr(
-        "style_rotation.v022.frozen_sp500_environment.CohortRuntimeContractService",
+        "style_rotation.runtime.frozen_sp500_environment.CohortRuntimeContractService",
         _ForbiddenRuntimeService,
     )
     service = FrozenSp500EnvironmentPublicationService(cast(Any, object()))
@@ -194,7 +194,7 @@ def test_runtime_phase_requires_exact_loaded_cohorts_and_gate(
             )
 
     monkeypatch.setattr(
-        "style_rotation.v022.frozen_sp500_environment.CohortRuntimeContractService",
+        "style_rotation.runtime.frozen_sp500_environment.CohortRuntimeContractService",
         _RuntimeService,
     )
     service = FrozenSp500EnvironmentPublicationService(cast(Any, object()))

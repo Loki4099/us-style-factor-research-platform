@@ -18,7 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from style_rotation.v022.processing_runtime import (  # noqa: E402
+from style_rotation.runtime.processing_runtime import (  # noqa: E402
     Panel,
     PanelKey,
     crossover_event,

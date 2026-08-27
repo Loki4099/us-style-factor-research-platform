@@ -6,11 +6,11 @@ from typing import Any, cast
 import pytest
 from sqlalchemy.engine import Connection
 
-from style_rotation.v022.compiler_service import (
+from style_rotation.runtime.compiler_service import (
     _composed_defense_version_ids,
     _load_defenses,
 )
-from style_rotation.v022.graph import CompilationResult, DefenseSpec, StrategyBranch
+from style_rotation.runtime.graph import CompilationResult, DefenseSpec, StrategyBranch
 
 
 class _Rows:

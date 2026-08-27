@@ -6,8 +6,9 @@ from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
-from style_rotation.v022.catalog import load_catalog_release
-from style_rotation.v022.migration import load_migration_registry
+from style_rotation.runtime.catalog import load_catalog_release
+
+from style_rotation.runtime.migration import load_migration_registry
 
 PROJECT_ROOT = Path(__file__).parents[1]
 FACTOR_CATALOG = PROJECT_ROOT / "v0.2/catalogs/factors.v0.2.0.json"
@@ -182,7 +183,7 @@ def _factor_node(
         "version_number": 1,
         "stage_no": 1,
         "implementation_key": (
-            "style_rotation.v022.processing.compat."
+            "style_rotation.runtime.processing.compat."
             f'{definition["implementation_key"]}'
         ),
         "implementation_version": "1",
@@ -286,7 +287,7 @@ def _signal_node(
         "parameters": parameters,
         "version_number": 1,
         "stage_no": stage_no,
-        "implementation_key": f'style_rotation.v022.processing.compat.{template["form"]}_v1',
+        "implementation_key": f'style_rotation.runtime.processing.compat.{template["form"]}_v1',
         "implementation_version": "1",
         "determinism_policy": "deterministic",
         "cache_policy": "content_addressed",

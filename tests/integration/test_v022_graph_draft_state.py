@@ -10,7 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
 
-import style_rotation.v022.draft_service as draft_service_module
+import style_rotation.runtime.draft_service as draft_service_module
 import style_rotation.workspace.context as workspace_context
 from style_rotation.aggregation.contracts import publish_aggregation_v2_catalog
 from style_rotation.api.app import create_app
@@ -30,11 +30,11 @@ from style_rotation.data.service import SnapshotInput, SourceSnapshotService, pu
 from style_rotation.lineage.service import ArtifactService
 from style_rotation.persistence.database import reset_database
 from style_rotation.persistence.session import create_postgres_engine
-from style_rotation.v022.comparison_identity import (
+from style_rotation.runtime.comparison_identity import (
     MatchedBaselineService,
     ResultComparisonService,
 )
-from style_rotation.v022.draft_service import (
+from style_rotation.runtime.draft_service import (
     GraphCatalogRebaseRequired,
     GraphDraftCompileResult,
     GraphDraftEventResult,
@@ -42,48 +42,48 @@ from style_rotation.v022.draft_service import (
     GraphDraftRevisionConflict,
     GraphDraftService,
 )
-from style_rotation.v022.experiment_identity import (
+from style_rotation.runtime.experiment_identity import (
     CommonEvaluationPanelService,
     ConfigurationSnapshotService,
     PanelObservation,
     ResultEvidenceService,
 )
-from style_rotation.v022.product_identity import ProductIdentityService
-from style_rotation.v022.product_monitoring import (
+from style_rotation.runtime.product_identity import ProductIdentityService
+from style_rotation.runtime.product_monitoring import (
     EnrollmentLifecycleService,
     OOSMonitoringService,
 )
-from style_rotation.v022.product_runtime import (
+from style_rotation.runtime.product_runtime import (
     DecisionScheduleService,
     DecisionSessionInput,
     ProductDecisionService,
     ProductEnrollmentService,
     RuntimeArtifactSet,
 )
-from style_rotation.v022.release_control import ReleaseControlService
-from style_rotation.v022.shadow_comparator import (
+from style_rotation.runtime.release_control import ReleaseControlService
+from style_rotation.runtime.shadow_comparator import (
     ComparatorField,
     ShadowComparatorVersionService,
     ShadowComparisonCoordinator,
     V021ShadowReferenceService,
 )
-from style_rotation.v022.shadow_coverage import (
+from style_rotation.runtime.shadow_coverage import (
     ShadowComparisonService,
     ShadowCoverageService,
 )
-from style_rotation.v022.shadow_dual_run import (
+from style_rotation.runtime.shadow_dual_run import (
     RuntimeCapability,
     ShadowDualRunScheduler,
     ShadowRuntimeBindingService,
     ShadowV022DecisionWorker,
     ShadowWorkerService,
 )
-from style_rotation.v022.shadow_plan import (
+from style_rotation.runtime.shadow_plan import (
     ShadowContext,
     ShadowPlanService,
     ShadowRepresentative,
 )
-from style_rotation.v022.workspace_view import GraphWorkspacePreviewService
+from style_rotation.runtime.workspace_view import GraphWorkspacePreviewService
 from style_rotation.workspace.context import ActiveV022WorkspaceIdentity
 from style_rotation.workspace.publication import publish_factor_library_and_packs
 
@@ -1748,13 +1748,13 @@ def test_explicit_configuration_axes_compile_exact_instances_and_branches() -> N
         metrics_document={"signal_coverage": "0.94"},
     )
     identity_client = TestClient(create_app(ArtifactQueryService(engine)))
-    experiment_catalog_response = identity_client.get("/api/v2/v022/experiments")
+    experiment_catalog_response = identity_client.get("/api/v2/current/experiments")
     experiment_detail_response = identity_client.get(
-        f"/api/v2/v022/experiments/{evidence.result_evidence_snapshot_id}"
+        f"/api/v2/current/experiments/{evidence.result_evidence_snapshot_id}"
     )
-    product_catalog_response = identity_client.get("/api/v2/v022/products")
+    product_catalog_response = identity_client.get("/api/v2/current/products")
     product_detail_response = identity_client.get(
-        f"/api/v2/v022/products/{enrollment.product_enrollment_id}"
+        f"/api/v2/current/products/{enrollment.product_enrollment_id}"
     )
     with engine.connect() as connection:
         direct_inputs = connection.scalar(

@@ -6,7 +6,7 @@ from dataclasses import asdict
 
 from style_rotation.config.settings import get_settings
 from style_rotation.persistence.session import create_postgres_engine
-from style_rotation.v022.frozen_sp500_environment import (
+from style_rotation.runtime.frozen_sp500_environment import (
     FrozenSp500CohortPublication,
     FrozenSp500EnvironmentPublication,
     FrozenSp500EnvironmentPublicationService,

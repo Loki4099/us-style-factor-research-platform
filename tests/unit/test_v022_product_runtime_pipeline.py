@@ -6,18 +6,18 @@ from decimal import Decimal
 
 import pytest
 
-from style_rotation.v022.aggregation_work_runtime import (
+from style_rotation.runtime.aggregation_work_runtime import (
     AggregationCalculation,
     AggregationOutputPoint,
 )
-from style_rotation.v022.defense_runtime import DefenseAllocationMember
-from style_rotation.v022.product_runtime_pipeline import (
+from style_rotation.runtime.defense_runtime import DefenseAllocationMember
+from style_rotation.runtime.product_runtime_pipeline import (
     ProductDefenseContract,
     ProductMemberState,
     ProductStrategyContract,
     calculate_product_target,
 )
-from style_rotation.v022.runtime_contract import V022RuntimeDataError
+from style_rotation.runtime.runtime_contract import V022RuntimeDataError
 
 
 def test_product_target_uses_exact_member_eligibility_and_none_defense() -> None:

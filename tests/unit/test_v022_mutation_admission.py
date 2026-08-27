@@ -9,14 +9,14 @@ from fastapi.testclient import TestClient
 
 from style_rotation.api.actor_context import TrustedLocalActorContext
 from style_rotation.api.app import create_app
-from style_rotation.v022.draft_service import GraphDraftCompileResult
-from style_rotation.v022.mutation_admission import (
+from style_rotation.runtime.draft_service import GraphDraftCompileResult
+from style_rotation.runtime.mutation_admission import (
     MutationAdmissionDecision,
     MutationAdmissionDenied,
     MutationScope,
     decide_mutation_admission,
 )
-from style_rotation.v022.suite_runtime_commands import GraphSuiteResultsNotReady
+from style_rotation.runtime.suite_runtime_commands import GraphSuiteResultsNotReady
 from style_rotation.workspace.context import AssetSelectionRejected
 
 

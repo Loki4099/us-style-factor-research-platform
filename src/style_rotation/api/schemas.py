@@ -68,7 +68,7 @@ class V023DataRefreshStatusResponse(ApiModel):
     first_root_cause: dict[str, Any] | None
 
 
-class V022ReleaseControlResponse(ApiModel):
+class CurrentReleaseControlResponse(ApiModel):
     context: ApiContext
     quality: QualitySummary
     state: Literal["hidden", "shadow", "explicit_eligible", "default", "maintenance_read_only"]
@@ -92,7 +92,7 @@ class SessionContextResponse(ApiModel):
     authentication_source: str
 
 
-class V022ExperimentIdentityItem(ApiModel):
+class CurrentExperimentIdentityItem(ApiModel):
     result_evidence_snapshot_id: UUID
     evidence_artifact_id: UUID
     result_artifact_id: UUID
@@ -104,13 +104,13 @@ class V022ExperimentIdentityItem(ApiModel):
     created_at: datetime
 
 
-class V022ExperimentIdentityCatalogResponse(ApiModel):
+class CurrentExperimentIdentityCatalogResponse(ApiModel):
     context: ApiContext
     quality: QualitySummary
-    items: list[V022ExperimentIdentityItem]
+    items: list[CurrentExperimentIdentityItem]
 
 
-class V022ExperimentComparisonContext(ApiModel):
+class CurrentExperimentComparisonContext(ApiModel):
     evaluation_cohort_version_id: UUID
     evaluation_cohort_fingerprint: str
     cohort_key: str
@@ -124,14 +124,14 @@ class V022ExperimentComparisonContext(ApiModel):
     price_semantics: str
 
 
-class V022LeaderboardContext(V022ExperimentComparisonContext):
+class CurrentLeaderboardContext(CurrentExperimentComparisonContext):
     ranking_cohort_release_id: UUID
     ranking_cohort_artifact_id: UUID
     ranking_version_number: int = Field(ge=1)
     member_count: int = Field(ge=1)
 
 
-class V022LeaderboardRow(ApiModel):
+class CurrentLeaderboardRow(ApiModel):
     rank: int = Field(ge=1)
     result_evidence_snapshot_id: UUID
     result_artifact_id: UUID
@@ -150,22 +150,22 @@ class V022LeaderboardRow(ApiModel):
     product_enrollment_id: UUID | None
 
 
-class V022ExperimentLeaderboardResponse(ApiModel):
+class CurrentExperimentLeaderboardResponse(ApiModel):
     context: ApiContext
     quality: QualitySummary
-    comparison_context: V022LeaderboardContext
+    comparison_context: CurrentLeaderboardContext
     available_frequencies: list[Literal["weekly", "monthly"]]
     sort: Literal["sharpe_ratio", "cagr", "cagr_spread", "maximum_drawdown"]
     total: int = Field(ge=1)
     limit: int = Field(ge=1)
     offset: int = Field(ge=0)
-    rows: list[V022LeaderboardRow]
+    rows: list[CurrentLeaderboardRow]
 
 
-class V022ExperimentIdentityDetailResponse(V022ExperimentIdentityItem):
+class CurrentExperimentIdentityDetailResponse(CurrentExperimentIdentityItem):
     context: ApiContext
     quality: QualitySummary
-    comparison_context: V022ExperimentComparisonContext | None
+    comparison_context: CurrentExperimentComparisonContext | None
     outcome: str
     quality_status: str
     effective_start: date
@@ -179,7 +179,7 @@ class V022ExperimentIdentityDetailResponse(V022ExperimentIdentityItem):
     matched_baselines: list[dict[str, Any]]
 
 
-class V022ExperimentSeriesPoint(ApiModel):
+class CurrentExperimentSeriesPoint(ApiModel):
     session_date: date
     strategy_nav: str
     benchmark_nav: str
@@ -187,7 +187,7 @@ class V022ExperimentSeriesPoint(ApiModel):
     drawdown: str
 
 
-class V022ExperimentSeriesResponse(ApiModel):
+class CurrentExperimentSeriesResponse(ApiModel):
     context: ApiContext
     quality: QualitySummary
     result_evidence_snapshot_id: UUID
@@ -195,10 +195,10 @@ class V022ExperimentSeriesResponse(ApiModel):
     effective_end: date
     total_points: int = Field(ge=1)
     returned_points: int = Field(ge=1)
-    points: list[V022ExperimentSeriesPoint] = Field(min_length=1)
+    points: list[CurrentExperimentSeriesPoint] = Field(min_length=1)
 
 
-class V022ProductCandidateRequest(ApiModel):
+class CurrentProductCandidateRequest(ApiModel):
     idempotency_key: UUID
     researcher_id: str = Field(min_length=1, max_length=120)
     product_key: str = Field(pattern=r"^[a-z][a-z0-9_]{0,119}$")
@@ -207,7 +207,7 @@ class V022ProductCandidateRequest(ApiModel):
     version_number: int = Field(default=1, ge=1)
 
 
-class V022ProductCandidateResponse(ApiModel):
+class CurrentProductCandidateResponse(ApiModel):
     context: ApiContext
     quality: QualitySummary
     result_evidence_snapshot_id: UUID
@@ -224,7 +224,7 @@ class V022ProductCandidateResponse(ApiModel):
     reused: bool
 
 
-class V022ProductPromotionResponse(ApiModel):
+class CurrentProductPromotionResponse(ApiModel):
     context: ApiContext
     quality: QualitySummary
     result_evidence_snapshot_id: UUID
@@ -257,12 +257,12 @@ class V022ProductPromotionResponse(ApiModel):
     reused: bool
 
 
-class V022DecisionSessionInput(ApiModel):
+class CurrentDecisionSessionInput(ApiModel):
     session_date: date
     decision_cutoff_at: datetime
 
 
-class V022ProductEnrollmentRequest(ApiModel):
+class CurrentProductEnrollmentRequest(ApiModel):
     idempotency_key: UUID
     researcher_id: str = Field(min_length=1, max_length=120)
     qualification_version_id: UUID
@@ -270,12 +270,12 @@ class V022ProductEnrollmentRequest(ApiModel):
     schedule_key: str = Field(pattern=r"^[a-z][a-z0-9_]{0,119}$")
     schedule_version_number: int = Field(default=1, ge=1)
     frequency: Literal["weekly", "monthly"]
-    sessions: list[V022DecisionSessionInput] = Field(min_length=1)
+    sessions: list[CurrentDecisionSessionInput] = Field(min_length=1)
     oos_anchor_cutoff_at: datetime
     activation_effective_at: datetime
 
 
-class V022ProductEnrollmentResponse(ApiModel):
+class CurrentProductEnrollmentResponse(ApiModel):
     context: ApiContext
     quality: QualitySummary
     product_enrollment_id: UUID
@@ -287,7 +287,7 @@ class V022ProductEnrollmentResponse(ApiModel):
     reused: bool
 
 
-class V022ProductLifecycleRequest(ApiModel):
+class CurrentProductLifecycleRequest(ApiModel):
     idempotency_key: UUID
     researcher_id: str = Field(min_length=1, max_length=120)
     expected_sequence: int = Field(ge=1)
@@ -298,7 +298,7 @@ class V022ProductLifecycleRequest(ApiModel):
     effective_at: datetime
 
 
-class V022ProductLifecycleResponse(ApiModel):
+class CurrentProductLifecycleResponse(ApiModel):
     context: ApiContext
     quality: QualitySummary
     product_enrollment_id: UUID
@@ -311,7 +311,7 @@ class V022ProductLifecycleResponse(ApiModel):
     reused: bool
 
 
-class V022ProductIdentityItem(ApiModel):
+class CurrentProductIdentityItem(ApiModel):
     product_enrollment_id: UUID
     enrollment_artifact_id: UUID
     product_key: str
@@ -354,13 +354,13 @@ class V022ProductIdentityItem(ApiModel):
     warning_codes: list[str]
 
 
-class V022ProductIdentityCatalogResponse(ApiModel):
+class CurrentProductIdentityCatalogResponse(ApiModel):
     context: ApiContext
     quality: QualitySummary
-    items: list[V022ProductIdentityItem]
+    items: list[CurrentProductIdentityItem]
 
 
-class V022ProductIdentityDetailResponse(V022ProductIdentityItem):
+class CurrentProductIdentityDetailResponse(CurrentProductIdentityItem):
     context: ApiContext
     quality: QualitySummary
     qualification: dict[str, Any]

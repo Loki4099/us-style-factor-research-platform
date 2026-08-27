@@ -7,7 +7,7 @@ from datetime import date
 from typing import Any, cast
 
 from style_rotation.core.canonical import sha256_hexdigest
-from style_rotation.v022.suite_runtime_commands import (
+from style_rotation.runtime.suite_runtime_commands import (
     BACK_ADJUSTED_RESEARCH_SEMANTICS,
     RESEARCH_DATA_BUNDLE_KEY,
     SuiteRuntimeCommandService,
@@ -56,7 +56,7 @@ def test_source_materialization_computes_outside_retention_lock_and_rechecks_ins
 
     service._materialize_sources = materialize
     monkeypatch.setattr(
-        "style_rotation.v022.suite_runtime_commands.v022_retention_guard",
+        "style_rotation.runtime.suite_runtime_commands.v022_retention_guard",
         retention_guard,
     )
     monkeypatch.setattr(service, "_process_published_suite_locked", publish)
@@ -286,7 +286,7 @@ def test_public_submit_graph_uses_server_owned_runtime_identity(monkeypatch: Any
     service._engine = cast(Any, _Engine())
 
     monkeypatch.setattr(
-        "style_rotation.v022.suite_runtime_commands._default_evaluation_cohort",
+        "style_rotation.runtime.suite_runtime_commands._default_evaluation_cohort",
         lambda _connection, _graph: {
             "evaluation_cohort_version_id": uuid.UUID(int=9),
             "warmup_start": date(2018, 1, 1),

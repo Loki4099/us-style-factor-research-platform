@@ -12,7 +12,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from style_rotation.core.canonical import sha256_hexdigest
-from style_rotation.v022.compact_trainable_ensemble import (
+from style_rotation.runtime.compact_trainable_ensemble import (
     CompactTrainableEnsembleResult,
     combine_compact_member_scores,
     combine_compact_trainable_members,
@@ -20,19 +20,19 @@ from style_rotation.v022.compact_trainable_ensemble import (
     q18_decimal,
     security_uuid,
 )
-from style_rotation.v022.linear_trainable_aggregation import OofPredictionPoint
-from style_rotation.v022.trainable_aggregation import TrainingMatrixRow
-from style_rotation.v022.trainable_aggregation_work_runtime import (
+from style_rotation.runtime.linear_trainable_aggregation import OofPredictionPoint
+from style_rotation.runtime.trainable_aggregation import TrainingMatrixRow
+from style_rotation.runtime.trainable_aggregation_work_runtime import (
     _compact_ensemble_calculation,
     _compact_member_from_published_oof,
     _compact_single_member_calculation,
     _TrainablePublicationMember,
 )
-from style_rotation.v022.trainable_ensemble import (
+from style_rotation.runtime.trainable_ensemble import (
     EnsembleMemberPrediction,
     combine_trainable_oof_members,
 )
-from style_rotation.v022.trainable_ensemble_diagnostics import (
+from style_rotation.runtime.trainable_ensemble_diagnostics import (
     EnsembleDiagnosticMemberInput,
     calculate_trainable_ensemble_diagnostic,
 )

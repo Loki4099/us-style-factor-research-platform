@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from style_rotation.v022.strategy_product_parity import (
+from style_rotation.runtime.strategy_product_parity import (
     validate_strategy_product_parity_evidence,
 )
 

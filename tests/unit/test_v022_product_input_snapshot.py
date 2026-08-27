@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from style_rotation.v022.product_input_snapshot import (
+from style_rotation.runtime.product_input_snapshot import (
     ProductInputSnapshotSpec,
     _load_source,
     _member_document,

@@ -12,9 +12,9 @@ from fastapi.testclient import TestClient
 from style_rotation.api.actor_context import TrustedLocalActorContext
 from style_rotation.api.app import create_app
 from style_rotation.api.query import _v021_nav_series
+from style_rotation.runtime.product_monitoring import LifecyclePublication
+from style_rotation.runtime.suite_launch_batch import SuiteLaunchBatchRequest
 from style_rotation.signal.export_jobs import SignalExportJob, ValidatedSignalExport
-from style_rotation.v022.product_monitoring import LifecyclePublication
-from style_rotation.v022.suite_launch_batch import SuiteLaunchBatchRequest
 from style_rotation.workspace.catalog import build_component_document
 from style_rotation.workspace.options import build_workspace_options
 from style_rotation.workspace.preview import build_compile_preview
@@ -1156,7 +1156,7 @@ class FakeProductCommands:
         }
 
 
-class FakeV022ProductPromotion:
+class FakeCurrentProductPromotion:
     def __init__(self) -> None:
         self.request: dict[str, Any] | None = None
 
@@ -1192,7 +1192,7 @@ class FakeV022ProductPromotion:
         }
 
 
-class FakeV022ProductLifecycle:
+class FakeCurrentProductLifecycle:
     def __init__(self) -> None:
         self.request: dict[str, Any] | None = None
 
@@ -1318,7 +1318,7 @@ def test_promotion_qualification_response_includes_predictive_evidence_ids() -> 
 
 
 def test_v022_product_lifecycle_uses_operator_identity_and_sequence() -> None:
-    lifecycle = FakeV022ProductLifecycle()
+    lifecycle = FakeCurrentProductLifecycle()
     enrollment_id = uuid.uuid4()
     client = TestClient(
         create_app(
@@ -1332,7 +1332,7 @@ def test_v022_product_lifecycle_uses_operator_identity_and_sequence() -> None:
     )
 
     response = client.post(
-        f"/api/v2/v022/products/{enrollment_id}/lifecycle",
+        f"/api/v2/current/products/{enrollment_id}/lifecycle",
         json={
             "idempotency_key": str(uuid.uuid4()),
             "researcher_id": "local_operator",
@@ -1388,24 +1388,24 @@ def test_health_capabilities_and_openapi_expose_only_controlled_commands() -> No
             "/api/v2/workspace/graph-drafts/{graph_draft_id}/reset",
             "/api/v2/workspace/graph-suites",
             "/api/v2/workspace/graph-suite-launch-batches",
-            "/api/v2/v023/feature-packs/compile-preview",
-            "/api/v2/v023/factor-selections/closure-preview",
-            "/api/v2/v023/signal-views/compile-preview",
-                "/api/v2/v023/experiment-results/{result_artifact_id}/factors/"
+            "/api/v2/current/feature-packs/compile-preview",
+            "/api/v2/current/factor-selections/closure-preview",
+            "/api/v2/current/signal-views/compile-preview",
+                "/api/v2/current/experiment-results/{result_artifact_id}/factors/"
                 "{definition_id}/processing-diagnostics",
-                "/api/v2/v023/processing-diagnostic-jobs/{job_id}/retry",
-                "/api/v2/v023/processing-diagnostic-jobs/{job_id}/cancel",
+                "/api/v2/current/processing-diagnostic-jobs/{job_id}/retry",
+                "/api/v2/current/processing-diagnostic-jobs/{job_id}/cancel",
             "/api/v2/workspace/suites",
             "/api/v2/signals/research-export.zip",
             "/api/v2/workspace/suites/{research_suite_id}/cancel",
             "/api/v2/experiments/results/{artifact_id}/promote",
-            "/api/v2/v022/experiments/{evidence_id}/promote",
-            "/api/v2/v022/experiment-results/{evidence_id}/promote-and-enroll",
-            "/api/v2/v022/product-candidates/{execution_version_id}/enroll",
-                "/api/v2/v022/products/{enrollment_id}/lifecycle",
-                "/api/v2/v022/asset-data-exports/preview",
-                "/api/v2/v022/asset-data-exports",
-                "/api/v2/v022/asset-data-exports/{export_job_id}/cancel",
+            "/api/v2/current/experiments/{evidence_id}/promote",
+            "/api/v2/current/experiment-results/{evidence_id}/promote-and-enroll",
+            "/api/v2/current/product-candidates/{execution_version_id}/enroll",
+                "/api/v2/current/products/{enrollment_id}/lifecycle",
+                "/api/v2/current/asset-data-exports/preview",
+                "/api/v2/current/asset-data-exports",
+                "/api/v2/current/asset-data-exports/{export_job_id}/cancel",
                 "/api/v2/products/{enrollment_id}/lifecycle",
             "/api/v2/products/{enrollment_id}/reviews",
             "/api/v2/products/alerts/{alert_id}/status",
@@ -1420,7 +1420,7 @@ def test_v022_leaderboard_keeps_frequency_and_sort_in_one_frozen_context() -> No
     client, _reader = _client()
 
     response = client.get(
-        "/api/v2/v022/experiments/leaderboard",
+        "/api/v2/current/experiments/leaderboard",
         params={"frequency": "monthly", "sort": "cagr_spread"},
     )
 
@@ -1437,7 +1437,7 @@ def test_v022_experiment_detail_projects_frozen_metrics_and_product_state() -> N
     client, _reader = _client()
     evidence_id = uuid.UUID(int=104)
 
-    response = client.get(f"/api/v2/v022/experiments/{evidence_id}")
+    response = client.get(f"/api/v2/current/experiments/{evidence_id}")
 
     assert response.status_code == 200
     payload = response.json()
@@ -1453,7 +1453,7 @@ def test_v022_experiment_series_returns_strategy_benchmark_excess_and_drawdown()
     evidence_id = uuid.UUID(int=104)
 
     response = client.get(
-        f"/api/v2/v022/experiments/{evidence_id}/series",
+        f"/api/v2/current/experiments/{evidence_id}/series",
         params={"max_points": 600},
     )
 
@@ -1468,7 +1468,7 @@ def test_v022_experiment_series_returns_strategy_benchmark_excess_and_drawdown()
 
 
 def test_v022_promote_and_enroll_is_one_evidence_scoped_command() -> None:
-    promotion = FakeV022ProductPromotion()
+    promotion = FakeCurrentProductPromotion()
     client = TestClient(
         create_app(
             FakeArtifactReader(),
@@ -1478,7 +1478,7 @@ def test_v022_promote_and_enroll_is_one_evidence_scoped_command() -> None:
     evidence_id = uuid.UUID(int=104)
 
     response = client.post(
-        f"/api/v2/v022/experiment-results/{evidence_id}/promote-and-enroll",
+        f"/api/v2/current/experiment-results/{evidence_id}/promote-and-enroll",
         json={
             "idempotency_key": str(uuid.uuid4()),
             "researcher_id": "local",

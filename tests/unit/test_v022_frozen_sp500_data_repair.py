@@ -28,7 +28,7 @@ from style_rotation.data.market_reconciliation import (
     MarketGapResolutionPublication,
     MarketReconciliationPublication,
 )
-from style_rotation.v022.frozen_sp500_data_repair import (
+from style_rotation.runtime.frozen_sp500_data_repair import (
     PRIMARY_V3_DATASET_PUBLICATION_ID,
     REPAIRED_V4_GATE_VERSION,
     REPAIRED_V5_DATASET_VERSION,

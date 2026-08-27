@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from style_rotation.v022.suite_runtime_planner import _has_native_v023_factor_selection
+from style_rotation.runtime.suite_runtime_planner import _has_native_v023_factor_selection
 
 
 def test_native_graph_migration_allows_only_nonempty_v023_selection() -> None:

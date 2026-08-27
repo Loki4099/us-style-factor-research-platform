@@ -9,7 +9,7 @@ from typing import Any, cast
 from sqlalchemy import Engine, create_engine, text
 
 from style_rotation.data.bundle import publish_data_bundle
-from style_rotation.v022.green_baseline_registry import (
+from style_rotation.runtime.green_baseline_registry import (
     GREEN_BASELINE_BENCHMARK_DATASET_KEY,
     GREEN_BASELINE_BENCHMARK_DATASET_VERSION,
 )
