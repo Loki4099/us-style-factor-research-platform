@@ -5,7 +5,7 @@ from datetime import date
 import pytest
 from pydantic import ValidationError
 
-from style_rotation.v023.daily_refresh_contracts import (
+from style_rotation.data.refresh.contracts import (
     DailyRefreshAvailabilityPolicy,
     RefreshCycleIdentity,
     RefreshGenerationIdentity,
@@ -75,4 +75,3 @@ def test_reconciliation_generation_requires_request_key() -> None:
             refresh_mode="reconciliation",
             generation_ordinal=1,
         )
-

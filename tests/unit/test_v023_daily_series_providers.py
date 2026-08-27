@@ -5,7 +5,7 @@ from datetime import UTC, date, datetime
 import pytest
 
 from style_rotation.data.providers.snapshots import RawFetch
-from style_rotation.v023.daily_refresh import ProviderFetchRequest
+from style_rotation.data.refresh.planning import ProviderFetchRequest
 from style_rotation.v023.daily_series_providers import (
     DailySeriesProviderRegistry,
     FredDailySeriesProvider,

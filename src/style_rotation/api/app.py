@@ -138,6 +138,7 @@ from style_rotation.data.asset_export import (
     AssetDataExportPreview,
     AssetDataExportService,
 )
+from style_rotation.data.refresh.status import daily_refresh_status
 from style_rotation.experiment.diagnostics.export import (
     build_processing_diagnostic_export,
 )
@@ -227,7 +228,6 @@ from style_rotation.v022.workspace_view import (
     WorkspacePreviewIntent,
     representative_workspace_service,
 )
-from style_rotation.v023.daily_refresh_status import daily_refresh_status
 from style_rotation.workspace.context import (
     AssetEnvironmentUnavailable,
     AssetSelectionRejected,

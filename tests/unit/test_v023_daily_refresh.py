@@ -4,7 +4,8 @@ from datetime import UTC, date, datetime
 
 import pytest
 
-from style_rotation.v023.daily_refresh import (
+from style_rotation.data.refresh.contracts import load_daily_refresh_policy
+from style_rotation.data.refresh.planning import (
     RefreshScopeSnapshot,
     RefreshStage,
     RefreshStateMachine,
@@ -12,7 +13,6 @@ from style_rotation.v023.daily_refresh import (
     due_target_sessions,
     plan_incremental_refresh,
 )
-from style_rotation.v023.daily_refresh_contracts import load_daily_refresh_policy
 
 _HASH = "1" * 64
 

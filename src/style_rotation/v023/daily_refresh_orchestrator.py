@@ -4,7 +4,7 @@ import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from style_rotation.v023.daily_refresh import RefreshStage
+from style_rotation.data.refresh.planning import RefreshStage
 from style_rotation.v023.daily_refresh_repository import (
     DailyRefreshRepository,
     DataRefreshRunRecord,

@@ -9,7 +9,7 @@ from style_rotation.data.providers.snapshots import (
     RawFetch,
     YahooYFinanceSnapshotAdapter,
 )
-from style_rotation.v023.daily_refresh import (
+from style_rotation.data.refresh.planning import (
     DailySeriesProvider,
     ProviderFetchRequest,
     ProviderRawResponse,

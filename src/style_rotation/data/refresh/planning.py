@@ -9,12 +9,12 @@ from zoneinfo import ZoneInfo
 from pydantic import Field, model_validator
 
 from style_rotation.core.canonical import sha256_hexdigest
-from style_rotation.factor.library_contracts import StrictModel
-from style_rotation.v023.daily_refresh_contracts import (
+from style_rotation.data.refresh.contracts import (
     DailyRefreshAvailabilityPolicy,
     RefreshCycleIdentity,
     RefreshGenerationIdentity,
 )
+from style_rotation.factor.library_contracts import StrictModel
 
 
 class RefreshStage(StrEnum):

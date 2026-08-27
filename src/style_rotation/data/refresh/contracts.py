@@ -9,10 +9,20 @@ from pydantic import Field, model_validator
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.factor.library_contracts import StrictModel
 
-_ROOT = Path(__file__).resolve().parents[3]
-DEFAULT_DAILY_REFRESH_POLICY_PATH = (
-    _ROOT / "v0.23" / "policies" / "daily_refresh_availability.v0.23.0.json"
+_POLICY_RELATIVE_PATH = Path(
+    "v0.23/policies/daily_refresh_availability.v0.23.0.json"
 )
+
+
+def _default_policy_path() -> Path:
+    for parent in Path(__file__).resolve().parents:
+        candidate = parent / _POLICY_RELATIVE_PATH
+        if candidate.is_file():
+            return candidate
+    raise RuntimeError(f"daily refresh policy was not found: {_POLICY_RELATIVE_PATH}")
+
+
+DEFAULT_DAILY_REFRESH_POLICY_PATH = _default_policy_path()
 
 
 class SeriesAvailabilityPolicy(StrictModel):
