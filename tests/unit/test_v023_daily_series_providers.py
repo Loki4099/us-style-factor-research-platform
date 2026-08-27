@@ -6,7 +6,7 @@ import pytest
 
 from style_rotation.data.providers.snapshots import RawFetch
 from style_rotation.data.refresh.planning import ProviderFetchRequest
-from style_rotation.v023.daily_series_providers import (
+from style_rotation.data.refresh.providers import (
     DailySeriesProviderRegistry,
     FredDailySeriesProvider,
     YahooDailySeriesProvider,

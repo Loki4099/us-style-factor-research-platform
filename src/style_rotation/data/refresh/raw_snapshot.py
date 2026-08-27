@@ -18,8 +18,8 @@ from style_rotation.data.refresh.planning import (
     ProviderRawResponse,
     provider_request,
 )
+from style_rotation.data.refresh.providers import DailySeriesProviderRegistry
 from style_rotation.lineage.service import ArtifactService, DependencyInput
-from style_rotation.v023.daily_series_providers import DailySeriesProviderRegistry
 
 
 @dataclass(frozen=True, slots=True)
