@@ -7,11 +7,11 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pytest
-import style_rotation.workspace.context as workspace_context
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
 
 import style_rotation.v022.draft_service as draft_service_module
+import style_rotation.workspace.context as workspace_context
 from style_rotation.api.app import create_app
 from style_rotation.api.query import ArtifactQueryService
 from style_rotation.catalog.asset_registry import (
@@ -30,8 +30,6 @@ from style_rotation.v022.comparison_identity import (
     ResultComparisonService,
 )
 from style_rotation.v022.draft_service import (
-    CascadeConfirmationRequired,
-    ChangePreviewExpired,
     GraphCatalogRebaseRequired,
     GraphDraftCompileResult,
     GraphDraftEventResult,
@@ -85,6 +83,8 @@ from style_rotation.v022.shadow_plan import (
     ShadowRepresentative,
 )
 from style_rotation.v022.workspace_view import GraphWorkspacePreviewService
+from style_rotation.v023.aggregation_v2 import publish_aggregation_v2_catalog
+from style_rotation.v023.publication import publish_factor_library_and_packs
 from style_rotation.workspace.context import ActiveV022WorkspaceIdentity
 
 pytestmark = pytest.mark.integration
@@ -157,6 +157,11 @@ def _use_fixture_workspace_identity(monkeypatch: pytest.MonkeyPatch) -> None:
         resolve,
     )
     monkeypatch.setattr(
+        workspace_context,
+        "complete_workspace_identity_for_registry",
+        lambda connection, _registry_id: resolve(connection),
+    )
+    monkeypatch.setattr(
         draft_service_module,
         "require_active_v022_workspace_identity",
         resolve,
@@ -216,7 +221,20 @@ def _configure_etf_baseline(
         for item in strategy.get("parameter_presets", [])
         if item.get("selectable", True)
     ]
+    factor_selection = snapshot.intent["factor_selection"]
+    definition_id = str(factor_selection["ordered_definition_ids"][0])
     commands: list[tuple[str, dict[str, object]]] = [
+        (
+            "set_signal_views",
+            {
+                "signal_views": [
+                    {
+                        "definition_id": definition_id,
+                        "transforms": [{"transform": "cs_rank", "direction": 1}],
+                    }
+                ]
+            },
+        ),
         (
             "select_aggregation_family",
             {"family_key": "flat_equal_weight_mean"},
@@ -264,6 +282,8 @@ def test_reset_opens_an_idempotent_blank_research_round() -> None:
     engine = create_postgres_engine(DATABASE_URL)
     _publish_workspace_context(engine)
     publish_catalog_release(engine, CURRENT_MANIFEST, context=CONTEXT)
+    publish_factor_library_and_packs(engine)
+    publish_aggregation_v2_catalog(engine)
     service = GraphDraftService(
         engine, GraphWorkspacePreviewService.from_manifest(CURRENT_MANIFEST)
     )
@@ -280,8 +300,13 @@ def test_reset_opens_an_idempotent_blank_research_round() -> None:
         expected_revision=draft.revision,
         actor_key="reset_researcher",
         idempotency_key=uuid.uuid4(),
-        event_type="select_feature_occurrence",
-        event={"feature_key": "return_continuation__w120", "stage_no": 3},
+        event_type="set_factor_selection",
+        event={
+            "asset_type": "etf",
+            "pack_keys": [],
+            "explicit_definition_ids": ["core.total_return.w120"],
+            "broadcast_context": False,
+        },
     ).snapshot
     reset_key = uuid.uuid4()
     reset = service.reset_current_research(
@@ -302,7 +327,8 @@ def test_reset_opens_an_idempotent_blank_research_round() -> None:
     assert reset.snapshot.asset_context["members"] == []
     assert reset.snapshot.resolved_data_binding["bindings"] == []
     assert reset.snapshot.intent == {
-        "explicit_features": [],
+        "factor_selection": None,
+        "signal_views": [],
         "aggregation_family_keys": [],
         "aggregation_parameter_preset_keys": {},
         "aggregation_target_keys": {},
@@ -352,6 +378,8 @@ def test_graph_draft_revision_idempotency_and_locked_cascade() -> None:
     engine = create_postgres_engine(DATABASE_URL)
     _publish_workspace_context(engine)
     publish_catalog_release(engine, MANIFEST, context=CONTEXT)
+    publish_factor_library_and_packs(engine)
+    publish_aggregation_v2_catalog(engine)
     service = GraphDraftService(engine, GraphWorkspacePreviewService.from_manifest(MANIFEST))
 
     client = TestClient(create_app(_Reader(), graph_drafts=service))  # type: ignore[arg-type]
@@ -442,8 +470,13 @@ def test_graph_draft_revision_idempotency_and_locked_cascade() -> None:
             expected_revision=1,
             actor_key="m3_researcher",
             idempotency_key=event_key,
-            event_type="select_feature_occurrence",
-            event={"feature_key": "return_continuation__w120", "stage_no": 3},
+            event_type="set_factor_selection",
+            event={
+                "asset_type": "etf",
+                "pack_keys": [],
+                "explicit_definition_ids": ["core.total_return.w120"],
+                "broadcast_context": False,
+            },
         )
 
     with ThreadPoolExecutor(max_workers=2) as executor:
@@ -470,8 +503,8 @@ def test_graph_draft_revision_idempotency_and_locked_cascade() -> None:
     )
     assert searched.status_code == 200
     assert searched.json()["catalog_families"] == []
-    assert [family["family_key"] for family in searched.json()["pinned_families"]] == [
-        "return_continuation"
+    assert selected.snapshot.intent["factor_selection"]["ordered_definition_ids"] == [
+        "core.total_return.w120"
     ]
 
     compile_key = uuid.uuid4()
@@ -582,33 +615,17 @@ def test_graph_draft_revision_idempotency_and_locked_cascade() -> None:
             event={"frequency": "monthly"},
         )
 
-    with pytest.raises(CascadeConfirmationRequired):
-        service.apply_event(
-            draft.graph_draft_id,
-            expected_revision=configured.revision,
-            actor_key="m3_researcher",
-            idempotency_key=uuid.uuid4(),
-            event_type="deselect_feature_occurrence",
-            event={"feature_key": "adjusted_close", "stage_no": 0},
-        )
-
-    preview = service.preview_cascade_deselect(
+    cleared = service.apply_event(
         draft.graph_draft_id,
-        expected_revision=configured.revision,
-        actor_key="m3_researcher",
-        feature_key="adjusted_close",
-        stage_no=0,
-    )
-    assert "return_continuation__w120@3" in preview.impact["removed_explicit_occurrences"]
-    confirmed = service.confirm_change_preview(
-        draft.graph_draft_id,
-        preview.impact_token,
         expected_revision=configured.revision,
         actor_key="m3_researcher",
         idempotency_key=uuid.uuid4(),
-    )
-    assert confirmed.revision == configured.revision + 1
-    assert confirmed.intent["explicit_features"] == []
+        event_type="clear_factor_selection",
+        event={},
+    ).snapshot
+    assert cleared.revision == configured.revision + 1
+    assert cleared.intent["factor_selection"] is None
+    assert cleared.intent["signal_views"] == []
     assert service.current_compile(
         draft.graph_draft_id,
         actor_key="m3_researcher",
@@ -619,19 +636,19 @@ def test_graph_draft_revision_idempotency_and_locked_cascade() -> None:
 
     no_op = service.apply_event(
         draft.graph_draft_id,
-        expected_revision=confirmed.revision,
+        expected_revision=cleared.revision,
         actor_key="m3_researcher",
         idempotency_key=uuid.uuid4(),
         event_type="set_frequency",
         event={"frequency": "weekly"},
     )
     assert no_op.applied is False
-    assert no_op.snapshot.revision == confirmed.revision
+    assert no_op.snapshot.revision == cleared.revision
 
     blocked_compile = client.post(
         f"/api/v2/workspace/graph-drafts/{draft.graph_draft_id}/compile",
         json={
-            "expected_revision": confirmed.revision,
+            "expected_revision": cleared.revision,
             "actor_key": "m3_researcher",
             "idempotency_key": str(uuid.uuid4()),
         },
@@ -680,10 +697,13 @@ def test_graph_draft_revision_idempotency_and_locked_cascade() -> None:
             .one()
         )
     engine.dispose()
-    assert revision_count == confirmed.revision
-    assert event_count == confirmed.revision
+    assert revision_count == cleared.revision
+    assert event_count == cleared.revision
     assert bridge["graph_draft_revision"] == bridge["revision"] == configured.revision
-    assert bridge["intent_document"]["aggregation_inputs"] == ["return_continuation__w120"]
+    assert bridge["intent_document"]["factor_selection"]["ordered_definition_ids"] == [
+        "core.total_return.w120"
+    ]
+    assert len(bridge["intent_document"]["signal_views"]) == 1
     assert (
         str(bridge["compiled_research_graph_id"])
         == compiled_payload["compiled_research_graph_id"]
@@ -705,6 +725,8 @@ def test_explicit_asset_selection_is_revision_scoped_and_compilable() -> None:
     engine = create_postgres_engine(DATABASE_URL)
     _publish_workspace_context(engine)
     publish_catalog_release(engine, CURRENT_MANIFEST, context=CONTEXT)
+    publish_factor_library_and_packs(engine)
+    publish_aggregation_v2_catalog(engine)
     service = GraphDraftService(
         engine, GraphWorkspacePreviewService.from_manifest(CURRENT_MANIFEST)
     )
@@ -719,10 +741,12 @@ def test_explicit_asset_selection_is_revision_scoped_and_compilable() -> None:
             str(value)
             for value in connection.scalars(
                 text(
-                    "SELECT DISTINCT security.security_id "
-                    "FROM catalog.security security JOIN data.daily_bar bar "
-                    "ON bar.asset_id=security.legacy_asset_id "
-                    "ORDER BY security.security_id LIMIT 2"
+                    "SELECT member.security_id "
+                    "FROM catalog.asset_set_definition definition "
+                    "JOIN catalog.asset_set_member member "
+                    "ON member.asset_set_definition_id=definition.asset_set_definition_id "
+                    "WHERE definition.set_key='us_style_rotation_4_etf_sample_v1' "
+                    "ORDER BY member.ordinal LIMIT 2"
                 )
             ).all()
         )
@@ -742,8 +766,17 @@ def test_explicit_asset_selection_is_revision_scoped_and_compilable() -> None:
         expected_revision=2,
         actor_key="asset_selection_researcher",
         idempotency_key=uuid.uuid4(),
-        event_type="select_feature_occurrence",
-        event={"feature_key": "return_continuation__w120", "stage_no": 3},
+        event_type="set_factor_selection",
+        event={
+            "asset_type": (
+                "etf"
+                if selected.snapshot.asset_context["selection_group"] == "fund"
+                else "stock"
+            ),
+            "pack_keys": [],
+            "explicit_definition_ids": ["core.total_return.w120"],
+            "broadcast_context": False,
+        },
     )
     configured = _configure_etf_baseline(
         service,
@@ -786,20 +819,29 @@ def test_catalog_rebase_requires_preview_and_preserves_revision_identity() -> No
     engine = create_postgres_engine(DATABASE_URL)
     _publish_workspace_context(engine)
     old_release = publish_catalog_release(engine, MANIFEST, context=CONTEXT)
+    publish_factor_library_and_packs(engine)
+    publish_aggregation_v2_catalog(engine)
     old_service = GraphDraftService(engine, GraphWorkspacePreviewService.from_manifest(MANIFEST))
     draft = old_service.create(
         researcher_key="rebase_researcher",
         draft_key="rebase_source",
         name="Rebase source",
         idempotency_key=uuid.uuid4(),
+        asset_context_key="us_style_rotation_4_etf_sample_v1",
+        data_input_keys=("canonical_market_bars",),
     )
     selected = old_service.apply_event(
         draft.graph_draft_id,
         expected_revision=1,
         actor_key="rebase_researcher",
         idempotency_key=uuid.uuid4(),
-        event_type="select_feature_occurrence",
-        event={"feature_key": "return_continuation__w120", "stage_no": 3},
+        event_type="set_factor_selection",
+        event={
+            "asset_type": "etf",
+            "pack_keys": [],
+            "explicit_definition_ids": ["core.total_return.w120"],
+            "broadcast_context": False,
+        },
     ).snapshot
 
     current_release = publish_catalog_release(engine, CURRENT_MANIFEST, context=CONTEXT)
@@ -869,12 +911,14 @@ def test_catalog_rebase_requires_preview_and_preserves_revision_identity() -> No
 
 
 @pytest.mark.skipif(not DATABASE_URL, reason="STYLE_ROTATION_TEST_DATABASE_URL is not set")
-def test_feature_batch_event_is_atomic_and_uses_one_revision() -> None:
+def test_factor_selection_event_is_atomic_and_uses_one_revision() -> None:
     assert DATABASE_URL is not None
     reset_database(DATABASE_URL, "style_rotation_test", "test")
     engine = create_postgres_engine(DATABASE_URL)
     _publish_workspace_context(engine)
     publish_catalog_release(engine, CURRENT_MANIFEST, context=CONTEXT)
+    publish_factor_library_and_packs(engine)
+    publish_aggregation_v2_catalog(engine)
     service = GraphDraftService(
         engine, GraphWorkspacePreviewService.from_manifest(CURRENT_MANIFEST)
     )
@@ -883,6 +927,8 @@ def test_feature_batch_event_is_atomic_and_uses_one_revision() -> None:
         draft_key="batch_atomicity",
         name="Batch atomicity",
         idempotency_key=uuid.uuid4(),
+        asset_context_key="us_style_rotation_4_etf_sample_v1",
+        data_input_keys=("canonical_market_bars",),
     )
     client = TestClient(create_app(_Reader(), graph_drafts=service))  # type: ignore[arg-type]
 
@@ -892,31 +938,34 @@ def test_feature_batch_event_is_atomic_and_uses_one_revision() -> None:
             "expected_revision": 1,
             "actor_key": "batch_researcher",
             "idempotency_key": str(uuid.uuid4()),
-            "event_type": "batch_select_feature_occurrences",
+            "event_type": "set_factor_selection",
             "event": {
-                "occurrences": [
-                    {"feature_key": "return_continuation__w120", "stage_no": 3},
-                    {"feature_key": "unknown_feature", "stage_no": 3},
-                ]
+                "asset_type": "etf",
+                "pack_keys": [],
+                "explicit_definition_ids": ["unknown.factor"],
+                "broadcast_context": False,
             },
         },
     )
     assert invalid.status_code == 422
     assert service.get(draft.graph_draft_id).revision == 1
-    assert service.get(draft.graph_draft_id).intent["explicit_features"] == []
+    assert service.get(draft.graph_draft_id).intent["factor_selection"] is None
 
     event_key = uuid.uuid4()
     payload = {
         "expected_revision": 1,
         "actor_key": "batch_researcher",
         "idempotency_key": str(event_key),
-        "event_type": "batch_select_feature_occurrences",
+        "event_type": "set_factor_selection",
         "event": {
-            "occurrences": [
-                {"feature_key": "return_continuation__w120", "stage_no": 3},
-                {"feature_key": "price_cross_above_ma__s1_l200", "stage_no": 3},
-                {"feature_key": "low_illiquidity_quality__w20", "stage_no": 3},
-            ]
+            "asset_type": "etf",
+            "pack_keys": [],
+            "explicit_definition_ids": [
+                "core.total_return.w120",
+                "core.moving_average_ratio.s1_l200",
+                "core.amihud_illiquidity.w20",
+            ],
+            "broadcast_context": False,
         },
     }
     selected = client.post(
@@ -927,7 +976,9 @@ def test_feature_batch_event_is_atomic_and_uses_one_revision() -> None:
     )
     assert selected.status_code == replayed.status_code == 200
     assert selected.json()["revision"] == replayed.json()["revision"] == 2
-    assert len(selected.json()["intent"]["explicit_features"]) == 3
+    assert len(
+        selected.json()["intent"]["factor_selection"]["ordered_definition_ids"]
+    ) == 3
     with engine.connect() as connection:
         event_count = connection.scalar(
             text(
@@ -946,6 +997,8 @@ def test_explicit_configuration_axes_compile_exact_instances_and_branches() -> N
     engine = create_postgres_engine(DATABASE_URL)
     _publish_workspace_context(engine)
     publish_catalog_release(engine, CURRENT_MANIFEST, context=CONTEXT)
+    publish_factor_library_and_packs(engine)
+    publish_aggregation_v2_catalog(engine)
     service = GraphDraftService(
         engine, GraphWorkspacePreviewService.from_manifest(CURRENT_MANIFEST)
     )
@@ -960,8 +1013,24 @@ def test_explicit_configuration_axes_compile_exact_instances_and_branches() -> N
 
     commands = (
         (
-            "select_feature_occurrence",
-            {"feature_key": "return_continuation__w120", "stage_no": 3},
+            "set_factor_selection",
+            {
+                "asset_type": "etf",
+                "pack_keys": [],
+                "explicit_definition_ids": ["core.total_return.w120"],
+                "broadcast_context": False,
+            },
+        ),
+        (
+            "set_signal_views",
+            {
+                "signal_views": [
+                    {
+                        "definition_id": "core.total_return.w120",
+                        "transforms": [{"transform": "cs_rank", "direction": 1}],
+                    }
+                ]
+            },
         ),
         (
             "select_aggregation_family",
@@ -994,7 +1063,7 @@ def test_explicit_configuration_axes_compile_exact_instances_and_branches() -> N
             event=event,
         ).snapshot
 
-    assert snapshot.revision == 6
+    assert snapshot.revision == 7
     assert snapshot.derived_view["summary"]["aggregation_instance_count"] == 1
     assert snapshot.derived_view["summary"]["strategy_branch_count"] == 3
     assert snapshot.derived_view["summary"]["backtest_cell_count"] == 19
@@ -1706,11 +1775,20 @@ def test_explicit_configuration_axes_compile_exact_instances_and_branches() -> N
     assert graph["aggregation_instance_count"] == 1
     assert graph["strategy_branch_count"] == 3
     assert presets == ("signal_equal_v1",)
-    assert direct_inputs == 1
-    assert configuration.semantic_identity_document["direct_inputs"][0]["variant_key"] == (
-        "return_continuation__w120"
-    )
-    assert configuration.display_document["direct_inputs"][0]["name"] == "Return continuation"
+    assert direct_inputs == 0
+    assert configuration.semantic_identity_document["contract_version"] == "v0.23.0"
+    assert configuration.semantic_identity_document["factor_selection"][
+        "ordered_definition_ids"
+    ] == ["core.total_return.w120"]
+    assert configuration.semantic_identity_document["signal_views"][0][
+        "source_definition_id"
+    ] == "core.total_return.w120"
+    assert configuration.display_document["factor_selection"]["definitions"][0] == {
+        "definition_id": "core.total_return.w120",
+        "display_name": "total_return.w120",
+        "family_key": "total_return",
+        "namespace": "core",
+    }
     assert replay.reused is True
     assert replay.configuration_snapshot_id == configuration.configuration_snapshot_id
     assert replay.provenance_document["source"] == "first_publication"
@@ -1805,44 +1883,3 @@ def test_explicit_configuration_axes_compile_exact_instances_and_branches() -> N
     assert product_detail_response.status_code == 200
     assert product_detail_response.json()["latest_decision"]["decision_status"] == "missing"
     assert len(product_detail_response.json()["monitoring_snapshots"]) == 2
-
-
-@pytest.mark.skipif(not DATABASE_URL, reason="STYLE_ROTATION_TEST_DATABASE_URL is not set")
-def test_expired_change_preview_cannot_be_confirmed() -> None:
-    assert DATABASE_URL is not None
-    reset_database(DATABASE_URL, "style_rotation_test", "test")
-    engine = create_postgres_engine(DATABASE_URL)
-    _publish_workspace_context(engine)
-    publish_catalog_release(engine, MANIFEST, context=CONTEXT)
-    service = GraphDraftService(engine, GraphWorkspacePreviewService.from_manifest(MANIFEST))
-    draft = service.create(
-        researcher_key="expiry_researcher",
-        draft_key="expiry",
-        name="Expiry",
-        idempotency_key=uuid.uuid4(),
-    )
-    selected = service.apply_event(
-        draft.graph_draft_id,
-        expected_revision=1,
-        actor_key="expiry_researcher",
-        idempotency_key=uuid.uuid4(),
-        event_type="select_feature_occurrence",
-        event={"feature_key": "return_continuation__w120", "stage_no": 3},
-    )
-    preview = service.preview_cascade_deselect(
-        draft.graph_draft_id,
-        expected_revision=selected.snapshot.revision,
-        actor_key="expiry_researcher",
-        feature_key="adjusted_close",
-        stage_no=0,
-        ttl=timedelta(seconds=-1),
-    )
-    with pytest.raises(ChangePreviewExpired):
-        service.confirm_change_preview(
-            draft.graph_draft_id,
-            preview.impact_token,
-            expected_revision=selected.snapshot.revision,
-            actor_key="expiry_researcher",
-            idempotency_key=uuid.uuid4(),
-        )
-    engine.dispose()

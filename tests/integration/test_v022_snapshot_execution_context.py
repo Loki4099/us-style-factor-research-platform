@@ -6,11 +6,11 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pytest
-import style_rotation.workspace.context as workspace_context
 from sqlalchemy import Engine, text
 from sqlalchemy.engine import make_url
 
 import style_rotation.v022.draft_service as draft_service_module
+import style_rotation.workspace.context as workspace_context
 from style_rotation.catalog.asset_registry import (
     publish_asset_identities,
     publish_asset_registry,
@@ -24,11 +24,7 @@ from style_rotation.data.service import (
     SourceSnapshotService,
     publish_data_contracts,
 )
-from style_rotation.persistence.database import (
-    database_status,
-    downgrade_database,
-    reset_database,
-)
+from style_rotation.persistence.database import reset_database
 from style_rotation.persistence.session import create_postgres_engine
 from style_rotation.v022.draft_service import GraphDraftService
 from style_rotation.v022.experiment_identity import ConfigurationSnapshotService
@@ -41,6 +37,8 @@ from style_rotation.v022.suite_identity import (
     GraphSuiteIdentityService,
 )
 from style_rotation.v022.workspace_view import GraphWorkspacePreviewService
+from style_rotation.v023.aggregation_v2 import publish_aggregation_v2_catalog
+from style_rotation.v023.publication import publish_factor_library_and_packs
 from style_rotation.workspace.context import ActiveV022WorkspaceIdentity
 
 pytestmark = pytest.mark.integration
@@ -121,6 +119,8 @@ def test_snapshot_and_suite_bind_exact_no_defense_execution_context() -> None:
     try:
         _publish_context_inputs(engine)
         publish_catalog_release(engine, MANIFEST, context=CONTEXT)
+        publish_factor_library_and_packs(engine)
+        publish_aggregation_v2_catalog(engine)
         drafts = GraphDraftService(
             engine,
             GraphWorkspacePreviewService.from_manifest(MANIFEST),
@@ -138,10 +138,26 @@ def test_snapshot_and_suite_bind_exact_no_defense_execution_context() -> None:
             expected_revision=draft.revision,
             actor_key="snapshot_context_researcher",
             idempotency_key=uuid.uuid4(),
-            event_type="select_feature_occurrence",
-            event={"feature_key": "return_continuation__w120", "stage_no": 3},
+            event_type="set_factor_selection",
+            event={
+                "asset_type": "etf",
+                "pack_keys": [],
+                "explicit_definition_ids": ["core.total_return.w120"],
+                "broadcast_context": False,
+            },
         ).snapshot
         events: tuple[tuple[str, dict[str, object]], ...] = (
+            (
+                "set_signal_views",
+                {
+                    "signal_views": [
+                        {
+                            "definition_id": "core.total_return.w120",
+                            "transforms": [{"transform": "cs_rank", "direction": 1}],
+                        }
+                    ]
+                },
+            ),
             ("select_aggregation_family", {"family_key": "flat_equal_weight_mean"}),
             (
                 "set_aggregation_parameter_presets",
@@ -290,19 +306,6 @@ def test_snapshot_and_suite_bind_exact_no_defense_execution_context() -> None:
                 ),
                 compiled_defense_execution_context_id=uuid.uuid4(),
             )
-        with pytest.raises(
-            Exception,
-            # The current schema's Research Round identity is the outermost
-            # immutable owner of this Draft and therefore blocks the multi-
-            # revision downgrade before the older Snapshot Context guard is
-            # reached.  The migration-specific precondition is covered in the
-            # database-foundation integration tests.
-            match="Cannot downgrade nonempty v0.22 Research Round identities",
-        ):
-            downgrade_database(DATABASE_URL, "20260812_77_v022_defense_package")
-        assert database_status(DATABASE_URL).current_revision == (
-            "20260821_142_asset_export"
-        )
     finally:
         engine.dispose()
 

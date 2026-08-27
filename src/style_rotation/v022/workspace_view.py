@@ -479,9 +479,15 @@ class GraphWorkspacePreviewService:
         """Project a frozen Draft Intent onto this Catalog without guessing replacements."""
 
         next_intent = dict(intent)
+        current_factor_contract = "factor_selection" in intent
+        if current_factor_contract:
+            # Factor definitions and Signal Views belong to the current Factor
+            # Library contract, not to the retired occurrence catalog.  A
+            # runtime-catalog rebase must not reintroduce its legacy JSON key.
+            next_intent.pop("explicit_features", None)
         retained_features: list[dict[str, Any]] = []
         removed_features: list[str] = []
-        for item in intent.get("explicit_features", []):
+        for item in (() if current_factor_contract else intent.get("explicit_features", [])):
             occurrence = (str(item["feature_key"]), int(item["stage_no"]))
             try:
                 self._validate_occurrence(occurrence)
@@ -535,12 +541,13 @@ class GraphWorkspacePreviewService:
         }
         next_intent.update(
             {
-                "explicit_features": retained_features,
                 "aggregation_family_keys": retained_aggregations,
                 "strategy_keys": retained_strategies,
                 "defense_keys": retained_defenses,
             }
         )
+        if not current_factor_contract:
+            next_intent["explicit_features"] = retained_features
         if "aggregation_parameter_preset_keys" in next_intent:
             next_intent["aggregation_parameter_preset_keys"] = preset_selections
         if "aggregation_target_keys" in next_intent:

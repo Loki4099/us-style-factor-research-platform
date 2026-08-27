@@ -38,7 +38,6 @@ from style_rotation.data.service import (
 from style_rotation.lineage.service import ArtifactService, DependencyInput
 from style_rotation.persistence.database import reset_database
 from style_rotation.persistence.session import create_postgres_engine
-from style_rotation.workspace import context as workspace_context
 from style_rotation.v022.aggregation_work_runtime import (
     SignalManifestPoint,
     VerifiedAggregationInput,
@@ -100,6 +99,7 @@ from style_rotation.v022.yahoo_ingestion import (
 )
 from style_rotation.v023.aggregation_v2 import publish_aggregation_v2_catalog
 from style_rotation.v023.publication import publish_factor_library_and_packs
+from style_rotation.workspace import context as workspace_context
 from style_rotation.workspace.context import ActiveV022WorkspaceIdentity
 
 pytestmark = pytest.mark.integration
@@ -170,24 +170,6 @@ LARGE_CAP_SYMBOLS = (
     "FANG",
     "DASH",
 )
-FIVE_DIMENSION_VOTE_FEATURES = (
-    "return_continuation__w120",
-    "lagged_return_continuation__l252_s20",
-    "ma_trend_strength__s50_l200",
-    "ppo_trend_acceleration__f12_s26_g9",
-    "short_return_reversal__w5",
-    "rsi_mean_reversion__w14",
-    "deep_drawdown_reversal__w60",
-    "low_skew_premium__w60",
-    "low_kurtosis_quality__w120",
-    "low_volatility__w60",
-    "low_downside_risk__w60",
-    "drawdown_resilience__w120",
-    "dollar_volume_attention__w20",
-    "low_illiquidity_quality__w20",
-)
-
-
 class _FrozenYahooAdapter:
     def __init__(self, sessions: tuple[date, ...]) -> None:
         self._sessions = sessions
@@ -233,83 +215,16 @@ class _FrozenYahooAdapter:
             "representative",
             ETF_ASSET_CONTEXT,
             (
-                "return_continuation__w120",
-                "price_cross_above_ma__s1_l200",
-                "low_illiquidity_quality__w20",
+                "core.total_return.w120",
+                "core.moving_average_ratio.s1_l200",
+                "core.amihud_illiquidity.w20",
             ),
             (),
-        ),
-        (
-            "catalog_parity",
-            ETF_ASSET_CONTEXT,
-            (
-                "rsi_relative_strength__w14",
-                "high_skew_regime__w60",
-                "ppo_trend_acceleration__f12_s26_g9",
-            ),
-            (),
-        ),
-        (
-            "single_signal_no_defense",
-            ETF_ASSET_CONTEXT,
-            ("rsi_relative_strength__w14",),
-            (
-                ("select_aggregation_family", {"family_key": "single_signal_identity"}),
-                ("deselect_aggregation_family", {"family_key": "flat_equal_weight_mean"}),
-            ),
-        ),
-        (
-            "hierarchical_tail_distribution",
-            ETF_ASSET_CONTEXT,
-            ("low_skew_premium__w60", "low_kurtosis_quality__w120"),
-            (
-                ("select_aggregation_family", {"family_key": "hierarchical_weighted_mean"}),
-                (
-                    "set_aggregation_parameter_presets",
-                    {
-                        "family_key": "hierarchical_weighted_mean",
-                        "preset_keys": ["legacy_dimension_equal_v1"],
-                    },
-                ),
-                ("deselect_aggregation_family", {"family_key": "flat_equal_weight_mean"}),
-            ),
-        ),
-        (
-            "directional_equal_vote",
-            ETF_ASSET_CONTEXT,
-            FIVE_DIMENSION_VOTE_FEATURES,
-            (
-                ("select_aggregation_family", {"family_key": "directional_weighted_vote"}),
-                (
-                    "set_aggregation_parameter_presets",
-                    {
-                        "family_key": "directional_weighted_vote",
-                        "preset_keys": ["legacy_equal_vote_v1"],
-                    },
-                ),
-                ("deselect_aggregation_family", {"family_key": "flat_equal_weight_mean"}),
-            ),
-        ),
-        (
-            "directional_weighted_vote",
-            ETF_ASSET_CONTEXT,
-            FIVE_DIMENSION_VOTE_FEATURES,
-            (
-                ("select_aggregation_family", {"family_key": "directional_weighted_vote"}),
-                (
-                    "set_aggregation_parameter_presets",
-                    {
-                        "family_key": "directional_weighted_vote",
-                        "preset_keys": ["legacy_weighted_vote_v1"],
-                    },
-                ),
-                ("deselect_aggregation_family", {"family_key": "flat_equal_weight_mean"}),
-            ),
         ),
         (
             "large_cap_k10",
             LARGE_CAP_ASSET_CONTEXT,
-            ("rsi_relative_strength__w14",),
+            ("core.rsi.w14",),
             (
                 (
                     "set_strategy_parameter_presets",
@@ -358,6 +273,8 @@ def test_graph_suite_reaches_typed_portfolio_result(
         )
         _patch_fixture_active_identity(engine, monkeypatch, cohort_id)
         publish_catalog_release(engine, CANDIDATE_MANIFEST, context=CATALOG_CONTEXT)
+        publish_factor_library_and_packs(engine)
+        publish_aggregation_v2_catalog(engine)
         drafts = GraphDraftService(
             engine, GraphWorkspacePreviewService.from_manifest(CANDIDATE_MANIFEST)
         )
@@ -377,15 +294,33 @@ def test_graph_suite_reaches_typed_portfolio_result(
             event_type="set_asset_selection",
             event={"security_ids": [str(item) for item in security_ids]},
         ).snapshot
+        asset_type = "stock" if scenario_key == "large_cap_k10" else "etf"
         selected = drafts.apply_event(
             draft.graph_draft_id,
             expected_revision=draft.revision,
             actor_key="runtime_happy_path",
             idempotency_key=uuid.uuid4(),
-            event_type="batch_select_feature_occurrences",
+            event_type="set_factor_selection",
             event={
-                "occurrences": [
-                    {"feature_key": feature_key, "stage_no": 3} for feature_key in selected_features
+                "asset_type": asset_type,
+                "pack_keys": [],
+                "explicit_definition_ids": list(selected_features),
+                "broadcast_context": False,
+            },
+        ).snapshot
+        selected = drafts.apply_event(
+            draft.graph_draft_id,
+            expected_revision=selected.revision,
+            actor_key="runtime_happy_path",
+            idempotency_key=uuid.uuid4(),
+            event_type="set_signal_views",
+            event={
+                "signal_views": [
+                    {
+                        "definition_id": definition_id,
+                        "transforms": [{"transform": "cs_rank", "direction": 1}],
+                    }
+                    for definition_id in selected_features
                 ]
             },
         ).snapshot
@@ -653,6 +588,8 @@ def test_candidate_catalog_runs_one_exact_supervised_aggregation(
         )
         _patch_fixture_active_identity(engine, monkeypatch, cohort_id)
         publish_catalog_release(engine, CANDIDATE_MANIFEST, context=CATALOG_CONTEXT)
+        publish_factor_library_and_packs(engine)
+        publish_aggregation_v2_catalog(engine)
         drafts = GraphDraftService(
             engine, GraphWorkspacePreviewService.from_manifest(CANDIDATE_MANIFEST)
         )
@@ -671,8 +608,13 @@ def test_candidate_catalog_runs_one_exact_supervised_aggregation(
                 {"security_ids": [str(item) for item in security_ids]},
             ),
             (
-                "batch_select_feature_occurrences",
-                {"occurrences": [{"feature_key": "return_continuation__w120", "stage_no": 3}]},
+                "set_factor_selection",
+                {
+                    "asset_type": "etf",
+                    "pack_keys": [],
+                    "explicit_definition_ids": ["core.total_return.w120"],
+                    "broadcast_context": False,
+                },
             ),
             ("select_aggregation_family", {"family_key": family_key}),
             ("deselect_aggregation_family", {"family_key": "flat_equal_weight_mean"}),
@@ -1031,17 +973,6 @@ def test_v023_supervised_factor_panel_canary_completes_without_legacy_nodes(
             (
                 "set_asset_selection",
                 {"security_ids": [str(item) for item in security_ids]},
-            ),
-            (
-                "batch_select_feature_occurrences",
-                {
-                    "occurrences": [
-                        {
-                            "feature_key": "return_continuation__w120",
-                            "stage_no": 3,
-                        }
-                    ]
-                },
             ),
             (
                 "set_factor_selection",

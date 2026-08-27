@@ -233,6 +233,46 @@ def test_production_workspace_uses_runtime_catalog_without_mutating_old_intent()
     assert all(not removed for removed in removals.values())
 
 
+def test_current_catalog_rebase_does_not_restore_retired_occurrence_contract() -> None:
+    production = representative_workspace_service()
+    current_intent = {
+        "factor_selection": {
+            "asset_type": "etf",
+            "selected_pack_keys": [],
+            "explicit_definition_ids": ["core.total_return.w120"],
+            "ordered_definition_ids": ["core.total_return.w120"],
+            "ordered_stage3_occurrences": ["core.total_return.w120"],
+        },
+        "signal_views": [
+            {
+                "source_definition_id": "core.total_return.w120",
+                "asset_type": "etf",
+                "transforms": [{"transform": "cs_rank", "direction": 1}],
+            }
+        ],
+        "aggregation_family_keys": ["flat_equal_weight_mean"],
+        "aggregation_parameter_preset_keys": {
+            "flat_equal_weight_mean": ["signal_equal_v1"]
+        },
+        "strategy_keys": ["cross_section_rank_top_k_parity"],
+        "strategy_parameter_preset_keys": {
+            "cross_section_rank_top_k_parity": ["k2"]
+        },
+        "defense_keys": ["none"],
+        "frequency": "weekly",
+    }
+
+    rebased, removals = production.rebase_intent(current_intent)
+
+    assert "explicit_features" not in rebased
+    assert rebased["factor_selection"] == current_intent["factor_selection"]
+    assert rebased["signal_views"] == current_intent["signal_views"]
+    assert current_intent == {
+        **rebased,
+    }
+    assert removals["removed_explicit_occurrences"] == []
+
+
 def test_runtime_workspace_accepts_the_p00_research_defense() -> None:
     service = representative_workspace_service()
 

@@ -8,11 +8,11 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-import style_rotation.workspace.context as workspace_context
 from sqlalchemy import Engine, text
 from sqlalchemy.exc import DBAPIError
 
 import style_rotation.v022.draft_service as draft_service_module
+import style_rotation.workspace.context as workspace_context
 from style_rotation.catalog.asset_registry import (
     publish_asset_identities,
     publish_asset_registry,
@@ -35,6 +35,8 @@ from style_rotation.v022.execution_context import ExecutionDataContextService
 from style_rotation.v022.publication import CatalogPublicationContext, publish_catalog_release
 from style_rotation.v022.suite_identity import GraphSuiteIdentityService
 from style_rotation.v022.workspace_view import GraphWorkspacePreviewService
+from style_rotation.v023.aggregation_v2 import publish_aggregation_v2_catalog
+from style_rotation.v023.publication import publish_factor_library_and_packs
 from style_rotation.workspace.context import ActiveV022WorkspaceIdentity
 
 pytestmark = pytest.mark.integration
@@ -135,6 +137,8 @@ def test_execution_context_is_exact_replayable_append_only_and_admits_suite_run(
     try:
         _publish_workspace_context(engine)
         release = publish_catalog_release(engine, MANIFEST, context=CONTEXT)
+        publish_factor_library_and_packs(engine)
+        publish_aggregation_v2_catalog(engine)
         assert release.component_count == 487
         drafts = GraphDraftService(
             engine,
@@ -337,6 +341,8 @@ def test_execution_context_rejects_document_hash_drift_and_missing_lineage(
     try:
         _publish_workspace_context(engine)
         publish_catalog_release(engine, MANIFEST, context=CONTEXT)
+        publish_factor_library_and_packs(engine)
+        publish_aggregation_v2_catalog(engine)
         drafts = GraphDraftService(
             engine,
             GraphWorkspacePreviewService.from_manifest(MANIFEST),
@@ -478,6 +484,7 @@ def _compile_graph(
         draft_key=draft_key,
         frequency=frequency,
     )
+    assert selected.derived_view["blockers"] == [], selected.derived_view["blockers"]
     compiled = service.compile(
         selected.graph_draft_id,
         expected_revision=selected.revision,
@@ -507,10 +514,26 @@ def _prepare_graph_draft(
         expected_revision=draft.revision,
         actor_key="execution_context_researcher",
         idempotency_key=uuid.uuid4(),
-        event_type="select_feature_occurrence",
-        event={"feature_key": "return_continuation__w120", "stage_no": 3},
+        event_type="set_factor_selection",
+        event={
+            "asset_type": "etf",
+            "pack_keys": [],
+            "explicit_definition_ids": ["core.total_return.w120"],
+            "broadcast_context": False,
+        },
     ).snapshot
     events: tuple[tuple[str, dict[str, object]], ...] = (
+        (
+            "set_signal_views",
+            {
+                "signal_views": [
+                    {
+                        "definition_id": "core.total_return.w120",
+                        "transforms": [{"transform": "cs_rank", "direction": 1}],
+                    }
+                ]
+            },
+        ),
         ("select_aggregation_family", {"family_key": "flat_equal_weight_mean"}),
         (
             "set_aggregation_parameter_presets",

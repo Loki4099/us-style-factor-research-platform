@@ -14,6 +14,7 @@ from sqlalchemy.engine import Connection, RowMapping
 
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.lineage.service import ArtifactService, DependencyInput
+from style_rotation.v023.factor_library_catalog import build_factor_library_manifest
 
 
 @dataclass(frozen=True, slots=True)
@@ -1029,7 +1030,8 @@ def _branch(connection: Connection, branch_id: uuid.UUID) -> RowMapping:
                 """
                 SELECT branch.*,graph.graph_fingerprint,graph.artifact_id AS graph_artifact_id,
                        graph.asset_context_fingerprint,graph.resolved_data_binding_fingerprint,
-                       graph.frequency,aggregation.aggregation_version_id,
+                       graph.frequency,source_revision.intent_document,
+                       aggregation.aggregation_version_id,
                        aggregation.parameter_preset_version_id,aggregation.target_version_id,
                        aggregation.training_preset_version_id,aggregation.instance_fingerprint,
                        av.version_number AS aggregation_version_number,av.execution_mode,
@@ -1083,6 +1085,21 @@ def _branch(connection: Connection, branch_id: uuid.UUID) -> RowMapping:
                     ON dvar.defense_variant_id=dv.defense_variant_id
                   LEFT JOIN defense.defense_family df
                     ON df.defense_family_id=dvar.defense_family_id
+                  LEFT JOIN LATERAL (
+                    SELECT revision.intent_document
+                      FROM workspace.v022_compile_attempt attempt
+                      JOIN workspace.v022_graph_draft_compile_binding bridge
+                        ON bridge.draft_intent_id=attempt.draft_intent_id
+                       AND bridge.graph_draft_revision=attempt.draft_revision
+                      JOIN workspace.v022_graph_draft_revision revision
+                        ON revision.graph_draft_id=bridge.graph_draft_id
+                       AND revision.revision=bridge.graph_draft_revision
+                     WHERE attempt.compiled_research_graph_id=
+                           graph.compiled_research_graph_id
+                       AND attempt.status='succeeded'
+                     ORDER BY attempt.created_at,attempt.compile_attempt_id
+                     LIMIT 1
+                  ) source_revision ON true
                  WHERE branch.compiled_strategy_branch_id=:branch
                 """
             ),
@@ -1282,8 +1299,9 @@ def _semantic_document(
     }
     if ensemble is not None:
         aggregation["trainable_ensemble"] = ensemble.semantic_document
-    return {
-        "contract_version": "v0.22.0",
+    current_inputs = _current_input_identity(branch)
+    document = {
+        "contract_version": "v0.23.0" if current_inputs is not None else "v0.22.0",
         "compiled_graph_fingerprint": branch["graph_fingerprint"],
         "asset_context_fingerprint": branch["asset_context_fingerprint"],
         "resolved_data_binding_fingerprint": branch["resolved_data_binding_fingerprint"],
@@ -1306,6 +1324,9 @@ def _semantic_document(
         ),
         "execution_policy": execution_policy,
     }
+    if current_inputs is not None:
+        document.update(current_inputs)
+    return document
 
 
 def _display_document(
@@ -1336,7 +1357,7 @@ def _display_document(
     }
     if ensemble is not None:
         aggregation["trainable_ensemble"] = ensemble.display_document
-    return {
+    document = {
         "aggregation": aggregation,
         "direct_inputs": [_input_display(item) for item in inputs],
         "strategy": strategy,
@@ -1351,6 +1372,55 @@ def _display_document(
                 "none": False,
             }
         ),
+    }
+    current_inputs = _current_input_display(branch)
+    if current_inputs is not None:
+        document.update(current_inputs)
+    return document
+
+
+def _current_input_identity(branch: RowMapping) -> dict[str, Any] | None:
+    raw_intent = branch.get("intent_document")
+    if not isinstance(raw_intent, dict):
+        return None
+    intent = cast(dict[str, Any], raw_intent)
+    factor_selection = intent.get("factor_selection")
+    if not isinstance(factor_selection, dict):
+        return None
+    signal_views = intent.get("signal_views", [])
+    return {
+        "factor_selection": factor_selection,
+        "signal_views": signal_views if isinstance(signal_views, list) else [],
+    }
+
+
+def _current_input_display(branch: RowMapping) -> dict[str, Any] | None:
+    identity = _current_input_identity(branch)
+    if identity is None:
+        return None
+    definitions = {
+        item.definition_id: item
+        for item in build_factor_library_manifest().definitions
+    }
+    selection = cast(dict[str, Any], identity["factor_selection"])
+    ordered_ids = selection.get("ordered_definition_ids", [])
+    factor_rows = [
+        {
+            "definition_id": definition_id,
+            "display_name": definitions[definition_id].display_name,
+            "family_key": definitions[definition_id].family_key,
+            "namespace": definitions[definition_id].namespace,
+        }
+        for definition_id in ordered_ids
+        if definition_id in definitions
+    ]
+    return {
+        "factor_selection": {
+            "asset_type": selection.get("asset_type"),
+            "selected_pack_keys": selection.get("selected_pack_keys", []),
+            "definitions": factor_rows,
+        },
+        "signal_views": identity["signal_views"],
     }
 
 
