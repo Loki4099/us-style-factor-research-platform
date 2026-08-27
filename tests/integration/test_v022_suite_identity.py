@@ -7,10 +7,10 @@ from itertools import product
 from pathlib import Path
 
 import pytest
+import style_rotation.workspace.context as workspace_context
 from sqlalchemy import Engine, text
 from sqlalchemy.exc import DBAPIError
 
-import style_rotation.v022.workspace_context as workspace_context
 from style_rotation.catalog.asset_registry import (
     publish_asset_identities,
     publish_asset_registry,
@@ -31,7 +31,7 @@ from style_rotation.v022.graph import (
 )
 from style_rotation.v022.publication import CatalogPublicationContext, publish_catalog_release
 from style_rotation.v022.suite_identity import GraphSuiteIdentityService
-from style_rotation.v022.workspace_context import (
+from style_rotation.workspace.context import (
     CANONICAL_MARKET_INPUT,
     ActiveV022WorkspaceIdentity,
     GraphWorkspaceContextResolver,

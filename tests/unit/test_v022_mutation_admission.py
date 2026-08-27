@@ -17,7 +17,7 @@ from style_rotation.v022.mutation_admission import (
     decide_mutation_admission,
 )
 from style_rotation.v022.suite_runtime_commands import GraphSuiteResultsNotReady
-from style_rotation.v022.workspace_context import AssetSelectionRejected
+from style_rotation.workspace.context import AssetSelectionRejected
 
 
 def test_mutation_admission_matrix_matches_cutover_contract() -> None:

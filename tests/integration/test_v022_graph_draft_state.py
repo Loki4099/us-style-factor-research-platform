@@ -7,11 +7,11 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pytest
+import style_rotation.workspace.context as workspace_context
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
 
 import style_rotation.v022.draft_service as draft_service_module
-import style_rotation.v022.workspace_context as workspace_context
 from style_rotation.api.app import create_app
 from style_rotation.api.query import ArtifactQueryService
 from style_rotation.catalog.asset_registry import (
@@ -84,8 +84,8 @@ from style_rotation.v022.shadow_plan import (
     ShadowPlanService,
     ShadowRepresentative,
 )
-from style_rotation.v022.workspace_context import ActiveV022WorkspaceIdentity
 from style_rotation.v022.workspace_view import GraphWorkspacePreviewService
+from style_rotation.workspace.context import ActiveV022WorkspaceIdentity
 
 pytestmark = pytest.mark.integration
 DATABASE_URL = os.getenv("STYLE_ROTATION_TEST_DATABASE_URL")

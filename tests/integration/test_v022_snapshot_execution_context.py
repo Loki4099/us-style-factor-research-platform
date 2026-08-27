@@ -6,11 +6,11 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pytest
+import style_rotation.workspace.context as workspace_context
 from sqlalchemy import Engine, text
 from sqlalchemy.engine import make_url
 
 import style_rotation.v022.draft_service as draft_service_module
-import style_rotation.v022.workspace_context as workspace_context
 from style_rotation.catalog.asset_registry import (
     publish_asset_identities,
     publish_asset_registry,
@@ -40,8 +40,8 @@ from style_rotation.v022.suite_identity import (
     EXPLORATORY_EXECUTION_POLICY,
     GraphSuiteIdentityService,
 )
-from style_rotation.v022.workspace_context import ActiveV022WorkspaceIdentity
 from style_rotation.v022.workspace_view import GraphWorkspacePreviewService
+from style_rotation.workspace.context import ActiveV022WorkspaceIdentity
 
 pytestmark = pytest.mark.integration
 DATABASE_URL = os.getenv("STYLE_ROTATION_TEST_DATABASE_URL")

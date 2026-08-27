@@ -38,7 +38,7 @@ from style_rotation.data.service import (
 from style_rotation.lineage.service import ArtifactService, DependencyInput
 from style_rotation.persistence.database import reset_database
 from style_rotation.persistence.session import create_postgres_engine
-from style_rotation.v022 import workspace_context
+from style_rotation.workspace import context as workspace_context
 from style_rotation.v022.aggregation_work_runtime import (
     SignalManifestPoint,
     VerifiedAggregationInput,
@@ -90,7 +90,6 @@ from style_rotation.v022.suite_launch_batch import (
     SuiteLaunchBatchService,
 )
 from style_rotation.v022.suite_runtime_worker import SuiteRuntimeWorker
-from style_rotation.v022.workspace_context import ActiveV022WorkspaceIdentity
 from style_rotation.v022.workspace_view import GraphWorkspacePreviewService
 from style_rotation.v022.yahoo_ingestion import (
     YahooEquityContractService,
@@ -101,6 +100,7 @@ from style_rotation.v022.yahoo_ingestion import (
 )
 from style_rotation.v023.aggregation_v2 import publish_aggregation_v2_catalog
 from style_rotation.v023.publication import publish_factor_library_and_packs
+from style_rotation.workspace.context import ActiveV022WorkspaceIdentity
 
 pytestmark = pytest.mark.integration
 DATABASE_URL = os.getenv("STYLE_ROTATION_TEST_DATABASE_URL")

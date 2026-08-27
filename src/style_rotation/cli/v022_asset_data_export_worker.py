@@ -7,8 +7,8 @@ import time
 from contextlib import suppress
 
 from style_rotation.config.settings import get_settings
+from style_rotation.data.asset_export import AssetDataExportWorker
 from style_rotation.persistence.session import create_postgres_engine
-from style_rotation.v022.asset_data_export import AssetDataExportWorker
 
 
 def build_parser() -> argparse.ArgumentParser:

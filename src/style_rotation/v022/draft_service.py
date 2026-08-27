@@ -24,13 +24,6 @@ from style_rotation.v022.graph import (
 from style_rotation.v022.graph import (
     CurrentResearchDraftIntent as DraftIntent,
 )
-from style_rotation.v022.workspace_context import (
-    CANONICAL_MARKET_INPUT,
-    UNCONFIGURED_ASSET_CONTEXT_KEY,
-    GraphWorkspaceContextResolver,
-    require_active_v022_workspace_identity,
-    unconfigured_workspace_context,
-)
 from style_rotation.v022.workspace_view import (
     GraphWorkspacePreviewService,
     WorkspacePreviewIntent,
@@ -44,6 +37,13 @@ from style_rotation.v023.signal_views import (
     CompiledSignalView,
     SignalViewCompileRequest,
     compile_signal_view,
+)
+from style_rotation.workspace.context import (
+    CANONICAL_MARKET_INPUT,
+    UNCONFIGURED_ASSET_CONTEXT_KEY,
+    GraphWorkspaceContextResolver,
+    require_active_v022_workspace_identity,
+    unconfigured_workspace_context,
 )
 
 

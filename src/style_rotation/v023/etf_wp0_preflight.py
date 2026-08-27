@@ -6,7 +6,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.engine import Connection
 
-from style_rotation.v022.workspace_context import require_active_v022_workspace_identity
+from style_rotation.workspace.context import require_active_v022_workspace_identity
 
 LEGACY_ETF_SYMBOLS = frozenset({"IWF", "IWD", "IWO", "IWN", "SPY"})
 

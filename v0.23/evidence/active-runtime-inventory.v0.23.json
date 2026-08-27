@@ -1,7 +1,7 @@
 {
   "schema": "v0.23.active-runtime-inventory.v1",
-  "generated_at": "2026-08-27T05:30:56.896651+00:00",
-  "source_commit": "9551634fd3875607f4ae1c1934725683ae686e44",
+  "generated_at": "2026-08-27T05:40:06.319521+00:00",
+  "source_commit": "ceeb46ef6a4e60c29ae6359258ab1e65aa037903",
   "scope": {
     "python_root": "src/style_rotation",
     "frontend_root": "frontend/src",
@@ -28,6 +28,7 @@
           "style_rotation.config.current_release",
           "style_rotation.config.settings",
           "style_rotation.core.canonical",
+          "style_rotation.data.asset_export",
           "style_rotation.data.bundle",
           "style_rotation.data.reserve",
           "style_rotation.domain.enums",
@@ -67,7 +68,6 @@
           "style_rotation.signal.research_export",
           "style_rotation.strategy.v021_topk",
           "style_rotation.v022.admission",
-          "style_rotation.v022.asset_data_export",
           "style_rotation.v022.compiler_service",
           "style_rotation.v022.dag",
           "style_rotation.v022.defense_context",
@@ -96,7 +96,6 @@
           "style_rotation.v022.suite_worker_readiness",
           "style_rotation.v022.trainable_aggregation",
           "style_rotation.v022.trainable_ensemble",
-          "style_rotation.v022.workspace_context",
           "style_rotation.v022.workspace_view",
           "style_rotation.v023.aggregation_v2",
           "style_rotation.v023.construction_index",
@@ -113,6 +112,7 @@
           "style_rotation.v023.publication",
           "style_rotation.v023.signal_views",
           "style_rotation.workspace.compiler",
+          "style_rotation.workspace.context",
           "style_rotation.workspace.contracts",
           "style_rotation.workspace.drafts",
           "style_rotation.workspace.materialization",
@@ -176,6 +176,7 @@
           "catalog.version_number",
           "catalog.versioning",
           "catalog.warning_after_days",
+          "data.asset_export",
           "data.bundle",
           "data.corporate_action",
           "data.daily_bar",
@@ -1174,13 +1175,13 @@
           "style_rotation.config.current_release",
           "style_rotation.config.settings",
           "style_rotation.core.canonical",
+          "style_rotation.data.asset_export",
           "style_rotation.domain.enums",
           "style_rotation.domain.lifecycle",
           "style_rotation.lineage.service",
           "style_rotation.ops.work_queue",
           "style_rotation.persistence.session",
-          "style_rotation.v022.asset_data_export",
-          "style_rotation.v022.workspace_context"
+          "style_rotation.workspace.context"
         ],
         "database_tables": [
           "catalog.asset_registry_release",
@@ -1197,6 +1198,7 @@
           "catalog.universe_snapshot",
           "catalog.universe_snapshot_member",
           "catalog.v022_security_lifecycle_event",
+          "data.asset_export",
           "data.corporate_action",
           "data.daily_bar",
           "data.dataset_coverage",
@@ -2947,6 +2949,7 @@
       "style_rotation.contracts.spec",
       "style_rotation.core.canonical",
       "style_rotation.data.acquisition",
+      "style_rotation.data.asset_export",
       "style_rotation.data.bundle",
       "style_rotation.data.calendar",
       "style_rotation.data.canonical",
@@ -3046,7 +3049,6 @@
       "style_rotation.v022.admission",
       "style_rotation.v022.aggregation_runtime",
       "style_rotation.v022.aggregation_work_runtime",
-      "style_rotation.v022.asset_data_export",
       "style_rotation.v022.cohort_runtime_contract",
       "style_rotation.v022.compact_trainable_ensemble",
       "style_rotation.v022.compiler_service",
@@ -3123,7 +3125,6 @@
       "style_rotation.v022.trainable_ensemble_diagnostic_publication",
       "style_rotation.v022.trainable_ensemble_diagnostics",
       "style_rotation.v022.tree_trainable_aggregation",
-      "style_rotation.v022.workspace_context",
       "style_rotation.v022.workspace_view",
       "style_rotation.v022.xgboost_trainable_aggregation",
       "style_rotation.v023.aggregation_v2",
@@ -3175,6 +3176,7 @@
       "style_rotation.v023.signal_views",
       "style_rotation.workspace.catalog",
       "style_rotation.workspace.compiler",
+      "style_rotation.workspace.context",
       "style_rotation.workspace.contracts",
       "style_rotation.workspace.drafts",
       "style_rotation.workspace.materialization",
@@ -3334,13 +3336,13 @@
         "style_rotation.config.current_release",
         "style_rotation.config.settings",
         "style_rotation.core.canonical",
+        "style_rotation.data.asset_export",
         "style_rotation.experiment.suite_submission",
         "style_rotation.ops.idempotency",
         "style_rotation.persistence.session",
         "style_rotation.product.lifecycle_service",
         "style_rotation.product.recommendation",
         "style_rotation.signal.export_jobs",
-        "style_rotation.v022.asset_data_export",
         "style_rotation.v022.draft_service",
         "style_rotation.v022.mutation_admission",
         "style_rotation.v022.product_candidate",
@@ -3352,7 +3354,6 @@
         "style_rotation.v022.suite_launch_batch",
         "style_rotation.v022.suite_runtime_commands",
         "style_rotation.v022.suite_worker_readiness",
-        "style_rotation.v022.workspace_context",
         "style_rotation.v022.workspace_view",
         "style_rotation.v023.contracts",
         "style_rotation.v023.daily_refresh_status",
@@ -3361,6 +3362,7 @@
         "style_rotation.v023.processing_diagnostic_export",
         "style_rotation.v023.processing_diagnostic_jobs",
         "style_rotation.v023.signal_views",
+        "style_rotation.workspace.context",
         "style_rotation.workspace.drafts",
         "style_rotation.workspace.release_gates"
       ],
@@ -3385,7 +3387,7 @@
         "style_rotation.experiment.compare",
         "style_rotation.experiment.ranking",
         "style_rotation.experiment.result_payload",
-        "style_rotation.v022.workspace_context",
+        "style_rotation.workspace.context",
         "style_rotation.workspace.options",
         "style_rotation.workspace.preview"
       ],
@@ -3507,8 +3509,8 @@
       ],
       "style_rotation.cli.v022_asset_data_export_worker": [
         "style_rotation.config.settings",
-        "style_rotation.persistence.session",
-        "style_rotation.v022.asset_data_export"
+        "style_rotation.data.asset_export",
+        "style_rotation.persistence.session"
       ],
       "style_rotation.cli.v022_product_worker": [
         "style_rotation.config.settings",
@@ -3560,6 +3562,12 @@
       "style_rotation.data.acquisition": [
         "style_rotation.data.providers.snapshots",
         "style_rotation.data.service"
+      ],
+      "style_rotation.data.asset_export": [
+        "style_rotation.core.canonical",
+        "style_rotation.domain.enums",
+        "style_rotation.ops.work_queue",
+        "style_rotation.workspace.context"
       ],
       "style_rotation.data.bundle": [
         "style_rotation.data.reserve",
@@ -3965,12 +3973,6 @@
         "style_rotation.v023.aggregation_v2",
         "style_rotation.v023.signal_view_materialization"
       ],
-      "style_rotation.v022.asset_data_export": [
-        "style_rotation.core.canonical",
-        "style_rotation.domain.enums",
-        "style_rotation.ops.work_queue",
-        "style_rotation.v022.workspace_context"
-      ],
       "style_rotation.v022.cohort_runtime_contract": [
         "style_rotation.core.canonical",
         "style_rotation.lineage.service"
@@ -4020,11 +4022,11 @@
         "style_rotation.v022.defense_context",
         "style_rotation.v022.execution_context",
         "style_rotation.v022.graph",
-        "style_rotation.v022.workspace_context",
         "style_rotation.v022.workspace_view",
         "style_rotation.v023.factor_library_api",
         "style_rotation.v023.feature_packs",
-        "style_rotation.v023.signal_views"
+        "style_rotation.v023.signal_views",
+        "style_rotation.workspace.context"
       ],
       "style_rotation.v022.element_diagnostic_publication": [
         "style_rotation.core.canonical",
@@ -4408,10 +4410,6 @@
         "style_rotation.core.canonical",
         "style_rotation.v022.trainable_aggregation"
       ],
-      "style_rotation.v022.workspace_context": [
-        "style_rotation.catalog.asset_selection",
-        "style_rotation.core.canonical"
-      ],
       "style_rotation.v022.workspace_view": [
         "style_rotation.catalog.runtime",
         "style_rotation.config.current_release",
@@ -4687,6 +4685,10 @@
         "style_rotation.core.canonical",
         "style_rotation.workspace.contracts"
       ],
+      "style_rotation.workspace.context": [
+        "style_rotation.catalog.asset_selection",
+        "style_rotation.core.canonical"
+      ],
       "style_rotation.workspace.contracts": [],
       "style_rotation.workspace.drafts": [],
       "style_rotation.workspace.materialization": [
@@ -4878,8 +4880,8 @@
   },
   "artifact_filesystem": {
     "root": "artifacts",
-    "files": 8709,
-    "bytes": 16180974826,
+    "files": 8730,
+    "bytes": 16182562600,
     "children": [
       {
         "root": "backups",
@@ -4893,8 +4895,8 @@
       },
       {
         "root": "v022_payloads",
-        "files": 8411,
-        "bytes": 1140067246
+        "files": 8432,
+        "bytes": 1141655020
       },
       {
         "root": "cell_result_payloads",

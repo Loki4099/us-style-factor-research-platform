@@ -133,17 +133,17 @@ from style_rotation.architecture import DOMAIN_BOUNDARIES
 from style_rotation.config.current_release import current_release_manifest
 from style_rotation.config.settings import get_settings
 from style_rotation.core.canonical import sha256_hexdigest
+from style_rotation.data.asset_export import (
+    AssetDataExportJob,
+    AssetDataExportPreview,
+    AssetDataExportService,
+)
 from style_rotation.experiment.suite_submission import FormalSubmissionBlocked
 from style_rotation.ops.idempotency import CommandIdempotencyService, IdempotencyConflict
 from style_rotation.persistence.session import create_postgres_engine
 from style_rotation.product.lifecycle_service import ProductRevisionConflict
 from style_rotation.product.recommendation import ProductRecommendationService
 from style_rotation.signal.export_jobs import SignalExportJob, SignalResearchExportJobService
-from style_rotation.v022.asset_data_export import (
-    AssetDataExportJob,
-    AssetDataExportPreview,
-    AssetDataExportService,
-)
 from style_rotation.v022.draft_service import (
     CascadeConfirmationRequired,
     ChangePreviewExpired,
@@ -188,10 +188,6 @@ from style_rotation.v022.suite_runtime_commands import (
     SuiteRuntimeCommandService,
 )
 from style_rotation.v022.suite_worker_readiness import LocalSuiteWorkerHeartbeat
-from style_rotation.v022.workspace_context import (
-    AssetEnvironmentUnavailable,
-    AssetSelectionRejected,
-)
 from style_rotation.v022.workspace_view import (
     ExplicitFeature,
     GraphWorkspacePreviewService,
@@ -231,6 +227,10 @@ from style_rotation.v023.signal_views import (
     CompiledSignalView,
     SignalViewCompileRequest,
     compile_signal_view,
+)
+from style_rotation.workspace.context import (
+    AssetEnvironmentUnavailable,
+    AssetSelectionRejected,
 )
 from style_rotation.workspace.drafts import DraftRevisionConflict
 from style_rotation.workspace.release_gates import current_release_gates

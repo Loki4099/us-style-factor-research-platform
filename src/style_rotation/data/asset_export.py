@@ -23,7 +23,7 @@ from sqlalchemy.engine import Connection, RowMapping
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.domain.enums import WorkFailureClass
 from style_rotation.ops.work_queue import WorkQueueService
-from style_rotation.v022.workspace_context import complete_workspace_identity_for_registry
+from style_rotation.workspace.context import complete_workspace_identity_for_registry
 
 ExportFormat = Literal["parquet", "csv"]
 ExportScope = Literal["saved_universe", "full_experiment_dataset"]

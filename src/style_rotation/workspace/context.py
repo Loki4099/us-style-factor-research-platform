@@ -1,3 +1,5 @@
+"""Current research workspace asset and data-input context."""
+
 from __future__ import annotations
 
 import uuid

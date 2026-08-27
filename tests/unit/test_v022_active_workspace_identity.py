@@ -8,8 +8,8 @@ from typing import Any, cast
 import pytest
 
 from style_rotation.api.query import _v022_candidate_dataset_members
-from style_rotation.v022 import workspace_context as workspace_context_module
-from style_rotation.v022.workspace_context import (
+from style_rotation.workspace import context as workspace_context_module
+from style_rotation.workspace.context import (
     ActiveV022WorkspaceIdentity,
     AssetSelectionRejected,
     GraphWorkspaceContextResolver,

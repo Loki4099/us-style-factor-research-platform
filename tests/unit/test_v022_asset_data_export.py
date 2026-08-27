@@ -8,7 +8,7 @@ from pathlib import Path
 import pyarrow as pa
 import pytest
 
-from style_rotation.v022.asset_data_export import (
+from style_rotation.data.asset_export import (
     DEFAULT_FIELDS,
     _content_path,
     _normalize_fields,

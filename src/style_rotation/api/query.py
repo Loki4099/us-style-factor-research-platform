@@ -12,7 +12,7 @@ from sqlalchemy.engine import Connection, RowMapping
 from style_rotation.experiment.compare import classify_comparison
 from style_rotation.experiment.ranking import RankableValue, competition_ranks
 from style_rotation.experiment.result_payload import hydrate_cell_result_row
-from style_rotation.v022.workspace_context import (
+from style_rotation.workspace.context import (
     ActiveV022WorkspaceIdentity,
     active_v022_workspace_identity,
     complete_workspace_identity_for_catalog_version,
