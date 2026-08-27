@@ -32,6 +32,8 @@ from style_rotation.data.dataset_gate import (
     DatasetGateEvidenceRef,
     DatasetGateFinding,
 )
+from style_rotation.data.market_data_closure import MarketDataClosureAuditor
+from style_rotation.data.market_reconciliation import _RawBar, rebuild_back_adjusted_bars
 from style_rotation.data.seed_import import (
     ExternalImportManifestService,
     ExternalImportManifestSpec,
@@ -48,8 +50,6 @@ from style_rotation.v022.green_baseline_quality import (
     GreenBaselineQualitySpec,
     publish_green_baseline_quality,
 )
-from style_rotation.v022.market_data_closure import MarketDataClosureAuditor
-from style_rotation.v022.market_reconciliation import _RawBar, rebuild_back_adjusted_bars
 from style_rotation.v023.etf_environment import (
     EVALUATION_END,
     EVALUATION_START,

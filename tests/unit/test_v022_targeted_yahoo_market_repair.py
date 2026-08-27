@@ -10,13 +10,13 @@ import pytest
 from sqlalchemy import Engine
 
 from style_rotation.cli.v022_targeted_yahoo_market_repair import repair_spec
-from style_rotation.data.providers.snapshots import RawFetch
-from style_rotation.lineage.service import PublicationResult
-from style_rotation.v022.market_reconciliation import (
+from style_rotation.data.market_reconciliation import (
     AlternateObservationSetPublication,
     MarketGapResolutionPublication,
     MarketGapResolutionSpec,
 )
+from style_rotation.data.providers.snapshots import RawFetch
+from style_rotation.lineage.service import PublicationResult
 from style_rotation.v022.targeted_yahoo_market_repair import (
     PRIMARY_V3_DATASET_PUBLICATION_ID,
     TargetedYahooMarketRepairService,

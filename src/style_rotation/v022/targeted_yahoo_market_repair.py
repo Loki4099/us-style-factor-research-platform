@@ -11,14 +11,7 @@ from typing import Any, Literal, Protocol, cast
 
 from sqlalchemy import Engine, text
 
-from style_rotation.data.providers.snapshots import RawFetch, snapshot_key
-from style_rotation.data.seed_import import (
-    SourceSnapshotSecuritySubjectPublication,
-    SourceSnapshotSecuritySubjectService,
-)
-from style_rotation.data.service import SourceSnapshotService
-from style_rotation.lineage.service import ArtifactService, DependencyInput, PublicationResult
-from style_rotation.v022.market_reconciliation import (
+from style_rotation.data.market_reconciliation import (
     AlternateObservationService,
     AlternateObservationSetPublication,
     AlternateObservationSetSpec,
@@ -27,6 +20,13 @@ from style_rotation.v022.market_reconciliation import (
     MarketGapResolutionService,
     MarketGapResolutionSpec,
 )
+from style_rotation.data.providers.snapshots import RawFetch, snapshot_key
+from style_rotation.data.seed_import import (
+    SourceSnapshotSecuritySubjectPublication,
+    SourceSnapshotSecuritySubjectService,
+)
+from style_rotation.data.service import SourceSnapshotService
+from style_rotation.lineage.service import ArtifactService, DependencyInput, PublicationResult
 
 PRIMARY_V3_DATASET_PUBLICATION_ID = uuid.UUID("22753730-d9cd-539d-bb04-b9ce72da6e93")
 PRIMARY_V3_DATASET_KEY = "us_sp500_historical_daily_free_research_v1"

@@ -6,8 +6,8 @@ from dataclasses import replace
 from datetime import date, timedelta
 from decimal import Decimal
 
-import style_rotation.v022.market_data_closure as closure_module
-from style_rotation.v022.market_data_closure import (
+import style_rotation.data.market_data_closure as closure_module
+from style_rotation.data.market_data_closure import (
     ClosureAuditInput,
     ClosureBar,
     ClosureLifecycleEvent,

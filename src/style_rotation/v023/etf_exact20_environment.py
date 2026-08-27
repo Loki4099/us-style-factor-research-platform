@@ -28,6 +28,7 @@ from style_rotation.data.dataset_gate import (
     DatasetGateEvidenceRef,
     DatasetGateFinding,
 )
+from style_rotation.data.market_data_closure import MarketDataClosureAuditor
 from style_rotation.data.seed_import import (
     ExternalImportManifestPublication,
     ExternalImportManifestService,
@@ -40,7 +41,6 @@ from style_rotation.experiment.evaluation_cohort import (
     EvaluationCohortSpec,
 )
 from style_rotation.lineage.service import ArtifactService, DependencyInput
-from style_rotation.v022.market_data_closure import MarketDataClosureAuditor
 
 RAW_FINGERPRINT = "5844f075613a3f99dba03f1db3fdfab9942261d6b661379ad9a97f1f682b2bc2"
 CANONICAL_FINGERPRINT = "94b9395ebe4d683df2830d4c88341b7954196ca585e06ca7922515bd7aa74d90"

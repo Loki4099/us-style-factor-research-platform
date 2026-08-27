@@ -15,11 +15,11 @@ from style_rotation.data.dataset_gate import (
     DatasetGateFinding,
     DatasetGateUniformExclusion,
 )
-from style_rotation.lineage.service import ArtifactService, DependencyInput
-from style_rotation.v022.market_data_closure import (
+from style_rotation.data.market_data_closure import (
     MarketDataClosureAuditor,
     MarketDataClosureAuditReport,
 )
+from style_rotation.lineage.service import ArtifactService, DependencyInput
 
 _CLOSURE_CONTRACT = "migratory_bird_v022_green_closure_review_v1"
 _UNAVAILABLE_RULE = "security_uniformly_excluded_provider_unavailable"

@@ -1,7 +1,7 @@
 {
   "schema": "v0.23.active-runtime-inventory.v1",
-  "generated_at": "2026-08-27T06:40:44.740656+00:00",
-  "source_commit": "c5dfb611ec7ca396ba8842aa3b3b05570924ea33",
+  "generated_at": "2026-08-27T06:43:47.458501+00:00",
+  "source_commit": "8a6714fc5ab7ec444131d4e0d65ee9c41ed6a299",
   "scope": {
     "python_root": "src/style_rotation",
     "frontend_root": "frontend/src",
@@ -3233,6 +3233,8 @@
       "style_rotation.core",
       "style_rotation.data",
       "style_rotation.data.cleaning",
+      "style_rotation.data.market_data_closure",
+      "style_rotation.data.market_reconciliation",
       "style_rotation.data.models",
       "style_rotation.data.pipeline",
       "style_rotation.data.providers",
@@ -3295,8 +3297,6 @@
       "style_rotation.v022.green_baseline_universe",
       "style_rotation.v022.identity_review",
       "style_rotation.v022.legacy_compat_runtime",
-      "style_rotation.v022.market_data_closure",
-      "style_rotation.v022.market_reconciliation",
       "style_rotation.v022.migration",
       "style_rotation.v022.model_parity",
       "style_rotation.v022.parity",

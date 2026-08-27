@@ -15,6 +15,15 @@ from style_rotation.data.dataset_gate import (
     DatasetGateFinding,
     DatasetGateUniformExclusion,
 )
+from style_rotation.data.market_data_closure import (
+    ClosureAuditIssue,
+    ClosureAuditPass,
+    MarketDataClosureAuditReport,
+)
+from style_rotation.data.market_reconciliation import (
+    MarketGapResolutionPublication,
+    MarketReconciliationPublication,
+)
 from style_rotation.persistence.session import create_postgres_engine
 from style_rotation.v022.frozen_sp500_data_repair import (
     PRIMARY_V3_DATASET_PUBLICATION_ID,
@@ -30,15 +39,6 @@ from style_rotation.v022.frozen_sp500_data_repair import (
     validate_declared_exclusions,
     validate_post_repair_closure_pair,
     validate_prepared_repair,
-)
-from style_rotation.v022.market_data_closure import (
-    ClosureAuditIssue,
-    ClosureAuditPass,
-    MarketDataClosureAuditReport,
-)
-from style_rotation.v022.market_reconciliation import (
-    MarketGapResolutionPublication,
-    MarketReconciliationPublication,
 )
 
 

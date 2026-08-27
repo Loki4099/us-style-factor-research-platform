@@ -10,8 +10,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from style_rotation.config.settings import get_settings
-from style_rotation.persistence.session import create_postgres_engine
-from style_rotation.v022.market_reconciliation import (
+from style_rotation.data.market_reconciliation import (
     DEFAULT_RECONSTRUCTION_POLICY,
     AlternateObservationService,
     AlternateObservationSetSpec,
@@ -22,6 +21,7 @@ from style_rotation.v022.market_reconciliation import (
     MarketReconciliationSpec,
     ReconstructionPolicy,
 )
+from style_rotation.persistence.session import create_postgres_engine
 
 
 def build_parser() -> argparse.ArgumentParser:

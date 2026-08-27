@@ -22,6 +22,7 @@ from style_rotation.data.dataset_gate import (
     DatasetGateEvidenceRef,
     DatasetGateFinding,
 )
+from style_rotation.data.market_data_closure import MarketDataClosureAuditor
 from style_rotation.data.seed_import import (
     ExternalImportManifestService,
     ExternalImportManifestSpec,
@@ -36,7 +37,6 @@ from style_rotation.v022.green_baseline_quality import (
     GreenBaselineQualitySpec,
     publish_green_baseline_quality,
 )
-from style_rotation.v022.market_data_closure import MarketDataClosureAuditor
 from style_rotation.v023.etf_manifest import load_etf_manifest
 
 ETF_DATASET_KEY = "us_etf_daily_market_frozen_v6_baseline"

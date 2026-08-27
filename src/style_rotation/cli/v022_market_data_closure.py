@@ -6,8 +6,8 @@ import sys
 import uuid
 
 from style_rotation.config.settings import get_settings
+from style_rotation.data.market_data_closure import MarketDataClosureAuditor
 from style_rotation.persistence.session import create_postgres_engine
-from style_rotation.v022.market_data_closure import MarketDataClosureAuditor
 
 
 def build_parser() -> argparse.ArgumentParser:

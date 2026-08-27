@@ -7,7 +7,7 @@ from style_rotation.cli.v022_market_reconciliation import (
     reconciliation_spec,
     resolution_spec,
 )
-from style_rotation.v022.market_reconciliation import (
+from style_rotation.data.market_reconciliation import (
     V1_RECONSTRUCTION_POLICY,
     V2_RECONSTRUCTION_POLICY,
 )

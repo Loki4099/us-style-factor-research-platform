@@ -13,6 +13,15 @@ from sqlalchemy.exc import DBAPIError
 
 from style_rotation.catalog.scope import publish_research_scope
 from style_rotation.data.calendar import CalendarPublicationService, XNYSCalendarGenerator
+from style_rotation.data.market_reconciliation import (
+    AlternateObservationService,
+    AlternateObservationSetSpec,
+    GapResolutionEvidenceRef,
+    MarketGapResolutionService,
+    MarketGapResolutionSpec,
+    MarketReconciliationService,
+    MarketReconciliationSpec,
+)
 from style_rotation.data.seed_import import (
     ProviderSecurityIdentityService,
     SourceSnapshotSecuritySubjectService,
@@ -25,15 +34,6 @@ from style_rotation.data.yahoo_ingestion import (
 from style_rotation.lineage.service import ArtifactService, DependencyInput
 from style_rotation.persistence.database import reset_database
 from style_rotation.persistence.session import create_postgres_engine
-from style_rotation.v022.market_reconciliation import (
-    AlternateObservationService,
-    AlternateObservationSetSpec,
-    GapResolutionEvidenceRef,
-    MarketGapResolutionService,
-    MarketGapResolutionSpec,
-    MarketReconciliationService,
-    MarketReconciliationSpec,
-)
 
 pytestmark = pytest.mark.integration
 DATABASE_URL = os.getenv("STYLE_ROTATION_TEST_DATABASE_URL")

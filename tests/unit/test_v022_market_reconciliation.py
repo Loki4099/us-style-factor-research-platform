@@ -7,7 +7,7 @@ from decimal import Decimal
 import pytest
 
 from style_rotation.data.canonical import CanonicalAction
-from style_rotation.v022.market_reconciliation import (
+from style_rotation.data.market_reconciliation import (
     DEFAULT_RECONSTRUCTION_POLICY,
     V1_RECONSTRUCTION_POLICY,
     V2_RECONSTRUCTION_POLICY,
