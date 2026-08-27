@@ -4,7 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
-from style_rotation.v023.feature_packs import (
+from style_rotation.factor.feature_packs import (
     MAXIMUM_V023_MODEL_FEATURES,
     build_feature_packs,
 )

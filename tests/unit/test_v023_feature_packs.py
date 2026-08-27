@@ -7,17 +7,17 @@ from pathlib import Path
 
 import pytest
 
-from style_rotation.v022.trainable_aggregation import FixedSessionTarget
-from style_rotation.v022.trainable_aggregation_work_runtime import (
-    TrainableAggregationExecutionRequest,
-    TrainableFeatureInput,
-)
-from style_rotation.v023.feature_packs import (
+from style_rotation.factor.feature_packs import (
     OrderedModelFeatureSchema,
     build_feature_packs,
     build_ordered_model_feature_schema,
     compile_feature_pack_selection,
     expand_feature_packs,
+)
+from style_rotation.v022.trainable_aggregation import FixedSessionTarget
+from style_rotation.v022.trainable_aggregation_work_runtime import (
+    TrainableAggregationExecutionRequest,
+    TrainableFeatureInput,
 )
 
 

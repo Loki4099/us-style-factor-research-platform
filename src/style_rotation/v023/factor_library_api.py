@@ -6,6 +6,13 @@ from typing import Literal
 from pydantic import Field
 
 from style_rotation.core.canonical import sha256_hexdigest
+from style_rotation.factor.feature_packs import (
+    AssetType,
+    CompiledFeaturePackSelection,
+    FeaturePack,
+    build_feature_packs,
+    compile_feature_pack_selection,
+)
 from style_rotation.factor.library_catalog import build_factor_library_manifest
 from style_rotation.factor.library_contracts import (
     DefinitionStatus,
@@ -23,13 +30,6 @@ from style_rotation.v023.factor_documentation import (
     operator_explanation,
     render_expression,
     research_taxonomy,
-)
-from style_rotation.v023.feature_packs import (
-    AssetType,
-    CompiledFeaturePackSelection,
-    FeaturePack,
-    build_feature_packs,
-    compile_feature_pack_selection,
 )
 
 Namespace = Literal["core", "qlib_alpha158_no_vwap_v0_9_7", "xs", "context"]

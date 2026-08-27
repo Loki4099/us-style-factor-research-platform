@@ -9,6 +9,7 @@ from uuid import UUID
 import pandas as pd
 from sqlalchemy import create_engine
 
+from style_rotation.factor.feature_packs import compile_feature_pack_selection
 from style_rotation.v023.construction_index import construction_index
 from style_rotation.v023.context_input_adapter import ContextInputBatch
 from style_rotation.v023.factor_materialization import (
@@ -24,7 +25,6 @@ from style_rotation.v023.factor_payload_adapter import (
     evaluate_ordered_signal_views,
     load_ordered_factor_panel,
 )
-from style_rotation.v023.feature_packs import compile_feature_pack_selection
 from style_rotation.v023.graph_factor_materialization import _combine_axis_materializations
 from style_rotation.v023.market_input_adapter import MarketInputBatch
 from style_rotation.v023.signal_view_materialization import (

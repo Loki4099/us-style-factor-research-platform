@@ -5,8 +5,8 @@ from uuid import UUID
 
 import pytest
 
+from style_rotation.factor.feature_packs import compile_feature_pack_selection
 from style_rotation.v023.factor_materialization import FactorMaterializationRequest
-from style_rotation.v023.feature_packs import compile_feature_pack_selection
 
 
 def test_graph_materialization_request_preserves_order_and_asset_identity() -> None:

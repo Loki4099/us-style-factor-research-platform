@@ -10,11 +10,11 @@ from pydantic import Field, SerializerFunctionWrapHandler, model_serializer, mod
 
 from style_rotation.catalog.runtime_contracts import Key, SemVer, StrictModel
 from style_rotation.core.canonical import sha256_hexdigest
+from style_rotation.factor.feature_packs import CompiledFeaturePackSelection
 from style_rotation.v022.trainable_ensemble import (
     TrainableEnsembleMemberSpec,
     compile_trainable_ensemble_spec,
 )
-from style_rotation.v023.feature_packs import CompiledFeaturePackSelection
 from style_rotation.v023.signal_views import CompiledSignalView
 
 Stage = Literal[0, 1, 2, 3]

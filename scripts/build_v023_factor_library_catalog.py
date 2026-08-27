@@ -4,7 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
-from style_rotation.v023.factor_library_catalog import (
+from style_rotation.factor.library_catalog import (
     build_factor_library_manifest,
     lint_factor_library_manifest,
 )

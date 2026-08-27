@@ -139,6 +139,7 @@ from style_rotation.data.asset_export import (
     AssetDataExportService,
 )
 from style_rotation.experiment.suite_submission import FormalSubmissionBlocked
+from style_rotation.factor.feature_packs import CompiledFeaturePackSelection
 from style_rotation.factor.library_contracts import OperatorSpec
 from style_rotation.ops.idempotency import CommandIdempotencyService, IdempotencyConflict
 from style_rotation.persistence.session import create_postgres_engine
@@ -216,7 +217,6 @@ from style_rotation.v023.factor_library_api import (
     operator_catalog,
     operator_detail,
 )
-from style_rotation.v023.feature_packs import CompiledFeaturePackSelection
 from style_rotation.v023.processing_diagnostic_export import (
     build_processing_diagnostic_export,
 )
