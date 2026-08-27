@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 
-from style_rotation.v023.processing_diagnostic_contracts import (
+from style_rotation.experiment.diagnostics.contracts import (
     ProcessingDiagnosticPolicy,
     load_processing_diagnostic_policy,
 )
@@ -36,4 +36,3 @@ def test_processing_diagnostic_policy_rejects_duplicate_reason_codes() -> None:
 
     with pytest.raises(ValidationError, match="reason codes must be unique"):
         ProcessingDiagnosticPolicy.model_validate(document)
-

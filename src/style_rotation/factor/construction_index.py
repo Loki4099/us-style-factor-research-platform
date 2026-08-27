@@ -6,6 +6,10 @@ from functools import lru_cache
 from types import MappingProxyType
 
 from style_rotation.core.canonical import sha256_hexdigest
+from style_rotation.experiment.diagnostics.contracts import (
+    ProcessingDiagnosticPolicy,
+    load_processing_diagnostic_policy,
+)
 from style_rotation.factor.documentation import bound_research_view
 from style_rotation.factor.library_api import (
     FactorConstructionGraph,
@@ -13,10 +17,6 @@ from style_rotation.factor.library_api import (
 )
 from style_rotation.factor.library_catalog import build_factor_library_manifest
 from style_rotation.factor.library_contracts import ExpressionNode, FactorDefinition
-from style_rotation.v023.processing_diagnostic_contracts import (
-    ProcessingDiagnosticPolicy,
-    load_processing_diagnostic_policy,
-)
 
 
 @dataclass(frozen=True, slots=True)

@@ -16,11 +16,11 @@ from sqlalchemy import Engine, bindparam, text
 from sqlalchemy.engine import Connection
 
 from style_rotation.core.canonical import sha256_hexdigest
-from style_rotation.lineage.service import ArtifactService, DependencyInput
-from style_rotation.v023.processing_diagnostics import (
+from style_rotation.experiment.diagnostics.calculations import (
     ProcessingEdgeDiagnostic,
     ProcessingNodeDiagnosticSummary,
 )
+from style_rotation.lineage.service import ArtifactService, DependencyInput
 
 
 @dataclass(frozen=True, slots=True)

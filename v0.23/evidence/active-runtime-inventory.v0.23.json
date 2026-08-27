@@ -1,7 +1,7 @@
 {
   "schema": "v0.23.active-runtime-inventory.v1",
-  "generated_at": "2026-08-27T07:32:55.251315+00:00",
-  "source_commit": "c7e5fd89f5e35792eab00ba31a3f614dcd583d78",
+  "generated_at": "2026-08-27T07:39:37.716888+00:00",
+  "source_commit": "bc921a30994b71f34ef6ccbc9252706c7b88f8f9",
   "scope": {
     "python_root": "src/style_rotation",
     "frontend_root": "frontend/src",
@@ -37,6 +37,7 @@
           "style_rotation.experiment.accounting",
           "style_rotation.experiment.compare",
           "style_rotation.experiment.contracts",
+          "style_rotation.experiment.diagnostics.contracts",
           "style_rotation.experiment.history",
           "style_rotation.experiment.intervals",
           "style_rotation.experiment.performance",
@@ -107,7 +108,6 @@
           "style_rotation.v022.workspace_view",
           "style_rotation.v023.daily_refresh_status",
           "style_rotation.v023.etf_runtime_guard",
-          "style_rotation.v023.processing_diagnostic_contracts",
           "style_rotation.v023.processing_diagnostic_export",
           "style_rotation.v023.processing_diagnostic_jobs",
           "style_rotation.v023.publication",
@@ -230,6 +230,7 @@
           "experiment.comparison_context",
           "experiment.contracts",
           "experiment.cost_scenario",
+          "experiment.diagnostics",
           "experiment.excluded_cells",
           "experiment.execution_policy_catalog",
           "experiment.experiment_specification",
@@ -513,6 +514,8 @@
           "style_rotation.experiment.contracts",
           "style_rotation.experiment.cost_accounting",
           "style_rotation.experiment.cost_publication",
+          "style_rotation.experiment.diagnostics.calculations",
+          "style_rotation.experiment.diagnostics.contracts",
           "style_rotation.experiment.engine",
           "style_rotation.experiment.execution",
           "style_rotation.experiment.history",
@@ -608,11 +611,9 @@
           "style_rotation.v023.daily_refresh",
           "style_rotation.v023.daily_refresh_contracts",
           "style_rotation.v023.daily_refresh_status",
-          "style_rotation.v023.processing_diagnostic_contracts",
           "style_rotation.v023.processing_diagnostic_jobs",
           "style_rotation.v023.processing_diagnostic_processor",
           "style_rotation.v023.processing_diagnostic_publication",
-          "style_rotation.v023.processing_diagnostics",
           "style_rotation.v023.processing_node_bundle",
           "style_rotation.v023.processing_node_bundle_publication",
           "style_rotation.v023.publication",
@@ -763,6 +764,7 @@
           "experiment.cost_scenario",
           "experiment.daily_asset_position",
           "experiment.daily_reserve_position",
+          "experiment.diagnostics",
           "experiment.engine",
           "experiment.execution",
           "experiment.execution_cost",
@@ -988,6 +990,7 @@
           "style_rotation.experiment.accounting",
           "style_rotation.experiment.contracts",
           "style_rotation.experiment.cost_accounting",
+          "style_rotation.experiment.diagnostics.contracts",
           "style_rotation.experiment.intervals",
           "style_rotation.experiment.performance",
           "style_rotation.factor.construction_index",
@@ -1052,7 +1055,6 @@
           "style_rotation.v022.tree_trainable_aggregation",
           "style_rotation.v022.xgboost_trainable_aggregation",
           "style_rotation.v023.p00_policy",
-          "style_rotation.v023.processing_diagnostic_contracts",
           "style_rotation.v023.processing_diagnostic_jobs",
           "style_rotation.v023.processing_node_bundle",
           "style_rotation.v023.publication"
@@ -1101,6 +1103,7 @@
           "experiment.accounting",
           "experiment.contracts",
           "experiment.cost_accounting",
+          "experiment.diagnostics",
           "experiment.intervals",
           "experiment.performance",
           "experiment.reserve_return_model_version",
@@ -1283,6 +1286,7 @@
           "style_rotation.experiment.accounting",
           "style_rotation.experiment.contracts",
           "style_rotation.experiment.cost_accounting",
+          "style_rotation.experiment.diagnostics.contracts",
           "style_rotation.experiment.intervals",
           "style_rotation.experiment.performance",
           "style_rotation.factor.construction_index",
@@ -1354,7 +1358,6 @@
           "style_rotation.v022.tree_trainable_aggregation",
           "style_rotation.v022.xgboost_trainable_aggregation",
           "style_rotation.v023.p00_policy",
-          "style_rotation.v023.processing_diagnostic_contracts",
           "style_rotation.v023.processing_diagnostic_jobs",
           "style_rotation.v023.processing_node_bundle",
           "style_rotation.v023.publication"
@@ -1407,6 +1410,7 @@
           "experiment.accounting",
           "experiment.contracts",
           "experiment.cost_accounting",
+          "experiment.diagnostics",
           "experiment.intervals",
           "experiment.performance",
           "experiment.reserve_return_model_version",
@@ -1577,6 +1581,8 @@
           "style_rotation.core.canonical",
           "style_rotation.data.forward_return_calculator",
           "style_rotation.data.forward_return_contracts",
+          "style_rotation.experiment.diagnostics.calculations",
+          "style_rotation.experiment.diagnostics.contracts",
           "style_rotation.factor.construction_index",
           "style_rotation.factor.context_input_adapter",
           "style_rotation.factor.documentation",
@@ -1594,11 +1600,9 @@
           "style_rotation.persistence.session",
           "style_rotation.signal.materialization",
           "style_rotation.signal.views",
-          "style_rotation.v023.processing_diagnostic_contracts",
           "style_rotation.v023.processing_diagnostic_jobs",
           "style_rotation.v023.processing_diagnostic_processor",
           "style_rotation.v023.processing_diagnostic_publication",
-          "style_rotation.v023.processing_diagnostics",
           "style_rotation.v023.processing_node_bundle",
           "style_rotation.v023.processing_node_bundle_publication",
           "style_rotation.v023.publication"
@@ -1616,6 +1620,7 @@
           "data.forward_return_definition",
           "data.forward_return_version",
           "data.rate_observation",
+          "experiment.diagnostics",
           "experiment.v022_cohort_eligibility_interval",
           "experiment.v022_evaluation_cohort_session",
           "experiment.v022_evaluation_cohort_version",
@@ -3044,6 +3049,8 @@
       "style_rotation.experiment.contracts",
       "style_rotation.experiment.cost_accounting",
       "style_rotation.experiment.cost_publication",
+      "style_rotation.experiment.diagnostics.calculations",
+      "style_rotation.experiment.diagnostics.contracts",
       "style_rotation.experiment.engine",
       "style_rotation.experiment.evaluation_cohort",
       "style_rotation.experiment.execution",
@@ -3229,12 +3236,10 @@
       "style_rotation.v023.exact20_consumer_environment",
       "style_rotation.v023.exact20_consumer_materialization",
       "style_rotation.v023.p00_policy",
-      "style_rotation.v023.processing_diagnostic_contracts",
       "style_rotation.v023.processing_diagnostic_export",
       "style_rotation.v023.processing_diagnostic_jobs",
       "style_rotation.v023.processing_diagnostic_processor",
       "style_rotation.v023.processing_diagnostic_publication",
-      "style_rotation.v023.processing_diagnostics",
       "style_rotation.v023.processing_node_bundle",
       "style_rotation.v023.processing_node_bundle_publication",
       "style_rotation.v023.publication",
@@ -3306,6 +3311,7 @@
       "style_rotation.domain",
       "style_rotation.domain.fingerprints",
       "style_rotation.experiment",
+      "style_rotation.experiment.diagnostics",
       "style_rotation.factor",
       "style_rotation.factor.construction_publication",
       "style_rotation.factor.context_broadcast",
@@ -3742,6 +3748,13 @@
         "style_rotation.experiment.cost_accounting",
         "style_rotation.lineage.service"
       ],
+      "style_rotation.experiment.diagnostics.calculations": [
+        "style_rotation.core.canonical"
+      ],
+      "style_rotation.experiment.diagnostics.contracts": [
+        "style_rotation.core.canonical",
+        "style_rotation.factor.library_contracts"
+      ],
       "style_rotation.experiment.engine": [
         "style_rotation",
         "style_rotation.core.canonical",
@@ -3827,11 +3840,11 @@
       "style_rotation.factor.calculator": [],
       "style_rotation.factor.construction_index": [
         "style_rotation.core.canonical",
+        "style_rotation.experiment.diagnostics.contracts",
         "style_rotation.factor.documentation",
         "style_rotation.factor.library_api",
         "style_rotation.factor.library_catalog",
-        "style_rotation.factor.library_contracts",
-        "style_rotation.v023.processing_diagnostic_contracts"
+        "style_rotation.factor.library_contracts"
       ],
       "style_rotation.factor.context_input_adapter": [
         "style_rotation.factor.reference_input_adapter"
@@ -3889,13 +3902,13 @@
       "style_rotation.factor.market_input_adapter": [],
       "style_rotation.factor.materialization": [
         "style_rotation.core.canonical",
+        "style_rotation.experiment.diagnostics.contracts",
         "style_rotation.factor.construction_index",
         "style_rotation.factor.context_input_adapter",
         "style_rotation.factor.expression_runtime",
         "style_rotation.factor.library_catalog",
         "style_rotation.factor.market_input_adapter",
         "style_rotation.factor.reference_input_adapter",
-        "style_rotation.v023.processing_diagnostic_contracts",
         "style_rotation.v023.processing_node_bundle"
       ],
       "style_rotation.factor.payload_adapter": [
@@ -4690,42 +4703,35 @@
       "style_rotation.v023.p00_policy": [
         "style_rotation.v022.runtime_contract"
       ],
-      "style_rotation.v023.processing_diagnostic_contracts": [
-        "style_rotation.core.canonical",
-        "style_rotation.factor.library_contracts"
-      ],
       "style_rotation.v023.processing_diagnostic_export": [],
       "style_rotation.v023.processing_diagnostic_jobs": [
         "style_rotation.core.canonical",
+        "style_rotation.experiment.diagnostics.contracts",
         "style_rotation.factor.construction_index",
-        "style_rotation.factor.library_api",
-        "style_rotation.v023.processing_diagnostic_contracts"
+        "style_rotation.factor.library_api"
       ],
       "style_rotation.v023.processing_diagnostic_processor": [
         "style_rotation.data.forward_return_calculator",
         "style_rotation.data.forward_return_contracts",
+        "style_rotation.experiment.diagnostics.calculations",
         "style_rotation.factor.construction_index",
         "style_rotation.factor.graph_materialization",
         "style_rotation.factor.materialization",
         "style_rotation.v023.processing_diagnostic_jobs",
         "style_rotation.v023.processing_diagnostic_publication",
-        "style_rotation.v023.processing_diagnostics",
         "style_rotation.v023.processing_node_bundle",
         "style_rotation.v023.processing_node_bundle_publication",
         "style_rotation.v023.publication"
       ],
       "style_rotation.v023.processing_diagnostic_publication": [
         "style_rotation.core.canonical",
-        "style_rotation.lineage.service",
-        "style_rotation.v023.processing_diagnostics"
-      ],
-      "style_rotation.v023.processing_diagnostics": [
-        "style_rotation.core.canonical"
+        "style_rotation.experiment.diagnostics.calculations",
+        "style_rotation.lineage.service"
       ],
       "style_rotation.v023.processing_node_bundle": [
         "style_rotation.core.canonical",
-        "style_rotation.factor.library_contracts",
-        "style_rotation.v023.processing_diagnostic_contracts"
+        "style_rotation.experiment.diagnostics.contracts",
+        "style_rotation.factor.library_contracts"
       ],
       "style_rotation.v023.processing_node_bundle_publication": [
         "style_rotation.core.canonical",

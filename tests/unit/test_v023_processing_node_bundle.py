@@ -7,7 +7,7 @@ from uuid import UUID
 import pandas as pd
 import pytest
 
-from style_rotation.v023.processing_diagnostic_contracts import (
+from style_rotation.experiment.diagnostics.contracts import (
     load_processing_diagnostic_policy,
 )
 from style_rotation.v023.processing_node_bundle import (

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pandas as pd
 
-from style_rotation.v023.processing_diagnostics import (
+from style_rotation.experiment.diagnostics.calculations import (
     calculate_processing_edge_diagnostic,
     calculate_processing_node_diagnostic,
 )
