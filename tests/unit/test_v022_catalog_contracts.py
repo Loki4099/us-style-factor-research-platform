@@ -8,6 +8,10 @@ import pytest
 from pydantic import ValidationError
 from sqlalchemy import Engine
 
+from style_rotation.catalog.publication import (
+    CatalogPublicationContext,
+    publish_catalog_release,
+)
 from style_rotation.catalog.runtime import (
     catalog_component_plan,
     diff_catalog_releases,
@@ -20,10 +24,6 @@ from style_rotation.catalog.runtime_contracts import (
     CatalogReleaseManifest,
     RawInputSeed,
     StrategyCatalog,
-)
-from style_rotation.v022.publication import (
-    CatalogPublicationContext,
-    publish_catalog_release,
 )
 
 MANIFEST = Path("v0.22/catalogs/releases/catalog_release.v0.22.0.json")

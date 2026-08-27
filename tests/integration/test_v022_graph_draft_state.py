@@ -18,6 +18,10 @@ from style_rotation.catalog.asset_registry import (
     publish_asset_identities,
     publish_asset_registry,
 )
+from style_rotation.catalog.publication import (
+    CatalogPublicationContext,
+    publish_catalog_release,
+)
 from style_rotation.catalog.scope import publish_research_scope
 from style_rotation.data.calendar import CalendarPublicationService, XNYSCalendarGenerator
 from style_rotation.data.publication import CanonicalDataPublicationService
@@ -54,10 +58,6 @@ from style_rotation.v022.product_runtime import (
     ProductDecisionService,
     ProductEnrollmentService,
     RuntimeArtifactSet,
-)
-from style_rotation.v022.publication import (
-    CatalogPublicationContext,
-    publish_catalog_release,
 )
 from style_rotation.v022.release_control import ReleaseControlService
 from style_rotation.v022.shadow_comparator import (

@@ -1,7 +1,7 @@
 {
   "schema": "v0.23.active-runtime-inventory.v1",
-  "generated_at": "2026-08-27T05:40:06.319521+00:00",
-  "source_commit": "ceeb46ef6a4e60c29ae6359258ab1e65aa037903",
+  "generated_at": "2026-08-27T06:23:14.731682+00:00",
+  "source_commit": "cf83c416a63960591639d5fe1086c7c246ee3f77",
   "scope": {
     "python_root": "src/style_rotation",
     "frontend_root": "frontend/src",
@@ -3195,6 +3195,7 @@
       "style_rotation.catalog",
       "style_rotation.catalog.dynamic_universe",
       "style_rotation.catalog.models",
+      "style_rotation.catalog.publication",
       "style_rotation.cli",
       "style_rotation.cli.backtest_update",
       "style_rotation.cli.data_update",
@@ -3294,7 +3295,6 @@
       "style_rotation.v022.parity",
       "style_rotation.v022.parity_publication",
       "style_rotation.v022.payload_store_reconciliation",
-      "style_rotation.v022.publication",
       "style_rotation.v022.security_lifecycle",
       "style_rotation.v022.security_market_data",
       "style_rotation.v022.shadow_plan",
@@ -4051,7 +4051,8 @@
       ],
       "style_rotation.v022.experiment_identity": [
         "style_rotation.core.canonical",
-        "style_rotation.lineage.service"
+        "style_rotation.lineage.service",
+        "style_rotation.v023.factor_library_catalog"
       ],
       "style_rotation.v022.graph": [
         "style_rotation.catalog.runtime_contracts",

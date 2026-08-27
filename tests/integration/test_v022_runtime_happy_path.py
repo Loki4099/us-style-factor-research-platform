@@ -20,6 +20,7 @@ from style_rotation.catalog.asset_registry import (
     publish_asset_registry,
 )
 from style_rotation.catalog.bootstrap import publish_catalogs
+from style_rotation.catalog.publication import CatalogPublicationContext, publish_catalog_release
 from style_rotation.catalog.scope import publish_research_scope
 from style_rotation.data.bundle import (
     ReservePublicationService,
@@ -79,7 +80,6 @@ from style_rotation.v022.product_runtime_worker import (
     _predict_product_ensemble,
     _RuntimeConfiguration,
 )
-from style_rotation.v022.publication import CatalogPublicationContext, publish_catalog_release
 from style_rotation.v022.security_market_data import (
     SecurityMarketDataPublicationService,
     SecurityMarketPublicationSpec,

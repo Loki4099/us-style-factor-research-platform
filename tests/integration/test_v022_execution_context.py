@@ -17,6 +17,7 @@ from style_rotation.catalog.asset_registry import (
     publish_asset_identities,
     publish_asset_registry,
 )
+from style_rotation.catalog.publication import CatalogPublicationContext, publish_catalog_release
 from style_rotation.catalog.scope import publish_research_scope
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.data.calendar import CalendarPublicationService, XNYSCalendarGenerator
@@ -32,7 +33,6 @@ from style_rotation.v022.draft_service import (
     GraphDraftSnapshot,
 )
 from style_rotation.v022.execution_context import ExecutionDataContextService
-from style_rotation.v022.publication import CatalogPublicationContext, publish_catalog_release
 from style_rotation.v022.suite_identity import GraphSuiteIdentityService
 from style_rotation.v022.workspace_view import GraphWorkspacePreviewService
 from style_rotation.v023.aggregation_v2 import publish_aggregation_v2_catalog

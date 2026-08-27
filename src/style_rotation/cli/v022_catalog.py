@@ -10,6 +10,11 @@ from typing import Any
 
 from pydantic import ValidationError
 
+from style_rotation.catalog.publication import (
+    CatalogPublicationContext,
+    publish_catalog_release,
+    verify_published_catalog,
+)
 from style_rotation.catalog.runtime import (
     catalog_component_plan,
     diff_catalog_releases,
@@ -18,11 +23,6 @@ from style_rotation.catalog.runtime import (
 )
 from style_rotation.config.settings import get_settings
 from style_rotation.persistence.session import create_postgres_engine
-from style_rotation.v022.publication import (
-    CatalogPublicationContext,
-    publish_catalog_release,
-    verify_published_catalog,
-)
 
 
 def build_parser() -> argparse.ArgumentParser:

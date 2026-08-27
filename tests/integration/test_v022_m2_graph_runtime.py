@@ -9,6 +9,10 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
+from style_rotation.catalog.publication import (
+    CatalogPublicationContext,
+    publish_catalog_release,
+)
 from style_rotation.lineage.service import ArtifactService
 from style_rotation.persistence.base import SCHEMA_NAMES
 from style_rotation.persistence.database import (
@@ -24,10 +28,6 @@ from style_rotation.v022.graph import (
     AggregationSelection,
     DraftIntent,
     FeatureSelection,
-)
-from style_rotation.v022.publication import (
-    CatalogPublicationContext,
-    publish_catalog_release,
 )
 
 pytestmark = pytest.mark.integration

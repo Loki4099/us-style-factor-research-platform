@@ -9,6 +9,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
+from style_rotation.catalog.publication import publish_catalog_release
 from style_rotation.lineage.service import ArtifactService
 from style_rotation.ops.idempotency import CommandIdempotencyService
 from style_rotation.persistence.database import create_postgres_engine, reset_database
@@ -18,7 +19,6 @@ from style_rotation.v022.incremental_runtime import (
     record_partition_plan,
 )
 from style_rotation.v022.payload_runtime import LocalPayloadObjectStore, publish_node_output
-from style_rotation.v022.publication import publish_catalog_release
 from style_rotation.v022.recovery_drill import (
     RestoreDrillService,
     RollbackDrillService,

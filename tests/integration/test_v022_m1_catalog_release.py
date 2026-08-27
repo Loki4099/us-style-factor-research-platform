@@ -9,6 +9,11 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
 from style_rotation.catalog.asset_registry import publish_asset_registry
+from style_rotation.catalog.publication import (
+    CatalogPublicationContext,
+    publish_catalog_release,
+    verify_published_catalog,
+)
 from style_rotation.data.bundle import publish_reserve_model
 from style_rotation.lineage.service import ArtifactService
 from style_rotation.persistence.database import (
@@ -17,11 +22,6 @@ from style_rotation.persistence.database import (
     upgrade_database,
 )
 from style_rotation.persistence.session import create_postgres_engine
-from style_rotation.v022.publication import (
-    CatalogPublicationContext,
-    publish_catalog_release,
-    verify_published_catalog,
-)
 
 pytestmark = pytest.mark.integration
 DATABASE_URL = os.getenv("STYLE_ROTATION_TEST_DATABASE_URL")

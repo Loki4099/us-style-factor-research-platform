@@ -6,12 +6,12 @@ from pathlib import Path
 import pytest
 from sqlalchemy import bindparam, text
 
+from style_rotation.catalog.publication import CatalogPublicationContext, publish_catalog_release
 from style_rotation.persistence.database import reset_database
 from style_rotation.persistence.session import create_postgres_engine
 from style_rotation.v022.compiler_service import GraphCompilerService
 from style_rotation.v022.graph import AggregationSelection, DraftIntent
 from style_rotation.v022.migration import load_migration_registry
-from style_rotation.v022.publication import CatalogPublicationContext, publish_catalog_release
 
 pytestmark = pytest.mark.integration
 DATABASE_URL = os.getenv("STYLE_ROTATION_TEST_DATABASE_URL")

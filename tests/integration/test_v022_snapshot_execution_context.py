@@ -15,6 +15,10 @@ from style_rotation.catalog.asset_registry import (
     publish_asset_identities,
     publish_asset_registry,
 )
+from style_rotation.catalog.publication import (
+    CatalogPublicationContext,
+    publish_catalog_release,
+)
 from style_rotation.catalog.scope import publish_research_scope
 from style_rotation.data.bundle import ReservePublicationService, publish_reserve_model
 from style_rotation.data.calendar import CalendarPublicationService, XNYSCalendarGenerator
@@ -28,10 +32,6 @@ from style_rotation.persistence.database import reset_database
 from style_rotation.persistence.session import create_postgres_engine
 from style_rotation.v022.draft_service import GraphDraftService
 from style_rotation.v022.experiment_identity import ConfigurationSnapshotService
-from style_rotation.v022.publication import (
-    CatalogPublicationContext,
-    publish_catalog_release,
-)
 from style_rotation.v022.suite_identity import (
     EXPLORATORY_EXECUTION_POLICY,
     GraphSuiteIdentityService,

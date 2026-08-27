@@ -8,6 +8,10 @@ from pathlib import Path
 import pytest
 from sqlalchemy import text
 
+from style_rotation.catalog.publication import (
+    CatalogPublicationContext,
+    publish_catalog_release,
+)
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.persistence.database import reset_database
 from style_rotation.persistence.session import create_postgres_engine
@@ -16,10 +20,6 @@ from style_rotation.v022.incremental_runtime import (
     OutputPartition,
     plan_incremental_run,
     record_partition_plan,
-)
-from style_rotation.v022.publication import (
-    CatalogPublicationContext,
-    publish_catalog_release,
 )
 
 pytestmark = pytest.mark.integration

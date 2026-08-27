@@ -15,6 +15,10 @@ from sqlalchemy import text
 from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.exc import DBAPIError
 
+from style_rotation.catalog.publication import (
+    CatalogPublicationContext,
+    publish_catalog_release,
+)
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.lineage.service import ArtifactService, DependencyInput
 from style_rotation.persistence.database import reset_database
@@ -39,10 +43,6 @@ from style_rotation.v022.payload_runtime import (
     publish_node_output,
     publish_node_output_bundle,
     stage_partition_payload,
-)
-from style_rotation.v022.publication import (
-    CatalogPublicationContext,
-    publish_catalog_release,
 )
 from style_rotation.v022.runtime_contract import V022RuntimeDataError
 
