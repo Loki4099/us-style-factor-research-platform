@@ -5,8 +5,8 @@ from collections.abc import Sequence
 
 import pandas as pd
 
+from style_rotation.factor.expression_runtime import ExpressionRuntime
 from style_rotation.signal.views import CompiledSignalView
-from style_rotation.v023.expression_runtime import ExpressionRuntime
 from style_rotation.v023.factor_materialization import FactorMaterializationResult
 
 

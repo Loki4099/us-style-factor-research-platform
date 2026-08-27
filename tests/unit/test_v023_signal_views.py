@@ -4,13 +4,13 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from style_rotation.factor.expression_runtime import ExpressionRuntime
 from style_rotation.signal.views import (
     CrossSectionalRankStep,
     SignalViewCompileRequest,
     SignedViewStep,
     compile_signal_view,
 )
-from style_rotation.v023.expression_runtime import ExpressionRuntime
 
 
 def test_signal_view_has_stable_context_bound_identity_and_executes() -> None:
