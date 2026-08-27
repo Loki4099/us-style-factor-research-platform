@@ -14,6 +14,9 @@ from sqlalchemy.engine import Connection
 
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.data.forward_return_calculator import ForwardReturnCalculationError
+from style_rotation.factor.graph_materialization import (
+    materialize_graph_factor_selection,
+)
 from style_rotation.v022.aggregation_work_runtime import AggregationWorkExecutor
 from style_rotation.v022.dag import GraphDagService
 from style_rotation.v022.payload_runtime import LocalPayloadObjectStore
@@ -49,9 +52,6 @@ from style_rotation.v022.suite_typed_work_runtime import (
 )
 from style_rotation.v022.trainable_aggregation_work_runtime import (
     TrainableAggregationWorkExecutor,
-)
-from style_rotation.v023.graph_factor_materialization import (
-    materialize_graph_factor_selection,
 )
 from style_rotation.v023.processing_diagnostic_jobs import ProcessingDiagnosticJobService
 

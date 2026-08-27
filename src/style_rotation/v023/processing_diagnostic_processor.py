@@ -16,6 +16,7 @@ from style_rotation.data.forward_return_calculator import (
 )
 from style_rotation.data.forward_return_contracts import ForwardReturnSeed
 from style_rotation.factor.construction_index import ConstructionEntry, construction_entry
+from style_rotation.factor.graph_materialization import resolve_context_bindings
 from style_rotation.factor.materialization import (
     FactorMaterializationRequest,
     FactorMaterializationService,
@@ -23,7 +24,6 @@ from style_rotation.factor.materialization import (
     load_factor_materialization_columns,
     load_verified_factor_materialization,
 )
-from style_rotation.v023.graph_factor_materialization import resolve_context_bindings
 from style_rotation.v023.processing_diagnostic_jobs import ProcessingDiagnosticJobRecord
 from style_rotation.v023.processing_diagnostic_publication import (
     ProcessingDiagnosticContext,
