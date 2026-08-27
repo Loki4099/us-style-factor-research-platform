@@ -7,6 +7,7 @@ from sqlalchemy import text
 
 from style_rotation.persistence.database import reset_database
 from style_rotation.persistence.session import create_postgres_engine
+from style_rotation.signal.views import SignalViewCompileRequest, SignedViewStep
 from style_rotation.v023.aggregation_v2 import (
     AggregationV2CompileRequest,
     publish_aggregation_v2_catalog,
@@ -18,7 +19,6 @@ from style_rotation.v023.publication import (
     publish_compiled_signal_view,
     publish_factor_library_and_packs,
 )
-from style_rotation.v023.signal_views import SignalViewCompileRequest, SignedViewStep
 
 pytestmark = pytest.mark.integration
 DATABASE_URL = os.getenv("STYLE_ROTATION_TEST_DATABASE_URL")

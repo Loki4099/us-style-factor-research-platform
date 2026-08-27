@@ -17,6 +17,7 @@ from sqlalchemy import Engine, text
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.factor.feature_packs import CompiledFeaturePackSelection
 from style_rotation.factor.library_catalog import build_factor_library_manifest
+from style_rotation.signal.views import CompiledSignalView
 from style_rotation.v023.context_input_adapter import ContextMarketBinding, ContextRateBinding
 from style_rotation.v023.factor_materialization import (
     ContextMaterializationBindings,
@@ -30,7 +31,6 @@ from style_rotation.v023.signal_view_materialization import (
     SignalViewMaterializationService,
     publish_graph_signal_materialization,
 )
-from style_rotation.v023.signal_views import CompiledSignalView
 
 
 @dataclass(frozen=True, slots=True)

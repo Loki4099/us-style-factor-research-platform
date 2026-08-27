@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from style_rotation.config.current_release import current_release_manifest
 from style_rotation.factor.feature_packs import CompiledFeaturePackSelection
-from style_rotation.v023.signal_views import CompiledSignalView
+from style_rotation.signal.views import CompiledSignalView
 
 ArtifactStatus = Literal["draft", "published", "retired", "superseded", "invalidated", "tainted"]
 QualityState = Literal["ok", "partial", "warning", "error"]

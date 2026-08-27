@@ -16,6 +16,7 @@ from style_rotation.lineage.service import (
     DependencyInput,
     PublicationResult,
 )
+from style_rotation.signal.views import SignalViewCompileRequest, compile_signal_view
 from style_rotation.v022.defense_context import (
     DefenseExecutionContextPublication,
     DefenseExecutionContextService,
@@ -60,7 +61,6 @@ from style_rotation.v023.publication import (
     publish_compiled_feature_selection,
     publish_compiled_signal_view,
 )
-from style_rotation.v023.signal_views import SignalViewCompileRequest, compile_signal_view
 
 
 @dataclass(frozen=True, slots=True)

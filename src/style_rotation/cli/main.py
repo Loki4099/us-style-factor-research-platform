@@ -130,6 +130,7 @@ from style_rotation.signal.engine import build_signal_engine_spec, publish_signa
 from style_rotation.signal.export_jobs import SignalResearchExportWorker
 from style_rotation.signal.publication import SignalDatasetPublicationService
 from style_rotation.signal.service import publish_signal_catalog
+from style_rotation.signal.views import SignalViewCompileRequest
 from style_rotation.storage.maintenance import (
     CacheMaintenancePolicy,
     StorageMaintenanceService,
@@ -175,7 +176,6 @@ from style_rotation.v023.publication import (
     publish_factor_library_and_packs,
     publish_factor_materialization_manifest,
 )
-from style_rotation.v023.signal_views import SignalViewCompileRequest
 from style_rotation.workspace.catalog import publish_component_catalog
 from style_rotation.workspace.release_gates import ReleaseGateEvidenceService
 

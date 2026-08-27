@@ -146,6 +146,11 @@ from style_rotation.persistence.session import create_postgres_engine
 from style_rotation.product.lifecycle_service import ProductRevisionConflict
 from style_rotation.product.recommendation import ProductRecommendationService
 from style_rotation.signal.export_jobs import SignalExportJob, SignalResearchExportJobService
+from style_rotation.signal.views import (
+    CompiledSignalView,
+    SignalViewCompileRequest,
+    compile_signal_view,
+)
 from style_rotation.v022.draft_service import (
     CascadeConfirmationRequired,
     ChangePreviewExpired,
@@ -222,11 +227,6 @@ from style_rotation.v023.processing_diagnostic_export import (
 )
 from style_rotation.v023.processing_diagnostic_jobs import (
     ProcessingDiagnosticJobService,
-)
-from style_rotation.v023.signal_views import (
-    CompiledSignalView,
-    SignalViewCompileRequest,
-    compile_signal_view,
 )
 from style_rotation.workspace.context import (
     AssetEnvironmentUnavailable,

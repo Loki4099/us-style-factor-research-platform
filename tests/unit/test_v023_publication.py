@@ -2,6 +2,11 @@ from __future__ import annotations
 
 from uuid import UUID
 
+from style_rotation.signal.views import (
+    SignalViewCompileRequest,
+    SignedViewStep,
+    compile_signal_view,
+)
 from style_rotation.v023.factor_library_api import (
     FeaturePackCompileRequest,
     compile_feature_pack_request,
@@ -10,11 +15,6 @@ from style_rotation.v023.publication import (
     _compiled_selection_document,
     _compiled_signal_view_document,
     _materialization_dataset_ids,
-)
-from style_rotation.v023.signal_views import (
-    SignalViewCompileRequest,
-    SignedViewStep,
-    compile_signal_view,
 )
 
 
