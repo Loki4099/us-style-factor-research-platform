@@ -27,15 +27,15 @@ from style_rotation.factor.payload_adapter import (
     evaluate_ordered_signal_views,
     load_ordered_factor_panel,
 )
+from style_rotation.signal.materialization import (
+    SignalViewMaterializationService,
+    _signal_materialization_dependencies,
+    load_verified_signal_panel,
+)
 from style_rotation.signal.views import (
     CrossSectionalRankStep,
     SignalViewCompileRequest,
     compile_signal_view,
-)
-from style_rotation.v023.signal_view_materialization import (
-    SignalViewMaterializationService,
-    _signal_materialization_dependencies,
-    load_verified_signal_panel,
 )
 
 

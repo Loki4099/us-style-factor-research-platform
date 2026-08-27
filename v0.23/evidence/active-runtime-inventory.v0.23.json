@@ -1,7 +1,7 @@
 {
   "schema": "v0.23.active-runtime-inventory.v1",
-  "generated_at": "2026-08-27T07:30:07.576498+00:00",
-  "source_commit": "ab7fe730761b0098f5a7d49a9d61bd5a6240da63",
+  "generated_at": "2026-08-27T07:32:55.251315+00:00",
+  "source_commit": "c7e5fd89f5e35792eab00ba31a3f614dcd583d78",
   "scope": {
     "python_root": "src/style_rotation",
     "frontend_root": "frontend/src",
@@ -577,6 +577,7 @@
           "style_rotation.signal.diagnostics",
           "style_rotation.signal.engine",
           "style_rotation.signal.export_jobs",
+          "style_rotation.signal.materialization",
           "style_rotation.signal.publication",
           "style_rotation.signal.research_export",
           "style_rotation.signal.service",
@@ -615,7 +616,6 @@
           "style_rotation.v023.processing_node_bundle",
           "style_rotation.v023.processing_node_bundle_publication",
           "style_rotation.v023.publication",
-          "style_rotation.v023.signal_view_materialization",
           "style_rotation.workspace.catalog",
           "style_rotation.workspace.contracts",
           "style_rotation.workspace.materialization",
@@ -1006,6 +1006,7 @@
           "style_rotation.lineage.service",
           "style_rotation.metrics.types",
           "style_rotation.persistence.session",
+          "style_rotation.signal.materialization",
           "style_rotation.signal.views",
           "style_rotation.strategy.cross_section_topk",
           "style_rotation.v022.aggregation_runtime",
@@ -1054,8 +1055,7 @@
           "style_rotation.v023.processing_diagnostic_contracts",
           "style_rotation.v023.processing_diagnostic_jobs",
           "style_rotation.v023.processing_node_bundle",
-          "style_rotation.v023.publication",
-          "style_rotation.v023.signal_view_materialization"
+          "style_rotation.v023.publication"
         ],
         "database_tables": [
           "catalog.asset",
@@ -1301,6 +1301,7 @@
           "style_rotation.lineage.service",
           "style_rotation.metrics.types",
           "style_rotation.persistence.session",
+          "style_rotation.signal.materialization",
           "style_rotation.signal.views",
           "style_rotation.strategy.cross_section_topk",
           "style_rotation.v022.aggregation_runtime",
@@ -1356,8 +1357,7 @@
           "style_rotation.v023.processing_diagnostic_contracts",
           "style_rotation.v023.processing_diagnostic_jobs",
           "style_rotation.v023.processing_node_bundle",
-          "style_rotation.v023.publication",
-          "style_rotation.v023.signal_view_materialization"
+          "style_rotation.v023.publication"
         ],
         "database_tables": [
           "catalog.asset",
@@ -1592,6 +1592,7 @@
           "style_rotation.factor.reference_input_adapter",
           "style_rotation.lineage.service",
           "style_rotation.persistence.session",
+          "style_rotation.signal.materialization",
           "style_rotation.signal.views",
           "style_rotation.v023.processing_diagnostic_contracts",
           "style_rotation.v023.processing_diagnostic_jobs",
@@ -1600,8 +1601,7 @@
           "style_rotation.v023.processing_diagnostics",
           "style_rotation.v023.processing_node_bundle",
           "style_rotation.v023.processing_node_bundle_publication",
-          "style_rotation.v023.publication",
-          "style_rotation.v023.signal_view_materialization"
+          "style_rotation.v023.publication"
         ],
         "database_tables": [
           "catalog.calendar_session",
@@ -3116,6 +3116,7 @@
       "style_rotation.signal.diagnostics",
       "style_rotation.signal.engine",
       "style_rotation.signal.export_jobs",
+      "style_rotation.signal.materialization",
       "style_rotation.signal.publication",
       "style_rotation.signal.research_export",
       "style_rotation.signal.service",
@@ -3237,7 +3238,6 @@
       "style_rotation.v023.processing_node_bundle",
       "style_rotation.v023.processing_node_bundle_publication",
       "style_rotation.v023.publication",
-      "style_rotation.v023.signal_view_materialization",
       "style_rotation.workspace.catalog",
       "style_rotation.workspace.compiler",
       "style_rotation.workspace.context",
@@ -3869,9 +3869,9 @@
         "style_rotation.factor.feature_packs",
         "style_rotation.factor.library_catalog",
         "style_rotation.factor.materialization",
+        "style_rotation.signal.materialization",
         "style_rotation.signal.views",
-        "style_rotation.v023.publication",
-        "style_rotation.v023.signal_view_materialization"
+        "style_rotation.v023.publication"
       ],
       "style_rotation.factor.library_api": [
         "style_rotation.core.canonical",
@@ -4064,6 +4064,13 @@
         "style_rotation.ops.worker",
         "style_rotation.signal.research_export"
       ],
+      "style_rotation.signal.materialization": [
+        "style_rotation.core.canonical",
+        "style_rotation.factor.materialization",
+        "style_rotation.factor.payload_adapter",
+        "style_rotation.lineage.service",
+        "style_rotation.signal.views"
+      ],
       "style_rotation.signal.publication": [
         "style_rotation.core.canonical",
         "style_rotation.lineage.service",
@@ -4128,13 +4135,13 @@
         "style_rotation.aggregation.contracts",
         "style_rotation.core.canonical",
         "style_rotation.lineage.service",
+        "style_rotation.signal.materialization",
         "style_rotation.v022.aggregation_runtime",
         "style_rotation.v022.dag",
         "style_rotation.v022.model_compat_runtime",
         "style_rotation.v022.model_migration",
         "style_rotation.v022.payload_runtime",
-        "style_rotation.v022.runtime_contract",
-        "style_rotation.v023.signal_view_materialization"
+        "style_rotation.v022.runtime_contract"
       ],
       "style_rotation.v022.compact_trainable_ensemble": [
         "style_rotation.core.canonical",
@@ -4730,13 +4737,6 @@
         "style_rotation.factor.feature_packs",
         "style_rotation.factor.library_api",
         "style_rotation.factor.library_catalog",
-        "style_rotation.lineage.service",
-        "style_rotation.signal.views"
-      ],
-      "style_rotation.v023.signal_view_materialization": [
-        "style_rotation.core.canonical",
-        "style_rotation.factor.materialization",
-        "style_rotation.factor.payload_adapter",
         "style_rotation.lineage.service",
         "style_rotation.signal.views"
       ],
