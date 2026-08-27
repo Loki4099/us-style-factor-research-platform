@@ -6,11 +6,11 @@ from datetime import date, datetime
 from decimal import Decimal, localcontext
 from typing import Literal
 
+from style_rotation.strategy.cross_section_topk import StrategyUnitRiskTarget
 from style_rotation.v022.runtime_contract import (
     V022RuntimeContractError,
     V022RuntimeDataError,
 )
-from style_rotation.v022.strategy_compat_runtime import StrategyUnitRiskTarget
 
 ZERO = Decimal(0)
 ONE = Decimal(1)

@@ -1,6 +1,6 @@
 {
   "catalog_type": "v022_strategy",
-  "catalog_version": "0.22.3",
+  "catalog_version": "0.22.4",
   "strategies": [
     {
       "family_key": "cross_section_rank_top_k",
@@ -16,8 +16,8 @@
         "allowed_k": [1, 2, 3],
         "allowed_frequency": ["weekly", "monthly"]
       },
-      "version_number": 1,
-      "implementation_key": "style_rotation.strategy.v021_topk",
+      "version_number": 2,
+      "implementation_key": "style_rotation.strategy.cross_section_topk",
       "input_payload_contract_key": "final_signal_numeric",
       "schedule_policy": {
         "decision_cutoff": "after_completed_session",
@@ -47,8 +47,8 @@
         "selection_buffer": ["half_k"],
         "sector_cap": ["none"]
       },
-      "version_number": 2,
-      "implementation_key": "style_rotation.strategy.v021_topk",
+      "version_number": 3,
+      "implementation_key": "style_rotation.strategy.cross_section_topk",
       "input_payload_contract_key": "final_signal_numeric",
       "schedule_policy": {
         "decision_cutoff": "after_completed_session",
@@ -105,4 +105,3 @@
     }
   ]
 }
-

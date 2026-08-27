@@ -1,6 +1,6 @@
 {
   "catalog_type": "v022_release",
-  "catalog_version": "0.22.20",
+  "catalog_version": "0.22.21",
   "contract_version": "v0.22.0",
   "expected_counts": {
     "aggregation_families": 9,

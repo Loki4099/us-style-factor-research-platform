@@ -7,9 +7,9 @@
   "workspace_compatibility_epoch": "v0.23-research-workspace-6",
   "database_baseline_identity": "alembic-20260827-167-v023-factor-calc",
   "runtime_catalog": {
-    "catalog_version": "0.22.20",
+    "catalog_version": "0.22.21",
     "manifest_path": "v0.23/catalogs/current/releases/catalog_release.current-v0.23.0.json",
-    "manifest_sha256": "5a31944f1775b1823a7d9a87f56b42b4e4d85d03551379c70e91a4bb3db2f82e"
+    "manifest_sha256": "4ee7b3ab031537b5d499b8a69e14279a15ea39467aad1fc179a26212f3a39aa2"
   },
   "factor_library": {
     "catalog_version": "0.23.0",

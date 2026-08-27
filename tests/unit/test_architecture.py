@@ -1,3 +1,4 @@
+import json
 import tomllib
 import unittest
 from pathlib import Path
@@ -38,9 +39,26 @@ class ArchitectureTests(unittest.TestCase):
         manifest = current_release_manifest()
         validate_current_release_repository(project_root)
         self.assertEqual(manifest.system_version, style_rotation.__version__)
-        self.assertEqual(manifest.runtime_catalog.catalog_version, "0.22.20")
+        self.assertEqual(manifest.runtime_catalog.catalog_version, "0.22.21")
         self.assertEqual(manifest.factor_library.active_definition_count, 215)
         self.assertEqual(manifest.workspace_compatibility_epoch, "v0.23-research-workspace-6")
+
+    def test_current_strategy_catalog_uses_version_neutral_topk_runtime(self) -> None:
+        project_root = Path(__file__).resolve().parents[2]
+        document = json.loads(
+            (
+                project_root
+                / "v0.23/catalogs/current/strategies/cross_section.v0.22.3.json"
+            ).read_text(encoding="utf-8")
+        )
+        self.assertEqual(
+            {item["implementation_key"] for item in document["strategies"]},
+            {"style_rotation.strategy.cross_section_topk"},
+        )
+        self.assertEqual(
+            {item["version_number"] for item in document["strategies"]},
+            {2, 3},
+        )
 
 
 if __name__ == "__main__":

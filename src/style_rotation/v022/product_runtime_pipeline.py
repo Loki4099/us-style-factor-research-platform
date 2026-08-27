@@ -5,6 +5,12 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Literal
 
+from style_rotation.strategy.cross_section_topk import (
+    StrategyAssetInput,
+    StrategyUnitRiskTarget,
+    StrategyVariant,
+    build_unit_risk_topk_target,
+)
 from style_rotation.v022.aggregation_work_runtime import AggregationCalculation
 from style_rotation.v022.defense_runtime import (
     DefenseAllocationMember,
@@ -18,12 +24,6 @@ from style_rotation.v022.defense_runtime import (
 from style_rotation.v022.runtime_contract import (
     V022RuntimeContractError,
     V022RuntimeDataError,
-)
-from style_rotation.v022.strategy_compat_runtime import (
-    StrategyAssetInput,
-    StrategyUnitRiskTarget,
-    StrategyVariant,
-    build_unit_risk_topk_target,
 )
 
 

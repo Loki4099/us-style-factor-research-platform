@@ -1,0 +1,39 @@
+{
+  "checkpoint": "wp2_current_topk_runtime",
+  "recorded_at": "2026-08-27",
+  "status": "passed",
+  "implementation": {
+    "current_module": "style_rotation.strategy.cross_section_topk",
+    "compatibility_import": "style_rotation.v022.strategy_compat_runtime",
+    "catalog_strategy_versions": {
+      "cross_section_rank_top_k_parity": 2,
+      "cross_section_rank_top_k_large_cap_multi_frequency": 3
+    },
+    "semantic_change": false
+  },
+  "catalog_release": {
+    "catalog_version": "0.22.21",
+    "catalog_release_id": "15424653-0c79-4ee6-8083-bbb43ff4d250",
+    "release_artifact_id": "2d20fbaa-e918-43c4-89e8-6a76243fd0bc",
+    "evidence_artifact_id": "6184d49a-bb09-429a-95d6-1d3efd2c2633",
+    "release_fingerprint": "2ca6510729f0a29d8b71a9ef8e31ab4d4d803479ec1984386756ecab3ad31137",
+    "source_manifest_hash": "207fab5bc9883b6155e2cef03b9e9247d40f00c2138aed549cfb7a9566561c33",
+    "component_count": 563,
+    "reused_component_count": 561,
+    "database_verification": "passed"
+  },
+  "runtime_attestation": {
+    "catalog_version_number": 22022,
+    "graph_preview_catalog_version": "0.22.21",
+    "graph_preview_release_key": "migratory_bird_current_catalog",
+    "current_release_manifest_fingerprint": "43a8eab598c027b369fa6d1f3b0fc46fd8e484528bbf13bcf181a490f8992bdd"
+  },
+  "validation": {
+    "strategy_and_runtime_targeted_tests": "111 passed",
+    "backend_unit_suite": "1317 passed",
+    "mypy": "399 source files passed",
+    "ruff": "passed",
+    "catalog_lint": "passed",
+    "catalog_database_verification": "passed"
+  }
+}

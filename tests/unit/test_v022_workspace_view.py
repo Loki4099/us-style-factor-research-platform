@@ -227,7 +227,7 @@ def test_production_workspace_uses_runtime_catalog_without_mutating_old_intent()
     rebased, removals = production.rebase_intent(old_intent)
 
     assert production.catalog_identity() == expected.catalog_identity()
-    assert production.catalog_identity()["catalog_version"] == "0.22.20"
+    assert production.catalog_identity()["catalog_version"] == "0.22.21"
     assert old_intent == frozen_old_intent
     assert rebased == old_intent
     assert all(not removed for removed in removals.values())

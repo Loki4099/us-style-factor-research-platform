@@ -9,7 +9,7 @@ from typing import Any
 from sqlalchemy import Engine, text
 
 from style_rotation.core.canonical import sha256_hexdigest
-from style_rotation.v022.strategy_compat_runtime import (
+from style_rotation.strategy.cross_section_topk import (
     DefenseVariant,
     RankedAsset,
     build_cross_section_topk_decision,

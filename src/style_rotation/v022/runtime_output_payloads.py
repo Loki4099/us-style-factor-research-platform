@@ -10,6 +10,7 @@ from typing import Any, Literal, cast
 
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.metrics.types import MetricValue
+from style_rotation.strategy.cross_section_topk import StrategyUnitRiskTarget
 from style_rotation.v022.defense_runtime import (
     INDICATOR_QUANTUM,
     DefenseDecision,
@@ -17,7 +18,6 @@ from style_rotation.v022.defense_runtime import (
 )
 from style_rotation.v022.portfolio_runtime import PortfolioCellEvaluation
 from style_rotation.v022.runtime_contract import V022RuntimeContractError
-from style_rotation.v022.strategy_compat_runtime import StrategyUnitRiskTarget
 
 RuntimeOutputContractKey = Literal[
     "strategy_unit_risk_target",
