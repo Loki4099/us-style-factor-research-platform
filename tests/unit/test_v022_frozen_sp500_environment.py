@@ -8,7 +8,7 @@ from typing import Any, cast
 import pytest
 
 from style_rotation.cli.v022_frozen_sp500_environment import build_parser
-from style_rotation.v022.evaluation_cohort import EvaluationCohortPublication
+from style_rotation.experiment.evaluation_cohort import EvaluationCohortPublication
 from style_rotation.v022.frozen_sp500_environment import (
     _EVALUATION_END,
     _EVALUATION_START,

@@ -27,11 +27,11 @@ from style_rotation.data.seed_import import (
     ExternalImportManifestSpec,
     ExternalImportObjectSpec,
 )
-from style_rotation.v022.cohort_runtime_contract import CohortRuntimeContractService
-from style_rotation.v022.evaluation_cohort import (
+from style_rotation.experiment.evaluation_cohort import (
     EvaluationCohortPublicationService,
     EvaluationCohortSpec,
 )
+from style_rotation.v022.cohort_runtime_contract import CohortRuntimeContractService
 from style_rotation.v022.green_baseline_quality import (
     GreenBaselineQualitySpec,
     publish_green_baseline_quality,

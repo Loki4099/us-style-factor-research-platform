@@ -9,14 +9,14 @@ from typing import cast
 from sqlalchemy import Engine, text
 from sqlalchemy.engine import RowMapping
 
-from style_rotation.v022.cohort_runtime_contract import (
-    CohortRuntimeContractPublication,
-    CohortRuntimeContractService,
-)
-from style_rotation.v022.evaluation_cohort import (
+from style_rotation.experiment.evaluation_cohort import (
     EvaluationCohortPublication,
     EvaluationCohortPublicationService,
     EvaluationCohortSpec,
+)
+from style_rotation.v022.cohort_runtime_contract import (
+    CohortRuntimeContractPublication,
+    CohortRuntimeContractService,
 )
 
 _RISK_DATASET_KEY = "us_sp500_free_research_frozen_v5_baseline"

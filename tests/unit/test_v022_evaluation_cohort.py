@@ -9,7 +9,7 @@ from typing import cast
 import pytest
 from sqlalchemy.engine import Connection
 
-from style_rotation.v022.evaluation_cohort import (
+from style_rotation.experiment.evaluation_cohort import (
     CohortSession,
     EvaluationCohortSpec,
     _bars,
