@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from style_rotation.v023.etf_manifest import EXACT_20_SYMBOLS, load_exact20_etf_manifest
+from style_rotation.data.etf.manifest import EXACT_20_SYMBOLS, load_exact20_etf_manifest
 from style_rotation.v023.etf_wp0_preflight import (
     LEGACY_ETF_SYMBOLS,
     planned_exact20_publications,

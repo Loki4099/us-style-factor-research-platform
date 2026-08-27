@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from style_rotation.v023.etf_manifest import EtfManifest, load_etf_manifest
+from style_rotation.data.etf.manifest import EtfManifest, load_etf_manifest
 
 MANIFEST = Path("v0.23/manifests/us_common_etf_research_v1.json")
 

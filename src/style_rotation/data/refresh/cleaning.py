@@ -6,7 +6,7 @@ from datetime import datetime
 
 import pandas as pd
 
-from style_rotation.v023.etf_canonical import parse_yahoo_chart_snapshot
+from style_rotation.data.etf.canonical import parse_yahoo_chart_snapshot
 
 
 def clean_yahoo_chart_payload(

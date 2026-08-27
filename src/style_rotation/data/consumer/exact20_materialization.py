@@ -30,6 +30,7 @@ from style_rotation.data.dataset_gate import (
     DatasetGateEvidenceRef,
     DatasetGateFinding,
 )
+from style_rotation.data.etf.manifest import Exact20EtfManifest
 from style_rotation.data.refresh.raw_snapshot import DailyRawSnapshotPublication
 from style_rotation.data.revision.contracts import DatasetRevisionManifest
 from style_rotation.data.revision.publication import DatasetRevisionPublication
@@ -41,7 +42,6 @@ from style_rotation.data.seed_import import (
     ExternalImportObjectSpec,
 )
 from style_rotation.lineage.service import ArtifactService, DependencyInput
-from style_rotation.v023.etf_manifest import Exact20EtfManifest
 
 _PRICE_SEMANTICS = (
     "raw_ohlc__split_normalized_volume__audited_total_return_adjusted_ohlc__"

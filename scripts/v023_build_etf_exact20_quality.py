@@ -4,8 +4,8 @@ import argparse
 import json
 from pathlib import Path
 
-from style_rotation.v023.etf_manifest import load_exact20_etf_manifest
-from style_rotation.v023.etf_quality import Exact20QualityBuilder, verify_quality_artifact
+from style_rotation.data.etf.manifest import load_exact20_etf_manifest
+from style_rotation.data.etf.quality import Exact20QualityBuilder, verify_quality_artifact
 
 
 def main() -> int:

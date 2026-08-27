@@ -8,13 +8,13 @@ from typing import Any
 
 import pytest
 
-from style_rotation.v023.etf_canonical import (
+from style_rotation.data.etf.canonical import (
     Exact20CanonicalBuilder,
     parse_yahoo_chart_snapshot,
     reconcile_formal_old_five,
     verify_canonical_artifact,
 )
-from style_rotation.v023.etf_manifest import load_exact20_etf_manifest
+from style_rotation.data.etf.manifest import load_exact20_etf_manifest
 
 MANIFEST_PATH = Path("v0.23/manifests/us_etf_exact20_v1.json")
 RAW_ARTIFACT = Path("v0.23/artifacts/etf_exact20_raw_wp1")

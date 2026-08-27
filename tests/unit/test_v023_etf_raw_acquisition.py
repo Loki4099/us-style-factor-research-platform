@@ -5,14 +5,14 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from style_rotation.v023.etf_manifest import load_exact20_etf_manifest
-from style_rotation.v023.etf_raw_acquisition import (
+from style_rotation.data.etf.acquisition import (
     CapturedRaw,
     PortableExact20Acquirer,
     RetryableAcquisitionError,
     inspect_chart_payload,
     verify_exact20_raw_batch,
 )
+from style_rotation.data.etf.manifest import load_exact20_etf_manifest
 
 MANIFEST = Path("v0.23/manifests/us_etf_exact20_v1.json")
 NOW = datetime(2026, 8, 24, 1, 2, 3, tzinfo=UTC)

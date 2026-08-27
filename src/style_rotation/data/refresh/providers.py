@@ -4,6 +4,10 @@ from datetime import timedelta
 from typing import cast
 
 from style_rotation.core.canonical import sha256_hexdigest
+from style_rotation.data.etf.acquisition import (
+    CapturedRaw,
+    CapturingYFinanceAdapter,
+)
 from style_rotation.data.providers.snapshots import (
     FredCsvSnapshotAdapter,
     RawFetch,
@@ -13,10 +17,6 @@ from style_rotation.data.refresh.planning import (
     DailySeriesProvider,
     ProviderFetchRequest,
     ProviderRawResponse,
-)
-from style_rotation.v023.etf_raw_acquisition import (
-    CapturedRaw,
-    CapturingYFinanceAdapter,
 )
 
 

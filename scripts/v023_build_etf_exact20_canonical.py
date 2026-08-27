@@ -4,12 +4,12 @@ import argparse
 import json
 from pathlib import Path
 
-from style_rotation.v023.etf_canonical import (
+from style_rotation.data.etf.canonical import (
     Exact20CanonicalBuilder,
     reconcile_formal_old_five,
     verify_canonical_artifact,
 )
-from style_rotation.v023.etf_manifest import load_exact20_etf_manifest
+from style_rotation.data.etf.manifest import load_exact20_etf_manifest
 
 
 def main() -> int:

@@ -12,8 +12,8 @@ from typing import Any
 
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.data.calendar import XNYSCalendarGenerator
-from style_rotation.v023.etf_canonical import CLEANING_VERSION, verify_canonical_artifact
-from style_rotation.v023.etf_manifest import Exact20EtfManifest
+from style_rotation.data.etf.canonical import CLEANING_VERSION, verify_canonical_artifact
+from style_rotation.data.etf.manifest import Exact20EtfManifest
 
 CANONICAL_FINGERPRINT = "94b9395ebe4d683df2830d4c88341b7954196ca585e06ca7922515bd7aa74d90"
 QUALITY_KEY = "us_etf_exact20_quality"

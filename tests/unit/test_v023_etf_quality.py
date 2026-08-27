@@ -9,10 +9,10 @@ from typing import Any
 
 import pytest
 
-import style_rotation.v023.etf_quality as quality_module
+import style_rotation.data.etf.quality as quality_module
 from style_rotation.core.canonical import sha256_hexdigest
-from style_rotation.v023.etf_manifest import load_exact20_etf_manifest
-from style_rotation.v023.etf_quality import (
+from style_rotation.data.etf.manifest import load_exact20_etf_manifest
+from style_rotation.data.etf.quality import (
     CANONICAL_FINGERPRINT,
     Exact20QualityBuilder,
     verify_quality_artifact,

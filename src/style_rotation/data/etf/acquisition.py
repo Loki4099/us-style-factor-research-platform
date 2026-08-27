@@ -19,8 +19,8 @@ from curl_cffi.requests import Response, Session
 from curl_cffi.requests.session import HttpMethod
 
 from style_rotation.core.canonical import sha256_hexdigest
+from style_rotation.data.etf.manifest import Exact20EtfManifest
 from style_rotation.data.providers.yahoo import YAHOO_DOWNLOAD_PARAMETERS
-from style_rotation.v023.etf_manifest import Exact20EtfManifest
 
 START = date(1990, 1, 1)
 END_EXCLUSIVE = date(2026, 7, 1)

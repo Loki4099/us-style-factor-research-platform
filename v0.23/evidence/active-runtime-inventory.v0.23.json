@@ -1,7 +1,7 @@
 {
   "schema": "v0.23.active-runtime-inventory.v1",
-  "generated_at": "2026-08-27T08:04:05.092236+00:00",
-  "source_commit": "f840a292774291e065aa1e4262788c10550186bf",
+  "generated_at": "2026-08-27T08:06:33.638165+00:00",
+  "source_commit": "e18949a91ce8962bde9fd22b8a8b4c156376d806",
   "scope": {
     "python_root": "src/style_rotation",
     "frontend_root": "frontend/src",
@@ -1689,6 +1689,9 @@
           "style_rotation.data.consumer.exact20_materialization",
           "style_rotation.data.contracts",
           "style_rotation.data.dataset_gate",
+          "style_rotation.data.etf.acquisition",
+          "style_rotation.data.etf.canonical",
+          "style_rotation.data.etf.manifest",
           "style_rotation.data.providers.snapshots",
           "style_rotation.data.providers.yahoo",
           "style_rotation.data.publication",
@@ -1715,10 +1718,7 @@
           "style_rotation.lineage.service",
           "style_rotation.persistence.session",
           "style_rotation.v022.product_input_refresh",
-          "style_rotation.v022.product_input_snapshot",
-          "style_rotation.v023.etf_canonical",
-          "style_rotation.v023.etf_manifest",
-          "style_rotation.v023.etf_raw_acquisition"
+          "style_rotation.v022.product_input_snapshot"
         ],
         "database_tables": [
           "catalog.accrual_method",
@@ -1776,6 +1776,7 @@
           "data.dataset_gate",
           "data.dataset_input",
           "data.dataset_publication",
+          "data.etf",
           "data.providers",
           "data.publication",
           "data.quality_issue",
@@ -3035,6 +3036,9 @@
       "style_rotation.data.consumer.exact20_materialization",
       "style_rotation.data.contracts",
       "style_rotation.data.dataset_gate",
+      "style_rotation.data.etf.acquisition",
+      "style_rotation.data.etf.canonical",
+      "style_rotation.data.etf.manifest",
       "style_rotation.data.forward_return_calculator",
       "style_rotation.data.forward_return_contracts",
       "style_rotation.data.forward_return_engine",
@@ -3245,9 +3249,6 @@
       "style_rotation.v022.workspace_view",
       "style_rotation.v022.xgboost_trainable_aggregation",
       "style_rotation.v023.context_reference_assets",
-      "style_rotation.v023.etf_canonical",
-      "style_rotation.v023.etf_manifest",
-      "style_rotation.v023.etf_raw_acquisition",
       "style_rotation.v023.etf_runtime_guard",
       "style_rotation.v023.publication",
       "style_rotation.workspace.catalog",
@@ -3307,6 +3308,8 @@
       "style_rotation.data.cleaning",
       "style_rotation.data.consumer",
       "style_rotation.data.consumer.resolver",
+      "style_rotation.data.etf",
+      "style_rotation.data.etf.quality",
       "style_rotation.data.market_data_closure",
       "style_rotation.data.market_reconciliation",
       "style_rotation.data.models",
@@ -3393,7 +3396,6 @@
       "style_rotation.v023.admission",
       "style_rotation.v023.etf_environment",
       "style_rotation.v023.etf_exact20_environment",
-      "style_rotation.v023.etf_quality",
       "style_rotation.v023.etf_v7_environment",
       "style_rotation.v023.etf_wp0_preflight",
       "style_rotation.v023.research_epoch_retirement",
@@ -3680,13 +3682,13 @@
         "style_rotation.core.canonical",
         "style_rotation.data.calendar",
         "style_rotation.data.dataset_gate",
+        "style_rotation.data.etf.manifest",
         "style_rotation.data.refresh.raw_snapshot",
         "style_rotation.data.revision.contracts",
         "style_rotation.data.revision.publication",
         "style_rotation.data.revision.quality",
         "style_rotation.data.seed_import",
-        "style_rotation.lineage.service",
-        "style_rotation.v023.etf_manifest"
+        "style_rotation.lineage.service"
       ],
       "style_rotation.data.contracts": [
         "style_rotation.contracts.spec"
@@ -3694,6 +3696,18 @@
       "style_rotation.data.dataset_gate": [
         "style_rotation.core.canonical",
         "style_rotation.lineage.service"
+      ],
+      "style_rotation.data.etf.acquisition": [
+        "style_rotation.core.canonical",
+        "style_rotation.data.etf.manifest",
+        "style_rotation.data.providers.yahoo"
+      ],
+      "style_rotation.data.etf.canonical": [
+        "style_rotation.core.canonical",
+        "style_rotation.data.etf.manifest"
+      ],
+      "style_rotation.data.etf.manifest": [
+        "style_rotation.core.canonical"
       ],
       "style_rotation.data.forward_return_calculator": [
         "style_rotation.data.forward_return_contracts"
@@ -3726,7 +3740,7 @@
         "style_rotation.lineage.service"
       ],
       "style_rotation.data.refresh.cleaning": [
-        "style_rotation.v023.etf_canonical"
+        "style_rotation.data.etf.canonical"
       ],
       "style_rotation.data.refresh.contracts": [
         "style_rotation.core.canonical",
@@ -3748,9 +3762,9 @@
       ],
       "style_rotation.data.refresh.providers": [
         "style_rotation.core.canonical",
+        "style_rotation.data.etf.acquisition",
         "style_rotation.data.providers.snapshots",
-        "style_rotation.data.refresh.planning",
-        "style_rotation.v023.etf_raw_acquisition"
+        "style_rotation.data.refresh.planning"
       ],
       "style_rotation.data.refresh.raw_snapshot": [
         "style_rotation.data.refresh.planning",
@@ -3774,6 +3788,7 @@
         "style_rotation.data.calendar",
         "style_rotation.data.consumer.exact20_environment",
         "style_rotation.data.consumer.exact20_materialization",
+        "style_rotation.data.etf.manifest",
         "style_rotation.data.refresh.cleaning",
         "style_rotation.data.refresh.contracts",
         "style_rotation.data.refresh.current_pricing",
@@ -3787,8 +3802,7 @@
         "style_rotation.data.revision.publication",
         "style_rotation.data.revision.quality",
         "style_rotation.lineage.service",
-        "style_rotation.v022.product_input_refresh",
-        "style_rotation.v023.etf_manifest"
+        "style_rotation.v022.product_input_refresh"
       ],
       "style_rotation.data.refresh.status": [],
       "style_rotation.data.reserve": [],
@@ -4735,18 +4749,6 @@
       ],
       "style_rotation.v023.context_reference_assets": [
         "style_rotation.lineage.service"
-      ],
-      "style_rotation.v023.etf_canonical": [
-        "style_rotation.core.canonical",
-        "style_rotation.v023.etf_manifest"
-      ],
-      "style_rotation.v023.etf_manifest": [
-        "style_rotation.core.canonical"
-      ],
-      "style_rotation.v023.etf_raw_acquisition": [
-        "style_rotation.core.canonical",
-        "style_rotation.data.providers.yahoo",
-        "style_rotation.v023.etf_manifest"
       ],
       "style_rotation.v023.etf_runtime_guard": [],
       "style_rotation.v023.publication": [

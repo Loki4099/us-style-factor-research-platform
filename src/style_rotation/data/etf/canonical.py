@@ -15,7 +15,7 @@ from typing import Any, overload
 from zoneinfo import ZoneInfo
 
 from style_rotation.core.canonical import sha256_hexdigest
-from style_rotation.v023.etf_manifest import Exact20EtfManifest
+from style_rotation.data.etf.manifest import Exact20EtfManifest
 
 CLEANING_VERSION = "v0.23.etf_exact20_canonical.v1"
 ROW_CONTRACT_VERSION = "v0.23.etf_exact20_canonical_row.v1"
