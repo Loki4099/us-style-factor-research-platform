@@ -18,6 +18,10 @@ from sqlalchemy import Engine, bindparam, text
 from sqlalchemy.engine import Connection, RowMapping
 
 from style_rotation.core.canonical import sha256_hexdigest
+from style_rotation.factor.materialization import (
+    load_verified_factor_materialization,
+)
+from style_rotation.factor.payload_adapter import load_ordered_factor_panel
 from style_rotation.lineage.service import DependencyInput
 from style_rotation.v022.aggregation_work_runtime import (
     AggregationCalculation,
@@ -98,10 +102,6 @@ from style_rotation.v022.tree_trainable_aggregation import (
 from style_rotation.v022.xgboost_trainable_aggregation import (
     XgBoostRegressionAdapter,
 )
-from style_rotation.v023.factor_materialization import (
-    load_verified_factor_materialization,
-)
-from style_rotation.v023.factor_payload_adapter import load_ordered_factor_panel
 
 
 @dataclass(frozen=True, slots=True)

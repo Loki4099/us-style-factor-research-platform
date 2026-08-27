@@ -13,12 +13,7 @@ from style_rotation.factor.construction_index import construction_index
 from style_rotation.factor.context_input_adapter import ContextInputBatch
 from style_rotation.factor.feature_packs import compile_feature_pack_selection
 from style_rotation.factor.market_input_adapter import MarketInputBatch
-from style_rotation.signal.views import (
-    CrossSectionalRankStep,
-    SignalViewCompileRequest,
-    compile_signal_view,
-)
-from style_rotation.v023.factor_materialization import (
+from style_rotation.factor.materialization import (
     ContextMaterializationBindings,
     FactorMaterializationRequest,
     FactorMaterializationResult,
@@ -27,9 +22,14 @@ from style_rotation.v023.factor_materialization import (
     load_factor_materialization_columns,
     load_verified_factor_materialization,
 )
-from style_rotation.v023.factor_payload_adapter import (
+from style_rotation.factor.payload_adapter import (
     evaluate_ordered_signal_views,
     load_ordered_factor_panel,
+)
+from style_rotation.signal.views import (
+    CrossSectionalRankStep,
+    SignalViewCompileRequest,
+    compile_signal_view,
 )
 from style_rotation.v023.graph_factor_materialization import _combine_axis_materializations
 from style_rotation.v023.signal_view_materialization import (

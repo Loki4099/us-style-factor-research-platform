@@ -6,8 +6,8 @@ from collections.abc import Sequence
 import pandas as pd
 
 from style_rotation.factor.expression_runtime import ExpressionRuntime
+from style_rotation.factor.materialization import FactorMaterializationResult
 from style_rotation.signal.views import CompiledSignalView
-from style_rotation.v023.factor_materialization import FactorMaterializationResult
 
 
 def load_ordered_factor_panel(

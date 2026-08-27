@@ -19,7 +19,7 @@ def test_xs_materialization_accepts_explicit_reference_revision(tmp_path) -> Non
     from sqlalchemy import create_engine
 
     from style_rotation.factor.market_input_adapter import MarketInputBatch
-    from style_rotation.v023.factor_materialization import (
+    from style_rotation.factor.materialization import (
         FactorMaterializationRequest,
         FactorMaterializationService,
     )

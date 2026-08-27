@@ -16,7 +16,7 @@ from style_rotation.data.forward_return_calculator import (
 )
 from style_rotation.data.forward_return_contracts import ForwardReturnSeed
 from style_rotation.factor.construction_index import ConstructionEntry, construction_entry
-from style_rotation.v023.factor_materialization import (
+from style_rotation.factor.materialization import (
     FactorMaterializationRequest,
     FactorMaterializationService,
     ProbeNodeSelection,

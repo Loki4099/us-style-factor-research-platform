@@ -16,13 +16,13 @@ import pandas as pd
 from sqlalchemy import Engine, text
 
 from style_rotation.core.canonical import sha256_hexdigest
-from style_rotation.lineage.service import ArtifactService, DependencyInput
-from style_rotation.signal.views import CompiledSignalView
-from style_rotation.v023.factor_materialization import FactorMaterializationResult
-from style_rotation.v023.factor_payload_adapter import (
+from style_rotation.factor.materialization import FactorMaterializationResult
+from style_rotation.factor.payload_adapter import (
     evaluate_ordered_signal_views,
     load_ordered_factor_panel,
 )
+from style_rotation.lineage.service import ArtifactService, DependencyInput
+from style_rotation.signal.views import CompiledSignalView
 
 
 @dataclass(frozen=True, slots=True)

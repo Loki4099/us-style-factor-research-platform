@@ -18,13 +18,13 @@ from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.factor.context_input_adapter import ContextMarketBinding, ContextRateBinding
 from style_rotation.factor.feature_packs import CompiledFeaturePackSelection
 from style_rotation.factor.library_catalog import build_factor_library_manifest
-from style_rotation.signal.views import CompiledSignalView
-from style_rotation.v023.factor_materialization import (
+from style_rotation.factor.materialization import (
     ContextMaterializationBindings,
     FactorMaterializationRequest,
     FactorMaterializationResult,
     FactorMaterializationService,
 )
+from style_rotation.signal.views import CompiledSignalView
 from style_rotation.v023.publication import publish_factor_materialization_manifest
 from style_rotation.v023.signal_view_materialization import (
     SignalViewMaterializationResult,
