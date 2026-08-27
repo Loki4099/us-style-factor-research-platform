@@ -8,7 +8,7 @@ from decimal import Decimal
 import pytest
 
 from style_rotation.data.canonical import parse_market_snapshots
-from style_rotation.v022.security_market_data import (
+from style_rotation.data.security_market import (
     SecurityTerminalEventSpec,
     _security_documents,
     _uniformly_unavailable,

@@ -31,6 +31,10 @@ from style_rotation.data.calendar import CalendarPublicationService, XNYSCalenda
 from style_rotation.data.forward_return_publication import publish_forward_return_catalog
 from style_rotation.data.providers.snapshots import RawFetch
 from style_rotation.data.publication import CanonicalDataPublicationService
+from style_rotation.data.security_market import (
+    SecurityMarketDataPublicationService,
+    SecurityMarketPublicationSpec,
+)
 from style_rotation.data.seed_import import (
     ExternalImportManifestService,
     ExternalImportManifestSpec,
@@ -86,10 +90,6 @@ from style_rotation.v022.product_runtime_worker import (
     _load_active_product_ensemble_state,
     _predict_product_ensemble,
     _RuntimeConfiguration,
-)
-from style_rotation.v022.security_market_data import (
-    SecurityMarketDataPublicationService,
-    SecurityMarketPublicationSpec,
 )
 from style_rotation.v022.suite_launch_batch import (
     SuiteLaunchBatchRequest,

@@ -13,6 +13,10 @@ from sqlalchemy.engine import make_url
 from style_rotation.catalog.scope import publish_research_scope
 from style_rotation.data.calendar import CalendarPublicationService, XNYSCalendarGenerator
 from style_rotation.data.providers.snapshots import RawFetch
+from style_rotation.data.security_market import (
+    SecurityMarketDataPublicationService,
+    SecurityMarketPublicationSpec,
+)
 from style_rotation.data.seed_import import (
     ExternalImportManifestService,
     ExternalImportManifestSpec,
@@ -40,10 +44,6 @@ from style_rotation.v022.historical_universe import (
     HistoricalSp500UniverseSpec,
     MembershipSecurityMapping,
     parse_fja_snapshot_csv,
-)
-from style_rotation.v022.security_market_data import (
-    SecurityMarketDataPublicationService,
-    SecurityMarketPublicationSpec,
 )
 
 pytestmark = pytest.mark.integration

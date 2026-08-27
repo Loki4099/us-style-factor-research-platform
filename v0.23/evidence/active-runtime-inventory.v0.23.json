@@ -1,7 +1,7 @@
 {
   "schema": "v0.23.active-runtime-inventory.v1",
-  "generated_at": "2026-08-27T06:30:51.143888+00:00",
-  "source_commit": "6f972f3a057c5d75a12bc45d8ae2758f2e809ddb",
+  "generated_at": "2026-08-27T06:32:26.968101+00:00",
+  "source_commit": "1ceac70f5d40642fc3a13c786e73001d164cfaeb",
   "scope": {
     "python_root": "src/style_rotation",
     "frontend_root": "frontend/src",
@@ -3235,6 +3235,7 @@
       "style_rotation.data.providers.base",
       "style_rotation.data.providers.fred",
       "style_rotation.data.repository",
+      "style_rotation.data.security_market",
       "style_rotation.data.yahoo_ingestion",
       "style_rotation.domain",
       "style_rotation.domain.fingerprints",
@@ -3298,7 +3299,6 @@
       "style_rotation.v022.parity_publication",
       "style_rotation.v022.payload_store_reconciliation",
       "style_rotation.v022.security_lifecycle",
-      "style_rotation.v022.security_market_data",
       "style_rotation.v022.shadow_plan",
       "style_rotation.v022.sp500_data_audit",
       "style_rotation.v022.strategy_compat_runtime",

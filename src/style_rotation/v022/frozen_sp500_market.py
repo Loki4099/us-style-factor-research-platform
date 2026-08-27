@@ -11,6 +11,11 @@ import pyarrow.parquet as parquet  # type: ignore[import-untyped]
 from sqlalchemy import Engine, text
 
 from style_rotation.data.providers.snapshots import RawFetch
+from style_rotation.data.security_market import (
+    SecurityMarketDataPublicationService,
+    SecurityMarketPublication,
+    SecurityMarketPublicationSpec,
+)
 from style_rotation.data.yahoo_ingestion import (
     YahooEquityContractPublication,
     YahooEquityContractService,
@@ -33,11 +38,6 @@ from style_rotation.v022.frozen_sp500_seed import (
     DATASET_VERSION,
     FrozenSp500Preparation,
     FrozenSp500Seed,
-)
-from style_rotation.v022.security_market_data import (
-    SecurityMarketDataPublicationService,
-    SecurityMarketPublication,
-    SecurityMarketPublicationSpec,
 )
 
 _DATASET_KEY = "us_sp500_historical_daily_free_research_v1"
