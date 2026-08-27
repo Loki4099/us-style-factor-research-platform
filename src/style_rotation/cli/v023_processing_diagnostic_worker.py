@@ -8,14 +8,14 @@ from contextlib import suppress
 from pathlib import Path
 
 from style_rotation.config.settings import get_settings
-from style_rotation.persistence.session import create_postgres_engine
-from style_rotation.v023.processing_diagnostic_jobs import (
+from style_rotation.experiment.diagnostics.jobs import (
     ProcessingDiagnosticJobService,
     ProcessingDiagnosticWorker,
 )
-from style_rotation.v023.processing_diagnostic_processor import (
+from style_rotation.experiment.diagnostics.processor import (
     ProcessingDiagnosticProcessor,
 )
+from style_rotation.persistence.session import create_postgres_engine
 
 
 def build_parser() -> argparse.ArgumentParser:

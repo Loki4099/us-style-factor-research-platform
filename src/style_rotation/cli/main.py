@@ -71,6 +71,13 @@ from style_rotation.experiment.cost_publication import (
     NetCostPathPublicationService,
     publish_cost_catalog,
 )
+from style_rotation.experiment.diagnostics.jobs import (
+    ProcessingDiagnosticJobService,
+    ProcessingDiagnosticWorker,
+)
+from style_rotation.experiment.diagnostics.processor import (
+    ProcessingDiagnosticProcessor,
+)
 from style_rotation.experiment.engine import (
     build_accounting_engine_spec,
     publish_accounting_engine,
@@ -161,13 +168,6 @@ from style_rotation.v023.daily_refresh_contracts import load_daily_refresh_polic
 from style_rotation.v023.daily_refresh_status import (
     daily_refresh_status,
     json_safe_refresh_status,
-)
-from style_rotation.v023.processing_diagnostic_jobs import (
-    ProcessingDiagnosticJobService,
-    ProcessingDiagnosticWorker,
-)
-from style_rotation.v023.processing_diagnostic_processor import (
-    ProcessingDiagnosticProcessor,
 )
 from style_rotation.v023.publication import (
     publication_result_document,

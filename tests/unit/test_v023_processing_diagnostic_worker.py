@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from style_rotation.v023.processing_diagnostic_jobs import (
+from style_rotation.experiment.diagnostics.jobs import (
     ProcessingDiagnosticJobRecord,
     ProcessingDiagnosticWorker,
     _selected_definition_ids,

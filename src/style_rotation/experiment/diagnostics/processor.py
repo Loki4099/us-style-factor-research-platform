@@ -21,6 +21,7 @@ from style_rotation.experiment.diagnostics.calculations import (
     calculate_processing_edge_diagnostic,
     calculate_processing_node_diagnostic,
 )
+from style_rotation.experiment.diagnostics.jobs import ProcessingDiagnosticJobRecord
 from style_rotation.experiment.diagnostics.node_bundle import load_processing_node_values
 from style_rotation.experiment.diagnostics.node_bundle_publication import (
     ProcessingNodeBundlePublicationService,
@@ -38,7 +39,6 @@ from style_rotation.factor.materialization import (
     load_factor_materialization_columns,
     load_verified_factor_materialization,
 )
-from style_rotation.v023.processing_diagnostic_jobs import ProcessingDiagnosticJobRecord
 from style_rotation.v023.publication import publish_factor_materialization_manifest
 
 

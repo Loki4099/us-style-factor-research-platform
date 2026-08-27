@@ -14,6 +14,7 @@ from sqlalchemy.engine import Connection
 
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.data.forward_return_calculator import ForwardReturnCalculationError
+from style_rotation.experiment.diagnostics.jobs import ProcessingDiagnosticJobService
 from style_rotation.factor.graph_materialization import (
     materialize_graph_factor_selection,
 )
@@ -53,7 +54,6 @@ from style_rotation.v022.suite_typed_work_runtime import (
 from style_rotation.v022.trainable_aggregation_work_runtime import (
     TrainableAggregationWorkExecutor,
 )
-from style_rotation.v023.processing_diagnostic_jobs import ProcessingDiagnosticJobService
 
 MODEL_MIGRATION_REGISTRY = (
     Path(__file__).resolve().parents[3] / "v0.22" / "m5" / "model-migration-registry.v0.22.0.json"
