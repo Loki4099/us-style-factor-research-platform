@@ -1,7 +1,7 @@
 {
   "schema": "v0.23.active-runtime-inventory.v1",
-  "generated_at": "2026-08-27T07:44:14.076081+00:00",
-  "source_commit": "c9a22f5ef715a5a6d0e23df6332fdb6433db8d98",
+  "generated_at": "2026-08-27T07:46:39.320132+00:00",
+  "source_commit": "cfe41f4046811b8a17cf4a38605cee718216fcf9",
   "scope": {
     "python_root": "src/style_rotation",
     "frontend_root": "frontend/src",
