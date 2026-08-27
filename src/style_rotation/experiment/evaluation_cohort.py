@@ -384,7 +384,14 @@ def _identity(connection: Connection, spec: EvaluationCohortSpec) -> RowMapping:
         },
     ).mappings().one_or_none()
     if row is None:
-        raise LookupError("Evaluation Cohort frozen inputs are not exactly bound")
+        raise LookupError(
+            "Evaluation Cohort frozen inputs are not exactly bound: "
+            f"history={spec.universe_history_id}, "
+            f"dataset={spec.dataset_publication_id}, "
+            f"benchmark={spec.benchmark_dataset_publication_id}, "
+            f"quality={spec.security_market_quality_report_id}, "
+            f"calendar={spec.calendar_version_id}"
+        )
     if any(
         row[key] != "published"
         for key in (

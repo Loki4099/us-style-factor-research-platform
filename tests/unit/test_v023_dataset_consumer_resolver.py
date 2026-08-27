@@ -5,6 +5,10 @@ from datetime import UTC, date, datetime
 
 import pytest
 
+from style_rotation.data.consumer.exact20_materialization import (
+    _cleaning_version_id,
+    _consumer_dataset_id,
+)
 from style_rotation.data.consumer.resolver import (
     DatasetConsumerResolver,
     consumer_channel,
@@ -106,3 +110,41 @@ def test_consumer_channels_never_expose_logical_current() -> None:
     assert consumer_channel("research") == "research_consumable"
     assert consumer_channel("product") == "product_consumable"
     assert consumer_channel("export") == "export_consumable"
+
+
+def test_cleaning_version_identity_includes_implementation_key() -> None:
+    definition_id = uuid.UUID(int=1)
+    configuration = {"fill_policy": "none"}
+
+    current = _cleaning_version_id(
+        cleaning_definition_id=definition_id,
+        implementation_key="style_rotation.data.refresh.cleaning",
+        implementation_version="v0.23.1",
+        configuration=configuration,
+    )
+    legacy = _cleaning_version_id(
+        cleaning_definition_id=definition_id,
+        implementation_key="style_rotation.v023.daily_market_cleaning",
+        implementation_version="v0.23.1",
+        configuration=configuration,
+    )
+
+    assert current != legacy
+
+
+def test_consumer_dataset_identity_includes_calendar_and_cleaning() -> None:
+    arguments = {
+        "revision_fingerprint": "a" * 64,
+        "coverage_end": date(2026, 8, 26),
+        "external_import_manifest_id": uuid.UUID(int=1),
+        "calendar_version_id": uuid.UUID(int=2),
+        "cleaning_version_id": uuid.UUID(int=3),
+    }
+    current = _consumer_dataset_id(**arguments)
+
+    assert current != _consumer_dataset_id(
+        **{**arguments, "calendar_version_id": uuid.UUID(int=4)}
+    )
+    assert current != _consumer_dataset_id(
+        **{**arguments, "cleaning_version_id": uuid.UUID(int=5)}
+    )

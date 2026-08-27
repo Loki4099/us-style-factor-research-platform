@@ -49,6 +49,44 @@ _PRICE_SEMANTICS = (
 )
 
 
+def _cleaning_version_id(
+    *,
+    cleaning_definition_id: uuid.UUID,
+    implementation_key: str,
+    implementation_version: str,
+    configuration: dict[str, str],
+) -> uuid.UUID:
+    fingerprint = sha256_hexdigest(
+        {
+            "cleaning_definition_id": str(cleaning_definition_id),
+            "implementation_key": implementation_key,
+            "implementation_version": implementation_version,
+            "configuration": configuration,
+        }
+    )
+    return uuid.uuid5(uuid.NAMESPACE_URL, f"bird:cleaning-version:{fingerprint}")
+
+
+def _consumer_dataset_id(
+    *,
+    revision_fingerprint: str,
+    coverage_end: date,
+    external_import_manifest_id: uuid.UUID,
+    calendar_version_id: uuid.UUID,
+    cleaning_version_id: uuid.UUID,
+) -> uuid.UUID:
+    fingerprint = sha256_hexdigest(
+        {
+            "revision_fingerprint": revision_fingerprint,
+            "coverage_end": coverage_end.isoformat(),
+            "external_import_manifest_id": str(external_import_manifest_id),
+            "calendar_version_id": str(calendar_version_id),
+            "cleaning_version_id": str(cleaning_version_id),
+        }
+    )
+    return uuid.uuid5(uuid.NAMESPACE_URL, f"bird:consumer-dataset:{fingerprint}")
+
+
 @dataclass(frozen=True, slots=True)
 class Exact20ConsumerMaterialization:
     dataset_publication_id: uuid.UUID
@@ -221,7 +259,14 @@ class Exact20ConsumerMaterializationService:
         return cast(uuid.UUID, calendar_id), published.artifact_id
 
     def _cleaning(self) -> tuple[uuid.UUID, uuid.UUID]:
+        implementation_key = "style_rotation.data.refresh.cleaning"
         implementation_version = "v0.23.1"
+        configuration = {
+            "provider_adj_close": "reconciliation_evidence_only",
+            "research_price": "raw_ohlc_plus_cash_actions_total_return_adjusted",
+            "fill_policy": "none",
+            "corporate_action_revision": "full_local_history_rebuild",
+        }
         with self._engine.connect() as connection:
             definition = connection.execute(
                 text(
@@ -240,7 +285,7 @@ class Exact20ConsumerMaterializationService:
                 ),
                 {
                     "definition": definition["cleaning_definition_id"],
-                    "key": "style_rotation.data.refresh.cleaning",
+                    "key": implementation_key,
                     "version": implementation_version,
                 },
             ).mappings().one_or_none()
@@ -255,13 +300,12 @@ class Exact20ConsumerMaterializationService:
             )
         if existing is not None:
             return existing["cleaning_version_id"], existing["artifact_id"]
-        cleaning_id = uuid.uuid5(uuid.NAMESPACE_URL, "bird:v0.23:daily-market-cleaning:v0.23.1")
-        configuration = {
-            "provider_adj_close": "reconciliation_evidence_only",
-            "research_price": "raw_ohlc_plus_cash_actions_total_return_adjusted",
-            "fill_policy": "none",
-            "corporate_action_revision": "full_local_history_rebuild",
-        }
+        cleaning_id = _cleaning_version_id(
+            cleaning_definition_id=definition["cleaning_definition_id"],
+            implementation_key=implementation_key,
+            implementation_version=implementation_version,
+            configuration=configuration,
+        )
 
         def writer(connection: Connection, artifact_id: uuid.UUID) -> None:
             connection.execute(
@@ -276,7 +320,7 @@ class Exact20ConsumerMaterializationService:
                     "definition": definition["cleaning_definition_id"],
                     "artifact": artifact_id,
                     "number": next_version,
-                    "key": "style_rotation.data.refresh.cleaning",
+                    "key": implementation_key,
                     "version": implementation_version,
                     "configuration": json.dumps(configuration, sort_keys=True),
                 },
@@ -395,11 +439,12 @@ class Exact20ConsumerMaterializationService:
         cleaning_artifact: uuid.UUID,
         imported: ExternalImportManifestPublication,
     ) -> tuple[uuid.UUID, uuid.UUID]:
-        dataset_id = uuid.uuid5(
-            uuid.NAMESPACE_URL,
-            "bird:v0.23:consumer-dataset:v2:"
-            f"{manifest.revision_fingerprint}:{manifest.coverage_end}:"
-            f"{imported.external_import_manifest_id}",
+        dataset_id = _consumer_dataset_id(
+            revision_fingerprint=manifest.revision_fingerprint,
+            coverage_end=manifest.coverage_end,
+            external_import_manifest_id=imported.external_import_manifest_id,
+            calendar_version_id=calendar_id,
+            cleaning_version_id=cleaning_id,
         )
         with self._engine.connect() as connection:
             existing = connection.execute(
@@ -596,6 +641,10 @@ class Exact20ConsumerMaterializationService:
         document = {
             "contract_version": "v0.23.logical_revision_quality_binding.v1",
             "revision_fingerprint": report.revision_fingerprint,
+            "dataset_publication_id": str(dataset_id),
+            "dataset_artifact_id": str(dataset_artifact),
+            "calendar_version_id": str(calendar_id),
+            "external_import_manifest_id": str(imported.external_import_manifest_id),
             "price_semantics": _PRICE_SEMANTICS,
             "status": report.status,
             "warning_count": report.warning_count,
