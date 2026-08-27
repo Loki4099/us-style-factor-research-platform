@@ -34,6 +34,12 @@ from style_rotation.data.bundle import (
     publish_reserve_model,
 )
 from style_rotation.data.calendar import CalendarPublicationService, XNYSCalendarGenerator
+from style_rotation.data.dataset_gate import (
+    DatasetGateAssessmentService,
+    DatasetGateAssessmentSpec,
+    DatasetGateEvidenceRef,
+    DatasetGateFinding,
+)
 from style_rotation.data.forward_return_publication import publish_forward_return_catalog
 from style_rotation.data.providers.snapshots import RawFetch
 from style_rotation.data.publication import CanonicalDataPublicationService
@@ -67,12 +73,6 @@ from style_rotation.v022.aggregation_work_runtime import (
     VerifiedAggregationInput,
 )
 from style_rotation.v022.cohort_runtime_contract import CohortRuntimeContractService
-from style_rotation.v022.dataset_gate import (
-    DatasetGateAssessmentService,
-    DatasetGateAssessmentSpec,
-    DatasetGateEvidenceRef,
-    DatasetGateFinding,
-)
 from style_rotation.v022.draft_service import GraphDraftService
 from style_rotation.v022.evaluation_cohort import (
     EvaluationCohortPublicationService,

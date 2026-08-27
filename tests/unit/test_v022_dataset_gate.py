@@ -5,7 +5,7 @@ from datetime import date
 
 import pytest
 
-from style_rotation.v022.dataset_gate import (
+from style_rotation.data.dataset_gate import (
     DatasetGateAssessmentSpec,
     DatasetGateEvidenceRef,
     DatasetGateFinding,

@@ -14,7 +14,7 @@ from style_rotation.cli.v022_frozen_sp500_data_repair import (
     prepared_repair,
     repair_spec,
 )
-from style_rotation.v022.dataset_gate import (
+from style_rotation.data.dataset_gate import (
     DatasetGateEvidenceRef,
     DatasetGateFinding,
     DatasetGateUniformExclusion,

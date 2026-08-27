@@ -9,8 +9,7 @@ from sqlalchemy import Engine, text
 from sqlalchemy.engine import Connection, RowMapping
 
 from style_rotation.core.canonical import sha256_hexdigest
-from style_rotation.lineage.service import ArtifactService, DependencyInput
-from style_rotation.v022.dataset_gate import (
+from style_rotation.data.dataset_gate import (
     DatasetGateAssessmentPublication,
     DatasetGateAssessmentService,
     DatasetGateAssessmentSpec,
@@ -19,6 +18,7 @@ from style_rotation.v022.dataset_gate import (
     DatasetGateUniformExclusion,
     GateEvidenceRole,
 )
+from style_rotation.lineage.service import ArtifactService, DependencyInput
 from style_rotation.v022.market_data_closure import MarketDataClosureAuditReport
 from style_rotation.v022.market_reconciliation import (
     V2_RECONSTRUCTION_POLICY,

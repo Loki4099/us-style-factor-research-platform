@@ -10,6 +10,14 @@ import pandas as pd
 import pyarrow.parquet as parquet  # type: ignore[import-untyped]
 from sqlalchemy import Engine, text
 
+from style_rotation.data.dataset_gate import (
+    DatasetGateAssessmentPublication,
+    DatasetGateAssessmentService,
+    DatasetGateAssessmentSpec,
+    DatasetGateEvidenceRef,
+    DatasetGateFinding,
+    DatasetGateUniformExclusion,
+)
 from style_rotation.data.providers.snapshots import RawFetch
 from style_rotation.data.security_market import (
     SecurityMarketDataPublicationService,
@@ -25,14 +33,6 @@ from style_rotation.data.yahoo_ingestion import (
     YahooIngestionPlanService,
     YahooIngestionPlanSpec,
     load_yahoo_equity_contract,
-)
-from style_rotation.v022.dataset_gate import (
-    DatasetGateAssessmentPublication,
-    DatasetGateAssessmentService,
-    DatasetGateAssessmentSpec,
-    DatasetGateEvidenceRef,
-    DatasetGateFinding,
-    DatasetGateUniformExclusion,
 )
 from style_rotation.v022.frozen_sp500_seed import (
     DATASET_VERSION,

@@ -7,8 +7,7 @@ from typing import Any, cast
 
 from sqlalchemy import Engine, text
 
-from style_rotation.lineage.service import ArtifactService, DependencyInput
-from style_rotation.v022.dataset_gate import (
+from style_rotation.data.dataset_gate import (
     DatasetGateAssessmentPublication,
     DatasetGateAssessmentService,
     DatasetGateAssessmentSpec,
@@ -16,6 +15,7 @@ from style_rotation.v022.dataset_gate import (
     DatasetGateFinding,
     DatasetGateUniformExclusion,
 )
+from style_rotation.lineage.service import ArtifactService, DependencyInput
 from style_rotation.v022.market_data_closure import (
     MarketDataClosureAuditor,
     MarketDataClosureAuditReport,

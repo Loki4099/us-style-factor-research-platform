@@ -23,6 +23,13 @@ from style_rotation.catalog.historical_universe import (
 )
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.data.calendar import CalendarPublicationService, XNYSCalendarGenerator
+from style_rotation.data.dataset_gate import (
+    DatasetGateAssessmentPublication,
+    DatasetGateAssessmentService,
+    DatasetGateAssessmentSpec,
+    DatasetGateEvidenceRef,
+    DatasetGateFinding,
+)
 from style_rotation.data.seed_import import (
     ExternalImportManifestPublication,
     ExternalImportManifestService,
@@ -30,13 +37,6 @@ from style_rotation.data.seed_import import (
     ExternalImportObjectSpec,
 )
 from style_rotation.lineage.service import ArtifactService, DependencyInput
-from style_rotation.v022.dataset_gate import (
-    DatasetGateAssessmentPublication,
-    DatasetGateAssessmentService,
-    DatasetGateAssessmentSpec,
-    DatasetGateEvidenceRef,
-    DatasetGateFinding,
-)
 from style_rotation.v023.daily_raw_snapshot import DailyRawSnapshotPublication
 from style_rotation.v023.dataset_revision import DatasetRevisionManifest
 from style_rotation.v023.dataset_revision_publication import DatasetRevisionPublication

@@ -22,6 +22,12 @@ from style_rotation.catalog.historical_universe import (
 )
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.data.bundle import publish_data_bundle
+from style_rotation.data.dataset_gate import (
+    DatasetGateAssessmentService,
+    DatasetGateAssessmentSpec,
+    DatasetGateEvidenceRef,
+    DatasetGateFinding,
+)
 from style_rotation.data.seed_import import (
     ExternalImportManifestPublication,
     ExternalImportManifestService,
@@ -30,12 +36,6 @@ from style_rotation.data.seed_import import (
 )
 from style_rotation.lineage.service import ArtifactService, DependencyInput
 from style_rotation.v022.cohort_runtime_contract import CohortRuntimeContractService
-from style_rotation.v022.dataset_gate import (
-    DatasetGateAssessmentService,
-    DatasetGateAssessmentSpec,
-    DatasetGateEvidenceRef,
-    DatasetGateFinding,
-)
 from style_rotation.v022.evaluation_cohort import (
     EvaluationCohortPublicationService,
     EvaluationCohortSpec,

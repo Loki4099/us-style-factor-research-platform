@@ -1,7 +1,7 @@
 {
   "schema": "v0.23.active-runtime-inventory.v1",
-  "generated_at": "2026-08-27T06:34:10.057828+00:00",
-  "source_commit": "806eb75a871f0c6ebd4175453d188168e2328897",
+  "generated_at": "2026-08-27T06:37:01.645645+00:00",
+  "source_commit": "5aa68025f06b82b8e9beeb97181ef4fa7678c0d9",
   "scope": {
     "python_root": "src/style_rotation",
     "frontend_root": "frontend/src",
@@ -1619,6 +1619,7 @@
           "style_rotation.data.calendar",
           "style_rotation.data.canonical",
           "style_rotation.data.contracts",
+          "style_rotation.data.dataset_gate",
           "style_rotation.data.providers.snapshots",
           "style_rotation.data.providers.yahoo",
           "style_rotation.data.publication",
@@ -1629,7 +1630,6 @@
           "style_rotation.lineage.service",
           "style_rotation.persistence.session",
           "style_rotation.v022.cohort_runtime_contract",
-          "style_rotation.v022.dataset_gate",
           "style_rotation.v022.evaluation_cohort",
           "style_rotation.v022.product_input_refresh",
           "style_rotation.v022.product_input_snapshot",
@@ -1705,6 +1705,7 @@
           "data.data_series_definition",
           "data.data_series_version",
           "data.dataset_coverage",
+          "data.dataset_gate",
           "data.dataset_input",
           "data.dataset_publication",
           "data.providers",
@@ -2957,6 +2958,7 @@
       "style_rotation.data.calendar",
       "style_rotation.data.canonical",
       "style_rotation.data.contracts",
+      "style_rotation.data.dataset_gate",
       "style_rotation.data.forward_return_calculator",
       "style_rotation.data.forward_return_contracts",
       "style_rotation.data.forward_return_engine",
@@ -3057,7 +3059,6 @@
       "style_rotation.v022.compact_trainable_ensemble",
       "style_rotation.v022.compiler_service",
       "style_rotation.v022.dag",
-      "style_rotation.v022.dataset_gate",
       "style_rotation.v022.defense_context",
       "style_rotation.v022.defense_runtime",
       "style_rotation.v022.draft_service",
@@ -3586,6 +3587,10 @@
       "style_rotation.data.contracts": [
         "style_rotation.contracts.spec"
       ],
+      "style_rotation.data.dataset_gate": [
+        "style_rotation.core.canonical",
+        "style_rotation.lineage.service"
+      ],
       "style_rotation.data.forward_return_calculator": [
         "style_rotation.data.forward_return_contracts"
       ],
@@ -4006,10 +4011,6 @@
       ],
       "style_rotation.v022.dag": [
         "style_rotation.core.canonical"
-      ],
-      "style_rotation.v022.dataset_gate": [
-        "style_rotation.core.canonical",
-        "style_rotation.lineage.service"
       ],
       "style_rotation.v022.defense_context": [
         "style_rotation.catalog.runtime_contracts",
@@ -4549,9 +4550,9 @@
         "style_rotation.catalog.historical_universe",
         "style_rotation.core.canonical",
         "style_rotation.data.calendar",
+        "style_rotation.data.dataset_gate",
         "style_rotation.data.seed_import",
         "style_rotation.lineage.service",
-        "style_rotation.v022.dataset_gate",
         "style_rotation.v023.daily_raw_snapshot",
         "style_rotation.v023.dataset_revision",
         "style_rotation.v023.dataset_revision_publication",

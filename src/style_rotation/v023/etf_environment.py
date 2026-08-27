@@ -16,18 +16,18 @@ from style_rotation.catalog.historical_universe import (
     HistoricalSp500UniverseSpec,
     MembershipSecurityMapping,
 )
+from style_rotation.data.dataset_gate import (
+    DatasetGateAssessmentService,
+    DatasetGateAssessmentSpec,
+    DatasetGateEvidenceRef,
+    DatasetGateFinding,
+)
 from style_rotation.data.seed_import import (
     ExternalImportManifestService,
     ExternalImportManifestSpec,
     ExternalImportObjectSpec,
 )
 from style_rotation.v022.cohort_runtime_contract import CohortRuntimeContractService
-from style_rotation.v022.dataset_gate import (
-    DatasetGateAssessmentService,
-    DatasetGateAssessmentSpec,
-    DatasetGateEvidenceRef,
-    DatasetGateFinding,
-)
 from style_rotation.v022.evaluation_cohort import (
     EvaluationCohortPublicationService,
     EvaluationCohortSpec,

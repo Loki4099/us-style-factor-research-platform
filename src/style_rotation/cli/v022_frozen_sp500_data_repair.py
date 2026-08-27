@@ -10,12 +10,12 @@ from pathlib import Path
 from typing import Any, cast
 
 from style_rotation.config.settings import get_settings
-from style_rotation.persistence.session import create_postgres_engine
-from style_rotation.v022.dataset_gate import (
+from style_rotation.data.dataset_gate import (
     DatasetGateEvidenceRef,
     DatasetGateFinding,
     DatasetGateUniformExclusion,
 )
+from style_rotation.persistence.session import create_postgres_engine
 from style_rotation.v022.frozen_sp500_data_repair import (
     PRIMARY_V3_DATASET_PUBLICATION_ID,
     REPAIRED_V4_GATE_VERSION,
