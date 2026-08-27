@@ -25,7 +25,10 @@
     "distinct_object_count": 24,
     "missing_object_count": 0
   },
-  "invalid_pre_epoch_pair_quarantine": "artifacts/backups/quarantine-invalid-pre-epoch-pair-20260827",
+  "temporary_object_copy_cleanup": {
+    "invalid_pre_epoch_pair_removed_bytes": 217396630,
+    "joint_restore_test_copy_removed_bytes": 217380497
+  },
   "validation": {
     "pytest": "1316 passed, 121 skipped",
     "mypy": "397 source files passed",
