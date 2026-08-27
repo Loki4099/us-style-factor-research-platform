@@ -30,7 +30,7 @@ from style_rotation.signal.materialization import (
     publish_graph_signal_materialization,
 )
 from style_rotation.signal.views import CompiledSignalView
-from style_rotation.v023.publication import publish_factor_materialization_manifest
+from style_rotation.workspace.publication import publish_factor_materialization_manifest
 
 
 @dataclass(frozen=True, slots=True)

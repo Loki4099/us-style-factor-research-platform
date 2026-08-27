@@ -1,7 +1,7 @@
 {
   "schema": "v0.23.active-runtime-inventory.v1",
-  "generated_at": "2026-08-27T08:16:55.307201+00:00",
-  "source_commit": "43b98411af1dee75fee8bea30ff638a266814fdd",
+  "generated_at": "2026-08-27T08:19:53.019413+00:00",
+  "source_commit": "7b81343d19190c686f03f280bb213dcd2bdd7e63",
   "scope": {
     "python_root": "src/style_rotation",
     "frontend_root": "frontend/src",
@@ -110,7 +110,6 @@
           "style_rotation.v022.trainable_aggregation",
           "style_rotation.v022.trainable_ensemble",
           "style_rotation.v022.workspace_view",
-          "style_rotation.v023.publication",
           "style_rotation.workspace.compiler",
           "style_rotation.workspace.context",
           "style_rotation.workspace.contracts",
@@ -118,6 +117,7 @@
           "style_rotation.workspace.materialization",
           "style_rotation.workspace.options",
           "style_rotation.workspace.preview",
+          "style_rotation.workspace.publication",
           "style_rotation.workspace.release_gates"
         ],
         "database_tables": [
@@ -618,10 +618,10 @@
           "style_rotation.v022.shadow_dual_run",
           "style_rotation.v022.shadow_runtime_worker",
           "style_rotation.v022.shadow_v021_replay",
-          "style_rotation.v023.publication",
           "style_rotation.workspace.catalog",
           "style_rotation.workspace.contracts",
           "style_rotation.workspace.materialization",
+          "style_rotation.workspace.publication",
           "style_rotation.workspace.release_gates"
         ],
         "database_tables": [
@@ -1061,7 +1061,7 @@
           "style_rotation.v022.trainable_ensemble_diagnostics",
           "style_rotation.v022.tree_trainable_aggregation",
           "style_rotation.v022.xgboost_trainable_aggregation",
-          "style_rotation.v023.publication"
+          "style_rotation.workspace.publication"
         ],
         "database_tables": [
           "catalog.asset",
@@ -1365,7 +1365,7 @@
           "style_rotation.v022.trainable_ensemble_diagnostics",
           "style_rotation.v022.tree_trainable_aggregation",
           "style_rotation.v022.xgboost_trainable_aggregation",
-          "style_rotation.v023.publication"
+          "style_rotation.workspace.publication"
         ],
         "database_tables": [
           "catalog.asset",
@@ -1611,7 +1611,7 @@
           "style_rotation.persistence.session",
           "style_rotation.signal.materialization",
           "style_rotation.signal.views",
-          "style_rotation.v023.publication"
+          "style_rotation.workspace.publication"
         ],
         "database_tables": [
           "catalog.calendar_session",
@@ -3252,7 +3252,6 @@
       "style_rotation.v022.tree_trainable_aggregation",
       "style_rotation.v022.workspace_view",
       "style_rotation.v022.xgboost_trainable_aggregation",
-      "style_rotation.v023.publication",
       "style_rotation.workspace.catalog",
       "style_rotation.workspace.compiler",
       "style_rotation.workspace.context",
@@ -3261,6 +3260,7 @@
       "style_rotation.workspace.materialization",
       "style_rotation.workspace.options",
       "style_rotation.workspace.preview",
+      "style_rotation.workspace.publication",
       "style_rotation.workspace.release_gates"
     ],
     "unreachable_candidates": [
@@ -3599,8 +3599,8 @@
         "style_rotation.v022.payload_runtime",
         "style_rotation.v022.recovery_drill",
         "style_rotation.v022.release_control",
-        "style_rotation.v023.publication",
         "style_rotation.workspace.catalog",
+        "style_rotation.workspace.publication",
         "style_rotation.workspace.release_gates"
       ],
       "style_rotation.cli.v022_asset_data_export_worker": [
@@ -3912,7 +3912,7 @@
         "style_rotation.factor.construction_index",
         "style_rotation.factor.graph_materialization",
         "style_rotation.factor.materialization",
-        "style_rotation.v023.publication"
+        "style_rotation.workspace.publication"
       ],
       "style_rotation.experiment.diagnostics.publication": [
         "style_rotation.core.canonical",
@@ -4048,7 +4048,7 @@
         "style_rotation.factor.materialization",
         "style_rotation.signal.materialization",
         "style_rotation.signal.views",
-        "style_rotation.v023.publication"
+        "style_rotation.workspace.publication"
       ],
       "style_rotation.factor.library_api": [
         "style_rotation.core.canonical",
@@ -4338,7 +4338,7 @@
         "style_rotation.v022.defense_context",
         "style_rotation.v022.execution_context",
         "style_rotation.v022.graph",
-        "style_rotation.v023.publication"
+        "style_rotation.workspace.publication"
       ],
       "style_rotation.v022.dag": [
         "style_rotation.core.canonical"
@@ -4753,13 +4753,6 @@
         "style_rotation.core.canonical",
         "style_rotation.v022.trainable_aggregation"
       ],
-      "style_rotation.v023.publication": [
-        "style_rotation.factor.feature_packs",
-        "style_rotation.factor.library_api",
-        "style_rotation.factor.library_catalog",
-        "style_rotation.lineage.service",
-        "style_rotation.signal.views"
-      ],
       "style_rotation.workspace.catalog": [
         "style_rotation.catalog.versioning",
         "style_rotation.factor.contracts",
@@ -4792,6 +4785,13 @@
         "style_rotation.workspace.compiler",
         "style_rotation.workspace.contracts",
         "style_rotation.workspace.options"
+      ],
+      "style_rotation.workspace.publication": [
+        "style_rotation.factor.feature_packs",
+        "style_rotation.factor.library_api",
+        "style_rotation.factor.library_catalog",
+        "style_rotation.lineage.service",
+        "style_rotation.signal.views"
       ],
       "style_rotation.workspace.release_gates": [
         "style_rotation.core.canonical",

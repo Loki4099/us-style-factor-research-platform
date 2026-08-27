@@ -11,7 +11,7 @@ from style_rotation.signal.views import (
     SignedViewStep,
     compile_signal_view,
 )
-from style_rotation.v023.publication import (
+from style_rotation.workspace.publication import (
     _compiled_selection_document,
     _compiled_signal_view_document,
     _materialization_dataset_ids,

@@ -14,7 +14,7 @@ from style_rotation.factor.library_api import FeaturePackCompileRequest
 from style_rotation.persistence.database import reset_database
 from style_rotation.persistence.session import create_postgres_engine
 from style_rotation.signal.views import SignalViewCompileRequest, SignedViewStep
-from style_rotation.v023.publication import (
+from style_rotation.workspace.publication import (
     publish_compiled_feature_selection,
     publish_compiled_signal_view,
     publish_factor_library_and_packs,

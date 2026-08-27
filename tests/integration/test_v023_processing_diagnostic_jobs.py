@@ -13,7 +13,7 @@ from style_rotation.factor.construction_publication import (
 from style_rotation.lineage.service import ArtifactService
 from style_rotation.persistence.database import reset_database
 from style_rotation.persistence.session import create_postgres_engine
-from style_rotation.v023.publication import publish_factor_library_and_packs
+from style_rotation.workspace.publication import publish_factor_library_and_packs
 
 pytestmark = pytest.mark.integration
 DATABASE_URL = os.getenv("STYLE_ROTATION_TEST_DATABASE_URL")

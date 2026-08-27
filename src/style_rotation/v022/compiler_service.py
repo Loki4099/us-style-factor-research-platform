@@ -57,7 +57,7 @@ from style_rotation.v022.graph import (
 from style_rotation.v022.graph import (
     CurrentResearchDraftIntent as DraftIntent,
 )
-from style_rotation.v023.publication import (
+from style_rotation.workspace.publication import (
     publish_compiled_feature_selection,
     publish_compiled_signal_view,
 )

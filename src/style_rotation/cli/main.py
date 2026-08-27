@@ -169,14 +169,14 @@ from style_rotation.v022.operations_slo import OperationsReadinessService
 from style_rotation.v022.payload_runtime import LocalPayloadObjectStore
 from style_rotation.v022.recovery_drill import RestoreDrillService, RollbackDrillService
 from style_rotation.v022.release_control import ReleaseControlService, TransitionTarget
-from style_rotation.v023.publication import (
+from style_rotation.workspace.catalog import publish_component_catalog
+from style_rotation.workspace.publication import (
     publication_result_document,
     publish_compiled_feature_selection,
     publish_compiled_signal_view,
     publish_factor_library_and_packs,
     publish_factor_materialization_manifest,
 )
-from style_rotation.workspace.catalog import publish_component_catalog
 from style_rotation.workspace.release_gates import ReleaseGateEvidenceService
 
 LOGGER = logging.getLogger(__name__)

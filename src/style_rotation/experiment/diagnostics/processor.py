@@ -39,7 +39,7 @@ from style_rotation.factor.materialization import (
     load_factor_materialization_columns,
     load_verified_factor_materialization,
 )
-from style_rotation.v023.publication import publish_factor_materialization_manifest
+from style_rotation.workspace.publication import publish_factor_materialization_manifest
 
 
 @dataclass(frozen=True, slots=True)

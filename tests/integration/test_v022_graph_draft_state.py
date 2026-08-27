@@ -84,8 +84,8 @@ from style_rotation.v022.shadow_plan import (
     ShadowRepresentative,
 )
 from style_rotation.v022.workspace_view import GraphWorkspacePreviewService
-from style_rotation.v023.publication import publish_factor_library_and_packs
 from style_rotation.workspace.context import ActiveV022WorkspaceIdentity
+from style_rotation.workspace.publication import publish_factor_library_and_packs
 
 pytestmark = pytest.mark.integration
 DATABASE_URL = os.getenv("STYLE_ROTATION_TEST_DATABASE_URL")
