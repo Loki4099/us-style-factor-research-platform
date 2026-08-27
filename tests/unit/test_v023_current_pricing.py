@@ -6,7 +6,7 @@ from datetime import UTC, date, datetime
 import pytest
 from pydantic import ValidationError
 
-from style_rotation.v023.current_pricing import (
+from style_rotation.data.refresh.current_pricing import (
     CurrentPriceObservation,
     CurrentPricingSnapshot,
 )
