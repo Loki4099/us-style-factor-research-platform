@@ -1,0 +1,37 @@
+{
+  "schema": "v0.23.storage-retention-dry-run.evidence.v1",
+  "generated_at": "2026-08-27T03:08:15.953581+00:00",
+  "source_commit": "fd92ab51461b4df61e02a1a81355e0bee1ec7f71",
+  "mutation_performed": false,
+  "plan_id": "250801f06cd6042cd907b86d05c0c66e467c3793cb0789e2da75ca570eb2d08b",
+  "product_pinned_artifact_count": 1725,
+  "current_suite_ids": [
+    "c718f71a-04f3-4617-92e0-0ed0da47e983"
+  ],
+  "manifest_classes": {
+    "shared_or_unclassified": {
+      "count": 52357,
+      "bytes": 7399841526
+    },
+    "product_pin": {
+      "count": 1725,
+      "bytes": 24994437
+    },
+    "current_experiment": {
+      "count": 45,
+      "bytes": 1982741
+    }
+  },
+  "cache": {
+    "before_bytes": 28852210,
+    "after_bytes": 0,
+    "reclaim_bytes": 28852210,
+    "delete_count": 9,
+    "blocked_reasons": []
+  },
+  "blocked_reasons": [
+    "incomplete_product_evidence:c0903407-07e9-42b0-a2e4-9e3f3ffb5017"
+  ],
+  "decision": "inventory_only_no_execution",
+  "note": "The confirmation token is intentionally omitted because cleanup is not authorized at WP0."
+}
