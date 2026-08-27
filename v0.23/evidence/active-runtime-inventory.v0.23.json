@@ -1,7 +1,7 @@
 {
   "schema": "v0.23.active-runtime-inventory.v1",
-  "generated_at": "2026-08-27T05:21:22.015388+00:00",
-  "source_commit": "739ab94010b1c119513c4a7500bc3814d96690f1",
+  "generated_at": "2026-08-27T05:27:55.217239+00:00",
+  "source_commit": "45fa9d68d0f3b26fd96f708b152d45ca884358eb",
   "scope": {
     "python_root": "src/style_rotation",
     "frontend_root": "frontend/src",
@@ -21,6 +21,7 @@
           "style_rotation.api.query",
           "style_rotation.api.schemas",
           "style_rotation.architecture",
+          "style_rotation.catalog.asset_selection",
           "style_rotation.catalog.versioning",
           "style_rotation.config.current_release",
           "style_rotation.config.settings",
@@ -65,7 +66,6 @@
           "style_rotation.strategy.v021_topk",
           "style_rotation.v022.admission",
           "style_rotation.v022.asset_data_export",
-          "style_rotation.v022.asset_selection",
           "style_rotation.v022.catalog",
           "style_rotation.v022.compiler_service",
           "style_rotation.v022.contracts",
@@ -129,6 +129,7 @@
           "catalog.asset_classification",
           "catalog.asset_listing",
           "catalog.asset_registry_release",
+          "catalog.asset_selection",
           "catalog.asset_set_definition",
           "catalog.asset_set_member",
           "catalog.calendar_session",
@@ -1166,6 +1167,7 @@
         "source": "src/style_rotation/cli/v022_asset_data_export_worker.py",
         "reachable_module_count": 12,
         "reachable_modules": [
+          "style_rotation.catalog.asset_selection",
           "style_rotation.cli.v022_asset_data_export_worker",
           "style_rotation.config.current_release",
           "style_rotation.config.settings",
@@ -1176,11 +1178,11 @@
           "style_rotation.ops.work_queue",
           "style_rotation.persistence.session",
           "style_rotation.v022.asset_data_export",
-          "style_rotation.v022.asset_selection",
           "style_rotation.v022.workspace_context"
         ],
         "database_tables": [
           "catalog.asset_registry_release",
+          "catalog.asset_selection",
           "catalog.asset_set_definition",
           "catalog.asset_set_member",
           "catalog.calendar_session",
@@ -2921,6 +2923,7 @@
       "style_rotation.api.schemas",
       "style_rotation.architecture",
       "style_rotation.catalog.asset_registry",
+      "style_rotation.catalog.asset_selection",
       "style_rotation.catalog.bootstrap",
       "style_rotation.catalog.contracts",
       "style_rotation.catalog.eligibility",
@@ -3040,7 +3043,6 @@
       "style_rotation.v022.aggregation_runtime",
       "style_rotation.v022.aggregation_work_runtime",
       "style_rotation.v022.asset_data_export",
-      "style_rotation.v022.asset_selection",
       "style_rotation.v022.catalog",
       "style_rotation.v022.cohort_runtime_contract",
       "style_rotation.v022.compact_trainable_ensemble",
@@ -3394,6 +3396,10 @@
       "style_rotation.catalog.asset_registry": [
         "style_rotation.catalog.v021_assets",
         "style_rotation.catalog.versioning",
+        "style_rotation.lineage.service"
+      ],
+      "style_rotation.catalog.asset_selection": [
+        "style_rotation.core.canonical",
         "style_rotation.lineage.service"
       ],
       "style_rotation.catalog.bootstrap": [
@@ -3956,10 +3962,6 @@
         "style_rotation.ops.work_queue",
         "style_rotation.v022.workspace_context"
       ],
-      "style_rotation.v022.asset_selection": [
-        "style_rotation.core.canonical",
-        "style_rotation.lineage.service"
-      ],
       "style_rotation.v022.catalog": [
         "style_rotation.core.canonical",
         "style_rotation.v022.contracts"
@@ -4405,8 +4407,8 @@
         "style_rotation.v022.trainable_aggregation"
       ],
       "style_rotation.v022.workspace_context": [
-        "style_rotation.core.canonical",
-        "style_rotation.v022.asset_selection"
+        "style_rotation.catalog.asset_selection",
+        "style_rotation.core.canonical"
       ],
       "style_rotation.v022.workspace_view": [
         "style_rotation.config.current_release",
@@ -4874,8 +4876,8 @@
   },
   "artifact_filesystem": {
     "root": "artifacts",
-    "files": 8689,
-    "bytes": 16179389831,
+    "files": 8709,
+    "bytes": 16180974826,
     "children": [
       {
         "root": "backups",
@@ -4889,8 +4891,8 @@
       },
       {
         "root": "v022_payloads",
-        "files": 8391,
-        "bytes": 1138482251
+        "files": 8411,
+        "bytes": 1140067246
       },
       {
         "root": "cell_result_payloads",

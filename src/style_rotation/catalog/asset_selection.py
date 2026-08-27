@@ -1,3 +1,5 @@
+"""Current asset-selection rules for the research workspace."""
+
 from __future__ import annotations
 
 import json

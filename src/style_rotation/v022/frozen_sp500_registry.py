@@ -10,12 +10,12 @@ from typing import Any, cast
 from sqlalchemy import Engine, text
 from sqlalchemy.engine import Connection, RowMapping
 
-from style_rotation.catalog.versioning import semantic_version_number
-from style_rotation.lineage.service import ArtifactService, DependencyInput
-from style_rotation.v022.asset_selection import (
+from style_rotation.catalog.asset_selection import (
     ExplicitAssetSelectionPublication,
     ExplicitAssetSelectionService,
 )
+from style_rotation.catalog.versioning import semantic_version_number
+from style_rotation.lineage.service import ArtifactService, DependencyInput
 
 FROZEN_SP500_REGISTRY_CATALOG_VERSION = "0.22.3"
 _RELEASE_KEY = "v022_sp500_asset_registry"

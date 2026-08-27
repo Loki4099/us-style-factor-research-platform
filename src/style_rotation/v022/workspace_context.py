@@ -8,11 +8,11 @@ from typing import Any
 from sqlalchemy import bindparam, text
 from sqlalchemy.engine import Connection, RowMapping
 
-from style_rotation.core.canonical import sha256_hexdigest
-from style_rotation.v022.asset_selection import (
+from style_rotation.catalog.asset_selection import (
     ExplicitAssetSelectionService,
     selection_group_for_instrument_type,
 )
+from style_rotation.core.canonical import sha256_hexdigest
 
 UNCONFIGURED_ASSET_CONTEXT_KEY = "unconfigured"
 CANONICAL_MARKET_INPUT = "canonical_market_bars"

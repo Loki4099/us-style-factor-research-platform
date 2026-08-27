@@ -5,7 +5,7 @@ import uuid
 import pytest
 from pydantic import ValidationError
 
-from style_rotation.v022.asset_selection import _selection_group
+from style_rotation.catalog.asset_selection import _selection_group
 from style_rotation.v022.graph import AssetContextSnapshot
 
 
