@@ -1,7 +1,7 @@
 {
   "schema": "v0.23.active-runtime-inventory.v1",
-  "generated_at": "2026-08-27T06:32:26.968101+00:00",
-  "source_commit": "1ceac70f5d40642fc3a13c786e73001d164cfaeb",
+  "generated_at": "2026-08-27T06:34:10.057828+00:00",
+  "source_commit": "806eb75a871f0c6ebd4175453d188168e2328897",
   "scope": {
     "python_root": "src/style_rotation",
     "frontend_root": "frontend/src",
@@ -1607,6 +1607,7 @@
         "source": "src/style_rotation/cli/v023_daily_refresh_worker.py",
         "reachable_module_count": 45,
         "reachable_modules": [
+          "style_rotation.catalog.historical_universe",
           "style_rotation.catalog.versioning",
           "style_rotation.cli.v023_daily_refresh_worker",
           "style_rotation.config.current_release",
@@ -1630,7 +1631,6 @@
           "style_rotation.v022.cohort_runtime_contract",
           "style_rotation.v022.dataset_gate",
           "style_rotation.v022.evaluation_cohort",
-          "style_rotation.v022.historical_universe",
           "style_rotation.v022.product_input_refresh",
           "style_rotation.v022.product_input_snapshot",
           "style_rotation.v023.contracts",
@@ -1664,6 +1664,7 @@
           "catalog.cleaning",
           "catalog.day_count_basis",
           "catalog.error_after_days",
+          "catalog.historical_universe",
           "catalog.listing_symbol",
           "catalog.master_data_release",
           "catalog.model_dump",
@@ -2932,6 +2933,7 @@
       "style_rotation.catalog.bootstrap",
       "style_rotation.catalog.contracts",
       "style_rotation.catalog.eligibility",
+      "style_rotation.catalog.historical_universe",
       "style_rotation.catalog.runtime",
       "style_rotation.catalog.runtime_contracts",
       "style_rotation.catalog.scope",
@@ -3065,7 +3067,6 @@
       "style_rotation.v022.execution_context",
       "style_rotation.v022.experiment_identity",
       "style_rotation.v022.graph",
-      "style_rotation.v022.historical_universe",
       "style_rotation.v022.incremental_runtime",
       "style_rotation.v022.lightgbm_trainable_aggregation",
       "style_rotation.v022.linear_trainable_aggregation",
@@ -3413,6 +3414,10 @@
       ],
       "style_rotation.catalog.contracts": [],
       "style_rotation.catalog.eligibility": [
+        "style_rotation.lineage.service"
+      ],
+      "style_rotation.catalog.historical_universe": [
+        "style_rotation.core.canonical",
         "style_rotation.lineage.service"
       ],
       "style_rotation.catalog.runtime": [
@@ -4062,10 +4067,6 @@
         "style_rotation.v023.feature_packs",
         "style_rotation.v023.signal_views"
       ],
-      "style_rotation.v022.historical_universe": [
-        "style_rotation.core.canonical",
-        "style_rotation.lineage.service"
-      ],
       "style_rotation.v022.incremental_runtime": [
         "style_rotation.core.canonical"
       ],
@@ -4545,12 +4546,12 @@
         "style_rotation.v023.exact20_consumer_materialization"
       ],
       "style_rotation.v023.exact20_consumer_materialization": [
+        "style_rotation.catalog.historical_universe",
         "style_rotation.core.canonical",
         "style_rotation.data.calendar",
         "style_rotation.data.seed_import",
         "style_rotation.lineage.service",
         "style_rotation.v022.dataset_gate",
-        "style_rotation.v022.historical_universe",
         "style_rotation.v023.daily_raw_snapshot",
         "style_rotation.v023.dataset_revision",
         "style_rotation.v023.dataset_revision_publication",

@@ -11,6 +11,12 @@ from typing import Any
 
 from sqlalchemy import Engine
 
+from style_rotation.catalog.historical_universe import (
+    HistoricalMembershipSnapshot,
+    HistoricalSp500UniversePublicationService,
+    HistoricalSp500UniverseSpec,
+    MembershipSecurityMapping,
+)
 from style_rotation.data.seed_import import (
     ExternalImportManifestService,
     ExternalImportManifestSpec,
@@ -19,12 +25,6 @@ from style_rotation.data.seed_import import (
 from style_rotation.v022.green_baseline_import import (
     GreenBaselineImportPlan,
     build_green_baseline_import_plan,
-)
-from style_rotation.v022.historical_universe import (
-    HistoricalMembershipSnapshot,
-    HistoricalSp500UniversePublicationService,
-    HistoricalSp500UniverseSpec,
-    MembershipSecurityMapping,
 )
 
 _CONTRACT = "migratory_bird_v022_green_baseline_universe_v1"

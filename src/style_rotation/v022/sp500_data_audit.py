@@ -10,7 +10,7 @@ from typing import Any, cast
 
 import pandas as pd
 
-from style_rotation.v022.historical_universe import (
+from style_rotation.catalog.historical_universe import (
     HistoricalMembershipSnapshot,
     parse_fja_snapshot_csv,
 )

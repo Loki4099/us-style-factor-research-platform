@@ -14,6 +14,13 @@ import pyarrow.parquet as parquet  # type: ignore[import-untyped]
 from sqlalchemy import Engine, text
 from sqlalchemy.engine import Connection
 
+from style_rotation.catalog.historical_universe import (
+    HistoricalMembershipSnapshot,
+    HistoricalSp500UniversePublication,
+    HistoricalSp500UniversePublicationService,
+    HistoricalSp500UniverseSpec,
+    MembershipSecurityMapping,
+)
 from style_rotation.data.seed_import import (
     ExternalImportManifestPublication,
     ExternalImportManifestService,
@@ -22,13 +29,6 @@ from style_rotation.data.seed_import import (
     ProviderSecurityIdentityService,
 )
 from style_rotation.lineage.service import ArtifactService, DependencyInput
-from style_rotation.v022.historical_universe import (
-    HistoricalMembershipSnapshot,
-    HistoricalSp500UniversePublication,
-    HistoricalSp500UniversePublicationService,
-    HistoricalSp500UniverseSpec,
-    MembershipSecurityMapping,
-)
 
 DATASET_VERSION = "sp500-pit-free-research-2004warmup-2007eval-2026-v4-candidate"
 RAW_MEMBERSHIP_LOGICAL_KEY = "fja05680_sp500_historical_components"

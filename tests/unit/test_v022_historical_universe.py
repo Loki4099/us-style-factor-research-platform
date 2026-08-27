@@ -5,7 +5,7 @@ from datetime import UTC, date, datetime
 
 import pytest
 
-from style_rotation.v022.historical_universe import (
+from style_rotation.catalog.historical_universe import (
     HistoricalSp500UniverseSpec,
     MembershipSecurityMapping,
     parse_fja_snapshot_csv,

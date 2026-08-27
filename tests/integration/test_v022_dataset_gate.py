@@ -10,6 +10,12 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.engine import make_url
 
+from style_rotation.catalog.historical_universe import (
+    HistoricalSp500UniversePublicationService,
+    HistoricalSp500UniverseSpec,
+    MembershipSecurityMapping,
+    parse_fja_snapshot_csv,
+)
 from style_rotation.catalog.scope import publish_research_scope
 from style_rotation.data.calendar import CalendarPublicationService, XNYSCalendarGenerator
 from style_rotation.data.providers.snapshots import RawFetch
@@ -38,12 +44,6 @@ from style_rotation.v022.dataset_gate import (
     DatasetGateAssessmentSpec,
     DatasetGateEvidenceRef,
     DatasetGateFinding,
-)
-from style_rotation.v022.historical_universe import (
-    HistoricalSp500UniversePublicationService,
-    HistoricalSp500UniverseSpec,
-    MembershipSecurityMapping,
-    parse_fja_snapshot_csv,
 )
 
 pytestmark = pytest.mark.integration

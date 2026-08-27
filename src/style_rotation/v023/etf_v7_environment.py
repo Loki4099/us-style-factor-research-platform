@@ -13,6 +13,12 @@ from typing import Any, cast
 from sqlalchemy import Engine, text
 from sqlalchemy.engine import Connection
 
+from style_rotation.catalog.historical_universe import (
+    HistoricalMembershipSnapshot,
+    HistoricalSp500UniversePublicationService,
+    HistoricalSp500UniverseSpec,
+    MembershipSecurityMapping,
+)
 from style_rotation.catalog.versioning import semantic_version_number
 from style_rotation.data.canonical import (
     CanonicalAction,
@@ -41,12 +47,6 @@ from style_rotation.v022.evaluation_cohort import (
 from style_rotation.v022.green_baseline_quality import (
     GreenBaselineQualitySpec,
     publish_green_baseline_quality,
-)
-from style_rotation.v022.historical_universe import (
-    HistoricalMembershipSnapshot,
-    HistoricalSp500UniversePublicationService,
-    HistoricalSp500UniverseSpec,
-    MembershipSecurityMapping,
 )
 from style_rotation.v022.market_data_closure import MarketDataClosureAuditor
 from style_rotation.v022.market_reconciliation import _RawBar, rebuild_back_adjusted_bars

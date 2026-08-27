@@ -20,6 +20,12 @@ from style_rotation.catalog.asset_registry import (
     publish_asset_registry,
 )
 from style_rotation.catalog.bootstrap import publish_catalogs
+from style_rotation.catalog.historical_universe import (
+    HistoricalSp500UniversePublicationService,
+    HistoricalSp500UniverseSpec,
+    MembershipSecurityMapping,
+    parse_fja_snapshot_csv,
+)
 from style_rotation.catalog.publication import CatalogPublicationContext, publish_catalog_release
 from style_rotation.catalog.scope import publish_research_scope
 from style_rotation.data.bundle import (
@@ -75,12 +81,6 @@ from style_rotation.v022.evaluation_cohort import (
 from style_rotation.v022.frozen_sp500_environment import (
     FROZEN_SP500_COHORT_VERSION,
     frozen_sp500_cohort_key,
-)
-from style_rotation.v022.historical_universe import (
-    HistoricalSp500UniversePublicationService,
-    HistoricalSp500UniverseSpec,
-    MembershipSecurityMapping,
-    parse_fja_snapshot_csv,
 )
 from style_rotation.v022.payload_runtime import LocalPayloadObjectStore
 from style_rotation.v022.product_promotion import ProductPromotionService

@@ -10,6 +10,12 @@ from typing import Any, cast
 
 from sqlalchemy import Engine, text
 
+from style_rotation.catalog.historical_universe import (
+    HistoricalMembershipSnapshot,
+    HistoricalSp500UniversePublicationService,
+    HistoricalSp500UniverseSpec,
+    MembershipSecurityMapping,
+)
 from style_rotation.data.seed_import import (
     ExternalImportManifestService,
     ExternalImportManifestSpec,
@@ -29,12 +35,6 @@ from style_rotation.v022.evaluation_cohort import (
 from style_rotation.v022.green_baseline_quality import (
     GreenBaselineQualitySpec,
     publish_green_baseline_quality,
-)
-from style_rotation.v022.historical_universe import (
-    HistoricalMembershipSnapshot,
-    HistoricalSp500UniversePublicationService,
-    HistoricalSp500UniverseSpec,
-    MembershipSecurityMapping,
 )
 from style_rotation.v022.market_data_closure import MarketDataClosureAuditor
 from style_rotation.v023.etf_manifest import load_etf_manifest

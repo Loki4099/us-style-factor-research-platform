@@ -14,6 +14,13 @@ import pandas as pd
 from sqlalchemy import Engine, text
 from sqlalchemy.engine import Connection
 
+from style_rotation.catalog.historical_universe import (
+    HistoricalMembershipSnapshot,
+    HistoricalSp500UniversePublication,
+    HistoricalSp500UniversePublicationService,
+    HistoricalSp500UniverseSpec,
+    MembershipSecurityMapping,
+)
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.data.calendar import CalendarPublicationService, XNYSCalendarGenerator
 from style_rotation.data.seed_import import (
@@ -29,13 +36,6 @@ from style_rotation.v022.dataset_gate import (
     DatasetGateAssessmentSpec,
     DatasetGateEvidenceRef,
     DatasetGateFinding,
-)
-from style_rotation.v022.historical_universe import (
-    HistoricalMembershipSnapshot,
-    HistoricalSp500UniversePublication,
-    HistoricalSp500UniversePublicationService,
-    HistoricalSp500UniverseSpec,
-    MembershipSecurityMapping,
 )
 from style_rotation.v023.daily_raw_snapshot import DailyRawSnapshotPublication
 from style_rotation.v023.dataset_revision import DatasetRevisionManifest
