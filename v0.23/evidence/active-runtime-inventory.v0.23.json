@@ -1,7 +1,7 @@
 {
   "schema": "v0.23.active-runtime-inventory.v1",
-  "generated_at": "2026-08-27T08:03:08.021037+00:00",
-  "source_commit": "43c718360559df3809ec5608dd9aa8fdc9012a90",
+  "generated_at": "2026-08-27T08:04:05.092236+00:00",
+  "source_commit": "f840a292774291e065aa1e4262788c10550186bf",
   "scope": {
     "python_root": "src/style_rotation",
     "frontend_root": "frontend/src",
@@ -1701,6 +1701,7 @@
           "style_rotation.data.refresh.raw_snapshot",
           "style_rotation.data.refresh.repository",
           "style_rotation.data.refresh.reserve",
+          "style_rotation.data.refresh.runtime",
           "style_rotation.data.reserve",
           "style_rotation.data.revision.contracts",
           "style_rotation.data.revision.publication",
@@ -1715,7 +1716,6 @@
           "style_rotation.persistence.session",
           "style_rotation.v022.product_input_refresh",
           "style_rotation.v022.product_input_snapshot",
-          "style_rotation.v023.daily_refresh_runtime",
           "style_rotation.v023.etf_canonical",
           "style_rotation.v023.etf_manifest",
           "style_rotation.v023.etf_raw_acquisition"
@@ -3051,6 +3051,7 @@
       "style_rotation.data.refresh.raw_snapshot",
       "style_rotation.data.refresh.repository",
       "style_rotation.data.refresh.reserve",
+      "style_rotation.data.refresh.runtime",
       "style_rotation.data.refresh.status",
       "style_rotation.data.reserve",
       "style_rotation.data.revision.contracts",
@@ -3244,7 +3245,6 @@
       "style_rotation.v022.workspace_view",
       "style_rotation.v022.xgboost_trainable_aggregation",
       "style_rotation.v023.context_reference_assets",
-      "style_rotation.v023.daily_refresh_runtime",
       "style_rotation.v023.etf_canonical",
       "style_rotation.v023.etf_manifest",
       "style_rotation.v023.etf_raw_acquisition",
@@ -3634,8 +3634,8 @@
         "style_rotation.data.calendar",
         "style_rotation.data.refresh.contracts",
         "style_rotation.data.refresh.planning",
-        "style_rotation.persistence.session",
-        "style_rotation.v023.daily_refresh_runtime"
+        "style_rotation.data.refresh.runtime",
+        "style_rotation.persistence.session"
       ],
       "style_rotation.cli.v023_processing_diagnostic_worker": [
         "style_rotation.config.settings",
@@ -3768,6 +3768,27 @@
         "style_rotation.data.calendar",
         "style_rotation.data.providers.snapshots",
         "style_rotation.data.publication"
+      ],
+      "style_rotation.data.refresh.runtime": [
+        "style_rotation.core.canonical",
+        "style_rotation.data.calendar",
+        "style_rotation.data.consumer.exact20_environment",
+        "style_rotation.data.consumer.exact20_materialization",
+        "style_rotation.data.refresh.cleaning",
+        "style_rotation.data.refresh.contracts",
+        "style_rotation.data.refresh.current_pricing",
+        "style_rotation.data.refresh.orchestrator",
+        "style_rotation.data.refresh.planning",
+        "style_rotation.data.refresh.providers",
+        "style_rotation.data.refresh.raw_snapshot",
+        "style_rotation.data.refresh.repository",
+        "style_rotation.data.refresh.reserve",
+        "style_rotation.data.revision.contracts",
+        "style_rotation.data.revision.publication",
+        "style_rotation.data.revision.quality",
+        "style_rotation.lineage.service",
+        "style_rotation.v022.product_input_refresh",
+        "style_rotation.v023.etf_manifest"
       ],
       "style_rotation.data.refresh.status": [],
       "style_rotation.data.reserve": [],
@@ -4714,27 +4735,6 @@
       ],
       "style_rotation.v023.context_reference_assets": [
         "style_rotation.lineage.service"
-      ],
-      "style_rotation.v023.daily_refresh_runtime": [
-        "style_rotation.core.canonical",
-        "style_rotation.data.calendar",
-        "style_rotation.data.consumer.exact20_environment",
-        "style_rotation.data.consumer.exact20_materialization",
-        "style_rotation.data.refresh.cleaning",
-        "style_rotation.data.refresh.contracts",
-        "style_rotation.data.refresh.current_pricing",
-        "style_rotation.data.refresh.orchestrator",
-        "style_rotation.data.refresh.planning",
-        "style_rotation.data.refresh.providers",
-        "style_rotation.data.refresh.raw_snapshot",
-        "style_rotation.data.refresh.repository",
-        "style_rotation.data.refresh.reserve",
-        "style_rotation.data.revision.contracts",
-        "style_rotation.data.revision.publication",
-        "style_rotation.data.revision.quality",
-        "style_rotation.lineage.service",
-        "style_rotation.v022.product_input_refresh",
-        "style_rotation.v023.etf_manifest"
       ],
       "style_rotation.v023.etf_canonical": [
         "style_rotation.core.canonical",
