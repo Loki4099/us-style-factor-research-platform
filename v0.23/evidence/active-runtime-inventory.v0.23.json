@@ -1,7 +1,7 @@
 {
   "schema": "v0.23.active-runtime-inventory.v1",
-  "generated_at": "2026-08-27T07:58:58.627345+00:00",
-  "source_commit": "c56e4b4e77a647b4278ff32e8dc9d138af2710d4",
+  "generated_at": "2026-08-27T08:03:08.021037+00:00",
+  "source_commit": "43c718360559df3809ec5608dd9aa8fdc9012a90",
   "scope": {
     "python_root": "src/style_rotation",
     "frontend_root": "frontend/src",
@@ -1685,6 +1685,8 @@
           "style_rotation.data.bundle",
           "style_rotation.data.calendar",
           "style_rotation.data.canonical",
+          "style_rotation.data.consumer.exact20_environment",
+          "style_rotation.data.consumer.exact20_materialization",
           "style_rotation.data.contracts",
           "style_rotation.data.dataset_gate",
           "style_rotation.data.providers.snapshots",
@@ -1716,9 +1718,7 @@
           "style_rotation.v023.daily_refresh_runtime",
           "style_rotation.v023.etf_canonical",
           "style_rotation.v023.etf_manifest",
-          "style_rotation.v023.etf_raw_acquisition",
-          "style_rotation.v023.exact20_consumer_environment",
-          "style_rotation.v023.exact20_consumer_materialization"
+          "style_rotation.v023.etf_raw_acquisition"
         ],
         "database_tables": [
           "catalog.accrual_method",
@@ -1762,6 +1762,7 @@
           "data.canonical",
           "data.cleaning_definition",
           "data.cleaning_version",
+          "data.consumer",
           "data.contracts",
           "data.corporate_action",
           "data.daily_bar",
@@ -3030,6 +3031,8 @@
       "style_rotation.data.bundle",
       "style_rotation.data.calendar",
       "style_rotation.data.canonical",
+      "style_rotation.data.consumer.exact20_environment",
+      "style_rotation.data.consumer.exact20_materialization",
       "style_rotation.data.contracts",
       "style_rotation.data.dataset_gate",
       "style_rotation.data.forward_return_calculator",
@@ -3246,8 +3249,6 @@
       "style_rotation.v023.etf_manifest",
       "style_rotation.v023.etf_raw_acquisition",
       "style_rotation.v023.etf_runtime_guard",
-      "style_rotation.v023.exact20_consumer_environment",
-      "style_rotation.v023.exact20_consumer_materialization",
       "style_rotation.v023.publication",
       "style_rotation.workspace.catalog",
       "style_rotation.workspace.compiler",
@@ -3304,6 +3305,8 @@
       "style_rotation.core",
       "style_rotation.data",
       "style_rotation.data.cleaning",
+      "style_rotation.data.consumer",
+      "style_rotation.data.consumer.resolver",
       "style_rotation.data.market_data_closure",
       "style_rotation.data.market_reconciliation",
       "style_rotation.data.models",
@@ -3388,7 +3391,6 @@
       "style_rotation.v022.targeted_yahoo_market_repair",
       "style_rotation.v023",
       "style_rotation.v023.admission",
-      "style_rotation.v023.dataset_consumer_resolver",
       "style_rotation.v023.etf_environment",
       "style_rotation.v023.etf_exact20_environment",
       "style_rotation.v023.etf_quality",
@@ -3667,6 +3669,25 @@
         "style_rotation.lineage.service"
       ],
       "style_rotation.data.canonical": [],
+      "style_rotation.data.consumer.exact20_environment": [
+        "style_rotation.data.bundle",
+        "style_rotation.data.consumer.exact20_materialization",
+        "style_rotation.experiment.cohort_runtime",
+        "style_rotation.experiment.evaluation_cohort"
+      ],
+      "style_rotation.data.consumer.exact20_materialization": [
+        "style_rotation.catalog.historical_universe",
+        "style_rotation.core.canonical",
+        "style_rotation.data.calendar",
+        "style_rotation.data.dataset_gate",
+        "style_rotation.data.refresh.raw_snapshot",
+        "style_rotation.data.revision.contracts",
+        "style_rotation.data.revision.publication",
+        "style_rotation.data.revision.quality",
+        "style_rotation.data.seed_import",
+        "style_rotation.lineage.service",
+        "style_rotation.v023.etf_manifest"
+      ],
       "style_rotation.data.contracts": [
         "style_rotation.contracts.spec"
       ],
@@ -4697,6 +4718,8 @@
       "style_rotation.v023.daily_refresh_runtime": [
         "style_rotation.core.canonical",
         "style_rotation.data.calendar",
+        "style_rotation.data.consumer.exact20_environment",
+        "style_rotation.data.consumer.exact20_materialization",
         "style_rotation.data.refresh.cleaning",
         "style_rotation.data.refresh.contracts",
         "style_rotation.data.refresh.current_pricing",
@@ -4711,9 +4734,7 @@
         "style_rotation.data.revision.quality",
         "style_rotation.lineage.service",
         "style_rotation.v022.product_input_refresh",
-        "style_rotation.v023.etf_manifest",
-        "style_rotation.v023.exact20_consumer_environment",
-        "style_rotation.v023.exact20_consumer_materialization"
+        "style_rotation.v023.etf_manifest"
       ],
       "style_rotation.v023.etf_canonical": [
         "style_rotation.core.canonical",
@@ -4728,25 +4749,6 @@
         "style_rotation.v023.etf_manifest"
       ],
       "style_rotation.v023.etf_runtime_guard": [],
-      "style_rotation.v023.exact20_consumer_environment": [
-        "style_rotation.data.bundle",
-        "style_rotation.experiment.cohort_runtime",
-        "style_rotation.experiment.evaluation_cohort",
-        "style_rotation.v023.exact20_consumer_materialization"
-      ],
-      "style_rotation.v023.exact20_consumer_materialization": [
-        "style_rotation.catalog.historical_universe",
-        "style_rotation.core.canonical",
-        "style_rotation.data.calendar",
-        "style_rotation.data.dataset_gate",
-        "style_rotation.data.refresh.raw_snapshot",
-        "style_rotation.data.revision.contracts",
-        "style_rotation.data.revision.publication",
-        "style_rotation.data.revision.quality",
-        "style_rotation.data.seed_import",
-        "style_rotation.lineage.service",
-        "style_rotation.v023.etf_manifest"
-      ],
       "style_rotation.v023.publication": [
         "style_rotation.factor.feature_packs",
         "style_rotation.factor.library_api",

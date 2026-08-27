@@ -14,6 +14,13 @@ from sqlalchemy import Engine, text
 
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.data.calendar import XNYSCalendarGenerator
+from style_rotation.data.consumer.exact20_environment import (
+    Exact20ConsumerEnvironmentService,
+)
+from style_rotation.data.consumer.exact20_materialization import (
+    Exact20ConsumerMaterialization,
+    Exact20ConsumerMaterializationService,
+)
 from style_rotation.data.refresh.cleaning import (
     clean_yahoo_chart_payload,
     merge_canonical_increment,
@@ -68,13 +75,6 @@ from style_rotation.data.revision.quality import (
 from style_rotation.lineage.service import DependencyInput
 from style_rotation.v022.product_input_refresh import ProductInputRefreshService
 from style_rotation.v023.etf_manifest import Exact20EtfManifest, load_exact20_etf_manifest
-from style_rotation.v023.exact20_consumer_environment import (
-    Exact20ConsumerEnvironmentService,
-)
-from style_rotation.v023.exact20_consumer_materialization import (
-    Exact20ConsumerMaterialization,
-    Exact20ConsumerMaterializationService,
-)
 
 _CLEANING_VERSION = sha256_hexdigest(
     {

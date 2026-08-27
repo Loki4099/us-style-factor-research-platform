@@ -5,7 +5,7 @@ from datetime import UTC, date, datetime
 
 import pytest
 
-from style_rotation.v023.dataset_consumer_resolver import (
+from style_rotation.data.consumer.resolver import (
     DatasetConsumerResolver,
     consumer_channel,
 )
