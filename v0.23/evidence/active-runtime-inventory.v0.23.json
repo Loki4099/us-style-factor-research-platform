@@ -1,7 +1,7 @@
 {
   "schema": "v0.23.active-runtime-inventory.v1",
-  "generated_at": "2026-08-27T07:46:39.320132+00:00",
-  "source_commit": "cfe41f4046811b8a17cf4a38605cee718216fcf9",
+  "generated_at": "2026-08-27T07:48:01.423687+00:00",
+  "source_commit": "ef949dd21bfe5f16d4c529d40dbbfc36522d9392",
   "scope": {
     "python_root": "src/style_rotation",
     "frontend_root": "frontend/src",
@@ -1014,6 +1014,7 @@
           "style_rotation.signal.materialization",
           "style_rotation.signal.views",
           "style_rotation.strategy.cross_section_topk",
+          "style_rotation.strategy.p00_policy",
           "style_rotation.v022.aggregation_runtime",
           "style_rotation.v022.aggregation_work_runtime",
           "style_rotation.v022.compact_trainable_ensemble",
@@ -1056,7 +1057,6 @@
           "style_rotation.v022.trainable_ensemble_diagnostics",
           "style_rotation.v022.tree_trainable_aggregation",
           "style_rotation.v022.xgboost_trainable_aggregation",
-          "style_rotation.v023.p00_policy",
           "style_rotation.v023.publication"
         ],
         "database_tables": [
@@ -1180,6 +1180,7 @@
           "strategy.cross_section_topk",
           "strategy.execution_fingerprint",
           "strategy.occurrence_key",
+          "strategy.p00_policy",
           "strategy.points",
           "strategy.pop",
           "strategy.semantic_identity",
@@ -1310,6 +1311,7 @@
           "style_rotation.signal.materialization",
           "style_rotation.signal.views",
           "style_rotation.strategy.cross_section_topk",
+          "style_rotation.strategy.p00_policy",
           "style_rotation.v022.aggregation_runtime",
           "style_rotation.v022.aggregation_work_runtime",
           "style_rotation.v022.compact_trainable_ensemble",
@@ -1359,7 +1361,6 @@
           "style_rotation.v022.trainable_ensemble_diagnostics",
           "style_rotation.v022.tree_trainable_aggregation",
           "style_rotation.v022.xgboost_trainable_aggregation",
-          "style_rotation.v023.p00_policy",
           "style_rotation.v023.publication"
         ],
         "database_tables": [
@@ -1503,6 +1504,7 @@
           "strategy.cross_section_topk",
           "strategy.execution_fingerprint",
           "strategy.occurrence_key",
+          "strategy.p00_policy",
           "strategy.points",
           "strategy.pop",
           "strategy.product_runtime_execution_id",
@@ -3140,6 +3142,7 @@
       "style_rotation.strategy.cross_section_topk",
       "style_rotation.strategy.engine",
       "style_rotation.strategy.grid",
+      "style_rotation.strategy.p00_policy",
       "style_rotation.strategy.product_service",
       "style_rotation.strategy.service",
       "style_rotation.strategy.target_publication",
@@ -3241,7 +3244,6 @@
       "style_rotation.v023.etf_runtime_guard",
       "style_rotation.v023.exact20_consumer_environment",
       "style_rotation.v023.exact20_consumer_materialization",
-      "style_rotation.v023.p00_policy",
       "style_rotation.v023.publication",
       "style_rotation.workspace.catalog",
       "style_rotation.workspace.compiler",
@@ -4162,6 +4164,9 @@
         "style_rotation.strategy.product_service",
         "style_rotation.strategy.target_publication"
       ],
+      "style_rotation.strategy.p00_policy": [
+        "style_rotation.v022.runtime_contract"
+      ],
       "style_rotation.strategy.product_service": [
         "style_rotation.core.canonical",
         "style_rotation.lineage.service"
@@ -4551,6 +4556,7 @@
         "style_rotation.experiment.contracts",
         "style_rotation.lineage.service",
         "style_rotation.strategy.cross_section_topk",
+        "style_rotation.strategy.p00_policy",
         "style_rotation.v022.aggregation_work_runtime",
         "style_rotation.v022.dag",
         "style_rotation.v022.defense_runtime",
@@ -4558,8 +4564,7 @@
         "style_rotation.v022.portfolio_runtime",
         "style_rotation.v022.runtime_contract",
         "style_rotation.v022.runtime_output_payloads",
-        "style_rotation.v022.settlement_accounting",
-        "style_rotation.v023.p00_policy"
+        "style_rotation.v022.settlement_accounting"
       ],
       "style_rotation.v022.suite_worker_readiness": [],
       "style_rotation.v022.trainable_aggregation": [
@@ -4735,9 +4740,6 @@
         "style_rotation.v023.dataset_revision_publication",
         "style_rotation.v023.dataset_revision_quality",
         "style_rotation.v023.etf_manifest"
-      ],
-      "style_rotation.v023.p00_policy": [
-        "style_rotation.v022.runtime_contract"
       ],
       "style_rotation.v023.publication": [
         "style_rotation.factor.feature_packs",

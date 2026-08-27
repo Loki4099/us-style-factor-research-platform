@@ -31,6 +31,7 @@ from style_rotation.strategy.cross_section_topk import (
     UnitRiskPosition,
     build_unit_risk_topk_target,
 )
+from style_rotation.strategy.p00_policy import P00WeeklyScore, evaluate_p00_path
 from style_rotation.v022.aggregation_work_runtime import (
     SignalManifestPoint,
     VerifiedSignalManifestReader,
@@ -71,7 +72,6 @@ from style_rotation.v022.settlement_accounting import (
     RuntimeSettlementInstruction,
     RuntimeSettlementLeg,
 )
-from style_rotation.v023.p00_policy import P00WeeklyScore, evaluate_p00_path
 
 TypedWorkKind = Literal["strategy_target", "defense_decision", "sleeve_merge", "portfolio_cell"]
 
