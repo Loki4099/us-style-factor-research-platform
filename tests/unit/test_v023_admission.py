@@ -1,7 +1,7 @@
 from __future__ import annotations
 
+from style_rotation.experiment.admission import structural_admission_v2
 from style_rotation.v022.admission import StructuralEstimate, structural_admission
-from style_rotation.v023.admission import structural_admission_v2
 
 
 def _estimate(inputs: int) -> StructuralEstimate:

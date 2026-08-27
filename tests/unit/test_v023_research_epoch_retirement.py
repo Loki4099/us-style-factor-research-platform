@@ -5,7 +5,7 @@ from typing import Any
 
 import pytest
 
-from style_rotation.v023.research_epoch_retirement import (
+from style_rotation.experiment.retirement import (
     _build_preview,
     _normalized_round_ids,
 )

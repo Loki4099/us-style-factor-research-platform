@@ -12,10 +12,10 @@ from style_rotation.catalog.asset_registry import publish_asset_registry
 from style_rotation.catalog.scope import publish_research_scope
 from style_rotation.data.calendar import CalendarPublicationService, XNYSCalendarGenerator
 from style_rotation.data.publication import CanonicalDataPublicationService
+from style_rotation.data.reference_assets import publish_context_reference_assets
 from style_rotation.data.service import SnapshotInput, SourceSnapshotService, publish_data_contracts
 from style_rotation.persistence.database import reset_database
 from style_rotation.persistence.session import create_postgres_engine
-from style_rotation.v023.context_reference_assets import publish_context_reference_assets
 
 pytestmark = pytest.mark.integration
 DATABASE_URL = os.getenv("STYLE_ROTATION_TEST_DATABASE_URL")

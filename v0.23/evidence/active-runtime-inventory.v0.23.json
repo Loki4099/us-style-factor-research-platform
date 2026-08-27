@@ -1,7 +1,7 @@
 {
   "schema": "v0.23.active-runtime-inventory.v1",
-  "generated_at": "2026-08-27T08:15:00.639924+00:00",
-  "source_commit": "7396eb49613cccef57a02c1d1bd7c0021533d949",
+  "generated_at": "2026-08-27T08:16:55.307201+00:00",
+  "source_commit": "43b98411af1dee75fee8bea30ff638a266814fdd",
   "scope": {
     "python_root": "src/style_rotation",
     "frontend_root": "frontend/src",
@@ -503,6 +503,7 @@
           "style_rotation.data.providers.snapshots",
           "style_rotation.data.providers.yahoo",
           "style_rotation.data.publication",
+          "style_rotation.data.reference_assets",
           "style_rotation.data.refresh.contracts",
           "style_rotation.data.refresh.planning",
           "style_rotation.data.refresh.status",
@@ -617,7 +618,6 @@
           "style_rotation.v022.shadow_dual_run",
           "style_rotation.v022.shadow_runtime_worker",
           "style_rotation.v022.shadow_v021_replay",
-          "style_rotation.v023.context_reference_assets",
           "style_rotation.v023.publication",
           "style_rotation.workspace.catalog",
           "style_rotation.workspace.contracts",
@@ -734,6 +734,7 @@
           "data.publication",
           "data.quality_issue",
           "data.rate_observation",
+          "data.reference_assets",
           "data.refresh",
           "data.reserve",
           "data.reserve_return",
@@ -3048,6 +3049,7 @@
       "style_rotation.data.providers.snapshots",
       "style_rotation.data.providers.yahoo",
       "style_rotation.data.publication",
+      "style_rotation.data.reference_assets",
       "style_rotation.data.refresh.cleaning",
       "style_rotation.data.refresh.contracts",
       "style_rotation.data.refresh.current_pricing",
@@ -3250,7 +3252,6 @@
       "style_rotation.v022.tree_trainable_aggregation",
       "style_rotation.v022.workspace_view",
       "style_rotation.v022.xgboost_trainable_aggregation",
-      "style_rotation.v023.context_reference_assets",
       "style_rotation.v023.publication",
       "style_rotation.workspace.catalog",
       "style_rotation.workspace.compiler",
@@ -3327,7 +3328,9 @@
       "style_rotation.domain",
       "style_rotation.domain.fingerprints",
       "style_rotation.experiment",
+      "style_rotation.experiment.admission",
       "style_rotation.experiment.diagnostics",
+      "style_rotation.experiment.retirement",
       "style_rotation.factor",
       "style_rotation.factor.construction_publication",
       "style_rotation.factor.context_broadcast",
@@ -3395,11 +3398,9 @@
       "style_rotation.v022.strategy_product_parity",
       "style_rotation.v022.targeted_yahoo_market_repair",
       "style_rotation.v023",
-      "style_rotation.v023.admission",
       "style_rotation.v023.etf_environment",
       "style_rotation.v023.etf_exact20_environment",
       "style_rotation.v023.etf_v7_environment",
-      "style_rotation.v023.research_epoch_retirement",
       "style_rotation.web",
       "style_rotation.web.app",
       "style_rotation.web.repository",
@@ -3541,6 +3542,7 @@
         "style_rotation.data.forward_return_publication",
         "style_rotation.data.providers.snapshots",
         "style_rotation.data.publication",
+        "style_rotation.data.reference_assets",
         "style_rotation.data.refresh.contracts",
         "style_rotation.data.refresh.planning",
         "style_rotation.data.refresh.status",
@@ -3597,7 +3599,6 @@
         "style_rotation.v022.payload_runtime",
         "style_rotation.v022.recovery_drill",
         "style_rotation.v022.release_control",
-        "style_rotation.v023.context_reference_assets",
         "style_rotation.v023.publication",
         "style_rotation.workspace.catalog",
         "style_rotation.workspace.release_gates"
@@ -3739,6 +3740,9 @@
       "style_rotation.data.publication": [
         "style_rotation.core.canonical",
         "style_rotation.data.canonical",
+        "style_rotation.lineage.service"
+      ],
+      "style_rotation.data.reference_assets": [
         "style_rotation.lineage.service"
       ],
       "style_rotation.data.refresh.cleaning": [
@@ -4748,9 +4752,6 @@
       "style_rotation.v022.xgboost_trainable_aggregation": [
         "style_rotation.core.canonical",
         "style_rotation.v022.trainable_aggregation"
-      ],
-      "style_rotation.v023.context_reference_assets": [
-        "style_rotation.lineage.service"
       ],
       "style_rotation.v023.publication": [
         "style_rotation.factor.feature_packs",

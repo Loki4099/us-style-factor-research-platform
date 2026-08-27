@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from style_rotation.data.contracts import DataContractsCatalog
-from style_rotation.v023.context_reference_assets import _REFERENCE_ASSETS
+from style_rotation.data.reference_assets import _REFERENCE_ASSETS
 
 
 def test_context_market_contract_is_reference_only_and_additive() -> None:

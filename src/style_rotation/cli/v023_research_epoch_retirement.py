@@ -6,12 +6,12 @@ import uuid
 from dataclasses import asdict
 
 from style_rotation.config.settings import get_settings
-from style_rotation.persistence.session import create_postgres_engine
-from style_rotation.v023.research_epoch_retirement import (
+from style_rotation.experiment.retirement import (
     ResearchEpochRetirementPreview,
     ResearchEpochRetirementResult,
     ResearchEpochRetirementService,
 )
+from style_rotation.persistence.session import create_postgres_engine
 
 
 def build_parser() -> argparse.ArgumentParser:
