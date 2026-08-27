@@ -7,8 +7,7 @@ from typing import Any, TypeVar, cast
 
 from pydantic import BaseModel
 
-from style_rotation.core.canonical import sha256_hexdigest
-from style_rotation.v022.contracts import (
+from style_rotation.catalog.runtime_contracts import (
     AggregationCatalog,
     CatalogBundle,
     CatalogReleaseManifest,
@@ -18,6 +17,7 @@ from style_rotation.v022.contracts import (
     RawInputCatalog,
     StrategyCatalog,
 )
+from style_rotation.core.canonical import sha256_hexdigest
 
 CatalogModel = TypeVar("CatalogModel", bound=BaseModel)
 

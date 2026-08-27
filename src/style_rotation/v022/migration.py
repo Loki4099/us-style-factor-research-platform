@@ -7,8 +7,8 @@ from uuid import UUID
 
 from pydantic import Field, model_validator
 
+from style_rotation.catalog.runtime_contracts import Fingerprint, Key, SemVer, StrictModel
 from style_rotation.core.canonical import sha256_hexdigest
-from style_rotation.v022.contracts import Fingerprint, Key, SemVer, StrictModel
 
 MigrationStatus = Literal[
     "unmapped",

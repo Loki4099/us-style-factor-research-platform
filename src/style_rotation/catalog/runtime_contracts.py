@@ -1,3 +1,5 @@
+"""Typed contracts for the current runtime catalog."""
+
 from __future__ import annotations
 
 from collections.abc import Sequence

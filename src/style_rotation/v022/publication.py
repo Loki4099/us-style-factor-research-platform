@@ -12,16 +12,16 @@ from typing import Any, cast
 from sqlalchemy import Engine, text
 from sqlalchemy.engine import Connection
 
-from style_rotation.catalog.versioning import semantic_version_number
-from style_rotation.core.canonical import sha256_hexdigest
-from style_rotation.lineage.service import ArtifactService, DependencyInput, PublicationResult
-from style_rotation.v022.catalog import LoadedCatalogRelease, load_catalog_release
-from style_rotation.v022.contracts import (
+from style_rotation.catalog.runtime import LoadedCatalogRelease, load_catalog_release
+from style_rotation.catalog.runtime_contracts import (
     NodeOutputFeatureSeed,
     PayloadContractSeed,
     PhysicalEncodingSeed,
     ProcessingNodeSeed,
 )
+from style_rotation.catalog.versioning import semantic_version_number
+from style_rotation.core.canonical import sha256_hexdigest
+from style_rotation.lineage.service import ArtifactService, DependencyInput, PublicationResult
 
 
 @dataclass(frozen=True, slots=True)

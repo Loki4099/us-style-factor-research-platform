@@ -1,7 +1,7 @@
 {
   "schema": "v0.23.active-runtime-inventory.v1",
-  "generated_at": "2026-08-27T05:27:55.217239+00:00",
-  "source_commit": "45fa9d68d0f3b26fd96f708b152d45ca884358eb",
+  "generated_at": "2026-08-27T05:30:56.896651+00:00",
+  "source_commit": "9551634fd3875607f4ae1c1934725683ae686e44",
   "scope": {
     "python_root": "src/style_rotation",
     "frontend_root": "frontend/src",
@@ -22,6 +22,8 @@
           "style_rotation.api.schemas",
           "style_rotation.architecture",
           "style_rotation.catalog.asset_selection",
+          "style_rotation.catalog.runtime",
+          "style_rotation.catalog.runtime_contracts",
           "style_rotation.catalog.versioning",
           "style_rotation.config.current_release",
           "style_rotation.config.settings",
@@ -66,9 +68,7 @@
           "style_rotation.strategy.v021_topk",
           "style_rotation.v022.admission",
           "style_rotation.v022.asset_data_export",
-          "style_rotation.v022.catalog",
           "style_rotation.v022.compiler_service",
-          "style_rotation.v022.contracts",
           "style_rotation.v022.dag",
           "style_rotation.v022.defense_context",
           "style_rotation.v022.draft_service",
@@ -159,6 +159,8 @@
           "catalog.model_key",
           "catalog.name",
           "catalog.nodes",
+          "catalog.runtime",
+          "catalog.runtime_contracts",
           "catalog.security",
           "catalog.security_identifier",
           "catalog.security_profile",
@@ -2927,6 +2929,8 @@
       "style_rotation.catalog.bootstrap",
       "style_rotation.catalog.contracts",
       "style_rotation.catalog.eligibility",
+      "style_rotation.catalog.runtime",
+      "style_rotation.catalog.runtime_contracts",
       "style_rotation.catalog.scope",
       "style_rotation.catalog.v021_assets",
       "style_rotation.catalog.versioning",
@@ -3043,11 +3047,9 @@
       "style_rotation.v022.aggregation_runtime",
       "style_rotation.v022.aggregation_work_runtime",
       "style_rotation.v022.asset_data_export",
-      "style_rotation.v022.catalog",
       "style_rotation.v022.cohort_runtime_contract",
       "style_rotation.v022.compact_trainable_ensemble",
       "style_rotation.v022.compiler_service",
-      "style_rotation.v022.contracts",
       "style_rotation.v022.dag",
       "style_rotation.v022.data_seed_import",
       "style_rotation.v022.dataset_gate",
@@ -3409,6 +3411,13 @@
       "style_rotation.catalog.contracts": [],
       "style_rotation.catalog.eligibility": [
         "style_rotation.lineage.service"
+      ],
+      "style_rotation.catalog.runtime": [
+        "style_rotation.catalog.runtime_contracts",
+        "style_rotation.core.canonical"
+      ],
+      "style_rotation.catalog.runtime_contracts": [
+        "style_rotation.core.canonical"
       ],
       "style_rotation.catalog.scope": [
         "style_rotation.catalog.contracts",
@@ -3962,10 +3971,6 @@
         "style_rotation.ops.work_queue",
         "style_rotation.v022.workspace_context"
       ],
-      "style_rotation.v022.catalog": [
-        "style_rotation.core.canonical",
-        "style_rotation.v022.contracts"
-      ],
       "style_rotation.v022.cohort_runtime_contract": [
         "style_rotation.core.canonical",
         "style_rotation.lineage.service"
@@ -3987,9 +3992,6 @@
         "style_rotation.v023.publication",
         "style_rotation.v023.signal_views"
       ],
-      "style_rotation.v022.contracts": [
-        "style_rotation.core.canonical"
-      ],
       "style_rotation.v022.dag": [
         "style_rotation.core.canonical"
       ],
@@ -4002,9 +4004,9 @@
         "style_rotation.lineage.service"
       ],
       "style_rotation.v022.defense_context": [
+        "style_rotation.catalog.runtime_contracts",
         "style_rotation.core.canonical",
         "style_rotation.lineage.service",
-        "style_rotation.v022.contracts",
         "style_rotation.v022.graph"
       ],
       "style_rotation.v022.defense_runtime": [
@@ -4039,9 +4041,9 @@
         "style_rotation.lineage.service"
       ],
       "style_rotation.v022.execution_context": [
+        "style_rotation.catalog.runtime_contracts",
         "style_rotation.core.canonical",
         "style_rotation.lineage.service",
-        "style_rotation.v022.contracts",
         "style_rotation.v022.graph",
         "style_rotation.v023.etf_runtime_guard"
       ],
@@ -4050,8 +4052,8 @@
         "style_rotation.lineage.service"
       ],
       "style_rotation.v022.graph": [
+        "style_rotation.catalog.runtime_contracts",
         "style_rotation.core.canonical",
-        "style_rotation.v022.contracts",
         "style_rotation.v022.trainable_ensemble",
         "style_rotation.v023.feature_packs",
         "style_rotation.v023.signal_views"
@@ -4411,10 +4413,10 @@
         "style_rotation.core.canonical"
       ],
       "style_rotation.v022.workspace_view": [
+        "style_rotation.catalog.runtime",
         "style_rotation.config.current_release",
         "style_rotation.core.canonical",
         "style_rotation.v022.admission",
-        "style_rotation.v022.catalog",
         "style_rotation.v022.graph",
         "style_rotation.v022.model_migration"
       ],

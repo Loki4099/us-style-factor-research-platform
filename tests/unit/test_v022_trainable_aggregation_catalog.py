@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from style_rotation.v022.catalog import lint_catalog_release, load_catalog_release
+from style_rotation.catalog.runtime import lint_catalog_release, load_catalog_release
 from style_rotation.v022.workspace_view import (
     ExplicitFeature,
     GraphWorkspacePreviewService,

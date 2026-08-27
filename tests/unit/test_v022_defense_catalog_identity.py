@@ -8,13 +8,13 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from style_rotation.v022.catalog import (
+from style_rotation.catalog.runtime import (
     catalog_component_plan,
     diff_catalog_releases,
     lint_catalog_release,
     load_catalog_release,
 )
-from style_rotation.v022.contracts import DefenseCatalog
+from style_rotation.catalog.runtime_contracts import DefenseCatalog
 
 PREVIOUS_MANIFEST = Path("v0.22/catalogs/releases/catalog_release.v0.22.4.json")
 MANIFEST = Path("v0.22/catalogs/releases/catalog_release.v0.22.5.json")

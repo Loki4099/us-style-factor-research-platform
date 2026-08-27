@@ -5,10 +5,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
+from style_rotation.catalog.runtime import LoadedCatalogRelease, load_catalog_release
 from style_rotation.config.current_release import current_release_manifest
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.v022.admission import StructuralEstimate, structural_admission
-from style_rotation.v022.catalog import LoadedCatalogRelease, load_catalog_release
 from style_rotation.v022.graph import (
     strategy_asset_context_reason_codes,
     strategy_required_instrument_types,

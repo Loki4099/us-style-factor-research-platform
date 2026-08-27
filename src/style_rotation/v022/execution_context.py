@@ -12,9 +12,9 @@ from pydantic import Field, model_validator
 from sqlalchemy import Engine, bindparam, text
 from sqlalchemy.engine import Connection
 
+from style_rotation.catalog.runtime_contracts import Key, StrictModel
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.lineage.service import ArtifactService, DependencyInput
-from style_rotation.v022.contracts import Key, StrictModel
 from style_rotation.v022.graph import AssetContextSnapshot
 from style_rotation.v023.etf_runtime_guard import validate_exact20_runtime_binding
 

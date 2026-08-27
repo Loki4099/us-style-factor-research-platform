@@ -6,7 +6,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
 
-from style_rotation.v022.catalog import load_catalog_release
+from style_rotation.catalog.runtime import load_catalog_release
 from style_rotation.v022.processing_runtime import (
     AMIHUD_DAILY_PRIMITIVES_IMPLEMENTATION,
     AMIHUD_ILLIQUIDITY_IMPLEMENTATION,

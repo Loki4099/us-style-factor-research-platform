@@ -8,8 +8,8 @@ from uuid import UUID
 
 from pydantic import Field, SerializerFunctionWrapHandler, model_serializer, model_validator
 
+from style_rotation.catalog.runtime_contracts import Key, SemVer, StrictModel
 from style_rotation.core.canonical import sha256_hexdigest
-from style_rotation.v022.contracts import Key, SemVer, StrictModel
 from style_rotation.v022.trainable_ensemble import (
     TrainableEnsembleMemberSpec,
     compile_trainable_ensemble_spec,

@@ -8,13 +8,13 @@ import pytest
 from pydantic import ValidationError
 from sqlalchemy import Engine
 
-from style_rotation.v022.catalog import (
+from style_rotation.catalog.runtime import (
     catalog_component_plan,
     diff_catalog_releases,
     lint_catalog_release,
     load_catalog_release,
 )
-from style_rotation.v022.contracts import (
+from style_rotation.catalog.runtime_contracts import (
     AggregationFamilySeed,
     CatalogBundle,
     CatalogReleaseManifest,

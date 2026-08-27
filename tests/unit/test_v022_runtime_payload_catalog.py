@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from style_rotation.v022.catalog import (
+from style_rotation.catalog.runtime import (
     catalog_component_plan,
     diff_catalog_releases,
     lint_catalog_release,
