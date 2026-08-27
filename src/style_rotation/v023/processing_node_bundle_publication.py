@@ -8,8 +8,8 @@ from sqlalchemy import Engine, text
 from sqlalchemy.engine import Connection
 
 from style_rotation.core.canonical import sha256_hexdigest
+from style_rotation.factor.library_api import ConstructionNode
 from style_rotation.lineage.service import ArtifactService, DependencyInput
-from style_rotation.v023.factor_library_api import ConstructionNode
 from style_rotation.v023.processing_node_bundle import ProcessingNodeBundleResult
 
 

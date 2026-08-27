@@ -140,6 +140,26 @@ from style_rotation.data.asset_export import (
 )
 from style_rotation.experiment.suite_submission import FormalSubmissionBlocked
 from style_rotation.factor.feature_packs import CompiledFeaturePackSelection
+from style_rotation.factor.library_api import (
+    FactorClosurePreview,
+    FactorClosurePreviewRequest,
+    FactorConstructionGraph,
+    FactorDefinitionDetail,
+    FactorLibraryFacets,
+    FactorLibraryPage,
+    FeaturePackCatalog,
+    FeaturePackCompileRequest,
+    OperatorCatalog,
+    compile_feature_pack_request,
+    factor_closure_preview,
+    factor_construction_graph,
+    factor_definition_detail,
+    factor_library_facets,
+    factor_library_page,
+    feature_pack_catalog,
+    operator_catalog,
+    operator_detail,
+)
 from style_rotation.factor.library_contracts import OperatorSpec
 from style_rotation.ops.idempotency import CommandIdempotencyService, IdempotencyConflict
 from style_rotation.persistence.session import create_postgres_engine
@@ -202,26 +222,6 @@ from style_rotation.v022.workspace_view import (
     representative_workspace_service,
 )
 from style_rotation.v023.daily_refresh_status import daily_refresh_status
-from style_rotation.v023.factor_library_api import (
-    FactorClosurePreview,
-    FactorClosurePreviewRequest,
-    FactorConstructionGraph,
-    FactorDefinitionDetail,
-    FactorLibraryFacets,
-    FactorLibraryPage,
-    FeaturePackCatalog,
-    FeaturePackCompileRequest,
-    OperatorCatalog,
-    compile_feature_pack_request,
-    factor_closure_preview,
-    factor_construction_graph,
-    factor_definition_detail,
-    factor_library_facets,
-    factor_library_page,
-    feature_pack_catalog,
-    operator_catalog,
-    operator_detail,
-)
 from style_rotation.v023.processing_diagnostic_export import (
     build_processing_diagnostic_export,
 )

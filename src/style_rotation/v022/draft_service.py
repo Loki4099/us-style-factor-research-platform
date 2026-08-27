@@ -14,6 +14,10 @@ from sqlalchemy.engine import Connection, RowMapping
 
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.factor.feature_packs import CompiledFeaturePackSelection
+from style_rotation.factor.library_api import (
+    FeaturePackCompileRequest,
+    compile_feature_pack_request,
+)
 from style_rotation.signal.views import (
     CompiledSignalView,
     SignalViewCompileRequest,
@@ -33,10 +37,6 @@ from style_rotation.v022.graph import (
 from style_rotation.v022.workspace_view import (
     GraphWorkspacePreviewService,
     WorkspacePreviewIntent,
-)
-from style_rotation.v023.factor_library_api import (
-    FeaturePackCompileRequest,
-    compile_feature_pack_request,
 )
 from style_rotation.workspace.context import (
     CANONICAL_MARKET_INPUT,

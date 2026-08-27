@@ -10,10 +10,10 @@ from style_rotation.aggregation.contracts import (
     publish_aggregation_v2_catalog,
     publish_compiled_aggregation_v2,
 )
+from style_rotation.factor.library_api import FeaturePackCompileRequest
 from style_rotation.persistence.database import reset_database
 from style_rotation.persistence.session import create_postgres_engine
 from style_rotation.signal.views import SignalViewCompileRequest, SignedViewStep
-from style_rotation.v023.factor_library_api import FeaturePackCompileRequest
 from style_rotation.v023.publication import (
     publish_compiled_feature_selection,
     publish_compiled_signal_view,

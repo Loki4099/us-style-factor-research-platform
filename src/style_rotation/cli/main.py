@@ -105,6 +105,7 @@ from style_rotation.factor.engine import (
     publish_factor_diagnostic_engine,
     publish_factor_engine,
 )
+from style_rotation.factor.library_api import FeaturePackCompileRequest
 from style_rotation.factor.publication import FactorDatasetPublicationService
 from style_rotation.factor.service import publish_factor_catalog
 from style_rotation.lineage.service import ArtifactService
@@ -161,7 +162,6 @@ from style_rotation.v023.daily_refresh_status import (
     daily_refresh_status,
     json_safe_refresh_status,
 )
-from style_rotation.v023.factor_library_api import FeaturePackCompileRequest
 from style_rotation.v023.processing_diagnostic_jobs import (
     ProcessingDiagnosticJobService,
     ProcessingDiagnosticWorker,

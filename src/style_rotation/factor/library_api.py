@@ -6,6 +6,15 @@ from typing import Literal
 from pydantic import Field
 
 from style_rotation.core.canonical import sha256_hexdigest
+from style_rotation.factor.documentation import (
+    FactorResearchTaxonomy,
+    FormulaDisplayDocument,
+    bound_research_view,
+    formula_display_document,
+    operator_explanation,
+    render_expression,
+    research_taxonomy,
+)
 from style_rotation.factor.feature_packs import (
     AssetType,
     CompiledFeaturePackSelection,
@@ -21,15 +30,6 @@ from style_rotation.factor.library_contracts import (
     HistoryContract,
     OperatorSpec,
     StrictModel,
-)
-from style_rotation.v023.factor_documentation import (
-    FactorResearchTaxonomy,
-    FormulaDisplayDocument,
-    bound_research_view,
-    formula_display_document,
-    operator_explanation,
-    render_expression,
-    research_taxonomy,
 )
 
 Namespace = Literal["core", "qlib_alpha158_no_vwap_v0_9_7", "xs", "context"]

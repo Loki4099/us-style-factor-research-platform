@@ -5,7 +5,7 @@ from style_rotation.aggregation.contracts import (
     aggregation_v2_catalog_document,
     compile_aggregation_v2,
 )
-from style_rotation.v023.factor_library_api import FeaturePackCompileRequest
+from style_rotation.factor.library_api import FeaturePackCompileRequest
 
 
 def test_aggregation_v2_catalog_matches_runtime_capacity() -> None:

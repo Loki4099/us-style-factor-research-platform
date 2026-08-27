@@ -1,7 +1,7 @@
 {
   "schema": "v0.23.active-runtime-inventory.v1",
-  "generated_at": "2026-08-27T06:59:38.290315+00:00",
-  "source_commit": "ab7d35a3d23d652f1f865dbb1b17e011e50568d7",
+  "generated_at": "2026-08-27T07:03:11.225419+00:00",
+  "source_commit": "b2f0cd80d3dbf352be5e5feeb285173ef86157c4",
   "scope": {
     "python_root": "src/style_rotation",
     "frontend_root": "frontend/src",
@@ -46,7 +46,9 @@
           "style_rotation.experiment.v021_matrix",
           "style_rotation.factor.calculator",
           "style_rotation.factor.diagnostics",
+          "style_rotation.factor.documentation",
           "style_rotation.factor.feature_packs",
+          "style_rotation.factor.library_api",
           "style_rotation.factor.library_catalog",
           "style_rotation.factor.library_contracts",
           "style_rotation.lineage.service",
@@ -105,8 +107,6 @@
           "style_rotation.v023.construction_index",
           "style_rotation.v023.daily_refresh_status",
           "style_rotation.v023.etf_runtime_guard",
-          "style_rotation.v023.factor_documentation",
-          "style_rotation.v023.factor_library_api",
           "style_rotation.v023.processing_diagnostic_contracts",
           "style_rotation.v023.processing_diagnostic_export",
           "style_rotation.v023.processing_diagnostic_jobs",
@@ -296,6 +296,7 @@
           "factor.diagnostic_error",
           "factor.diagnostic_warning",
           "factor.diagnostics",
+          "factor.documentation",
           "factor.factor_dataset",
           "factor.factor_dataset_summary",
           "factor.factor_definition",
@@ -306,6 +307,7 @@
           "factor.factor_value",
           "factor.factor_variant",
           "factor.feature_packs",
+          "factor.library_api",
           "factor.library_catalog",
           "factor.library_contracts",
           "factor.v023_construction_snapshot",
@@ -527,8 +529,10 @@
           "style_rotation.factor.contracts",
           "style_rotation.factor.diagnostic_publication",
           "style_rotation.factor.diagnostics",
+          "style_rotation.factor.documentation",
           "style_rotation.factor.engine",
           "style_rotation.factor.feature_packs",
+          "style_rotation.factor.library_api",
           "style_rotation.factor.library_catalog",
           "style_rotation.factor.library_contracts",
           "style_rotation.factor.publication",
@@ -597,8 +601,6 @@
           "style_rotation.v023.daily_refresh_contracts",
           "style_rotation.v023.daily_refresh_status",
           "style_rotation.v023.expression_runtime",
-          "style_rotation.v023.factor_documentation",
-          "style_rotation.v023.factor_library_api",
           "style_rotation.v023.factor_materialization",
           "style_rotation.v023.factor_payload_adapter",
           "style_rotation.v023.graph_factor_materialization",
@@ -812,6 +814,7 @@
           "factor.contracts",
           "factor.diagnostic_publication",
           "factor.diagnostics",
+          "factor.documentation",
           "factor.engine",
           "factor.factor_dataset",
           "factor.factor_dataset_summary",
@@ -824,6 +827,7 @@
           "factor.factor_variant",
           "factor.feature_packs",
           "factor.isna",
+          "factor.library_api",
           "factor.library_catalog",
           "factor.library_contracts",
           "factor.publication",
@@ -977,7 +981,9 @@
           "style_rotation.experiment.cost_accounting",
           "style_rotation.experiment.intervals",
           "style_rotation.experiment.performance",
+          "style_rotation.factor.documentation",
           "style_rotation.factor.feature_packs",
+          "style_rotation.factor.library_api",
           "style_rotation.factor.library_catalog",
           "style_rotation.factor.library_contracts",
           "style_rotation.lineage.service",
@@ -1030,8 +1036,6 @@
           "style_rotation.v023.construction_index",
           "style_rotation.v023.context_input_adapter",
           "style_rotation.v023.expression_runtime",
-          "style_rotation.v023.factor_documentation",
-          "style_rotation.v023.factor_library_api",
           "style_rotation.v023.factor_materialization",
           "style_rotation.v023.factor_payload_adapter",
           "style_rotation.v023.graph_factor_materialization",
@@ -1124,8 +1128,10 @@
           "experiment.v022_suite_launch_batch_round",
           "experiment.v022_suite_runtime_plan",
           "experiment.v023_suite_runtime_planning_failure",
+          "factor.documentation",
           "factor.feature_packs",
           "factor.isna",
+          "factor.library_api",
           "factor.library_catalog",
           "factor.library_contracts",
           "factor.v023_construction_snapshot",
@@ -1262,7 +1268,9 @@
           "style_rotation.experiment.cost_accounting",
           "style_rotation.experiment.intervals",
           "style_rotation.experiment.performance",
+          "style_rotation.factor.documentation",
           "style_rotation.factor.feature_packs",
+          "style_rotation.factor.library_api",
           "style_rotation.factor.library_catalog",
           "style_rotation.factor.library_contracts",
           "style_rotation.lineage.service",
@@ -1322,8 +1330,6 @@
           "style_rotation.v023.construction_index",
           "style_rotation.v023.context_input_adapter",
           "style_rotation.v023.expression_runtime",
-          "style_rotation.v023.factor_documentation",
-          "style_rotation.v023.factor_library_api",
           "style_rotation.v023.factor_materialization",
           "style_rotation.v023.factor_payload_adapter",
           "style_rotation.v023.graph_factor_materialization",
@@ -1420,8 +1426,10 @@
           "experiment.v022_suite_launch_batch_round",
           "experiment.v022_suite_runtime_plan",
           "experiment.v023_suite_runtime_planning_failure",
+          "factor.documentation",
           "factor.feature_packs",
           "factor.isna",
+          "factor.library_api",
           "factor.library_catalog",
           "factor.library_contracts",
           "factor.v023_construction_snapshot",
@@ -1544,7 +1552,9 @@
           "style_rotation.core.canonical",
           "style_rotation.data.forward_return_calculator",
           "style_rotation.data.forward_return_contracts",
+          "style_rotation.factor.documentation",
           "style_rotation.factor.feature_packs",
+          "style_rotation.factor.library_api",
           "style_rotation.factor.library_catalog",
           "style_rotation.factor.library_contracts",
           "style_rotation.lineage.service",
@@ -1553,8 +1563,6 @@
           "style_rotation.v023.construction_index",
           "style_rotation.v023.context_input_adapter",
           "style_rotation.v023.expression_runtime",
-          "style_rotation.v023.factor_documentation",
-          "style_rotation.v023.factor_library_api",
           "style_rotation.v023.factor_materialization",
           "style_rotation.v023.factor_payload_adapter",
           "style_rotation.v023.graph_factor_materialization",
@@ -1594,8 +1602,10 @@
           "experiment.v022_suite_runtime_plan",
           "factor.artifact_id",
           "factor.artifact_key",
+          "factor.documentation",
           "factor.feature_packs",
           "factor.isna",
+          "factor.library_api",
           "factor.library_catalog",
           "factor.library_contracts",
           "factor.status",
@@ -3021,8 +3031,10 @@
       "style_rotation.factor.contracts",
       "style_rotation.factor.diagnostic_publication",
       "style_rotation.factor.diagnostics",
+      "style_rotation.factor.documentation",
       "style_rotation.factor.engine",
       "style_rotation.factor.feature_packs",
+      "style_rotation.factor.library_api",
       "style_rotation.factor.library_catalog",
       "style_rotation.factor.library_contracts",
       "style_rotation.factor.publication",
@@ -3177,8 +3189,6 @@
       "style_rotation.v023.exact20_consumer_environment",
       "style_rotation.v023.exact20_consumer_materialization",
       "style_rotation.v023.expression_runtime",
-      "style_rotation.v023.factor_documentation",
-      "style_rotation.v023.factor_library_api",
       "style_rotation.v023.factor_materialization",
       "style_rotation.v023.factor_payload_adapter",
       "style_rotation.v023.graph_factor_materialization",
@@ -3350,9 +3360,9 @@
       "style_rotation.aggregation.contracts": [
         "style_rotation.core.canonical",
         "style_rotation.factor.feature_packs",
+        "style_rotation.factor.library_api",
         "style_rotation.factor.library_contracts",
-        "style_rotation.lineage.service",
-        "style_rotation.v023.factor_library_api"
+        "style_rotation.lineage.service"
       ],
       "style_rotation.api.actor_context": [],
       "style_rotation.api.app": [
@@ -3368,6 +3378,7 @@
         "style_rotation.data.asset_export",
         "style_rotation.experiment.suite_submission",
         "style_rotation.factor.feature_packs",
+        "style_rotation.factor.library_api",
         "style_rotation.factor.library_contracts",
         "style_rotation.ops.idempotency",
         "style_rotation.persistence.session",
@@ -3388,7 +3399,6 @@
         "style_rotation.v022.suite_worker_readiness",
         "style_rotation.v022.workspace_view",
         "style_rotation.v023.daily_refresh_status",
-        "style_rotation.v023.factor_library_api",
         "style_rotation.v023.processing_diagnostic_export",
         "style_rotation.v023.processing_diagnostic_jobs",
         "style_rotation.workspace.context",
@@ -3494,6 +3504,7 @@
         "style_rotation.experiment.suite_publication",
         "style_rotation.factor.diagnostic_publication",
         "style_rotation.factor.engine",
+        "style_rotation.factor.library_api",
         "style_rotation.factor.publication",
         "style_rotation.factor.service",
         "style_rotation.lineage.service",
@@ -3533,7 +3544,6 @@
         "style_rotation.v023.daily_refresh",
         "style_rotation.v023.daily_refresh_contracts",
         "style_rotation.v023.daily_refresh_status",
-        "style_rotation.v023.factor_library_api",
         "style_rotation.v023.processing_diagnostic_jobs",
         "style_rotation.v023.processing_diagnostic_processor",
         "style_rotation.v023.publication",
@@ -3789,6 +3799,10 @@
         "style_rotation.lineage.service"
       ],
       "style_rotation.factor.diagnostics": [],
+      "style_rotation.factor.documentation": [
+        "style_rotation.core.canonical",
+        "style_rotation.factor.library_contracts"
+      ],
       "style_rotation.factor.engine": [
         "style_rotation",
         "style_rotation.core.canonical",
@@ -3800,6 +3814,14 @@
         "style_rotation.core.canonical",
         "style_rotation.factor.library_catalog",
         "style_rotation.factor.library_contracts"
+      ],
+      "style_rotation.factor.library_api": [
+        "style_rotation.core.canonical",
+        "style_rotation.factor.documentation",
+        "style_rotation.factor.feature_packs",
+        "style_rotation.factor.library_catalog",
+        "style_rotation.factor.library_contracts",
+        "style_rotation.v023.construction_index"
       ],
       "style_rotation.factor.library_catalog": [
         "style_rotation.core.canonical",
@@ -4047,12 +4069,12 @@
       "style_rotation.v022.compiler_service": [
         "style_rotation.aggregation.contracts",
         "style_rotation.core.canonical",
+        "style_rotation.factor.library_api",
         "style_rotation.lineage.service",
         "style_rotation.signal.views",
         "style_rotation.v022.defense_context",
         "style_rotation.v022.execution_context",
         "style_rotation.v022.graph",
-        "style_rotation.v023.factor_library_api",
         "style_rotation.v023.publication"
       ],
       "style_rotation.v022.dag": [
@@ -4071,6 +4093,7 @@
       "style_rotation.v022.draft_service": [
         "style_rotation.core.canonical",
         "style_rotation.factor.feature_packs",
+        "style_rotation.factor.library_api",
         "style_rotation.signal.views",
         "style_rotation.v022.compiler_service",
         "style_rotation.v022.dag",
@@ -4078,7 +4101,6 @@
         "style_rotation.v022.execution_context",
         "style_rotation.v022.graph",
         "style_rotation.v022.workspace_view",
-        "style_rotation.v023.factor_library_api",
         "style_rotation.workspace.context"
       ],
       "style_rotation.v022.element_diagnostic_publication": [
@@ -4470,10 +4492,10 @@
       ],
       "style_rotation.v023.construction_index": [
         "style_rotation.core.canonical",
+        "style_rotation.factor.documentation",
+        "style_rotation.factor.library_api",
         "style_rotation.factor.library_catalog",
         "style_rotation.factor.library_contracts",
-        "style_rotation.v023.factor_documentation",
-        "style_rotation.v023.factor_library_api",
         "style_rotation.v023.processing_diagnostic_contracts"
       ],
       "style_rotation.v023.context_input_adapter": [
@@ -4597,18 +4619,6 @@
         "style_rotation.core.canonical",
         "style_rotation.factor.library_contracts"
       ],
-      "style_rotation.v023.factor_documentation": [
-        "style_rotation.core.canonical",
-        "style_rotation.factor.library_contracts"
-      ],
-      "style_rotation.v023.factor_library_api": [
-        "style_rotation.core.canonical",
-        "style_rotation.factor.feature_packs",
-        "style_rotation.factor.library_catalog",
-        "style_rotation.factor.library_contracts",
-        "style_rotation.v023.construction_index",
-        "style_rotation.v023.factor_documentation"
-      ],
       "style_rotation.v023.factor_materialization": [
         "style_rotation.core.canonical",
         "style_rotation.factor.library_catalog",
@@ -4646,8 +4656,8 @@
       "style_rotation.v023.processing_diagnostic_export": [],
       "style_rotation.v023.processing_diagnostic_jobs": [
         "style_rotation.core.canonical",
+        "style_rotation.factor.library_api",
         "style_rotation.v023.construction_index",
-        "style_rotation.v023.factor_library_api",
         "style_rotation.v023.processing_diagnostic_contracts"
       ],
       "style_rotation.v023.processing_diagnostic_processor": [
@@ -4678,16 +4688,16 @@
       ],
       "style_rotation.v023.processing_node_bundle_publication": [
         "style_rotation.core.canonical",
+        "style_rotation.factor.library_api",
         "style_rotation.lineage.service",
-        "style_rotation.v023.factor_library_api",
         "style_rotation.v023.processing_node_bundle"
       ],
       "style_rotation.v023.publication": [
         "style_rotation.factor.feature_packs",
+        "style_rotation.factor.library_api",
         "style_rotation.factor.library_catalog",
         "style_rotation.lineage.service",
-        "style_rotation.signal.views",
-        "style_rotation.v023.factor_library_api"
+        "style_rotation.signal.views"
       ],
       "style_rotation.v023.reference_input_adapter": [],
       "style_rotation.v023.signal_view_materialization": [
@@ -4903,8 +4913,8 @@
   },
   "artifact_filesystem": {
     "root": "artifacts",
-    "files": 8730,
-    "bytes": 16182562600,
+    "files": 8604,
+    "bytes": 16177599977,
     "children": [
       {
         "root": "backups",
@@ -4918,8 +4928,8 @@
       },
       {
         "root": "v022_payloads",
-        "files": 8432,
-        "bytes": 1141655020
+        "files": 8327,
+        "bytes": 1137737261
       },
       {
         "root": "cell_result_payloads",
@@ -4965,11 +4975,6 @@
         "root": "v022-ui.stdout.log",
         "files": 1,
         "bytes": 1217261
-      },
-      {
-        "root": "v023_factor_cache",
-        "files": 21,
-        "bytes": 1044864
       },
       {
         "root": "v021-test-recovery.dump",

@@ -5,7 +5,7 @@ from typing import Any, cast
 from fastapi.testclient import TestClient
 
 from style_rotation.api.app import create_app
-from style_rotation.v023.factor_library_api import (
+from style_rotation.factor.library_api import (
     FactorClosurePreviewRequest,
     factor_closure_preview,
     factor_definition_detail,

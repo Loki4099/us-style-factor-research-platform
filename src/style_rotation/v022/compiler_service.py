@@ -17,6 +17,10 @@ from style_rotation.aggregation.contracts import (
     publish_compiled_aggregation_v2,
 )
 from style_rotation.core.canonical import sha256_hexdigest
+from style_rotation.factor.library_api import (
+    FeaturePackCompileRequest,
+    compile_feature_pack_request,
+)
 from style_rotation.lineage.service import (
     ArtifactService,
     DependencyInput,
@@ -52,10 +56,6 @@ from style_rotation.v022.graph import (
 )
 from style_rotation.v022.graph import (
     CurrentResearchDraftIntent as DraftIntent,
-)
-from style_rotation.v023.factor_library_api import (
-    FeaturePackCompileRequest,
-    compile_feature_pack_request,
 )
 from style_rotation.v023.publication import (
     publish_compiled_feature_selection,
