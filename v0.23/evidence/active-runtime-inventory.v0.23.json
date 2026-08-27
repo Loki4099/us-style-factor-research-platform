@@ -1,7 +1,7 @@
 {
   "schema": "v0.23.active-runtime-inventory.v1",
-  "generated_at": "2026-08-27T07:55:36.216299+00:00",
-  "source_commit": "3c0b5643a00db91fa586e7771d229eeea00517c8",
+  "generated_at": "2026-08-27T07:56:35.129527+00:00",
+  "source_commit": "8f268c38b2a8a0140ffc7134a6fe87c89708f1d1",
   "scope": {
     "python_root": "src/style_rotation",
     "frontend_root": "frontend/src",
@@ -1690,6 +1690,7 @@
           "style_rotation.data.providers.snapshots",
           "style_rotation.data.providers.yahoo",
           "style_rotation.data.publication",
+          "style_rotation.data.refresh.cleaning",
           "style_rotation.data.refresh.contracts",
           "style_rotation.data.refresh.orchestrator",
           "style_rotation.data.refresh.planning",
@@ -1711,7 +1712,6 @@
           "style_rotation.v022.product_input_refresh",
           "style_rotation.v022.product_input_snapshot",
           "style_rotation.v023.current_pricing",
-          "style_rotation.v023.daily_market_cleaning",
           "style_rotation.v023.daily_refresh_runtime",
           "style_rotation.v023.daily_reserve_refresh",
           "style_rotation.v023.etf_canonical",
@@ -3039,6 +3039,7 @@
       "style_rotation.data.providers.snapshots",
       "style_rotation.data.providers.yahoo",
       "style_rotation.data.publication",
+      "style_rotation.data.refresh.cleaning",
       "style_rotation.data.refresh.contracts",
       "style_rotation.data.refresh.orchestrator",
       "style_rotation.data.refresh.planning",
@@ -3239,7 +3240,6 @@
       "style_rotation.v022.xgboost_trainable_aggregation",
       "style_rotation.v023.context_reference_assets",
       "style_rotation.v023.current_pricing",
-      "style_rotation.v023.daily_market_cleaning",
       "style_rotation.v023.daily_refresh_runtime",
       "style_rotation.v023.daily_reserve_refresh",
       "style_rotation.v023.etf_canonical",
@@ -3703,6 +3703,9 @@
         "style_rotation.core.canonical",
         "style_rotation.data.canonical",
         "style_rotation.lineage.service"
+      ],
+      "style_rotation.data.refresh.cleaning": [
+        "style_rotation.v023.etf_canonical"
       ],
       "style_rotation.data.refresh.contracts": [
         "style_rotation.core.canonical",
@@ -4683,12 +4686,10 @@
         "style_rotation.factor.library_contracts",
         "style_rotation.lineage.service"
       ],
-      "style_rotation.v023.daily_market_cleaning": [
-        "style_rotation.v023.etf_canonical"
-      ],
       "style_rotation.v023.daily_refresh_runtime": [
         "style_rotation.core.canonical",
         "style_rotation.data.calendar",
+        "style_rotation.data.refresh.cleaning",
         "style_rotation.data.refresh.contracts",
         "style_rotation.data.refresh.orchestrator",
         "style_rotation.data.refresh.planning",
@@ -4701,7 +4702,6 @@
         "style_rotation.lineage.service",
         "style_rotation.v022.product_input_refresh",
         "style_rotation.v023.current_pricing",
-        "style_rotation.v023.daily_market_cleaning",
         "style_rotation.v023.daily_reserve_refresh",
         "style_rotation.v023.etf_manifest",
         "style_rotation.v023.exact20_consumer_environment",

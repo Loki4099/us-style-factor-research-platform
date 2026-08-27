@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from style_rotation.v023.daily_market_cleaning import (
+from style_rotation.data.refresh.cleaning import (
     clean_yahoo_daily_payload,
     merge_canonical_increment,
 )

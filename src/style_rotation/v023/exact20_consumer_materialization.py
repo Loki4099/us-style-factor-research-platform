@@ -240,7 +240,7 @@ class Exact20ConsumerMaterializationService:
                 ),
                 {
                     "definition": definition["cleaning_definition_id"],
-                    "key": "style_rotation.v023.daily_market_cleaning",
+                    "key": "style_rotation.data.refresh.cleaning",
                     "version": implementation_version,
                 },
             ).mappings().one_or_none()
@@ -276,7 +276,7 @@ class Exact20ConsumerMaterializationService:
                     "definition": definition["cleaning_definition_id"],
                     "artifact": artifact_id,
                     "number": next_version,
-                    "key": "style_rotation.v023.daily_market_cleaning",
+                    "key": "style_rotation.data.refresh.cleaning",
                     "version": implementation_version,
                     "configuration": json.dumps(configuration, sort_keys=True),
                 },
