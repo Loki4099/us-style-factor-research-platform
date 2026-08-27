@@ -1107,9 +1107,17 @@ class GraphWorkspacePreviewService:
             and asset_context["asset_context_key"] not in defense.supported_asset_context_keys
         ):
             reasons.append("asset_context_unsupported")
-        registry_version = asset_context.get("asset_registry_catalog_version")
-        if registry_version != defense.allocation_policy.asset_registry_catalog_version:
-            reasons.append("asset_registry_version_mismatch")
+        if explicit_selection:
+            raw_supported_groups = defense.input_policy.get(
+                "supported_explicit_selection_groups", []
+            )
+            supported_groups = (
+                raw_supported_groups
+                if isinstance(raw_supported_groups, list)
+                else []
+            )
+            if asset_context.get("selection_group") not in supported_groups:
+                reasons.append("asset_context_unsupported")
         return sorted(set(reasons))
 
     @staticmethod
@@ -1404,6 +1412,19 @@ class GraphWorkspacePreviewService:
             )
         for family_key in aggregation_family_keys:
             aggregation = self._aggregations[family_key]
+            if (
+                aggregation.execution_mode == "deterministic"
+                and v023_factor_count
+                and not v023_signal_count
+            ):
+                blockers.append(
+                    {
+                        "layer": "aggregation",
+                        "object_key": family_key,
+                        "reason_codes": ["deterministic_signal_view_required"],
+                    }
+                )
+                continue
             input_count = (
                 v023_factor_count
                 if aggregation.execution_mode == "supervised" and v023_factor_count
@@ -1584,6 +1605,6 @@ def representative_workspace_service() -> GraphWorkspacePreviewService:
         / "v0.22"
         / "catalogs"
         / "releases"
-        / "catalog_release.v0.22.18.json"
+        / "catalog_release.v0.22.19.json"
     )
     return GraphWorkspacePreviewService.from_manifest(manifest)

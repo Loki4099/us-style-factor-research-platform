@@ -33,6 +33,20 @@ from style_rotation.v022.suite_runtime_planner import (
     load_verified_facts,
 )
 
+
+def test_v023_signal_pin_selects_exact_current_artifact_version() -> None:
+    source = Path("src/style_rotation/v022/suite_runtime_planner.py").read_text(
+        encoding="utf-8"
+    )
+
+    signal_loader = source.split("def _load_v023_signal_materialization(", 1)[1].split(
+        "def _load_runtime_payload_pins(", 1
+    )[0]
+    assert "signal_artifact.version_number=2" in signal_loader
+    assert "signal_artifact_version\"] != 2" in signal_loader
+    assert "ORDER BY binding.created_at DESC" not in signal_loader
+    assert "LIMIT 1" not in signal_loader
+
 HASH_A = "a" * 64
 HASH_B = "b" * 64
 HASH_C = "c" * 64
@@ -40,8 +54,8 @@ HASH_D = "d" * 64
 
 
 def test_runtime_catalog_version_uses_persisted_semantic_identity() -> None:
-    assert semantic_version_number("0.22.18") == RUNTIME_CATALOG_VERSION
-    assert RUNTIME_CATALOG_VERSION == 22019
+    assert semantic_version_number("0.22.19") == RUNTIME_CATALOG_VERSION
+    assert RUNTIME_CATALOG_VERSION == 22020
 
 
 def test_v023_runtime_compares_local_aggregation_axis_keys() -> None:

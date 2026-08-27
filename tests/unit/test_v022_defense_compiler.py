@@ -59,6 +59,7 @@ def _package_row(base: dict[str, Any]) -> dict[str, Any]:
     registry_artifact_id = uuid.uuid4()
     return {
         **base,
+        "input_policy": {"supported_explicit_selection_groups": ["stock", "fund"]},
         "supported_asset_set_count": 1,
         "timing_policy_version_id": uuid.uuid4(),
         "timing_version_fingerprint": "2" * 64,
@@ -105,6 +106,7 @@ def test_composed_release_loads_exact_package_and_policy_identity() -> None:
         package["allocation_policy_version_id"]
     )
     assert specification.supported_frequencies == ("weekly", "monthly")
+    assert specification.supported_explicit_selection_groups == ("stock", "fund")
 
 
 def test_composed_release_rejects_policy_not_in_pinned_release() -> None:

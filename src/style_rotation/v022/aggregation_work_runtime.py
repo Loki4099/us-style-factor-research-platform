@@ -579,17 +579,21 @@ def _v023_verified_aggregation_inputs(
         for session in sorted(decision_dates)
         for asset_id in asset_keys
     )
-    if set(indexed) != set(expected_identities):
+    expected_identity_set = set(expected_identities)
+    unexpected_identities = set(indexed).difference(expected_identity_set)
+    if unexpected_identities:
         raise V022RuntimeDataError(
-            "v023_signal_panel_matrix_incomplete",
-            "Pinned v0.23 Signal panel does not reproduce the frozen decision matrix",
+            "v023_signal_panel_identity_invalid",
+            "Pinned v0.23 Signal panel contains a row outside the frozen decision matrix",
+            details={"unexpected_identity_count": len(unexpected_identities)},
         )
     verified: list[VerifiedAggregationInput] = []
     quantum = Decimal("0.000000000000000001")
     for ordinal, signal_id in enumerate(signal_ids):
         points: list[SignalManifestPoint] = []
         for session, asset_id in expected_identities:
-            raw = indexed[(session, asset_id)][signal_id]
+            row = indexed.get((session, asset_id))
+            raw = row[signal_id] if row is not None else float("nan")
             numeric = float(cast(Any, raw))
             if math.isinf(numeric):
                 raise V022RuntimeDataError(
@@ -613,7 +617,15 @@ def _v023_verified_aggregation_inputs(
                             "value": value,
                         }
                     ),
-                    missing_reason=(None if value is not None else "v023_signal_view_missing"),
+                    missing_reason=(
+                        None
+                        if value is not None
+                        else (
+                            "v023_signal_view_missing"
+                            if row is not None
+                            else "v023_signal_asset_session_absent"
+                        )
+                    ),
                 )
             )
         verified.append(

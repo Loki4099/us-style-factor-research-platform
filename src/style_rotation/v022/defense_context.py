@@ -389,7 +389,7 @@ class DefenseExecutionContextService:
                 text(
                     """
                 SELECT package.*,version.artifact_id AS package_artifact_id,
-                       version.version_fingerprint,
+                       version.version_fingerprint,version.input_policy,
                        package_artifact.artifact_type AS package_artifact_type,
                        package_artifact.status AS package_status,
                        package_artifact.semantic_fingerprint AS package_fingerprint,
@@ -451,12 +451,9 @@ class DefenseExecutionContextService:
             )
             or (
                 base.asset_context.selection_kind == "explicit_security_selection"
-                and (
-                    base.asset_context.selection_group not in {"stock", "fund"}
-                    or row["asset_registry_release_id"]
-                    != base.asset_context.asset_registry_release_id
-                    or row["asset_registry_artifact_id"]
-                    != base.asset_context.asset_registry_artifact_id
+                and base.asset_context.selection_group
+                not in row["input_policy"].get(
+                    "supported_explicit_selection_groups", []
                 )
             )
             or row["package_artifact_type"] != "v022_defense_version"

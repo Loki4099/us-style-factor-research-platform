@@ -23,7 +23,7 @@ def test_native_factor_runtime_resolves_raw_features_from_catalog_release() -> N
         PROJECT_ROOT / "src/style_rotation/v022/representative_pipeline_runtime.py"
     ).read_text(encoding="utf-8")
 
-    assert "workspace.v023_compiled_aggregation_v2_binding" in source
+    assert 'normalized_graph.get("v023_feature_selection")' in source
     assert "component.catalog_release_id=:release" in source
     assert "variant.variant_key IN :raw_feature_keys" in source
     assert 'bindparam("raw_feature_keys", expanding=True)' in source
@@ -38,6 +38,19 @@ def test_native_calculation_context_trigger_uses_catalog_raw_features() -> None:
     assert 'down_revision = "20260826_158_v023_factor_reuse"' in source
     assert "workspace.v023_compiled_aggregation_v2_binding" in source
     assert "workspace.v022_catalog_release_component" in source
+    assert "'adjusted_close','close_raw','volume_raw'" in source
+    assert "native_raw_feature_count<>3" in source
+
+
+def test_every_native_factor_graph_can_bind_catalog_raw_features() -> None:
+    source = (
+        PROJECT_ROOT
+        / "migrations/versions/20260827_167_v023_factor_graph_calc_context.py"
+    ).read_text(encoding="utf-8")
+
+    assert 'down_revision = "20260827_166_v023_p00_candidate"' in source
+    assert "graph.normalized_graph->'v023_feature_selection'" in source
+    assert "jsonb_array_length" in source
     assert "'adjusted_close','close_raw','volume_raw'" in source
     assert "native_raw_feature_count<>3" in source
 

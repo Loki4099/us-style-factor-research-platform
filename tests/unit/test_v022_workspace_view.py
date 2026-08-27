@@ -26,7 +26,7 @@ ROOT = Path(__file__).parents[2]
 MANIFEST = ROOT / "v0.22/catalogs/releases/catalog_release.v0.22.1.json"
 CURRENT_MANIFEST = ROOT / "v0.22/catalogs/releases/catalog_release.v0.22.4.json"
 DEFENSE_MANIFEST = ROOT / "v0.22/catalogs/releases/catalog_release.v0.22.5.json"
-RUNTIME_MANIFEST = ROOT / "v0.22/catalogs/releases/catalog_release.v0.22.18.json"
+RUNTIME_MANIFEST = ROOT / "v0.22/catalogs/releases/catalog_release.v0.22.19.json"
 
 
 def _service() -> GraphWorkspacePreviewService:
@@ -227,7 +227,7 @@ def test_production_workspace_uses_runtime_catalog_without_mutating_old_intent()
     rebased, removals = production.rebase_intent(old_intent)
 
     assert production.catalog_identity() == expected.catalog_identity()
-    assert production.catalog_identity()["catalog_version"] == "0.22.18"
+    assert production.catalog_identity()["catalog_version"] == "0.22.19"
     assert old_intent == frozen_old_intent
     assert rebased == old_intent
     assert all(not removed for removed in removals.values())
@@ -253,6 +253,60 @@ def test_runtime_workspace_accepts_the_p00_research_defense() -> None:
 
     assert preview["defenses"][0]["variant_key"] == "rsp_spy63_p00"
     assert preview["defenses"][0]["selected"] is True
+
+
+def test_p00_accepts_explicit_stock_selection_from_independent_candidate_registry() -> None:
+    service = GraphWorkspacePreviewService.from_manifest(RUNTIME_MANIFEST)
+    preview = service.preview(
+        WorkspacePreviewIntent(
+            explicit_features=(ExplicitFeature("return_continuation__w120", 3),),
+            aggregation_family_keys=("flat_equal_weight_mean",),
+            aggregation_parameter_preset_keys=(
+                ("flat_equal_weight_mean", ("signal_equal_v1",)),
+            ),
+            frequency="weekly",
+            strategy_parameter_preset_keys=(
+                ("cross_section_rank_top_k_parity", ("k2",)),
+            ),
+            defense_keys=("rsp_spy63_p00",),
+        ),
+        asset_context={
+            "selection_kind": "explicit_security_selection",
+            "selection_group": "stock",
+            "asset_context_key": "explicit:stock:test",
+            "asset_registry_catalog_version": "0.22.3",
+            "members": [
+                {"security_key": key, "instrument_type": "stock"}
+                for key in ("aapl", "msft")
+            ],
+        },
+    )
+
+    assert preview["blockers"] == []
+    assert preview["defenses"][0]["compatible"] is True
+
+
+def test_deterministic_v023_factor_requires_a_saved_signal_view() -> None:
+    service = GraphWorkspacePreviewService.from_manifest(RUNTIME_MANIFEST)
+    preview = service.preview(
+        WorkspacePreviewIntent(
+            explicit_features=(),
+            aggregation_family_keys=("single_signal_identity",),
+            frequency="weekly",
+            v023_factor_count=1,
+            v023_signal_count=0,
+        )
+    )
+
+    assert {
+        "layer": "aggregation",
+        "object_key": "single_signal_identity",
+        "reason_codes": ["deterministic_signal_view_required"],
+    } in preview["blockers"]
+    assert not any(
+        "input_count_rejected" in blocker["reason_codes"]
+        for blocker in preview["blockers"]
+    )
 
 
 def _variant(view: dict[str, object], stage: int, key: str) -> dict[str, object]:

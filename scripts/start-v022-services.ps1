@@ -183,6 +183,29 @@ $requiredServices = @(
 if ($EnableResearchGC) { $requiredServices += "gc-worker" }
 if ($EnableProductWorker) { $requiredServices += "product-worker" }
 
+# Fail immediately when another application owns the API port.  Without this
+# check the generic readiness loop waits for its full timeout while polling the
+# unrelated service, which hides the actionable PID/process identity.
+if (-not $records.ContainsKey("api")) {
+    $occupiedListener = Get-NetTCPConnection -LocalAddress "127.0.0.1" `
+        -LocalPort 8000 -State Listen -ErrorAction SilentlyContinue |
+        Select-Object -First 1
+    if ($null -ne $occupiedListener) {
+        $occupiedProcess = Get-Process -Id ([int]$occupiedListener.OwningProcess) `
+            -ErrorAction SilentlyContinue
+        $occupiedName = if ($null -ne $occupiedProcess) {
+            [string]$occupiedProcess.ProcessName
+        } else {
+            "unknown"
+        }
+        throw (
+            "Candidate API port 127.0.0.1:8000 is already owned by PID " +
+            "$($occupiedListener.OwningProcess) ($occupiedName). Stop the conflicting " +
+            "application or container before starting Candidate services."
+        )
+    }
+}
+
 foreach ($name in $requiredServices) {
     if (-not $records.ContainsKey($name)) {
         $arguments = @(

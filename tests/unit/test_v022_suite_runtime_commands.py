@@ -175,6 +175,8 @@ def test_default_evaluation_cohort_requires_exact_rankable_frequency_match() -> 
     assert "v022_dataset_gate_assessment" in connection.sql
     assert "runtime_artifact.status='published'" in connection.sql
     assert "gate_artifact.status='published'" in connection.sql
+    assert "registry_gate.depends_on_artifact_id IS NOT NULL" in connection.sql
+    assert "registry_runtime" not in connection.sql
     assert "ORDER BY" not in connection.sql
 
 
@@ -249,6 +251,8 @@ def test_new_suite_binding_fails_closed_without_exact_runtime_and_gate() -> None
     assert "suite.research_suite_id=:suite" in admission_sql
     assert "risk_input.dataset_publication_id" in admission_sql
     assert "context.asset_context_class='etf'" in admission_sql
+    assert "registry_gate.depends_on_artifact_id IS NOT NULL" in admission_sql
+    assert "registry_runtime" not in admission_sql
 
 
 class _EvaluationIdentityConnection:

@@ -81,6 +81,8 @@ def test_launch_batch_requires_exact_published_runtime_and_gate() -> None:
     assert "sp500_free_research_2007_2026_" not in connection.sql
     assert "risk_input.dataset_publication_id" in connection.sql
     assert "context.asset_context_class='etf'" in connection.sql
+    assert "registry_gate.depends_on_artifact_id IS NOT NULL" in connection.sql
+    assert "registry_runtime" not in connection.sql
 
 
 def test_launch_batch_cannot_fall_back_to_a_stock_cohort_for_etf_context() -> None:

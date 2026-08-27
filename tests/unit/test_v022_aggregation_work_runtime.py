@@ -86,6 +86,41 @@ def test_v023_signal_panel_projects_frozen_matrix_and_q18_values() -> None:
     assert inputs[0].points[-1].known_at == known_at[second_date]
 
 
+def test_v023_signal_panel_expands_legitimate_absent_asset_sessions() -> None:
+    signal_id = "signal.test"
+    panel = pd.DataFrame(
+        [
+            {
+                "session_date": pd.Timestamp(DECISION_DATE),
+                "asset_id": str(ASSETS[0][0]),
+                signal_id: 0.25,
+            },
+            {
+                "session_date": pd.Timestamp(DECISION_DATE),
+                "asset_id": str(ASSETS[1][0]),
+                signal_id: -0.5,
+            },
+        ]
+    )
+
+    inputs = _v023_verified_aggregation_inputs(
+        panel,
+        signal_artifact_id=uuid.uuid4(),
+        cache_key="e" * 64,
+        expected_signal_count=1,
+        asset_keys=dict(ASSETS),
+        decision_dates=frozenset({DECISION_DATE}),
+        known_at_by_date={DECISION_DATE: KNOWN_AT},
+    )
+
+    assert [point.signal_value for point in inputs[0].points] == [
+        Decimal("0.250000000000000000"),
+        Decimal("-0.500000000000000000"),
+        None,
+    ]
+    assert inputs[0].points[-1].missing_reason == "v023_signal_asset_session_absent"
+
+
 def test_manifest_projection_allows_pruning_to_intersecting_years() -> None:
     partitions = (
         {

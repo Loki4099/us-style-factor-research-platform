@@ -149,7 +149,11 @@ class SuiteRuntimeWorker:
                 )
                 legacy_materialized = None
                 v023_raw_payloads = None
-                if v023_aggregation_v2_routed:
+                # Every native v0.23 Graph ultimately executes a Portfolio
+                # Cell, which requires the same frozen back-adjusted market
+                # proof even when its Aggregation is deterministic rather than
+                # supervised Aggregation v2.
+                if v023_materialized is not None:
                     v023_raw_payloads = publish_frozen_market_raw_payloads(
                         engine,
                         object_store=object_store,

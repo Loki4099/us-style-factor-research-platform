@@ -27,6 +27,7 @@ from style_rotation.v022.suite_typed_work_runtime import (
     PortfolioMarketInputRequest,
     PortfolioMarketInputs,
     RepresentativePortfolioMarketInputLoader,
+    _opening_asset_ids_by_decision,
     _restrict_cohort_selectability_to_graph,
     build_defense_payload,
     build_fixed20_defense_payload,
@@ -499,6 +500,11 @@ def test_p00_weekly_overlay_carries_monthly_rank_without_reranking() -> None:
     )
     assert merged[1].risk_budget == D("0.5")
     assert merged[1].reserve_target_weight == D("0.5")
+    openings = _opening_asset_ids_by_decision(merged)
+    assert openings[date(2025, 1, 3)] == frozenset(
+        item.asset_id for item in merged[0].net_asset_weights
+    )
+    assert openings[date(2025, 1, 10)] == frozenset()
 
 
 def test_ma200_loader_reads_exact_defense_context_dataset_and_calendar() -> None:

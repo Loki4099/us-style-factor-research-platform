@@ -4534,7 +4534,8 @@ def _load_dataset_snapshot_context(
                     """
                 SELECT context.compiled_research_graph_id,
                        context.artifact_id AS execution_data_context_artifact_id,
-                       graph.catalog_release_id,input.dataset_publication_id,
+                       graph.catalog_release_id,graph.normalized_graph,
+                       input.dataset_publication_id,
                        input.dataset_artifact_id,input.calendar_version_id,
                        calendar.artifact_id AS calendar_artifact_id,
                        input.coverage_start,input.coverage_end,
@@ -4783,7 +4784,12 @@ def _load_dataset_snapshot_context(
                 tuple[Mapping[str, object], ...], tuple(security_identifier_rows)
             ),
         )
-        native_v023_aggregation = False
+        normalized_graph = header["normalized_graph"]
+        native_v023_factor_graph = (
+            isinstance(normalized_graph, Mapping)
+            and isinstance(normalized_graph.get("v023_feature_selection"), Mapping)
+            and bool(normalized_graph["v023_feature_selection"].get("ordered_definition_ids"))
+        )
         feature_rows = (
             connection.execute(
                 text(
@@ -4821,22 +4827,13 @@ def _load_dataset_snapshot_context(
             .mappings()
             .all()
         )
-        if not feature_rows:
-            native_v023_aggregation = bool(connection.scalar(
-                text(
-                    "SELECT EXISTS (SELECT 1 FROM "
-                    "workspace.v023_compiled_aggregation_v2_binding "
-                    "WHERE compiled_research_graph_id=:graph)"
-                ),
-                {"graph": header["compiled_research_graph_id"]},
-            ))
-            if native_v023_aggregation:
-                # Native v0.23 Factor graphs intentionally have no legacy
-                # compiled_feature_occurrence rows.  Aggregation v2 still needs
-                # the frozen market-price payloads for targets and portfolio
-                # evaluation, so resolve the canonical Raw Feature Versions
-                # directly from the exact Catalog Release pinned by the Graph.
-                feature_rows = (
+        if not feature_rows and native_v023_factor_graph:
+            # Native v0.23 Factor graphs intentionally have no legacy
+            # compiled_feature_occurrence rows.  Their deterministic and
+            # supervised paths both need frozen market-price payloads for
+            # targets and portfolio evaluation, so resolve the canonical Raw
+            # Feature Versions from the exact Catalog Release pinned by the Graph.
+            feature_rows = (
                     connection.execute(
                         text(
                             """
@@ -4870,14 +4867,14 @@ def _load_dataset_snapshot_context(
                     )
                     .mappings()
                     .all()
-                )
+            )
         raw_feature_keys = {row["variant_key"] for row in feature_rows}
         if (
             not raw_feature_keys
             or not raw_feature_keys.issubset(RAW_FEATURE_KEYS)
             or len(raw_feature_keys) != len(feature_rows)
             or (
-                native_v023_aggregation
+                native_v023_factor_graph
                 and raw_feature_keys != set(RAW_FEATURE_KEYS)
             )
             or any(

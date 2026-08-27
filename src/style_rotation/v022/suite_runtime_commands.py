@@ -1086,11 +1086,6 @@ def _default_evaluation_cohort(
                    cohort.evaluation_cohort_version_id
               JOIN lineage.artifact runtime_artifact
                 ON runtime_artifact.artifact_id=runtime.artifact_id
-              LEFT JOIN lineage.artifact_dependency registry_runtime
-                ON registry_runtime.artifact_id=
-                   (context.asset_context_document->>'asset_registry_artifact_id')::uuid
-               AND registry_runtime.depends_on_artifact_id=runtime.artifact_id
-               AND registry_runtime.role=graph.frequency || '_runtime'
               JOIN data.v022_dataset_gate_assessment gate
                 ON gate.dataset_gate_assessment_id=
                    runtime.dataset_gate_assessment_id
@@ -1114,8 +1109,7 @@ def _default_evaluation_cohort(
                    cohort.security_market_quality_report_id
                AND gate.calendar_version_id=cohort.calendar_version_id
                AND (
-                 (registry_runtime.depends_on_artifact_id IS NOT NULL
-                  AND registry_gate.depends_on_artifact_id IS NOT NULL)
+                 registry_gate.depends_on_artifact_id IS NOT NULL
                  OR EXISTS (
                    SELECT 1
                      FROM data.v023_dataset_channel_activation activation
@@ -1262,11 +1256,6 @@ def _bind_evaluation_cohort(
                 ON runtime.evaluation_cohort_version_id=cohort.evaluation_cohort_version_id
               JOIN lineage.artifact runtime_artifact
                 ON runtime_artifact.artifact_id=runtime.artifact_id
-              LEFT JOIN lineage.artifact_dependency registry_runtime
-                ON registry_runtime.artifact_id=
-                   (context.asset_context_document->>'asset_registry_artifact_id')::uuid
-               AND registry_runtime.depends_on_artifact_id=runtime.artifact_id
-               AND registry_runtime.role=graph.frequency || '_runtime'
               JOIN data.v022_dataset_gate_assessment gate
                 ON gate.dataset_gate_assessment_id=runtime.dataset_gate_assessment_id
               JOIN lineage.artifact gate_artifact
@@ -1288,8 +1277,7 @@ def _bind_evaluation_cohort(
                    cohort.security_market_quality_report_id
                AND gate.calendar_version_id=cohort.calendar_version_id
                AND (
-                 (registry_runtime.depends_on_artifact_id IS NOT NULL
-                  AND registry_gate.depends_on_artifact_id IS NOT NULL)
+                 registry_gate.depends_on_artifact_id IS NOT NULL
                  OR EXISTS (
                    SELECT 1
                      FROM data.v023_dataset_channel_activation activation

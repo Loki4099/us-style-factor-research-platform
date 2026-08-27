@@ -29,6 +29,7 @@ from style_rotation.v023.graph_factor_materialization import _combine_axis_mater
 from style_rotation.v023.market_input_adapter import MarketInputBatch
 from style_rotation.v023.signal_view_materialization import (
     SignalViewMaterializationService,
+    _signal_materialization_dependencies,
     load_verified_signal_panel,
 )
 from style_rotation.v023.signal_views import (
@@ -171,6 +172,22 @@ def test_materializer_projects_selected_outputs_partitions_and_reuses(tmp_path) 
         signal.signal_view_id,
     )
     assert len(verified_signal_panel) == first_signals.row_count
+
+
+def test_signal_materialization_lineage_is_reusable_across_frequency_graphs() -> None:
+    factor_artifact_id = UUID(int=20)
+    view_artifact_ids = (UUID(int=21), UUID(int=22))
+
+    dependencies = _signal_materialization_dependencies(
+        factor_materialization_artifact_id=factor_artifact_id,
+        signal_view_artifact_ids=view_artifact_ids,
+    )
+
+    assert [(item.artifact_id, item.role, item.ordinal) for item in dependencies] == [
+        (factor_artifact_id, "factor_materialization", 0),
+        (view_artifact_ids[0], "compiled_signal_view", 0),
+        (view_artifact_ids[1], "compiled_signal_view", 1),
+    ]
 
 
 def test_warm_terminal_cache_computes_only_missing_probe_closure(tmp_path) -> None:

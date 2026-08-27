@@ -21,7 +21,7 @@ from style_rotation.v023.aggregation_v2 import CompiledAggregationV2
 
 CONTRACT_VERSION = "v0.22.0"
 TYPED_WORK_RUNTIME_VERSION = "v022-typed-work-runtime-2"
-RUNTIME_CATALOG_VERSION = semantic_version_number("0.22.18")
+RUNTIME_CATALOG_VERSION = semantic_version_number("0.22.19")
 PROCESSING_RUNTIME_EXECUTOR_VERSION = "v022-first-slice-runtime-24"
 PROCESSING_RUNTIME_ENVIRONMENT_FINGERPRINT = sha256_hexdigest(
     {
@@ -1362,6 +1362,7 @@ def _load_v023_signal_materialization(
                    binding.signal_count,binding.effective_start,
                    signal_artifact.artifact_type AS signal_artifact_type,
                    signal_artifact.artifact_key AS signal_artifact_key,
+                   signal_artifact.version_number AS signal_artifact_version,
                    signal_artifact.status AS signal_artifact_status,
                    factor_artifact.status AS factor_artifact_status
               FROM workspace.v023_graph_signal_materialization_binding binding
@@ -1372,6 +1373,7 @@ def _load_v023_signal_materialization(
              WHERE binding.compiled_research_graph_id=:graph
                AND binding.requested_start=:requested_start
                AND binding.evaluation_end=:evaluation_end
+               AND signal_artifact.version_number=2
             """
             ),
             {
@@ -1386,12 +1388,13 @@ def _load_v023_signal_materialization(
     if len(rows) != 1:
         _fail(
             "v023_signal_materialization_not_unique",
-            "Suite requires exactly one Signal materialization for its Graph and range",
+            "Suite requires exactly one current Signal materialization for its Graph and range",
             match_count=len(rows),
         )
     row = rows[0]
     if (
         row["signal_artifact_type"] != "v023_signal_view_materialization"
+        or row["signal_artifact_version"] != 2
         or row["signal_artifact_key"] != row["cache_key"]
         or row["signal_artifact_status"] != "published"
         or row["factor_artifact_status"] != "published"

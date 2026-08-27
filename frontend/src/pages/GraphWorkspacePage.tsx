@@ -1053,6 +1053,10 @@ const blockerCopy: Record<string, { zh: [string, string, string]; en: [string, s
     zh: ["信号数量不符合聚合器要求", "当前聚合器接受的输入数量范围与已选最终信号不一致。", "继续编译会产生定义不完整或不可执行的聚合实例。"],
     en: ["Signal count is outside the aggregator range", "The selected final-signal count does not meet this aggregator's bounds.", "Compiling would create an incomplete or non-executable aggregation instance."],
   },
+  deterministic_signal_view_required: {
+    zh: ["还没有保存单信号输入视图", "系统已按当前唯一因子预填 CSRank 与“越高越强”；请检查方向并保存后再编译。", "确定性聚合必须冻结尺度和经济方向，不能直接猜测 Factor 的聚合语义。"],
+    en: ["No deterministic input view saved", "The sole Factor is prefilled with CSRank and higher-is-stronger; review its direction and save the view.", "A deterministic aggregation must freeze scale and economic direction instead of inferring Factor semantics."],
+  },
   payload_contract_incompatible: {
     zh: ["部分输入不是可聚合的最终信号", "受影响项目的输出契约与当前聚合器不一致，请更换最终信号或聚合器。", "不兼容的数据不能被静默转换，否则会改变研究含义。"],
     en: ["Some inputs are not aggregation-ready signals", "Affected outputs do not match this aggregator's input contract; change the signals or aggregator.", "Incompatible data cannot be silently converted without changing research meaning."],

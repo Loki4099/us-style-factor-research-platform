@@ -1691,6 +1691,7 @@ def _validate_portfolio_cohort_mask(
         )
 
     positive_by_execution: dict[date, frozenset[uuid.UUID]] = {}
+    opening_by_decision = _opening_asset_ids_by_decision(targets)
     for target in targets:
         index = session_index.get(target.decision_date)
         if index is None or index + 1 >= len(sessions):
@@ -1709,10 +1710,16 @@ def _validate_portfolio_cohort_mask(
                 continue
             decision_state = state(weight.asset_id, target.decision_date)
             execution_state = state(weight.asset_id, execution_date)
-            if decision_state is None or decision_state["is_selectable"] is not True:
+            if (
+                weight.asset_id in opening_by_decision[target.decision_date]
+                and (
+                    decision_state is None
+                    or decision_state["is_selectable"] is not True
+                )
+            ):
                 raise V022RuntimeDataError(
                     "cohort_target_not_selectable",
-                    "A positive Portfolio target is outside the frozen selectable mask",
+                    "A newly opened Portfolio target is outside the frozen selectable mask",
                     details={
                         "asset_id": str(weight.asset_id),
                         "decision_date": target.decision_date.isoformat(),
@@ -1799,6 +1806,27 @@ def _validate_portfolio_cohort_mask(
         ),
         tuple(applied_settlements),
     )
+
+
+def _opening_asset_ids_by_decision(
+    targets: Sequence[MergedPortfolioTarget],
+) -> dict[date, frozenset[uuid.UUID]]:
+    """Distinguish new names from P00 overlay events carrying existing holdings."""
+
+    result: dict[date, frozenset[uuid.UUID]] = {}
+    current: frozenset[uuid.UUID] = frozenset()
+    for target in targets:
+        if target.decision_date in result:
+            raise V022RuntimeContractError(
+                "portfolio_target_decision_duplicate",
+                "Portfolio targets require one canonical row per decision date",
+            )
+        positive = frozenset(
+            item.asset_id for item in target.net_asset_weights if item.target_weight > 0
+        )
+        result[target.decision_date] = positive.difference(current)
+        current = positive
+    return result
 
 
 def _runtime_settlement_leg(

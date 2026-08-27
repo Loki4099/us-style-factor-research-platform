@@ -65,7 +65,12 @@ class SignalViewMaterializationService:
         )
         requested_start = date.fromisoformat(str(factor_manifest["evaluation_start"]))
         cache_document = {
-            "schema_version": "v0.23.signal_view_materialization.v1",
+            # v3 makes the content identity explicitly Graph-independent.  The
+            # same immutable daily Signal panel can therefore be bound to the
+            # weekly and monthly Graphs without publishing conflicting lineage.
+            # The cache generation is distinct from the short-lived v2 draft,
+            # which still carried an artifact-v1 binding in development stores.
+            "schema_version": "v0.23.signal_view_materialization.v3",
             "factor_materialization_cache_key": factor_materialization.cache_key,
             "ordered_definition_ids": ordered_definition_ids,
             "signal_view_ids": signal_ids,
@@ -160,13 +165,15 @@ def publish_graph_signal_materialization(
     result: SignalViewMaterializationResult,
 ) -> uuid.UUID:
     with engine.connect() as connection:
-        graph = connection.execute(
+        graph_exists = connection.execute(
             text(
-                "SELECT artifact_id FROM workspace.compiled_research_graph "
-                "WHERE compiled_research_graph_id=:graph"
+                "SELECT 1 FROM workspace.compiled_research_graph graph "
+                "JOIN lineage.artifact artifact ON artifact.artifact_id=graph.artifact_id "
+                "WHERE graph.compiled_research_graph_id=:graph "
+                "AND artifact.status='published'"
             ),
             {"graph": compiled_research_graph_id},
-        ).scalar_one()
+        ).scalar_one_or_none()
         views = tuple(
             connection.execute(
                 text(
@@ -182,27 +189,21 @@ def publish_graph_signal_materialization(
             ).scalars()
         )
     manifest = json.loads(result.manifest_path.read_text(encoding="utf-8"))
+    if graph_exists is None:
+        raise ValueError("Signal materialization requires a published compiled Graph")
     if len(views) != result.signal_count:
         raise ValueError("Signal materialization lineage does not match the compiled Graph")
-    dependencies = [
-        DependencyInput(graph, "compiled_research_graph", 0),
-        DependencyInput(
-            factor_materialization_artifact_id,
-            "factor_materialization",
-            0,
-        ),
-    ]
-    dependencies.extend(
-        DependencyInput(artifact_id, "compiled_signal_view", ordinal)
-        for ordinal, artifact_id in enumerate(views)
+    dependencies = _signal_materialization_dependencies(
+        factor_materialization_artifact_id=factor_materialization_artifact_id,
+        signal_view_artifact_ids=views,
     )
     publication = ArtifactService(engine).publish(
         artifact_type="v023_signal_view_materialization",
         artifact_key=result.cache_key,
-        version_number=1,
+        version_number=2,
         semantic_payload=manifest,
         content_payload=manifest,
-        dependencies=tuple(dependencies),
+        dependencies=dependencies,
         reason="publish verified v0.23 Signal View materialization",
         deterministic_artifact_id=True,
     )
@@ -256,6 +257,26 @@ def publish_graph_signal_materialization(
         }:
             raise ValueError("Graph Signal materialization binding identity collision")
     return publication.artifact_id
+
+
+def _signal_materialization_dependencies(
+    *,
+    factor_materialization_artifact_id: uuid.UUID,
+    signal_view_artifact_ids: tuple[uuid.UUID, ...],
+) -> tuple[DependencyInput, ...]:
+    """Return content lineage only; Graph ownership belongs to the binding row."""
+
+    return (
+        DependencyInput(
+            factor_materialization_artifact_id,
+            "factor_materialization",
+            0,
+        ),
+        *(
+            DependencyInput(artifact_id, "compiled_signal_view", ordinal)
+            for ordinal, artifact_id in enumerate(signal_view_artifact_ids)
+        ),
+    )
 
 
 def load_verified_signal_panel(*, cache_root: Path, cache_key: str) -> pd.DataFrame:

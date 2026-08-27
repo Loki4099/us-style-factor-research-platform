@@ -40,17 +40,18 @@ export function V023SignalViewPanel({
   const factorIds = useMemo(() => selection.ordered_definition_ids.filter((definitionId) => (
     !contextIds.has(definitionId) && !definitionId.startsWith("context.")
   )), [contextIds, selection.ordered_definition_ids]);
-  const [drafts, setDrafts] = useState<SignalViewDraft[]>(() => fromSaved(saved));
+  const [drafts, setDrafts] = useState<SignalViewDraft[]>(() => initialDrafts(saved, factorIds));
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const hydrated = useRef("");
   const savedKey = saved.map((item) => item.signal_fingerprint).join(":") || "none";
+  const hydrationKey = `${savedKey}:${factorIds.join(":")}`;
   useEffect(() => {
-    if (hydrated.current === savedKey) return;
-    hydrated.current = savedKey;
-    setDrafts(fromSaved(saved));
+    if (hydrated.current === hydrationKey) return;
+    hydrated.current = hydrationKey;
+    setDrafts(initialDrafts(saved, factorIds));
     setMessage(null);
-  }, [saved, savedKey]);
+  }, [factorIds, hydrationKey, saved]);
   const duplicateViews = new Set(drafts.map((item) => (
     `${item.definitionId}:${item.normalization}:${item.direction}`
   ))).size !== drafts.length;
@@ -139,4 +140,18 @@ function fromSaved(saved: SavedV023SignalView[]): SignalViewDraft[] {
       direction: (rankDirection * signedDirection) as 1 | -1,
     };
   });
+}
+
+function initialDrafts(
+  saved: SavedV023SignalView[],
+  factorIds: string[],
+): SignalViewDraft[] {
+  const persisted = fromSaved(saved);
+  if (persisted.length || factorIds.length !== 1) return persisted;
+  return [{
+    key: crypto.randomUUID(),
+    definitionId: factorIds[0],
+    normalization: "cs_rank",
+    direction: 1,
+  }];
 }

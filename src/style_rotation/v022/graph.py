@@ -269,6 +269,7 @@ class DefenseSpec:
     allocation_policy_version_fingerprint: str
     supported_frequencies: tuple[str, ...]
     supported_asset_contexts: tuple[DefenseAssetContextSpec, ...]
+    supported_explicit_selection_groups: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -476,6 +477,15 @@ def compile_intent(
             and specification.execution_mode == "supervised"
             else len(intent.v023_signal_views)
         )
+        if (
+            intent.v023_feature_selection is not None
+            and specification.execution_mode == "deterministic"
+            and not intent.v023_signal_views
+        ):
+            raise ValueError(
+                "deterministic_signal_view_required: deterministic aggregation "
+                "requires one or more explicit Signal Views"
+            )
         input_count = (
             v023_input_count
             if intent.v023_feature_selection is not None
@@ -654,9 +664,8 @@ def compile_intent(
                                 "asset_context_required: composed Defense requires "
                                 "a frozen Asset Context snapshot"
                             )
-                        if not any(
-                            _defense_supports_asset_context(item, asset_context_snapshot)
-                            for item in defense.supported_asset_contexts
+                        if not _defense_supports_asset_context(
+                            defense, asset_context_snapshot
                         ):
                             raise ValueError(
                                 f"Defense {defense_key} rejects the exact frozen "
@@ -987,22 +996,20 @@ def strategy_branch_identity_document(branch: StrategyBranch) -> dict[str, objec
 
 
 def _defense_supports_asset_context(
-    supported: DefenseAssetContextSpec,
+    defense: DefenseSpec,
     snapshot: AssetContextSnapshot,
 ) -> bool:
     if snapshot.selection_kind == "explicit_security_selection":
         return (
             snapshot.selection_group in {"stock", "fund"}
-            and supported.asset_registry_release_id
-            == str(snapshot.asset_registry_release_id)
-            and supported.asset_registry_artifact_id
-            == str(snapshot.asset_registry_artifact_id)
+            and snapshot.selection_group in defense.supported_explicit_selection_groups
         )
-    return (
+    return any(
         supported.asset_context_key == snapshot.asset_context_key
         and supported.asset_registry_release_id == str(snapshot.asset_registry_release_id)
         and supported.asset_registry_artifact_id == str(snapshot.asset_registry_artifact_id)
         and supported.asset_set_definition_id == str(snapshot.asset_set_definition_id)
+        for supported in defense.supported_asset_contexts
     )
 
 

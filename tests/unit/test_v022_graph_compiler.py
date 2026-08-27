@@ -198,7 +198,7 @@ def test_v023_factor_selection_is_part_of_compiled_graph_identity() -> None:
             transforms=(CrossSectionalRankStep(direction=1),),
         )
     )
-    with pytest.raises(ValueError, match="rejects 0 inputs"):
+    with pytest.raises(ValueError, match="deterministic_signal_view_required"):
         compile_intent(_intent(v023_feature_selection=selection), catalog)
 
     with_signal = compile_intent(
@@ -690,6 +690,55 @@ def test_composed_defense_freezes_policy_identity_and_exact_asset_context() -> N
             catalog,
             asset_context_snapshot=context,
         )
+
+
+def test_composed_p00_keeps_candidate_registry_independent_for_explicit_stocks() -> None:
+    catalog = _catalog()
+    catalog.defense_versions["p00"] = DefenseSpec(
+        str(uuid.uuid4()),
+        "4" * 64,
+        str(uuid.uuid4()),
+        "5" * 64,
+        str(uuid.uuid4()),
+        "6" * 64,
+        ("daily",),
+        (),
+        ("stock", "fund"),
+    )
+    context = AssetContextSnapshot.model_validate(
+        {
+            "contract_version": "v0.22.0",
+            "selection_kind": "explicit_security_selection",
+            "asset_context_key": "explicit_stock_test",
+            "asset_registry_release_id": str(uuid.uuid4()),
+            "asset_registry_artifact_id": str(uuid.uuid4()),
+            "asset_registry_catalog_version": "0.22.3",
+            "explicit_asset_selection_id": str(uuid.uuid4()),
+            "explicit_asset_selection_artifact_id": str(uuid.uuid4()),
+            "selection_group": "stock",
+            "members": [
+                {
+                    "ordinal": ordinal,
+                    "security_id": str(uuid.uuid4()),
+                    "security_key": key,
+                    "instrument_type": "stock",
+                }
+                for ordinal, key in enumerate(("aapl", "msft"))
+            ],
+        }
+    )
+    fingerprint = sha256_hexdigest(context.model_dump(mode="json"))
+
+    result = compile_intent(
+        _intent(
+            asset_context_fingerprint=fingerprint,
+            defense_keys=("p00",),
+        ),
+        catalog,
+        asset_context_snapshot=context,
+    )
+
+    assert result.branches[0].defense_key == "p00"
 
 
 def test_minimal_deterministic_aggregation_and_execution_identity() -> None:

@@ -1619,7 +1619,7 @@ def _load_defenses(
         text(
             """
             SELECT variant.variant_key,version.defense_version_id,
-                   version.version_fingerprint,
+                   version.version_fingerprint,version.input_policy,
                    package.supported_asset_set_count,
                    timing.timing_policy_version_id,
                    timing.version_fingerprint AS timing_version_fingerprint,
@@ -1752,6 +1752,7 @@ def _load_defenses(
                     "allocation_policy_version_id",
                     "allocation_version_fingerprint",
                     "supported_asset_set_count",
+                    "input_policy",
                 )
             ):
                 raise ValueError(
@@ -1795,6 +1796,11 @@ def _load_defenses(
             cast(str, first["allocation_version_fingerprint"]),
             frequencies,
             tuple(supported_contexts),
+            tuple(
+                cast(list[str], cast(dict[str, object], first["input_policy"]).get(
+                    "supported_explicit_selection_groups", []
+                ))
+            ),
         )
     return result
 

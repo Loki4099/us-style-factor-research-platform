@@ -154,6 +154,78 @@ def test_none_defense_creates_no_context_or_artifact() -> None:
     assert service.publish(uuid.uuid4(), None) is None
 
 
+def test_p00_package_does_not_conflate_explicit_candidate_and_reserve_registries() -> None:
+    candidate_registry_id = uuid.uuid4()
+    candidate_registry_artifact = uuid.uuid4()
+    context = AssetContextSnapshot.model_validate(
+        {
+            "contract_version": "v0.22.0",
+            "selection_kind": "explicit_security_selection",
+            "asset_context_key": "explicit_stock_test",
+            "asset_registry_release_id": str(candidate_registry_id),
+            "asset_registry_artifact_id": str(candidate_registry_artifact),
+            "asset_registry_catalog_version": "0.22.3",
+            "explicit_asset_selection_id": str(uuid.uuid4()),
+            "explicit_asset_selection_artifact_id": str(uuid.uuid4()),
+            "selection_group": "stock",
+            "members": [
+                {
+                    "ordinal": 0,
+                    "security_id": str(uuid.uuid4()),
+                    "security_key": "aapl",
+                    "instrument_type": "stock",
+                }
+            ],
+        }
+    )
+    base = _BaseContext(
+        uuid.uuid4(),
+        _identity(),
+        "b" * 64,
+        date(2020, 1, 2),
+        date(2020, 12, 31),
+        context,
+    )
+    defense_id = uuid.uuid4()
+    reserve_registry_id = uuid.uuid4()
+    reserve_registry_artifact = uuid.uuid4()
+    row = {
+        "package_artifact_id": uuid.uuid4(),
+        "package_artifact_type": "v022_defense_version",
+        "package_status": "published",
+        "package_fingerprint": "1" * 64,
+        "version_fingerprint": "2" * 64,
+        "input_policy": {"supported_explicit_selection_groups": ["stock", "fund"]},
+        "timing_policy_version_id": uuid.uuid4(),
+        "timing_policy_artifact_id": uuid.uuid4(),
+        "timing_fingerprint": "3" * 64,
+        "timing_status": "published",
+        "timing_rule": {"rule_type": "rsp_spy63_p00_exposure"},
+        "allocation_policy_version_id": uuid.uuid4(),
+        "allocation_policy_artifact_id": uuid.uuid4(),
+        "allocation_fingerprint": "4" * 64,
+        "allocation_status": "published",
+        "asset_registry_release_id": reserve_registry_id,
+        "asset_registry_artifact_id": reserve_registry_artifact,
+        "registry_fingerprint": "5" * 64,
+        "registry_status": "published",
+        "allocation_asset_set_definition_id": uuid.uuid4(),
+        "reserve_return_model_version_id": uuid.uuid4(),
+        "reserve_return_model_artifact_id": uuid.uuid4(),
+        "reserve_fingerprint": "6" * 64,
+        "reserve_status": "published",
+        "supported_asset_set_definition_id": None,
+    }
+    connection = _CaptureConnection([_Rows([row])])
+
+    package = DefenseExecutionContextService._package(
+        cast(Connection, connection), defense_id, base
+    )
+
+    assert package.registry.artifact_id == reserve_registry_artifact
+    assert package.registry.artifact_id != candidate_registry_artifact
+
+
 def test_existing_context_replay_precedes_dataset_resolution(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
