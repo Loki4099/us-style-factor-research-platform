@@ -11,6 +11,7 @@ from style_rotation.v022.payload_runtime import LocalPayloadObjectStore
 from style_rotation.v022.research_round_gc import (
     TERMINAL_GRAPH_WORK_STATUSES,
     _count_nonterminal_graph_work,
+    _finalize_expired_released_graph_work,
 )
 
 
@@ -131,6 +132,31 @@ def test_gc_nonterminal_query_passes_the_complete_terminal_status_set() -> None:
         "terminal_statuses": TERMINAL_GRAPH_WORK_STATUSES,
     }
     assert "work.status NOT IN" in str(connection.observed_statement)
+
+
+def test_gc_finalizes_only_expired_released_running_work() -> None:
+    round_id = uuid.uuid4()
+
+    class _Result:
+        rowcount = 3
+
+    class _Connection:
+        observed_statement: Any = None
+        observed_parameters: dict[str, Any] | None = None
+
+        def execute(self, statement: Any, parameters: dict[str, Any]) -> _Result:
+            self.observed_statement = statement
+            self.observed_parameters = parameters
+            return _Result()
+
+    connection = _Connection()
+    assert _finalize_expired_released_graph_work(connection, round_id) == 3  # type: ignore[arg-type]
+    assert connection.observed_parameters == {"round": round_id}
+    statement = str(connection.observed_statement)
+    assert "work.status='running'" in statement
+    assert "work.cancel_requested_at IS NOT NULL" in statement
+    assert "work.lease_expires_at<=now()" in statement
+    assert "active_consumer.released_at IS NULL" in statement
 
 
 def test_gc_forever_retries_the_known_terminal_work_wait(

@@ -39,6 +39,55 @@ _NONTERMINAL_GRAPH_WORK_COUNT = text(
 ).bindparams(bindparam("terminal_statuses", expanding=True))
 
 
+_FINALIZE_EXPIRED_RELEASED_GRAPH_WORK = text(
+    """
+    UPDATE workspace.v022_graph_work_item work
+       SET status='cancelled',
+           lease_owner=NULL,
+           lease_expires_at=NULL,
+           failure_details=coalesce(
+             work.failure_details,
+             jsonb_build_object('reason','released_work_lease_expired')
+           ),
+           updated_at=now()
+     WHERE work.status='running'
+       AND work.cancel_requested_at IS NOT NULL
+       AND work.lease_expires_at<=now()
+       AND EXISTS (
+         SELECT 1
+           FROM experiment.v022_suite_launch_batch_round batch_round
+           JOIN experiment.v022_suite_launch_batch_child child
+             ON child.suite_launch_batch_id=batch_round.suite_launch_batch_id
+           JOIN experiment.v022_research_suite_graph_run_binding suite_run
+             ON suite_run.research_suite_id=child.research_suite_id
+           JOIN workspace.v022_graph_work_consumer round_consumer
+             ON round_consumer.graph_run_id=suite_run.graph_run_id
+          WHERE batch_round.research_round_id=:round
+            AND round_consumer.graph_work_item_id=work.graph_work_item_id
+       )
+       AND NOT EXISTS (
+         SELECT 1
+           FROM workspace.v022_graph_work_consumer active_consumer
+          WHERE active_consumer.graph_work_item_id=work.graph_work_item_id
+            AND active_consumer.released_at IS NULL
+       )
+    """
+)
+
+
+def _finalize_expired_released_graph_work(
+    connection: Connection,
+    round_id: uuid.UUID,
+) -> int:
+    """Fence and cancel abandoned work only after its lease and consumers are gone."""
+
+    result = connection.execute(
+        _FINALIZE_EXPIRED_RELEASED_GRAPH_WORK,
+        {"round": round_id},
+    )
+    return int(result.rowcount or 0)
+
+
 def _count_nonterminal_graph_work(connection: Connection, round_id: uuid.UUID) -> int:
     return int(
         connection.scalar(
@@ -89,7 +138,7 @@ class ResearchRoundGCService:
         self._object_store = object_store
 
     def plan(self, round_id: uuid.UUID) -> ResearchRoundGCPlan:
-        with self._engine.connect() as connection:
+        with self._engine.begin() as connection:
             round_row = (
                 connection.execute(
                     text(
@@ -108,6 +157,7 @@ class ResearchRoundGCService:
                 raise ValueError("research_round_not_closed_for_gc")
             if round_row["reset_idempotency_key"] is None:
                 raise ValueError("research_round_reset_identity_missing")
+            _finalize_expired_released_graph_work(connection, round_id)
             nonterminal_count = _count_nonterminal_graph_work(connection, round_id)
             if nonterminal_count:
                 raise ValueError("research_round_gc_waiting_for_terminal_work")
