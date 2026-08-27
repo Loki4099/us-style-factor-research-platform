@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from style_rotation.data.consumer.runtime_guard import validate_exact20_runtime_binding
 from style_rotation.v023.etf_exact20_environment import (
     DATASET_KEY,
     MONTHLY_COHORT_KEY,
@@ -14,7 +15,6 @@ from style_rotation.v023.etf_exact20_environment import (
     relational_provider_volume,
     validate_etf_compile_context,
 )
-from style_rotation.v023.etf_runtime_guard import validate_exact20_runtime_binding
 
 
 def test_exact20_etf_compile_context_accepts_only_frozen_bindings() -> None:

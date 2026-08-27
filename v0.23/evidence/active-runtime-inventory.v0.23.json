@@ -1,7 +1,7 @@
 {
   "schema": "v0.23.active-runtime-inventory.v1",
-  "generated_at": "2026-08-27T08:06:33.638165+00:00",
-  "source_commit": "e18949a91ce8962bde9fd22b8a8b4c156376d806",
+  "generated_at": "2026-08-27T08:07:36.175148+00:00",
+  "source_commit": "72e84acf63154d920c2c8d3c2d78d9c6989d14a7",
   "scope": {
     "python_root": "src/style_rotation",
     "frontend_root": "frontend/src",
@@ -31,6 +31,7 @@
           "style_rotation.core.canonical",
           "style_rotation.data.asset_export",
           "style_rotation.data.bundle",
+          "style_rotation.data.consumer.runtime_guard",
           "style_rotation.data.refresh.status",
           "style_rotation.data.reserve",
           "style_rotation.domain.enums",
@@ -109,7 +110,6 @@
           "style_rotation.v022.trainable_aggregation",
           "style_rotation.v022.trainable_ensemble",
           "style_rotation.v022.workspace_view",
-          "style_rotation.v023.etf_runtime_guard",
           "style_rotation.v023.publication",
           "style_rotation.workspace.compiler",
           "style_rotation.workspace.context",
@@ -178,6 +178,7 @@
           "catalog.warning_after_days",
           "data.asset_export",
           "data.bundle",
+          "data.consumer",
           "data.corporate_action",
           "data.daily_bar",
           "data.data_bundle_definition",
@@ -3034,6 +3035,7 @@
       "style_rotation.data.canonical",
       "style_rotation.data.consumer.exact20_environment",
       "style_rotation.data.consumer.exact20_materialization",
+      "style_rotation.data.consumer.runtime_guard",
       "style_rotation.data.contracts",
       "style_rotation.data.dataset_gate",
       "style_rotation.data.etf.acquisition",
@@ -3249,7 +3251,6 @@
       "style_rotation.v022.workspace_view",
       "style_rotation.v022.xgboost_trainable_aggregation",
       "style_rotation.v023.context_reference_assets",
-      "style_rotation.v023.etf_runtime_guard",
       "style_rotation.v023.publication",
       "style_rotation.workspace.catalog",
       "style_rotation.workspace.compiler",
@@ -3309,6 +3310,7 @@
       "style_rotation.data.consumer",
       "style_rotation.data.consumer.resolver",
       "style_rotation.data.etf",
+      "style_rotation.data.etf.preflight",
       "style_rotation.data.etf.quality",
       "style_rotation.data.market_data_closure",
       "style_rotation.data.market_reconciliation",
@@ -3397,7 +3399,6 @@
       "style_rotation.v023.etf_environment",
       "style_rotation.v023.etf_exact20_environment",
       "style_rotation.v023.etf_v7_environment",
-      "style_rotation.v023.etf_wp0_preflight",
       "style_rotation.v023.research_epoch_retirement",
       "style_rotation.web",
       "style_rotation.web.app",
@@ -3690,6 +3691,7 @@
         "style_rotation.data.seed_import",
         "style_rotation.lineage.service"
       ],
+      "style_rotation.data.consumer.runtime_guard": [],
       "style_rotation.data.contracts": [
         "style_rotation.contracts.spec"
       ],
@@ -4373,9 +4375,9 @@
       "style_rotation.v022.execution_context": [
         "style_rotation.catalog.runtime_contracts",
         "style_rotation.core.canonical",
+        "style_rotation.data.consumer.runtime_guard",
         "style_rotation.lineage.service",
-        "style_rotation.v022.graph",
-        "style_rotation.v023.etf_runtime_guard"
+        "style_rotation.v022.graph"
       ],
       "style_rotation.v022.experiment_identity": [
         "style_rotation.core.canonical",
@@ -4750,7 +4752,6 @@
       "style_rotation.v023.context_reference_assets": [
         "style_rotation.lineage.service"
       ],
-      "style_rotation.v023.etf_runtime_guard": [],
       "style_rotation.v023.publication": [
         "style_rotation.factor.feature_packs",
         "style_rotation.factor.library_api",

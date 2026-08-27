@@ -14,9 +14,9 @@ from sqlalchemy.engine import Connection
 
 from style_rotation.catalog.runtime_contracts import Key, StrictModel
 from style_rotation.core.canonical import sha256_hexdigest
+from style_rotation.data.consumer.runtime_guard import validate_exact20_runtime_binding
 from style_rotation.lineage.service import ArtifactService, DependencyInput
 from style_rotation.v022.graph import AssetContextSnapshot
-from style_rotation.v023.etf_runtime_guard import validate_exact20_runtime_binding
 
 CONTRACT_VERSION = "v0.22.0"
 ARTIFACT_TYPE = "v022_compiled_execution_data_context"
