@@ -15,8 +15,8 @@ import pandas as pd
 from sqlalchemy import Engine, text
 
 from style_rotation.core.canonical import sha256_hexdigest
+from style_rotation.factor.library_catalog import build_factor_library_manifest
 from style_rotation.v023.context_input_adapter import ContextMarketBinding, ContextRateBinding
-from style_rotation.v023.factor_library_catalog import build_factor_library_manifest
 from style_rotation.v023.factor_materialization import (
     ContextMaterializationBindings,
     FactorMaterializationRequest,

@@ -13,8 +13,8 @@ from sqlalchemy import Engine, text
 from sqlalchemy.engine import Connection, RowMapping
 
 from style_rotation.core.canonical import sha256_hexdigest
+from style_rotation.factor.library_catalog import build_factor_library_manifest
 from style_rotation.lineage.service import ArtifactService, DependencyInput
-from style_rotation.v023.factor_library_catalog import build_factor_library_manifest
 
 
 @dataclass(frozen=True, slots=True)

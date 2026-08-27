@@ -6,10 +6,10 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from style_rotation.factor.library_catalog import build_factor_library_manifest
 from style_rotation.factor.library_contracts import ExpressionNode
 from style_rotation.v022 import processing_runtime as legacy_runtime
 from style_rotation.v023.expression_runtime import ExpressionRuntime
-from style_rotation.v023.factor_library_catalog import build_factor_library_manifest
 
 
 def _inputs() -> dict[str, pd.Series]:

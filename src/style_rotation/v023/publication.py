@@ -8,12 +8,12 @@ from typing import Any
 
 from sqlalchemy import Engine, bindparam, text
 
+from style_rotation.factor.library_catalog import build_factor_library_manifest
 from style_rotation.lineage.service import ArtifactService, DependencyInput, PublicationResult
 from style_rotation.v023.factor_library_api import (
     FeaturePackCompileRequest,
     compile_feature_pack_request,
 )
-from style_rotation.v023.factor_library_catalog import build_factor_library_manifest
 from style_rotation.v023.feature_packs import (
     MAXIMUM_V023_MODEL_FEATURES,
     CompiledFeaturePackSelection,

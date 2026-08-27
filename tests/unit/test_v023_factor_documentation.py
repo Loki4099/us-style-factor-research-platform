@@ -2,13 +2,13 @@ from __future__ import annotations
 
 from collections import Counter
 
+from style_rotation.factor.library_catalog import build_factor_library_manifest
 from style_rotation.v023.factor_documentation import (
     formula_display_document,
     operator_explanation,
     research_taxonomy,
 )
 from style_rotation.v023.factor_library_api import factor_construction_graph
-from style_rotation.v023.factor_library_catalog import build_factor_library_manifest
 
 
 def test_every_factor_has_deterministic_readable_formula_and_taxonomy() -> None:

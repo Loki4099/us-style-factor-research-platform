@@ -6,13 +6,13 @@ from functools import lru_cache
 from types import MappingProxyType
 
 from style_rotation.core.canonical import sha256_hexdigest
+from style_rotation.factor.library_catalog import build_factor_library_manifest
 from style_rotation.factor.library_contracts import ExpressionNode, FactorDefinition
 from style_rotation.v023.factor_documentation import bound_research_view
 from style_rotation.v023.factor_library_api import (
     FactorConstructionGraph,
     _build_factor_construction_graph,
 )
-from style_rotation.v023.factor_library_catalog import build_factor_library_manifest
 from style_rotation.v023.processing_diagnostic_contracts import (
     ProcessingDiagnosticPolicy,
     load_processing_diagnostic_policy,

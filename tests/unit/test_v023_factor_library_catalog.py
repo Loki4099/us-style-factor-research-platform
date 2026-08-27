@@ -9,14 +9,14 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from style_rotation.factor.library_contracts import FactorLibraryManifest
-from style_rotation.v023.factor_library_catalog import (
+from style_rotation.factor.library_catalog import (
     LEGACY_FIXED_SIGNAL_IDS,
     QLIB_ROLLING_FAMILIES,
     QLIB_WINDOWS,
     build_factor_library_manifest,
     lint_factor_library_manifest,
 )
+from style_rotation.factor.library_contracts import FactorLibraryManifest
 
 MANIFEST_PATH = Path("v0.23/catalogs/factor_library_manifest.v0.23.0.json")
 

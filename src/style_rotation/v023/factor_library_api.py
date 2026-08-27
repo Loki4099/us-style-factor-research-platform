@@ -6,6 +6,7 @@ from typing import Literal
 from pydantic import Field
 
 from style_rotation.core.canonical import sha256_hexdigest
+from style_rotation.factor.library_catalog import build_factor_library_manifest
 from style_rotation.factor.library_contracts import (
     DefinitionStatus,
     ExpressionNode,
@@ -23,7 +24,6 @@ from style_rotation.v023.factor_documentation import (
     render_expression,
     research_taxonomy,
 )
-from style_rotation.v023.factor_library_catalog import build_factor_library_manifest
 from style_rotation.v023.feature_packs import (
     AssetType,
     CompiledFeaturePackSelection,
