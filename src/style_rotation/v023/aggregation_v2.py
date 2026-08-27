@@ -6,8 +6,8 @@ from pydantic import Field
 from sqlalchemy import Engine, text
 
 from style_rotation.core.canonical import sha256_hexdigest
+from style_rotation.factor.library_contracts import StrictModel
 from style_rotation.lineage.service import ArtifactService, DependencyInput, PublicationResult
-from style_rotation.v023.contracts import StrictModel
 from style_rotation.v023.factor_library_api import (
     FeaturePackCompileRequest,
     compile_feature_pack_request,

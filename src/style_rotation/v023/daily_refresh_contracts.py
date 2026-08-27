@@ -7,7 +7,7 @@ from typing import Literal, Self
 from pydantic import Field, model_validator
 
 from style_rotation.core.canonical import sha256_hexdigest
-from style_rotation.v023.contracts import StrictModel
+from style_rotation.factor.library_contracts import StrictModel
 
 _ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_DAILY_REFRESH_POLICY_PATH = (
@@ -123,4 +123,3 @@ def load_daily_refresh_policy(
     path: Path = DEFAULT_DAILY_REFRESH_POLICY_PATH,
 ) -> DailyRefreshAvailabilityPolicy:
     return DailyRefreshAvailabilityPolicy.model_validate_json(path.read_text(encoding="utf-8"))
-

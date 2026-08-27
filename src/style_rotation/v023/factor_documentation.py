@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 
 from style_rotation.core.canonical import sha256_hexdigest
-from style_rotation.v023.contracts import ExpressionNode, FactorDefinition, StrictModel
+from style_rotation.factor.library_contracts import ExpressionNode, FactorDefinition, StrictModel
 
 
 class FactorResearchTaxonomy(StrictModel):

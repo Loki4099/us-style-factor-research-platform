@@ -139,6 +139,7 @@ from style_rotation.data.asset_export import (
     AssetDataExportService,
 )
 from style_rotation.experiment.suite_submission import FormalSubmissionBlocked
+from style_rotation.factor.library_contracts import OperatorSpec
 from style_rotation.ops.idempotency import CommandIdempotencyService, IdempotencyConflict
 from style_rotation.persistence.session import create_postgres_engine
 from style_rotation.product.lifecycle_service import ProductRevisionConflict
@@ -194,7 +195,6 @@ from style_rotation.v022.workspace_view import (
     WorkspacePreviewIntent,
     representative_workspace_service,
 )
-from style_rotation.v023.contracts import OperatorSpec
 from style_rotation.v023.daily_refresh_status import daily_refresh_status
 from style_rotation.v023.factor_library_api import (
     FactorClosurePreview,

@@ -6,7 +6,7 @@ from functools import lru_cache
 from types import MappingProxyType
 
 from style_rotation.core.canonical import sha256_hexdigest
-from style_rotation.v023.contracts import ExpressionNode, FactorDefinition
+from style_rotation.factor.library_contracts import ExpressionNode, FactorDefinition
 from style_rotation.v023.factor_documentation import bound_research_view
 from style_rotation.v023.factor_library_api import (
     FactorConstructionGraph,

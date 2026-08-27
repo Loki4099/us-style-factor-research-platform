@@ -12,7 +12,7 @@ import pandas as pd
 from pydantic import Field, model_validator
 
 from style_rotation.core.canonical import sha256_hexdigest
-from style_rotation.v023.contracts import StrictModel
+from style_rotation.factor.library_contracts import StrictModel
 
 
 class DatasetRevisionPartition(StrictModel):

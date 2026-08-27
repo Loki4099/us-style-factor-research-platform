@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 from pydantic import Field, TypeAdapter
 
 from style_rotation.core.canonical import sha256_hexdigest
-from style_rotation.v023.contracts import ExpressionNode, StrictModel
+from style_rotation.factor.library_contracts import ExpressionNode, StrictModel
 from style_rotation.v023.factor_library_catalog import build_factor_library_manifest
 from style_rotation.v023.feature_packs import AssetType, ContextBroadcastPolicy
 

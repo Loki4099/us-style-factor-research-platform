@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from style_rotation.v023.contracts import ExpressionNode
+from style_rotation.factor.library_contracts import ExpressionNode
 from style_rotation.v023.factor_library_catalog import build_factor_library_manifest
 
 

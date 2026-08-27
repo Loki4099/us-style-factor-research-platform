@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from style_rotation.v023.contracts import FactorLibraryManifest
+from style_rotation.factor.library_contracts import FactorLibraryManifest
 from style_rotation.v023.factor_library_catalog import (
     LEGACY_FIXED_SIGNAL_IDS,
     QLIB_ROLLING_FAMILIES,

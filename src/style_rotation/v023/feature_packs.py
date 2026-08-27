@@ -6,7 +6,7 @@ from typing import Literal, Self
 from pydantic import Field, model_validator
 
 from style_rotation.core.canonical import sha256_hexdigest
-from style_rotation.v023.contracts import FactorDefinition, StrictModel
+from style_rotation.factor.library_contracts import FactorDefinition, StrictModel
 from style_rotation.v023.factor_library_catalog import build_factor_library_manifest
 
 AssetType = Literal["stock", "adr", "etf", "etp"]
