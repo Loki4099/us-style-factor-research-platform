@@ -5,7 +5,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from style_rotation.data.refresh.planning import RefreshStage
-from style_rotation.v023.daily_refresh_repository import (
+from style_rotation.data.refresh.repository import (
     DailyRefreshRepository,
     DataRefreshRunRecord,
 )

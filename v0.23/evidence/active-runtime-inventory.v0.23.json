@@ -1,7 +1,7 @@
 {
   "schema": "v0.23.active-runtime-inventory.v1",
-  "generated_at": "2026-08-27T07:50:41.010429+00:00",
-  "source_commit": "827f275937b2e40df069ace7c0d6846323b3e698",
+  "generated_at": "2026-08-27T07:52:45.604674+00:00",
+  "source_commit": "8bb8a9aeedafae97573da80261a7c2d67817e400",
   "scope": {
     "python_root": "src/style_rotation",
     "frontend_root": "frontend/src",
@@ -1691,7 +1691,9 @@
           "style_rotation.data.providers.yahoo",
           "style_rotation.data.publication",
           "style_rotation.data.refresh.contracts",
+          "style_rotation.data.refresh.orchestrator",
           "style_rotation.data.refresh.planning",
+          "style_rotation.data.refresh.repository",
           "style_rotation.data.reserve",
           "style_rotation.data.seed_import",
           "style_rotation.data.service",
@@ -1706,8 +1708,6 @@
           "style_rotation.v023.current_pricing",
           "style_rotation.v023.daily_market_cleaning",
           "style_rotation.v023.daily_raw_snapshot",
-          "style_rotation.v023.daily_refresh_orchestrator",
-          "style_rotation.v023.daily_refresh_repository",
           "style_rotation.v023.daily_refresh_runtime",
           "style_rotation.v023.daily_reserve_refresh",
           "style_rotation.v023.daily_series_providers",
@@ -3039,7 +3039,9 @@
       "style_rotation.data.providers.yahoo",
       "style_rotation.data.publication",
       "style_rotation.data.refresh.contracts",
+      "style_rotation.data.refresh.orchestrator",
       "style_rotation.data.refresh.planning",
+      "style_rotation.data.refresh.repository",
       "style_rotation.data.refresh.status",
       "style_rotation.data.reserve",
       "style_rotation.data.seed_import",
@@ -3233,8 +3235,6 @@
       "style_rotation.v023.current_pricing",
       "style_rotation.v023.daily_market_cleaning",
       "style_rotation.v023.daily_raw_snapshot",
-      "style_rotation.v023.daily_refresh_orchestrator",
-      "style_rotation.v023.daily_refresh_repository",
       "style_rotation.v023.daily_refresh_runtime",
       "style_rotation.v023.daily_reserve_refresh",
       "style_rotation.v023.daily_series_providers",
@@ -3706,10 +3706,18 @@
         "style_rotation.core.canonical",
         "style_rotation.factor.library_contracts"
       ],
+      "style_rotation.data.refresh.orchestrator": [
+        "style_rotation.data.refresh.planning",
+        "style_rotation.data.refresh.repository"
+      ],
       "style_rotation.data.refresh.planning": [
         "style_rotation.core.canonical",
         "style_rotation.data.refresh.contracts",
         "style_rotation.factor.library_contracts"
+      ],
+      "style_rotation.data.refresh.repository": [
+        "style_rotation.data.refresh.planning",
+        "style_rotation.lineage.service"
       ],
       "style_rotation.data.refresh.status": [],
       "style_rotation.data.reserve": [],
@@ -4657,26 +4665,18 @@
         "style_rotation.lineage.service",
         "style_rotation.v023.daily_series_providers"
       ],
-      "style_rotation.v023.daily_refresh_orchestrator": [
-        "style_rotation.data.refresh.planning",
-        "style_rotation.v023.daily_refresh_repository"
-      ],
-      "style_rotation.v023.daily_refresh_repository": [
-        "style_rotation.data.refresh.planning",
-        "style_rotation.lineage.service"
-      ],
       "style_rotation.v023.daily_refresh_runtime": [
         "style_rotation.core.canonical",
         "style_rotation.data.calendar",
         "style_rotation.data.refresh.contracts",
+        "style_rotation.data.refresh.orchestrator",
         "style_rotation.data.refresh.planning",
+        "style_rotation.data.refresh.repository",
         "style_rotation.lineage.service",
         "style_rotation.v022.product_input_refresh",
         "style_rotation.v023.current_pricing",
         "style_rotation.v023.daily_market_cleaning",
         "style_rotation.v023.daily_raw_snapshot",
-        "style_rotation.v023.daily_refresh_orchestrator",
-        "style_rotation.v023.daily_refresh_repository",
         "style_rotation.v023.daily_reserve_refresh",
         "style_rotation.v023.daily_series_providers",
         "style_rotation.v023.dataset_revision",
