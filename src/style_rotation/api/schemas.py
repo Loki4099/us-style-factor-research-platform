@@ -6,6 +6,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from style_rotation.config.current_release import current_release_manifest
+
 ArtifactStatus = Literal["draft", "published", "retired", "superseded", "invalidated", "tainted"]
 QualityState = Literal["ok", "partial", "warning", "error"]
 
@@ -75,7 +77,9 @@ class V022ReleaseControlResponse(ApiModel):
     shadow_runtime_allowed: bool
     v021_research_creation_allowed: bool
     v022_explicit_creation_allowed: bool
-    workspace_compatibility_epoch: str = "v0.23-research-workspace-5"
+    workspace_compatibility_epoch: str = Field(
+        default_factory=lambda: current_release_manifest().workspace_compatibility_epoch
+    )
 
 
 class SessionContextResponse(ApiModel):

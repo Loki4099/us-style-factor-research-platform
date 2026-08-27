@@ -24,7 +24,7 @@ import { V022_RELEASE_CONTROL_QUERY_KEY } from "../release/useV022ReleaseControl
 const STORAGE_KEY = "style-rotation-v022-graph-draft";
 const COMPILE_STORAGE_KEY = "style-rotation-v022-last-compile";
 const REVISION_CHANNEL = "style-rotation-v022-graph-revisions";
-export const DEFAULT_WORKSPACE_EPOCH = "v0.23-research-workspace-5";
+export const DEFAULT_WORKSPACE_EPOCH = "v0.23-research-workspace-6";
 
 export type GraphDerivedView = GraphDraftDerivedViewResponse;
 type StageNo = 0 | 1 | 2 | 3;

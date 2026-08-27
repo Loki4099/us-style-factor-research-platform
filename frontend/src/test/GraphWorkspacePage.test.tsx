@@ -554,11 +554,11 @@ test("a clean browser creates a disposable version-scoped Draft", async () => {
   expect(api.graphDraftByKey).not.toHaveBeenCalled();
   expect(api.createGraphDraft).toHaveBeenCalledWith(expect.objectContaining({
     idempotencyKey: expect.any(String),
-    draftKey: expect.stringMatching(/^browser_v0_23-research-workspace-5_/),
+    draftKey: expect.stringMatching(/^browser_v0_23-research-workspace-6_/),
   }));
   expect(JSON.parse(window.localStorage.getItem("style-rotation-v022-graph-draft") ?? "{}"))
     .toMatchObject({
-      workspaceEpoch: "v0.23-research-workspace-5",
+      workspaceEpoch: "v0.23-research-workspace-6",
       graphDraftId: "11111111-1111-4111-8111-111111111111",
     });
 });
@@ -685,7 +685,7 @@ test("a clean browser restores the current compile from the server", async () =>
     selection_fingerprint: restored.derived_view.selection_fingerprint,
   };
   window.localStorage.setItem("style-rotation-v022-graph-draft", JSON.stringify({
-    workspaceEpoch: "v0.23-research-workspace-5",
+    workspaceEpoch: "v0.23-research-workspace-6",
     graphDraftId: restored.graph_draft_id,
     createIdempotencyKey: crypto.randomUUID(),
   }));

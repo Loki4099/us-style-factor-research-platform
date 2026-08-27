@@ -1,0 +1,35 @@
+{
+  "schema": "style-rotation.current-release.v1",
+  "release_key": "migratory-bird-v0.23",
+  "system_version": "0.23.0",
+  "display_version": "v0.23",
+  "api_contract_version": "v2",
+  "workspace_compatibility_epoch": "v0.23-research-workspace-6",
+  "database_baseline_identity": "alembic-20260827-167-v023-factor-calc",
+  "runtime_catalog": {
+    "catalog_version": "0.22.20",
+    "manifest_path": "v0.23/catalogs/current/releases/catalog_release.current-v0.23.0.json",
+    "manifest_sha256": "5a31944f1775b1823a7d9a87f56b42b4e4d85d03551379c70e91a4bb3db2f82e"
+  },
+  "factor_library": {
+    "catalog_version": "0.23.0",
+    "manifest_path": "v0.23/catalogs/factor_library_manifest.v0.23.0.json",
+    "manifest_sha256": "c2927b9268d6bc53198754ce42eb287bf52b8d2d749d491563b9df61b99818e6",
+    "active_definition_count": 215
+  },
+  "research_policy": {
+    "warmup_start": "2004-12-31",
+    "evaluation_start": "2007-01-01",
+    "price_basis": "back_adjusted_total_return",
+    "supported_frequencies": ["weekly", "monthly"]
+  },
+  "workers": [
+    "api",
+    "suite_worker",
+    "asset_export_worker",
+    "product_worker",
+    "research_round_gc",
+    "processing_diagnostic_worker",
+    "daily_refresh_worker"
+  ]
+}

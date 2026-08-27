@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
+from style_rotation.config.current_release import current_release_manifest
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.v022.admission import StructuralEstimate, structural_admission
 from style_rotation.v022.catalog import LoadedCatalogRelease, load_catalog_release
@@ -1600,11 +1601,5 @@ def _retained_aggregation_axis(
 
 
 def representative_workspace_service() -> GraphWorkspacePreviewService:
-    manifest = (
-        Path(__file__).parents[3]
-        / "v0.22"
-        / "catalogs"
-        / "releases"
-        / "catalog_release.v0.22.19.json"
-    )
+    manifest = Path(__file__).parents[3] / current_release_manifest().runtime_catalog.manifest_path
     return GraphWorkspacePreviewService.from_manifest(manifest)

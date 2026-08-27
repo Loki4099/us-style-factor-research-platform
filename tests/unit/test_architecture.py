@@ -4,6 +4,10 @@ from pathlib import Path
 
 import style_rotation
 from style_rotation.architecture import DOMAIN_BOUNDARIES, validate_domain_boundaries
+from style_rotation.config.current_release import (
+    current_release_manifest,
+    validate_current_release_repository,
+)
 
 
 class ArchitectureTests(unittest.TestCase):
@@ -26,8 +30,17 @@ class ArchitectureTests(unittest.TestCase):
         project_root = Path(__file__).resolve().parents[2]
         with (project_root / "pyproject.toml").open("rb") as handle:
             pyproject = tomllib.load(handle)
-        self.assertEqual(style_rotation.__version__, "0.22.0")
+        self.assertEqual(style_rotation.__version__, "0.23.0")
         self.assertEqual(pyproject["project"]["version"], style_rotation.__version__)
+
+    def test_current_release_manifest_is_the_validated_version_source(self) -> None:
+        project_root = Path(__file__).resolve().parents[2]
+        manifest = current_release_manifest()
+        validate_current_release_repository(project_root)
+        self.assertEqual(manifest.system_version, style_rotation.__version__)
+        self.assertEqual(manifest.runtime_catalog.catalog_version, "0.22.20")
+        self.assertEqual(manifest.factor_library.active_definition_count, 215)
+        self.assertEqual(manifest.workspace_compatibility_epoch, "v0.23-research-workspace-6")
 
 
 if __name__ == "__main__":

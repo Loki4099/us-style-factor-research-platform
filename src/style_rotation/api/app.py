@@ -130,6 +130,7 @@ from style_rotation.api.schemas import (
     WorkspaceSuiteSubmitResponse,
 )
 from style_rotation.architecture import DOMAIN_BOUNDARIES
+from style_rotation.config.current_release import current_release_manifest
 from style_rotation.config.settings import get_settings
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.experiment.suite_submission import FormalSubmissionBlocked
@@ -647,8 +648,8 @@ def create_app(
         title="Style Rotation Research API",
         version=__version__,
         description=(
-            "Local v0.22 graph research, lineage, product, and controlled command interface "
-            "with pinned v0.21 compatibility."
+            "Migratory Bird current graph research, lineage, product, and controlled "
+            "command interface."
         ),
         docs_url="/api/v2/docs",
         redoc_url=None,
@@ -997,7 +998,9 @@ def create_app(
             shadow_runtime_allowed=status.shadow_runtime_allowed,
             v021_research_creation_allowed=status.v021_research_creation_allowed,
             v022_explicit_creation_allowed=status.v022_explicit_creation_allowed,
-            workspace_compatibility_epoch="v0.23-research-workspace-5",
+            workspace_compatibility_epoch=(
+                current_release_manifest().workspace_compatibility_epoch
+            ),
         )
 
     @app.get("/api/v2/session", response_model=SessionContextResponse, tags=["system"])

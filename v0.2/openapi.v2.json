@@ -15350,7 +15350,6 @@
             "type": "boolean"
           },
           "workspace_compatibility_epoch": {
-            "default": "v0.23-research-workspace-5",
             "title": "Workspace Compatibility Epoch",
             "type": "string"
           }
@@ -16856,9 +16855,9 @@
     }
   },
   "info": {
-    "description": "Local v0.22 graph research, lineage, product, and controlled command interface with pinned v0.21 compatibility.",
+    "description": "Migratory Bird current graph research, lineage, product, and controlled command interface.",
     "title": "Style Rotation Research API",
-    "version": "0.22.0"
+    "version": "0.23.0"
   },
   "openapi": "3.1.0",
   "paths": {

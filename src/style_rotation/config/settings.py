@@ -3,6 +3,8 @@ from functools import lru_cache
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from style_rotation.config.current_release import current_release_manifest
+
 
 class Settings(BaseSettings):
     """Validated runtime settings loaded from environment variables or `.env`."""
@@ -19,7 +21,6 @@ class Settings(BaseSettings):
         default="postgresql+psycopg://style_rotation:style_rotation@localhost:5432/style_rotation"
     )
     log_level: str = "INFO"
-    system_version: str = "0.22.0"
     catalog_publisher_actor: str = "local_researcher"
     api_actor_key: str = "local"
     api_operator_enabled: bool = True
@@ -32,6 +33,12 @@ class Settings(BaseSettings):
     yahoo_timeout_seconds: float = 30.0
     fred_timeout_seconds: float = 30.0
     fred_csv_url: str = "https://fred.stlouisfed.org/graph/fredgraph.csv"
+
+    @property
+    def system_version(self) -> str:
+        """The application version is release identity, never an environment override."""
+
+        return current_release_manifest().system_version
 
 
 @lru_cache(maxsize=1)

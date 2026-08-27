@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "style-rotation-engine"
-version = "0.22.0"
+version = "0.23.0"
 description = "Targeted cross-sectional research and candidate monitoring platform"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -42,7 +42,7 @@ style-rotation = "style_rotation.cli.main:run"
 where = ["src"]
 
 [tool.setuptools.package-data]
-"style_rotation" = ["py.typed"]
+"style_rotation" = ["py.typed", "config/current_release.json"]
 "style_rotation.web" = ["static/*"]
 
 [tool.pytest.ini_options]

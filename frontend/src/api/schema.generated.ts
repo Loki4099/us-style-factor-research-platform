@@ -7827,11 +7827,8 @@ export interface components {
             v021_research_creation_allowed: boolean;
             /** V022 Explicit Creation Allowed */
             v022_explicit_creation_allowed: boolean;
-            /**
-             * Workspace Compatibility Epoch
-             * @default v0.23-research-workspace-5
-             */
-            workspace_compatibility_epoch: string;
+            /** Workspace Compatibility Epoch */
+            workspace_compatibility_epoch?: string;
         };
         /** V023DataRefreshStatusResponse */
         V023DataRefreshStatusResponse: {

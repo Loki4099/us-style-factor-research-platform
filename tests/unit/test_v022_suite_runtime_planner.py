@@ -54,8 +54,8 @@ HASH_D = "d" * 64
 
 
 def test_runtime_catalog_version_uses_persisted_semantic_identity() -> None:
-    assert semantic_version_number("0.22.19") == RUNTIME_CATALOG_VERSION
-    assert RUNTIME_CATALOG_VERSION == 22020
+    assert semantic_version_number("0.22.20") == RUNTIME_CATALOG_VERSION
+    assert RUNTIME_CATALOG_VERSION == 22021
 
 
 def test_v023_runtime_compares_local_aggregation_axis_keys() -> None:
