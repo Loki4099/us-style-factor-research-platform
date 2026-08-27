@@ -111,6 +111,40 @@ def test_product_input_member_freezes_warmup_and_exclusion_state() -> None:
     assert excluded["reason_codes"] == ["uniform_provider_exclusion"]
 
 
+def test_product_input_member_uses_frozen_required_history_contract() -> None:
+    document = _member_document(
+        {
+            "ordinal": 1,
+            "universe_snapshot_id": uuid.uuid4(),
+            "security_id": uuid.uuid4(),
+            "legacy_asset_id": uuid.uuid4(),
+            "security_key": "shorter_history_security",
+            "observed_session_count": 251,
+            "is_uniformly_excluded": False,
+            "is_terminal": False,
+        },  # type: ignore[arg-type]
+        required_history_sessions=252,
+    )
+    assert document["required_history_sessions"] == 252
+    assert document["is_warmup_ready"] is False
+    assert document["reason_codes"] == ["warmup_252_incomplete"]
+
+    ready = _member_document(
+        {
+            "ordinal": 1,
+            "universe_snapshot_id": uuid.uuid4(),
+            "security_id": uuid.uuid4(),
+            "legacy_asset_id": uuid.uuid4(),
+            "security_key": "shorter_history_security",
+            "observed_session_count": 252,
+            "is_uniformly_excluded": False,
+            "is_terminal": False,
+        },  # type: ignore[arg-type]
+        required_history_sessions=252,
+    )
+    assert ready["is_warmup_ready"] is True
+
+
 def _source() -> dict[str, Any]:
     cutoff = datetime(2026, 8, 21, 20, 0, tzinfo=UTC)
     available = datetime(2026, 8, 21, 20, 5, tzinfo=UTC)

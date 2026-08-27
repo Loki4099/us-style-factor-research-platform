@@ -590,8 +590,41 @@ class MovingAverageTieredBudgetRuleSeed(StrictModel):
         return self
 
 
+class RspSpy63P00ExposureRuleSeed(StrictModel):
+    rule_type: Literal["rsp_spy63_p00_exposure"]
+    reference_asset_key: Literal["rsp"]
+    benchmark_asset_key: Literal["spy"]
+    price_field: Literal["adjusted_close"]
+    relative_log_return_window_sessions: Literal[63]
+    score_direction: Literal["negative_rsp_vs_spy"]
+    threshold_quantile: CanonicalDecimal
+    threshold_schedule: Literal["annual_expanding"]
+    purge_scheduled_weeks: Literal[13]
+    alert_comparison: Literal["greater_than_or_equal"]
+    minimum_defense_scheduled_weeks: Literal[1]
+    risk_priority: Literal[True]
+    risk_clear_exit: Literal["immediate_after_minimum_week"]
+    normal: DefenseBudgetPairSeed
+    defense: DefenseBudgetPairSeed
+
+    @model_validator(mode="after")
+    def validate_frozen_p00(self) -> RspSpy63P00ExposureRuleSeed:
+        if Decimal(self.threshold_quantile) != Decimal("0.75"):
+            raise ValueError("P00 threshold quantile is frozen at q75")
+        if (
+            Decimal(self.normal.risk_budget),
+            Decimal(self.normal.defense_budget),
+            Decimal(self.defense.risk_budget),
+            Decimal(self.defense.defense_budget),
+        ) != (Decimal(1), Decimal(0), Decimal("0.5"), Decimal("0.5")):
+            raise ValueError("P00 exposure states are frozen at NORMAL=1.0, DEFENSE=0.5")
+        return self
+
+
 DefenseTimingRuleSeed = Annotated[
-    FixedDefenseBudgetRuleSeed | MovingAverageTieredBudgetRuleSeed,
+    FixedDefenseBudgetRuleSeed
+    | MovingAverageTieredBudgetRuleSeed
+    | RspSpy63P00ExposureRuleSeed,
     Field(discriminator="rule_type"),
 ]
 
@@ -633,7 +666,7 @@ class DefenseTimingPolicySeed(StrictModel):
             not self.input_policy.market_timing_signal_required
             or not self.input_policy.known_at_required
         ):
-            raise ValueError("MA-tiered Defense Timing requires a known-at market signal")
+            raise ValueError("Signal-driven Defense Timing requires a known-at market signal")
         return self
 
 
@@ -670,7 +703,7 @@ class DefenseAllocationPolicySeed(StrictModel):
     formal_eligible: bool
     missing_member_policy: Literal["fail"]
     reserve_fallback_policy: Literal["forbidden"]
-    rebalance_policy: Literal["with_strategy"]
+    rebalance_policy: Literal["with_strategy", "union_with_weekly_policy"]
     reserve_return_model_ref: ReserveReturnModelRefSeed | None = None
     members: list[DefenseAllocationMemberSeed] = Field(min_length=1)
 

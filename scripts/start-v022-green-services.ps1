@@ -1,6 +1,6 @@
 param(
     [double]$PollSeconds = 1.0,
-    [int]$HealthTimeoutSeconds = 120,
+    [int]$HealthTimeoutSeconds = 180,
     [switch]$SkipFrontendBuild,
     [switch]$EnableProductWorker,
     [switch]$EnableResearchGC

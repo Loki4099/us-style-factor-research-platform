@@ -128,8 +128,11 @@ class OrdinaryLeastSquaresAdapter:
         if hyperparameters:
             raise TrainableAggregationError("OLS does not accept hyperparameters")
         design, target = _design_and_target(rows, feature_schema)
-        coefficients, _residuals, rank, singular_values = np.linalg.lstsq(
+        solved_coefficients, _residuals, rank, singular_values = np.linalg.lstsq(
             design, target, rcond=None
+        )
+        coefficients: npt.NDArray[np.float64] = np.asarray(
+            solved_coefficients, dtype=np.float64
         )
         return _fitted_model(
             self,
@@ -175,7 +178,9 @@ class RidgeRegressionAdapter:
         penalty = np.eye(design.shape[1], dtype=np.float64)
         penalty[0, 0] = 0.0  # The intercept is intentionally not regularized.
         normal = design.T @ design + alpha * penalty
-        coefficients = np.linalg.solve(normal, design.T @ target)
+        coefficients: npt.NDArray[np.float64] = np.asarray(
+            np.linalg.solve(normal, design.T @ target), dtype=np.float64
+        )
         return _fitted_model(
             self,
             feature_schema,
@@ -469,7 +474,7 @@ def _run_dense_oof_predictions(
 
 
 def _restore_checkpoint_prefix(
-    adapter: RegressionModelAdapter,
+    adapter: RegressionModelAdapter | _DenseRegressionAdapter,
     matrix: TrainingMatrix,
     folds: Sequence[WalkForwardFold],
     checkpoints: Sequence[RestoredFoldCheckpoint],

@@ -245,7 +245,7 @@ def _parameters(hyperparameters: Mapping[str, object]) -> _RandomForestParameter
         n_estimators=n_estimators,
         max_depth=max_depth,
         min_samples_leaf=min_samples_leaf,
-        max_features=1.0 if max_features == "all" else cast(str, max_features),
+        max_features=1.0 if max_features == "all" else max_features,
         max_samples=sample_fraction,
     )
 
@@ -341,7 +341,7 @@ def _predict_parsed_tree_batch(
     active: npt.NDArray[np.bool_] = np.ones(row_count, dtype=np.bool_)
     for _visited in range(node_count + 1):
         if not active.any():
-            return cast(npt.NDArray[np.float64], outputs[nodes])
+            return outputs[nodes]
         active_rows = np.flatnonzero(active)
         active_nodes = nodes[active_rows]
         if (active_nodes < 0).any() or (active_nodes >= node_count).any():

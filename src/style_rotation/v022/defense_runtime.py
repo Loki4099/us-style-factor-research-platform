@@ -18,8 +18,12 @@ INDICATOR_QUANTUM = Decimal("0.000000000000000001")
 UPPER_THRESHOLD = Decimal("0.020000000000000000")
 LOWER_THRESHOLD = Decimal("-0.020000000000000000")
 
-TimingVariant = Literal["fixed20_budget", "spy_ma200_tiered_budget"]
-DefenseRegime = Literal["fixed_budget", "above_upper", "middle", "below_lower"]
+TimingVariant = Literal[
+    "fixed20_budget", "spy_ma200_tiered_budget", "rsp_spy63_p00_exposure"
+]
+DefenseRegime = Literal[
+    "fixed_budget", "above_upper", "middle", "below_lower", "p00_normal", "p00_defense"
+]
 AllocationRole = Literal["defensive_asset", "reserve"]
 Sleeve = Literal["risk", "defense", "reserve"]
 
@@ -100,12 +104,23 @@ class DefenseDecision:
                     "defense_input_after_cutoff",
                     "Defense Decision cannot depend on input known after its cutoff",
                 )
-        if self.timing_variant_key not in {"fixed20_budget", "spy_ma200_tiered_budget"}:
+        if self.timing_variant_key not in {
+            "fixed20_budget",
+            "spy_ma200_tiered_budget",
+            "rsp_spy63_p00_exposure",
+        }:
             raise V022RuntimeContractError(
                 "defense_timing_variant_unknown",
                 f"Unknown v0.22 Defense Timing Variant: {self.timing_variant_key}",
             )
-        if self.regime_key not in {"fixed_budget", "above_upper", "middle", "below_lower"}:
+        if self.regime_key not in {
+            "fixed_budget",
+            "above_upper",
+            "middle",
+            "below_lower",
+            "p00_normal",
+            "p00_defense",
+        }:
             raise V022RuntimeContractError(
                 "defense_regime_unknown",
                 f"Unknown v0.22 Defense regime: {self.regime_key}",
@@ -121,6 +136,38 @@ class DefenseDecision:
                 raise V022RuntimeContractError(
                     "fixed20_decision_invalid",
                     "Fixed20 Decision must match its exact published budget contract",
+                )
+            return
+        if self.timing_variant_key == "rsp_spy63_p00_exposure":
+            if self.indicator_value is None:
+                raise V022RuntimeContractError(
+                    "p00_decision_indicator_missing",
+                    "P00 Decision requires its exact relative-strength score",
+                )
+            expected_p00 = (
+                (
+                    "p00_defense",
+                    ("risk_veto",),
+                    Decimal("0.500000000000000000"),
+                    Decimal("0.500000000000000000"),
+                )
+                if self.regime_key == "p00_defense"
+                else (
+                    "p00_normal",
+                    ("risk_clear", "normal_hold"),
+                    Decimal("1.000000000000000000"),
+                    Decimal("0.000000000000000000"),
+                )
+            )
+            if (
+                self.regime_key != expected_p00[0]
+                or self.reason_code not in expected_p00[1]
+                or self.risk_budget != expected_p00[2]
+                or self.defense_budget != expected_p00[3]
+            ):
+                raise V022RuntimeContractError(
+                    "p00_decision_state_mismatch",
+                    "P00 Decision state, transition, and budgets must reconcile",
                 )
             return
         if self.regime_key == "fixed_budget" or self.indicator_value is None:

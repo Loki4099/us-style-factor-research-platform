@@ -50,7 +50,7 @@ const graphDraftSnapshot = {
     selection_fingerprint: "b".repeat(64),
     derived_state_fingerprint: "c".repeat(64),
     frequency: "weekly",
-    summary: { explicit_count: 0, required_count: 0, stage3_input_count: 0, aggregation_instance_count: 0, strategy_branch_count: 0, backtest_cell_count: 0 },
+    summary: { explicit_count: 0, required_count: 0, stage3_input_count: 0, v023_factor_count: 0, v023_signal_count: 0, aggregation_instance_count: 0, strategy_branch_count: 0, backtest_cell_count: 0 },
     aggregation_inputs: [], aggregations: [], strategies: [], defenses: [],
     stages: [0, 1, 2, 3].map((stage_no) => ({
       stage_no, explicit_count: 0, required_count: 0, families: [],
@@ -601,7 +601,7 @@ beforeEach(async () => {
   });
 });
 
-test("opens the current v0.22 research assets as the default page", async () => {
+test("opens the current v0.23 research assets as the default page", async () => {
   releaseControlFixture = {
     ...hiddenReleaseControl,
     state: "explicit_eligible",
@@ -611,8 +611,10 @@ test("opens the current v0.22 research assets as the default page", async () => 
   renderRoute("/?lang=zh-CN");
   await waitFor(() => expect(screen.getByTestId("current-location")).toHaveTextContent("/research-context"));
   expect(await screen.findByRole("heading", { name: "研究资产" })).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "加工层 1" })).toBeInTheDocument();
-  expect(screen.queryByRole("link", { name: "因子" })).not.toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "因子" })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "聚合层" })).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "信号" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "加工层 1" })).not.toBeInTheDocument();
 });
 
 test.skip("retired v0.21 Workspace route", async () => {
@@ -642,7 +644,7 @@ test("hidden release shows the split v0.22 navigation without creating a Graph D
   expect(graphCreates).toHaveLength(0);
 });
 
-test("default v0.22 contract replaces the legacy Factor Signal Model navigation", async () => {
+test("default workspace exposes the consolidated v0.23 Factor and Aggregation navigation", async () => {
   releaseControlFixture = {
     ...hiddenReleaseControl,
     state: "default",
@@ -654,13 +656,11 @@ test("default v0.22 contract replaces the legacy Factor Signal Model navigation"
   renderRoute("/experiments?lang=zh-CN");
 
   expect(await screen.findByRole("heading", { name: "实验排行榜与运行历史" })).toBeInTheDocument();
-  expect(await screen.findByRole("link", { name: "加工层 1" })).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "加工层 2" })).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "加工层 3" })).toBeInTheDocument();
+  expect(await screen.findByRole("link", { name: "因子" })).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "信号" })).not.toBeInTheDocument();
   expect(screen.getByRole("link", { name: "聚合层" })).toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "检查并编译" })).not.toBeInTheDocument();
-  expect(screen.queryByRole("link", { name: "因子" })).not.toBeInTheDocument();
-  expect(screen.queryByRole("link", { name: "信号" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "加工层 1" })).not.toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "模型" })).not.toBeInTheDocument();
 });
 
@@ -701,10 +701,10 @@ test("sidebar navigation preserves the active launch batch and drops unrelated p
 
   fireEvent.click(experimentLink);
   await waitFor(() => expect(screen.getByTestId("current-location"))
-    .toHaveTextContent(`/experiments?lang=zh-CN&frequency=monthly&contract=v0.22&launch_batch=${batchId}`));
+    .toHaveTextContent(`/experiments?lang=zh-CN&frequency=monthly&contract=v0.23&launch_batch=${batchId}`));
   fireEvent.click(screen.getByRole("link", { name: "资产" }));
   await waitFor(() => expect(screen.getByTestId("current-location"))
-    .toHaveTextContent(`/research-context?lang=zh-CN&frequency=monthly&contract=v0.22&launch_batch=${batchId}`));
+    .toHaveTextContent(`/research-context?lang=zh-CN&frequency=monthly&contract=v0.23&launch_batch=${batchId}`));
   fireEvent.click(screen.getByRole("link", { name: "实验" }));
   await waitFor(() => expect(screen.getByTestId("current-location"))
     .toHaveTextContent(`launch_batch=${batchId}`));
@@ -897,7 +897,7 @@ test.skip("superseded split-contract maintenance presentation", async () => {
 
 test.each([
   ["/assets?lang=en", "/research-context"],
-  ["/factors?lang=en", "/processing-1"],
+  ["/factors?lang=en", "/factors"],
   ["/models?lang=en", "/aggregation"],
   ["/strategies?lang=en", "/strategy-configuration"],
 ])("retired editable route %s redirects into the current workflow", async (source, target) => {

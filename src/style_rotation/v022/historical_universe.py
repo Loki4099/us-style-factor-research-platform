@@ -103,6 +103,7 @@ class HistoricalSp500UniverseSpec:
     published_at: datetime
     created_by: str
     deterministic_artifact_id: bool = False
+    reuse_universe_methodology_id: uuid.UUID | None = None
 
     def __post_init__(self) -> None:
         for label, value in (
@@ -329,7 +330,7 @@ class HistoricalSp500UniversePublicationService:
             deterministic_artifact_id=spec.deterministic_artifact_id,
         )
 
-        methodology = self._publish_methodology(spec)
+        methodology = self._resolve_methodology(spec)
         history = self._publish_history(
             spec, rows, batches, ledger_id, ledger.artifact_id, methodology
         )
@@ -355,6 +356,43 @@ class HistoricalSp500UniversePublicationService:
             len(batches),
             event_count,
             ledger.reused and methodology.reused and history.reused,
+        )
+
+    def _resolve_methodology(
+        self, spec: HistoricalSp500UniverseSpec
+    ) -> PublicationResult:
+        """Reuse an exact published methodology for a pure history extension.
+
+        Daily fixed-universe carry-forward changes the evidence/history cut-off,
+        not the selection method.  Publishing a new methodology version for that
+        operation would make existing Product enrollments appear incompatible.
+        """
+        if spec.reuse_universe_methodology_id is None:
+            return self._publish_methodology(spec)
+        with self._engine.connect() as connection:
+            row = connection.execute(
+                text(
+                    "SELECT methodology.artifact_id,methodology.methodology_key,"
+                    "methodology.version_number,artifact.semantic_fingerprint,"
+                    "artifact.content_hash,manifest.manifest_hash,artifact.status "
+                    "FROM catalog.universe_methodology methodology JOIN lineage.artifact "
+                    "artifact ON artifact.artifact_id=methodology.artifact_id "
+                    "JOIN lineage.lineage_manifest manifest ON "
+                    "manifest.root_artifact_id=artifact.artifact_id "
+                    "WHERE methodology.universe_methodology_id=:id"
+                ),
+                {"id": spec.reuse_universe_methodology_id},
+            ).mappings().one_or_none()
+        if row is None or row["status"] != "published":
+            raise LookupError("Reusable Universe Methodology is not published")
+        if row["methodology_key"] != spec.methodology_key:
+            raise ValueError("Reusable Universe Methodology key does not match")
+        return PublicationResult(
+            artifact_id=cast(uuid.UUID, row["artifact_id"]),
+            semantic_fingerprint=str(row["semantic_fingerprint"]),
+            content_hash=str(row["content_hash"]),
+            manifest_hash=str(row["manifest_hash"]),
+            reused=True,
         )
 
     def _source_object(self, spec: HistoricalSp500UniverseSpec) -> dict[str, object]:

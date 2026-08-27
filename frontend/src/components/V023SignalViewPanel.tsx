@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { SavedV023FeatureSelection } from "./V023FactorSelectionPanel";
 
@@ -7,6 +7,13 @@ export interface SavedV023SignalView {
   source_definition_id: string;
   transform_document: Array<Record<string, unknown>>;
   signal_fingerprint: string;
+}
+
+interface SignalViewDraft {
+  key: string;
+  definitionId: string;
+  normalization: "cs_rank" | "cs_zscore";
+  direction: 1 | -1;
 }
 
 export function V023SignalViewPanel({
@@ -27,65 +34,109 @@ export function V023SignalViewPanel({
   }>) => Promise<boolean>;
   onClear: () => Promise<boolean>;
 }) {
-  const initial = saved[0];
-  const [definitionId, setDefinitionId] = useState(
-    initial?.source_definition_id ?? selection.ordered_definition_ids[0] ?? "",
-  );
-  const initialStep = initial?.transform_document[0];
-  const [transform, setTransform] = useState(
-    initialStep?.transform === "cs_zscore" ? "cs_zscore" : "cs_rank",
-  );
-  const [direction, setDirection] = useState(
-    initialStep?.direction === -1 ? -1 : 1,
-  );
+  const contextIds = useMemo(() => new Set(
+    selection.context_broadcast_policy?.ordered_definition_ids ?? [],
+  ), [selection.context_broadcast_policy?.ordered_definition_ids]);
+  const factorIds = useMemo(() => selection.ordered_definition_ids.filter((definitionId) => (
+    !contextIds.has(definitionId) && !definitionId.startsWith("context.")
+  )), [contextIds, selection.ordered_definition_ids]);
+  const [drafts, setDrafts] = useState<SignalViewDraft[]>(() => fromSaved(saved));
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const selectedCount = saved.length;
-  const transformDocument = useMemo<Array<Record<string, unknown>>>(() => (
-    transform === "cs_rank"
-      ? [{ transform: "cs_rank", direction }]
-      : [{ transform: "cs_zscore" }, { transform: "signed_view", direction }]
-  ), [direction, transform]);
+  const [message, setMessage] = useState<string | null>(null);
+  const hydrated = useRef("");
+  const savedKey = saved.map((item) => item.signal_fingerprint).join(":") || "none";
+  useEffect(() => {
+    if (hydrated.current === savedKey) return;
+    hydrated.current = savedKey;
+    setDrafts(fromSaved(saved));
+    setMessage(null);
+  }, [saved, savedKey]);
+  const duplicateViews = new Set(drafts.map((item) => (
+    `${item.definitionId}:${item.normalization}:${item.direction}`
+  ))).size !== drafts.length;
+  const invalid = drafts.some((item) => !factorIds.includes(item.definitionId));
+
+  const addDraft = () => setDrafts((current) => [...current, {
+    key: crypto.randomUUID(),
+    definitionId: factorIds[0] ?? "",
+    normalization: "cs_rank",
+    direction: 1,
+  }]);
   const save = async () => {
     setBusy(true);
-    setError(null);
+    setMessage(null);
     try {
-      const ok = await onSave([{ definitionId, transforms: transformDocument }]);
-      if (!ok) setError(chinese ? "后端未保存信号视图。" : "The server did not save the Signal View.");
+      const ok = await onSave(drafts.map((item) => ({
+        definitionId: item.definitionId,
+        transforms: [
+          item.normalization === "cs_rank"
+            ? { transform: "cs_rank", direction: 1 }
+            : { transform: "cs_zscore" },
+          { transform: "signed_view", direction: item.direction },
+        ],
+      })));
+      setMessage(ok
+        ? (chinese ? "确定性聚合视图已经保存。" : "Deterministic aggregation views saved.")
+        : (chinese ? "后端没有保存聚合视图。" : "The server did not save the views."));
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : String(caught));
+      setMessage(caught instanceof Error ? caught.message : String(caught));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const clear = async () => {
+    setBusy(true);
+    setMessage(null);
+    try {
+      if (await onClear()) setDrafts([]);
     } finally {
       setBusy(false);
     }
   };
 
-  return <section className="v023-factor-selection" aria-label={chinese ? "v0.23 信号视图" : "v0.23 Signal View"}>
+  return <section className="aggregation-view-builder" aria-label={chinese ? "确定性聚合视图" : "Deterministic aggregation views"}>
     <header>
       <div>
-        <p className="eyebrow">V0.23 SIGNAL VIEW / ECONOMIC DIRECTION</p>
-        <h2>{chinese ? "把因子测量转换为可聚合信号" : "Convert a Factor measurement into an aggregatable Signal"}</h2>
+        <p className="eyebrow">DETERMINISTIC AGGREGATION INPUT VIEW</p>
+        <h3>{chinese ? "把终端因子转换为可比较的聚合输入" : "Convert terminal Factors into comparable aggregation inputs"}</h3>
         <p>{chinese
-          ? "确定性聚合使用显式方向与截面变换；原始因子值不会被不同量纲直接平均。监督聚合仍读取上方完整有序特征集合。"
-          : "Deterministic aggregation uses an explicit direction and cross-sectional transform. Raw measurements with different units are never averaged directly."}</p>
+          ? "这里只服务确定性聚合。每个视图固定来源、横截面尺度和经济方向；监督模型始终直接读取上方 Factor Schema。"
+          : "This section only serves deterministic aggregation. Every view freezes its source, cross-sectional scale and economic direction; supervised models read the Factor Schema directly."}</p>
       </div>
-      <div className="v023-factor-summary"><span>{chinese ? "已保存" : "Saved"}</span><strong>{selectedCount}</strong></div>
+      <button type="button" disabled={disabled || busy || !factorIds.length} onClick={addDraft}>{chinese ? "添加输入视图" : "Add input view"}</button>
     </header>
-    <div className="v023-factor-controls">
-      <label><span>{chinese ? "来源因子" : "Source Factor"}</span><select value={definitionId} disabled={disabled || busy} onChange={(event) => setDefinitionId(event.target.value)}>
-        {selection.ordered_definition_ids.map((key) => <option key={key} value={key}>{key}</option>)}
-      </select></label>
-      <label><span>{chinese ? "截面变换" : "Cross-sectional transform"}</span><select value={transform} disabled={disabled || busy} onChange={(event) => setTransform(event.target.value)}>
-        <option value="cs_rank">CS Rank</option><option value="cs_zscore">CS Z-Score</option>
-      </select></label>
-      <label><span>{chinese ? "经济方向" : "Economic direction"}</span><select value={direction} disabled={disabled || busy} onChange={(event) => setDirection(Number(event.target.value) as -1 | 1)}>
-        <option value={1}>{chinese ? "正向 / 延续" : "Positive / continuation"}</option><option value={-1}>{chinese ? "反向 / 反转" : "Negative / reversal"}</option>
-      </select></label>
+    <div className="aggregation-view-flow" aria-hidden="true">
+      <span>Factor</span><b>→</b><span>CSRank / CSZScore</span><b>→</b><span>{chinese ? "经济方向" : "Direction"}</span><b>→</b><span>{chinese ? "确定性聚合" : "Deterministic aggregation"}</span>
     </div>
-    <footer className="v023-factor-actions">
-      <button type="button" disabled={disabled || busy || !definitionId} onClick={() => void save()}>{busy ? "…" : (chinese ? "保存信号视图" : "Save Signal View")}</button>
-      <button type="button" disabled={disabled || busy || !saved.length} onClick={() => void onClear()}>{chinese ? "清除信号视图" : "Clear Signal View"}</button>
-      {saved[0] ? <code>{saved[0].signal_fingerprint.slice(0, 12)}</code> : null}
+    {drafts.map((item, index) => <div className="signal-view-row" key={item.key}>
+      <span>{index + 1}</span>
+      <label><span>{chinese ? "来源因子" : "Source Factor"}</span><select value={item.definitionId} disabled={disabled || busy} onChange={(event) => setDrafts((current) => current.map((entry) => entry.key === item.key ? { ...entry, definitionId: event.target.value } : entry))}>{factorIds.map((key) => <option value={key} key={key}>{key}</option>)}</select></label>
+      <label><span>{chinese ? "横截面尺度" : "Cross-sectional scale"}</span><select value={item.normalization} disabled={disabled || busy} onChange={(event) => setDrafts((current) => current.map((entry) => entry.key === item.key ? { ...entry, normalization: event.target.value as SignalViewDraft["normalization"] } : entry))}><option value="cs_rank">CSRank</option><option value="cs_zscore">CSZScore</option></select></label>
+      <label><span>{chinese ? "经济方向" : "Economic direction"}</span><select value={item.direction} disabled={disabled || busy} onChange={(event) => setDrafts((current) => current.map((entry) => entry.key === item.key ? { ...entry, direction: Number(event.target.value) as 1 | -1 } : entry))}><option value={1}>{chinese ? "越高越强" : "Higher is stronger"}</option><option value={-1}>{chinese ? "越低越强" : "Lower is stronger"}</option></select></label>
+      <button type="button" disabled={disabled || busy} onClick={() => setDrafts((current) => current.filter((entry) => entry.key !== item.key))}>{chinese ? "删除" : "Remove"}</button>
+    </div>)}
+    {!drafts.length ? <p className="signal-empty">{chinese ? "尚未配置。只有选择确定性聚合器时才需要添加；监督模型无需此步骤。" : "Not configured. Add views only for deterministic aggregation; supervised models do not need this step."}</p> : null}
+    {duplicateViews ? <p role="alert">{chinese ? "存在重复视图，请调整来源、尺度或方向。" : "Duplicate views must be changed before saving."}</p> : null}
+    {invalid ? <p role="alert">{chinese ? "部分视图引用了已从 Factor Schema 移除的因子，请删除或重新选择。" : "Some views reference Factors no longer in the schema."}</p> : null}
+    <footer>
+      <button type="button" disabled={disabled || busy || !drafts.length || duplicateViews || invalid} onClick={() => void save()}>{busy ? "…" : (chinese ? "保存确定性聚合视图" : "Save deterministic views")}</button>
+      <button type="button" disabled={disabled || busy || !saved.length} onClick={() => void clear()}>{chinese ? "清除已保存视图" : "Clear saved views"}</button>
+      {message ? <span role="status">{message}</span> : null}
     </footer>
-    {error ? <div className="graph-message error" role="alert"><span>{error}</span></div> : null}
   </section>;
+}
+
+function fromSaved(saved: SavedV023SignalView[]): SignalViewDraft[] {
+  return saved.map((item) => {
+    const rankDirection = item.transform_document.find((step) => step.transform === "cs_rank")?.direction === -1 ? -1 : 1;
+    const signedDirection = item.transform_document
+      .filter((step) => step.transform === "signed_view")
+      .reduce<1 | -1>((value, step) => (step.direction === -1 ? (value * -1) as 1 | -1 : value), 1);
+    return {
+      key: item.signal_view_id,
+      definitionId: item.source_definition_id,
+      normalization: item.transform_document.some((step) => step.transform === "cs_zscore") ? "cs_zscore" : "cs_rank",
+      direction: (rankDirection * signedDirection) as 1 | -1,
+    };
+  });
 }

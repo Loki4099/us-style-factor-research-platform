@@ -149,10 +149,13 @@ def reconcile_payload_stores(
 def _record(item: PayloadObjectRecord | Mapping[str, object]) -> PayloadObjectRecord:
     if isinstance(item, PayloadObjectRecord):
         return item
+    byte_size = item["byte_size"]
+    if isinstance(byte_size, bool) or not isinstance(byte_size, int):
+        raise ValueError("Payload object byte_size must be an integer")
     return PayloadObjectRecord(
         content_hash=str(item["content_hash"]),
         storage_uri=str(item["storage_uri"]),
-        byte_size=int(item["byte_size"]),
+        byte_size=byte_size,
     )
 
 

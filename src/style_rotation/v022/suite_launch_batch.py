@@ -561,6 +561,12 @@ class SuiteLaunchBatchService:
                 and latest_event["frequency"] == child["frequency"]
             )
             failure_event = latest_event if failed_child else None
+            runtime_failure_details = (
+                status.get("failure_details")
+                if status is not None and status.get("status") == "failed"
+                else None
+            )
+            runtime_failure_summary = _runtime_failure_summary(runtime_failure_details)
             child_documents.append(
                 {
                     "frequency": child["frequency"],
@@ -579,10 +585,18 @@ class SuiteLaunchBatchService:
                     "complete": status["complete"] if status is not None else False,
                     "stage": (failure_event["stage"] if failure_event is not None else None),
                     "failure_code": (
-                        failure_event["error_code"] if failure_event is not None else None
+                        failure_event["error_code"]
+                        if failure_event is not None
+                        else (
+                            "suite_runtime_work_failed"
+                            if runtime_failure_summary is not None
+                            else None
+                        )
                     ),
                     "failure_summary": (
-                        failure_event["error_summary"] if failure_event is not None else None
+                        failure_event["error_summary"]
+                        if failure_event is not None
+                        else runtime_failure_summary
                     ),
                 }
             )
@@ -590,6 +604,14 @@ class SuiteLaunchBatchService:
             latest_event
             if latest_event is not None and latest_event["outcome"] == "failed"
             else None
+        )
+        runtime_failure_child = next(
+            (
+                item
+                for item in child_documents
+                if item["status"] == "failed" and item["failure_summary"] is not None
+            ),
+            None,
         )
         return {
             "suite_launch_batch_id": batch_id,
@@ -599,13 +621,31 @@ class SuiteLaunchBatchService:
             "status": ("failed" if current_failure is not None else _batch_status(child_documents)),
             "stage": latest_event["stage"] if latest_event is not None else None,
             "failed_frequency": (
-                current_failure["frequency"] if current_failure is not None else None
+                current_failure["frequency"]
+                if current_failure is not None
+                else (
+                    runtime_failure_child["frequency"]
+                    if runtime_failure_child is not None
+                    else None
+                )
             ),
             "failure_code": (
-                current_failure["error_code"] if current_failure is not None else None
+                current_failure["error_code"]
+                if current_failure is not None
+                else (
+                    runtime_failure_child["failure_code"]
+                    if runtime_failure_child is not None
+                    else None
+                )
             ),
             "failure_summary": (
-                current_failure["error_summary"] if current_failure is not None else None
+                current_failure["error_summary"]
+                if current_failure is not None
+                else (
+                    runtime_failure_child["failure_summary"]
+                    if runtime_failure_child is not None
+                    else None
+                )
             ),
             "children": child_documents,
             "reused": reused,
@@ -617,6 +657,17 @@ def _normalize_frequencies(values: Sequence[str]) -> tuple[Frequency, ...]:
     if not requested or not requested.issubset(set(_FREQUENCY_ORDER)):
         raise ValueError("Suite Launch Batch frequencies must be weekly and/or monthly")
     return tuple(item for item in _FREQUENCY_ORDER if item in requested)
+
+
+def _runtime_failure_summary(value: object) -> str | None:
+    if not isinstance(value, Mapping):
+        return None
+    message = value.get("message")
+    error_type = value.get("error_type")
+    if isinstance(message, str) and message.strip():
+        prefix = f"{error_type}: " if isinstance(error_type, str) and error_type.strip() else ""
+        return (prefix + message.strip())[:1000]
+    return None
 
 
 def _launch_error_code(error: Exception) -> str:
@@ -675,7 +726,7 @@ def _require_rankable_frequency_graph(
                    cohort.evaluation_cohort_version_id
               JOIN lineage.artifact runtime_artifact
                 ON runtime_artifact.artifact_id=runtime.artifact_id
-              JOIN lineage.artifact_dependency registry_runtime
+              LEFT JOIN lineage.artifact_dependency registry_runtime
                 ON registry_runtime.artifact_id=
                    (context.asset_context_document->>'asset_registry_artifact_id')::uuid
                AND registry_runtime.depends_on_artifact_id=runtime.artifact_id
@@ -685,7 +736,7 @@ def _require_rankable_frequency_graph(
                    runtime.dataset_gate_assessment_id
               JOIN lineage.artifact gate_artifact
                 ON gate_artifact.artifact_id=gate.artifact_id
-              JOIN lineage.artifact_dependency registry_gate
+              LEFT JOIN lineage.artifact_dependency registry_gate
                 ON registry_gate.artifact_id=
                    (context.asset_context_document->>'asset_registry_artifact_id')::uuid
                AND registry_gate.depends_on_artifact_id=gate.artifact_id
@@ -699,6 +750,23 @@ def _require_rankable_frequency_graph(
                AND gate.security_market_quality_report_id=
                    cohort.security_market_quality_report_id
                AND gate.calendar_version_id=cohort.calendar_version_id
+               AND (
+                 (registry_runtime.depends_on_artifact_id IS NOT NULL
+                  AND registry_gate.depends_on_artifact_id IS NOT NULL)
+                 OR EXISTS (
+                   SELECT 1
+                     FROM data.v023_dataset_channel_activation activation
+                     JOIN lineage.artifact activation_artifact
+                       ON activation_artifact.artifact_id=
+                          activation.activation_artifact_id
+                      AND activation_artifact.status='published'
+                    WHERE activation.channel_key='research_consumable'
+                      AND activation.dataset_publication_id=
+                          cohort.dataset_publication_id
+                      AND activation.gate_assessment_id=
+                          gate.dataset_gate_assessment_id
+                 )
+               )
                AND NOT EXISTS (
                  SELECT 1
                    FROM jsonb_array_elements_text(risk_input.security_ids) selected

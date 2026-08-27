@@ -1,16 +1,24 @@
 from __future__ import annotations
 
+import hashlib
 import json
+import os
+import shutil
+import tempfile
 import uuid
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 from typing import Any, cast
 
+import pandas as pd
 from sqlalchemy import Engine, text
 
+from style_rotation.core.canonical import sha256_hexdigest
+from style_rotation.v023.context_input_adapter import ContextMarketBinding, ContextRateBinding
 from style_rotation.v023.factor_library_catalog import build_factor_library_manifest
 from style_rotation.v023.factor_materialization import (
+    ContextMaterializationBindings,
     FactorMaterializationRequest,
     FactorMaterializationResult,
     FactorMaterializationService,
@@ -31,6 +39,8 @@ class GraphFactorMaterialization:
     selection_fingerprint: str
     asset_result: FactorMaterializationResult
     asset_artifact_id: uuid.UUID
+    context_result: FactorMaterializationResult | None
+    context_artifact_id: uuid.UUID | None
     signal_result: SignalViewMaterializationResult | None
     signal_artifact_id: uuid.UUID | None
 
@@ -42,12 +52,14 @@ def materialize_graph_factor_selection(
     compiled_research_graph_id: uuid.UUID,
     evaluation_start: date,
     evaluation_end: date,
+    evaluation_cohort_version_id: uuid.UUID | None = None,
 ) -> GraphFactorMaterialization | None:
-    """Materialize the exact asset-axis v0.23 selection frozen in one Graph.
+    """Materialize a frozen v0.23 selection without mixing its source axes.
 
-    Context definitions deliberately remain a separate axis and publication.  A
-    mixed selection therefore fails closed until the Context binding is resolved;
-    it must never be silently dropped from a Suite.
+    Asset Factors and Market Context are evaluated independently.  Context is
+    then explicitly broadcast onto the asset panel using the frozen Graph
+    universe; the combined, ordered payload is the only artifact bound to the
+    Suite.  No cross-session fill is performed.
     """
 
     resolved = _load_graph_materialization_input(engine, compiled_research_graph_id)
@@ -64,23 +76,65 @@ def materialize_graph_factor_selection(
         for key in selection.ordered_definition_ids
         if definitions[key].namespace == "context"
     )
-    if context_ids:
+    asset_definition_ids = tuple(
+        key for key in selection.ordered_definition_ids if key not in set(context_ids)
+    )
+    if not asset_definition_ids:
         raise ValueError(
-            "v023_context_materialization_binding_required: selected Context factors "
-            "must be materialized on their global axis before Suite planning"
+            "v023_asset_factor_required: Context cannot be the sole model input"
         )
     request = FactorMaterializationRequest(
         dataset_publication_id=dataset_publication_id,
         asset_ids=asset_ids,
         asset_type=selection.asset_type,
-        definition_ids=selection.ordered_definition_ids,
+        definition_ids=asset_definition_ids,
         evaluation_start=evaluation_start,
         evaluation_end=evaluation_end,
     )
-    result = FactorMaterializationService(
+    service = FactorMaterializationService(
         engine,
         cache_root=cache_root,
-    ).materialize(request)
+    )
+    asset_result = service.materialize(request)
+    context_result: FactorMaterializationResult | None = None
+    context_artifact_id: uuid.UUID | None = None
+    result = asset_result
+    if context_ids:
+        if evaluation_cohort_version_id is None:
+            raise ValueError(
+                "v023_context_evaluation_cohort_required: Context materialization "
+                "requires the Suite Evaluation Cohort"
+            )
+        bindings = resolve_context_bindings(
+            engine,
+            dataset_publication_id=dataset_publication_id,
+            evaluation_cohort_version_id=evaluation_cohort_version_id,
+            definition_ids=context_ids,
+            evaluation_start=evaluation_start,
+            evaluation_end=evaluation_end,
+        )
+        context_result = service.materialize(
+            FactorMaterializationRequest(
+                dataset_publication_id=dataset_publication_id,
+                asset_ids=(),
+                asset_type="global_context",
+                definition_ids=context_ids,
+                evaluation_start=evaluation_start,
+                evaluation_end=evaluation_end,
+                context_bindings=bindings,
+            )
+        )
+        context_publication = publish_factor_materialization_manifest(
+            engine, context_result.manifest_path
+        )
+        context_artifact_id = context_publication.artifact_id
+        result = _combine_axis_materializations(
+            cache_root=cache_root.parent / "v023_factor_panel_composite",
+            selection=selection,
+            asset_result=asset_result,
+            context_result=context_result,
+            asset_ids=asset_ids,
+        )
     publication = publish_factor_materialization_manifest(engine, result.manifest_path)
     _bind_graph_factor_materialization(
         engine,
@@ -113,9 +167,306 @@ def materialize_graph_factor_selection(
         selection_fingerprint=selection.selection_fingerprint,
         asset_result=result,
         asset_artifact_id=publication.artifact_id,
+        context_result=context_result,
+        context_artifact_id=context_artifact_id,
         signal_result=signal_result,
         signal_artifact_id=signal_artifact_id,
     )
+
+
+def resolve_context_bindings(
+    engine: Engine,
+    *,
+    dataset_publication_id: uuid.UUID,
+    evaluation_cohort_version_id: uuid.UUID,
+    definition_ids: tuple[str, ...],
+    evaluation_start: date,
+    evaluation_end: date,
+) -> ContextMaterializationBindings:
+    definitions = {
+        item.definition_id: item for item in build_factor_library_manifest().definitions
+    }
+    field_keys = {
+        str(node.params["field_key"])
+        for definition_id in definition_ids
+        for node in _walk_expression(definitions[definition_id].raw_expression)
+        if node.op == "Field" and "field_key" in node.params
+    }
+    market_keys = sorted(
+        key
+        for key in field_keys
+        if not key.startswith("FRED.") and not key.startswith("eligible_universe.")
+    )
+    rate_keys = sorted(key for key in field_keys if key.startswith("FRED."))
+    with engine.connect() as connection:
+        calendar_artifact_id = connection.execute(
+            text(
+                "SELECT calendar.artifact_id FROM data.dataset_publication publication "
+                "JOIN catalog.calendar_version calendar ON calendar.calendar_version_id="
+                "publication.calendar_version_id JOIN lineage.artifact artifact ON "
+                "artifact.artifact_id=calendar.artifact_id WHERE "
+                "publication.dataset_publication_id=:dataset AND artifact.status='published'"
+            ),
+            {"dataset": dataset_publication_id},
+        ).scalar_one_or_none()
+        if calendar_artifact_id is None:
+            raise ValueError("v023_context_calendar_binding_missing")
+        cohort_exists = connection.execute(
+            text(
+                "SELECT 1 FROM experiment.v022_evaluation_cohort_version cohort "
+                "JOIN lineage.artifact artifact ON artifact.artifact_id=cohort.artifact_id "
+                "WHERE cohort.evaluation_cohort_version_id=:cohort "
+                "AND artifact.status='published'"
+            ),
+            {"cohort": evaluation_cohort_version_id},
+        ).scalar_one_or_none()
+        if cohort_exists is None:
+            raise ValueError("v023_context_evaluation_cohort_unpublished")
+        market_bindings: list[ContextMarketBinding] = []
+        for input_key in market_keys:
+            symbol, semantic_field = input_key.split(".", 1)
+            if semantic_field not in {
+                "close_adj",
+                "close_raw",
+                "volume_provider_split_normalized",
+            }:
+                raise ValueError(f"v023_context_market_field_unsupported:{input_key}")
+            source_field = (
+                "volume_raw"
+                if semantic_field == "volume_provider_split_normalized"
+                else semantic_field
+            )
+            row = connection.execute(
+                text(
+                    f"SELECT bar.dataset_publication_id,bar.asset_id FROM data.daily_bar bar "
+                    "JOIN data.dataset_publication publication ON "
+                    "publication.dataset_publication_id=bar.dataset_publication_id "
+                    "JOIN lineage.artifact artifact ON "
+                    "artifact.artifact_id=publication.artifact_id "
+                    "JOIN catalog.security security ON security.legacy_asset_id=bar.asset_id "
+                    "WHERE EXISTS (SELECT 1 FROM catalog.security_profile profile "
+                    "WHERE profile.security_id=security.security_id AND "
+                    "upper(profile.symbol) IN (:symbol,:caret_symbol)) "
+                    f"AND bar.{source_field} IS NOT NULL "
+                    "AND bar.session_date BETWEEN :start AND :end "
+                    "AND artifact.status='published' GROUP BY "
+                    "bar.dataset_publication_id,bar.asset_id "
+                    "ORDER BY (bar.dataset_publication_id=:preferred) DESC,count(*) DESC LIMIT 1"
+                ),
+                {
+                    "symbol": symbol.upper(),
+                    "caret_symbol": f"^{symbol.upper()}",
+                    "start": evaluation_start,
+                    "end": evaluation_end,
+                    "preferred": dataset_publication_id,
+                },
+            ).mappings().one_or_none()
+            if row is None:
+                raise ValueError(f"v023_context_market_binding_missing:{input_key}")
+            market_bindings.append(
+                ContextMarketBinding(
+                    input_key=input_key,
+                    dataset_publication_id=cast(uuid.UUID, row["dataset_publication_id"]),
+                    asset_id=cast(uuid.UUID, row["asset_id"]),
+                    source_field=source_field,
+                )
+            )
+        rate_bindings: list[ContextRateBinding] = []
+        for input_key in rate_keys:
+            series_key = input_key.removeprefix("FRED.")
+            row = connection.execute(
+                text(
+                    "SELECT observation.dataset_publication_id FROM data.rate_observation "
+                    "observation JOIN data.dataset_publication publication ON "
+                    "publication.dataset_publication_id=observation.dataset_publication_id "
+                    "JOIN lineage.artifact artifact ON "
+                    "artifact.artifact_id=publication.artifact_id "
+                    "WHERE upper(observation.series_key)=:series AND "
+                    "observation.observation_date BETWEEN :start AND :end "
+                    "AND artifact.status='published' GROUP BY observation.dataset_publication_id "
+                    "ORDER BY count(*) DESC LIMIT 1"
+                ),
+                {"series": series_key.upper(), "start": evaluation_start, "end": evaluation_end},
+            ).mappings().one_or_none()
+            if row is None:
+                raise ValueError(f"v023_context_rate_binding_missing:{input_key}")
+            rate_bindings.append(
+                ContextRateBinding(
+                    input_key=input_key,
+                    dataset_publication_id=cast(uuid.UUID, row["dataset_publication_id"]),
+                    series_key=series_key,
+                )
+            )
+    return ContextMaterializationBindings(
+        calendar_artifact_id=cast(uuid.UUID, calendar_artifact_id),
+        evaluation_cohort_version_id=evaluation_cohort_version_id,
+        market_bindings=tuple(market_bindings),
+        rate_bindings=tuple(rate_bindings),
+    )
+
+
+def _combine_axis_materializations(
+    *,
+    cache_root: Path,
+    selection: CompiledFeaturePackSelection,
+    asset_result: FactorMaterializationResult,
+    context_result: FactorMaterializationResult,
+    asset_ids: tuple[uuid.UUID, ...],
+) -> FactorMaterializationResult:
+    effective_start = max(asset_result.effective_start, context_result.effective_start)
+    evaluation_end = min(asset_result.evaluation_end, context_result.evaluation_end)
+    definitions = {
+        item.definition_id: item for item in build_factor_library_manifest().definitions
+    }
+    asset_manifest = json.loads(asset_result.manifest_path.read_text(encoding="utf-8"))
+    context_manifest = json.loads(
+        context_result.manifest_path.read_text(encoding="utf-8")
+    )
+    cache_document = {
+        "schema_version": "v0.23.factor_materialization.v1",
+        "dataset_publication_id": asset_manifest["dataset_publication_id"],
+        "asset_ids": tuple(sorted(str(value) for value in asset_ids)),
+        "asset_type": selection.asset_type,
+        "definition_ids": selection.ordered_definition_ids,
+        "expression_fingerprints": tuple(
+            definitions[key].expression_fingerprint
+            for key in selection.ordered_definition_ids
+        ),
+        "evaluation_start": asset_manifest["evaluation_start"],
+        "evaluation_end": evaluation_end.isoformat(),
+        "reference_market_bindings": (),
+        "context_bindings": context_manifest["context_bindings"],
+        "component_cache_keys": (asset_result.cache_key, context_result.cache_key),
+        "broadcast_adapter": {
+            "adapter": "BroadcastContextToAssetPanel",
+            "membership": "frozen_graph_asset_panel",
+            "cross_session_fill": False,
+        },
+    }
+    cache_key = sha256_hexdigest(cache_document)
+    target = cache_root / cache_key[:2] / cache_key
+    cached = _verified_composite_manifest(target, cache_key)
+    if cached is not None:
+        return _composite_result(target, cached, reused=True)
+    asset_frame = _load_factor_frame(asset_result)
+    context_frame = _load_factor_frame(context_result)
+    asset_frame = asset_frame.loc[
+        (asset_frame.index.get_level_values("session_date") >= pd.Timestamp(effective_start))
+        & (asset_frame.index.get_level_values("session_date") <= pd.Timestamp(evaluation_end))
+    ]
+    context_frame = context_frame.droplevel("asset_id")
+    if context_frame.index.has_duplicates:
+        raise ValueError("v023_context_materialization_duplicate_sessions")
+    combined = asset_frame.join(context_frame, on="session_date", how="left")
+    combined = combined.loc[:, list(selection.ordered_definition_ids)]
+    if combined.empty:
+        raise ValueError("v023_composite_factor_materialization_empty")
+    cache_root.mkdir(parents=True, exist_ok=True)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temporary = Path(tempfile.mkdtemp(prefix=f".{cache_key}.", dir=target.parent))
+    try:
+        partitions: list[dict[str, object]] = []
+        years = combined.index.get_level_values("session_date").year
+        for year in sorted(set(int(value) for value in years)):
+            payload = combined.loc[years == year].reset_index()
+            path = temporary / f"year={year}" / "factors.parquet"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            payload.to_parquet(path, index=False, compression="zstd")
+            partitions.append(
+                {
+                    "year": year,
+                    "relative_path": path.relative_to(temporary).as_posix(),
+                    "row_count": len(payload),
+                    "sha256": _file_sha256(path),
+                    "byte_count": path.stat().st_size,
+                }
+            )
+        manifest = {
+            **cache_document,
+            "cache_key": cache_key,
+            "effective_start": effective_start.isoformat(),
+            "row_count": len(combined),
+            "asset_count": len(set(combined.index.get_level_values("asset_id"))),
+            "source_asset_count": len(asset_ids),
+            "definition_count": len(selection.ordered_definition_ids),
+            "partitions": partitions,
+            "evaluation_stats": None,
+        }
+        (temporary / "manifest.json").write_text(
+            json.dumps(manifest, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+            + "\n",
+            encoding="utf-8",
+        )
+        if target.exists():
+            cached = _verified_composite_manifest(target, cache_key)
+            if cached is None:
+                raise ValueError("existing composite Factor cache failed validation")
+            shutil.rmtree(temporary)
+            return _composite_result(target, cached, reused=True)
+        os.replace(temporary, target)
+    except BaseException:
+        if temporary.exists():
+            shutil.rmtree(temporary)
+        raise
+    return _composite_result(target, manifest, reused=False)
+
+
+def _load_factor_frame(result: FactorMaterializationResult) -> pd.DataFrame:
+    manifest = json.loads(result.manifest_path.read_text(encoding="utf-8"))
+    frames = [
+        pd.read_parquet(result.cache_directory / str(item["relative_path"]))
+        for item in manifest["partitions"]
+    ]
+    frame = pd.concat(frames, ignore_index=True)
+    frame["asset_id"] = frame["asset_id"].astype(str)
+    frame["session_date"] = pd.to_datetime(frame["session_date"])
+    if frame.duplicated(["asset_id", "session_date"]).any():
+        raise ValueError("Factor component has duplicate asset/session rows")
+    return frame.set_index(["asset_id", "session_date"]).sort_index()
+
+
+def _verified_composite_manifest(target: Path, cache_key: str) -> dict[str, Any] | None:
+    path = target / "manifest.json"
+    if not path.exists():
+        return None
+    document = cast(dict[str, Any], json.loads(path.read_text(encoding="utf-8")))
+    if document.get("cache_key") != cache_key:
+        return None
+    for item in document.get("partitions", []):
+        payload = target / str(item["relative_path"])
+        if not payload.exists() or _file_sha256(payload) != item["sha256"]:
+            return None
+    return document
+
+
+def _composite_result(
+    target: Path, manifest: dict[str, Any], *, reused: bool
+) -> FactorMaterializationResult:
+    return FactorMaterializationResult(
+        cache_key=str(manifest["cache_key"]),
+        cache_directory=target,
+        manifest_path=target / "manifest.json",
+        effective_start=date.fromisoformat(str(manifest["effective_start"])),
+        evaluation_end=date.fromisoformat(str(manifest["evaluation_end"])),
+        row_count=int(manifest["row_count"]),
+        asset_count=int(manifest["asset_count"]),
+        definition_count=int(manifest["definition_count"]),
+        partition_count=len(manifest["partitions"]),
+        reused=reused,
+        evaluation_stats=None,
+    )
+
+
+def _walk_expression(node: Any) -> tuple[Any, ...]:
+    return (node, *(child for arg in node.args for child in _walk_expression(arg)))
+
+
+def _file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def _bind_graph_factor_materialization(

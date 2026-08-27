@@ -316,7 +316,7 @@ function V022ExperimentIndex() {
           <div><span>Graph</span><strong>{suite.graph_fingerprint.slice(0, 12)}…</strong></div>
           <div><span>Suite</span><strong>{suite.suite_fingerprint.slice(0, 12)}…</strong></div>
         </div>
-      </article>)}</div> : <div className="factor-empty-note"><p>{chinese ? "还没有 v0.22 实验。请先在策略页完成配置检查、编译并创建实验。" : "No v0.22 experiments yet. Review and compile a graph on the Strategy page, then create an experiment."}</p><Link className="arrow-link" to="/workspace-v022/strategy">{chinese ? "前往策略与编译" : "Open strategy and compile"} →</Link></div>}
+      </article>)}</div> : <div className="factor-empty-note"><p>{chinese ? "还没有实验。请先在策略页完成配置检查、编译并创建实验。" : "No experiments yet. Review and compile a graph on the Strategy page, then create an experiment."}</p><Link className="arrow-link" to="/strategy-configuration">{chinese ? "前往策略与编译" : "Open strategy and compile"} →</Link></div>}
     </section>}
     </>}
   </div>;
@@ -431,11 +431,11 @@ function V022TypedResults({ data, chinese }: { data: GraphSuiteResults; chinese:
       <div><span>{chinese ? "状态" : "Status"}</span><strong>{data.status}</strong></div>
       <div><span>{chinese ? "完整" : "Complete"}</span><strong>{data.complete ? (chinese ? "是" : "yes") : (chinese ? "否" : "no")}</strong></div>
     </div>
-    {data.results.map((result) => <V022ResultCard key={result.result_artifact_id} result={result} chinese={chinese} />)}
+    {data.results.map((result) => <V022ResultCard key={result.result_artifact_id} result={result} suiteId={data.research_suite_id} chinese={chinese} />)}
   </section>;
 }
 
-function V022ResultCard({ result, chinese }: { result: GraphSuiteResult; chinese: boolean }) {
+function V022ResultCard({ result, suiteId, chinese }: { result: GraphSuiteResult; suiteId: string; chinese: boolean }) {
   const [view, setView] = useState<"overview" | "elements" | "quality" | "lineage">("overview");
   const diagnostic = result.diagnostic;
   const diagnosticStages = ([1, 2, 3] as const).map((stageNo) => ({
@@ -446,7 +446,7 @@ function V022ResultCard({ result, chinese }: { result: GraphSuiteResult; chinese
   })).filter((stage) => stage.elements.length > 0);
   const evidenceId = diagnostic.evidence.result_evidence_snapshot_id;
   return <article className="catalog-card v022-result-card">
-      <div className="section-heading"><div><p className="eyebrow">{result.outcome} / {result.quality_status}</p><h3>{result.effective_start} → {result.effective_end}</h3></div><div className="experiment-detail-actions">{evidenceId && <Link className="arrow-link" to={`/experiments/results/${evidenceId}`}>{chinese ? "查看完整回测" : "Open full backtest"} →</Link>}<Link className="arrow-link" to={`/artifacts/${result.result_artifact_id}`}>{chinese ? "查看血缘" : "Open lineage"} →</Link></div></div>
+      <div className="section-heading"><div><p className="eyebrow">{result.outcome} / {result.quality_status}</p><h3>{result.effective_start} → {result.effective_end}</h3></div><div className="experiment-detail-actions">{evidenceId && <Link className="arrow-link" to={`/experiments/results/${evidenceId}`}>{chinese ? "查看完整回测" : "Open full backtest"} →</Link>}<a className="arrow-link" href={`/api/v2/workspace/graph-suites/${encodeURIComponent(suiteId)}/results/${encodeURIComponent(result.result_artifact_id)}/download.json`}>{chinese ? "导出冻结结果" : "Export frozen result"} ↓</a><Link className="arrow-link" to={`/artifacts/${result.result_artifact_id}`}>{chinese ? "查看血缘" : "Open lineage"} →</Link></div></div>
       <div className="experiment-detail-strip">
         <div><span>Research Cell</span><strong>{result.research_cell_id}</strong></div>
         <div><span>{chinese ? "配置快照" : "Configuration"}</span><strong>{result.configuration_snapshot_id}</strong></div>
@@ -486,7 +486,7 @@ function V022ResultCard({ result, chinese }: { result: GraphSuiteResult; chinese
           {elements.map((element) => {
           const document = element.diagnostic_document;
           return <article className="v022-element-diagnostic-card" key={element.result_element_diagnostic_id}>
-            <header><div><p className="eyebrow">STAGE {document.stage_no} / {document.research_direction}</p><h4><ResearchKey value={document.feature_variant_key} /></h4></div><Link className="arrow-link" to={`/artifacts/${element.artifact_id}`}>{chinese ? "诊断血缘" : "Diagnostic lineage"} →</Link></header>
+            <header><div><p className="eyebrow">STAGE {document.stage_no} / {document.research_direction}</p><h4><ResearchKey value={document.feature_variant_key} /></h4></div><div className="experiment-detail-actions"><Link className="arrow-link" to={`/factors?factor=${encodeURIComponent(document.feature_variant_key)}&graph_suite=${encodeURIComponent(suiteId)}&result=${encodeURIComponent(result.result_artifact_id)}&element=${encodeURIComponent(element.result_element_diagnostic_id)}#factor-diagnostics`}>{chinese ? "在因子路径中查看" : "Open in Factor path"} →</Link><Link className="arrow-link" to={`/artifacts/${element.artifact_id}`}>{chinese ? "诊断血缘" : "Diagnostic lineage"} →</Link></div></header>
             <div className="v022-element-context">
               <div><span>{chinese ? "评价目标" : "Evaluation target"}</span><strong><ResearchKey value={document.target_key} /></strong></div>
               <div><span>{chinese ? "覆盖区间" : "Coverage"}</span><strong>{document.coverage_start} → {document.coverage_end}</strong></div>

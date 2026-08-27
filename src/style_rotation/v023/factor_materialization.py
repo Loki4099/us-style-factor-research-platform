@@ -14,8 +14,10 @@ from uuid import UUID
 
 import pandas as pd
 from sqlalchemy import Engine, bindparam, text
+from sqlalchemy.exc import SQLAlchemyError
 
 from style_rotation.core.canonical import sha256_hexdigest
+from style_rotation.v023.construction_index import construction_entry, construction_index
 from style_rotation.v023.context_input_adapter import (
     ContextInputBatch,
     ContextMarketBinding,
@@ -25,6 +27,17 @@ from style_rotation.v023.context_input_adapter import (
 from style_rotation.v023.expression_runtime import EvaluationStats, ExpressionRuntime
 from style_rotation.v023.factor_library_catalog import AssetType, build_factor_library_manifest
 from style_rotation.v023.market_input_adapter import MarketInputBatch, load_market_input_batch
+from style_rotation.v023.processing_diagnostic_contracts import (
+    load_processing_diagnostic_policy,
+)
+from style_rotation.v023.processing_node_bundle import (
+    ProcessingNodeBundleRequest,
+    ProcessingNodeBundleResult,
+    bundle_coverage,
+    load_processing_node_bundle,
+    missing_bundle_nodes,
+    write_processing_node_bundle,
+)
 from style_rotation.v023.reference_input_adapter import (
     ReferenceMarketBinding,
     load_reference_market_inputs,
@@ -40,6 +53,18 @@ class ContextMaterializationBindings:
 
 
 @dataclass(frozen=True, slots=True)
+class ProbeNodeSelection:
+    definition_id: str
+    node_fingerprints: tuple[str, ...]
+
+    def __post_init__(self) -> None:
+        if not self.definition_id.strip() or not self.node_fingerprints:
+            raise ValueError("probe selection requires one definition and at least one node")
+        if len(set(self.node_fingerprints)) != len(self.node_fingerprints):
+            raise ValueError("probe selection node fingerprints must be unique")
+
+
+@dataclass(frozen=True, slots=True)
 class FactorMaterializationRequest:
     dataset_publication_id: UUID
     asset_ids: tuple[UUID, ...]
@@ -49,6 +74,7 @@ class FactorMaterializationRequest:
     evaluation_end: date
     reference_market_bindings: tuple[ReferenceMarketBinding, ...] = ()
     context_bindings: ContextMaterializationBindings | None = None
+    probe_node_selections: tuple[ProbeNodeSelection, ...] = ()
 
     def __post_init__(self) -> None:
         if not self.asset_ids and self.asset_type != "global_context":
@@ -61,6 +87,12 @@ class FactorMaterializationRequest:
             raise ValueError("Factor materialization definition IDs must be unique")
         if self.evaluation_start > self.evaluation_end:
             raise ValueError("evaluation_start must not follow evaluation_end")
+        probe_definitions = [item.definition_id for item in self.probe_node_selections]
+        if len(set(probe_definitions)) != len(probe_definitions):
+            raise ValueError("probe selections must contain each definition at most once")
+        unknown_probe_definitions = set(probe_definitions).difference(self.definition_ids)
+        if unknown_probe_definitions:
+            raise ValueError("probe selections must belong to materialized definitions")
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,6 +108,7 @@ class FactorMaterializationResult:
     partition_count: int
     reused: bool
     evaluation_stats: EvaluationStats | None
+    node_bundles: tuple[ProcessingNodeBundleResult, ...] = ()
 
 
 InputLoader = Callable[..., MarketInputBatch]
@@ -98,12 +131,14 @@ class FactorMaterializationService:
         input_loader: InputLoader = load_market_input_batch,
         reference_input_loader: ReferenceInputLoader = load_reference_market_inputs,
         context_input_loader: ContextInputLoader = load_context_input_batch,
+        node_bundle_root: Path | None = None,
     ) -> None:
         self._engine = engine
         self._cache_root = cache_root
         self._input_loader = input_loader
         self._reference_input_loader = reference_input_loader
         self._context_input_loader = context_input_loader
+        self._node_bundle_root = node_bundle_root
 
     def materialize(
         self, request: FactorMaterializationRequest
@@ -116,6 +151,28 @@ class FactorMaterializationService:
         if unknown:
             raise ValueError(f"unknown factor definitions: {unknown}")
         definitions = tuple(definitions_by_id[key] for key in request.definition_ids)
+        construction_entries = {
+            definition.definition_id: construction_entry(definition.definition_id)
+            for definition in definitions
+        }
+        probe_nodes = {
+            fingerprint: expression
+            for selection in request.probe_node_selections
+            for fingerprint, expression in construction_entries[
+                selection.definition_id
+            ].resolve_nodes(selection.node_fingerprints).items()
+        }
+        terminal_node_fingerprints = tuple(
+            construction_entries[
+                definition.definition_id
+            ].graph.stored_terminal_fingerprint
+            for definition in definitions
+        )
+        copied_terminals = set(probe_nodes).intersection(terminal_node_fingerprints)
+        if copied_terminals:
+            raise ValueError("terminal nodes are read from Factor materialization, not bundles")
+        if probe_nodes and self._node_bundle_root is None:
+            raise ValueError("probe nodes require a ProcessingNodeBundle cache root")
         context_definitions = tuple(item for item in definitions if item.namespace == "context")
         if context_definitions and len(context_definitions) != len(definitions):
             raise ValueError("Context and asset-axis definitions cannot share one materialization")
@@ -159,8 +216,54 @@ class FactorMaterializationService:
         cache_key = sha256_hexdigest(cache_document)
         target = self._cache_root / cache_key[:2] / cache_key
         cached = _read_verified_manifest(target, cache_key)
-        if cached is not None:
+        if cached is not None and not probe_nodes:
             return _result_from_manifest(target, cached, reused=True, stats=None)
+
+        bundle_request = None
+        existing_bundles: tuple[ProcessingNodeBundleResult, ...] = ()
+        missing_probe_nodes = tuple(probe_nodes)
+        if probe_nodes:
+            assert self._node_bundle_root is not None
+            bundle_request = ProcessingNodeBundleRequest(
+                construction_snapshot_fingerprint=(
+                    self._published_construction_fingerprint()
+                ),
+                base_factor_materialization_fingerprint=cache_key,
+                dataset_publication_id=request.dataset_publication_id,
+                asset_set_fingerprint=sha256_hexdigest(
+                    tuple(sorted(str(value) for value in request.asset_ids))
+                ),
+                calculation_context_fingerprint=sha256_hexdigest(cache_document),
+                evaluation_start=request.evaluation_start,
+                evaluation_end=request.evaluation_end,
+                node_fingerprints=tuple(probe_nodes),
+                terminal_node_fingerprints=terminal_node_fingerprints,
+            )
+            coverage = bundle_coverage(
+                root=self._node_bundle_root,
+                context_fingerprint=bundle_request.context_fingerprint,
+            )
+            missing_probe_nodes = missing_bundle_nodes(
+                root=self._node_bundle_root,
+                context_fingerprint=bundle_request.context_fingerprint,
+                requested_nodes=tuple(probe_nodes),
+            )
+            manifests = tuple(
+                dict.fromkeys(
+                    manifest
+                    for node in probe_nodes
+                    for manifest in coverage.get(node, ())
+                )
+            )
+            existing_bundles = tuple(load_processing_node_bundle(path) for path in manifests)
+            if cached is not None and not missing_probe_nodes:
+                return _result_from_manifest(
+                    target,
+                    cached,
+                    reused=True,
+                    stats=None,
+                    node_bundles=existing_bundles,
+                )
 
         required_history = max(
             item.history.required_history_sessions for item in definitions
@@ -222,7 +325,34 @@ class FactorMaterializationService:
             request.evaluation_start,
             required_history,
         )
-        evaluated = ExpressionRuntime(runtime_inputs).evaluate_definitions(definitions)
+        evaluated = ExpressionRuntime(runtime_inputs).evaluate_definitions(
+            () if cached is not None else definitions,
+            selected_probe_nodes={
+                node: probe_nodes[node] for node in missing_probe_nodes
+            },
+        )
+        node_bundles = existing_bundles
+        if missing_probe_nodes:
+            assert self._node_bundle_root is not None
+            assert bundle_request is not None
+            missing_request = bundle_request.model_copy(
+                update={"node_fingerprints": missing_probe_nodes}
+            )
+            node_bundle = write_processing_node_bundle(
+                root=self._node_bundle_root,
+                request=missing_request,
+                outputs=evaluated.probe_outputs,
+                policy=load_processing_diagnostic_policy().bundle_policy,
+            )
+            node_bundles = (*existing_bundles, node_bundle)
+        if cached is not None:
+            return _result_from_manifest(
+                target,
+                cached,
+                reused=True,
+                stats=evaluated.stats,
+                node_bundles=node_bundles,
+            )
         frame = pd.DataFrame(evaluated.outputs)
         session_index = frame.index.get_level_values("session_date")
         frame = frame.loc[
@@ -264,6 +394,7 @@ class FactorMaterializationService:
                     "unique_nodes": evaluated.stats.unique_nodes,
                     "cache_hits": evaluated.stats.cache_hits,
                     "requested_outputs": evaluated.stats.requested_outputs,
+                    "requested_probe_outputs": evaluated.stats.requested_probe_outputs,
                 },
             }
             (temporary / "manifest.json").write_text(
@@ -288,7 +419,11 @@ class FactorMaterializationService:
                 shutil.rmtree(temporary)
             raise
         return _result_from_manifest(
-            target, manifest, reused=False, stats=evaluated.stats
+            target,
+            manifest,
+            reused=False,
+            stats=evaluated.stats,
+            node_bundles=node_bundles,
         )
 
     def _input_start(
@@ -348,6 +483,23 @@ class FactorMaterializationService:
         if not isinstance(value, date):
             raise ValueError("Calendar has no sessions at or before evaluation_start")
         return value
+
+    def _published_construction_fingerprint(self) -> str:
+        try:
+            with self._engine.connect() as connection:
+                value = connection.scalar(
+                    text(
+                        "SELECT construction_index_fingerprint FROM "
+                        "factor.v023_construction_snapshot ORDER BY created_at DESC LIMIT 1"
+                    )
+                )
+        except SQLAlchemyError:
+            value = None
+        if isinstance(value, str):
+            return value
+        # Isolated runtime tests have no v0.23 publication schema. Production
+        # must use the immutable snapshot row above.
+        return construction_index().index_fingerprint
 
 
 def _context_binding_document(
@@ -431,12 +583,42 @@ def load_verified_factor_materialization(
     return result
 
 
+def load_factor_materialization_columns(
+    result: FactorMaterializationResult,
+    *,
+    columns: tuple[str, ...],
+) -> dict[str, pd.Series]:
+    """Read selected columns from a checksum-verified Factor materialization."""
+
+    if not columns or len(set(columns)) != len(columns):
+        raise ValueError("Factor materialization column request is invalid")
+    manifest = _read_verified_manifest(result.cache_directory, result.cache_key)
+    if manifest is None:
+        raise ValueError("Factor materialization failed checksum verification")
+    frames: list[pd.DataFrame] = []
+    for partition in manifest["partitions"]:
+        path = result.cache_directory / partition["relative_path"]
+        frame = pd.read_parquet(path, columns=["asset_id", "session_date", *columns])
+        frames.append(frame)
+    if not frames:
+        raise ValueError("Factor materialization contains no partitions")
+    combined = pd.concat(frames, ignore_index=True)
+    combined["asset_id"] = combined["asset_id"].astype(str)
+    combined["session_date"] = pd.to_datetime(combined["session_date"])
+    combined = combined.set_index(["asset_id", "session_date"]).sort_index()
+    return {
+        column: pd.to_numeric(combined[column], errors="coerce").astype("float64")
+        for column in columns
+    }
+
+
 def _result_from_manifest(
     target: Path,
     manifest: dict[str, Any],
     *,
     reused: bool,
     stats: EvaluationStats | None,
+    node_bundles: tuple[ProcessingNodeBundleResult, ...] = (),
 ) -> FactorMaterializationResult:
     return FactorMaterializationResult(
         cache_key=manifest["cache_key"],
@@ -450,4 +632,5 @@ def _result_from_manifest(
         partition_count=len(manifest["partitions"]),
         reused=reused,
         evaluation_stats=stats,
+        node_bundles=node_bundles,
     )

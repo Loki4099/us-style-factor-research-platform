@@ -554,15 +554,20 @@ def _unavailable(document: object) -> frozenset[uuid.UUID]:
     if not isinstance(document, dict):
         raise ValueError("Security market quality report is malformed")
     issues = document.get("issues")
+    if issues is None and isinstance(document.get("findings"), list):
+        # v0.23 logical-revision Quality uses the common finding vocabulary;
+        # legacy reports called the same projection ``issues``.
+        issues = document["findings"]
     if not isinstance(issues, list):
         raise ValueError("Security market quality report issues are missing")
     result: set[uuid.UUID] = set()
     for issue in issues:
         if not isinstance(issue, dict):
             continue
-        if issue.get("rule_code") != "security_uniformly_excluded_provider_unavailable":
+        rule_code = issue.get("rule_code", issue.get("reason_code"))
+        if rule_code != "security_uniformly_excluded_provider_unavailable":
             continue
-        subject = issue.get("subject_key")
+        subject = issue.get("subject_key", issue.get("asset_id"))
         if not isinstance(subject, str):
             raise ValueError("Uniform provider exclusion lacks a Security identity")
         result.add(uuid.UUID(subject))

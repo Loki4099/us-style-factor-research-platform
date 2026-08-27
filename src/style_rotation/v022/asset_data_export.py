@@ -891,8 +891,29 @@ def _resolve_preview(
         identity = complete_workspace_identity_for_registry(connection, registry_id)
     except LookupError as error:
         raise LookupError("asset_export_active_environment_unavailable") from error
+    try:
+        saved_dataset_id = uuid.UUID(str(bindings[0]["dataset_publication_id"]))
+    except (KeyError, TypeError, ValueError) as error:
+        raise ValueError("asset_export_revision_identity_invalid") from error
+    consumer = connection.execute(
+        text(
+            "SELECT activation.dataset_publication_id,activation.gate_assessment_id "
+            "FROM data.v023_dataset_channel_activation activation JOIN "
+            "data.dataset_publication saved ON saved.dataset_publication_id=:saved JOIN "
+            "lineage.artifact artifact ON artifact.artifact_id="
+            "activation.activation_artifact_id AND artifact.status='published' WHERE "
+            "activation.channel_key='export_consumable' AND activation.dataset_key="
+            "saved.dataset_key ORDER BY activation.sequence_number DESC LIMIT 1"
+        ),
+        {"saved": saved_dataset_id},
+    ).mappings().one_or_none()
+    consumer_dataset_id = (
+        consumer["dataset_publication_id"] if consumer is not None else None
+    )
+    consumer_gate_id = consumer["gate_assessment_id"] if consumer is not None else None
     if export_scope == "full_experiment_dataset":
-        dataset_id = identity.risk_dataset_publication_id
+        dataset_id = consumer_dataset_id or identity.risk_dataset_publication_id
+        gate_id = consumer_gate_id or identity.dataset_gate_assessment_id
         security_ids = tuple(
             connection.execute(
                 text(
@@ -926,7 +947,7 @@ def _resolve_preview(
                 {
                     "registry": identity.asset_registry_release_id,
                     "dataset": dataset_id,
-                    "gate": identity.dataset_gate_assessment_id,
+                    "gate": gate_id,
                 },
             ).scalars()
         )
@@ -939,14 +960,20 @@ def _resolve_preview(
             security_ids = tuple(
                 sorted({uuid.UUID(str(item["security_id"])) for item in members}, key=str)
             )
-            dataset_id = uuid.UUID(str(bindings[0]["dataset_publication_id"]))
+            dataset_id = saved_dataset_id
         except (KeyError, TypeError, ValueError) as error:
             raise ValueError("asset_export_revision_identity_invalid") from error
         if len(security_ids) != len(members):
             raise ValueError("asset_export_revision_identity_invalid")
+        gate_id = (
+            consumer_gate_id
+            if dataset_id == consumer_dataset_id
+            else identity.dataset_gate_assessment_id
+        )
     allowed_datasets = {
         identity.risk_dataset_publication_id,
         identity.benchmark_dataset_publication_id,
+        *([consumer_dataset_id] if consumer_dataset_id is not None else []),
     }
     if dataset_id not in allowed_datasets:
         raise ValueError("asset_export_active_dataset_mismatch")
@@ -960,7 +987,7 @@ def _resolve_preview(
              WHERE dataset.dataset_publication_id=:dataset
             """
         ),
-        {"dataset": dataset_id, "gate": identity.dataset_gate_assessment_id},
+        {"dataset": dataset_id, "gate": gate_id},
     ).mappings().one()
     excluded = connection.execute(
         text(
@@ -969,7 +996,7 @@ def _resolve_preview(
              WHERE dataset_gate_assessment_id=:gate AND security_id IN :securities
             """
         ).bindparams(bindparam("securities", expanding=True)),
-        {"gate": identity.dataset_gate_assessment_id, "securities": security_ids},
+        {"gate": gate_id, "securities": security_ids},
     ).scalars().all()
     if excluded:
         raise ValueError("asset_export_selection_contains_excluded_security")
@@ -993,7 +1020,14 @@ def _resolve_preview(
                     """
                 ),
                 {
-                    "universe": identity.universe_history_id,
+                    "universe": connection.scalar(
+                        text(
+                            "SELECT universe_history_id FROM "
+                            "data.v022_dataset_gate_assessment WHERE "
+                            "dataset_gate_assessment_id=:gate"
+                        ),
+                        {"gate": gate_id},
+                    ),
                     "dataset": dataset_id,
                 },
             )
@@ -1089,7 +1123,7 @@ def _resolve_preview(
         "graph_draft_revision": graph_draft_revision,
         "asset_registry_release_id": str(identity.asset_registry_release_id),
         "dataset_publication_id": str(dataset_id),
-        "dataset_gate_assessment_id": str(identity.dataset_gate_assessment_id),
+        "dataset_gate_assessment_id": str(gate_id),
         "security_ids": [str(item) for item in security_ids],
         "start_date": actual_start.isoformat(),
         "end_date": actual_end.isoformat(),
@@ -1106,7 +1140,7 @@ def _resolve_preview(
         graph_draft_revision=graph_draft_revision,
         asset_registry_release_id=identity.asset_registry_release_id,
         dataset_publication_id=dataset_id,
-        dataset_gate_assessment_id=identity.dataset_gate_assessment_id,
+        dataset_gate_assessment_id=gate_id,
         dataset_key=str(dataset["dataset_key"]),
         dataset_version_number=int(dataset["version_number"]),
         price_semantics=str(dataset["price_semantics"]),

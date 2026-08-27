@@ -154,7 +154,20 @@ from style_rotation.v023.aggregation_v2 import (
     publish_compiled_aggregation_v2,
 )
 from style_rotation.v023.context_reference_assets import publish_context_reference_assets
+from style_rotation.v023.daily_refresh import RefreshScopeSnapshot, plan_incremental_refresh
+from style_rotation.v023.daily_refresh_contracts import load_daily_refresh_policy
+from style_rotation.v023.daily_refresh_status import (
+    daily_refresh_status,
+    json_safe_refresh_status,
+)
 from style_rotation.v023.factor_library_api import FeaturePackCompileRequest
+from style_rotation.v023.processing_diagnostic_jobs import (
+    ProcessingDiagnosticJobService,
+    ProcessingDiagnosticWorker,
+)
+from style_rotation.v023.processing_diagnostic_processor import (
+    ProcessingDiagnosticProcessor,
+)
 from style_rotation.v023.publication import (
     publication_result_document,
     publish_compiled_feature_selection,
@@ -929,6 +942,71 @@ def _parse_datetime(value: str) -> datetime:
     if parsed.tzinfo is None or parsed.utcoffset() is None:
         raise argparse.ArgumentTypeError("datetime must include a timezone offset")
     return parsed
+
+
+def _data_refresh_dry_run(
+    scope_file: str,
+    target_session: date,
+    watermark_items: tuple[str, ...],
+) -> int:
+    scope = RefreshScopeSnapshot.model_validate_json(
+        Path(scope_file).read_text(encoding="utf-8")
+    )
+    watermarks: dict[str, date] = {}
+    for item in watermark_items:
+        key, separator, value = item.partition("=")
+        if not separator or not key or key in watermarks:
+            raise ValueError("watermarks must use unique SUBJECT_KEY=YYYY-MM-DD entries")
+        watermarks[key] = date.fromisoformat(value)
+    plan = plan_incremental_refresh(
+        scope,
+        target_session=target_session,
+        watermarks=watermarks,
+        policy=load_daily_refresh_policy(),
+        dry_run=True,
+    )
+    print(plan.model_dump_json(indent=2))
+    return 0
+
+
+def _data_refresh_status() -> int:
+    engine = create_postgres_engine(get_settings().database_url)
+    try:
+        document = daily_refresh_status(engine)
+    finally:
+        engine.dispose()
+    print(
+        json.dumps(
+            json_safe_refresh_status(document),
+            indent=2,
+            ensure_ascii=False,
+        )
+    )
+    return 0
+
+
+def _run_v023_processing_diagnostics(worker_key: str, max_items: int) -> int:
+    if not worker_key.strip() or max_items < 1:
+        raise ValueError("diagnostic worker contract is invalid")
+    settings = get_settings()
+    engine = create_postgres_engine(settings.database_url)
+    jobs = ProcessingDiagnosticJobService(engine)
+    worker = ProcessingDiagnosticWorker(
+        jobs,
+        worker_key=worker_key,
+        processor=ProcessingDiagnosticProcessor(
+            engine,
+            object_root=Path(settings.v022_payload_directory),
+        ),
+    )
+    processed = []
+    for _ in range(max_items):
+        outcome = worker.run_once()
+        if outcome is None:
+            break
+        processed.append(outcome.to_document())
+    print(json.dumps({"processed": processed}, ensure_ascii=False, indent=2))
+    return 0
 
 
 def _data_fetch(
@@ -2312,6 +2390,27 @@ def build_parser() -> argparse.ArgumentParser:
 
     data_parser = subparsers.add_parser("data", help="Acquire immutable source evidence")
     data_subparsers = data_parser.add_subparsers(dest="data_command", required=True)
+    refresh_dry_run_parser = data_subparsers.add_parser(
+        "refresh-dry-run",
+        help="Plan one v0.23 incremental daily refresh without network or publication",
+    )
+    refresh_dry_run_parser.add_argument("--scope-file", required=True)
+    refresh_dry_run_parser.add_argument(
+        "--target-session", required=True, type=_parse_date
+    )
+    refresh_dry_run_parser.add_argument("--watermark", action="append", default=[])
+    refresh_dry_run_parser.set_defaults(
+        handler=lambda args: _data_refresh_dry_run(
+            args.scope_file,
+            args.target_session,
+            tuple(args.watermark),
+        )
+    )
+    refresh_status_parser = data_subparsers.add_parser(
+        "refresh-status",
+        help="Show v0.23 refresh runs, channel heads and the first root cause",
+    )
+    refresh_status_parser.set_defaults(handler=lambda _args: _data_refresh_status())
     fetch_parser = data_subparsers.add_parser(
         "fetch", help="Fetch and publish raw market/rate source snapshots"
     )
@@ -2542,6 +2641,21 @@ def build_parser() -> argparse.ArgumentParser:
     factor_materialization_parser.add_argument("--manifest-file", required=True)
     factor_materialization_parser.set_defaults(
         handler=lambda args: _publish_v023_factor_materialization(args.manifest_file)
+    )
+    diagnostic_worker_parser = factor_subparsers.add_parser(
+        "run-processing-diagnostics-v023",
+        help="Consume queued v0.23 processing-node diagnostic sidecars",
+    )
+    diagnostic_worker_parser.add_argument(
+        "--worker-key",
+        default="v023-processing-diagnostic-local",
+    )
+    diagnostic_worker_parser.add_argument("--max-items", type=int, default=1)
+    diagnostic_worker_parser.set_defaults(
+        handler=lambda args: _run_v023_processing_diagnostics(
+            args.worker_key,
+            args.max_items,
+        )
     )
     factor_selection_parser = factor_subparsers.add_parser(
         "publish-selection-v023",

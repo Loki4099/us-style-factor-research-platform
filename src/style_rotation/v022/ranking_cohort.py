@@ -106,11 +106,19 @@ class RankingCohortService:
             version_number = int(
                 connection.scalar(
                     text(
-                        "SELECT COALESCE(max(version_number),0)+1 FROM "
-                        "experiment.v022_ranking_cohort_release "
-                        "WHERE evaluation_cohort_version_id=:cohort"
+                        "SELECT GREATEST(COALESCE((SELECT max(version_number) FROM "
+                        "experiment.v022_ranking_cohort_release WHERE "
+                        "evaluation_cohort_version_id=:cohort),0),COALESCE((SELECT "
+                        "max(version_number) FROM lineage.artifact WHERE "
+                        "artifact_type='v022_ranking_cohort_release' AND "
+                        "artifact_key=:artifact_key),0))+1"
                     ),
-                    {"cohort": evaluation_cohort_version_id},
+                    {
+                        "cohort": evaluation_cohort_version_id,
+                        "artifact_key": (
+                            f"v022_ranking_cohort__{cohort['cohort_key']}"
+                        ),
+                    },
                 )
             )
 

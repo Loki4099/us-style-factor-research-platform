@@ -34,7 +34,7 @@ BACK_ADJUSTED_RESEARCH_SEMANTICS: dict[str, object] = {
     "product_warning_required": True,
 }
 RESEARCH_DATA_BUNDLE_KEY = "us_style_daily_research_bundle"
-SUITE_RUNTIME_EXECUTOR_VERSION = "v022-first-slice-runtime-40"
+SUITE_RUNTIME_EXECUTOR_VERSION = "v022-first-slice-runtime-41"
 
 
 @dataclass(frozen=True, slots=True)
@@ -106,7 +106,9 @@ class SuiteRuntimeCommandService:
         self,
         engine: Engine,
         *,
-        materialize_sources: Callable[[uuid.UUID, dict[str, object], str, str, str], None]
+        materialize_sources: Callable[
+            [uuid.UUID, dict[str, object], str, str, str, uuid.UUID | None], None
+        ]
         | None = None,
         execute_runtime: Callable[[uuid.UUID], None] | None = None,
         source_environment_fingerprint: str | Callable[[], str] = (
@@ -155,6 +157,7 @@ class SuiteRuntimeCommandService:
                 command.executor_version,
                 command.environment_fingerprint,
                 command.requested_by,
+                command.evaluation_cohort_version_id,
             )
         with v022_retention_guard(self._engine):
             if self._materialize_sources is not None:
@@ -164,6 +167,7 @@ class SuiteRuntimeCommandService:
                     command.executor_version,
                     command.environment_fingerprint,
                     command.requested_by,
+                    command.evaluation_cohort_version_id,
                 )
             return self._process_published_suite_locked(research_suite_id, command)
 
@@ -380,6 +384,8 @@ class SuiteRuntimeCommandService:
                            run.created_at AS run_created_at,
                            planning_failure.failed_at AS planning_failed_at,
                            planning_failure.failure_details AS planning_failure_details,
+                           runtime_failure.work_kind AS runtime_failure_work_kind,
+                           runtime_failure.failure_details AS runtime_failure_details,
                            (SELECT count(*)
                               FROM workspace.v022_graph_work_consumer consumer
                              WHERE consumer.graph_run_id=run.graph_run_id) AS total,
@@ -445,7 +451,21 @@ class SuiteRuntimeCommandService:
                           WHERE failure.research_suite_id=suite.research_suite_id
                           ORDER BY failure.attempt_ordinal DESC
                           LIMIT 1
-                       ) planning_failure ON true
+                        ) planning_failure ON true
+                       LEFT JOIN LATERAL (
+                         SELECT work.work_kind,work.failure_details,work.updated_at
+                           FROM workspace.v022_graph_work_consumer consumer
+                           JOIN workspace.v022_graph_work_item work
+                             ON work.graph_work_item_id=consumer.graph_work_item_id
+                          WHERE consumer.graph_run_id=run.graph_run_id
+                            AND work.status IN (
+                              'failed','blocked_upstream_failed',
+                              'blocked_upstream_cancelled'
+                            )
+                          ORDER BY CASE work.status WHEN 'failed' THEN 0 ELSE 1 END,
+                                   work.updated_at,work.graph_work_item_id
+                          LIMIT 1
+                       ) runtime_failure ON true
                      WHERE suite.research_suite_id=:suite
                      ORDER BY run.created_at DESC
                      LIMIT 1
@@ -529,7 +549,14 @@ class SuiteRuntimeCommandService:
             "complete": has_run and total > 0 and terminal == total,
             "status_counts": status_counts,
             "suite_mode": row["suite_mode"],
-            "failure_details": (row["planning_failure_details"] if planning_failed else None),
+            "failure_details": (
+                row["planning_failure_details"]
+                if planning_failed
+                else row["runtime_failure_details"]
+            ),
+            "failure_work_kind": (
+                None if planning_failed else row["runtime_failure_work_kind"]
+            ),
         }
 
     def results(self, research_suite_id: uuid.UUID) -> dict[str, Any]:
@@ -1059,7 +1086,7 @@ def _default_evaluation_cohort(
                    cohort.evaluation_cohort_version_id
               JOIN lineage.artifact runtime_artifact
                 ON runtime_artifact.artifact_id=runtime.artifact_id
-              JOIN lineage.artifact_dependency registry_runtime
+              LEFT JOIN lineage.artifact_dependency registry_runtime
                 ON registry_runtime.artifact_id=
                    (context.asset_context_document->>'asset_registry_artifact_id')::uuid
                AND registry_runtime.depends_on_artifact_id=runtime.artifact_id
@@ -1069,7 +1096,7 @@ def _default_evaluation_cohort(
                    runtime.dataset_gate_assessment_id
               JOIN lineage.artifact gate_artifact
                 ON gate_artifact.artifact_id=gate.artifact_id
-              JOIN lineage.artifact_dependency registry_gate
+              LEFT JOIN lineage.artifact_dependency registry_gate
                 ON registry_gate.artifact_id=
                    (context.asset_context_document->>'asset_registry_artifact_id')::uuid
                AND registry_gate.depends_on_artifact_id=gate.artifact_id
@@ -1086,6 +1113,23 @@ def _default_evaluation_cohort(
                AND gate.security_market_quality_report_id=
                    cohort.security_market_quality_report_id
                AND gate.calendar_version_id=cohort.calendar_version_id
+               AND (
+                 (registry_runtime.depends_on_artifact_id IS NOT NULL
+                  AND registry_gate.depends_on_artifact_id IS NOT NULL)
+                 OR EXISTS (
+                   SELECT 1
+                     FROM data.v023_dataset_channel_activation activation
+                     JOIN lineage.artifact activation_artifact
+                       ON activation_artifact.artifact_id=
+                          activation.activation_artifact_id
+                      AND activation_artifact.status='published'
+                    WHERE activation.channel_key='research_consumable'
+                      AND activation.dataset_publication_id=
+                          cohort.dataset_publication_id
+                      AND activation.gate_assessment_id=
+                          gate.dataset_gate_assessment_id
+                 )
+               )
                AND (
                  registry.catalog_version<>'0.23.4' OR (
                    context.asset_context_class='etf'
@@ -1218,7 +1262,7 @@ def _bind_evaluation_cohort(
                 ON runtime.evaluation_cohort_version_id=cohort.evaluation_cohort_version_id
               JOIN lineage.artifact runtime_artifact
                 ON runtime_artifact.artifact_id=runtime.artifact_id
-              JOIN lineage.artifact_dependency registry_runtime
+              LEFT JOIN lineage.artifact_dependency registry_runtime
                 ON registry_runtime.artifact_id=
                    (context.asset_context_document->>'asset_registry_artifact_id')::uuid
                AND registry_runtime.depends_on_artifact_id=runtime.artifact_id
@@ -1227,7 +1271,7 @@ def _bind_evaluation_cohort(
                 ON gate.dataset_gate_assessment_id=runtime.dataset_gate_assessment_id
               JOIN lineage.artifact gate_artifact
                 ON gate_artifact.artifact_id=gate.artifact_id
-              JOIN lineage.artifact_dependency registry_gate
+              LEFT JOIN lineage.artifact_dependency registry_gate
                 ON registry_gate.artifact_id=
                    (context.asset_context_document->>'asset_registry_artifact_id')::uuid
                AND registry_gate.depends_on_artifact_id=gate.artifact_id
@@ -1243,6 +1287,23 @@ def _bind_evaluation_cohort(
                AND gate.security_market_quality_report_id=
                    cohort.security_market_quality_report_id
                AND gate.calendar_version_id=cohort.calendar_version_id
+               AND (
+                 (registry_runtime.depends_on_artifact_id IS NOT NULL
+                  AND registry_gate.depends_on_artifact_id IS NOT NULL)
+                 OR EXISTS (
+                   SELECT 1
+                     FROM data.v023_dataset_channel_activation activation
+                     JOIN lineage.artifact activation_artifact
+                       ON activation_artifact.artifact_id=
+                          activation.activation_artifact_id
+                      AND activation_artifact.status='published'
+                    WHERE activation.channel_key='research_consumable'
+                      AND activation.dataset_publication_id=
+                          cohort.dataset_publication_id
+                      AND activation.gate_assessment_id=
+                          gate.dataset_gate_assessment_id
+                 )
+               )
                AND (
                  registry.catalog_version<>'0.23.4' OR (
                    context.asset_context_class='etf'
@@ -1542,6 +1603,20 @@ def _reserve_input(
                 ON model_artifact.artifact_id=model.artifact_id
                AND model_artifact.status='published'
              WHERE suite.research_suite_id=:suite
+               AND NOT EXISTS (
+                 SELECT 1 FROM data.data_bundle_version newer_bundle
+                 JOIN lineage.artifact newer_artifact
+                   ON newer_artifact.artifact_id=newer_bundle.artifact_id
+                  AND newer_artifact.status='published'
+                 JOIN data.data_bundle_member newer_market
+                   ON newer_market.data_bundle_version_id=
+                      newer_bundle.data_bundle_version_id
+                  AND newer_market.role='canonical_market'
+                  AND newer_market.dataset_publication_id=:benchmark_publication
+                WHERE newer_bundle.data_bundle_definition_id=
+                      bundle.data_bundle_definition_id
+                  AND newer_bundle.version_number>bundle.version_number
+               )
                AND EXISTS (
                  SELECT 1 FROM data.reserve_return reserve
                   WHERE reserve.dataset_publication_id=

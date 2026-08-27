@@ -871,6 +871,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/v023/data-refresh/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** V023 Data Refresh Status */
+        get: operations["v023_data_refresh_status_api_v2_v023_data_refresh_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/v023/experiment-results/{result_artifact_id}/factors/{definition_id}/processing-diagnostics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** V023 Processing Diagnostics */
+        get: operations["v023_processing_diagnostics_api_v2_v023_experiment_results__result_artifact_id__factors__definition_id__processing_diagnostics_get"];
+        put?: never;
+        /** V023 Request Processing Diagnostics */
+        post: operations["v023_request_processing_diagnostics_api_v2_v023_experiment_results__result_artifact_id__factors__definition_id__processing_diagnostics_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/v023/factor-library": {
         parameters: {
             query?: never;
@@ -882,6 +917,74 @@ export interface paths {
         get: operations["v023_factor_library_api_v2_v023_factor_library_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/v023/factor-library/facets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** V023 Factor Library Facets */
+        get: operations["v023_factor_library_facets_api_v2_v023_factor_library_facets_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/v023/factor-library/{definition_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** V023 Factor Detail */
+        get: operations["v023_factor_detail_api_v2_v023_factor_library__definition_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/v023/factor-library/{definition_id}/construction": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** V023 Factor Construction */
+        get: operations["v023_factor_construction_api_v2_v023_factor_library__definition_id__construction_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/v023/factor-selections/closure-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** V023 Factor Closure Preview */
+        post: operations["v023_factor_closure_preview_api_v2_v023_factor_selections_closure_preview_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -916,6 +1019,108 @@ export interface paths {
         put?: never;
         /** V023 Compile Feature Packs */
         post: operations["v023_compile_feature_packs_api_v2_v023_feature_packs_compile_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/v023/operators": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** V023 Operators */
+        get: operations["v023_operators_api_v2_v023_operators_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/v023/operators/{operator_key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** V023 Operator Detail */
+        get: operations["v023_operator_detail_api_v2_v023_operators__operator_key__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/v023/processing-diagnostic-jobs/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** V023 Processing Diagnostic Job */
+        get: operations["v023_processing_diagnostic_job_api_v2_v023_processing_diagnostic_jobs__job_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/v023/processing-diagnostic-jobs/{job_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** V023 Cancel Processing Diagnostic Job */
+        post: operations["v023_cancel_processing_diagnostic_job_api_v2_v023_processing_diagnostic_jobs__job_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/v023/processing-diagnostic-jobs/{job_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** V023 Retry Processing Diagnostic Job */
+        post: operations["v023_retry_processing_diagnostic_job_api_v2_v023_processing_diagnostic_jobs__job_id__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/v023/processing-diagnostic-sets/{diagnostic_set_id}/export.zip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** V023 Processing Diagnostic Export */
+        get: operations["v023_processing_diagnostic_export_api_v2_v023_processing_diagnostic_sets__diagnostic_set_id__export_zip_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1290,6 +1495,23 @@ export interface paths {
         };
         /** Graph Suite Results */
         get: operations["graph_suite_results_api_v2_workspace_graph_suites__research_suite_id__results_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/workspace/graph-suites/{research_suite_id}/results/{result_artifact_id}/download.json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Graph Suite Result Download */
+        get: operations["graph_suite_result_download_api_v2_workspace_graph_suites__research_suite_id__results__result_artifact_id__download_json_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1910,6 +2132,62 @@ export interface components {
                 [key: string]: unknown;
             }[];
         };
+        /** ConstructionEdge */
+        ConstructionEdge: {
+            /** Child Fingerprint */
+            child_fingerprint: string;
+            /** Ordinal */
+            ordinal: number;
+            /** Parent Fingerprint */
+            parent_fingerprint: string;
+        };
+        /** ConstructionNode */
+        ConstructionNode: {
+            /** Axis */
+            axis: string;
+            /** Depth */
+            depth: number;
+            /** Diagnostic Eligible */
+            diagnostic_eligible: boolean;
+            /** Diagnostic Types */
+            diagnostic_types: ("distribution" | "rank_ic" | "event_return")[];
+            /** Dtype */
+            dtype: string;
+            /** Explanation En */
+            explanation_en: string;
+            /** Explanation Zh */
+            explanation_zh: string;
+            /** Expression Fingerprint */
+            expression_fingerprint: string;
+            /** Formula Plain */
+            formula_plain: string;
+            /** Known At */
+            known_at: string;
+            /** Meaningful */
+            meaningful: boolean;
+            /** Node Fingerprint */
+            node_fingerprint: string;
+            /** Operator Key */
+            operator_key: string;
+            /** Operator Semantic Version */
+            operator_semantic_version: number;
+            /** Parameters */
+            parameters: {
+                [key: string]: unknown;
+            };
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "input" | "intermediate" | "terminal";
+            /**
+             * Root Roles
+             * @default []
+             */
+            root_roles: ("raw" | "research_view" | "stored_terminal")[];
+            /** Unit */
+            unit: string;
+        };
         /** ContextBroadcastPolicy */
         ContextBroadcastPolicy: {
             /**
@@ -2308,6 +2586,32 @@ export interface components {
             /** Trend State */
             trend_state: string | null;
         };
+        /** DefinitionStatus */
+        DefinitionStatus: {
+            /**
+             * Computability Status
+             * @default materializable
+             * @constant
+             */
+            computability_status: "materializable";
+            /**
+             * Definition Status
+             * @default active
+             * @constant
+             */
+            definition_status: "active";
+            /**
+             * Deployment Status
+             * @default research_only
+             * @constant
+             */
+            deployment_status: "research_only";
+            /**
+             * Research Status
+             * @enum {string}
+             */
+            research_status: "canonical" | "research_tier" | "research_benchmark" | "conditional_hypothesis" | "legacy_control" | "research_only" | "unverified";
+        };
         /** DependencySummary */
         DependencySummary: {
             /**
@@ -2695,6 +2999,93 @@ export interface components {
             /** Unit */
             unit: string;
         };
+        /** FactorClosurePreview */
+        FactorClosurePreview: {
+            /** Blockers */
+            blockers: string[];
+            /** Closure Fingerprint */
+            closure_fingerprint: string;
+            /** Effective Start Estimate */
+            effective_start_estimate: string;
+            /** Maximum Required History Sessions */
+            maximum_required_history_sessions: number;
+            /** Operator Keys */
+            operator_keys: string[];
+            /** Ordered Asset Definition Ids */
+            ordered_asset_definition_ids: string[];
+            /** Ordered Context Definition Ids */
+            ordered_context_definition_ids: string[];
+            /** Ordered Model Definition Ids */
+            ordered_model_definition_ids: string[];
+            /** Raw Input Keys */
+            raw_input_keys: string[];
+            /** Reference Input Keys */
+            reference_input_keys: string[];
+            /** Selection Fingerprint */
+            selection_fingerprint: string;
+            /** Shared Expression Fingerprints */
+            shared_expression_fingerprints: string[];
+        };
+        /** FactorClosurePreviewRequest */
+        FactorClosurePreviewRequest: {
+            /**
+             * Asset Type
+             * @enum {string}
+             */
+            asset_type: "stock" | "adr" | "etf" | "etp";
+            /**
+             * Broadcast Context
+             * @default false
+             */
+            broadcast_context: boolean;
+            /**
+             * Context Definition Ids
+             * @default []
+             */
+            context_definition_ids: string[];
+            /**
+             * Explicit Asset Definition Ids
+             * @default []
+             */
+            explicit_asset_definition_ids: string[];
+            /**
+             * Pack Keys
+             * @default []
+             */
+            pack_keys: string[];
+        };
+        /** FactorConstructionGraph */
+        FactorConstructionGraph: {
+            /**
+             * Contract Version
+             * @default v0.23.factor_construction_graph.v2
+             * @constant
+             */
+            contract_version: "v0.23.factor_construction_graph.v2";
+            /** Definition Id */
+            definition_id: string;
+            /** Edges */
+            edges: components["schemas"]["ConstructionEdge"][];
+            /** Graph Fingerprint */
+            graph_fingerprint: string;
+            /** Nodes */
+            nodes: components["schemas"]["ConstructionNode"][];
+            /** Raw Root Fingerprint */
+            raw_root_fingerprint: string;
+            /** Research View Binding */
+            research_view_binding?: "raw_factor_value_binds_raw_root" | null;
+            /** Research View Root Fingerprint */
+            research_view_root_fingerprint?: string | null;
+            /** Root Fingerprint */
+            root_fingerprint: string;
+            /**
+             * Stored Terminal
+             * @enum {string}
+             */
+            stored_terminal: "raw" | "score";
+            /** Stored Terminal Fingerprint */
+            stored_terminal_fingerprint: string;
+        };
         /** FactorCorrelationItem */
         FactorCorrelationItem: {
             /** High Correlation */
@@ -2777,12 +3168,74 @@ export interface components {
             /** Zero Variance */
             zero_variance: boolean;
         };
+        /** FactorDefinitionDetail */
+        FactorDefinitionDetail: {
+            /** Applicable Asset Types */
+            applicable_asset_types: string[];
+            /**
+             * Catalog Version
+             * @default 0.23.0
+             * @constant
+             */
+            catalog_version: "0.23.0";
+            /** Definition Id */
+            definition_id: string;
+            /**
+             * Definition Kind
+             * @enum {string}
+             */
+            definition_kind: "asset_factor" | "market_context";
+            /** Direction */
+            direction: string;
+            /** Display Name */
+            display_name: string;
+            /** Entity Axis */
+            entity_axis: string;
+            /** Evidence Source */
+            evidence_source: string[];
+            /** Expression Fingerprint */
+            expression_fingerprint: string;
+            /** Family Key */
+            family_key: string;
+            formula_display: components["schemas"]["FormulaDisplayDocument"];
+            history: components["schemas"]["HistoryContract"];
+            /** Known At */
+            known_at: string;
+            /**
+             * Namespace
+             * @enum {string}
+             */
+            namespace: "core" | "qlib_alpha158_no_vwap_v0_9_7" | "xs" | "context";
+            /** Numeric Contract */
+            numeric_contract: string;
+            /** Operators */
+            operators: components["schemas"]["OperatorSpec"][];
+            /** Pack Keys */
+            pack_keys: string[];
+            raw_expression: components["schemas"]["ExpressionNode"];
+            score_transform: components["schemas"]["ExpressionNode"] | null;
+            /** Source Formula */
+            source_formula: string;
+            /** Source Identity */
+            source_identity: string;
+            status: components["schemas"]["DefinitionStatus"];
+            /** Stored Terminal */
+            stored_terminal: string;
+            taxonomy: components["schemas"]["FactorResearchTaxonomy"];
+            /** Value Equivalence */
+            value_equivalence: string;
+        };
         /** FactorDefinitionSummary */
         FactorDefinitionSummary: {
             /** Applicable Asset Types */
             applicable_asset_types: string[];
             /** Definition Id */
             definition_id: string;
+            /**
+             * Definition Kind
+             * @enum {string}
+             */
+            definition_kind: "asset_factor" | "market_context";
             /** Deployment Status */
             deployment_status: string;
             /** Direction */
@@ -2810,6 +3263,7 @@ export interface components {
             required_history_sessions: number;
             /** Research Status */
             research_status: string;
+            taxonomy: components["schemas"]["FactorResearchTaxonomy"];
         };
         /** FactorDiagnosticIssueItem */
         FactorDiagnosticIssueItem: {
@@ -2828,6 +3282,43 @@ export interface components {
             severity: "info" | "warning" | "error";
             /** Variant Key */
             variant_key: string;
+        };
+        /** FactorLibraryFacets */
+        FactorLibraryFacets: {
+            /** Asset Type */
+            asset_type: ("stock" | "adr" | "etf" | "etp") | null;
+            /**
+             * Catalog Version
+             * @default 0.23.0
+             * @constant
+             */
+            catalog_version: "0.23.0";
+            /** Family Counts */
+            family_counts: {
+                [key: string]: number;
+            };
+            /** Namespace Counts */
+            namespace_counts: {
+                [key: string]: number;
+            };
+            /** Operator Count */
+            operator_count: number;
+            /** Pack Counts */
+            pack_counts: {
+                [key: string]: number;
+            };
+            /** Primary Dimension Counts */
+            primary_dimension_counts: {
+                [key: string]: number;
+            };
+            /** Scope Counts */
+            scope_counts: {
+                [key: string]: number;
+            };
+            /** Subdimension Counts */
+            subdimension_counts: {
+                [key: string]: number;
+            };
         };
         /** FactorLibraryPage */
         FactorLibraryPage: {
@@ -2914,6 +3405,37 @@ export interface components {
              */
             universe_artifact_id: string;
         };
+        /** FactorResearchTaxonomy */
+        FactorResearchTaxonomy: {
+            /**
+             * Caveats En
+             * @default []
+             */
+            caveats_en: string[];
+            /**
+             * Caveats Zh
+             * @default []
+             */
+            caveats_zh: string[];
+            /** Documentation Fingerprint */
+            documentation_fingerprint: string;
+            /** Primary Dimension En */
+            primary_dimension_en: string;
+            /** Primary Dimension Key */
+            primary_dimension_key: string;
+            /** Primary Dimension Zh */
+            primary_dimension_zh: string;
+            /** Research Summary En */
+            research_summary_en: string;
+            /** Research Summary Zh */
+            research_summary_zh: string;
+            /** Subdimension En */
+            subdimension_en: string;
+            /** Subdimension Key */
+            subdimension_key: string;
+            /** Subdimension Zh */
+            subdimension_zh: string;
+        };
         /** FeaturePack */
         FeaturePack: {
             /** Applicable Asset Types */
@@ -2969,6 +3491,59 @@ export interface components {
              * @default []
              */
             pack_keys: string[];
+        };
+        /** FormulaDisplayDocument */
+        FormulaDisplayDocument: {
+            /** Display Fingerprint */
+            display_fingerprint: string;
+            /** Formula Plain */
+            formula_plain: string;
+            /** Formula Steps */
+            formula_steps: components["schemas"]["FormulaStep"][];
+            /** Parameter Table */
+            parameter_table: components["schemas"]["FormulaParameter"][];
+            /** Raw Formula Plain */
+            raw_formula_plain: string;
+            /** Research View Formula Plain */
+            research_view_formula_plain?: string | null;
+            /**
+             * Research View Steps
+             * @default []
+             */
+            research_view_steps: components["schemas"]["FormulaStep"][];
+            /** Stored Terminal */
+            stored_terminal: string;
+            /** Symbol Legend */
+            symbol_legend: components["schemas"]["FormulaSymbol"][];
+        };
+        /** FormulaParameter */
+        FormulaParameter: {
+            /** Name */
+            name: string;
+            /** Value */
+            value: string;
+        };
+        /** FormulaStep */
+        FormulaStep: {
+            /** Explanation En */
+            explanation_en: string;
+            /** Explanation Zh */
+            explanation_zh: string;
+            /** Formula Plain */
+            formula_plain: string;
+            /** Operator Key */
+            operator_key: string;
+            /** Ordinal */
+            ordinal: number;
+        };
+        /** FormulaSymbol */
+        FormulaSymbol: {
+            /** Meaning En */
+            meaning_en: string;
+            /** Meaning Zh */
+            meaning_zh: string;
+            /** Symbol */
+            symbol: string;
         };
         /** GraphAdmissionCheck */
         GraphAdmissionCheck: {
@@ -3191,9 +3766,9 @@ export interface components {
             name: string;
             /**
              * Rebalance Policy
-             * @constant
+             * @enum {string}
              */
-            rebalance_policy: "with_strategy";
+            rebalance_policy: "with_strategy" | "union_with_weekly_policy";
             /** Research Hypothesis */
             research_hypothesis: string;
             /**
@@ -4268,6 +4843,8 @@ export interface components {
             failure_details?: {
                 [key: string]: unknown;
             } | null;
+            /** Failure Work Kind */
+            failure_work_kind?: string | null;
             quality: components["schemas"]["QualitySummary"];
             /**
              * Research Suite Id
@@ -4518,6 +5095,16 @@ export interface components {
             stage3_input_count: number;
             /** Strategy Branch Count */
             strategy_branch_count: number;
+            /**
+             * V023 Factor Count
+             * @default 0
+             */
+            v023_factor_count: number;
+            /**
+             * V023 Signal Count
+             * @default 0
+             */
+            v023_signal_count: number;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -4530,6 +5117,25 @@ export interface components {
             /** Database Revision */
             database_revision: string | null;
             quality: components["schemas"]["QualitySummary"];
+        };
+        /** HistoryContract */
+        HistoryContract: {
+            /** Available On 2007 01 01 */
+            available_on_2007_01_01: boolean;
+            /** Earliest Materializable Date */
+            earliest_materializable_date: string;
+            /** History Basis */
+            history_basis: string;
+            /**
+             * Insufficient History Policy
+             * @default shift_common_effective_start
+             * @constant
+             */
+            insufficient_history_policy: "shift_common_effective_start";
+            /** Required Calendar History */
+            required_calendar_history?: string | null;
+            /** Required History Sessions */
+            required_history_sessions: number;
         };
         /** LineageManifestResponse */
         LineageManifestResponse: {
@@ -4784,6 +5390,50 @@ export interface components {
              * Format: date
              */
             window_start: string;
+        };
+        /** OperatorCatalog */
+        OperatorCatalog: {
+            /** Catalog Fingerprint */
+            catalog_fingerprint: string;
+            /**
+             * Catalog Version
+             * @default 0.23.0
+             * @constant
+             */
+            catalog_version: "0.23.0";
+            /** Items */
+            items: components["schemas"]["OperatorSpec"][];
+            /** Total Count */
+            total_count: number;
+        };
+        /** OperatorSpec */
+        OperatorSpec: {
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "source" | "arithmetic" | "boolean" | "rolling" | "regression" | "calendar" | "cross_sectional" | "reference" | "corporate_action";
+            /** Default Min Periods */
+            default_min_periods: number | ("window" | "operator_specific") | null;
+            /** Max Args */
+            max_args?: number | null;
+            /** Min Args */
+            min_args: number;
+            /** Missing Policy */
+            missing_policy: string;
+            /** Numeric Notes */
+            numeric_notes: string;
+            /** Operator Key */
+            operator_key: string;
+            /** Semantic Version */
+            semantic_version: number;
+            /** Tie Policy */
+            tie_policy?: string | null;
+            /**
+             * Window Direction
+             * @enum {string}
+             */
+            window_direction: "none" | "past_including_current" | "past_excluding_current";
         };
         /** OrderedModelFeatureSchema */
         OrderedModelFeatureSchema: {
@@ -6744,6 +7394,8 @@ export interface components {
             active_ensemble_state?: {
                 [key: string]: unknown;
             } | null;
+            /** Allowed Lifecycle Targets */
+            allowed_lifecycle_targets: ("active" | "suspended" | "retired" | "invalidated")[];
             /** Completed Decision Count */
             completed_decision_count: number;
             /** Configuration */
@@ -6758,6 +7410,10 @@ export interface components {
              */
             configuration_snapshot_id: string;
             context: components["schemas"]["ApiContext"];
+            /** Current Pricing */
+            current_pricing?: {
+                [key: string]: unknown;
+            } | null;
             /** Data Disclosure */
             data_disclosure: {
                 [key: string]: unknown;
@@ -6829,6 +7485,8 @@ export interface components {
             }[];
             /** Name */
             name: string;
+            /** Next Lifecycle Sequence */
+            next_lifecycle_sequence: number;
             /** Next Pending Decision Cutoff At */
             next_pending_decision_cutoff_at: string | null;
             /** Next Pending Decision Session */
@@ -7171,9 +7829,69 @@ export interface components {
             v022_explicit_creation_allowed: boolean;
             /**
              * Workspace Compatibility Epoch
-             * @default v0.23-research-workspace-3
+             * @default v0.23-research-workspace-5
              */
             workspace_compatibility_epoch: string;
+        };
+        /** V023DataRefreshStatusResponse */
+        V023DataRefreshStatusResponse: {
+            /** Channels */
+            channels: {
+                [key: string]: unknown;
+            }[];
+            context: components["schemas"]["ApiContext"];
+            /** Current Pricing */
+            current_pricing: {
+                [key: string]: unknown;
+            } | null;
+            /** Enabled */
+            enabled: boolean;
+            /** First Root Cause */
+            first_root_cause: {
+                [key: string]: unknown;
+            } | null;
+            /** Latest Runs */
+            latest_runs: {
+                [key: string]: unknown;
+            }[];
+            quality: components["schemas"]["QualitySummary"];
+        };
+        /** V023ProcessingDiagnosticJobResponse */
+        V023ProcessingDiagnosticJobResponse: {
+            context: components["schemas"]["ApiContext"];
+            /** Job */
+            job: {
+                [key: string]: unknown;
+            };
+            quality: components["schemas"]["QualitySummary"];
+        };
+        /** V023ProcessingDiagnosticRequest */
+        V023ProcessingDiagnosticRequest: {
+            /** Expected Construction Fingerprint */
+            expected_construction_fingerprint?: string | null;
+            /**
+             * Mode
+             * @constant
+             */
+            mode: "full_path";
+        };
+        /** V023ProcessingDiagnosticResponse */
+        V023ProcessingDiagnosticResponse: {
+            /**
+             * Availability
+             * @enum {string}
+             */
+            availability: "not_requested" | "queued" | "running" | "available" | "partial" | "failed" | "cancelled";
+            context: components["schemas"]["ApiContext"];
+            /** Diagnostic */
+            diagnostic: {
+                [key: string]: unknown;
+            } | null;
+            /** Job */
+            job: {
+                [key: string]: unknown;
+            } | null;
+            quality: components["schemas"]["QualitySummary"];
         };
         /** ValidationError */
         ValidationError: {
@@ -9366,11 +10084,100 @@ export interface operations {
             };
         };
     };
+    v023_data_refresh_status_api_v2_v023_data_refresh_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["V023DataRefreshStatusResponse"];
+                };
+            };
+        };
+    };
+    v023_processing_diagnostics_api_v2_v023_experiment_results__result_artifact_id__factors__definition_id__processing_diagnostics_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                result_artifact_id: string;
+                definition_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["V023ProcessingDiagnosticResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    v023_request_processing_diagnostics_api_v2_v023_experiment_results__result_artifact_id__factors__definition_id__processing_diagnostics_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                result_artifact_id: string;
+                definition_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["V023ProcessingDiagnosticRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["V023ProcessingDiagnosticResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     v023_factor_library_api_v2_v023_factor_library_get: {
         parameters: {
             query?: {
                 asset_type?: ("stock" | "adr" | "etf" | "etp") | null;
                 namespace?: ("core" | "qlib_alpha158_no_vwap_v0_9_7" | "xs" | "context") | null;
+                scope?: "asset" | "context";
                 search?: string;
                 offset?: number;
                 limit?: number;
@@ -9388,6 +10195,132 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FactorLibraryPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    v023_factor_library_facets_api_v2_v023_factor_library_facets_get: {
+        parameters: {
+            query?: {
+                asset_type?: ("stock" | "adr" | "etf" | "etp") | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FactorLibraryFacets"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    v023_factor_detail_api_v2_v023_factor_library__definition_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                definition_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FactorDefinitionDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    v023_factor_construction_api_v2_v023_factor_library__definition_id__construction_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                definition_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FactorConstructionGraph"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    v023_factor_closure_preview_api_v2_v023_factor_selections_closure_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FactorClosurePreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FactorClosurePreview"];
                 };
             };
             /** @description Validation Error */
@@ -9453,6 +10386,179 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["CompiledFeaturePackSelection"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    v023_operators_api_v2_v023_operators_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperatorCatalog"];
+                };
+            };
+        };
+    };
+    v023_operator_detail_api_v2_v023_operators__operator_key__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                operator_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperatorSpec"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    v023_processing_diagnostic_job_api_v2_v023_processing_diagnostic_jobs__job_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["V023ProcessingDiagnosticJobResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    v023_cancel_processing_diagnostic_job_api_v2_v023_processing_diagnostic_jobs__job_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["V023ProcessingDiagnosticJobResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    v023_retry_processing_diagnostic_job_api_v2_v023_processing_diagnostic_jobs__job_id__retry_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["V023ProcessingDiagnosticJobResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    v023_processing_diagnostic_export_api_v2_v023_processing_diagnostic_sets__diagnostic_set_id__export_zip_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                diagnostic_set_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -10240,6 +11346,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GraphSuiteResultsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    graph_suite_result_download_api_v2_workspace_graph_suites__research_suite_id__results__result_artifact_id__download_json_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                research_suite_id: string;
+                result_artifact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

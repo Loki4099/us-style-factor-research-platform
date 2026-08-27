@@ -4783,6 +4783,7 @@ def _load_dataset_snapshot_context(
                 tuple[Mapping[str, object], ...], tuple(security_identifier_rows)
             ),
         )
+        native_v023_aggregation = False
         feature_rows = (
             connection.execute(
                 text(
@@ -4820,10 +4821,65 @@ def _load_dataset_snapshot_context(
             .mappings()
             .all()
         )
+        if not feature_rows:
+            native_v023_aggregation = bool(connection.scalar(
+                text(
+                    "SELECT EXISTS (SELECT 1 FROM "
+                    "workspace.v023_compiled_aggregation_v2_binding "
+                    "WHERE compiled_research_graph_id=:graph)"
+                ),
+                {"graph": header["compiled_research_graph_id"]},
+            ))
+            if native_v023_aggregation:
+                # Native v0.23 Factor graphs intentionally have no legacy
+                # compiled_feature_occurrence rows.  Aggregation v2 still needs
+                # the frozen market-price payloads for targets and portfolio
+                # evaluation, so resolve the canonical Raw Feature Versions
+                # directly from the exact Catalog Release pinned by the Graph.
+                feature_rows = (
+                    connection.execute(
+                        text(
+                            """
+                            SELECT feature.feature_version_id,variant.variant_key,
+                                   feature.artifact_id AS feature_artifact_id,
+                                   feature.payload_contract_version_id,
+                                   contract.artifact_id AS payload_contract_artifact_id,
+                                   feature.output_port_key,
+                                   feature.execution_semantics->>'source_field'
+                                     AS source_field,
+                                   feature.execution_semantics->>'unit' AS unit,
+                                   component.component_artifact_id
+                              FROM workspace.v022_catalog_release_component component
+                              JOIN processing.feature_version feature
+                                ON feature.artifact_id=component.component_artifact_id
+                              JOIN processing.feature_variant variant
+                                ON variant.feature_variant_id=feature.feature_variant_id
+                              JOIN data.payload_contract_version contract
+                                ON contract.payload_contract_version_id=
+                                   feature.payload_contract_version_id
+                             WHERE component.catalog_release_id=:release
+                               AND component.component_kind='feature_version'
+                               AND variant.variant_key IN :raw_feature_keys
+                             ORDER BY variant.variant_key
+                            """
+                        ).bindparams(bindparam("raw_feature_keys", expanding=True)),
+                        {
+                            "release": header["catalog_release_id"],
+                            "raw_feature_keys": RAW_FEATURE_KEYS,
+                        },
+                    )
+                    .mappings()
+                    .all()
+                )
         raw_feature_keys = {row["variant_key"] for row in feature_rows}
         if (
             not raw_feature_keys
             or not raw_feature_keys.issubset(RAW_FEATURE_KEYS)
+            or len(raw_feature_keys) != len(feature_rows)
+            or (
+                native_v023_aggregation
+                and raw_feature_keys != set(RAW_FEATURE_KEYS)
+            )
             or any(
                 row["component_artifact_id"] is None or not row["source_field"] or not row["unit"]
                 for row in feature_rows

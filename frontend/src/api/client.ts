@@ -61,9 +61,244 @@ export type V022ProductEnrollmentResponse = components["schemas"]["V022ProductEn
 export type V022ProductIdentityCatalogResponse = components["schemas"]["V022ProductIdentityCatalogResponse"];
 export type V022ProductIdentityDetailResponse = components["schemas"]["V022ProductIdentityDetailResponse"];
 export type V022ProductLifecycleResponse = components["schemas"]["V022ProductLifecycleResponse"];
-export type V023FactorLibraryPage = components["schemas"]["FactorLibraryPage"];
+type GeneratedV023FactorLibraryPage = components["schemas"]["FactorLibraryPage"];
+export type V023FactorSummary = GeneratedV023FactorLibraryPage["items"][number] & {
+  definition_kind: "asset_factor" | "market_context";
+  taxonomy: V023FactorTaxonomy;
+};
+export type V023FactorLibraryPage = Omit<GeneratedV023FactorLibraryPage, "items"> & {
+  items: V023FactorSummary[];
+};
 export type V023FeaturePackCatalog = components["schemas"]["FeaturePackCatalog"];
 export type V023CompiledFeatureSelection = components["schemas"]["CompiledFeaturePackSelection"];
+
+export interface V023ExpressionNode {
+  op: string;
+  args: V023ExpressionNode[];
+  params: Record<string, unknown>;
+  dtype: string;
+  axis: string;
+  unit: string;
+}
+
+export interface V023OperatorSpec {
+  operator_key: string;
+  semantic_version: number;
+  category: string;
+  min_args: number;
+  max_args: number | null;
+  window_direction: string;
+  default_min_periods: number | string | null;
+  missing_policy: string;
+  tie_policy: string | null;
+  numeric_notes: string;
+}
+
+export interface V023FactorTaxonomy {
+  primary_dimension_key: string;
+  primary_dimension_zh: string;
+  primary_dimension_en: string;
+  subdimension_key: string;
+  subdimension_zh: string;
+  subdimension_en: string;
+  research_summary_zh: string;
+  research_summary_en: string;
+  caveats_zh: string[];
+  caveats_en: string[];
+  documentation_fingerprint: string;
+}
+
+export interface V023FormulaDisplay {
+  formula_plain: string;
+  raw_formula_plain: string;
+  research_view_formula_plain: string | null;
+  stored_terminal: "raw" | "score";
+  symbol_legend: Array<{ symbol: string; meaning_zh: string; meaning_en: string }>;
+  parameter_table: Array<{ name: string; value: string }>;
+  formula_steps: Array<{
+    ordinal: number;
+    operator_key: string;
+    formula_plain: string;
+    explanation_zh: string;
+    explanation_en: string;
+  }>;
+  research_view_steps: Array<{
+    ordinal: number;
+    operator_key: string;
+    formula_plain: string;
+    explanation_zh: string;
+    explanation_en: string;
+  }>;
+  display_fingerprint: string;
+}
+
+export interface V023FactorDetail {
+  catalog_version: "0.23.0";
+  definition_id: string;
+  display_name: string;
+  definition_kind: "asset_factor" | "market_context";
+  namespace: string;
+  family_key: string;
+  entity_axis: string;
+  numeric_contract: string;
+  applicable_asset_types: string[];
+  raw_expression: V023ExpressionNode;
+  score_transform: V023ExpressionNode | null;
+  stored_terminal: string;
+  direction: string;
+  known_at: string;
+  history: {
+    required_history_sessions: number;
+    earliest_materializable_date: string;
+    available_on_2007_01_01: boolean;
+    history_basis: string;
+    insufficient_history_policy: "shift_common_effective_start";
+  };
+  status: { research_status: string; deployment_status: string };
+  evidence_source: string[];
+  source_formula: string;
+  source_identity: string;
+  expression_fingerprint: string;
+  value_equivalence: string;
+  pack_keys: string[];
+  operators: V023OperatorSpec[];
+  taxonomy: V023FactorTaxonomy;
+  formula_display: V023FormulaDisplay;
+}
+
+export interface V023FactorFacets {
+  scope_counts: Record<string, number>;
+  namespace_counts: Record<string, number>;
+  family_counts: Record<string, number>;
+  primary_dimension_counts: Record<string, number>;
+  subdimension_counts: Record<string, number>;
+  pack_counts: Record<string, number>;
+  operator_count: number;
+}
+
+export interface V023FactorConstructionGraph {
+  definition_id: string;
+  contract_version: "v0.23.factor_construction_graph.v2";
+  root_fingerprint: string;
+  raw_root_fingerprint: string;
+  research_view_root_fingerprint: string | null;
+  stored_terminal_fingerprint: string;
+  stored_terminal: "raw" | "score";
+  research_view_binding: "raw_factor_value_binds_raw_root" | null;
+  nodes: Array<{
+    node_fingerprint: string;
+    expression_fingerprint: string;
+    operator_key: string;
+    role: "input" | "intermediate" | "terminal";
+    root_roles: Array<"raw" | "research_view" | "stored_terminal">;
+    depth: number;
+    formula_plain: string;
+    explanation_zh: string;
+    explanation_en: string;
+    dtype: string;
+    axis: string;
+    unit: string;
+    known_at: string;
+    operator_semantic_version: number;
+    parameters: Record<string, unknown>;
+    meaningful: boolean;
+    diagnostic_eligible: boolean;
+    diagnostic_types: Array<"distribution" | "rank_ic" | "event_return">;
+  }>;
+  edges: Array<{ parent_fingerprint: string; child_fingerprint: string; ordinal: number }>;
+  graph_fingerprint: string;
+}
+
+export interface V023ProcessingDiagnosticResponse {
+  availability: "not_requested" | "queued" | "running" | "available" | "partial" | "failed" | "cancelled";
+  diagnostic: null | {
+    processing_diagnostic_set_id: string;
+    artifact_id: string;
+    diagnostic_fingerprint: string;
+    metric_engine_version: string;
+    coverage_start: string;
+    coverage_end: string;
+    periodic_payload_manifest: Record<string, unknown>;
+    node_summaries: Array<{
+      semantic_node_fingerprint: string;
+      metric_family: "continuous" | "event" | "na";
+      eligible: boolean;
+      reason_code: string | null;
+      expected_count: number;
+      observed_count: number;
+      coverage_ratio: number;
+      summary_document: Record<string, unknown>;
+    }>;
+    edge_diagnostics: Array<{
+      parent_fingerprint: string;
+      child_fingerprint: string;
+      ordinal: number;
+      diagnostic_document: Record<string, unknown>;
+    }>;
+    edge_interpretation: "descriptive_change_not_causal_contribution";
+  };
+  job: Record<string, unknown> | null;
+}
+
+export interface V023DataRefreshStatusResponse {
+  enabled: boolean;
+  quality: { state: "ok" | "partial" | "warning" | "error"; codes: string[] };
+  latest_runs: Array<{
+    data_refresh_run_id: string;
+    dataset_key: string;
+    target_session: string;
+    refresh_mode: string;
+    generation_ordinal: number;
+    status: string;
+    requested_at: string;
+    published_at: string | null;
+    first_root_cause_code: string | null;
+    first_root_cause_message: string | null;
+  }>;
+  channels: Array<{
+    dataset_key: string;
+    channel_key: string;
+    sequence_number: number;
+    dataset_revision_manifest_id: string;
+    dataset_publication_id: string | null;
+    gate_assessment_id: string | null;
+    activated_at: string;
+    reason: string;
+    coverage_start: string;
+    coverage_end: string;
+    quality_status: string;
+    ranking_eligibility: string | null;
+    product_eligibility: string | null;
+    blocker_count: number | null;
+    warning_count: number | null;
+  }>;
+  current_pricing: {
+    current_pricing_snapshot_id: string;
+    dataset_key: string;
+    pricing_session: string;
+    fetched_at: string;
+    provider_key: string;
+    freshness_status: "fresh" | "stale" | "failed";
+    freshness_reason: string;
+    observation_count: number;
+  } | null;
+  first_root_cause: Record<string, unknown> | null;
+}
+
+export interface V023FactorClosurePreview {
+  ordered_asset_definition_ids: string[];
+  ordered_context_definition_ids: string[];
+  ordered_model_definition_ids: string[];
+  operator_keys: string[];
+  raw_input_keys: string[];
+  reference_input_keys: string[];
+  shared_expression_fingerprints: string[];
+  maximum_required_history_sessions: number;
+  effective_start_estimate: string;
+  blockers: string[];
+  selection_fingerprint: string;
+  closure_fingerprint: string;
+}
 
 export class ApiClientError extends Error {
   constructor(
@@ -157,6 +392,9 @@ export const api = {
   session: authenticatedSession,
   releaseControl: () => getJson<V022ReleaseControlResponse>("/api/v2/release-control"),
   capabilities: () => getJson<CapabilitiesResponse>("/api/v2/capabilities"),
+  v023DataRefreshStatus: () => getJson<V023DataRefreshStatusResponse>(
+    "/api/v2/v023/data-refresh/status",
+  ),
   assets: assetCatalogPage,
   allAssets: async (filters: Omit<AssetCatalogFilters, "limit" | "offset"> = {}) => {
     const first = await assetCatalogPage({ ...filters, limit: 200, offset: 0 });
@@ -170,18 +408,80 @@ export const api = {
   },
   v023FactorLibrary: (input: {
     assetType: "stock" | "adr" | "etf" | "etp";
+    scope?: "asset" | "context";
     namespace?: "core" | "qlib_alpha158_no_vwap_v0_9_7" | "xs" | "context";
     search?: string;
     offset?: number;
     limit?: number;
   }) => {
     const search = new URLSearchParams({ asset_type: input.assetType });
+    search.set("scope", input.scope ?? "asset");
     if (input.namespace) search.set("namespace", input.namespace);
     if (input.search) search.set("search", input.search);
     search.set("offset", String(input.offset ?? 0));
     search.set("limit", String(input.limit ?? 200));
     return getJson<V023FactorLibraryPage>(`/api/v2/v023/factor-library?${search}`);
   },
+  v023FactorFacets: (assetType: "stock" | "adr" | "etf" | "etp") =>
+    getJson<V023FactorFacets>(
+      `/api/v2/v023/factor-library/facets?asset_type=${encodeURIComponent(assetType)}`,
+    ),
+  v023FactorDetail: (definitionId: string) => getJson<V023FactorDetail>(
+    `/api/v2/v023/factor-library/${encodeURIComponent(definitionId)}`,
+  ),
+  v023FactorConstruction: (definitionId: string) => getJson<V023FactorConstructionGraph>(
+    `/api/v2/v023/factor-library/${encodeURIComponent(definitionId)}/construction`,
+  ),
+  v023ProcessingDiagnostics: (resultId: string, definitionId: string) =>
+    getJson<V023ProcessingDiagnosticResponse>(
+      `/api/v2/v023/experiment-results/${encodeURIComponent(resultId)}/factors/`
+      + `${encodeURIComponent(definitionId)}/processing-diagnostics`,
+    ),
+  requestV023FullPathDiagnostics: (
+    resultId: string,
+    definitionId: string,
+    expectedConstructionFingerprint: string,
+  ) => postJson<V023ProcessingDiagnosticResponse>(
+    `/api/v2/v023/experiment-results/${encodeURIComponent(resultId)}/factors/`
+    + `${encodeURIComponent(definitionId)}/processing-diagnostics`,
+    {
+      mode: "full_path",
+      expected_construction_fingerprint: expectedConstructionFingerprint,
+    },
+  ),
+  retryV023ProcessingDiagnostics: (jobId: string) => postJson<{
+    job: Record<string, unknown>;
+  }>(
+    `/api/v2/v023/processing-diagnostic-jobs/${encodeURIComponent(jobId)}/retry`,
+    {},
+  ),
+  cancelV023ProcessingDiagnostics: (jobId: string) => postJson<{
+    job: Record<string, unknown>;
+  }>(
+    `/api/v2/v023/processing-diagnostic-jobs/${encodeURIComponent(jobId)}/cancel`,
+    {},
+  ),
+  v023Operators: () => getJson<{
+    total_count: number;
+    items: V023OperatorSpec[];
+    catalog_fingerprint: string;
+  }>("/api/v2/v023/operators"),
+  v023FactorClosurePreview: (input: {
+    assetType: "stock" | "adr" | "etf" | "etp";
+    packKeys: string[];
+    explicitAssetDefinitionIds: string[];
+    contextDefinitionIds: string[];
+    broadcastContext: boolean;
+  }) => postJson<V023FactorClosurePreview>(
+    "/api/v2/v023/factor-selections/closure-preview",
+    {
+      asset_type: input.assetType,
+      pack_keys: input.packKeys,
+      explicit_asset_definition_ids: input.explicitAssetDefinitionIds,
+      context_definition_ids: input.contextDefinitionIds,
+      broadcast_context: input.broadcastContext,
+    },
+  ),
   v023FeaturePacks: (assetType: "stock" | "adr" | "etf" | "etp") =>
     getJson<V023FeaturePackCatalog>(
       `/api/v2/v023/feature-packs?asset_type=${encodeURIComponent(assetType)}`,

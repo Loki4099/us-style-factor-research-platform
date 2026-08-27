@@ -26,7 +26,7 @@ ROOT = Path(__file__).parents[2]
 MANIFEST = ROOT / "v0.22/catalogs/releases/catalog_release.v0.22.1.json"
 CURRENT_MANIFEST = ROOT / "v0.22/catalogs/releases/catalog_release.v0.22.4.json"
 DEFENSE_MANIFEST = ROOT / "v0.22/catalogs/releases/catalog_release.v0.22.5.json"
-RUNTIME_MANIFEST = ROOT / "v0.22/catalogs/releases/catalog_release.v0.22.16.json"
+RUNTIME_MANIFEST = ROOT / "v0.22/catalogs/releases/catalog_release.v0.22.18.json"
 
 
 def _service() -> GraphWorkspacePreviewService:
@@ -227,10 +227,32 @@ def test_production_workspace_uses_runtime_catalog_without_mutating_old_intent()
     rebased, removals = production.rebase_intent(old_intent)
 
     assert production.catalog_identity() == expected.catalog_identity()
-    assert production.catalog_identity()["catalog_version"] == "0.22.16"
+    assert production.catalog_identity()["catalog_version"] == "0.22.18"
     assert old_intent == frozen_old_intent
     assert rebased == old_intent
     assert all(not removed for removed in removals.values())
+
+
+def test_runtime_workspace_accepts_the_p00_research_defense() -> None:
+    service = representative_workspace_service()
+
+    preview = service.preview(
+        WorkspacePreviewIntent(
+            explicit_features=(ExplicitFeature("return_continuation__w120", 3),),
+            aggregation_family_keys=("flat_equal_weight_mean",),
+            aggregation_parameter_preset_keys=(
+                ("flat_equal_weight_mean", ("signal_equal_v1",)),
+            ),
+            frequency="weekly",
+            strategy_parameter_preset_keys=(
+                ("cross_section_rank_top_k_parity", ("k2",)),
+            ),
+            defense_keys=("rsp_spy63_p00",),
+        )
+    )
+
+    assert preview["defenses"][0]["variant_key"] == "rsp_spy63_p00"
+    assert preview["defenses"][0]["selected"] is True
 
 
 def _variant(view: dict[str, object], stage: int, key: str) -> dict[str, object]:
@@ -700,8 +722,8 @@ def test_selected_strategy_preset_requires_the_frozen_asset_context() -> None:
     } in view["blockers"]
 
 
-def test_retired_defense_catalog_projects_only_no_defense() -> None:
-    service = GraphWorkspacePreviewService.from_manifest(DEFENSE_MANIFEST)
+def test_current_catalog_projects_none_and_p00_without_a_hidden_allowlist() -> None:
+    service = GraphWorkspacePreviewService.from_manifest(RUNTIME_MANIFEST)
     asset_context = {
         "asset_context_key": "us_style_rotation_4_etf_sample_v1",
         "asset_registry_catalog_version": "0.21.1",
@@ -723,13 +745,16 @@ def test_retired_defense_catalog_projects_only_no_defense() -> None:
     )
 
     assert view["blockers"] == []
-    assert [item["variant_key"] for item in view["defenses"]] == ["none"]
+    assert [item["variant_key"] for item in view["defenses"]] == [
+        "none",
+        "rsp_spy63_p00",
+    ]
     assert view["defenses"][0]["selected"] is True
 
 
 @pytest.mark.parametrize("defense_key", ["fixed20_defense", "ma200_tiered_defense"])
-def test_retired_defense_is_rejected_before_preview(defense_key: str) -> None:
-    service = GraphWorkspacePreviewService.from_manifest(DEFENSE_MANIFEST)
+def test_defense_absent_from_current_catalog_is_rejected(defense_key: str) -> None:
+    service = GraphWorkspacePreviewService.from_manifest(RUNTIME_MANIFEST)
     with pytest.raises(ValueError, match=f"Unknown Defense: {defense_key}"):
         service.preview(
             WorkspacePreviewIntent(
@@ -768,7 +793,7 @@ def test_bulk_selection_events_update_each_axis_in_one_intent_change() -> None:
     ]
     derived["defenses"] = [
         {"variant_key": "none", "compatible": True},
-        {"variant_key": "fixed20", "compatible": True},
+        {"variant_key": "catalog_defined_defense", "compatible": True},
         {"variant_key": "unsupported", "compatible": False},
     ]
     current = GraphDraftSnapshot(
@@ -793,13 +818,13 @@ def test_bulk_selection_events_update_each_axis_in_one_intent_change() -> None:
         "strategy_b": ["b1"],
     }
     defenses = service._mutate(current, "select_all_compatible_defenses", {})
-    assert defenses["defense_keys"] == ["none"]
-    with pytest.raises(ValueError, match="defense_retired"):
-        service._mutate(
-            current,
-            "select_defense",
-            {"defense_key": "fixed20_defense"},
-        )
+    assert defenses["defense_keys"] == ["catalog_defined_defense"]
+    selected_defense = service._mutate(
+        current,
+        "select_defense",
+        {"defense_key": "catalog_defined_defense"},
+    )
+    assert selected_defense["defense_keys"] == ["catalog_defined_defense"]
 
     selected = service._mutate(
         current, "select_all_legal_feature_occurrences", {"stage_no": 1}
@@ -862,6 +887,24 @@ def test_v023_feature_selection_is_compiled_for_saved_asset_type() -> None:
         compiled["ordered_definition_ids"][0]
     )
     assert with_signal["v023_signal_views"][0]["asset_type"] == "etf"
+
+    with pytest.raises(ValueError, match="must be unique"):
+        service._mutate(
+            replace(current, intent=selected),
+            "set_v023_signal_views",
+            {
+                "signal_views": [
+                    {
+                        "definition_id": compiled["ordered_definition_ids"][0],
+                        "transforms": [{"transform": "cs_rank", "direction": 1}],
+                    },
+                    {
+                        "definition_id": compiled["ordered_definition_ids"][0],
+                        "transforms": [{"transform": "cs_rank", "direction": 1}],
+                    },
+                ]
+            },
+        )
 
     with pytest.raises(ValueError, match="incompatible with etf"):
         service._mutate(

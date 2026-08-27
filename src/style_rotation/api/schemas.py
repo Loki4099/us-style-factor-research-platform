@@ -31,6 +31,39 @@ class HealthResponse(ApiModel):
     database_revision: str | None
 
 
+class V023ProcessingDiagnosticRequest(ApiModel):
+    mode: Literal["full_path"]
+    expected_construction_fingerprint: str | None = Field(
+        default=None, pattern=r"^[0-9a-f]{64}$"
+    )
+
+
+class V023ProcessingDiagnosticResponse(ApiModel):
+    context: ApiContext
+    quality: QualitySummary
+    availability: Literal[
+        "not_requested", "queued", "running", "available", "partial", "failed", "cancelled"
+    ]
+    diagnostic: dict[str, Any] | None
+    job: dict[str, Any] | None
+
+
+class V023ProcessingDiagnosticJobResponse(ApiModel):
+    context: ApiContext
+    quality: QualitySummary
+    job: dict[str, Any]
+
+
+class V023DataRefreshStatusResponse(ApiModel):
+    context: ApiContext
+    quality: QualitySummary
+    enabled: bool
+    latest_runs: list[dict[str, Any]]
+    channels: list[dict[str, Any]]
+    current_pricing: dict[str, Any] | None
+    first_root_cause: dict[str, Any] | None
+
+
 class V022ReleaseControlResponse(ApiModel):
     context: ApiContext
     quality: QualitySummary
@@ -42,7 +75,7 @@ class V022ReleaseControlResponse(ApiModel):
     shadow_runtime_allowed: bool
     v021_research_creation_allowed: bool
     v022_explicit_creation_allowed: bool
-    workspace_compatibility_epoch: str = "v0.23-research-workspace-3"
+    workspace_compatibility_epoch: str = "v0.23-research-workspace-5"
 
 
 class SessionContextResponse(ApiModel):
@@ -327,9 +360,14 @@ class V022ProductIdentityDetailResponse(V022ProductIdentityItem):
     qualification: dict[str, Any]
     monitoring_policy: dict[str, Any]
     lifecycle_events: list[dict[str, Any]]
+    next_lifecycle_sequence: int = Field(ge=1)
+    allowed_lifecycle_targets: list[
+        Literal["active", "suspended", "retired", "invalidated"]
+    ]
     monitoring_snapshots: list[dict[str, Any]]
     decisions: list[dict[str, Any]]
     latest_decision: dict[str, Any] | None
+    current_pricing: dict[str, Any] | None = None
     data_disclosure: dict[str, Any]
     active_ensemble_state: dict[str, Any] | None = None
 
@@ -667,6 +705,8 @@ class GraphWorkspaceSummary(ApiModel):
     explicit_count: int
     required_count: int
     stage3_input_count: int
+    v023_factor_count: int = 0
+    v023_signal_count: int = 0
     aggregation_instance_count: int
     strategy_branch_count: int
     backtest_cell_count: int
@@ -869,7 +909,7 @@ class GraphDefenseAllocationPolicyOption(ApiModel):
     formal_eligible: bool
     missing_member_policy: Literal["fail"]
     reserve_fallback_policy: Literal["forbidden"]
-    rebalance_policy: Literal["with_strategy"]
+    rebalance_policy: Literal["with_strategy", "union_with_weekly_policy"]
     reserve_return_model: dict[str, Any] | None
     members: list[GraphDefenseAllocationMemberOption]
 
@@ -1369,6 +1409,7 @@ class GraphSuiteStatusResponse(ApiModel):
     complete: bool
     status_counts: dict[str, int]
     failure_details: dict[str, Any] | None = None
+    failure_work_kind: str | None = None
     suite_mode: Literal["exploratory"] = "exploratory"
 
 

@@ -1,0 +1,126 @@
+{
+  "catalog_type": "v022_defense",
+  "catalog_version": "0.22.18",
+  "timing_policies": [
+    {
+      "family_key": "rsp_spy_relative_strength_state",
+      "variant_key": "rsp_spy63_p00_exposure",
+      "name": "P00 RSP/SPY63 risk exposure control",
+      "formula_identity": "negative_63_session_log_relative_return_rsp_vs_spy_to_annual_expanding_q75_state",
+      "research_hypothesis": "Weak equal-weight breadth relative to SPY contains useful risk-state information for reducing total equity exposure without reranking holdings.",
+      "version_number": 1,
+      "implementation_key": "style_rotation.v023.policy.rsp_spy63_p00_v1",
+      "research_status": "exploratory",
+      "supported_frequencies": ["weekly", "monthly"],
+      "input_policy": {
+        "market_timing_signal_required": true,
+        "known_at_required": true,
+        "missing_input_policy": "fail",
+        "stale_input_policy": "fail",
+        "decision_cutoff": "scheduled_session_close",
+        "execution_policy": "next_common_session_raw_open"
+      },
+      "rule": {
+        "rule_type": "rsp_spy63_p00_exposure",
+        "reference_asset_key": "rsp",
+        "benchmark_asset_key": "spy",
+        "price_field": "adjusted_close",
+        "relative_log_return_window_sessions": 63,
+        "score_direction": "negative_rsp_vs_spy",
+        "threshold_quantile": "0.750000000000000000",
+        "threshold_schedule": "annual_expanding",
+        "purge_scheduled_weeks": 13,
+        "alert_comparison": "greater_than_or_equal",
+        "minimum_defense_scheduled_weeks": 1,
+        "risk_priority": true,
+        "risk_clear_exit": "immediate_after_minimum_week",
+        "normal": {
+          "risk_budget": "1.000000000000000000",
+          "defense_budget": "0.000000000000000000"
+        },
+        "defense": {
+          "risk_budget": "0.500000000000000000",
+          "defense_budget": "0.500000000000000000"
+        }
+      }
+    }
+  ],
+  "allocation_policies": [
+    {
+      "family_key": "cash_reserve_exposure_remainder",
+      "variant_key": "p00_cash_reserve_only_v1",
+      "name": "P00 uninvested exposure reserve",
+      "formula_identity": "one_minus_p00_risk_budget_accrues_in_frozen_cash_proxy",
+      "research_hypothesis": "P00 changes only total equity exposure; the uninvested remainder stays in the published cash proxy.",
+      "version_number": 1,
+      "implementation_key": "style_rotation.v023.policy.p00_cash_reserve_v1",
+      "asset_registry_catalog_version": "0.23.4",
+      "asset_set_key": "standard_defensive_basket_long_history_v1",
+      "research_status": "exploratory",
+      "formal_eligible": false,
+      "missing_member_policy": "fail",
+      "reserve_fallback_policy": "forbidden",
+      "rebalance_policy": "union_with_weekly_policy",
+      "reserve_return_model_ref": {
+        "model_key": "dgs3mo_cash_accrual_proxy",
+        "version_number": 1
+      },
+      "members": [
+        {
+          "ordinal": 0,
+          "asset_key": "synthetic_reserve",
+          "component_role": "reserve",
+          "sleeve_weight": "1.000000000000000000"
+        }
+      ]
+    }
+  ],
+  "defenses": [
+    {
+      "family_key": "rsp_spy_relative_strength_state",
+      "variant_key": "rsp_spy63_p00",
+      "name": "P00 RSP/SPY63 exposure policy",
+      "allocation_semantics": {
+        "normal_risk_budget": 1.0,
+        "defense_risk_budget": 0.5,
+        "weekly_policy_schedule": true,
+        "base_rerank_only_on_strategy_schedule": true
+      },
+      "research_hypothesis": "The frozen P00 state machine may improve risk-adjusted outcomes by halving equity exposure when RSP underperforms SPY unusually strongly.",
+      "parameters": {
+        "context_definition_id": "context.RSP_SPY_REL_LOGRET_63",
+        "risk_score_sign": -1,
+        "threshold_quantile": 0.75,
+        "purge_scheduled_weeks": 13,
+        "normal_exposure": 1.0,
+        "defense_exposure": 0.5
+      },
+      "version_number": 1,
+      "implementation_key": "style_rotation.v022.defense_package.rsp_spy63_p00_v1",
+      "input_policy": {
+        "market_timing_signal_required": true,
+        "known_at_required": true,
+        "missing_input": "fail"
+      },
+      "allocation_policy": {
+        "capital_conservation": true,
+        "long_only": true,
+        "rerank_on_policy_event": false
+      },
+      "supported_asset_context_keys": [
+        "us_etf_exact20_v1",
+        "us_style_rotation_4_etf_sample_v1",
+        "us_liquid_large_cap_300_pit_v1"
+      ],
+      "timing_policy_ref": {
+        "variant_key": "rsp_spy63_p00_exposure",
+        "version_number": 1
+      },
+      "defensive_allocation_policy_ref": {
+        "variant_key": "p00_cash_reserve_only_v1",
+        "version_number": 1
+      },
+      "research_status": "exploratory"
+    }
+  ]
+}

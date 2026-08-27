@@ -18,11 +18,13 @@ class EvaluationStats:
     unique_nodes: int
     cache_hits: int
     requested_outputs: int
+    requested_probe_outputs: int
 
 
 @dataclass(frozen=True, slots=True)
 class EvaluationResult:
     outputs: dict[str, pd.Series]
+    probe_outputs: dict[str, pd.Series]
     stats: EvaluationStats
 
 
@@ -36,7 +38,10 @@ class ExpressionRuntime:
         self._cache_hits = 0
 
     def evaluate_definitions(
-        self, definitions: tuple[FactorDefinition, ...]
+        self,
+        definitions: tuple[FactorDefinition, ...],
+        *,
+        selected_probe_nodes: Mapping[str, ExpressionNode] | None = None,
     ) -> EvaluationResult:
         outputs: dict[str, pd.Series] = {}
         for definition in definitions:
@@ -44,12 +49,24 @@ class ExpressionRuntime:
             if not isinstance(value, pd.Series):
                 raise ValueError(f"terminal expression is scalar: {definition.definition_id}")
             outputs[definition.definition_id] = value
+        probe_outputs: dict[str, pd.Series] = {}
+        for semantic_node_fingerprint, node in (selected_probe_nodes or {}).items():
+            if not semantic_node_fingerprint.strip():
+                raise ValueError("probe semantic node fingerprint must be nonblank")
+            value = self.evaluate(node)
+            if not isinstance(value, pd.Series):
+                raise ValueError(
+                    f"probe expression is scalar: {semantic_node_fingerprint}"
+                )
+            probe_outputs[semantic_node_fingerprint] = value
         return EvaluationResult(
             outputs=outputs,
+            probe_outputs=probe_outputs,
             stats=EvaluationStats(
                 unique_nodes=len(self._cache),
                 cache_hits=self._cache_hits,
                 requested_outputs=len(definitions),
+                requested_probe_outputs=len(probe_outputs),
             ),
         )
 

@@ -6,7 +6,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import ROUND_HALF_EVEN, Decimal
-from typing import Protocol, cast
+from typing import Protocol
 
 from style_rotation.core.canonical import canonical_json, sha256_hexdigest
 
@@ -51,7 +51,7 @@ class FixedSessionTarget:
 
     @property
     def fingerprint(self) -> str:
-        return cast(str, sha256_hexdigest(self.semantic_document))
+        return sha256_hexdigest(self.semantic_document)
 
 
 @dataclass(frozen=True, slots=True)
@@ -121,16 +121,13 @@ class FeatureSchema:
 
     @property
     def fingerprint(self) -> str:
-        return cast(
-            str,
-            sha256_hexdigest(
-                {
-                    "version_number": self.version_number,
-                    "ordered_feature_keys": self.ordered_feature_keys,
-                    "missing_policy": "complete_case_fail_closed",
-                    "known_at_policy": "feature_known_at_not_after_decision_cutoff",
-                }
-            ),
+        return sha256_hexdigest(
+            {
+                "version_number": self.version_number,
+                "ordered_feature_keys": self.ordered_feature_keys,
+                "missing_policy": "complete_case_fail_closed",
+                "known_at_policy": "feature_known_at_not_after_decision_cutoff",
+            }
         )
 
 
@@ -232,21 +229,18 @@ class WalkForwardPolicy:
 
     @property
     def fingerprint(self) -> str:
-        return cast(
-            str,
-            sha256_hexdigest(
-                {
-                    "policy_key": self.policy_key,
-                    "version_number": self.version_number,
-                    "mode": "expanding_walk_forward",
-                    "minimum_train_groups": self.minimum_train_groups,
-                    "validation_groups": self.validation_groups,
-                    "prediction_groups": self.prediction_groups,
-                    "embargo_groups": self.embargo_groups,
-                    "purge_policy": "target_known_at_before_next_phase_cutoff",
-                    "random_split": False,
-                }
-            ),
+        return sha256_hexdigest(
+            {
+                "policy_key": self.policy_key,
+                "version_number": self.version_number,
+                "mode": "expanding_walk_forward",
+                "minimum_train_groups": self.minimum_train_groups,
+                "validation_groups": self.validation_groups,
+                "prediction_groups": self.prediction_groups,
+                "embargo_groups": self.embargo_groups,
+                "purge_policy": "target_known_at_before_next_phase_cutoff",
+                "random_split": False,
+            }
         )
 
 

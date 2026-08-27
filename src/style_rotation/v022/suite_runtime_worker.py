@@ -53,6 +53,7 @@ from style_rotation.v022.trainable_aggregation_work_runtime import (
 from style_rotation.v023.graph_factor_materialization import (
     materialize_graph_factor_selection,
 )
+from style_rotation.v023.processing_diagnostic_jobs import ProcessingDiagnosticJobService
 
 MODEL_MIGRATION_REGISTRY = (
     Path(__file__).resolve().parents[3] / "v0.22" / "m5" / "model-migration-registry.v0.22.0.json"
@@ -108,12 +109,14 @@ class SuiteRuntimeWorker:
         self._evidence = SuiteResultEvidenceService(engine)
         self._ranking = RankingCohortService(engine)
         self._element_diagnostics = SuiteElementDiagnosticService(engine, object_root=object_root)
+        self._processing_diagnostics = ProcessingDiagnosticJobService(engine)
         def materialize_sources(
             compiled_research_graph_id: uuid.UUID,
             requested_range: dict[str, object],
             _executor_version: str,
             _environment_fingerprint: str,
             requested_by: str,
+            evaluation_cohort_version_id: uuid.UUID | None,
         ) -> None:
             with self._telemetry.span(
                 RuntimeTelemetryIdentity(
@@ -136,6 +139,7 @@ class SuiteRuntimeWorker:
                     evaluation_end=date.fromisoformat(
                         cast(str, requested_range["end"])
                     ),
+                    evaluation_cohort_version_id=evaluation_cohort_version_id,
                 )
                 v023_aggregation_v2_routed = (
                     v023_materialized is not None
@@ -426,6 +430,17 @@ class SuiteRuntimeWorker:
             )
         ):
             self._ranking.publish_for_suite(suite_id, released_by=self._worker_key)
+        # Node diagnostics are a non-blocking sidecar.  Enqueue failures never
+        # mutate an already accepted experiment Result.
+        with suppress(Exception), self._telemetry.span(
+            RuntimeTelemetryIdentity(
+                worker_key=self._worker_key,
+                stage="processing_diagnostic_enqueue",
+                research_suite_id=suite_id,
+            )
+        ) as span:
+            jobs = self._processing_diagnostics.enqueue_automatic_for_suite(suite_id)
+            span.record(processing_diagnostic_job_count=len(jobs))
         # Legacy element diagnostics traverse Processing Node manifests. v0.23
         # Factor/Signal materializations have their own direct lineage and must not
         # be misclassified as a missing legacy element closure.
@@ -541,7 +556,7 @@ def _record_suite_planning_failure(
                 "fingerprint": fingerprint,
                 "worker": worker_key,
                 "executor": SUITE_RUNTIME_EXECUTOR_VERSION,
-                "details": json.dumps(details, sort_keys=True),
+                "details": json.dumps(details, sort_keys=True, default=str),
             },
         )
     return failure_id
@@ -734,10 +749,14 @@ def _lock_next_suite(
                               ON member.result_evidence_snapshot_id=
                                  evidence.result_evidence_snapshot_id
                            WHERE evidence.result_artifact_id=result.artifact_id
-                        ) OR NOT EXISTS (
-                          SELECT 1
-                            FROM experiment.v022_result_element_diagnostic diagnostic
-                           WHERE diagnostic.result_artifact_id=result.artifact_id
+                        ) OR (
+                          plan.v023_signal_materialization_artifact_id IS NULL
+                          AND plan.v023_factor_materialization_artifact_id IS NULL
+                          AND NOT EXISTS (
+                            SELECT 1
+                              FROM experiment.v022_result_element_diagnostic diagnostic
+                             WHERE diagnostic.result_artifact_id=result.artifact_id
+                          )
                         )
                    )
                 ))
@@ -804,10 +823,14 @@ def _latest_active_run(connection: Connection, research_suite_id: uuid.UUID) -> 
                                 ON member.result_evidence_snapshot_id=
                                    evidence.result_evidence_snapshot_id
                              WHERE evidence.result_artifact_id=result.artifact_id
-                          ) OR NOT EXISTS (
-                            SELECT 1
-                              FROM experiment.v022_result_element_diagnostic diagnostic
-                             WHERE diagnostic.result_artifact_id=result.artifact_id
+                          ) OR (
+                            plan.v023_signal_materialization_artifact_id IS NULL
+                            AND plan.v023_factor_materialization_artifact_id IS NULL
+                            AND NOT EXISTS (
+                              SELECT 1
+                                FROM experiment.v022_result_element_diagnostic diagnostic
+                               WHERE diagnostic.result_artifact_id=result.artifact_id
+                            )
                           )
                           )
                      )

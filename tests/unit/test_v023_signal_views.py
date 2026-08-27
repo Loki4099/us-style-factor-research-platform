@@ -39,6 +39,34 @@ def test_signal_view_has_stable_context_bound_identity_and_executes() -> None:
     np.testing.assert_allclose(output.to_numpy(), [1.0, -1.0])
 
 
+def test_rank_direction_and_signed_direction_share_canonical_identity() -> None:
+    embedded = compile_signal_view(
+        SignalViewCompileRequest(
+            definition_id="core.total_return.w5",
+            asset_type="etf",
+            asset_context_fingerprint="e" * 64,
+            transforms=(CrossSectionalRankStep(direction=-1),),
+        )
+    )
+    explicit = compile_signal_view(
+        SignalViewCompileRequest(
+            definition_id="core.total_return.w5",
+            asset_type="etf",
+            asset_context_fingerprint="e" * 64,
+            transforms=(
+                CrossSectionalRankStep(direction=1),
+                SignedViewStep(direction=-1),
+            ),
+        )
+    )
+
+    assert embedded.signal_fingerprint == explicit.signal_fingerprint
+    assert embedded.transform_document == (
+        {"transform": "cs_rank", "direction": 1},
+        {"transform": "signed_view", "direction": -1},
+    )
+
+
 def test_signal_view_rejects_etf_use_of_stock_only_xs_factor() -> None:
     with pytest.raises(ValueError, match="incompatible with etf"):
         compile_signal_view(
@@ -80,6 +108,19 @@ def test_context_signal_view_requires_explicit_broadcast_and_executes_signed_vie
     )
     assert isinstance(output, pd.Series)
     np.testing.assert_allclose(output.to_numpy(), [-0.05, -0.05])
+
+
+def test_context_signal_view_rejects_cross_sectional_transforms() -> None:
+    with pytest.raises(ValueError, match="cannot use cross-sectional"):
+        compile_signal_view(
+            SignalViewCompileRequest(
+                definition_id="context.RSP_SPY_REL_LOGRET_63",
+                asset_type="etf",
+                asset_context_fingerprint="e" * 64,
+                transforms=(CrossSectionalRankStep(),),
+                broadcast_context=True,
+            )
+        )
 
 
 def test_non_context_signal_view_rejects_context_broadcast_flag() -> None:

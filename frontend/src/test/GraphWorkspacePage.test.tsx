@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { Link, MemoryRouter, Outlet, Route, Routes } from "react-router-dom";
+import { Link, MemoryRouter, Outlet, Route, Routes, useLocation } from "react-router-dom";
 import { beforeEach, expect, test, vi } from "vitest";
 
 import {
@@ -38,6 +38,11 @@ function GraphRouteHarness() {
     </nav>
     <Outlet />
   </GraphDraftProvider>;
+}
+
+function LocationProbe() {
+  const location = useLocation();
+  return <output aria-label="location">{`${location.pathname}${location.search}`}</output>;
 }
 
 class TestBroadcastChannel {
@@ -81,7 +86,7 @@ type GraphWorkspacePreviewFixture = Omit<GraphWorkspacePreviewResponse, "strateg
 function derivedView(
   selected: boolean,
   selectedInvalidStrategyPreset = false,
-  selectedDefense: "none" | "fixed20_defense" | "ma200_tiered_defense" = "none",
+  selectedDefense: "none" | "rsp_spy63_p00" = "none",
 ): GraphWorkspacePreviewFixture {
   const emptyStage = (stage_no: 0 | 1 | 2) => ({
     stage_no,
@@ -105,6 +110,8 @@ function derivedView(
       explicit_count: selected ? 1 : 0,
       required_count: selected ? 3 : 0,
       stage3_input_count: selected ? 1 : 0,
+      v023_factor_count: 0,
+      v023_signal_count: 0,
       aggregation_instance_count: selected ? 1 : 0,
       strategy_branch_count: selected ? 1 : 0,
       backtest_cell_count: selected ? 7 : 0,
@@ -228,116 +235,83 @@ function derivedView(
       compatible: true,
       composed: false,
     }, {
-      family_key: "fixed_defensive_allocation",
-      variant_key: "fixed20_defense",
-      name: "Fixed 20% defense",
-      allocation_semantics: { risk_budget: "0.8", defense_budget: "0.2" },
-      research_hypothesis: "A fixed defensive sleeve provides a transparent parity baseline.",
-      parameters: { defense_budget: 0.2 },
-      input_policy: {},
-      allocation_policy_document: {},
-      supported_asset_context_keys: ["us_style_rotation_4_etf_sample_v1"],
-      selected: selectedDefense === "fixed20_defense",
+      family_key: "rsp_spy_relative_strength_state",
+      variant_key: "rsp_spy63_p00",
+      name: "P00 RSP/SPY63 exposure policy",
+      allocation_semantics: {
+        normal_risk_budget: 1,
+        defense_risk_budget: 0.5,
+        weekly_policy_schedule: true,
+        base_rerank_only_on_strategy_schedule: true,
+      },
+      research_hypothesis: "Halve equity exposure when RSP underperforms SPY unusually strongly.",
+      parameters: {
+        context_definition_id: "context.RSP_SPY_REL_LOGRET_63",
+        threshold_quantile: 0.75,
+        purge_scheduled_weeks: 13,
+      },
+      input_policy: {
+        market_timing_signal_required: true,
+        known_at_required: true,
+        missing_input: "fail",
+      },
+      allocation_policy_document: {
+        capital_conservation: true,
+        long_only: true,
+        rerank_on_policy_event: false,
+      },
+      supported_asset_context_keys: ["us_etf_exact20_v1"],
+      selected: selectedDefense === "rsp_spy63_p00",
       compatible: true,
       composed: true,
-      version_number: 3,
-      research_status: "parity",
+      version_number: 1,
+      research_status: "exploratory",
       timing_policy: {
-        family_key: "fixed_defense_budget",
-        variant_key: "fixed20_budget",
-        name: "Fixed defensive budget",
-        formula_identity: "defense_budget_equals_published_constant",
-        research_hypothesis: "A fixed defensive budget provides a transparent parity baseline without making a market-timing claim.",
+        family_key: "rsp_spy_relative_strength_state",
+        variant_key: "rsp_spy63_p00_exposure",
+        name: "P00 RSP/SPY63 risk exposure control",
+        formula_identity: "negative_63_session_log_relative_return_rsp_vs_spy_to_annual_expanding_q75_state",
+        research_hypothesis: "Use weak equal-weight breadth relative to SPY as a risk state.",
         version_number: 1,
-        research_status: "parity",
+        research_status: "exploratory",
         supported_frequencies: ["weekly", "monthly"],
-        input_policy: { market_timing_signal_required: false },
+        input_policy: {
+          market_timing_signal_required: true,
+          known_at_required: true,
+          missing_input_policy: "fail",
+        },
         rule: {
-          rule_type: "fixed_budget",
-          budget: { risk_budget: "0.800000000000000000", defense_budget: "0.200000000000000000" },
+          rule_type: "rsp_spy63_p00_exposure",
+          reference_asset_key: "rsp",
+          benchmark_asset_key: "spy",
+          relative_log_return_window_sessions: 63,
+          threshold_quantile: "0.750000000000000000",
+          purge_scheduled_weeks: 13,
+          normal: { risk_budget: "1", defense_budget: "0" },
+          defense: { risk_budget: "0.5", defense_budget: "0.5" },
         },
       },
       allocation_policy: {
-        family_key: "standard_fixed_defensive_basket",
-        variant_key: "standard_defensive_basket_long_history_v1",
-        name: "Standard fixed defensive basket",
-        formula_identity: "published_member_target_weights_sum_to_one",
-        research_hypothesis: "The frozen v0.21 long-history defensive basket provides a parity allocation for researching a defensive sleeve.",
+        family_key: "cash_reserve_exposure_remainder",
+        variant_key: "p00_cash_reserve_only_v1",
+        name: "P00 uninvested exposure reserve",
+        formula_identity: "one_minus_p00_risk_budget_accrues_in_frozen_cash_proxy",
+        research_hypothesis: "Uninvested exposure remains in the cash proxy.",
         version_number: 1,
-        asset_registry_catalog_version: "0.21.1",
+        asset_registry_catalog_version: "0.23.4",
         asset_set_key: "standard_defensive_basket_long_history_v1",
         research_status: "exploratory",
         formal_eligible: false,
         missing_member_policy: "fail",
         reserve_fallback_policy: "forbidden",
-        rebalance_policy: "with_strategy",
+        rebalance_policy: "union_with_weekly_policy",
         reserve_return_model: { model_key: "dgs3mo_cash_accrual_proxy", version_number: 1 },
-        members: [
-          { ordinal: 0, asset_key: "synthetic_reserve", component_role: "reserve", sleeve_weight: "0.400000000000000000" },
-          { ordinal: 1, asset_key: "ief", component_role: "defensive_asset", sleeve_weight: "0.250000000000000000" },
-          { ordinal: 2, asset_key: "tlt", component_role: "defensive_asset", sleeve_weight: "0.100000000000000000" },
-          { ordinal: 3, asset_key: "tip", component_role: "defensive_asset", sleeve_weight: "0.150000000000000000" },
-          { ordinal: 4, asset_key: "iau", component_role: "defensive_asset", sleeve_weight: "0.100000000000000000" },
-        ],
-      },
-    }, {
-      family_key: "ma200_tiered_regime_defense",
-      variant_key: "ma200_tiered_defense",
-      name: "SPY MA200 tiered regime defense",
-      allocation_semantics: {},
-      research_hypothesis: "The frozen v0.21 SPY MA200 tiers provide an explicit defensive parity baseline.",
-      parameters: { window: 200 },
-      input_policy: {},
-      allocation_policy_document: {},
-      supported_asset_context_keys: ["us_style_rotation_4_etf_sample_v1"],
-      selected: selectedDefense === "ma200_tiered_defense",
-      compatible: true,
-      composed: true,
-      version_number: 2,
-      research_status: "parity",
-      timing_policy: {
-        family_key: "market_moving_average_tiered_budget",
-        variant_key: "spy_ma200_tiered_budget",
-        name: "Market moving-average tiered budget",
-        formula_identity: "market_adjusted_close_div_session_sma_minus_one_to_published_budget_tiers",
-        research_hypothesis: "The frozen v0.21 SPY MA200 tiers provide an explicit market-regime parity baseline.",
-        version_number: 1,
-        research_status: "parity",
-        supported_frequencies: ["weekly", "monthly"],
-        input_policy: { market_timing_signal_required: true, known_at_required: true, missing_input: "fail" },
-        rule: {
-          rule_type: "moving_average_tiered_budget",
-          reference_asset_key: "spy",
-          price_field: "adjusted_close",
-          moving_average_window_sessions: 200,
-          indicator_key: "spy_close_div_sma200_minus_one",
-          upper_threshold: "0.020000000000000000",
-          lower_threshold: "-0.020000000000000000",
-          boundary_policy: "strict_outer_inclusive_middle",
-        },
-      },
-      allocation_policy: {
-        family_key: "standard_fixed_defensive_basket",
-        variant_key: "standard_defensive_basket_long_history_v1",
-        name: "Standard fixed defensive basket",
-        formula_identity: "standard_defensive_basket_long_history_v1",
-        research_hypothesis: "The frozen v0.21 long-history defensive basket provides a parity allocation for researching a defensive sleeve.",
-        version_number: 1,
-        asset_registry_catalog_version: "0.21.1",
-        asset_set_key: "standard_defensive_basket_long_history_v1",
-        research_status: "exploratory",
-        formal_eligible: false,
-        missing_member_policy: "fail",
-        reserve_fallback_policy: "forbidden",
-        rebalance_policy: "with_strategy",
-        reserve_return_model: { model_key: "dgs3mo_cash_accrual_proxy", version_number: 1 },
-        members: [
-          { ordinal: 0, asset_key: "synthetic_reserve", component_role: "reserve", sleeve_weight: "0.400000000000000000" },
-          { ordinal: 1, asset_key: "ief", component_role: "defensive_asset", sleeve_weight: "0.250000000000000000" },
-          { ordinal: 2, asset_key: "tlt", component_role: "defensive_asset", sleeve_weight: "0.100000000000000000" },
-          { ordinal: 3, asset_key: "tip", component_role: "defensive_asset", sleeve_weight: "0.150000000000000000" },
-          { ordinal: 4, asset_key: "iau", component_role: "defensive_asset", sleeve_weight: "0.100000000000000000" },
-        ],
+        members: [{
+          ordinal: 0,
+          asset_key: "synthetic_reserve",
+          component_role: "reserve",
+          sleeve_weight: "1",
+        }],
       },
     }],
     stages: [
@@ -422,7 +396,7 @@ function derivedView(
 function snapshot(
   selected: boolean,
   selectedInvalidStrategyPreset = false,
-  selectedDefense: "none" | "fixed20_defense" | "ma200_tiered_defense" = "none",
+  selectedDefense: "none" | "rsp_spy63_p00" = "none",
 ): GraphDraftSnapshotResponse {
   const view = derivedView(selected, selectedInvalidStrategyPreset, selectedDefense);
   return {
@@ -580,13 +554,72 @@ test("a clean browser creates a disposable version-scoped Draft", async () => {
   expect(api.graphDraftByKey).not.toHaveBeenCalled();
   expect(api.createGraphDraft).toHaveBeenCalledWith(expect.objectContaining({
     idempotencyKey: expect.any(String),
-    draftKey: expect.stringMatching(/^browser_v0_23-research-workspace-3_/),
+    draftKey: expect.stringMatching(/^browser_v0_23-research-workspace-5_/),
   }));
   expect(JSON.parse(window.localStorage.getItem("style-rotation-v022-graph-draft") ?? "{}"))
     .toMatchObject({
-      workspaceEpoch: "v0.23-research-workspace-3",
+      workspaceEpoch: "v0.23-research-workspace-5",
       graphDraftId: "11111111-1111-4111-8111-111111111111",
     });
+});
+
+test("resetting the v0.23 research stays on the active asset route and restores weekly query", async () => {
+  const reset = snapshot(false);
+  reset.revision = 2;
+  vi.spyOn(api, "resetGraphDraft").mockResolvedValue(reset);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={["/strategy-configuration?lang=zh-CN&frequency=monthly&contract=v0.23"]}>
+        <GraphDraftProvider><LocationProbe /><Routes>
+          <Route path="strategy-configuration" element={<GraphWorkspacePage view="strategy" />} />
+          <Route path="research-context" element={<GraphWorkspacePage view="context" />} />
+        </Routes></GraphDraftProvider>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+  await screen.findByRole("heading", { level: 1, name: "策略与防御" });
+  await waitFor(() => expect(screen.getByRole("button", { name: "重置当前研究" }))
+    .toBeEnabled());
+  fireEvent.click(screen.getByRole("button", { name: "重置当前研究" }));
+  fireEvent.click(screen.getByRole("button", { name: "确认重置" }));
+
+  expect(await screen.findByRole("heading", { level: 1, name: "研究资产" }))
+    .toBeInTheDocument();
+  expect(screen.getByLabelText("location")).toHaveTextContent(
+    "/research-context?lang=zh-CN&frequency=weekly&contract=v0.23",
+  );
+});
+
+test("a failed reset keeps the current v0.23 page open", async () => {
+  vi.spyOn(api, "resetGraphDraft").mockRejectedValue(new ApiClientError(
+    "reset failed",
+    409,
+    "draft_revision_conflict",
+  ));
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={["/strategy-configuration?contract=v0.23"]}>
+        <GraphDraftProvider><LocationProbe /><Routes>
+          <Route path="strategy-configuration" element={<GraphWorkspacePage view="strategy" />} />
+          <Route path="research-context" element={<GraphWorkspacePage view="context" />} />
+        </Routes></GraphDraftProvider>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+  await screen.findByRole("heading", { level: 1, name: "策略与防御" });
+  await waitFor(() => expect(screen.getByRole("button", { name: "重置当前研究" }))
+    .toBeEnabled());
+  fireEvent.click(screen.getByRole("button", { name: "重置当前研究" }));
+  fireEvent.click(screen.getByRole("button", { name: "确认重置" }));
+
+  expect(await screen.findByText("reset failed")).toBeInTheDocument();
+  expect(screen.getByLabelText("location")).toHaveTextContent(
+    "/strategy-configuration?contract=v0.23",
+  );
 });
 
 test("an incompatible stored Draft is discarded with its transient research state", async () => {
@@ -652,7 +685,7 @@ test("a clean browser restores the current compile from the server", async () =>
     selection_fingerprint: restored.derived_view.selection_fingerprint,
   };
   window.localStorage.setItem("style-rotation-v022-graph-draft", JSON.stringify({
-    workspaceEpoch: "v0.23-research-workspace-3",
+    workspaceEpoch: "v0.23-research-workspace-5",
     graphDraftId: restored.graph_draft_id,
     createIdempotencyKey: crypto.randomUUID(),
   }));
@@ -854,6 +887,79 @@ test("Universe Builder shows a rejected asset save inline and remains retryable"
   expect(await screen.findByText(/资产选择未保存：所选资产没有完整的已发布行情环境/))
     .toBeInTheDocument();
   expect(screen.getByRole("button", { name: "保存资产选择" })).toBeEnabled();
+});
+
+test("a stale disposable Draft resets to the current Catalog and retries the asset save", async () => {
+  vi.spyOn(api, "allAssets").mockResolvedValue(universeAssetCatalog());
+  const reset = snapshot(false);
+  reset.revision = 2;
+  const saved = snapshotWithAssetSelection([
+    "00000000-0000-4000-8000-000000000021",
+    "00000000-0000-4000-8000-000000000022",
+  ]);
+  saved.revision = 3;
+  vi.mocked(api.applyGraphDraftEvent)
+    .mockRejectedValueOnce(new ApiClientError(
+      "Graph Draft Catalog is stale; preview and confirm a rebase",
+      409,
+      "catalog_rebase_required",
+    ))
+    .mockResolvedValueOnce(saved);
+  vi.spyOn(api, "resetGraphDraft").mockResolvedValue(reset);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <GraphDraftProvider><GraphWorkspacePage view="context" /></GraphDraftProvider>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+  await screen.findByRole("heading", { name: "选择参与信号排名与持仓构建的资产" });
+  fireEvent.click(screen.getByRole("button", { name: "查看股票 / ADR" }));
+  fireEvent.click(await screen.findByRole(
+    "button", { name: "选择全部 2 只合法股票 / ADR" },
+  ));
+  fireEvent.click(screen.getByRole("button", { name: "保存资产选择" }));
+
+  await waitFor(() => expect(api.resetGraphDraft).toHaveBeenCalledWith(
+    "11111111-1111-4111-8111-111111111111",
+    1,
+  ));
+  await waitFor(() => expect(api.applyGraphDraftEvent).toHaveBeenLastCalledWith(
+    reset.graph_draft_id,
+    expect.objectContaining({ expectedRevision: 2, eventType: "set_asset_selection" }),
+  ));
+  expect(await screen.findByText("已保存 2 项股票 / ADR · 版本 3")).toBeInTheDocument();
+});
+
+test("locked research keeps the saved asset universe read-only", async () => {
+  const locked = snapshotWithAssetSelection([
+    "00000000-0000-4000-8000-000000000021",
+    "00000000-0000-4000-8000-000000000022",
+  ]);
+  locked.status = "archived";
+  vi.mocked(api.createGraphDraft).mockResolvedValue(locked);
+  vi.spyOn(api, "allAssets").mockResolvedValue(universeAssetCatalog());
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <GraphDraftProvider><GraphWorkspacePage view="context" /></GraphDraftProvider>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+  await screen.findByRole("heading", { name: "选择参与信号排名与持仓构建的资产" });
+  expect(await screen.findByRole("checkbox", { name: /AAPL/ })).toBeChecked();
+  expect(screen.getByRole("checkbox", { name: /MSFT/ })).toBeChecked();
+  expect(screen.getByRole("checkbox", { name: /AAPL/ })).toBeDisabled();
+  expect(screen.getByRole("checkbox", { name: /MSFT/ })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "选择全部 2 只合法股票 / ADR" }))
+    .toBeDisabled();
+  expect(screen.getByRole("button", { name: "清空候选" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "保存资产选择" })).toBeDisabled();
+  expect(api.applyGraphDraftEvent).not.toHaveBeenCalled();
 });
 
 test("saved Universe exposes a top-level full export action and reuses the preview request", async () => {
@@ -1058,7 +1164,7 @@ test("strategy page embeds structural resource admission before compile", async 
   expect(screen.getByText("1 / 7")).toBeInTheDocument();
 });
 
-test("retired defense packages stay hidden even in an older persisted projection", async () => {
+test("the current catalog defense projection renders none and P00 verbatim", async () => {
   vi.mocked(api.createGraphDraft).mockResolvedValue(snapshot(true));
   selectedState = true;
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -1069,12 +1175,37 @@ test("retired defense packages stay hidden even in an older persisted projection
   );
 
   expect(await screen.findByRole("heading", { name: "不启用防御" })).toBeInTheDocument();
-  expect(screen.queryByText("固定防御预算")).not.toBeInTheDocument();
-  expect(screen.queryByText("标普 500 二百日均线分档防御")).not.toBeInTheDocument();
-  expect(screen.queryByText("standard_defensive_basket_long_history_v1")).not.toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "P00 · RSP/SPY63 风险暴露防御" })).toBeInTheDocument();
   const cards = result.container.querySelectorAll(".defense-package-card");
-  expect(cards).toHaveLength(1);
+  expect(cards).toHaveLength(2);
   expect(cards[0]).toHaveTextContent("不启用防御");
+  expect(cards[1]).toHaveTextContent("P00 · RSP/SPY63 风险暴露防御");
+});
+
+test("a future catalog defense renders without a frontend allow-list change", async () => {
+  const projected = snapshot(true);
+  const p00 = projected.derived_view.defenses.find(
+    (item) => item.variant_key === "rsp_spy63_p00",
+  );
+  if (!p00) throw new Error("P00 fixture missing");
+  projected.derived_view.defenses.push({
+    ...p00,
+    family_key: "future_catalog_family",
+    variant_key: "future_catalog_defense",
+    name: "Future catalog defense",
+    selected: false,
+  });
+  vi.mocked(api.createGraphDraft).mockResolvedValue(projected);
+  selectedState = true;
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const result = render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter><GraphDraftProvider><GraphWorkspacePage view="strategy" /></GraphDraftProvider></MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+  expect(await screen.findByRole("heading", { name: "Future Catalog Defense" })).toBeInTheDocument();
+  expect(result.container.querySelectorAll(".defense-package-card")).toHaveLength(3);
 });
 
 test("strategy families show selected presets first and persist one exact preset-set event", async () => {
@@ -1379,51 +1510,6 @@ test("a partial execution-context identity never marks a compile as current", as
   fireEvent.click(compile);
   await waitFor(() => expect(api.compileGraphDraft).toHaveBeenCalledTimes(1));
   expect(screen.queryByText("f".repeat(64))).not.toBeInTheDocument();
-});
-
-test("a stale selected defense must be cleared before compiling", async () => {
-  await i18n.changeLanguage("en");
-  vi.mocked(api.createGraphDraft).mockResolvedValue(snapshot(true, false, "fixed20_defense"));
-  selectedState = true;
-  vi.spyOn(api, "compileGraphDraft").mockResolvedValue({
-    context: { api_version: "v2", system_version: "0.22.0", read_only: false },
-    quality: { state: "ok", codes: [] },
-    compile_attempt_id: "33333333-3333-4333-8333-333333333333",
-    compiled_execution_data_context_id: "77777777-7777-4777-8777-777777777777",
-    compiled_research_graph_id: "44444444-4444-4444-8444-444444444444",
-    draft_intent_id: "55555555-5555-4555-8555-555555555555",
-    execution_data_context_artifact_id: "88888888-8888-4888-8888-888888888888",
-    execution_data_context_fingerprint: "e".repeat(64),
-    execution_data_context_reused: false,
-    graph_artifact_id: "66666666-6666-4666-8666-666666666666",
-    graph_draft_id: "11111111-1111-4111-8111-111111111111",
-    graph_draft_revision: 2,
-    graph_fingerprint: "f".repeat(64),
-    selection_fingerprint: "b".repeat(64),
-    reused: false,
-    defense_execution_contexts: [],
-  });
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter><GraphDraftProvider><GraphWorkspacePage view="strategy" /></GraphDraftProvider></MemoryRouter>
-    </QueryClientProvider>,
-  );
-
-  const compile = await screen.findByRole("button", {
-    name: "Compile the whole research graph",
-  });
-  expect(compile).toBeDisabled();
-  expect(screen.getByText("The prior defense package is retired")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Use no defense" }));
-  await waitFor(() => expect(api.applyGraphDraftEvent).toHaveBeenCalledWith(
-    "11111111-1111-4111-8111-111111111111",
-    expect.objectContaining({ eventType: "clear_defenses", event: {} }),
-  ));
-  await waitFor(() => expect(compile).toBeEnabled());
-  fireEvent.click(compile);
-  await waitFor(() => expect(api.compileGraphDraft).toHaveBeenCalledTimes(1));
-  expect(screen.queryByText("fixed20_defense")).not.toBeInTheDocument();
 });
 
 test("a paused mutation queue keeps whole-graph compilation disabled", async () => {

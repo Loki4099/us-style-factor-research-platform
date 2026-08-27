@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation, localcontext
 from pathlib import Path
-from typing import Any
+from typing import Any, overload
 from zoneinfo import ZoneInfo
 
 from style_rotation.core.canonical import sha256_hexdigest
@@ -524,8 +524,8 @@ def reconcile_formal_old_five(output: Path, formal_csv: Path) -> dict[str, Any]:
         missing = [key for key in keys if key not in canonical]
         if missing:
             raise ValueError(f"Canonical overlap is incomplete for {symbol}")
-        comparison_counts = defaultdict(int)
-        max_diffs = defaultdict(Decimal)
+        comparison_counts: defaultdict[str, int] = defaultdict(int)
+        max_diffs: defaultdict[str, Decimal] = defaultdict(Decimal)
         for key in keys:
             old = formal_rows[key]
             new = canonical[key]
@@ -751,6 +751,14 @@ def _decimal(value: Any) -> Decimal:
     if value is None:
         return Decimal(0)
     return value if isinstance(value, Decimal) else Decimal(str(value))
+
+
+@overload
+def _number(value: Decimal) -> str: ...
+
+
+@overload
+def _number(value: None) -> None: ...
 
 
 def _number(value: Decimal | None) -> str | None:

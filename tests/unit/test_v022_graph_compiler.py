@@ -190,16 +190,6 @@ def test_v023_factor_selection_is_part_of_compiled_graph_identity() -> None:
         asset_type="etf",
     )
 
-    compiled = compile_intent(
-        _intent(v023_feature_selection=selection),
-        catalog,
-    )
-
-    assert compiled.graph_fingerprint != baseline.graph_fingerprint
-    assert compiled.normalized_graph["v023_feature_selection"] == selection.model_dump(
-        mode="json"
-    )
-
     signal_view = compile_signal_view(
         SignalViewCompileRequest(
             definition_id=selection.ordered_definition_ids[0],
@@ -208,6 +198,9 @@ def test_v023_factor_selection_is_part_of_compiled_graph_identity() -> None:
             transforms=(CrossSectionalRankStep(direction=1),),
         )
     )
+    with pytest.raises(ValueError, match="rejects 0 inputs"):
+        compile_intent(_intent(v023_feature_selection=selection), catalog)
+
     with_signal = compile_intent(
         _intent(
             v023_feature_selection=selection,
@@ -215,7 +208,13 @@ def test_v023_factor_selection_is_part_of_compiled_graph_identity() -> None:
         ),
         catalog,
     )
-    assert with_signal.graph_fingerprint != compiled.graph_fingerprint
+    assert with_signal.graph_fingerprint != baseline.graph_fingerprint
+    assert with_signal.occurrences == ()
+    assert with_signal.nodes == ()
+    assert with_signal.aggregation_instances[0].ordered_inputs == ()
+    assert with_signal.normalized_graph["v023_feature_selection"] == selection.model_dump(
+        mode="json"
+    )
     assert with_signal.normalized_graph["v023_signal_views"] == [
         signal_view.model_dump(mode="json")
     ]

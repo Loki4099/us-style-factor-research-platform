@@ -91,6 +91,13 @@ def compile_signal_view(request: SignalViewCompileRequest) -> CompiledSignalView
             f"factor definition {request.definition_id} is incompatible with "
             f"{request.asset_type}"
         )
+    if is_context and any(
+        isinstance(step, (CrossSectionalRankStep, CrossSectionalZScoreStep))
+        for step in request.transforms
+    ):
+        raise ValueError(
+            "Context cannot use cross-sectional rank or z-score transforms"
+        )
 
     broadcast_policy = (
         ContextBroadcastPolicy(ordered_definition_ids=(request.definition_id,))
@@ -114,8 +121,9 @@ def compile_signal_view(request: SignalViewCompileRequest) -> CompiledSignalView
         axis="asset_panel",
         unit=definition.raw_expression.unit,
     )
+    canonical_steps = _canonical_signal_steps(request.transforms)
     transform_document: list[dict[str, object]] = []
-    for raw_step in request.transforms:
+    for raw_step in canonical_steps:
         step = _STEP_ADAPTER.validate_python(raw_step)
         document = step.model_dump(mode="json")
         transform_document.append(document)
@@ -202,3 +210,34 @@ def compile_signal_view(request: SignalViewCompileRequest) -> CompiledSignalView
         context_broadcast_policy=broadcast_policy,
         signal_fingerprint=fingerprint,
     )
+
+
+def _canonical_signal_steps(
+    steps: tuple[SignalTransformStep, ...],
+) -> tuple[SignalTransformStep, ...]:
+    """Collapse equivalent directional rank/z-score documents to one identity.
+
+    Older clients encoded rank direction inside ``CSRank`` while the current
+    workbench appends ``SignedView``. Both represent the same economic view and
+    must not create different fingerprints. State/event pipelines retain their
+    exact authored order and are never approximated here.
+    """
+
+    if not steps or not isinstance(
+        steps[0], (CrossSectionalRankStep, CrossSectionalZScoreStep)
+    ):
+        return steps
+    if any(not isinstance(step, SignedViewStep) for step in steps[1:]):
+        return steps
+    direction: Literal[-1, 1] = (
+        steps[0].direction if isinstance(steps[0], CrossSectionalRankStep) else 1
+    )
+    for step in steps[1:]:
+        assert isinstance(step, SignedViewStep)
+        direction = 1 if direction == step.direction else -1
+    normalization: SignalTransformStep = (
+        CrossSectionalRankStep(direction=1)
+        if isinstance(steps[0], CrossSectionalRankStep)
+        else CrossSectionalZScoreStep()
+    )
+    return normalization, SignedViewStep(direction=direction)

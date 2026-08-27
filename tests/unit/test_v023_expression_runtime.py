@@ -58,6 +58,39 @@ def test_qlib_vertical_slice_executes_selected_outputs_only() -> None:
     assert result.stats.cache_hits > 0
 
 
+def test_selected_probe_nodes_share_the_terminal_expression_cache() -> None:
+    definition = _qlib("ROC5")[0]
+    result = ExpressionRuntime(_inputs()).evaluate_definitions(
+        (definition,),
+        selected_probe_nodes={"semantic-node-roc5": definition.raw_expression},
+    )
+
+    assert result.stats.requested_outputs == 1
+    assert result.stats.requested_probe_outputs == 1
+    assert result.stats.cache_hits >= 1
+    pd.testing.assert_series_equal(
+        result.outputs[definition.definition_id],
+        result.probe_outputs["semantic-node-roc5"],
+    )
+
+
+def test_scalar_probe_is_rejected_without_changing_terminal_semantics() -> None:
+    definition = _qlib("ROC5")[0]
+    scalar = ExpressionNode(
+        op="Constant",
+        params={"value": 1.0},
+        args=(),
+        dtype="float64",
+        axis="scalar",
+        unit="dimensionless",
+    )
+
+    with pytest.raises(ValueError, match="probe expression is scalar"):
+        ExpressionRuntime(_inputs()).evaluate_definitions(
+            (definition,), selected_probe_nodes={"semantic-constant": scalar}
+        )
+
+
 def test_qlib_partial_window_and_constant_regression_semantics() -> None:
     inputs = _inputs()
     inputs["close_adj"] = pd.Series(100.0, index=inputs["close_adj"].index)

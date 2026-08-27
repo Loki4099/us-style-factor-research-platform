@@ -19,10 +19,16 @@ class ProductInputSnapshotSpec:
     decision_session_id: uuid.UUID
     dataset_gate_assessment_id: uuid.UUID
     created_by: str
+    dataset_channel_activation_id: uuid.UUID | None = None
+    dataset_channel_activation_artifact_id: uuid.UUID | None = None
 
     def __post_init__(self) -> None:
         if not self.created_by.strip():
             raise ValueError("Product Input Snapshot created_by must be nonblank")
+        if (self.dataset_channel_activation_id is None) != (
+            self.dataset_channel_activation_artifact_id is None
+        ):
+            raise ValueError("Product Input Snapshot activation identity is incomplete")
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,7 +73,13 @@ class ProductInputSnapshotService:
             members = _load_members(connection, source)
         if not members:
             raise ValueError("Product Input Snapshot has no exact decision-session members")
-        member_documents = tuple(_member_document(item) for item in members)
+        required_history_sessions = int(source["required_history_sessions"])
+        member_documents = tuple(
+            _member_document(
+                item, required_history_sessions=required_history_sessions
+            )
+            for item in members
+        )
         member_set_fingerprint = sha256_hexdigest(member_documents)
         document: dict[str, object] = {
             "contract_version": "v0.22.product_input_snapshot.v1",
@@ -76,6 +88,11 @@ class ProductInputSnapshotService:
             "decision_session_id": str(spec.decision_session_id),
             "product_data_disclosure_id": str(source["product_data_disclosure_id"]),
             "dataset_gate_assessment_id": str(spec.dataset_gate_assessment_id),
+            "dataset_channel_activation_id": (
+                str(spec.dataset_channel_activation_id)
+                if spec.dataset_channel_activation_id is not None
+                else None
+            ),
             "dataset_publication_id": str(source["dataset_publication_id"]),
             "universe_history_id": str(source["universe_history_id"]),
             "calendar_version_id": str(source["calendar_version_id"]),
@@ -96,14 +113,22 @@ class ProductInputSnapshotService:
         snapshot_id = uuid.uuid5(
             uuid.NAMESPACE_URL, f"bird:v0.22:product-input-snapshot:{fingerprint}"
         )
-        dependencies = (
+        dependencies = [
             DependencyInput(source["enrollment_artifact_id"], "enrollment", 0),
             DependencyInput(source["disclosure_artifact_id"], "product_data_disclosure", 1),
             DependencyInput(source["dataset_artifact_id"], "market_dataset", 2),
             DependencyInput(source["universe_history_artifact_id"], "universe_history", 3),
             DependencyInput(source["calendar_artifact_id"], "calendar_version", 4),
             DependencyInput(source["dataset_gate_artifact_id"], "dataset_gate", 5),
-        )
+        ]
+        if spec.dataset_channel_activation_artifact_id is not None:
+            dependencies.append(
+                DependencyInput(
+                    spec.dataset_channel_activation_artifact_id,
+                    "dataset_channel_activation",
+                    6,
+                )
+            )
 
         def writer(connection: Connection, artifact_id: uuid.UUID) -> None:
             connection.execute(
@@ -197,7 +222,7 @@ class ProductInputSnapshotService:
             version_number=1,
             semantic_payload=document,
             content_payload=document,
-            dependencies=dependencies,
+            dependencies=tuple(dependencies),
             reason="publish immutable v0.22 Product Input Snapshot",
             draft_writer=writer,
         )
@@ -432,15 +457,19 @@ def _load_members(connection: Connection, source: RowMapping) -> tuple[RowMappin
     )
 
 
-def _member_document(item: RowMapping) -> dict[str, object]:
+def _member_document(
+    item: RowMapping, *, required_history_sessions: int = 504
+) -> dict[str, object]:
+    if required_history_sessions < 1:
+        raise ValueError("required history sessions must be positive")
     observed = int(item["observed_session_count"])
     excluded = bool(item["is_uniformly_excluded"])
     terminal = bool(item["is_terminal"])
-    ready = observed >= 504
+    ready = observed >= required_history_sessions
     selectable = ready and not excluded and not terminal
     reasons: list[str] = []
     if not ready:
-        reasons.append("warmup_504_incomplete")
+        reasons.append(f"warmup_{required_history_sessions}_incomplete")
     if excluded:
         reasons.append("uniform_provider_exclusion")
     if terminal:
@@ -452,7 +481,7 @@ def _member_document(item: RowMapping) -> dict[str, object]:
         "legacy_asset_id": str(item["legacy_asset_id"]),
         "asset_key": str(item["security_key"]),
         "observed_session_count": observed,
-        "required_history_sessions": 504,
+        "required_history_sessions": required_history_sessions,
         "is_uniformly_excluded": excluded,
         "is_terminal": terminal,
         "is_warmup_ready": ready,

@@ -24,7 +24,7 @@ import { V022_RELEASE_CONTROL_QUERY_KEY } from "../release/useV022ReleaseControl
 const STORAGE_KEY = "style-rotation-v022-graph-draft";
 const COMPILE_STORAGE_KEY = "style-rotation-v022-last-compile";
 const REVISION_CHANNEL = "style-rotation-v022-graph-revisions";
-export const DEFAULT_WORKSPACE_EPOCH = "v0.23-research-workspace-3";
+export const DEFAULT_WORKSPACE_EPOCH = "v0.23-research-workspace-5";
 
 export type GraphDerivedView = GraphDraftDerivedViewResponse;
 type StageNo = 0 | 1 | 2 | 3;
@@ -89,7 +89,7 @@ interface GraphDraftContextValue {
   submitLaunchBatch: (
     frequencies: Array<"weekly" | "monthly">,
   ) => Promise<GraphSuiteLaunchBatchResponse | undefined>;
-  resetCurrentResearch: () => Promise<void>;
+  resetCurrentResearch: () => Promise<boolean>;
   reload: () => Promise<void>;
 }
 
@@ -190,6 +190,20 @@ export function GraphDraftProvider({
       return next;
     } catch (caught) {
       invalidateReleaseAdmission(caught);
+      if (caught instanceof ApiClientError && caught.code === "catalog_rebase_required") {
+        const reset = await api.resetGraphDraft(
+          snapshot.graph_draft_id,
+          snapshot.revision,
+        );
+        storeSnapshot(reset);
+        const next = await api.applyGraphDraftEvent(reset.graph_draft_id, {
+          expectedRevision: reset.revision,
+          eventType,
+          event,
+        });
+        storeSnapshot(next);
+        return next;
+      }
       if (caught instanceof ApiClientError && caught.code === "draft_revision_conflict") {
         await reloadAfterConflict();
       }
@@ -241,8 +255,25 @@ export function GraphDraftProvider({
           command.resolve();
         } catch (caught) {
           invalidateReleaseAdmission(caught);
-          command.resolve();
-          if (caught instanceof ApiClientError && caught.code === "draft_revision_conflict") {
+          if (caught instanceof ApiClientError && caught.code === "catalog_rebase_required") {
+            try {
+              const reset = await api.resetGraphDraft(
+                snapshot.graph_draft_id,
+                snapshot.revision,
+              );
+              storeSnapshot(reset);
+              const next = await api.applyGraphDraftEvent(reset.graph_draft_id, {
+                expectedRevision: reset.revision,
+                eventType: command.eventType,
+                event: command.event,
+              });
+              storeSnapshot(next);
+              command.resolve();
+              continue;
+            } catch (retryError) {
+              setError(retryError instanceof Error ? retryError.message : String(retryError));
+            }
+          } else if (caught instanceof ApiClientError && caught.code === "draft_revision_conflict") {
             pausedQueue.current = true;
             setQueuePaused(true);
             setError(caught.message);
@@ -263,6 +294,7 @@ export function GraphDraftProvider({
           } else {
             setError(caught instanceof Error ? caught.message : String(caught));
           }
+          command.resolve();
         } finally {
           commandQueue.current.shift();
           setPendingCommandCount((count) => Math.max(0, count - 1));
@@ -684,24 +716,26 @@ export function GraphDraftProvider({
         exclusiveChange.current = false;
       }
     },
-    resetCurrentResearch: () => runExclusive(async () => {
-      const snapshot = current();
-      if (!snapshot) return;
-      const next = await api.resetGraphDraft(
-        snapshot.graph_draft_id,
-        snapshot.revision,
-      );
-      window.sessionStorage.removeItem(
-        `v022-suite-command:${lastCompile?.compiled_research_graph_id ?? ""}`,
-      );
-      storeSnapshot(next);
-      setPendingImpact(null);
-      setLastCompile(null);
-      window.sessionStorage.removeItem(COMPILE_STORAGE_KEY);
-      setLastSuite(null);
-      setLastLaunchBatch(null);
-      await queryClient.invalidateQueries({ queryKey: ["v022"] });
-    }),
+    resetCurrentResearch: async () => {
+      let reset = false;
+      await runExclusive(async () => {
+        const snapshot = current();
+        if (!snapshot) return;
+        const next = await api.resetGraphDraft(
+          snapshot.graph_draft_id,
+          snapshot.revision,
+        );
+        clearResearchSessionArtifacts();
+        storeSnapshot(next);
+        setPendingImpact(null);
+        setLastCompile(null);
+        setLastSuite(null);
+        setLastLaunchBatch(null);
+        await queryClient.invalidateQueries({ queryKey: ["v022"] });
+        reset = true;
+      });
+      return reset;
+    },
     reload: () => run(queuePaused ? resumeQueue : reloadAfterConflict),
   // Functions intentionally close over the current query-cache helpers.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -791,6 +825,10 @@ function readIdentity(workspaceEpoch: string): StoredIdentity {
 
 function clearDisposableResearchStorage() {
   window.localStorage.removeItem(STORAGE_KEY);
+  clearResearchSessionArtifacts();
+}
+
+function clearResearchSessionArtifacts() {
   window.sessionStorage.removeItem(COMPILE_STORAGE_KEY);
   for (let index = window.sessionStorage.length - 1; index >= 0; index -= 1) {
     const key = window.sessionStorage.key(index);

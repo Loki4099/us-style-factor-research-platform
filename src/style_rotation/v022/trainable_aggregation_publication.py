@@ -555,7 +555,6 @@ def publish_training_folds(
         raise TrainablePublicationError("Training Fold ordinals must be contiguous")
     if not ordered:
         raise TrainablePublicationError("Training Fold publication cannot be empty")
-    publications: list[PublishedTrainableIdentity] = []
     for fold in ordered:
         expected_fingerprint = sha256_hexdigest(
             {
@@ -571,27 +570,73 @@ def publish_training_folds(
             raise TrainablePublicationError(
                 "Training Fold fingerprint does not match the Matrix and Policy"
             )
-        document = _fold_document(
-            fold,
-            training_matrix_id=training_matrix_id,
-            matrix_fingerprint=matrix.fingerprint,
-            policy_fingerprint=policy.fingerprint,
-        )
-        projection_id = uuid.uuid5(
-            uuid.NAMESPACE_URL, f"bird-v022:training-fold:{fold.fold_fingerprint}"
-        )
+    publications: list[PublishedTrainableIdentity] = []
+    # A historical run can contain hundreds of folds.  Publishing each fold in
+    # its own transaction made commit/fsync latency dominate the actual model
+    # fit.  Keep the existing per-fold immutable identities, but publish the
+    # complete fold set atomically through one bound connection.
+    with engine.begin() as batch_connection:
+        publication_engine = cast(Engine, _BoundConnection(batch_connection))
+        for fold in ordered:
+            publications.append(
+                _publish_training_fold(
+                    publication_engine,
+                    matrix=matrix,
+                    training_matrix_id=training_matrix_id,
+                    training_matrix_artifact_id=training_matrix_artifact_id,
+                    policy=policy,
+                    policy_publication=policy_publication,
+                    fold=fold,
+                )
+            )
+    return tuple(publications)
 
-        def insert(
-            connection: Connection,
-            publication: PublicationResult,
-            *,
-            current: WalkForwardFold = fold,
-            current_document: Mapping[str, object] = document,
-            current_projection_id: uuid.UUID = projection_id,
-        ) -> None:
-            connection.execute(
-                text(
-                    """
+
+def _publish_training_fold(
+    engine: Engine,
+    *,
+    matrix: TrainingMatrix,
+    training_matrix_id: uuid.UUID,
+    training_matrix_artifact_id: uuid.UUID,
+    policy: WalkForwardPolicy,
+    policy_publication: PublishedTrainableIdentity,
+    fold: WalkForwardFold,
+) -> PublishedTrainableIdentity:
+    expected_fingerprint = sha256_hexdigest(
+        {
+            "matrix_fingerprint": matrix.fingerprint,
+            "policy_fingerprint": policy.fingerprint,
+            "ordinal": fold.ordinal,
+            "train_dates": fold.train_dates,
+            "validation_dates": fold.validation_dates,
+            "prediction_dates": fold.prediction_dates,
+        }
+    )
+    if fold.fold_fingerprint != expected_fingerprint:
+        raise TrainablePublicationError(
+            "Training Fold fingerprint does not match the Matrix and Policy"
+        )
+    document = _fold_document(
+        fold,
+        training_matrix_id=training_matrix_id,
+        matrix_fingerprint=matrix.fingerprint,
+        policy_fingerprint=policy.fingerprint,
+    )
+    projection_id = uuid.uuid5(
+        uuid.NAMESPACE_URL, f"bird-v022:training-fold:{fold.fold_fingerprint}"
+    )
+
+    def insert(
+        connection: Connection,
+        publication: PublicationResult,
+        *,
+        current: WalkForwardFold = fold,
+        current_document: Mapping[str, object] = document,
+        current_projection_id: uuid.UUID = projection_id,
+    ) -> None:
+        connection.execute(
+            text(
+                """
                     INSERT INTO aggregation.v022_training_fold (
                       training_fold_id,artifact_id,training_matrix_id,
                       fold_policy_version_id,ordinal,train_range,validation_range,
@@ -607,43 +652,40 @@ def publish_training_folds(
                       CAST(:document AS jsonb),:fingerprint,:semantic
                     ) ON CONFLICT (fold_fingerprint) DO NOTHING
                     """
-                ),
-                {
-                    "id": current_projection_id,
-                    "artifact": publication.artifact_id,
-                    "matrix": training_matrix_id,
-                    "policy": policy_publication.projection_id,
-                    "ordinal": current.ordinal,
-                    "train_start": current.train_dates[0],
-                    "train_end": current.train_dates[-1] + timedelta(days=1),
-                    "validation_start": current.validation_dates[0],
-                    "validation_end": current.validation_dates[-1] + timedelta(days=1),
-                    "prediction_start": current.prediction_dates[0],
-                    "prediction_end": current.prediction_dates[-1] + timedelta(days=1),
-                    "train_count": len(current.train_dates),
-                    "validation_count": len(current.validation_dates),
-                    "prediction_count": len(current.prediction_dates),
-                    "document": _json(current_document),
-                    "fingerprint": current.fold_fingerprint,
-                    "semantic": publication.semantic_fingerprint,
-                },
-            )
-
-        publications.append(
-            _publish_nonpayload_identity(
-                engine,
-                artifact_type="v022_training_fold",
-                intrinsic_fingerprint=fold.fold_fingerprint,
-                projection_id=projection_id,
-                semantic_payload=document,
-                dependencies=(
-                    DependencyInput(training_matrix_artifact_id, "training_matrix", 0),
-                    DependencyInput(policy_publication.artifact_id, "fold_policy", 1),
-                ),
-                insert_projection=insert,
-            )
+            ),
+            {
+                "id": current_projection_id,
+                "artifact": publication.artifact_id,
+                "matrix": training_matrix_id,
+                "policy": policy_publication.projection_id,
+                "ordinal": current.ordinal,
+                "train_start": current.train_dates[0],
+                "train_end": current.train_dates[-1] + timedelta(days=1),
+                "validation_start": current.validation_dates[0],
+                "validation_end": current.validation_dates[-1] + timedelta(days=1),
+                "prediction_start": current.prediction_dates[0],
+                "prediction_end": current.prediction_dates[-1] + timedelta(days=1),
+                "train_count": len(current.train_dates),
+                "validation_count": len(current.validation_dates),
+                "prediction_count": len(current.prediction_dates),
+                "document": _json(current_document),
+                "fingerprint": current.fold_fingerprint,
+                "semantic": publication.semantic_fingerprint,
+            },
         )
-    return tuple(publications)
+
+    return _publish_nonpayload_identity(
+        engine,
+        artifact_type="v022_training_fold",
+        intrinsic_fingerprint=fold.fold_fingerprint,
+        projection_id=projection_id,
+        semantic_payload=document,
+        dependencies=(
+            DependencyInput(training_matrix_artifact_id, "training_matrix", 0),
+            DependencyInput(policy_publication.artifact_id, "fold_policy", 1),
+        ),
+        insert_projection=insert,
+    )
 
 
 def publish_base_learner_spec(
@@ -980,6 +1022,7 @@ def publish_fitted_model_state(
     environment_fingerprint: str,
     binding: TrainablePayloadBinding,
     dependencies: tuple[DependencyInput, ...],
+    publication_connection: Connection | None = None,
 ) -> PublishedTrainablePayload:
     if labels_known_through.tzinfo is None or labels_known_through.utcoffset() is None:
         raise ValueError("labels_known_through must be timezone-aware")
@@ -1053,6 +1096,7 @@ def publish_fitted_model_state(
         },
         dependencies=dependencies,
         projection_writer=write_projection,
+        publication_connection=publication_connection,
     )
 
 
@@ -1179,6 +1223,7 @@ def _publish_payload_projection(
     semantic_payload: Mapping[str, object],
     dependencies: tuple[DependencyInput, ...],
     projection_writer: ProjectionWriter,
+    publication_connection: Connection | None = None,
 ) -> PublishedTrainablePayload:
     prepared = _prepare_payload(
         object_store,
@@ -1187,7 +1232,8 @@ def _publish_payload_projection(
         binding=binding,
         encoded=encoded,
     )
-    with engine.begin() as connection:
+
+    def publish(connection: Connection) -> tuple[PublicationResult, PublicationResult]:
         connection.execute(
             text("SELECT pg_advisory_xact_lock(hashtextextended(:key,0))"),
             {"key": f"{artifact_type}:{intrinsic_fingerprint}"},
@@ -1243,6 +1289,13 @@ def _publish_payload_projection(
             artifact_semantic_fingerprint=publication.semantic_fingerprint,
             payload_manifest_id=prepared.payload_manifest_id,
         )
+        return publication, manifest_publication
+
+    if publication_connection is None:
+        with engine.begin() as connection:
+            publication, manifest_publication = publish(connection)
+    else:
+        publication, manifest_publication = publish(publication_connection)
     return PublishedTrainablePayload(
         projection_id=projection_id,
         artifact_id=publication.artifact_id,

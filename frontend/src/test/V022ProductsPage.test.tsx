@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, expect, test, vi } from "vitest";
 
@@ -65,6 +65,10 @@ const item = {
     "free_data_research_product",
     "closure_review_weekly_adjusted_return_over_50_percent",
   ],
+  next_lifecycle_sequence: 1,
+  allowed_lifecycle_targets: ["suspended", "retired", "invalidated"] as Array<
+    "active" | "suspended" | "retired" | "invalidated"
+  >,
 };
 
 beforeEach(async () => {
@@ -112,10 +116,10 @@ test("v0.22 Product catalog links each enrollment to its own detail", async () =
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(<QueryClientProvider client={client}><MemoryRouter initialEntries={["/products"]}><V022ProductsPage /></MemoryRouter></QueryClientProvider>);
   expect(await screen.findByText("Momentum Top 10")).toBeInTheDocument();
-  expect(screen.getByText(/permanent quality disclosure/)).toBeInTheDocument();
+  expect(screen.getByText("Strategy families and versions")).toBeInTheDocument();
+  expect(screen.getByText("Awaiting current decision")).toBeInTheDocument();
   expect(screen.getByText("2026-07-03")).toBeInTheDocument();
-  expect(screen.getByText("Scheduled")).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: /Momentum Top 10/ })).toHaveAttribute("href", `/products/${enrollmentId}`);
+  expect(screen.getByRole("link", { name: /v1.*Active.*Observing/i })).toHaveAttribute("href", `/products/${enrollmentId}`);
 });
 
 test("v0.22 Product detail links back to its exact frozen experiment", async () => {
@@ -148,21 +152,47 @@ test("v0.22 Product detail links back to its exact frozen experiment", async () 
   });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/products/${enrollmentId}`]}><Routes><Route path="/products/:enrollmentId" element={<V022ProductsPage />} /></Routes></MemoryRouter></QueryClientProvider>);
-  expect(await screen.findByText("12-month momentum")).toBeInTheDocument();
-  expect(screen.getByText("2 internal members")).toBeInTheDocument();
-  expect(screen.getByText("Forward return H5: Ridge default · Ridge strong")).toBeInTheDocument();
-  expect(screen.getByText("Active model state")).toBeInTheDocument();
-  expect(screen.getByText("Retain prior complete state")).toBeInTheDocument();
-  expect(screen.getByText("ridge_default_v1")).toBeInTheDocument();
+  expect(await screen.findByText("Current strategy target")).toBeInTheDocument();
   expect(screen.getByText("Research Product using free data sources")).toBeInTheDocument();
   expect(screen.getByText("free_data_research_product")).toBeInTheDocument();
   expect(screen.getByText("Daily adjusted moves above 50% remain recorded for review in the weekly closure")).toBeInTheDocument();
-  expect(await screen.findByText("Frozen research backtest")).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Performance" }));
+  expect(screen.getByText("Frozen research backtest")).toBeInTheDocument();
   expect(screen.getByText("Strategy NAV vs SPY")).toBeInTheDocument();
   expect(screen.getByText("18%")).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: /Open full evidence/ })).toHaveAttribute("href", `/experiments/results/${evidenceId}`);
-  expect(screen.getByText(/first eligible decision session is 2026-07-03/i)).toBeInTheDocument();
-  expect(screen.getAllByText("Scheduled").length).toBeGreaterThan(0);
+
+  fireEvent.click(screen.getByRole("button", { name: "Risk & Exposure" }));
+  expect(screen.getByText("Active model state")).toBeInTheDocument();
+  expect(screen.getByText("2")).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Method & Assumptions" }));
+  expect(screen.getByText("12-month momentum")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: /Open source evidence/ })).toHaveAttribute("href", `/experiments/results/${evidenceId}`);
+});
+
+test("v0.22 Product lifecycle uses the server sequence and requires a reason", async () => {
+  vi.spyOn(api, "v022Product").mockResolvedValue({
+    context: { api_version: "v2", system_version: "0.22.0", read_only: true },
+    quality: { state: "ok", codes: [] },
+    ...item,
+    qualification: { status: "published" }, monitoring_policy: {}, lifecycle_events: [], monitoring_snapshots: [],
+    decisions: [], latest_decision: null, data_disclosure: { product_class: "research_product" },
+  });
+  const lifecycle = vi.spyOn(api, "changeV022ProductLifecycle").mockResolvedValue({} as never);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/products/${enrollmentId}`]}><Routes><Route path="/products/:enrollmentId" element={<V022ProductsPage />} /></Routes></MemoryRouter></QueryClientProvider>);
+  fireEvent.click(await screen.findByRole("button", { name: "Retire" }));
+  expect(screen.getByText(/irreversible terminal state/i)).toBeInTheDocument();
+  const confirm = screen.getByRole("button", { name: "Confirm and record event" });
+  expect(confirm).toBeDisabled();
+  fireEvent.change(screen.getByRole("textbox"), { target: { value: "Superseded by the current version" } });
+  fireEvent.click(confirm);
+  await waitFor(() => expect(lifecycle).toHaveBeenCalledWith(enrollmentId, expect.objectContaining({
+    expectedSequence: 1,
+    target: "retired",
+    reason: "Superseded by the current version",
+  })));
 });
 
 test("v0.22 Product detail explains when a due session is waiting for data", async () => {
@@ -182,5 +212,5 @@ test("v0.22 Product detail explains when a due session is waiting for data", asy
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/products/${enrollmentId}`]}><Routes><Route path="/products/:enrollmentId" element={<V022ProductsPage />} /></Routes></MemoryRouter></QueryClientProvider>);
   expect((await screen.findAllByText(/waiting for eligible data/i)).length).toBeGreaterThan(0);
-  expect(screen.getByText(/waiting for a same-methodology, fully covered Dataset Gate/i)).toBeInTheDocument();
+  expect(screen.getAllByText(/waiting for a same-methodology, fully covered Dataset Gate/i).length).toBeGreaterThan(0);
 });

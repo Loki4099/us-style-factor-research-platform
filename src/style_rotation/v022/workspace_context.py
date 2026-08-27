@@ -396,6 +396,30 @@ def _resolve_active_market_dataset(
         connection.execute(
             text(
                 """
+                WITH candidate_dataset AS (
+                    SELECT CAST(:risk_dataset_id AS uuid) AS dataset_publication_id,
+                           0 AS priority
+                    UNION
+                    SELECT CAST(:benchmark_dataset_id AS uuid),0
+                    UNION
+                    SELECT activation.dataset_publication_id,1
+                      FROM data.v023_dataset_channel_activation activation
+                      JOIN lineage.artifact activation_artifact
+                        ON activation_artifact.artifact_id=
+                           activation.activation_artifact_id
+                       AND activation_artifact.status='published'
+                      JOIN data.v022_dataset_gate_assessment gate
+                        ON gate.dataset_gate_assessment_id=
+                           activation.gate_assessment_id
+                       AND gate.dataset_publication_id=
+                           activation.dataset_publication_id
+                       AND gate.blocker_count=0
+                       AND gate.ranking_eligibility='rankable_research'
+                      JOIN lineage.artifact gate_artifact
+                        ON gate_artifact.artifact_id=gate.artifact_id
+                       AND gate_artifact.status='published'
+                     WHERE activation.channel_key='research_consumable'
+                )
                 SELECT publication.dataset_publication_id,publication.artifact_id,
                        publication.dataset_key,publication.version_number,
                        greatest(
@@ -413,8 +437,12 @@ def _resolve_active_market_dataset(
                                  publication.calendar_version_id)
                        ) AS coverage_end,
                        publication.calendar_version_id,
-                       calendar.artifact_id AS calendar_artifact_id
-                  FROM data.dataset_publication publication
+                       calendar.artifact_id AS calendar_artifact_id,
+                       max(candidate.priority) AS consumer_priority
+                  FROM candidate_dataset candidate
+                  JOIN data.dataset_publication publication
+                    ON publication.dataset_publication_id=
+                       candidate.dataset_publication_id
                   JOIN lineage.artifact artifact
                     ON artifact.artifact_id=publication.artifact_id
                    AND artifact.status='published'
@@ -422,24 +450,23 @@ def _resolve_active_market_dataset(
                     ON calendar.calendar_version_id=publication.calendar_version_id
                   JOIN data.dataset_coverage coverage
                     ON coverage.dataset_publication_id=publication.dataset_publication_id
-                 WHERE publication.dataset_publication_id IN :dataset_ids
-                   AND publication.value_kind='daily_bar'
+                 WHERE publication.value_kind='daily_bar'
                    AND coverage.asset_id IN :asset_ids
                  GROUP BY publication.dataset_publication_id,publication.artifact_id,
                           publication.dataset_key,publication.version_number,
                           publication.coverage_start,publication.coverage_end,
                           publication.calendar_version_id,calendar.artifact_id
                 HAVING count(DISTINCT coverage.asset_id)=:asset_count
+                 ORDER BY consumer_priority DESC,publication.version_number DESC,
+                          publication.dataset_publication_id DESC
+                 LIMIT 1
                 """
             ).bindparams(
-                bindparam("dataset_ids", expanding=True),
                 bindparam("asset_ids", expanding=True),
             ),
             {
-                "dataset_ids": (
-                    identity.risk_dataset_publication_id,
-                    identity.benchmark_dataset_publication_id,
-                ),
+                "risk_dataset_id": identity.risk_dataset_publication_id,
+                "benchmark_dataset_id": identity.benchmark_dataset_publication_id,
                 "asset_ids": legacy_asset_ids,
                 "asset_count": len(legacy_asset_ids),
             },
@@ -451,8 +478,6 @@ def _resolve_active_market_dataset(
         raise LookupError(
             "No active v0.22 canonical market dataset covers every selected Security"
         )
-    if len(rows) != 1:
-        raise LookupError("Selected Securities match multiple active v0.22 market datasets")
     return rows[0]
 
 
@@ -756,16 +781,21 @@ class GraphWorkspaceContextResolver:
         for security_id in parsed_ids:
             rows = rows_by_security[security_id]
             groups = {
-                selection_group_for_instrument_type(str(row["instrument_type"]))
+                group
                 for row in rows
+                if (
+                    group := selection_group_for_instrument_type(
+                        str(row["instrument_type"])
+                    )
+                ) is not None
             }
-            groups.discard(None)
-            if len(groups) != 1 or any(row["legacy_asset_id"] is None for row in rows):
+            legacy_asset_id = rows[0]["legacy_asset_id"]
+            if len(groups) != 1 or not isinstance(legacy_asset_id, uuid.UUID):
                 unsupported_ids.append(str(security_id))
                 continue
             security_groups[security_id] = next(iter(groups))
             symbols[security_id] = str(rows[0]["symbol"])
-            legacy_asset_ids.append(rows[0]["legacy_asset_id"])
+            legacy_asset_ids.append(legacy_asset_id)
         if unsupported_ids:
             raise AssetSelectionRejected(
                 "selected_asset_unavailable",

@@ -531,14 +531,20 @@ class DefenseExecutionContextService:
         package: _Package,
         members: tuple[_AllocationMember, ...],
     ) -> tuple[_ResolvedInput, ...]:
-        timing_key = (
-            package.timing_rule.get("reference_asset_key")
-            if package.timing_rule.get("rule_type") == "moving_average_tiered_budget"
-            else None
+        rule_type = package.timing_rule.get("rule_type")
+        timing_keys: tuple[str, ...]
+        if rule_type == "moving_average_tiered_budget":
+            timing_keys = (str(package.timing_rule["reference_asset_key"]),)
+        elif rule_type == "rsp_spy63_p00_exposure":
+            timing_keys = (
+                str(package.timing_rule["reference_asset_key"]),
+                str(package.timing_rule["benchmark_asset_key"]),
+            )
+        else:
+            timing_keys = ()
+        timing_securities = tuple(
+            cls._security(connection, package, key) for key in timing_keys
         )
-        timing_security = None
-        if timing_key is not None:
-            timing_security = cls._security(connection, package, str(timing_key))
         defensive = tuple(item for item in members if item.component_role == "defensive_asset")
         if any(item.legacy_asset_id is None for item in defensive):
             raise ValueError(
@@ -546,13 +552,13 @@ class DefenseExecutionContextService:
             )
         market_security_ids = tuple(
             dict.fromkeys(
-                ([timing_security["security_id"]] if timing_security is not None else [])
+                [item["security_id"] for item in timing_securities]
                 + [item.security_id for item in defensive]
             )
         )
         market_asset_ids = tuple(
             dict.fromkeys(
-                ([timing_security["legacy_asset_id"]] if timing_security is not None else [])
+                [item["legacy_asset_id"] for item in timing_securities]
                 + [item.legacy_asset_id for item in defensive]
             )
         )
@@ -560,11 +566,16 @@ class DefenseExecutionContextService:
             connection,
             base,
             market_asset_ids,
-            timing_security["legacy_asset_id"] if timing_security is not None else None,
-            int(package.timing_rule.get("moving_average_window_sessions", 0)),
+            tuple(item["legacy_asset_id"] for item in timing_securities),
+            int(
+                package.timing_rule.get(
+                    "moving_average_window_sessions",
+                    package.timing_rule.get("relative_log_return_window_sessions", 0),
+                )
+            ),
         )
         bindings: list[DefenseResolvedInputBinding] = []
-        if timing_security is not None:
+        for timing_security in timing_securities:
             bindings.append(
                 cls._binding(
                     "timing_reference__" + timing_security["security_key"],
@@ -665,11 +676,16 @@ class DefenseExecutionContextService:
         connection: Connection,
         base: _BaseContext,
         asset_ids: tuple[uuid.UUID | None, ...],
-        timing_asset_id: uuid.UUID | None,
+        timing_asset_ids: tuple[uuid.UUID | None, ...] | uuid.UUID | None,
         timing_window: int,
     ) -> dict[str, Any]:
         if not asset_ids or any(item is None for item in asset_ids):
             raise ValueError("defense_context_market_identity_missing")
+        exact_timing_asset_ids = (
+            timing_asset_ids
+            if isinstance(timing_asset_ids, tuple)
+            else (() if timing_asset_ids is None else (timing_asset_ids,))
+        )
         exact_asset_ids = tuple(item for item in asset_ids if item is not None)
         candidates = (
             connection.execute(
@@ -752,15 +768,16 @@ class DefenseExecutionContextService:
                 for row in actual
             ):
                 continue
-            if timing_asset_id is not None and (
+            if any(
                 timing_asset_id not in by_asset
                 or by_asset[timing_asset_id]["observation_count"] < timing_window
+                for timing_asset_id in exact_timing_asset_ids
             ):
                 continue
             return dict(candidate)
         raise ValueError(
             "defense_context_market_coverage_missing: one exact Dataset must cover "
-            "SPY and every defensive asset"
+            "every timing reference and defensive asset"
         )
 
     @staticmethod

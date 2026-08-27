@@ -4,7 +4,7 @@ import json
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Literal, cast
+from typing import Literal
 
 from sqlalchemy import Engine, text
 from sqlalchemy.engine import Connection
@@ -406,10 +406,8 @@ def execution_fingerprint(
     payload_reader_contract: str,
     target_or_fold_identity: str | None = None,
 ) -> str:
-    return cast(
-        str,
-        sha256_hexdigest(
-            {
+    return sha256_hexdigest(
+        {
                 "component_version_id": component_version_id,
                 "resolved_parameters": resolved_parameters,
                 "ordered_input_manifests": ordered_input_manifests,
@@ -421,8 +419,7 @@ def execution_fingerprint(
                 "cache_policy": cache_policy,
                 "payload_reader_contract": payload_reader_contract,
                 "target_or_fold_identity": target_or_fold_identity,
-            }
-        ),
+        }
     )
 
 

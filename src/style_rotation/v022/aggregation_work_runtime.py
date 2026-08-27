@@ -1717,6 +1717,8 @@ def _load_work_context(
                     signal_binding
                     ON signal_binding.signal_materialization_artifact_id=
                        plan.v023_signal_materialization_artifact_id
+                   AND signal_binding.compiled_research_graph_id=
+                       graph_run.compiled_research_graph_id
                   LEFT JOIN lineage.artifact signal_artifact
                     ON signal_artifact.artifact_id=
                        signal_binding.signal_materialization_artifact_id
@@ -1724,6 +1726,8 @@ def _load_work_context(
                     factor_binding
                     ON factor_binding.factor_materialization_artifact_id=
                        plan.v023_factor_materialization_artifact_id
+                   AND factor_binding.compiled_research_graph_id=
+                       graph_run.compiled_research_graph_id
                   LEFT JOIN lineage.artifact factor_artifact
                     ON factor_artifact.artifact_id=
                        factor_binding.factor_materialization_artifact_id

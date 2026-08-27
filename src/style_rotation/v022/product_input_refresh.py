@@ -22,6 +22,8 @@ class PendingProductInput:
     decision_cutoff_at: datetime
     baseline_dataset_gate_assessment_id: uuid.UUID
     candidate_dataset_gate_assessment_id: uuid.UUID | None
+    candidate_dataset_channel_activation_id: uuid.UUID | None
+    candidate_dataset_channel_activation_artifact_id: uuid.UUID | None
     product_input_snapshot_id: uuid.UUID | None
     input_state: str
 
@@ -40,6 +42,8 @@ class ProductInputRefreshService:
         decision_session_id: uuid.UUID,
         dataset_gate_assessment_id: uuid.UUID,
         actor_key: str,
+        dataset_channel_activation_id: uuid.UUID | None = None,
+        dataset_channel_activation_artifact_id: uuid.UUID | None = None,
     ) -> ProductInputSnapshotPublication:
         return self._snapshots.publish(
             ProductInputSnapshotSpec(
@@ -47,6 +51,10 @@ class ProductInputRefreshService:
                 decision_session_id=decision_session_id,
                 dataset_gate_assessment_id=dataset_gate_assessment_id,
                 created_by=actor_key,
+                dataset_channel_activation_id=dataset_channel_activation_id,
+                dataset_channel_activation_artifact_id=(
+                    dataset_channel_activation_artifact_id
+                ),
             )
         )
 
@@ -71,6 +79,12 @@ class ProductInputRefreshService:
                     decision_session_id=item.decision_session_id,
                     dataset_gate_assessment_id=gate_id,
                     actor_key=actor_key,
+                    dataset_channel_activation_id=(
+                        item.candidate_dataset_channel_activation_id
+                    ),
+                    dataset_channel_activation_artifact_id=(
+                        item.candidate_dataset_channel_activation_artifact_id
+                    ),
                 )
             )
         return tuple(publications)
@@ -94,6 +108,10 @@ class ProductInputRefreshService:
                                disclosure.dataset_gate_assessment_id,
                                candidate_gate.dataset_gate_assessment_id
                                  AS candidate_dataset_gate_assessment_id,
+                               candidate_gate.dataset_channel_activation_id
+                                 AS candidate_dataset_channel_activation_id,
+                               candidate_gate.activation_artifact_id
+                                 AS candidate_dataset_channel_activation_artifact_id,
                                CASE WHEN snapshot_artifact.status='published'
                                     THEN snapshot.product_input_snapshot_id
                                END AS product_input_snapshot_id
@@ -143,19 +161,31 @@ class ProductInputRefreshService:
                             ON snapshot_artifact.artifact_id=snapshot.artifact_id
                           LEFT JOIN LATERAL (
                             SELECT candidate.dataset_gate_assessment_id,
+                                   activation.dataset_channel_activation_id,
+                                   activation.activation_artifact_id,
                                    greatest(
                                      candidate_artifact.published_at,
                                      dataset_artifact.published_at,
                                      history_artifact.published_at,
-                                     calendar_artifact.published_at
+                                     calendar_artifact.published_at,
+                                     activation.activated_at
                                    ) AS inputs_available_at
-                              FROM data.v022_dataset_gate_assessment candidate
+                              FROM data.v023_dataset_channel_activation activation
+                              JOIN lineage.artifact activation_artifact
+                                ON activation_artifact.artifact_id=
+                                   activation.activation_artifact_id
+                               AND activation_artifact.status='published'
+                              JOIN data.v022_dataset_gate_assessment candidate
+                                ON candidate.dataset_gate_assessment_id=
+                                   activation.gate_assessment_id
                               JOIN lineage.artifact candidate_artifact
                                 ON candidate_artifact.artifact_id=candidate.artifact_id
                                AND candidate_artifact.status='published'
                               JOIN data.dataset_publication dataset
                                 ON dataset.dataset_publication_id=
                                    candidate.dataset_publication_id
+                               AND dataset.dataset_publication_id=
+                                   activation.dataset_publication_id
                               JOIN lineage.artifact dataset_artifact
                                 ON dataset_artifact.artifact_id=dataset.artifact_id
                                AND dataset_artifact.status='published'
@@ -169,7 +199,9 @@ class ProductInputRefreshService:
                               JOIN lineage.artifact calendar_artifact
                                 ON calendar_artifact.artifact_id=calendar.artifact_id
                                AND calendar_artifact.status='published'
-                             WHERE candidate.product_eligibility<>'ineligible'
+                             WHERE activation.channel_key='product_consumable'
+                               AND activation.dataset_key=baseline_dataset.dataset_key
+                               AND candidate.product_eligibility<>'ineligible'
                                AND candidate.blocker_count=0
                                AND dataset.dataset_kind='canonical'
                                AND dataset.value_kind='daily_bar'
@@ -194,16 +226,18 @@ class ProductInputRefreshService:
                                      candidate_artifact.published_at,
                                      dataset_artifact.published_at,
                                      history_artifact.published_at,
-                                     calendar_artifact.published_at
+                                     calendar_artifact.published_at,
+                                     activation.activated_at
                                    )>=session.decision_cutoff_at
                                AND greatest(
                                      candidate_artifact.published_at,
                                      dataset_artifact.published_at,
                                      history_artifact.published_at,
-                                     calendar_artifact.published_at
+                                     calendar_artifact.published_at,
+                                     activation.activated_at
                                    )<=:observed_at
                              ORDER BY inputs_available_at,
-                                      candidate.version_number,
+                                      activation.sequence_number,
                                       candidate.dataset_gate_assessment_id
                              LIMIT 1
                           ) candidate_gate ON true
@@ -234,6 +268,8 @@ class ProductInputRefreshService:
                 row["decision_cutoff_at"],
                 row["dataset_gate_assessment_id"],
                 row["candidate_dataset_gate_assessment_id"],
+                row["candidate_dataset_channel_activation_id"],
+                row["candidate_dataset_channel_activation_artifact_id"],
                 row["product_input_snapshot_id"],
                 "prepared"
                 if row["product_input_snapshot_id"] is not None

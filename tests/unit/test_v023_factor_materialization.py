@@ -1,22 +1,31 @@
 from __future__ import annotations
 
+import json
+from dataclasses import replace
 from datetime import date
+from pathlib import Path
 from uuid import UUID
 
 import pandas as pd
 from sqlalchemy import create_engine
 
+from style_rotation.v023.construction_index import construction_index
 from style_rotation.v023.context_input_adapter import ContextInputBatch
 from style_rotation.v023.factor_materialization import (
     ContextMaterializationBindings,
     FactorMaterializationRequest,
+    FactorMaterializationResult,
     FactorMaterializationService,
+    ProbeNodeSelection,
+    load_factor_materialization_columns,
     load_verified_factor_materialization,
 )
 from style_rotation.v023.factor_payload_adapter import (
     evaluate_ordered_signal_views,
     load_ordered_factor_panel,
 )
+from style_rotation.v023.feature_packs import compile_feature_pack_selection
+from style_rotation.v023.graph_factor_materialization import _combine_axis_materializations
 from style_rotation.v023.market_input_adapter import MarketInputBatch
 from style_rotation.v023.signal_view_materialization import (
     SignalViewMaterializationService,
@@ -105,6 +114,12 @@ def test_materializer_projects_selected_outputs_partitions_and_reuses(tmp_path) 
     )
     assert list(panel.columns) == list(request.definition_ids)
     assert panel.index.names == ["session_date", "asset_id"]
+    selected = load_factor_materialization_columns(
+        first,
+        columns=("qlib.v0_9_7.KMID",),
+    )
+    assert tuple(selected) == ("qlib.v0_9_7.KMID",)
+    assert selected["qlib.v0_9_7.KMID"].index.names == ["asset_id", "session_date"]
     assert all(dtype == "float64" for dtype in panel.dtypes.astype(str))
     signal = compile_signal_view(
         SignalViewCompileRequest(
@@ -158,6 +173,61 @@ def test_materializer_projects_selected_outputs_partitions_and_reuses(tmp_path) 
     assert len(verified_signal_panel) == first_signals.row_count
 
 
+def test_warm_terminal_cache_computes_only_missing_probe_closure(tmp_path) -> None:
+    calls = 0
+    batch = _batch()
+
+    def load(*args, **kwargs):  # type: ignore[no-untyped-def]
+        nonlocal calls
+        calls += 1
+        return batch
+
+    definition_id = "qlib.v0_9_7.KMID"
+    entry = construction_index().entry(definition_id)
+    probe = next(
+        node
+        for node in entry.graph.nodes
+        if node.diagnostic_eligible
+        and node.meaningful
+        and node.node_fingerprint != entry.graph.stored_terminal_fingerprint
+    )
+    service = FactorMaterializationService(
+        create_engine("sqlite://"),
+        cache_root=tmp_path / "factors",
+        node_bundle_root=tmp_path / "node-bundles",
+        input_loader=load,
+    )
+    service._input_start = lambda *args: date(2006, 1, 2)  # type: ignore[method-assign]
+    base = FactorMaterializationRequest(
+        dataset_publication_id=UUID(int=1),
+        asset_ids=(UUID(int=2), UUID(int=3)),
+        asset_type="etf",
+        definition_ids=(definition_id,),
+        evaluation_start=date(2007, 1, 2),
+        evaluation_end=date(2007, 2, 23),
+    )
+    probe_request = replace(
+        base,
+        probe_node_selections=(
+            ProbeNodeSelection(definition_id, (probe.node_fingerprint,)),
+        ),
+    )
+
+    terminal = service.materialize(base)
+    probed = service.materialize(probe_request)
+    reused = service.materialize(probe_request)
+
+    assert terminal.node_bundles == ()
+    assert probed.reused is True
+    assert len(probed.node_bundles) == 1
+    assert probed.evaluation_stats is not None
+    assert probed.evaluation_stats.requested_outputs == 0
+    assert probed.evaluation_stats.requested_probe_outputs == 1
+    assert reused.evaluation_stats is None
+    assert reused.node_bundles[0].reused is True
+    assert calls == 2
+
+
 def test_materializer_supports_context_axis_with_explicit_bindings(tmp_path) -> None:
     sessions = pd.date_range("2006-01-02", periods=300, freq="B")
     index = pd.MultiIndex.from_arrays(
@@ -206,3 +276,98 @@ def test_materializer_supports_context_axis_with_explicit_bindings(tmp_path) -> 
     assert set(payload["asset_id"]) == {"__context__"}
     manifest = first.manifest_path.read_text(encoding="utf-8")
     assert '"source_asset_count":287' in manifest
+
+
+def test_axis_composite_broadcasts_context_without_cross_session_fill(tmp_path) -> None:
+    sessions = pd.to_datetime(["2007-01-02", "2007-01-03", "2007-01-04"])
+    asset_ids = (UUID(int=2), UUID(int=3))
+    asset_frame = pd.DataFrame(
+        [
+            {
+                "asset_id": str(asset_id),
+                "session_date": session,
+                "core.total_return.w20": float(index + ordinal),
+            }
+            for index, asset_id in enumerate(asset_ids)
+            for ordinal, session in enumerate(sessions)
+        ]
+    )
+    context_frame = pd.DataFrame(
+        {
+            "asset_id": ["__context__", "__context__"],
+            "session_date": [sessions[0], sessions[2]],
+            "context.SPY_RET_21": [0.1, 0.3],
+        }
+    )
+    asset = _component_result(
+        tmp_path / "asset", asset_frame, ("core.total_return.w20",), context=False
+    )
+    context = _component_result(
+        tmp_path / "context", context_frame, ("context.SPY_RET_21",), context=True
+    )
+    selection = compile_feature_pack_selection(
+        (),
+        asset_type="etf",
+        explicit_definition_ids=("core.total_return.w20", "context.SPY_RET_21"),
+        broadcast_context=True,
+    )
+
+    combined = _combine_axis_materializations(
+        cache_root=tmp_path / "combined",
+        selection=selection,
+        asset_result=asset,
+        context_result=context,
+        asset_ids=asset_ids,
+    )
+    payload = pd.read_parquet(combined.cache_directory / "year=2007/factors.parquet")
+
+    assert list(payload.columns) == [
+        "asset_id",
+        "session_date",
+        "core.total_return.w20",
+        "context.SPY_RET_21",
+    ]
+    assert payload.loc[payload["session_date"] == sessions[1], "context.SPY_RET_21"].isna().all()
+    assert set(payload.loc[payload["session_date"] == sessions[0], "context.SPY_RET_21"]) == {0.1}
+
+
+def _component_result(
+    root: Path,
+    frame: pd.DataFrame,
+    definition_ids: tuple[str, ...],
+    *,
+    context: bool,
+) -> FactorMaterializationResult:
+    path = root / "year=2007" / "factors.parquet"
+    path.parent.mkdir(parents=True)
+    frame.to_parquet(path, index=False)
+    document = {
+        "cache_key": ("c" if context else "a") * 64,
+        "dataset_publication_id": str(UUID(int=1)),
+        "evaluation_start": "2007-01-02",
+        "evaluation_end": "2007-01-04",
+        "effective_start": "2007-01-02",
+        "definition_ids": definition_ids,
+        "context_bindings": {
+            "calendar_artifact_id": str(UUID(int=4)),
+            "evaluation_cohort_version_id": str(UUID(int=5)),
+            "market_bindings": [],
+            "rate_bindings": [],
+        } if context else None,
+        "partitions": [{"relative_path": "year=2007/factors.parquet"}],
+    }
+    manifest = root / "manifest.json"
+    manifest.write_text(json.dumps(document), encoding="utf-8")
+    return FactorMaterializationResult(
+        cache_key=document["cache_key"],
+        cache_directory=root,
+        manifest_path=manifest,
+        effective_start=date(2007, 1, 2),
+        evaluation_end=date(2007, 1, 4),
+        row_count=len(frame),
+        asset_count=1 if context else 2,
+        definition_count=len(definition_ids),
+        partition_count=1,
+        reused=False,
+        evaluation_stats=None,
+    )

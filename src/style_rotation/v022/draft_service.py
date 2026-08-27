@@ -1743,10 +1743,14 @@ class GraphDraftService:
             asset_context_fingerprint=asset_context_fingerprint,
             resolved_data_binding_fingerprint=resolved_data_binding_fingerprint,
             frequency=snapshot.intent["frequency"],
-            aggregation_inputs=tuple(derived["aggregation_inputs"]),
+            aggregation_inputs=(
+                () if v023_selection is not None else tuple(derived["aggregation_inputs"])
+            ),
             explicit_features=tuple(
                 FeatureSelection(feature_key=item["feature_key"], visible_stage=item["stage_no"])
-                for item in snapshot.intent["explicit_features"]
+                for item in (
+                    [] if v023_selection is not None else snapshot.intent["explicit_features"]
+                )
             ),
             aggregations=tuple(aggregations),
             strategy_keys=tuple(snapshot.intent["strategy_keys"]),
@@ -1974,17 +1978,32 @@ class GraphDraftService:
             intent["strategy_parameter_preset_keys"] = {}
         elif event_type in {"select_defense", "deselect_defense"}:
             defense_key = str(event["defense_key"])
-            if defense_key != "none":
+            available_defenses = {
+                str(item["variant_key"])
+                for item in current.derived_view.get("defenses", [])
+            }
+            if defense_key not in available_defenses:
                 raise ValueError(
-                    "defense_retired: v0.22 currently supports only the no-defense branch"
+                    "defense_unavailable: Defense is absent from the Draft's "
+                    "pinned Catalog Release"
                 )
             selected_defenses = intent["defense_keys"]
-            if event_type == "select_defense" and defense_key not in selected_defenses:
-                selected_defenses.append(defense_key)
-                selected_defenses.sort()
+            if event_type == "select_defense":
+                intent["defense_keys"] = [defense_key]
             elif event_type == "deselect_defense":
-                intent["defense_keys"] = [item for item in selected_defenses if item != defense_key]
-        elif event_type in {"select_all_compatible_defenses", "clear_defenses"}:
+                intent["defense_keys"] = (
+                    ["none"]
+                    if defense_key in selected_defenses
+                    else selected_defenses
+                )
+        elif event_type == "select_all_compatible_defenses":
+            compatible = sorted(
+                str(item["variant_key"])
+                for item in current.derived_view.get("defenses", [])
+                if item.get("compatible") is True and item.get("variant_key") != "none"
+            )
+            intent["defense_keys"] = compatible[:1] or ["none"]
+        elif event_type == "clear_defenses":
             intent["defense_keys"] = ["none"]
         elif event_type == "set_frequency":
             frequency = str(event["frequency"])
@@ -2010,6 +2029,7 @@ class GraphDraftService:
             compiled = compile_feature_pack_request(request)
             intent["v023_feature_selection"] = compiled.model_dump(mode="json")
             intent.pop("v023_signal_views", None)
+            intent["explicit_features"] = []
         elif event_type == "clear_v023_feature_selection":
             intent.pop("v023_feature_selection", None)
             intent.pop("v023_signal_views", None)
@@ -2044,6 +2064,9 @@ class GraphDraftService:
                 )
             if not compiled_views:
                 raise ValueError("v0.23 Signal View selection cannot be empty")
+            signal_view_ids = [str(item["signal_view_id"]) for item in compiled_views]
+            if len(signal_view_ids) != len(set(signal_view_ids)):
+                raise ValueError("v0.23 Signal View selection must be unique")
             intent["v023_signal_views"] = compiled_views
         elif event_type == "clear_v023_signal_views":
             intent.pop("v023_signal_views", None)
@@ -2077,6 +2100,16 @@ class GraphDraftService:
             dict[str, list[str]],
             intent.get("aggregation_training_preset_keys", {}),
         )
+        raw_v023_selection = intent.get("v023_feature_selection")
+        v023_selection = (
+            CompiledFeaturePackSelection.model_validate(raw_v023_selection)
+            if raw_v023_selection is not None
+            else None
+        )
+        v023_signal_views = tuple(
+            CompiledSignalView.model_validate(item)
+            for item in intent.get("v023_signal_views", [])
+        )
         return self._workspace.preview(
             WorkspacePreviewIntent(
                 tuple(
@@ -2096,6 +2129,20 @@ class GraphDraftService:
                 tuple(
                     (key, tuple(values))
                     for key, values in sorted(training_selections.items())
+                ),
+                v023_factor_count=(
+                    len(v023_selection.ordered_definition_ids)
+                    if v023_selection is not None
+                    else 0
+                ),
+                v023_signal_count=len(v023_signal_views),
+                v023_selection_fingerprint=(
+                    v023_selection.selection_fingerprint
+                    if v023_selection is not None
+                    else None
+                ),
+                v023_signal_fingerprints=tuple(
+                    item.signal_fingerprint for item in v023_signal_views
                 ),
             ),
             asset_context=asset_context,

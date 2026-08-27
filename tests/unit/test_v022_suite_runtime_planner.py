@@ -15,6 +15,7 @@ from style_rotation.v022.suite_runtime_planner import (
     RuntimeAggregation,
     RuntimeAggregationEnsembleMember,
     RuntimeAggregationInput,
+    RuntimeAggregationV2Member,
     RuntimeBranch,
     RuntimeCell,
     RuntimeDefenseBinding,
@@ -39,8 +40,8 @@ HASH_D = "d" * 64
 
 
 def test_runtime_catalog_version_uses_persisted_semantic_identity() -> None:
-    assert semantic_version_number("0.22.16") == RUNTIME_CATALOG_VERSION
-    assert RUNTIME_CATALOG_VERSION == 22017
+    assert semantic_version_number("0.22.18") == RUNTIME_CATALOG_VERSION
+    assert RUNTIME_CATALOG_VERSION == 22019
 
 
 def test_v023_runtime_compares_local_aggregation_axis_keys() -> None:
@@ -807,6 +808,87 @@ def test_signal_materialization_pin_changes_run_and_plan_identity() -> None:
     assert pinned_aggregation.required_upstream_keys == ()
 
 
+def test_signal_and_factor_materializations_route_to_their_own_aggregation_branches() -> None:
+    facts = _facts()
+    deterministic = replace(
+        facts.aggregations[0],
+        implementation_key=(
+            "style_rotation.v022.aggregation.single_signal_identity_v1"
+        ),
+    )
+    supervised = replace(
+        facts.aggregations[0],
+        compiled_aggregation_instance_id=_id("supervised-v023-aggregation"),
+        parameter_preset_version_id=None,
+        inputs=(),
+        execution_mode="supervised",
+        implementation_key=(
+            "style_rotation.v022.aggregation.ols_cross_sectional_regression_v1"
+        ),
+        v023_members=(
+            RuntimeAggregationV2Member(
+                member_ordinal=0,
+                artifact_id=_id("supervised-v023-member"),
+                aggregation_fingerprint=HASH_A,
+                feature_selection_fingerprint=HASH_B,
+                document={"family_key": "ols_cross_sectional_regression"},
+            ),
+        ),
+    )
+    supervised_branch = replace(
+        facts.branches[0],
+        research_suite_branch_id=_id("supervised-v023-branch"),
+        compiled_strategy_branch_id=_id("supervised-v023-compiled-branch"),
+        configuration_snapshot_id=_id("supervised-v023-configuration"),
+        compiled_aggregation_instance_id=supervised.compiled_aggregation_instance_id,
+    )
+    supervised_cell = replace(
+        facts.cells[0],
+        research_cell_id=_id("supervised-v023-cell"),
+        research_suite_branch_id=supervised_branch.research_suite_branch_id,
+    )
+
+    result = build_suite_runtime_preflight(
+        _request(),
+        replace(
+            facts,
+            expected_branch_count=2,
+            expected_cell_count=2,
+            aggregations=(deterministic, supervised),
+            branches=(facts.branches[0], supervised_branch),
+            cells=(facts.cells[0], supervised_cell),
+            v023_signal_materialization=V023SignalMaterializationPin(
+                artifact_id=_id("mixed-v023-signals"),
+                cache_key=HASH_C,
+                signal_count=1,
+            ),
+            v023_factor_materialization=V023FactorMaterializationPin(
+                artifact_id=_id("mixed-v023-factors"),
+                cache_key=HASH_D,
+                definition_count=2,
+            ),
+        ),
+    )
+
+    aggregation_work = {
+        item.semantic_identity["execution_mode"]: item
+        for item in result.work
+        if item.occurrence_kind == "aggregation"
+    }
+    assert aggregation_work["deterministic"].semantic_identity[
+        "v023_signal_materialization_artifact_id"
+    ] == str(_id("mixed-v023-signals"))
+    assert aggregation_work["deterministic"].semantic_identity[
+        "v023_factor_materialization_artifact_id"
+    ] is None
+    assert aggregation_work["supervised"].semantic_identity[
+        "v023_signal_materialization_artifact_id"
+    ] is None
+    assert aggregation_work["supervised"].semantic_identity[
+        "v023_factor_materialization_artifact_id"
+    ] == str(_id("mixed-v023-factors"))
+
+
 def test_factor_materialization_pin_changes_run_and_plan_identity() -> None:
     facts = _facts()
     baseline = build_suite_runtime_preflight(_request(), facts)
@@ -824,6 +906,17 @@ def test_factor_materialization_pin_changes_run_and_plan_identity() -> None:
 
     assert pinned.run_fingerprint != baseline.run_fingerprint
     assert pinned.plan_fingerprint != baseline.plan_fingerprint
+
+
+def test_typed_runtime_version_is_pinned_to_strategy_and_flows_downstream() -> None:
+    preflight = build_suite_runtime_preflight(_request(), _facts())
+    strategy = next(
+        item for item in preflight.work if item.occurrence_kind == "strategy_target"
+    )
+
+    assert strategy.semantic_identity["typed_work_runtime_version"] == (
+        "v022-typed-work-runtime-2"
+    )
 
 
 def test_verified_facts_loader_uses_only_read_queries_and_never_latest_fallback(

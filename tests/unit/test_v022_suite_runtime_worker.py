@@ -122,6 +122,30 @@ def test_worker_never_automatically_retries_failed_or_cancelled_suites() -> None
     assert connection.parameters["runtime_executor_version"] == SUITE_RUNTIME_EXECUTOR_VERSION
 
 
+def test_worker_requires_legacy_element_diagnostics_only_for_legacy_plans() -> None:
+    connection = _CaptureConnection()
+
+    assert _lock_next_suite(cast(Any, connection)) is None
+
+    assert "plan.v023_signal_materialization_artifact_id IS NULL" in connection.sql
+    assert "plan.v023_factor_materialization_artifact_id IS NULL" in connection.sql
+    assert (
+        "AND NOT EXISTS (\n"
+        "                            SELECT 1\n"
+        "                              FROM experiment.v022_result_element_diagnostic"
+        in connection.sql
+    )
+
+
+def test_latest_run_uses_the_same_native_diagnostic_completion_rule() -> None:
+    connection = _CaptureConnection()
+
+    assert _latest_active_run(cast(Any, connection), uuid.uuid4()) is None
+
+    assert "plan.v023_signal_materialization_artifact_id IS NULL" in connection.sql
+    assert "plan.v023_factor_materialization_artifact_id IS NULL" in connection.sql
+
+
 def test_worker_excludes_persisted_planning_failures_before_advisory_lock() -> None:
     runnable = uuid.uuid4()
     connection = _CandidateConnection([runnable])
@@ -135,7 +159,7 @@ def test_worker_excludes_persisted_planning_failures_before_advisory_lock() -> N
 
 def test_processing_identity_is_independent_from_the_trainable_runtime_fix() -> None:
     assert PROCESSING_RUNTIME_EXECUTOR_VERSION == "v022-first-slice-runtime-24"
-    assert SUITE_RUNTIME_EXECUTOR_VERSION == "v022-first-slice-runtime-40"
+    assert SUITE_RUNTIME_EXECUTOR_VERSION == "v022-first-slice-runtime-41"
     assert (
         PROCESSING_RUNTIME_ENVIRONMENT_FINGERPRINT
         == "4e9ba5ad25cd2e06d2290dc7354bdc4197d81fd55c8b4f738226993d5a9725e8"

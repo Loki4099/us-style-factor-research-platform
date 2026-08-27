@@ -15,7 +15,8 @@ from typing import Any, Literal, Protocol
 from zoneinfo import ZoneInfo
 
 import yfinance as yf
-from curl_cffi.requests import Session
+from curl_cffi.requests import Response, Session
+from curl_cffi.requests.session import HttpMethod
 
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.data.providers.yahoo import YAHOO_DOWNLOAD_PARAMETERS
@@ -63,18 +64,31 @@ class RawAdapter(Protocol):
 class CapturingYFinanceAdapter:
     """Run the frozen yfinance call and retain the exact Yahoo chart response bytes."""
 
-    def __init__(self, *, timeout_seconds: float = 45.0) -> None:
+    def __init__(
+        self,
+        *,
+        timeout_seconds: float = 45.0,
+        required_wrapper_version: str | None = WRAPPER_VERSION,
+    ) -> None:
         self.timeout_seconds = timeout_seconds
         installed = importlib.metadata.version("yfinance")
-        if installed != WRAPPER_VERSION:
-            raise RuntimeError(f"WP1 requires yfinance {WRAPPER_VERSION}, found {installed}")
+        self.wrapper_version = installed
+        if required_wrapper_version is not None and installed != required_wrapper_version:
+            raise RuntimeError(
+                f"WP1 requires yfinance {required_wrapper_version}, found {installed}"
+            )
 
     def fetch(self, symbol: str, start: date, end_exclusive: date) -> CapturedRaw:
         if start >= end_exclusive:
             raise ValueError("start must precede exclusive end")
         session = _CaptureSession(symbol)
         requested_at = utc_now()
-        parameters = frozen_request_parameters(symbol, self.timeout_seconds)
+        parameters = capturing_request_parameters(
+            symbol,
+            start,
+            end_exclusive,
+            self.timeout_seconds,
+        )
         # YfData is a process singleton whose session is replaced by each call.
         # Serialize calls so one symbol can never capture another symbol's bytes.
         with _YFINANCE_SESSION_LOCK:
@@ -122,14 +136,16 @@ class CapturingYFinanceAdapter:
         )
 
 
-class _CaptureSession(Session):
+class _CaptureSession(Session[Response]):
     def __init__(self, symbol: str) -> None:
         super().__init__(impersonate="chrome")
         self._symbol = symbol
         self.chart_responses: list[dict[str, Any]] = []
 
-    def request(self, method: str, url: str, *args: Any, **kwargs: Any) -> Any:
+    def request(self, method: HttpMethod, url: str, *args: Any, **kwargs: Any) -> Response:
         response = super().request(method, url, *args, **kwargs)
+        if not isinstance(response, Response):
+            raise TypeError("capture session requires a synchronous HTTP response")
         response_url = str(response.url)
         if "/v8/finance/chart/" in response_url and self._symbol in response_url:
             headers = {
@@ -153,11 +169,22 @@ class RetryableAcquisitionError(RuntimeError):
 
 
 def frozen_request_parameters(symbol: str, timeout_seconds: float = 45.0) -> dict[str, Any]:
+    return capturing_request_parameters(symbol, START, END_EXCLUSIVE, timeout_seconds)
+
+
+def capturing_request_parameters(
+    symbol: str,
+    start: date,
+    end_exclusive: date,
+    timeout_seconds: float = 45.0,
+) -> dict[str, Any]:
+    if start >= end_exclusive:
+        raise ValueError("start must precede exclusive end")
     return {
         **YAHOO_DOWNLOAD_PARAMETERS,
         "tickers": symbol,
-        "start": START.isoformat(),
-        "end": END_EXCLUSIVE.isoformat(),
+        "start": start.isoformat(),
+        "end": end_exclusive.isoformat(),
         "timeout": timeout_seconds,
     }
 
@@ -264,7 +291,7 @@ class PortableExact20Acquirer:
     def _load_or_initialize_state(self) -> dict[str, Any]:
         path = self.output / "staging-ledger.json"
         if path.exists():
-            state = json.loads(path.read_text(encoding="utf-8"))
+            state = _json_object(path)
             if state["manifest_fingerprint"] != self.manifest.fingerprint:
                 raise ValueError("staging ledger belongs to a different exact-20 Manifest")
             if state["request_parameters"] != frozen_request_parameters("{symbol}"):
@@ -424,7 +451,7 @@ class PortableExact20Acquirer:
         fingerprint = sha256_hexdigest(semantic)
         existing = sorted(self.output.glob("batch.v*.json"))
         for path in existing:
-            document = json.loads(path.read_text(encoding="utf-8"))
+            document = _json_object(path)
             if document["batch_fingerprint"] == fingerprint:
                 return document
         version = len(existing) + 1
@@ -477,6 +504,13 @@ def _is_retryable(error: Exception) -> bool:
         token in name or token in text_value
         for token in ("timeout", "rate", "429", "502", "503", "connection")
     )
+
+
+def _json_object(path: Path) -> dict[str, Any]:
+    document = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(document, dict):
+        raise ValueError(f"expected JSON object: {path.name}")
+    return document
 
 
 def verify_exact20_raw_batch(

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 import uuid
 from collections.abc import Callable, Sequence
 from datetime import UTC, date, datetime
@@ -114,6 +115,10 @@ from style_rotation.api.schemas import (
     V022ProductLifecycleResponse,
     V022ProductPromotionResponse,
     V022ReleaseControlResponse,
+    V023DataRefreshStatusResponse,
+    V023ProcessingDiagnosticJobResponse,
+    V023ProcessingDiagnosticRequest,
+    V023ProcessingDiagnosticResponse,
     WorkspaceCompilePreviewResponse,
     WorkspaceCompileRequest,
     WorkspaceDraftResponse,
@@ -192,15 +197,35 @@ from style_rotation.v022.workspace_view import (
     WorkspacePreviewIntent,
     representative_workspace_service,
 )
+from style_rotation.v023.contracts import OperatorSpec
+from style_rotation.v023.daily_refresh_status import daily_refresh_status
 from style_rotation.v023.factor_library_api import (
+    FactorClosurePreview,
+    FactorClosurePreviewRequest,
+    FactorConstructionGraph,
+    FactorDefinitionDetail,
+    FactorLibraryFacets,
     FactorLibraryPage,
     FeaturePackCatalog,
     FeaturePackCompileRequest,
+    OperatorCatalog,
     compile_feature_pack_request,
+    factor_closure_preview,
+    factor_construction_graph,
+    factor_definition_detail,
+    factor_library_facets,
     factor_library_page,
     feature_pack_catalog,
+    operator_catalog,
+    operator_detail,
 )
 from style_rotation.v023.feature_packs import CompiledFeaturePackSelection
+from style_rotation.v023.processing_diagnostic_export import (
+    build_processing_diagnostic_export,
+)
+from style_rotation.v023.processing_diagnostic_jobs import (
+    ProcessingDiagnosticJobService,
+)
 from style_rotation.v023.signal_views import (
     CompiledSignalView,
     SignalViewCompileRequest,
@@ -548,6 +573,7 @@ def create_app(
     release_control: ReleaseControlService | None = None,
     actor_context: ActorContext | None = None,
     suite_worker_heartbeat: LocalSuiteWorkerHeartbeat | None = None,
+    processing_diagnostic_jobs: ProcessingDiagnosticJobService | None = None,
 ) -> FastAPI:
     application_engine = None
     if reader is None:
@@ -555,6 +581,8 @@ def create_app(
         reader = ArtifactQueryService(application_engine)
     if commands is None and application_engine is not None:
         commands = ApplicationCommandService(application_engine)
+    if processing_diagnostic_jobs is None and application_engine is not None:
+        processing_diagnostic_jobs = ProcessingDiagnosticJobService(application_engine)
     if signal_export_jobs is None and application_engine is not None:
         signal_export_jobs = SignalResearchExportJobService(
             application_engine, directory=get_settings().signal_export_directory
@@ -969,7 +997,7 @@ def create_app(
             shadow_runtime_allowed=status.shadow_runtime_allowed,
             v021_research_creation_allowed=status.v021_research_creation_allowed,
             v022_explicit_creation_allowed=status.v022_explicit_creation_allowed,
-            workspace_compatibility_epoch="v0.23-research-workspace-3",
+            workspace_compatibility_epoch="v0.23-research-workspace-5",
         )
 
     @app.get("/api/v2/session", response_model=SessionContextResponse, tags=["system"])
@@ -1883,6 +1911,7 @@ def create_app(
         namespace: Literal[
             "core", "qlib_alpha158_no_vwap_v0_9_7", "xs", "context"
         ] | None = None,
+        scope: Literal["asset", "context"] = "asset",
         search: str = "",
         offset: int = Query(default=0, ge=0),
         limit: int = Query(default=50, ge=1, le=200),
@@ -1890,10 +1919,275 @@ def create_app(
         return factor_library_page(
             asset_type=asset_type,
             namespace=namespace,
+            scope=scope,
             search=search,
             offset=offset,
             limit=limit,
         )
+
+    @app.get(
+        "/api/v2/v023/factor-library/facets",
+        response_model=FactorLibraryFacets,
+        tags=["factor-v023"],
+    )
+    def v023_factor_library_facets(
+        asset_type: Literal["stock", "adr", "etf", "etp"] | None = None,
+    ) -> FactorLibraryFacets:
+        return factor_library_facets(asset_type=asset_type)
+
+    @app.get(
+        "/api/v2/v023/factor-library/{definition_id}/construction",
+        response_model=FactorConstructionGraph,
+        tags=["factor-v023"],
+    )
+    def v023_factor_construction(definition_id: str) -> FactorConstructionGraph:
+        try:
+            return factor_construction_graph(definition_id)
+        except LookupError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @app.get(
+        "/api/v2/v023/experiment-results/{result_artifact_id}/factors/"
+        "{definition_id}/processing-diagnostics",
+        response_model=V023ProcessingDiagnosticResponse,
+        tags=["factor-v023", "experiment-v022"],
+    )
+    def v023_processing_diagnostics(
+        result_artifact_id: uuid.UUID,
+        definition_id: str,
+    ) -> V023ProcessingDiagnosticResponse:
+        if processing_diagnostic_jobs is None:
+            raise HTTPException(status_code=503, detail="Processing diagnostics unavailable")
+        try:
+            document = processing_diagnostic_jobs.availability(
+                result_artifact_id=result_artifact_id,
+                definition_id=definition_id,
+            )
+        except LookupError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        availability = str(document["availability"])
+        state: QualityState = (
+            "error"
+            if availability == "failed"
+            else "warning"
+            if availability in {"partial", "cancelled"}
+            else "partial"
+            if availability in {"not_requested", "queued", "running"}
+            else "ok"
+        )
+        return V023ProcessingDiagnosticResponse(
+            context=_context(),
+            quality=QualitySummary(state=state),
+            availability=cast(Any, document["availability"]),
+            diagnostic=cast(dict[str, Any] | None, document["diagnostic"]),
+            job=cast(dict[str, Any] | None, document["job"]),
+        )
+
+    @app.get(
+        "/api/v2/v023/processing-diagnostic-sets/{diagnostic_set_id}/export.zip",
+        response_class=FileResponse,
+        tags=["factor-v023", "experiment-v022"],
+    )
+    def v023_processing_diagnostic_export(
+        diagnostic_set_id: uuid.UUID,
+    ) -> FileResponse:
+        if application_engine is None:
+            raise HTTPException(status_code=503, detail="Processing diagnostics unavailable")
+        settings = get_settings()
+        try:
+            path = build_processing_diagnostic_export(
+                application_engine,
+                diagnostic_set_id=diagnostic_set_id,
+                payload_root=(
+                    Path(settings.v022_payload_directory)
+                    / "artifacts"
+                    / "v023_processing_diagnostics"
+                ),
+                export_root=(
+                    Path(settings.v022_payload_directory)
+                    / "exports"
+                    / "v023_processing_diagnostics"
+                ),
+            )
+        except LookupError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return FileResponse(
+            path,
+            media_type="application/zip",
+            filename=f"processing-diagnostics-{diagnostic_set_id}.zip",
+        )
+
+    @app.post(
+        "/api/v2/v023/experiment-results/{result_artifact_id}/factors/"
+        "{definition_id}/processing-diagnostics",
+        response_model=V023ProcessingDiagnosticResponse,
+        status_code=202,
+        tags=["factor-v023", "experiment-v022"],
+    )
+    def v023_request_processing_diagnostics(
+        result_artifact_id: uuid.UUID,
+        definition_id: str,
+        request: V023ProcessingDiagnosticRequest,
+    ) -> V023ProcessingDiagnosticResponse:
+        if processing_diagnostic_jobs is None:
+            raise HTTPException(status_code=503, detail="Processing diagnostics unavailable")
+        try:
+            job = processing_diagnostic_jobs.enqueue(
+                result_artifact_id=result_artifact_id,
+                definition_id=definition_id,
+                mode=request.mode,
+                expected_construction_fingerprint=(
+                    request.expected_construction_fingerprint
+                ),
+            )
+        except LookupError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        job_availability = (
+            job.status if job.status in {"queued", "running"} else "failed"
+        )
+        return V023ProcessingDiagnosticResponse(
+            context=_context(),
+            quality=QualitySummary(state="partial"),
+            availability=cast(Any, job_availability),
+            diagnostic=None,
+            job=job.to_document(),
+        )
+
+    @app.get(
+        "/api/v2/v023/processing-diagnostic-jobs/{job_id}",
+        response_model=V023ProcessingDiagnosticJobResponse,
+        tags=["factor-v023", "experiment-v022"],
+    )
+    def v023_processing_diagnostic_job(
+        job_id: uuid.UUID,
+    ) -> V023ProcessingDiagnosticJobResponse:
+        if processing_diagnostic_jobs is None:
+            raise HTTPException(status_code=503, detail="Processing diagnostics unavailable")
+        try:
+            job = processing_diagnostic_jobs.get(job_id)
+        except LookupError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        return V023ProcessingDiagnosticJobResponse(
+            context=_context(),
+            quality=QualitySummary(
+                state="error" if job.status == "failed" else "ok"
+            ),
+            job=job.to_document(),
+        )
+
+    @app.post(
+        "/api/v2/v023/processing-diagnostic-jobs/{job_id}/retry",
+        response_model=V023ProcessingDiagnosticJobResponse,
+        tags=["factor-v023", "experiment-v022"],
+    )
+    def v023_retry_processing_diagnostic_job(
+        job_id: uuid.UUID,
+    ) -> V023ProcessingDiagnosticJobResponse:
+        if processing_diagnostic_jobs is None:
+            raise HTTPException(status_code=503, detail="Processing diagnostics unavailable")
+        try:
+            job = processing_diagnostic_jobs.retry(job_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return V023ProcessingDiagnosticJobResponse(
+            context=_context(),
+            quality=QualitySummary(state="partial"),
+            job=job.to_document(),
+        )
+
+    @app.post(
+        "/api/v2/v023/processing-diagnostic-jobs/{job_id}/cancel",
+        response_model=V023ProcessingDiagnosticJobResponse,
+        tags=["factor-v023", "experiment-v022"],
+    )
+    def v023_cancel_processing_diagnostic_job(
+        job_id: uuid.UUID,
+    ) -> V023ProcessingDiagnosticJobResponse:
+        if processing_diagnostic_jobs is None:
+            raise HTTPException(status_code=503, detail="Processing diagnostics unavailable")
+        try:
+            job = processing_diagnostic_jobs.cancel(job_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return V023ProcessingDiagnosticJobResponse(
+            context=_context(),
+            quality=QualitySummary(state="partial"),
+            job=job.to_document(),
+        )
+
+    @app.get(
+        "/api/v2/v023/data-refresh/status",
+        response_model=V023DataRefreshStatusResponse,
+        tags=["data-v023"],
+    )
+    def v023_data_refresh_status() -> V023DataRefreshStatusResponse:
+        if application_engine is None:
+            raise HTTPException(status_code=503, detail="Daily refresh runtime unavailable")
+        document = daily_refresh_status(application_engine)
+        failed = document["first_root_cause"] is not None
+        return V023DataRefreshStatusResponse(
+            context=_context(),
+            quality=QualitySummary(
+                state="warning" if failed else "ok",
+                codes=["data.refresh_failed"] if failed else [],
+            ),
+            enabled=bool(document["enabled"]),
+            latest_runs=cast(list[dict[str, Any]], document["latest_runs"]),
+            channels=cast(list[dict[str, Any]], document["channels"]),
+            current_pricing=cast(
+                dict[str, Any] | None, document["current_pricing"]
+            ),
+            first_root_cause=cast(
+                dict[str, Any] | None, document["first_root_cause"]
+            ),
+        )
+
+    @app.get(
+        "/api/v2/v023/factor-library/{definition_id}",
+        response_model=FactorDefinitionDetail,
+        tags=["factor-v023"],
+    )
+    def v023_factor_detail(definition_id: str) -> FactorDefinitionDetail:
+        try:
+            return factor_definition_detail(definition_id)
+        except LookupError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @app.get(
+        "/api/v2/v023/operators",
+        response_model=OperatorCatalog,
+        tags=["factor-v023"],
+    )
+    def v023_operators() -> OperatorCatalog:
+        return operator_catalog()
+
+    @app.get(
+        "/api/v2/v023/operators/{operator_key}",
+        response_model=OperatorSpec,
+        tags=["factor-v023"],
+    )
+    def v023_operator_detail(operator_key: str) -> OperatorSpec:
+        try:
+            return operator_detail(operator_key)
+        except LookupError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @app.post(
+        "/api/v2/v023/factor-selections/closure-preview",
+        response_model=FactorClosurePreview,
+        tags=["factor-v023"],
+    )
+    def v023_factor_closure_preview(
+        request: FactorClosurePreviewRequest,
+    ) -> FactorClosurePreview:
+        try:
+            return factor_closure_preview(request)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @app.get(
         "/api/v2/v023/feature-packs",
@@ -2416,7 +2710,11 @@ def create_app(
             )
         suite_status = graph_suites.status(research_suite_id)
         failed = suite_status["status"] == "failed"
-        planning_failed = suite_status.get("failure_details") is not None
+        planning_failed = (
+            failed
+            and suite_status.get("failure_details") is not None
+            and suite_status.get("failure_work_kind") is None
+        )
         return GraphSuiteStatusResponse(
             context=_context(),
             quality=QualitySummary(
@@ -2448,6 +2746,57 @@ def create_app(
         return GraphSuiteResultsResponse(
             context=_context(), quality=QualitySummary(state="ok"),
             **graph_suites.results(research_suite_id),
+        )
+
+    @app.get(
+        "/api/v2/workspace/graph-suites/{research_suite_id}/results/"
+        "{result_artifact_id}/download.json",
+        tags=["workspace-v022", "experiment-v022"],
+    )
+    def graph_suite_result_download(
+        research_suite_id: uuid.UUID,
+        result_artifact_id: uuid.UUID,
+    ) -> Response:
+        if graph_suites is None:
+            raise HTTPException(
+                status_code=503,
+                detail="v0.22 Strategy/Defense/Portfolio Suite runtime is not enabled",
+            )
+        suite_results = graph_suites.results(research_suite_id)
+        result = next(
+            (
+                item
+                for item in suite_results["results"]
+                if uuid.UUID(str(item["result_artifact_id"])) == result_artifact_id
+            ),
+            None,
+        )
+        if result is None:
+            raise HTTPException(
+                status_code=404,
+                detail={
+                    "code": "graph_suite_result_not_found",
+                    "research_suite_id": str(research_suite_id),
+                    "result_artifact_id": str(result_artifact_id),
+                },
+            )
+        document = {
+            "contract_version": suite_results.get("contract_version", "v0.22.0"),
+            "research_suite_id": str(research_suite_id),
+            "compiled_research_graph_id": str(
+                suite_results["compiled_research_graph_id"]
+            ),
+            "suite_status": suite_results["status"],
+            "result": result,
+        }
+        return Response(
+            content=json.dumps(document, ensure_ascii=False, indent=2, default=str),
+            media_type="application/json",
+            headers={
+                "Content-Disposition": (
+                    f'attachment; filename="experiment-result-{result_artifact_id}.json"'
+                )
+            },
         )
 
     @app.get(

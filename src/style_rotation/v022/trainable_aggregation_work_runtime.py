@@ -149,9 +149,7 @@ class TrainableAggregationExecutionRequest:
             raise ValueError("Training Preset key must be nonempty")
         if not self.feature_inputs:
             raise ValueError("Trainable execution requires at least one Feature input")
-        maximum_inputs = FEATURE_SCHEMA_INPUT_LIMITS.get(
-            self.feature_schema_version_number
-        )
+        maximum_inputs = FEATURE_SCHEMA_INPUT_LIMITS.get(self.feature_schema_version_number)
         if maximum_inputs is None:
             raise ValueError("Unsupported Feature Schema version")
         if len(self.feature_inputs) > maximum_inputs:
@@ -219,9 +217,12 @@ class _TrainablePublicationMember:
     training_preset_version_id: uuid.UUID
     training_preset_version_artifact_id: uuid.UUID
     target_key: str
+    target_fingerprint: str
     training_preset_key: str
     training_preset_semantics: Mapping[str, object]
     decision_cutoff_at_by_date: Mapping[date, datetime]
+    prediction_start: date
+    prediction_end: date
 
 
 @dataclass(frozen=True, slots=True)
@@ -281,14 +282,50 @@ class TrainableAggregationWorkExecutor:
                 training_preset_version_id=member.training_preset_version_id,
                 training_preset_version_artifact_id=member.training_preset_version_artifact_id,
                 target_key=member.request.target.target_key,
+                target_fingerprint=member.request.target.fingerprint,
                 training_preset_key=member.request.training_preset_key,
                 training_preset_semantics=member.request.training_preset_semantics,
                 decision_cutoff_at_by_date=member.request.decision_cutoff_at_by_date,
+                prediction_start=member.request.prediction_start,
+                prediction_end=member.request.prediction_end,
             )
             for member in loaded.members
         )
         oof_publications: tuple[PublishedTrainablePayload, ...]
-        if len(publication_members) == 1:
+        reusable = _load_reusable_trainable_ensemble(
+            self._engine,
+            object_store=self._object_store,
+            context=context,
+            publication_members=publication_members,
+        )
+        if reusable is not None:
+            del loaded
+            oof_publications = reusable.publications
+            diagnostic = reusable.diagnostic
+            if len(publication_members) == 1:
+                calculation = _compact_single_member_calculation(
+                    context,
+                    reusable.members[0],
+                    publication_members[0],
+                )
+            else:
+                if context.ensemble_fingerprint is None:
+                    raise TrainableAggregationError(
+                        "Multi-member calculation lacks its frozen Ensemble fingerprint"
+                    )
+                compact_result = combine_compact_member_scores(
+                    context.family_key,
+                    reusable.members,
+                    ensemble_fingerprint=context.ensemble_fingerprint,
+                )
+                calculation = _compact_ensemble_calculation(
+                    context,
+                    compact_result,
+                    publication_members[0].decision_cutoff_at_by_date,
+                )
+                del compact_result
+            del reusable
+        elif len(publication_members) == 1:
             request = loaded.members[0].request
             del loaded
             execution = _execute_with_staged_fold_checkpoints(
@@ -323,63 +360,47 @@ class TrainableAggregationWorkExecutor:
                 raise TrainableAggregationError(
                     "Multi-member calculation lacks its frozen Ensemble fingerprint"
                 )
-            reusable = _load_reusable_trainable_ensemble(
-                self._engine,
-                object_store=self._object_store,
-                context=context,
-                publication_members=publication_members,
+            compact_members: list[CompactTrainableMember] = []
+            oof_publication_list: list[PublishedTrainablePayload] = []
+            for ordinal, publication_member in enumerate(publication_members):
+                # A real historical member can take many minutes. Renew between
+                # members so a healthy multi-target ensemble never loses its
+                # fence merely because the total group exceeds one base lease.
+                GraphDagService(self._engine).renew(claim, worker_key=worker_key)
+                request = loaded.members[ordinal].request
+                execution = _execute_with_staged_fold_checkpoints(
+                    request,
+                    engine=self._engine,
+                    object_store=self._object_store,
+                    graph_work_item_id=claim.graph_work_item_id,
+                    member_ordinal=publication_member.ordinal,
+                    worker_key=worker_key,
+                    fencing_token=claim.fencing_token,
+                )
+                del request
+                oof_publication_list.append(
+                    self._publish_member(context, publication_member, execution)
+                )
+                compact_members.append(
+                    compact_member_execution(
+                        target_key=publication_member.target_key,
+                        training_preset_key=publication_member.training_preset_key,
+                        prediction_fingerprint=execution.oof_result.fingerprint,
+                        fold_count=len(execution.folds),
+                        predictions=execution.oof_result.predictions,
+                        matrix_rows=execution.matrix.rows,
+                    )
+                )
+                del execution
+            del loaded
+            oof_publications = tuple(oof_publication_list)
+            del oof_publication_list
+            compact_result, diagnostic = combine_compact_trainable_members(
+                context.family_key,
+                tuple(compact_members),
+                ensemble_fingerprint=context.ensemble_fingerprint,
             )
-            if reusable is not None:
-                oof_publications = reusable.publications
-                diagnostic = reusable.diagnostic
-                compact_result = combine_compact_member_scores(
-                    context.family_key,
-                    reusable.members,
-                    ensemble_fingerprint=context.ensemble_fingerprint,
-                )
-                del reusable
-            else:
-                compact_members: list[CompactTrainableMember] = []
-                oof_publication_list: list[PublishedTrainablePayload] = []
-                for ordinal, publication_member in enumerate(publication_members):
-                    # A real historical member can take many minutes. Renew between
-                    # members so a healthy multi-target ensemble never loses its
-                    # fence merely because the total group exceeds one base lease.
-                    GraphDagService(self._engine).renew(claim, worker_key=worker_key)
-                    request = loaded.members[ordinal].request
-                    execution = _execute_with_staged_fold_checkpoints(
-                        request,
-                        engine=self._engine,
-                        object_store=self._object_store,
-                        graph_work_item_id=claim.graph_work_item_id,
-                        member_ordinal=publication_member.ordinal,
-                        worker_key=worker_key,
-                        fencing_token=claim.fencing_token,
-                    )
-                    del request
-                    oof_publication_list.append(
-                        self._publish_member(context, publication_member, execution)
-                    )
-                    compact_members.append(
-                        compact_member_execution(
-                            target_key=publication_member.target_key,
-                            training_preset_key=publication_member.training_preset_key,
-                            prediction_fingerprint=execution.oof_result.fingerprint,
-                            fold_count=len(execution.folds),
-                            predictions=execution.oof_result.predictions,
-                            matrix_rows=execution.matrix.rows,
-                        )
-                    )
-                    del execution
-                del loaded
-                oof_publications = tuple(oof_publication_list)
-                del oof_publication_list
-                compact_result, diagnostic = combine_compact_trainable_members(
-                    context.family_key,
-                    tuple(compact_members),
-                    ensemble_fingerprint=context.ensemble_fingerprint,
-                )
-                del compact_members
+            del compact_members
             calculation = _compact_ensemble_calculation(
                 context,
                 compact_result,
@@ -482,9 +503,7 @@ class TrainableAggregationWorkExecutor:
             )
         else:
             input_dependencies = tuple(
-                DependencyInput(
-                    item.manifest_artifact_id, "feature_input", item.ordinal
-                )
+                DependencyInput(item.manifest_artifact_id, "feature_input", item.ordinal)
                 for item in context.inputs
             )
         matrix = publish_training_matrix(
@@ -574,34 +593,39 @@ class TrainableAggregationWorkExecutor:
             if prior is None or row.target_known_at > prior:
                 labels_known_through_by_date[row.decision_date] = row.target_known_at
         states = []
-        for fitted, fold, fold_publication in zip(
-            execution.oof_result.fitted_folds,
-            execution.folds,
-            folds,
-            strict=True,
-        ):
-            train_label_dates = tuple(
-                labels_known_through_by_date.get(day) for day in fold.train_dates
-            )
-            if not train_label_dates or any(item is None for item in train_label_dates):
-                raise TrainableAggregationError("Fitted Fold lacks training rows")
-            state = publish_fitted_model_state(
-                self._engine,
-                object_store=self._object_store,
-                fitted=fitted,
-                base_learner_spec_id=spec.projection_id,
-                training_fold_id=fold_publication.projection_id,
-                trained_through=fold.train_dates[-1],
-                labels_known_through=max(cast(datetime, item) for item in train_label_dates),
-                environment_fingerprint=context.environment_fingerprint,
-                binding=bindings["fitted_regression_model"],
-                dependencies=(
-                    DependencyInput(spec.artifact_id, "base_learner_spec", 0),
-                    DependencyInput(fold_publication.artifact_id, "training_fold", 1),
-                    DependencyInput(matrix.artifact_id, "training_matrix", 2),
-                ),
-            )
-            states.append(state)
+        # Preserve each immutable fitted-state identity, but commit the complete
+        # fold set once.  Hundreds of per-fold commits previously consumed far
+        # more wall time than fitting the models themselves.
+        with self._engine.begin() as state_publication_connection:
+            for fitted, fold, fold_publication in zip(
+                execution.oof_result.fitted_folds,
+                execution.folds,
+                folds,
+                strict=True,
+            ):
+                train_label_dates = tuple(
+                    labels_known_through_by_date.get(day) for day in fold.train_dates
+                )
+                if not train_label_dates or any(item is None for item in train_label_dates):
+                    raise TrainableAggregationError("Fitted Fold lacks training rows")
+                state = publish_fitted_model_state(
+                    self._engine,
+                    object_store=self._object_store,
+                    fitted=fitted,
+                    base_learner_spec_id=spec.projection_id,
+                    training_fold_id=fold_publication.projection_id,
+                    trained_through=fold.train_dates[-1],
+                    labels_known_through=max(cast(datetime, item) for item in train_label_dates),
+                    environment_fingerprint=context.environment_fingerprint,
+                    binding=bindings["fitted_regression_model"],
+                    dependencies=(
+                        DependencyInput(spec.artifact_id, "base_learner_spec", 0),
+                        DependencyInput(fold_publication.artifact_id, "training_fold", 1),
+                        DependencyInput(matrix.artifact_id, "training_matrix", 2),
+                    ),
+                    publication_connection=state_publication_connection,
+                )
+                states.append(state)
         fold_links = tuple(
             OofFoldPublicationLink(
                 training_fold_id=fold.projection_id,
@@ -698,16 +722,13 @@ def load_trainable_aggregation_work(
         )
     targets = tuple(_fixed_target(axis.target_key, axis.target_semantics) for axis in axes)
     maximum_target_horizon = max(target.horizon_sessions for target in targets)
-    schema_version_number = cast(
-        int, context.feature_schema_document["version_number"]
-    )
+    schema_version_number = cast(int, context.feature_schema_document["version_number"])
     ordered_feature_keys = tuple(
         cast(list[str], context.feature_schema_document["ordered_feature_keys"])
     )
     if context.v023_aggregation_v2_members:
         v2_definition_orders = {
-            item.document.ordered_definition_ids
-            for item in context.v023_aggregation_v2_members
+            item.document.ordered_definition_ids for item in context.v023_aggregation_v2_members
         }
         if (
             len(v2_definition_orders) != 1
@@ -718,9 +739,7 @@ def load_trainable_aggregation_work(
             raise TrainableAggregationError(
                 "Aggregation v2 Feature Schema differs from its ordered Factor inputs"
             )
-    elif ordered_feature_keys != tuple(
-        item.feature_variant_key for item in context.inputs
-    ):
+    elif ordered_feature_keys != tuple(item.feature_variant_key for item in context.inputs):
         raise TrainableAggregationError(
             "Compiled Feature Schema differs from ordered Aggregation inputs"
         )
@@ -830,17 +849,19 @@ def load_trainable_aggregation_work(
             security_keys=context.asset_keys,
             session_rows=all_session_rows,
         )
-        legacy_rows = connection.execute(
-            text(
-                "SELECT security_id,legacy_asset_id FROM catalog.security "
-                "WHERE security_id = ANY(:security_ids)"
-            ),
-            {"security_ids": list(context.asset_keys)},
-        ).mappings().all()
-        legacy_asset_id_by_security_id = {
-            cast(uuid.UUID, row["security_id"]): cast(
-                uuid.UUID | None, row["legacy_asset_id"]
+        legacy_rows = (
+            connection.execute(
+                text(
+                    "SELECT security_id,legacy_asset_id FROM catalog.security "
+                    "WHERE security_id = ANY(:security_ids)"
+                ),
+                {"security_ids": list(context.asset_keys)},
             )
+            .mappings()
+            .all()
+        )
+        legacy_asset_id_by_security_id = {
+            cast(uuid.UUID, row["security_id"]): cast(uuid.UUID | None, row["legacy_asset_id"])
             for row in legacy_rows
         }
     if context.v023_aggregation_v2_members:
@@ -950,9 +971,7 @@ def _v023_factor_feature_inputs(
     if factor_panel.index.names != ["session_date", "asset_id"]:
         raise TrainableAggregationError("Factor panel lacks its canonical index")
     if tuple(factor_panel.columns) != ordered_definition_ids:
-        raise TrainableAggregationError(
-            "Factor panel columns differ from Aggregation v2 ordering"
-        )
+        raise TrainableAggregationError("Factor panel columns differ from Aggregation v2 ordering")
     if set(legacy_asset_id_by_security_id) != set(security_keys) or any(
         item is None for item in legacy_asset_id_by_security_id.values()
     ):
@@ -963,9 +982,7 @@ def _v023_factor_feature_inputs(
     for security_id, legacy_asset_id in legacy_asset_id_by_security_id.items():
         assert legacy_asset_id is not None
         if legacy_asset_id in security_id_by_legacy_asset_id:
-            raise TrainableAggregationError(
-                "Factor panel legacy Asset projection is ambiguous"
-            )
+            raise TrainableAggregationError("Factor panel legacy Asset projection is ambiguous")
         security_id_by_legacy_asset_id[legacy_asset_id] = security_id
     sessions = frozenset(cohort_sessions)
     if set(decision_cutoff_at_by_date) != sessions:
@@ -989,9 +1006,7 @@ def _v023_factor_feature_inputs(
         if session >= effective_start
         for security_id in security_keys
     }
-    actual_identities = set(
-        zip(reset["session_date"], reset["security_id"], strict=True)
-    )
+    actual_identities = set(zip(reset["session_date"], reset["security_id"], strict=True))
     if actual_identities != expected_materialized_identities or len(reset) != len(
         expected_materialized_identities
     ):
@@ -1003,15 +1018,9 @@ def _v023_factor_feature_inputs(
         (cohort_sessions, ordered_security_ids),
         names=("session_date", "security_id"),
     )
-    reset = (
-        reset.set_index(["session_date", "security_id"])
-        .reindex(full_index)
-        .reset_index()
-    )
+    reset = reset.set_index(["session_date", "security_id"]).reindex(full_index).reset_index()
     reset["security_id_text"] = reset["security_id"].map(str)
-    reset = reset.sort_values(
-        ["session_date", "security_id_text"], kind="stable"
-    )
+    reset = reset.sort_values(["session_date", "security_id_text"], kind="stable")
     identities = tuple(
         (
             cast(date, row.session_date),
@@ -1034,9 +1043,7 @@ def _v023_factor_feature_inputs(
             missing_reason = None
             if not present:
                 missing_reason = (
-                    "v023_factor_warmup"
-                    if session < effective_start
-                    else "v023_factor_missing"
+                    "v023_factor_warmup" if session < effective_start else "v023_factor_missing"
                 )
             points.append(
                 SignalManifestPoint(
@@ -1555,6 +1562,7 @@ def _oof_calculation(
     candidate_security_ids_by_date: Mapping[date, frozenset[uuid.UUID]],
 ) -> AggregationCalculation:
     points: list[AggregationOutputPoint] = []
+    actual_assets_by_date: dict[date, set[uuid.UUID]] = {}
     for prediction in result.predictions:
         security_key = security_keys_by_asset_id.get(prediction.security_id)
         known_at = decision_cutoff_at_by_date.get(prediction.decision_date)
@@ -1575,8 +1583,11 @@ def _oof_calculation(
                 missing_reason=None,
             )
         )
+        actual_assets_by_date.setdefault(prediction.decision_date, set()).add(
+            prediction.security_id
+        )
     points.sort(key=lambda item: (item.decision_date, str(item.asset_id)))
-    prediction_dates = frozenset(item.decision_date for item in points)
+    prediction_dates = frozenset(actual_assets_by_date)
     expected_dates = frozenset(day for day in sessions if prediction_start <= day <= prediction_end)
     if prediction_dates != expected_dates:
         raise TrainableAggregationError(
@@ -1584,7 +1595,7 @@ def _oof_calculation(
         )
     for day in expected_dates:
         expected_assets = candidate_security_ids_by_date.get(day)
-        actual_assets = {item.asset_id for item in points if item.decision_date == day}
+        actual_assets = actual_assets_by_date.get(day, set())
         if expected_assets is None or actual_assets != set(expected_assets):
             raise TrainableAggregationError(
                 "OOF prediction does not cover the exact frozen candidate cross-section"
@@ -1662,6 +1673,61 @@ def _compact_ensemble_calculation(
     )
 
 
+def _compact_single_member_calculation(
+    context: _AggregationWorkContext,
+    member: CompactTrainableMember,
+    publication_member: _TrainablePublicationMember,
+) -> AggregationCalculation:
+    """Rebuild the exact single-member signal from one verified OOF payload."""
+
+    if (
+        member.target_key != publication_member.target_key
+        or member.training_preset_key != publication_member.training_preset_key
+        or len(member.centered_scores) < 1
+    ):
+        raise TrainableAggregationError("Cached OOF member identity is invalid")
+    points: list[AggregationOutputPoint] = []
+    for index, score in enumerate(member.centered_scores):
+        decision_date = date.fromordinal(int(member.session_ordinals[index]))
+        security_id = security_uuid(member.security_id_bytes[index])
+        security_key = context.asset_keys.get(security_id)
+        known_at = publication_member.decision_cutoff_at_by_date.get(decision_date)
+        if security_key is None or known_at is None:
+            raise TrainableAggregationError(
+                "Cached OOF prediction does not map to its frozen Asset and cutoff"
+            )
+        points.append(
+            AggregationOutputPoint(
+                asset_id=security_id,
+                asset_key=security_key,
+                decision_date=decision_date,
+                signal_value=q18_decimal(score),
+                known_at=known_at,
+                input_revision=member.prediction_fingerprint,
+                missing_reason=None,
+            )
+        )
+    points.sort(key=lambda item: (item.decision_date, str(item.asset_id)))
+    calculation_fingerprint = sha256_hexdigest(
+        {
+            "calculation_contract": "strict_oof_centered_rank_v2",
+            "family_key": context.family_key,
+            "target_fingerprint": publication_member.target_fingerprint,
+            "training_preset_key": publication_member.training_preset_key,
+            "oof_fingerprint": member.prediction_fingerprint,
+            "prediction_start": publication_member.prediction_start,
+            "prediction_end": publication_member.prediction_end,
+            "point_count": len(points),
+        }
+    )
+    return AggregationCalculation(
+        family_key=context.family_key,
+        parameter_preset_key=None,
+        points=tuple(points),
+        calculation_fingerprint=calculation_fingerprint,
+    )
+
+
 def _load_reusable_trainable_ensemble(
     engine: Engine,
     *,
@@ -1678,27 +1744,32 @@ def _load_reusable_trainable_ensemble(
     fresh training run.
     """
 
-    if (
-        context.ensemble_spec_id is None
-        or context.ensemble_fingerprint is None
-        or context.feature_schema_version_id is None
-    ):
+    if context.feature_schema_version_id is None:
         return None
     with engine.connect() as connection:
+        ensemble_clause = (
+            "diagnostic.ensemble_spec_id=:ensemble"
+            if context.ensemble_spec_id is not None
+            else "diagnostic.ensemble_spec_id IS NULL"
+        )
         diagnostics = tuple(
             connection.execute(
                 text(
-                    """
+                    f"""
                     SELECT diagnostic.artifact_id,diagnostic.diagnostic_document
                       FROM aggregation.v022_trainable_aggregation_diagnostic diagnostic
                       JOIN lineage.artifact artifact
                         ON artifact.artifact_id=diagnostic.artifact_id
-                     WHERE diagnostic.ensemble_spec_id=:ensemble
+                     WHERE {ensemble_clause}
+                       AND diagnostic.diagnostic_document->>'family_key'=:family
                        AND artifact.status='published'
                      ORDER BY diagnostic.created_at DESC
                     """
                 ),
-                {"ensemble": context.ensemble_spec_id},
+                {
+                    "ensemble": context.ensemble_spec_id,
+                    "family": context.family_key,
+                },
             ).mappings()
         )
         for diagnostic_row in diagnostics:
@@ -1731,6 +1802,24 @@ def _load_reusable_trainable_ensemble(
                                object.byte_size AS object_byte_size,
                                object.object_state,object.verification_status,
                                object.verified_at,
+                               CASE WHEN :factor_artifact IS NULL THEN TRUE ELSE EXISTS (
+                                 SELECT 1
+                                   FROM lineage.artifact_dependency fitted_dependency
+                                   JOIN lineage.artifact_dependency matrix_dependency
+                                     ON matrix_dependency.artifact_id=
+                                        fitted_dependency.depends_on_artifact_id
+                                    AND matrix_dependency.role='training_matrix'
+                                   JOIN lineage.artifact_dependency factor_dependency
+                                     ON factor_dependency.artifact_id=
+                                        matrix_dependency.depends_on_artifact_id
+                                    AND factor_dependency.role=
+                                        'v023_factor_materialization'
+                                  WHERE fitted_dependency.artifact_id=
+                                        prediction.artifact_id
+                                    AND fitted_dependency.role='fitted_model_state'
+                                    AND factor_dependency.depends_on_artifact_id=
+                                        :factor_artifact
+                               ) END AS exact_factor_ancestor,
                                (SELECT count(*)
                                   FROM aggregation.v022_oof_prediction_fold fold_link
                                  WHERE fold_link.oof_prediction_id=
@@ -1763,7 +1852,10 @@ def _load_reusable_trainable_ensemble(
                          ORDER BY dependency.ordinal
                         """
                     ),
-                    {"diagnostic": diagnostic_row["artifact_id"]},
+                    {
+                        "diagnostic": diagnostic_row["artifact_id"],
+                        "factor_artifact": context.v023_factor_materialization_artifact_id,
+                    },
                 ).mappings()
             )
             if len(rows) != len(publication_members):
@@ -1785,6 +1877,9 @@ def _load_reusable_trainable_ensemble(
                 or row["object_state"] != "published"
                 or row["verification_status"] != "verified"
                 or row["verified_at"] is None
+                or row["coverage_start"] != member.prediction_start
+                or row["coverage_end"] != member.prediction_end
+                or not row["exact_factor_ancestor"]
                 or row["fold_count"] < 1
                 for ordinal, (row, member) in enumerate(zip(rows, publication_members, strict=True))
             ):

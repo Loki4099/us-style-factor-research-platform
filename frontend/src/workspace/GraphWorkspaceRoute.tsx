@@ -3,7 +3,7 @@ import { Outlet } from "react-router-dom";
 
 import { GraphWorkspacePage } from "../pages/GraphWorkspacePage";
 import { useV022ReleaseControl } from "../release/useV022ReleaseControl";
-import { GraphDraftProvider } from "./GraphDraftContext";
+import { DEFAULT_WORKSPACE_EPOCH, GraphDraftProvider } from "./GraphDraftContext";
 
 export type GraphWorkspaceRouteView = "context" | 1 | 2 | 3 | "aggregation" | "strategy" | "launch";
 
@@ -34,7 +34,7 @@ export default function GraphWorkspaceRoute() {
     </div>;
   }
   return <GraphDraftProvider
-    workspaceEpoch={release.data.workspace_compatibility_epoch ?? "v0.23-research-workspace-3"}
+    workspaceEpoch={release.data.workspace_compatibility_epoch ?? DEFAULT_WORKSPACE_EPOCH}
   ><Outlet /></GraphDraftProvider>;
 }
 

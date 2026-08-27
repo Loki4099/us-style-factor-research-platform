@@ -11,6 +11,7 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
 
+from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.v022.compact_trainable_ensemble import (
     CompactTrainableEnsembleResult,
     combine_compact_member_scores,
@@ -24,6 +25,8 @@ from style_rotation.v022.trainable_aggregation import TrainingMatrixRow
 from style_rotation.v022.trainable_aggregation_work_runtime import (
     _compact_ensemble_calculation,
     _compact_member_from_published_oof,
+    _compact_single_member_calculation,
+    _TrainablePublicationMember,
 )
 from style_rotation.v022.trainable_ensemble import (
     EnsembleMemberPrediction,
@@ -205,6 +208,66 @@ def test_published_oof_decodes_to_exact_compact_checkpoint() -> None:
         Decimal("-1"),
         Decimal("0"),
         Decimal("1"),
+    )
+
+
+def test_cached_single_member_reproduces_strict_oof_signal_contract() -> None:
+    source = _member("h5", "balanced", (("-1", "0", "1"), ("1", "0", "-1")), "a")
+    compact = compact_member_execution(
+        target_key=source.target_key,
+        training_preset_key=source.training_preset_key,
+        prediction_fingerprint=source.prediction_fingerprint,
+        fold_count=source.fold_count,
+        predictions=source.predictions,
+        matrix_rows=source.target_rows,
+    )
+    target_fingerprint = "b" * 64
+    context = cast(
+        Any,
+        SimpleNamespace(
+            family_key="ridge_cross_sectional_regression",
+            asset_keys={security_id: security_key for security_id, security_key in ASSETS},
+        ),
+    )
+    publication = _TrainablePublicationMember(
+        ordinal=0,
+        target_version_id=uuid.UUID(int=10),
+        target_version_artifact_id=uuid.UUID(int=11),
+        training_preset_version_id=uuid.UUID(int=12),
+        training_preset_version_artifact_id=uuid.UUID(int=13),
+        target_key="h5",
+        target_fingerprint=target_fingerprint,
+        training_preset_key="balanced",
+        training_preset_semantics={},
+        decision_cutoff_at_by_date={
+            DAYS[0]: datetime(2020, 1, 2, 21, tzinfo=UTC),
+            DAYS[1]: datetime(2020, 1, 3, 21, tzinfo=UTC),
+        },
+        prediction_start=DAYS[0],
+        prediction_end=DAYS[-1],
+    )
+
+    calculation = _compact_single_member_calculation(context, compact, publication)
+
+    assert tuple(point.signal_value for point in calculation.points) == (
+        Decimal("-1"),
+        Decimal("0"),
+        Decimal("1"),
+        Decimal("1"),
+        Decimal("0"),
+        Decimal("-1"),
+    )
+    assert calculation.calculation_fingerprint == sha256_hexdigest(
+        {
+            "calculation_contract": "strict_oof_centered_rank_v2",
+            "family_key": "ridge_cross_sectional_regression",
+            "target_fingerprint": target_fingerprint,
+            "training_preset_key": "balanced",
+            "oof_fingerprint": compact.prediction_fingerprint,
+            "prediction_start": DAYS[0],
+            "prediction_end": DAYS[-1],
+            "point_count": 6,
+        }
     )
 
 

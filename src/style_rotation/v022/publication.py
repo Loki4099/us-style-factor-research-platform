@@ -1395,12 +1395,22 @@ def _resolve_allocation_identities(connection: Connection, seed: Any) -> dict[st
         .all()
     )
     expected_members = [(item.ordinal, item.asset_key) for item in seed.members]
-    actual_members = [(row["ordinal"], row["security_key"]) for row in rows]
+    registry_members = {row["security_key"]: row for row in rows}
+    selected_rows = tuple(
+        registry_members[item.asset_key]
+        for item in seed.members
+        if item.asset_key in registry_members
+    )
+    actual_members = [
+        (ordinal, row["security_key"])
+        for ordinal, row in enumerate(selected_rows)
+    ]
     if (
         not rows
         or rows[0]["artifact_type"] != "asset_registry_release"
         or rows[0]["status"] != "published"
         or rows[0]["set_type"] != "defensive_basket"
+        or len(selected_rows) != len(seed.members)
         or actual_members != expected_members
         or len({row["asset_registry_release_id"] for row in rows}) != 1
     ):
@@ -1453,7 +1463,7 @@ def _resolve_allocation_identities(connection: Connection, seed: Any) -> dict[st
                 "security_id": row["security_id"],
                 "asset_key": row["security_key"],
             }
-            for row in rows
+            for row in selected_rows
         ),
         "reserve_return_model_version_id": reserve_model_version_id,
         "reserve_return_model_artifact_id": reserve_model_artifact_id,

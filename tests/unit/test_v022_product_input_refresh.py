@@ -86,6 +86,12 @@ def test_pending_product_inputs_distinguish_prepared_and_waiting() -> None:
             "decision_cutoff_at": datetime(2026, 8, 14 + ordinal, 20, tzinfo=UTC),
             "dataset_gate_assessment_id": gate,
             "candidate_dataset_gate_assessment_id": gate if ordinal == 1 else None,
+            "candidate_dataset_channel_activation_id": uuid.uuid4()
+            if ordinal == 1
+            else None,
+            "candidate_dataset_channel_activation_artifact_id": uuid.uuid4()
+            if ordinal == 1
+            else None,
             "product_input_snapshot_id": prepared_snapshot if ordinal == 0 else None,
         }
         for ordinal in range(2)
@@ -114,6 +120,8 @@ def test_pending_product_inputs_wait_when_no_exact_gate_is_available() -> None:
             "decision_cutoff_at": datetime(2026, 8, 15, 20, tzinfo=UTC),
             "dataset_gate_assessment_id": uuid.uuid4(),
             "candidate_dataset_gate_assessment_id": None,
+            "candidate_dataset_channel_activation_id": None,
+            "candidate_dataset_channel_activation_artifact_id": None,
             "product_input_snapshot_id": None,
         },
     )
@@ -136,6 +144,8 @@ def test_pending_gate_selection_is_deterministic_and_cutoff_safe() -> None:
     assert ")<=:observed_at" in engine.statement
     assert "candidate.blocker_count=0" in engine.statement
     assert "candidate.product_eligibility<>'ineligible'" in engine.statement
+    assert "activation.channel_key='product_consumable'" in engine.statement
+    assert "activation.gate_assessment_id" in engine.statement
     assert "ORDER BY inputs_available_at" in engine.statement
 
 
@@ -218,6 +228,8 @@ def test_product_input_refresh_prepares_only_exact_ready_candidates() -> None:
             "decision_cutoff_at": datetime(2026, 8, 15, 20, tzinfo=UTC),
             "dataset_gate_assessment_id": uuid.uuid4(),
             "candidate_dataset_gate_assessment_id": gate,
+            "candidate_dataset_channel_activation_id": uuid.uuid4(),
+            "candidate_dataset_channel_activation_artifact_id": uuid.uuid4(),
             "product_input_snapshot_id": None,
         },
     )

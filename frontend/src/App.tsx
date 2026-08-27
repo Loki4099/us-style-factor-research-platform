@@ -10,10 +10,14 @@ import { ExperimentsPage } from "./pages/ExperimentsPage";
 import { ExperimentResultPage } from "./pages/ExperimentResultPage";
 import { PlannedPage } from "./pages/PlannedPage";
 import { RunsPage } from "./pages/RunsPage";
+import { DataOpsPage } from "./pages/DataOpsPage";
 
 const GraphWorkspaceRoute = lazy(() => import("./workspace/GraphWorkspaceRoute"));
 const GraphWorkspaceViewRoute = lazy(() => import("./workspace/GraphWorkspaceRoute").then((module) => ({
   default: module.GraphWorkspaceViewRoute,
+})));
+const FactorWorkbenchPage = lazy(() => import("./pages/FactorWorkbenchPage").then((module) => ({
+  default: module.FactorWorkbenchPage,
 })));
 const ProductsPage = lazy(() => import("./pages/V022ProductsPage").then((module) => ({
   default: module.V022ProductsPage,
@@ -39,15 +43,16 @@ export function AppRoutes() {
         <Route index element={<RedirectWithSearch pathname="/research-context" />} />
         <Route path="assets" element={<RedirectWithSearch pathname="/research-context" />} />
         <Route path="data" element={<RedirectWithSearch pathname="/research-context" />} />
-        <Route path="factors" element={<RedirectWithSearch pathname="/processing-1" />} />
-        <Route path="signals" element={<RedirectWithSearch pathname="/processing-3" />} />
         <Route path="models" element={<RedirectWithSearch pathname="/aggregation" />} />
         <Route path="strategies" element={<RedirectWithSearch pathname="/strategy-configuration" />} />
         <Route element={lazyRoute(<GraphWorkspaceRoute />)}>
           <Route path="research-context" element={lazyRoute(<GraphWorkspaceViewRoute view="context" />)} />
-          <Route path="processing-1" element={lazyRoute(<GraphWorkspaceViewRoute view={1} />)} />
-          <Route path="processing-2" element={lazyRoute(<GraphWorkspaceViewRoute view={2} />)} />
-          <Route path="processing-3" element={lazyRoute(<GraphWorkspaceViewRoute view={3} />)} />
+          <Route path="factors" element={lazyRoute(<FactorWorkbenchPage />)} />
+          <Route path="processing" element={<RedirectWithSearch pathname="/factors" />} />
+          <Route path="signals" element={<RedirectWithSearch pathname="/aggregation" />} />
+          <Route path="processing-1" element={<RedirectWithSearch pathname="/factors" />} />
+          <Route path="processing-2" element={<RedirectWithSearch pathname="/factors" />} />
+          <Route path="processing-3" element={<RedirectWithSearch pathname="/factors" />} />
           <Route path="aggregation" element={lazyRoute(<GraphWorkspaceViewRoute view="aggregation" />)} />
           <Route path="strategy-configuration" element={lazyRoute(<GraphWorkspaceViewRoute view="strategy" />)} />
           <Route path="experiment-launch" element={lazyRoute(<GraphWorkspaceViewRoute view="launch" />)} />
@@ -72,6 +77,7 @@ export function AppRoutes() {
         <Route path="artifacts" element={<ArtifactsPage />} />
         <Route path="artifacts/:artifactId" element={<ArtifactDetailPage />} />
         <Route path="runs" element={<RunsPage />} />
+        <Route path="data-ops" element={<DataOpsPage />} />
         <Route path="api" element={<ApiPage />} />
         <Route path="*" element={<PlannedPage titleKey="nav.dashboard" milestone="M1D" />} />
       </Route>

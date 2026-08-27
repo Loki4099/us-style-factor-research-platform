@@ -5,7 +5,13 @@ from typing import Any, cast
 from fastapi.testclient import TestClient
 
 from style_rotation.api.app import create_app
-from style_rotation.v023.factor_library_api import factor_library_page
+from style_rotation.v023.factor_library_api import (
+    FactorClosurePreviewRequest,
+    factor_closure_preview,
+    factor_definition_detail,
+    factor_library_page,
+    operator_catalog,
+)
 
 
 def test_factor_library_query_filters_etf_and_excludes_xs() -> None:
@@ -18,6 +24,33 @@ def test_factor_library_query_filters_etf_and_excludes_xs() -> None:
         "qlib_alpha158_no_vwap_v0_9_7",
     }
     assert all("etf" in item.applicable_asset_types for item in page.items)
+
+
+def test_factor_library_exposes_context_as_a_separate_axis() -> None:
+    context = factor_library_page(scope="context", limit=50)
+
+    assert context.total_count == 19
+    assert {item.definition_kind for item in context.items} == {"market_context"}
+    assert {item.namespace for item in context.items} == {"context"}
+
+
+def test_factor_detail_and_closure_expose_real_ast_dependencies() -> None:
+    detail = factor_definition_detail("core.total_return.w5")
+    closure = factor_closure_preview(
+        FactorClosurePreviewRequest(
+            asset_type="etf",
+            explicit_asset_definition_ids=(detail.definition_id,),
+        )
+    )
+
+    assert detail.definition_kind == "asset_factor"
+    assert detail.raw_expression.op == "Sub"
+    assert detail.operators
+    assert closure.ordered_asset_definition_ids == (detail.definition_id,)
+    assert "SessionRef" in closure.operator_keys
+    assert closure.maximum_required_history_sessions == 5
+    assert closure.blockers == ()
+    assert operator_catalog().total_count == 53
 
 
 def test_v023_factor_and_pack_http_contracts_are_public_and_ordered() -> None:
@@ -73,6 +106,16 @@ def test_v023_pack_http_contract_rejects_stock_only_pack_for_etf() -> None:
 
     assert response.status_code == 422
     assert "incompatible with etf" in response.json()["message"]
+
+    explicit = client.post(
+        "/api/v2/v023/feature-packs/compile-preview",
+        json={
+            "asset_type": "etf",
+            "explicit_definition_ids": ["xs.XS001_MOM_255_0"],
+        },
+    )
+    assert explicit.status_code == 422
+    assert "incompatible with etf" in explicit.json()["message"]
 
 
 def test_v023_pack_http_contract_requires_and_exposes_context_broadcast() -> None:

@@ -5,11 +5,12 @@ signals. It is designed to make the path from market data to a ranked portfolio 
 reproducible—not merely to produce another backtest chart.
 
 Every experiment pins its dataset, historical universe, calendar, feature graph, model state,
-strategy, execution assumptions, benchmark, and result evidence. v0.22 carries a research idea from
-asset selection through three processing layers, aggregation, weekly/monthly experiments, ranking,
-detailed backtest evidence, and optional Research Product monitoring.
+strategy, execution assumptions, benchmark, and result evidence. v0.23 replaces the historical
+fixed three-stage factor UI with an operator-driven Factor Workbench and a separate Signal
+Workbench while preserving the governed experiment, ranking, evidence, and Product workflow.
 
-**Current release:** v0.22, feature-complete and frozen for portfolio review.
+**Current development release:** v0.23. The feature-complete v0.22 contract remains frozen as a
+historical compatibility and portfolio-review surface.
 
 > **Research software only.** This is not a live-trading system or investment advice. Large market
 > datasets and runtime artifacts are deliberately excluded from Git.
@@ -35,7 +36,11 @@ Migratory Bird treats those concerns as system contracts:
 ```text
 Historical universe and governed market data
         ↓
-Asset selection and three processing layers
+Asset selection
+        ↓
+Factor Workbench (factor packs, formulas, operators, and dependency closure)
+        ↓
+Signal Workbench (deterministic views or supervised-model input schema)
         ↓
 Deterministic or trainable aggregation model
         ↓

@@ -139,15 +139,13 @@ export function GraphWorkspacePage({ view }: { view: GraphWorkspaceView }) {
     "all" | "ready" | "requires_ancestors" | "hard_incompatible"
   >("all");
   const handledViewConflict = useRef<unknown>(null);
-  // The current v0.22 research mainline intentionally exposes only the
-  // no-defense branch. Filtering here also protects users opening an older
-  // persisted Draft projection that still contains retired defense cards.
-  const data = graph.derived
-    ? { ...graph.derived, defenses: graph.derived.defenses.filter((item) => item.variant_key === "none") }
-    : undefined;
-  const retiredDefenseSelected = graph.derived?.defenses.some((item) => (
-    item.selected && item.variant_key !== "none"
-  )) ?? false;
+  // The backend projection is already pinned to one Catalog Release. Render it
+  // verbatim so adding or retiring a defense never requires a frontend list.
+  const data = graph.derived;
+  const v023Selection = savedV023FeatureSelection(graph.snapshot?.intent);
+  const v023Signals = savedV023SignalViews(graph.snapshot?.intent);
+  const v023FactorIds = v023Selection?.ordered_definition_ids ?? [];
+  const v023SignalIds = v023Signals.map((item) => item.signal_view_id);
   const frequencyValue = graph.snapshot?.intent?.frequency;
   const frequency = frequencyValue === "weekly" || frequencyValue === "monthly"
     ? frequencyValue
@@ -186,8 +184,8 @@ export function GraphWorkspacePage({ view }: { view: GraphWorkspaceView }) {
   const pageCopy = graphPageCopy(view, chinese);
   const navigateToView = (target: StageTab) => {
     const prefix = location.pathname.startsWith("/workspace-v022/") ? "/workspace-v022" : "";
-    const path = target === 0 ? "context"
-      : typeof target === "number" ? `processing-${target}`
+    const path = target === 0 ? (prefix ? "context" : "research-context")
+      : typeof target === "number" ? (prefix ? `processing-${target}` : target === 3 ? "aggregation" : "factors")
       : target === "strategy" ? (prefix ? "strategy" : "strategy-configuration")
       : "aggregation";
     navigate(`${prefix}/${path}${location.search}`);
@@ -300,7 +298,10 @@ export function GraphWorkspacePage({ view }: { view: GraphWorkspaceView }) {
         </select>
       </label>
       <Metric label={chinese ? "候选资产" : "Candidate assets"} value={assetContextMemberIds(graph.snapshot?.asset_context).length} />
-      <Metric label={chinese ? "最终信号" : "Final signals"} value={data?.summary.stage3_input_count ?? 0} />
+      <Metric
+        label={v023Selection ? (chinese ? "因子 / 确定性聚合视图" : "Factors / Deterministic Views") : (chinese ? "最终信号" : "Final signals")}
+        value={v023Selection ? `${v023FactorIds.length} / ${v023SignalIds.length}` : data?.summary.stage3_input_count ?? 0}
+      />
       <Metric label={chinese ? "实验分支" : "Experiment branches"} value={data?.summary.strategy_branch_count ?? 0} />
     </section>
 
@@ -329,15 +330,6 @@ export function GraphWorkspacePage({ view }: { view: GraphWorkspaceView }) {
         chinese={chinese}
         onSave={graph.setV023FeatureSelection}
         onClear={graph.clearV023FeatureSelection}
-      /> : null}
-      {view === 3 && savedV023FeatureSelection(graph.snapshot?.intent) ? <V023SignalViewPanel
-        key={`signal:${savedV023SignalViews(graph.snapshot?.intent)[0]?.signal_fingerprint ?? "none"}`}
-        selection={savedV023FeatureSelection(graph.snapshot?.intent)!}
-        saved={savedV023SignalViews(graph.snapshot?.intent)}
-        disabled={mutationDisabled}
-        chinese={chinese}
-        onSave={graph.setV023SignalViews}
-        onClear={graph.clearV023SignalViews}
       /> : null}
       <div className="graph-variant-actions graph-page-bulk-actions">
         <button type="button" disabled={mutationDisabled} onClick={() => void graph.selectAllStage(stageNo)}>
@@ -369,12 +361,8 @@ export function GraphWorkspacePage({ view }: { view: GraphWorkspaceView }) {
       onInspect={setInspected}
       />
     </> : null}
-    {view === "aggregation" && data ? <AggregationPanel data={data} selected={aggregations} onChange={changeAggregation} onPresetChange={changeAggregationPresets} onTargetChange={changeAggregationTargets} onTrainingChange={changeAggregationTrainingPresets} chinese={chinese} /> : null}
+    {view === "aggregation" && data ? <AggregationPanel data={data} selected={aggregations} factorIds={v023FactorIds} signalIds={v023SignalIds} featureSelection={v023Selection} savedSignals={v023Signals} disabled={mutationDisabled} onChange={changeAggregation} onPresetChange={changeAggregationPresets} onTargetChange={changeAggregationTargets} onTrainingChange={changeAggregationTrainingPresets} onSaveSignalViews={graph.setV023SignalViews} onClearSignalViews={graph.clearV023SignalViews} chinese={chinese} /> : null}
     {view === "strategy" && data ? <div className="graph-strategy-flow">
-      {retiredDefenseSelected ? <section className="graph-error">
-        <strong>{chinese ? "旧防御方案已退役" : "The prior defense package is retired"}</strong>
-        <span>{chinese ? "请点击下方“使用不防御”保存当前主线配置，然后重新编译。" : "Use the no-defense action below to save the supported mainline before compiling again."}</span>
-      </section> : null}
       <ReviewPanel
         data={data}
         chinese={chinese}
@@ -388,13 +376,16 @@ export function GraphWorkspacePage({ view }: { view: GraphWorkspaceView }) {
         onProceed={() => navigate(location.pathname.startsWith("/workspace-v022/")
           ? `/workspace-v022/launch${location.search}`
           : `/experiment-launch${location.search}`)}
-        disabled={mutationDisabled || retiredDefenseSelected}
+        disabled={mutationDisabled}
         compiledFingerprint={currentCompileFingerprint}
+        factorIds={v023FactorIds}
+        signalIds={v023SignalIds}
       />
       <StrategyDefensePanel
         data={data}
         chinese={chinese}
         pendingLabels={new Set(graph.pendingOccurrences)}
+        disabled={mutationDisabled}
         onStrategyPresets={(key, presetKeys) => void graph.setStrategyPresets(key, presetKeys)}
         onSelectAllStrategies={() => void graph.selectAllStrategies()}
         onClearStrategies={() => void graph.clearStrategies()}
@@ -407,6 +398,8 @@ export function GraphWorkspacePage({ view }: { view: GraphWorkspaceView }) {
       chinese={chinese}
       compiledFingerprint={currentCompileFingerprint}
       busy={graph.busy}
+      factorIds={v023FactorIds}
+      signalIds={v023SignalIds}
       runtimeReadiness={runtimeReadiness.data ?? null}
       runtimeReadinessLoading={runtimeReadiness.isLoading}
       runtimeReadinessError={runtimeReadiness.error instanceof Error
@@ -436,9 +429,14 @@ export function GraphWorkspacePage({ view }: { view: GraphWorkspaceView }) {
       chinese={chinese}
       busy={graph.busy}
       onCancel={() => setResetOpen(false)}
-      onConfirm={() => void graph.resetCurrentResearch().then(() => {
+      onConfirm={() => void graph.resetCurrentResearch().then((reset) => {
+        if (!reset) return;
         setResetOpen(false);
-        navigate("/workspace-v022/context", { replace: true });
+        const preview = location.pathname.startsWith("/workspace-v022/");
+        const params = new URLSearchParams(location.search);
+        params.set("frequency", "weekly");
+        params.set("contract", preview ? "v0.22" : "v0.23");
+        navigate(`${preview ? "/workspace-v022/context" : "/research-context"}?${params.toString()}`, { replace: true });
       })}
     /> : null}
   </div>;
@@ -485,8 +483,11 @@ function UniverseBuilder({ chinese }: { chinese: boolean }) {
     key: currentKey,
     ids: currentIds,
   });
-  const selectedIds = selectionDraft.key === currentKey ? selectionDraft.ids : currentIds;
+  const selectedIds = graph.locked
+    ? currentIds
+    : selectionDraft.key === currentKey ? selectionDraft.ids : currentIds;
   const setSelectedIds = (next: string[] | ((current: string[]) => string[])) => {
+    if (graph.locked) return;
     setSaveResult("idle");
     setExportPreview(null);
     setPreviewedExportInput(null);
@@ -803,7 +804,7 @@ function UniverseBuilder({ chinese }: { chinese: boolean }) {
         const eligible = isV022Candidate(item);
         const selected = selectedIds.includes(item.security_id);
         const incompatible = Boolean(selectedGroup && group && group !== selectedGroup);
-        const disabled = !selected && (!eligible || incompatible);
+        const disabled = graph.locked || (!selected && (!eligible || incompatible));
         return <article className={`universe-asset-card${selected ? " selected" : ""}${disabled ? " disabled" : ""}`} key={item.security_id}>
           <label>
             <input type="checkbox" checked={selected} disabled={disabled} onChange={() => toggle(item)} />
@@ -1133,22 +1134,28 @@ function blockerTarget(blocker: GraphBlocker): StageTab {
   return "strategy";
 }
 
-function blockerAction(target: StageTab, chinese: boolean): string {
+function blockerAction(target: StageTab, chinese: boolean, v023: boolean): string {
   if (target === 0) return chinese ? "检查资产范围" : "Review universe";
-  if (target === 3) return chinese ? "前往加工层 3" : "Go to Processing 3";
+  if (target === 3) return v023
+    ? (chinese ? "前往信号工作台" : "Go to Signal Workbench")
+    : (chinese ? "前往加工层 3" : "Go to Processing 3");
   if (target === "aggregation") return chinese ? "调整聚合方式" : "Edit aggregation";
   return chinese ? "调整策略与防御" : "Edit strategy and defense";
 }
 
-function explainBlocker(blocker: GraphBlocker, chinese: boolean): BlockerExplanation {
+function explainBlocker(blocker: GraphBlocker, chinese: boolean, v023 = false): BlockerExplanation {
   const target = blockerTarget(blocker);
   const reason = blocker.reason_codes[0] ?? "configuration_invalid";
-  const copy = blockerCopy[reason]?.[chinese ? "zh" : "en"];
+  const copy = v023 && reason === "stage3_input_required"
+    ? (chinese
+      ? ["还没有确定性聚合视图", "请在聚合方式中为确定性分支至少配置一个 Rank/ZScore 视图。", "监督聚合可直接使用有序 Factor Schema，不受此项影响。"]
+      : ["No signal view selected", "Save at least one aggregation-ready view in the Signal Workbench.", "Without a signal view, aggregation and strategy cannot produce an asset ranking."])
+    : blockerCopy[reason]?.[chinese ? "zh" : "en"];
   return {
     title: copy?.[0] ?? (chinese ? "配置仍需调整" : "Configuration needs attention"),
     detail: copy?.[1] ?? blocker.reason_codes.map((item) => explainReason(item, chinese)).join(" · "),
     impact: copy?.[2] ?? (chinese ? "为保证研究身份可重放，系统不会猜测或自动修正该配置。" : "To preserve replayable research identity, the system will not guess or silently repair this configuration."),
-    action: blockerAction(target, chinese),
+    action: blockerAction(target, chinese, v023),
     target,
   };
 }
@@ -1169,13 +1176,31 @@ function aggregationSummary(key: string, chinese: boolean): string {
   return copy ? copy[chinese ? "zh" : "en"] : key;
 }
 
-function AggregationPanel({ data, selected, onChange, onPresetChange, onTargetChange, onTrainingChange, chinese }: { data: GraphDerivedView; selected: string[]; onChange: (next: string[]) => void; onPresetChange: (familyKey: string, presets: string[]) => void; onTargetChange: (familyKey: string, targets: string[]) => void; onTrainingChange: (familyKey: string, presets: string[]) => void; chinese: boolean }) {
+function AggregationPanel({ data, selected, factorIds, signalIds, featureSelection, savedSignals, disabled, onChange, onPresetChange, onTargetChange, onTrainingChange, onSaveSignalViews, onClearSignalViews, chinese }: { data: GraphDerivedView; selected: string[]; factorIds: string[]; signalIds: string[]; featureSelection: SavedV023FeatureSelection | null; savedSignals: SavedV023SignalView[]; disabled: boolean; onChange: (next: string[]) => void; onPresetChange: (familyKey: string, presets: string[]) => void; onTargetChange: (familyKey: string, targets: string[]) => void; onTrainingChange: (familyKey: string, presets: string[]) => void; onSaveSignalViews: (items: Array<{ definitionId: string; transforms: Array<Record<string, unknown>> }>) => Promise<boolean>; onClearSignalViews: () => Promise<boolean>; chinese: boolean }) {
   const aggregations = data.aggregations as ExplainedAggregationOption[];
+  const v023 = factorIds.length > 0;
+  const selectedDeterministic = aggregations.some((item) => item.selected && item.execution_mode !== "supervised");
+  const selectedSupervised = aggregations.some((item) => item.selected && item.execution_mode === "supervised");
   return <section className="graph-stage-panel">
-    <header><div><p className="eyebrow">AGGREGATION / ALL INPUTS CONSUMED</p><h2>{chinese ? "一个最终聚合层" : "One final aggregation layer"}</h2><p>{chinese ? "每个聚合器都会消费加工层 3 的全部显式信号；这里决定如何把它们变成最终排序分数。" : "Each aggregator consumes every explicit Stage 3 signal and defines how they become the final ranking score."}</p></div></header>
-    <div className="aggregation-input-bar"><span>{chinese ? "加工层 3 显式输入" : "Explicit Stage 3 inputs"}</span>{data.aggregation_inputs.length ? data.aggregation_inputs.map((key) => <code key={key}>{researchLabel(key, chinese ? "zh-CN" : "en")}</code>) : <strong>{chinese ? "尚未选择" : "None selected"}</strong>}</div>
+    <header><div><p className="eyebrow">AGGREGATION / EXPLICIT CONSUMER CONTRACT</p><h2>{chinese ? "一个最终聚合层" : "One final aggregation layer"}</h2><p>{v023 ? (chinese ? "监督模型消费有序 Factor Schema；确定性聚合消费已保存的 Signal Views。两条输入轴不会互相冒充。" : "Supervised models consume the ordered Factor Schema; deterministic aggregators consume saved Signal Views.") : (chinese ? "每个聚合器消费全部显式信号，并生成最终排序分数。" : "Each aggregator consumes all explicit signals and produces the final ranking score.")}</p></div></header>
+    {v023 ? <>
+      <div className={`aggregation-input-bar${selectedSupervised ? " active" : ""}`}><span>{chinese ? "监督模型 · 有序 Factor Schema" : "Supervised · ordered Factor Schema"}</span><strong>{factorIds.length}</strong>{factorIds.map((key, index) => <code key={key}>{index + 1}. {key}</code>)}<em>{chinese ? "缺失处理和标准化只在训练折内执行" : "Missing-data handling and preprocessing stay inside training folds"}</em></div>
+      <div className={`aggregation-input-bar${selectedDeterministic ? " active" : ""}`}><span>{chinese ? "确定性聚合 · 输入视图" : "Deterministic · input views"}</span><strong>{signalIds.length}</strong>{signalIds.length ? signalIds.map((key) => <code key={key}>{key}</code>) : <em>{chinese ? "选择确定性聚合器后在下方配置" : "Configure below after selecting a deterministic aggregator"}</em>}</div>
+      {selectedDeterministic && featureSelection ? <V023SignalViewPanel
+        key={`aggregation-views:${savedSignals.map((item) => item.signal_fingerprint).join(":") || "none"}`}
+        selection={featureSelection}
+        saved={savedSignals}
+        disabled={disabled}
+        chinese={chinese}
+        onSave={onSaveSignalViews}
+        onClear={onClearSignalViews}
+      /> : null}
+    </> : <div className="aggregation-input-bar"><span>{chinese ? "显式信号输入" : "Explicit signal inputs"}</span>{data.aggregation_inputs.length ? data.aggregation_inputs.map((key) => <code key={key}>{researchLabel(key, chinese ? "zh-CN" : "en")}</code>) : <strong>{chinese ? "尚未选择" : "None selected"}</strong>}</div>}
     <div className="graph-family-grid">{aggregations.map((item) => {
       const definitions = item.parameter_preset_definitions ?? item.parameter_presets.map((preset) => ({ preset_key: preset, name: researchLabel(preset, chinese ? "zh-CN" : "en"), description: "", version_number: 1, semantics: {}, selected: item.selected_parameter_presets.includes(preset), selectable: true, reason_codes: [] }));
+      const consumerIds = v023
+        ? item.execution_mode === "supervised" ? factorIds : signalIds
+        : data.aggregation_inputs;
       return <article className={`aggregation-card research-rule-card${item.selected ? " selected" : ""}`} key={item.family_key}>
         <small>AGGREGATION FAMILY</small><h3>{researchLabel(item.family_key, chinese ? "zh-CN" : "en")}</h3>{item.name !== researchLabel(item.family_key, chinese ? "zh-CN" : "en") ? <span>{item.name}</span> : null}<code>{item.family_key}</code>
         <p>{aggregationSummary(item.family_key, chinese)}</p>
@@ -1185,17 +1210,17 @@ function AggregationPanel({ data, selected, onChange, onPresetChange, onTargetCh
           <section><span>{chinese ? "输出" : "Output"}</span><div><code>{item.output_payload_contract_key ?? "final_signal_numeric"}</code><code>{researchLabel(String(item.output_semantics?.direction ?? "higher_is_better"), chinese ? "zh-CN" : "en")}</code></div></section>
           <section><span>{chinese ? "缺失与并列" : "Missing values and ties"}</span><DefinitionValues values={{ ...(item.missing_policy ?? {}), ...(item.tie_policy ?? {}) }} empty={chinese ? "保留已发布数值" : "Preserve published values"} /></section>
         </div>
-        <p>{item.accepted_input_count} / {data.aggregation_inputs.length} {chinese ? "项输入满足基础数值契约；具体方案仍需单独验证" : "inputs satisfy the base numeric contract; each recipe is validated separately"}</p>
-        <button type="button" aria-pressed={item.selected} onClick={() => onChange(selected.includes(item.family_key) ? selected.filter((key) => key !== item.family_key) : [...selected, item.family_key])}>{item.selected ? (chinese ? "取消聚合器" : "Deselect") : (chinese ? "选择聚合器" : "Select")}</button>
+        <p>{consumerIds.length} {item.execution_mode === "supervised" ? (chinese ? "个 Factor 输入" : "Factor inputs") : (chinese ? "个 Signal View 输入" : "Signal View inputs")}；{chinese ? "具体数量约束由配置检查严格验证" : "exact count constraints are validated before compile"}</p>
+        <button type="button" aria-pressed={item.selected} disabled={disabled} onClick={() => onChange(selected.includes(item.family_key) ? selected.filter((key) => key !== item.family_key) : [...selected, item.family_key])}>{item.selected ? (chinese ? "取消聚合器" : "Deselect") : (chinese ? "选择聚合器" : "Select")}</button>
         {item.selected && definitions.length ? <fieldset className="research-preset-fieldset"><legend>{chinese ? "选择聚合方案（必选）" : "Choose aggregation recipe (required)"}</legend>{definitions.map((preset) => {
           const selectedPreset = item.selected_parameter_presets.includes(preset.preset_key);
-          const disabled = !preset.selectable && !selectedPreset;
+          const presetDisabled = disabled || (!preset.selectable && !selectedPreset);
           const reasonsId = `aggregation-${item.family_key}-${preset.preset_key}-reasons`;
-          return <label className={`research-preset-option${disabled ? " disabled" : ""}`} key={preset.preset_key}><input type="checkbox" aria-label={preset.preset_key} aria-describedby={preset.reason_codes.length ? reasonsId : undefined} checked={selectedPreset} disabled={disabled} onChange={() => onPresetChange(item.family_key, selectedPreset ? item.selected_parameter_presets.filter((key) => key !== preset.preset_key) : [...item.selected_parameter_presets, preset.preset_key])} /><span><strong>{researchLabel(preset.preset_key, chinese ? "zh-CN" : "en")}</strong><code>{preset.preset_key}@v{preset.version_number}</code>{preset.description ? <small>{researchDescription(preset.preset_key, preset.description, chinese ? "zh-CN" : "en")}</small> : null}<DefinitionValues values={preset.semantics} empty={chinese ? "无额外参数" : "No extra parameters"} />{preset.reason_codes.length ? <small className="compatibility-note" id={reasonsId}>{preset.reason_codes.map((reason) => explainReason(reason, chinese)).join(" · ")}</small> : null}</span></label>;
+          return <label className={`research-preset-option${presetDisabled ? " disabled" : ""}`} key={preset.preset_key}><input type="checkbox" aria-label={preset.preset_key} aria-describedby={preset.reason_codes.length ? reasonsId : undefined} checked={selectedPreset} disabled={presetDisabled} onChange={() => onPresetChange(item.family_key, selectedPreset ? item.selected_parameter_presets.filter((key) => key !== preset.preset_key) : [...item.selected_parameter_presets, preset.preset_key])} /><span><strong>{researchLabel(preset.preset_key, chinese ? "zh-CN" : "en")}</strong><code>{preset.preset_key}@v{preset.version_number}</code>{preset.description ? <small>{researchDescription(preset.preset_key, preset.description, chinese ? "zh-CN" : "en")}</small> : null}<DefinitionValues values={preset.semantics} empty={chinese ? "无额外参数" : "No extra parameters"} />{preset.reason_codes.length ? <small className="compatibility-note" id={reasonsId}>{preset.reason_codes.map((reason) => explainReason(reason, chinese)).join(" · ")}</small> : null}</span></label>;
         })}</fieldset> : <p>{chinese ? "该聚合器没有额外方案轴" : "This aggregator has no additional recipe axis"}</p>}
         {item.selected && item.execution_mode === "supervised" ? <>
-          <fieldset className="research-preset-fieldset"><legend>{chinese ? "预测目标（可多选）" : "Prediction targets (multiple allowed)"}</legend>{(item.targets ?? []).map((target) => { const targetSelected = (item.selected_targets ?? []).includes(target.key); return <label className="research-preset-option" key={target.key}><input type="checkbox" aria-label={target.key} checked={targetSelected} onChange={() => onTargetChange(item.family_key, targetSelected ? (item.selected_targets ?? []).filter((key) => key !== target.key) : [...(item.selected_targets ?? []), target.key])} /><span><strong>{researchLabel(target.key, chinese ? "zh-CN" : "en")}</strong><code>{target.key}@v{target.version_number}</code><small>{researchDescription(target.key, target.description, chinese ? "zh-CN" : "en")}</small><DefinitionValues values={target.semantics} empty={chinese ? "固定目标定义" : "Frozen target definition"} /></span></label>; })}</fieldset>
-          <fieldset className="research-preset-fieldset"><legend>{chinese ? "训练方案（可多选）" : "Training recipes (multiple allowed)"}</legend>{(item.training_presets ?? []).map((preset) => { const presetSelected = (item.selected_training_presets ?? []).includes(preset.key); return <label className="research-preset-option" key={preset.key}><input type="checkbox" aria-label={preset.key} checked={presetSelected} onChange={() => onTrainingChange(item.family_key, presetSelected ? (item.selected_training_presets ?? []).filter((key) => key !== preset.key) : [...(item.selected_training_presets ?? []), preset.key])} /><span><strong>{researchLabel(preset.key, chinese ? "zh-CN" : "en")}</strong><code>{preset.key}@v{preset.version_number}</code><small>{researchDescription(preset.key, preset.description, chinese ? "zh-CN" : "en")}</small><DefinitionValues values={preset.semantics} empty={chinese ? "固定训练定义" : "Frozen training definition"} /></span></label>; })}</fieldset>
+          <fieldset className="research-preset-fieldset"><legend>{chinese ? "预测目标（可多选）" : "Prediction targets (multiple allowed)"}</legend>{(item.targets ?? []).map((target) => { const targetSelected = (item.selected_targets ?? []).includes(target.key); return <label className="research-preset-option" key={target.key}><input type="checkbox" aria-label={target.key} checked={targetSelected} disabled={disabled} onChange={() => onTargetChange(item.family_key, targetSelected ? (item.selected_targets ?? []).filter((key) => key !== target.key) : [...(item.selected_targets ?? []), target.key])} /><span><strong>{researchLabel(target.key, chinese ? "zh-CN" : "en")}</strong><code>{target.key}@v{target.version_number}</code><small>{researchDescription(target.key, target.description, chinese ? "zh-CN" : "en")}</small><DefinitionValues values={target.semantics} empty={chinese ? "固定目标定义" : "Frozen target definition"} /></span></label>; })}</fieldset>
+          <fieldset className="research-preset-fieldset"><legend>{chinese ? "训练方案（可多选）" : "Training recipes (multiple allowed)"}</legend>{(item.training_presets ?? []).map((preset) => { const presetSelected = (item.selected_training_presets ?? []).includes(preset.key); return <label className="research-preset-option" key={preset.key}><input type="checkbox" aria-label={preset.key} checked={presetSelected} disabled={disabled} onChange={() => onTrainingChange(item.family_key, presetSelected ? (item.selected_training_presets ?? []).filter((key) => key !== preset.key) : [...(item.selected_training_presets ?? []), preset.key])} /><span><strong>{researchLabel(preset.key, chinese ? "zh-CN" : "en")}</strong><code>{preset.key}@v{preset.version_number}</code><small>{researchDescription(preset.key, preset.description, chinese ? "zh-CN" : "en")}</small><DefinitionValues values={preset.semantics} empty={chinese ? "固定训练定义" : "Frozen training definition"} /></span></label>; })}</fieldset>
           <p>{chinese ? `内部集成成员：${item.internal_member_count ?? 0}；同一目标内方案等权，不同目标组再次等权。` : `Internal ensemble members: ${item.internal_member_count ?? 0}; recipes are equal-weighted within each target, then target groups are equal-weighted.`}</p>
         </> : null}
       </article>;
@@ -1251,6 +1276,7 @@ function StrategyDefensePanel({
   data,
   chinese,
   pendingLabels,
+  disabled,
   onStrategyPresets,
   onSelectAllStrategies,
   onClearStrategies,
@@ -1260,6 +1286,7 @@ function StrategyDefensePanel({
   data: GraphDerivedView;
   chinese: boolean;
   pendingLabels: Set<string>;
+  disabled: boolean;
   onStrategyPresets: (key: string, presetKeys: string[]) => void;
   onSelectAllStrategies: () => void;
   onClearStrategies: () => void;
@@ -1279,8 +1306,8 @@ function StrategyDefensePanel({
       <div>
         <div className="graph-variant-actions">
           <h3>{chinese ? "策略" : "Strategy"}</h3>
-          <button type="button" onClick={onSelectAllStrategies}>{chinese ? "全选合法策略" : "Select all compatible"}</button>
-          <button type="button" onClick={onClearStrategies}>{chinese ? "清空策略" : "Clear strategies"}</button>
+          <button type="button" disabled={disabled} onClick={onSelectAllStrategies}>{chinese ? "全选合法策略" : "Select all compatible"}</button>
+          <button type="button" disabled={disabled} onClick={onClearStrategies}>{chinese ? "清空策略" : "Clear strategies"}</button>
         </div>
         <div className="strategy-family-list">
           {families.map((family) => <article
@@ -1332,7 +1359,7 @@ function StrategyDefensePanel({
                           aria-label={`${variant.variant_key} / ${preset.name}`}
                           aria-describedby={preset.reason_codes.length ? reasonsId : undefined}
                           checked={preset.selected}
-                          disabled={pending || unavailable}
+                          disabled={disabled || pending || unavailable}
                           onChange={() => onStrategyPresets(
                             variant.variant_key,
                             (preset.selected
@@ -1363,7 +1390,7 @@ function StrategyDefensePanel({
       <div>
         <div className="graph-variant-actions">
           <h3>{chinese ? "防御" : "Defense"}</h3>
-          <button type="button" onClick={onClearDefenses}>{chinese ? "使用不防御" : "Use no defense"}</button>
+          <button type="button" disabled={disabled} onClick={onClearDefenses}>{chinese ? "使用不防御" : "Use no defense"}</button>
         </div>
         <div className="defense-package-list">
           {(data.defenses as ExplainedDefenseOption[]).map((item) => {
@@ -1426,7 +1453,7 @@ function StrategyDefensePanel({
                 type="button"
                 aria-describedby={reasons.length ? reasonsId : undefined}
                 aria-pressed={item.selected}
-                disabled={pending || unavailable}
+                disabled={disabled || pending || unavailable}
                 onClick={() => onDefense(item.variant_key, item.selected)}
               >{item.selected
                   ? (chinese ? "取消防御分支" : "Deselect defense")
@@ -1439,7 +1466,7 @@ function StrategyDefensePanel({
   </section>;
 }
 
-function ReviewPanel({ data, chinese, onNavigate, onCompile, onProceed, disabled, compiledFingerprint }: { data: GraphDerivedView; chinese: boolean; onNavigate: (tab: StageTab) => void; onCompile: () => void; onProceed: () => void; disabled: boolean; compiledFingerprint: string | null }) {
+function ReviewPanel({ data, chinese, onNavigate, onCompile, onProceed, disabled, compiledFingerprint, factorIds, signalIds }: { data: GraphDerivedView; chinese: boolean; onNavigate: (tab: StageTab) => void; onCompile: () => void; onProceed: () => void; disabled: boolean; compiledFingerprint: string | null; factorIds: string[]; signalIds: string[] }) {
   const selectedAggregations = data.aggregations.filter((item) => item.selected);
   const selectedStrategyPresets = normalizeStrategies(data).flatMap((strategy) => (
     strategy.parameter_presets
@@ -1458,17 +1485,30 @@ function ReviewPanel({ data, chinese, onNavigate, onCompile, onProceed, disabled
       <code>{data.derived_state_fingerprint.slice(0, 16)}</code>
     </header>
     <div className="review-grid">
-      <article>
+      {factorIds.length ? <>
+        <article>
+          <span>{chinese ? "监督模型 · Factor Schema" : "Supervised · Factor Schema"}</span>
+          <strong>{factorIds.length}</strong>
+          {factorIds.map((key) => <code key={key}>{key}</code>)}
+          <button type="button" disabled={disabled} onClick={() => onNavigate(2)}>{chinese ? "调整因子" : "Edit Factors"}</button>
+        </article>
+        <article>
+          <span>{chinese ? "确定性聚合视图" : "Deterministic aggregation views"}</span>
+          <strong>{signalIds.length}</strong>
+          {signalIds.map((key) => <code key={key}>{key}</code>)}
+          <button type="button" disabled={disabled} onClick={() => onNavigate(3)}>{chinese ? "调整聚合输入" : "Edit aggregation inputs"}</button>
+        </article>
+      </> : <article>
         <span>{chinese ? "最终信号" : "Final signals"}</span>
         <strong>{data.aggregation_inputs.length}</strong>
         {data.aggregation_inputs.map((key) => <code key={key}>{researchLabel(key, chinese ? "zh-CN" : "en")}</code>)}
-        <button type="button" onClick={() => onNavigate(3)}>{chinese ? "返回加工层 3" : "Back to Stage 3"}</button>
-      </article>
+        <button type="button" disabled={disabled} onClick={() => onNavigate(3)}>{chinese ? "返回信号配置" : "Back to signals"}</button>
+      </article>}
       <article>
         <span>{chinese ? "聚合器 / Preset" : "Aggregators / presets"}</span>
         <strong>{selectedAggregations.length}</strong>
         {selectedAggregations.map((item) => <code key={item.family_key}>{researchLabel(item.family_key, chinese ? "zh-CN" : "en")}: {item.selected_parameter_presets.map((key) => researchLabel(key, chinese ? "zh-CN" : "en")).join(", ") || (chinese ? "无参数轴" : "no parameter axis")}</code>)}
-        <button type="button" onClick={() => onNavigate("aggregation")}>{chinese ? "调整聚合层" : "Edit aggregation"}</button>
+        <button type="button" disabled={disabled} onClick={() => onNavigate("aggregation")}>{chinese ? "调整聚合层" : "Edit aggregation"}</button>
       </article>
       <article>
         <span>Strategy / Defense</span>
@@ -1502,7 +1542,7 @@ function ReviewPanel({ data, chinese, onNavigate, onCompile, onProceed, disabled
     {data.blockers.length ? <div className="graph-blockers">
       <header><div><strong>{chinese ? "还有配置问题需要处理" : "Configuration issues still need attention"}</strong><p>{chinese ? `解决以下 ${data.blockers.length} 项后即可编译；系统不会静默猜测缺失配置。` : `Resolve these ${data.blockers.length} issues before compiling; missing configuration is never guessed silently.`}</p></div><span>{data.blockers.length}</span></header>
       <div className="review-issue-list">{data.blockers.map((item) => {
-        const explanation = explainBlocker(item, chinese);
+        const explanation = explainBlocker(item, chinese, factorIds.length > 0);
         return <article className="review-issue-card" key={`${item.layer}-${item.object_key}-${item.reason_codes.join("-")}`}>
           <div className="review-issue-heading"><span>{researchLabel(item.layer, chinese ? "zh-CN" : "en")}</span><code>{item.object_key}</code></div>
           <h3>{explanation.title}</h3>
@@ -1525,7 +1565,7 @@ function ReviewPanel({ data, chinese, onNavigate, onCompile, onProceed, disabled
   </section>;
 }
 
-function ExperimentLaunchPanel({ data, chinese, compiledFingerprint, busy, runtimeReadiness, runtimeReadinessLoading, runtimeReadinessError, onBack, onStart }: { data: GraphDerivedView; chinese: boolean; compiledFingerprint: string | null; busy: boolean; runtimeReadiness: GraphSuiteRuntimeReadinessResponse | null; runtimeReadinessLoading: boolean; runtimeReadinessError: string | null; onBack: () => void; onStart: (frequencies: Array<"weekly" | "monthly">) => void }) {
+function ExperimentLaunchPanel({ data, chinese, compiledFingerprint, busy, runtimeReadiness, runtimeReadinessLoading, runtimeReadinessError, onBack, onStart, factorIds, signalIds }: { data: GraphDerivedView; chinese: boolean; compiledFingerprint: string | null; busy: boolean; runtimeReadiness: GraphSuiteRuntimeReadinessResponse | null; runtimeReadinessLoading: boolean; runtimeReadinessError: string | null; onBack: () => void; onStart: (frequencies: Array<"weekly" | "monthly">) => void; factorIds: string[]; signalIds: string[] }) {
   const selectedAggregations = data.aggregations.filter((item) => item.selected);
   const selectedDefenses = data.defenses.filter((item) => item.selected);
   const [frequencies, setFrequencies] = useState<Array<"weekly" | "monthly">>([
@@ -1547,7 +1587,10 @@ function ExperimentLaunchPanel({ data, chinese, compiledFingerprint, busy, runti
     </div>{compiledFingerprint ? <code>{compiledFingerprint}</code> : null}</header>
     {!compiledFingerprint ? <div className="graph-message error"><strong>{chinese ? "当前修订尚未编译" : "Current revision is not compiled"}</strong><button type="button" onClick={onBack}>{chinese ? "返回策略页检查并编译" : "Return to review and compile"}</button></div> : <>
       <div className="review-grid">
-        <article><span>{chinese ? "最终信号" : "Final signals"}</span><strong>{data.aggregation_inputs.length}</strong>{data.aggregation_inputs.map((key) => <code key={key}>{researchLabel(key, chinese ? "zh-CN" : "en")}</code>)}</article>
+        {factorIds.length ? <>
+          <article><span>Factor Schema</span><strong>{factorIds.length}</strong>{factorIds.map((key) => <code key={key}>{key}</code>)}</article>
+          <article><span>Signal Views</span><strong>{signalIds.length}</strong>{signalIds.map((key) => <code key={key}>{key}</code>)}</article>
+        </> : <article><span>{chinese ? "最终信号" : "Final signals"}</span><strong>{data.aggregation_inputs.length}</strong>{data.aggregation_inputs.map((key) => <code key={key}>{researchLabel(key, chinese ? "zh-CN" : "en")}</code>)}</article>}
         <article><span>{chinese ? "聚合方式" : "Aggregation"}</span><strong>{selectedAggregations.length}</strong>{selectedAggregations.map((item) => <code key={item.family_key}>{researchLabel(item.family_key, chinese ? "zh-CN" : "en")}</code>)}</article>
         <article><span>{chinese ? "策略分支 / 结果单元" : "Branches / cells"}</span><strong>{data.summary.strategy_branch_count} / {data.summary.backtest_cell_count}</strong><small>{data.frequency}</small></article>
         <article><span>{chinese ? "防御方案" : "Defense"}</span><strong>{selectedDefenses.length}</strong>{selectedDefenses.map((item) => <code key={item.variant_key}>{researchLabel(item.variant_key, chinese ? "zh-CN" : "en")}</code>)}</article>

@@ -115,6 +115,23 @@ def expand_feature_packs(
     asset_type: AssetType,
     explicit_definition_ids: tuple[str, ...] = (),
 ) -> tuple[str, ...]:
+    definitions = {
+        item.definition_id: item for item in build_factor_library_manifest().definitions
+    }
+    unknown_definitions = sorted(set(explicit_definition_ids) - set(definitions))
+    if unknown_definitions:
+        raise ValueError(f"unknown factor definitions: {unknown_definitions}")
+    incompatible_definitions = sorted(
+        definition_id
+        for definition_id in explicit_definition_ids
+        if definitions[definition_id].namespace != "context"
+        and asset_type not in definitions[definition_id].applicable_asset_types
+    )
+    if incompatible_definitions:
+        raise ValueError(
+            f"factor definitions are incompatible with {asset_type}: "
+            f"{incompatible_definitions}"
+        )
     packs = {item.pack_key: item for item in build_feature_packs()}
     unknown = sorted(set(pack_keys) - set(packs))
     if unknown:

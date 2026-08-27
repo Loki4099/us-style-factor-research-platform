@@ -1420,6 +1420,155 @@
         "title": "CompiledSignalView",
         "type": "object"
       },
+      "ConstructionEdge": {
+        "additionalProperties": false,
+        "properties": {
+          "child_fingerprint": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Child Fingerprint",
+            "type": "string"
+          },
+          "ordinal": {
+            "title": "Ordinal",
+            "type": "integer"
+          },
+          "parent_fingerprint": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Parent Fingerprint",
+            "type": "string"
+          }
+        },
+        "required": [
+          "parent_fingerprint",
+          "child_fingerprint",
+          "ordinal"
+        ],
+        "title": "ConstructionEdge",
+        "type": "object"
+      },
+      "ConstructionNode": {
+        "additionalProperties": false,
+        "properties": {
+          "axis": {
+            "title": "Axis",
+            "type": "string"
+          },
+          "depth": {
+            "title": "Depth",
+            "type": "integer"
+          },
+          "diagnostic_eligible": {
+            "title": "Diagnostic Eligible",
+            "type": "boolean"
+          },
+          "diagnostic_types": {
+            "items": {
+              "enum": [
+                "distribution",
+                "rank_ic",
+                "event_return"
+              ],
+              "type": "string"
+            },
+            "title": "Diagnostic Types",
+            "type": "array"
+          },
+          "dtype": {
+            "title": "Dtype",
+            "type": "string"
+          },
+          "explanation_en": {
+            "title": "Explanation En",
+            "type": "string"
+          },
+          "explanation_zh": {
+            "title": "Explanation Zh",
+            "type": "string"
+          },
+          "expression_fingerprint": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Expression Fingerprint",
+            "type": "string"
+          },
+          "formula_plain": {
+            "title": "Formula Plain",
+            "type": "string"
+          },
+          "known_at": {
+            "title": "Known At",
+            "type": "string"
+          },
+          "meaningful": {
+            "title": "Meaningful",
+            "type": "boolean"
+          },
+          "node_fingerprint": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Node Fingerprint",
+            "type": "string"
+          },
+          "operator_key": {
+            "title": "Operator Key",
+            "type": "string"
+          },
+          "operator_semantic_version": {
+            "title": "Operator Semantic Version",
+            "type": "integer"
+          },
+          "parameters": {
+            "additionalProperties": true,
+            "title": "Parameters",
+            "type": "object"
+          },
+          "role": {
+            "enum": [
+              "input",
+              "intermediate",
+              "terminal"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "root_roles": {
+            "default": [],
+            "items": {
+              "enum": [
+                "raw",
+                "research_view",
+                "stored_terminal"
+              ],
+              "type": "string"
+            },
+            "title": "Root Roles",
+            "type": "array"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "node_fingerprint",
+          "expression_fingerprint",
+          "operator_key",
+          "role",
+          "depth",
+          "formula_plain",
+          "explanation_zh",
+          "explanation_en",
+          "dtype",
+          "axis",
+          "unit",
+          "known_at",
+          "operator_semantic_version",
+          "parameters",
+          "meaningful",
+          "diagnostic_eligible",
+          "diagnostic_types"
+        ],
+        "title": "ConstructionNode",
+        "type": "object"
+      },
       "ContextBroadcastPolicy": {
         "additionalProperties": false,
         "properties": {
@@ -2291,6 +2440,47 @@
           "components"
         ],
         "title": "DecisionPositionTraceItem",
+        "type": "object"
+      },
+      "DefinitionStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "computability_status": {
+            "const": "materializable",
+            "default": "materializable",
+            "title": "Computability Status",
+            "type": "string"
+          },
+          "definition_status": {
+            "const": "active",
+            "default": "active",
+            "title": "Definition Status",
+            "type": "string"
+          },
+          "deployment_status": {
+            "const": "research_only",
+            "default": "research_only",
+            "title": "Deployment Status",
+            "type": "string"
+          },
+          "research_status": {
+            "enum": [
+              "canonical",
+              "research_tier",
+              "research_benchmark",
+              "conditional_hypothesis",
+              "legacy_control",
+              "research_only",
+              "unverified"
+            ],
+            "title": "Research Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "research_status"
+        ],
+        "title": "DefinitionStatus",
         "type": "object"
       },
       "DependencySummary": {
@@ -3357,6 +3547,243 @@
         "title": "ExpressionNode",
         "type": "object"
       },
+      "FactorClosurePreview": {
+        "additionalProperties": false,
+        "properties": {
+          "blockers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Blockers",
+            "type": "array"
+          },
+          "closure_fingerprint": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Closure Fingerprint",
+            "type": "string"
+          },
+          "effective_start_estimate": {
+            "title": "Effective Start Estimate",
+            "type": "string"
+          },
+          "maximum_required_history_sessions": {
+            "title": "Maximum Required History Sessions",
+            "type": "integer"
+          },
+          "operator_keys": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Operator Keys",
+            "type": "array"
+          },
+          "ordered_asset_definition_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Ordered Asset Definition Ids",
+            "type": "array"
+          },
+          "ordered_context_definition_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Ordered Context Definition Ids",
+            "type": "array"
+          },
+          "ordered_model_definition_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Ordered Model Definition Ids",
+            "type": "array"
+          },
+          "raw_input_keys": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Raw Input Keys",
+            "type": "array"
+          },
+          "reference_input_keys": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reference Input Keys",
+            "type": "array"
+          },
+          "selection_fingerprint": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Selection Fingerprint",
+            "type": "string"
+          },
+          "shared_expression_fingerprints": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Shared Expression Fingerprints",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ordered_asset_definition_ids",
+          "ordered_context_definition_ids",
+          "ordered_model_definition_ids",
+          "operator_keys",
+          "raw_input_keys",
+          "reference_input_keys",
+          "shared_expression_fingerprints",
+          "maximum_required_history_sessions",
+          "effective_start_estimate",
+          "blockers",
+          "selection_fingerprint",
+          "closure_fingerprint"
+        ],
+        "title": "FactorClosurePreview",
+        "type": "object"
+      },
+      "FactorClosurePreviewRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "asset_type": {
+            "enum": [
+              "stock",
+              "adr",
+              "etf",
+              "etp"
+            ],
+            "title": "Asset Type",
+            "type": "string"
+          },
+          "broadcast_context": {
+            "default": false,
+            "title": "Broadcast Context",
+            "type": "boolean"
+          },
+          "context_definition_ids": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Context Definition Ids",
+            "type": "array"
+          },
+          "explicit_asset_definition_ids": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Explicit Asset Definition Ids",
+            "type": "array"
+          },
+          "pack_keys": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Pack Keys",
+            "type": "array"
+          }
+        },
+        "required": [
+          "asset_type"
+        ],
+        "title": "FactorClosurePreviewRequest",
+        "type": "object"
+      },
+      "FactorConstructionGraph": {
+        "additionalProperties": false,
+        "properties": {
+          "contract_version": {
+            "const": "v0.23.factor_construction_graph.v2",
+            "default": "v0.23.factor_construction_graph.v2",
+            "title": "Contract Version",
+            "type": "string"
+          },
+          "definition_id": {
+            "title": "Definition Id",
+            "type": "string"
+          },
+          "edges": {
+            "items": {
+              "$ref": "#/components/schemas/ConstructionEdge"
+            },
+            "title": "Edges",
+            "type": "array"
+          },
+          "graph_fingerprint": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Graph Fingerprint",
+            "type": "string"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/ConstructionNode"
+            },
+            "title": "Nodes",
+            "type": "array"
+          },
+          "raw_root_fingerprint": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Raw Root Fingerprint",
+            "type": "string"
+          },
+          "research_view_binding": {
+            "anyOf": [
+              {
+                "const": "raw_factor_value_binds_raw_root",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Research View Binding"
+          },
+          "research_view_root_fingerprint": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Research View Root Fingerprint"
+          },
+          "root_fingerprint": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Root Fingerprint",
+            "type": "string"
+          },
+          "stored_terminal": {
+            "enum": [
+              "raw",
+              "score"
+            ],
+            "title": "Stored Terminal",
+            "type": "string"
+          },
+          "stored_terminal_fingerprint": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Stored Terminal Fingerprint",
+            "type": "string"
+          }
+        },
+        "required": [
+          "definition_id",
+          "root_fingerprint",
+          "raw_root_fingerprint",
+          "stored_terminal_fingerprint",
+          "stored_terminal",
+          "nodes",
+          "edges",
+          "graph_fingerprint"
+        ],
+        "title": "FactorConstructionGraph",
+        "type": "object"
+      },
       "FactorCorrelationItem": {
         "additionalProperties": false,
         "properties": {
@@ -3550,6 +3977,165 @@
         "title": "FactorDatasetDiagnosticItem",
         "type": "object"
       },
+      "FactorDefinitionDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "applicable_asset_types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Applicable Asset Types",
+            "type": "array"
+          },
+          "catalog_version": {
+            "const": "0.23.0",
+            "default": "0.23.0",
+            "title": "Catalog Version",
+            "type": "string"
+          },
+          "definition_id": {
+            "title": "Definition Id",
+            "type": "string"
+          },
+          "definition_kind": {
+            "enum": [
+              "asset_factor",
+              "market_context"
+            ],
+            "title": "Definition Kind",
+            "type": "string"
+          },
+          "direction": {
+            "title": "Direction",
+            "type": "string"
+          },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "entity_axis": {
+            "title": "Entity Axis",
+            "type": "string"
+          },
+          "evidence_source": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Evidence Source",
+            "type": "array"
+          },
+          "expression_fingerprint": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Expression Fingerprint",
+            "type": "string"
+          },
+          "family_key": {
+            "title": "Family Key",
+            "type": "string"
+          },
+          "formula_display": {
+            "$ref": "#/components/schemas/FormulaDisplayDocument"
+          },
+          "history": {
+            "$ref": "#/components/schemas/HistoryContract"
+          },
+          "known_at": {
+            "title": "Known At",
+            "type": "string"
+          },
+          "namespace": {
+            "enum": [
+              "core",
+              "qlib_alpha158_no_vwap_v0_9_7",
+              "xs",
+              "context"
+            ],
+            "title": "Namespace",
+            "type": "string"
+          },
+          "numeric_contract": {
+            "title": "Numeric Contract",
+            "type": "string"
+          },
+          "operators": {
+            "items": {
+              "$ref": "#/components/schemas/OperatorSpec"
+            },
+            "title": "Operators",
+            "type": "array"
+          },
+          "pack_keys": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Pack Keys",
+            "type": "array"
+          },
+          "raw_expression": {
+            "$ref": "#/components/schemas/ExpressionNode"
+          },
+          "score_transform": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExpressionNode"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source_formula": {
+            "title": "Source Formula",
+            "type": "string"
+          },
+          "source_identity": {
+            "title": "Source Identity",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DefinitionStatus"
+          },
+          "stored_terminal": {
+            "title": "Stored Terminal",
+            "type": "string"
+          },
+          "taxonomy": {
+            "$ref": "#/components/schemas/FactorResearchTaxonomy"
+          },
+          "value_equivalence": {
+            "title": "Value Equivalence",
+            "type": "string"
+          }
+        },
+        "required": [
+          "definition_id",
+          "display_name",
+          "definition_kind",
+          "namespace",
+          "family_key",
+          "entity_axis",
+          "numeric_contract",
+          "applicable_asset_types",
+          "raw_expression",
+          "score_transform",
+          "stored_terminal",
+          "direction",
+          "known_at",
+          "history",
+          "status",
+          "evidence_source",
+          "source_formula",
+          "source_identity",
+          "expression_fingerprint",
+          "value_equivalence",
+          "pack_keys",
+          "operators",
+          "taxonomy",
+          "formula_display"
+        ],
+        "title": "FactorDefinitionDetail",
+        "type": "object"
+      },
       "FactorDefinitionSummary": {
         "additionalProperties": false,
         "properties": {
@@ -3562,6 +4148,14 @@
           },
           "definition_id": {
             "title": "Definition Id",
+            "type": "string"
+          },
+          "definition_kind": {
+            "enum": [
+              "asset_factor",
+              "market_context"
+            ],
+            "title": "Definition Kind",
             "type": "string"
           },
           "deployment_status": {
@@ -3621,6 +4215,9 @@
           "research_status": {
             "title": "Research Status",
             "type": "string"
+          },
+          "taxonomy": {
+            "$ref": "#/components/schemas/FactorResearchTaxonomy"
           }
         },
         "required": [
@@ -3637,7 +4234,9 @@
           "deployment_status",
           "direction",
           "pack_keys",
-          "expression_fingerprint"
+          "expression_fingerprint",
+          "definition_kind",
+          "taxonomy"
         ],
         "title": "FactorDefinitionSummary",
         "type": "object"
@@ -3680,6 +4279,92 @@
           "details"
         ],
         "title": "FactorDiagnosticIssueItem",
+        "type": "object"
+      },
+      "FactorLibraryFacets": {
+        "additionalProperties": false,
+        "properties": {
+          "asset_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "stock",
+                  "adr",
+                  "etf",
+                  "etp"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asset Type"
+          },
+          "catalog_version": {
+            "const": "0.23.0",
+            "default": "0.23.0",
+            "title": "Catalog Version",
+            "type": "string"
+          },
+          "family_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Family Counts",
+            "type": "object"
+          },
+          "namespace_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Namespace Counts",
+            "type": "object"
+          },
+          "operator_count": {
+            "title": "Operator Count",
+            "type": "integer"
+          },
+          "pack_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Pack Counts",
+            "type": "object"
+          },
+          "primary_dimension_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Primary Dimension Counts",
+            "type": "object"
+          },
+          "scope_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Scope Counts",
+            "type": "object"
+          },
+          "subdimension_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Subdimension Counts",
+            "type": "object"
+          }
+        },
+        "required": [
+          "asset_type",
+          "scope_counts",
+          "namespace_counts",
+          "family_counts",
+          "primary_dimension_counts",
+          "subdimension_counts",
+          "pack_counts",
+          "operator_count"
+        ],
+        "title": "FactorLibraryFacets",
         "type": "object"
       },
       "FactorLibraryPage": {
@@ -3846,6 +4531,76 @@
         "title": "FactorOverviewResponse",
         "type": "object"
       },
+      "FactorResearchTaxonomy": {
+        "additionalProperties": false,
+        "properties": {
+          "caveats_en": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Caveats En",
+            "type": "array"
+          },
+          "caveats_zh": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Caveats Zh",
+            "type": "array"
+          },
+          "documentation_fingerprint": {
+            "title": "Documentation Fingerprint",
+            "type": "string"
+          },
+          "primary_dimension_en": {
+            "title": "Primary Dimension En",
+            "type": "string"
+          },
+          "primary_dimension_key": {
+            "title": "Primary Dimension Key",
+            "type": "string"
+          },
+          "primary_dimension_zh": {
+            "title": "Primary Dimension Zh",
+            "type": "string"
+          },
+          "research_summary_en": {
+            "title": "Research Summary En",
+            "type": "string"
+          },
+          "research_summary_zh": {
+            "title": "Research Summary Zh",
+            "type": "string"
+          },
+          "subdimension_en": {
+            "title": "Subdimension En",
+            "type": "string"
+          },
+          "subdimension_key": {
+            "title": "Subdimension Key",
+            "type": "string"
+          },
+          "subdimension_zh": {
+            "title": "Subdimension Zh",
+            "type": "string"
+          }
+        },
+        "required": [
+          "primary_dimension_key",
+          "primary_dimension_zh",
+          "primary_dimension_en",
+          "subdimension_key",
+          "subdimension_zh",
+          "subdimension_en",
+          "research_summary_zh",
+          "research_summary_en",
+          "documentation_fingerprint"
+        ],
+        "title": "FactorResearchTaxonomy",
+        "type": "object"
+      },
       "FeaturePack": {
         "additionalProperties": false,
         "properties": {
@@ -3981,6 +4736,155 @@
           "asset_type"
         ],
         "title": "FeaturePackCompileRequest",
+        "type": "object"
+      },
+      "FormulaDisplayDocument": {
+        "additionalProperties": false,
+        "properties": {
+          "display_fingerprint": {
+            "title": "Display Fingerprint",
+            "type": "string"
+          },
+          "formula_plain": {
+            "title": "Formula Plain",
+            "type": "string"
+          },
+          "formula_steps": {
+            "items": {
+              "$ref": "#/components/schemas/FormulaStep"
+            },
+            "title": "Formula Steps",
+            "type": "array"
+          },
+          "parameter_table": {
+            "items": {
+              "$ref": "#/components/schemas/FormulaParameter"
+            },
+            "title": "Parameter Table",
+            "type": "array"
+          },
+          "raw_formula_plain": {
+            "title": "Raw Formula Plain",
+            "type": "string"
+          },
+          "research_view_formula_plain": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Research View Formula Plain"
+          },
+          "research_view_steps": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/FormulaStep"
+            },
+            "title": "Research View Steps",
+            "type": "array"
+          },
+          "stored_terminal": {
+            "title": "Stored Terminal",
+            "type": "string"
+          },
+          "symbol_legend": {
+            "items": {
+              "$ref": "#/components/schemas/FormulaSymbol"
+            },
+            "title": "Symbol Legend",
+            "type": "array"
+          }
+        },
+        "required": [
+          "formula_plain",
+          "raw_formula_plain",
+          "stored_terminal",
+          "symbol_legend",
+          "parameter_table",
+          "formula_steps",
+          "display_fingerprint"
+        ],
+        "title": "FormulaDisplayDocument",
+        "type": "object"
+      },
+      "FormulaParameter": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "value"
+        ],
+        "title": "FormulaParameter",
+        "type": "object"
+      },
+      "FormulaStep": {
+        "additionalProperties": false,
+        "properties": {
+          "explanation_en": {
+            "title": "Explanation En",
+            "type": "string"
+          },
+          "explanation_zh": {
+            "title": "Explanation Zh",
+            "type": "string"
+          },
+          "formula_plain": {
+            "title": "Formula Plain",
+            "type": "string"
+          },
+          "operator_key": {
+            "title": "Operator Key",
+            "type": "string"
+          },
+          "ordinal": {
+            "title": "Ordinal",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ordinal",
+          "operator_key",
+          "formula_plain",
+          "explanation_zh",
+          "explanation_en"
+        ],
+        "title": "FormulaStep",
+        "type": "object"
+      },
+      "FormulaSymbol": {
+        "additionalProperties": false,
+        "properties": {
+          "meaning_en": {
+            "title": "Meaning En",
+            "type": "string"
+          },
+          "meaning_zh": {
+            "title": "Meaning Zh",
+            "type": "string"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          }
+        },
+        "required": [
+          "symbol",
+          "meaning_zh",
+          "meaning_en"
+        ],
+        "title": "FormulaSymbol",
         "type": "object"
       },
       "GraphAdmissionCheck": {
@@ -4496,7 +5400,10 @@
             "type": "string"
           },
           "rebalance_policy": {
-            "const": "with_strategy",
+            "enum": [
+              "with_strategy",
+              "union_with_weekly_policy"
+            ],
             "title": "Rebalance Policy",
             "type": "string"
           },
@@ -7316,6 +8223,17 @@
             ],
             "title": "Failure Details"
           },
+          "failure_work_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Work Kind"
+          },
           "quality": {
             "$ref": "#/components/schemas/QualitySummary"
           },
@@ -7883,6 +8801,16 @@
           "strategy_branch_count": {
             "title": "Strategy Branch Count",
             "type": "integer"
+          },
+          "v023_factor_count": {
+            "default": 0,
+            "title": "V023 Factor Count",
+            "type": "integer"
+          },
+          "v023_signal_count": {
+            "default": 0,
+            "title": "V023 Signal Count",
+            "type": "integer"
           }
         },
         "required": [
@@ -7936,6 +8864,55 @@
           "database_revision"
         ],
         "title": "HealthResponse",
+        "type": "object"
+      },
+      "HistoryContract": {
+        "additionalProperties": false,
+        "properties": {
+          "available_on_2007_01_01": {
+            "title": "Available On 2007 01 01",
+            "type": "boolean"
+          },
+          "earliest_materializable_date": {
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "title": "Earliest Materializable Date",
+            "type": "string"
+          },
+          "history_basis": {
+            "minLength": 1,
+            "title": "History Basis",
+            "type": "string"
+          },
+          "insufficient_history_policy": {
+            "const": "shift_common_effective_start",
+            "default": "shift_common_effective_start",
+            "title": "Insufficient History Policy",
+            "type": "string"
+          },
+          "required_calendar_history": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Required Calendar History"
+          },
+          "required_history_sessions": {
+            "minimum": 0.0,
+            "title": "Required History Sessions",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "required_history_sessions",
+          "earliest_materializable_date",
+          "available_on_2007_01_01",
+          "history_basis"
+        ],
+        "title": "HistoryContract",
         "type": "object"
       },
       "LineageManifestResponse": {
@@ -8580,6 +9557,147 @@
           "mean_confidence"
         ],
         "title": "ModelWindowMetricItem",
+        "type": "object"
+      },
+      "OperatorCatalog": {
+        "additionalProperties": false,
+        "properties": {
+          "catalog_fingerprint": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Catalog Fingerprint",
+            "type": "string"
+          },
+          "catalog_version": {
+            "const": "0.23.0",
+            "default": "0.23.0",
+            "title": "Catalog Version",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OperatorSpec"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total_count": {
+            "title": "Total Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total_count",
+          "items",
+          "catalog_fingerprint"
+        ],
+        "title": "OperatorCatalog",
+        "type": "object"
+      },
+      "OperatorSpec": {
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "enum": [
+              "source",
+              "arithmetic",
+              "boolean",
+              "rolling",
+              "regression",
+              "calendar",
+              "cross_sectional",
+              "reference",
+              "corporate_action"
+            ],
+            "title": "Category",
+            "type": "string"
+          },
+          "default_min_periods": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "enum": [
+                  "window",
+                  "operator_specific"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Min Periods"
+          },
+          "max_args": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Args"
+          },
+          "min_args": {
+            "minimum": 0.0,
+            "title": "Min Args",
+            "type": "integer"
+          },
+          "missing_policy": {
+            "minLength": 1,
+            "title": "Missing Policy",
+            "type": "string"
+          },
+          "numeric_notes": {
+            "minLength": 1,
+            "title": "Numeric Notes",
+            "type": "string"
+          },
+          "operator_key": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_]*$",
+            "title": "Operator Key",
+            "type": "string"
+          },
+          "semantic_version": {
+            "minimum": 1.0,
+            "title": "Semantic Version",
+            "type": "integer"
+          },
+          "tie_policy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tie Policy"
+          },
+          "window_direction": {
+            "enum": [
+              "none",
+              "past_including_current",
+              "past_excluding_current"
+            ],
+            "title": "Window Direction",
+            "type": "string"
+          }
+        },
+        "required": [
+          "operator_key",
+          "semantic_version",
+          "category",
+          "min_args",
+          "window_direction",
+          "default_min_periods",
+          "missing_policy",
+          "numeric_notes"
+        ],
+        "title": "OperatorSpec",
         "type": "object"
       },
       "OrderedModelFeatureSchema": {
@@ -13192,6 +14310,19 @@
             ],
             "title": "Active Ensemble State"
           },
+          "allowed_lifecycle_targets": {
+            "items": {
+              "enum": [
+                "active",
+                "suspended",
+                "retired",
+                "invalidated"
+              ],
+              "type": "string"
+            },
+            "title": "Allowed Lifecycle Targets",
+            "type": "array"
+          },
           "completed_decision_count": {
             "minimum": 0.0,
             "title": "Completed Decision Count",
@@ -13213,6 +14344,18 @@
           },
           "context": {
             "$ref": "#/components/schemas/ApiContext"
+          },
+          "current_pricing": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Pricing"
           },
           "data_disclosure": {
             "additionalProperties": true,
@@ -13356,6 +14499,11 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "next_lifecycle_sequence": {
+            "minimum": 1.0,
+            "title": "Next Lifecycle Sequence",
+            "type": "integer"
           },
           "next_pending_decision_cutoff_at": {
             "anyOf": [
@@ -13529,6 +14677,8 @@
           "qualification",
           "monitoring_policy",
           "lifecycle_events",
+          "next_lifecycle_sequence",
+          "allowed_lifecycle_targets",
           "monitoring_snapshots",
           "decisions",
           "latest_decision",
@@ -14200,7 +15350,7 @@
             "type": "boolean"
           },
           "workspace_compatibility_epoch": {
-            "default": "v0.23-research-workspace-3",
+            "default": "v0.23-research-workspace-5",
             "title": "Workspace Compatibility Epoch",
             "type": "string"
           }
@@ -14218,6 +15368,179 @@
           "v022_explicit_creation_allowed"
         ],
         "title": "V022ReleaseControlResponse",
+        "type": "object"
+      },
+      "V023DataRefreshStatusResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "channels": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Channels",
+            "type": "array"
+          },
+          "context": {
+            "$ref": "#/components/schemas/ApiContext"
+          },
+          "current_pricing": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Pricing"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "first_root_cause": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Root Cause"
+          },
+          "latest_runs": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Latest Runs",
+            "type": "array"
+          },
+          "quality": {
+            "$ref": "#/components/schemas/QualitySummary"
+          }
+        },
+        "required": [
+          "context",
+          "quality",
+          "enabled",
+          "latest_runs",
+          "channels",
+          "current_pricing",
+          "first_root_cause"
+        ],
+        "title": "V023DataRefreshStatusResponse",
+        "type": "object"
+      },
+      "V023ProcessingDiagnosticJobResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "context": {
+            "$ref": "#/components/schemas/ApiContext"
+          },
+          "job": {
+            "additionalProperties": true,
+            "title": "Job",
+            "type": "object"
+          },
+          "quality": {
+            "$ref": "#/components/schemas/QualitySummary"
+          }
+        },
+        "required": [
+          "context",
+          "quality",
+          "job"
+        ],
+        "title": "V023ProcessingDiagnosticJobResponse",
+        "type": "object"
+      },
+      "V023ProcessingDiagnosticRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_construction_fingerprint": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Construction Fingerprint"
+          },
+          "mode": {
+            "const": "full_path",
+            "title": "Mode",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode"
+        ],
+        "title": "V023ProcessingDiagnosticRequest",
+        "type": "object"
+      },
+      "V023ProcessingDiagnosticResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "availability": {
+            "enum": [
+              "not_requested",
+              "queued",
+              "running",
+              "available",
+              "partial",
+              "failed",
+              "cancelled"
+            ],
+            "title": "Availability",
+            "type": "string"
+          },
+          "context": {
+            "$ref": "#/components/schemas/ApiContext"
+          },
+          "diagnostic": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Diagnostic"
+          },
+          "job": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job"
+          },
+          "quality": {
+            "$ref": "#/components/schemas/QualitySummary"
+          }
+        },
+        "required": [
+          "context",
+          "quality",
+          "availability",
+          "diagnostic",
+          "job"
+        ],
+        "title": "V023ProcessingDiagnosticResponse",
         "type": "object"
       },
       "ValidationError": {
@@ -18348,6 +19671,141 @@
         ]
       }
     },
+    "/api/v2/v023/data-refresh/status": {
+      "get": {
+        "operationId": "v023_data_refresh_status_api_v2_v023_data_refresh_status_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V023DataRefreshStatusResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "V023 Data Refresh Status",
+        "tags": [
+          "data-v023"
+        ]
+      }
+    },
+    "/api/v2/v023/experiment-results/{result_artifact_id}/factors/{definition_id}/processing-diagnostics": {
+      "get": {
+        "operationId": "v023_processing_diagnostics_api_v2_v023_experiment_results__result_artifact_id__factors__definition_id__processing_diagnostics_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "result_artifact_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Result Artifact Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "definition_id",
+            "required": true,
+            "schema": {
+              "title": "Definition Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V023ProcessingDiagnosticResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "V023 Processing Diagnostics",
+        "tags": [
+          "factor-v023",
+          "experiment-v022"
+        ]
+      },
+      "post": {
+        "operationId": "v023_request_processing_diagnostics_api_v2_v023_experiment_results__result_artifact_id__factors__definition_id__processing_diagnostics_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "result_artifact_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Result Artifact Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "definition_id",
+            "required": true,
+            "schema": {
+              "title": "Definition Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/V023ProcessingDiagnosticRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V023ProcessingDiagnosticResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "V023 Request Processing Diagnostics",
+        "tags": [
+          "factor-v023",
+          "experiment-v022"
+        ]
+      }
+    },
     "/api/v2/v023/factor-library": {
       "get": {
         "operationId": "v023_factor_library_api_v2_v023_factor_library_get",
@@ -18394,6 +19852,20 @@
                 }
               ],
               "title": "Namespace"
+            }
+          },
+          {
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "default": "asset",
+              "enum": [
+                "asset",
+                "context"
+              ],
+              "title": "Scope",
+              "type": "string"
             }
           },
           {
@@ -18453,6 +19925,186 @@
           }
         },
         "summary": "V023 Factor Library",
+        "tags": [
+          "factor-v023"
+        ]
+      }
+    },
+    "/api/v2/v023/factor-library/facets": {
+      "get": {
+        "operationId": "v023_factor_library_facets_api_v2_v023_factor_library_facets_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "asset_type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "stock",
+                    "adr",
+                    "etf",
+                    "etp"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Asset Type"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FactorLibraryFacets"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "V023 Factor Library Facets",
+        "tags": [
+          "factor-v023"
+        ]
+      }
+    },
+    "/api/v2/v023/factor-library/{definition_id}": {
+      "get": {
+        "operationId": "v023_factor_detail_api_v2_v023_factor_library__definition_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "definition_id",
+            "required": true,
+            "schema": {
+              "title": "Definition Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FactorDefinitionDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "V023 Factor Detail",
+        "tags": [
+          "factor-v023"
+        ]
+      }
+    },
+    "/api/v2/v023/factor-library/{definition_id}/construction": {
+      "get": {
+        "operationId": "v023_factor_construction_api_v2_v023_factor_library__definition_id__construction_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "definition_id",
+            "required": true,
+            "schema": {
+              "title": "Definition Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FactorConstructionGraph"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "V023 Factor Construction",
+        "tags": [
+          "factor-v023"
+        ]
+      }
+    },
+    "/api/v2/v023/factor-selections/closure-preview": {
+      "post": {
+        "operationId": "v023_factor_closure_preview_api_v2_v023_factor_selections_closure_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FactorClosurePreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FactorClosurePreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "V023 Factor Closure Preview",
         "tags": [
           "factor-v023"
         ]
@@ -18544,6 +20196,238 @@
         "summary": "V023 Compile Feature Packs",
         "tags": [
           "factor-v023"
+        ]
+      }
+    },
+    "/api/v2/v023/operators": {
+      "get": {
+        "operationId": "v023_operators_api_v2_v023_operators_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperatorCatalog"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "V023 Operators",
+        "tags": [
+          "factor-v023"
+        ]
+      }
+    },
+    "/api/v2/v023/operators/{operator_key}": {
+      "get": {
+        "operationId": "v023_operator_detail_api_v2_v023_operators__operator_key__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "operator_key",
+            "required": true,
+            "schema": {
+              "title": "Operator Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperatorSpec"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "V023 Operator Detail",
+        "tags": [
+          "factor-v023"
+        ]
+      }
+    },
+    "/api/v2/v023/processing-diagnostic-jobs/{job_id}": {
+      "get": {
+        "operationId": "v023_processing_diagnostic_job_api_v2_v023_processing_diagnostic_jobs__job_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V023ProcessingDiagnosticJobResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "V023 Processing Diagnostic Job",
+        "tags": [
+          "factor-v023",
+          "experiment-v022"
+        ]
+      }
+    },
+    "/api/v2/v023/processing-diagnostic-jobs/{job_id}/cancel": {
+      "post": {
+        "operationId": "v023_cancel_processing_diagnostic_job_api_v2_v023_processing_diagnostic_jobs__job_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V023ProcessingDiagnosticJobResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "V023 Cancel Processing Diagnostic Job",
+        "tags": [
+          "factor-v023",
+          "experiment-v022"
+        ]
+      }
+    },
+    "/api/v2/v023/processing-diagnostic-jobs/{job_id}/retry": {
+      "post": {
+        "operationId": "v023_retry_processing_diagnostic_job_api_v2_v023_processing_diagnostic_jobs__job_id__retry_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V023ProcessingDiagnosticJobResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "V023 Retry Processing Diagnostic Job",
+        "tags": [
+          "factor-v023",
+          "experiment-v022"
+        ]
+      }
+    },
+    "/api/v2/v023/processing-diagnostic-sets/{diagnostic_set_id}/export.zip": {
+      "get": {
+        "operationId": "v023_processing_diagnostic_export_api_v2_v023_processing_diagnostic_sets__diagnostic_set_id__export_zip_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "diagnostic_set_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Diagnostic Set Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "V023 Processing Diagnostic Export",
+        "tags": [
+          "factor-v023",
+          "experiment-v022"
         ]
       }
     },
@@ -19741,6 +21625,58 @@
           }
         },
         "summary": "Graph Suite Results",
+        "tags": [
+          "workspace-v022",
+          "experiment-v022"
+        ]
+      }
+    },
+    "/api/v2/workspace/graph-suites/{research_suite_id}/results/{result_artifact_id}/download.json": {
+      "get": {
+        "operationId": "graph_suite_result_download_api_v2_workspace_graph_suites__research_suite_id__results__result_artifact_id__download_json_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "research_suite_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Research Suite Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "result_artifact_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Result Artifact Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Graph Suite Result Download",
         "tags": [
           "workspace-v022",
           "experiment-v022"

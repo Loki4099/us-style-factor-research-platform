@@ -114,6 +114,16 @@ class Exact20QualityBuilder:
 
             for row in rows:
                 session_date = row.get("session_date")
+                if not isinstance(session_date, str):
+                    symbol_findings.append(
+                        _finding(
+                            "error",
+                            "invalid_session_date",
+                            symbol=symbol,
+                            details={"session_date": session_date},
+                        )
+                    )
+                    continue
                 if session_date in seen_dates:
                     symbol_findings.append(
                         _finding("error", "duplicate_date", symbol=symbol, event_date=session_date)

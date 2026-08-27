@@ -14,6 +14,7 @@ test("ETF Factor selection compiles and saves only the asset-applicable catalog"
     library_fingerprint: "a".repeat(64),
     items: [{
       definition_id: "core.total_return.w20",
+      definition_kind: "asset_factor",
       display_name: "total_return.w20",
       namespace: "core",
       family_key: "total_return",
@@ -27,8 +28,14 @@ test("ETF Factor selection compiles and saves only the asset-applicable catalog"
       direction: "neutral",
       pack_keys: ["core_technical_28"],
       expression_fingerprint: "b".repeat(64),
+      taxonomy: {
+        primary_dimension_key: "trend_momentum", primary_dimension_zh: "趋势与动量", primary_dimension_en: "Trend and momentum",
+        subdimension_key: "trend_momentum", subdimension_zh: "趋势与动量", subdimension_en: "Trend and momentum",
+        research_summary_zh: "研究说明", research_summary_en: "Research summary", caveats_zh: [], caveats_en: [], documentation_fingerprint: "1".repeat(64),
+      },
     }, {
       definition_id: "context.rsp_spy_relative_strength.w63",
+      definition_kind: "market_context",
       display_name: "RSP/SPY63",
       namespace: "context",
       family_key: "rsp_spy_relative_strength",
@@ -42,6 +49,11 @@ test("ETF Factor selection compiles and saves only the asset-applicable catalog"
       direction: "higher_is_better",
       pack_keys: ["market_context_19"],
       expression_fingerprint: "c".repeat(64),
+      taxonomy: {
+        primary_dimension_key: "trend_momentum", primary_dimension_zh: "趋势与动量", primary_dimension_en: "Trend and momentum",
+        subdimension_key: "trend_momentum", subdimension_zh: "趋势与动量", subdimension_en: "Trend and momentum",
+        research_summary_zh: "研究说明", research_summary_en: "Research summary", caveats_zh: [], caveats_en: [], documentation_fingerprint: "2".repeat(64),
+      },
     }],
   });
   vi.spyOn(api, "v023FeaturePacks").mockResolvedValue({

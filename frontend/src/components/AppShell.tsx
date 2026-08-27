@@ -6,17 +6,24 @@ import { setLanguage, type SupportedLanguage } from "../i18n";
 import fledglingLogo from "../assets/fledgling-logo.svg";
 import { useV022ReleaseControl } from "../release/useV022ReleaseControl";
 
-function v022Navigation(prefix: "" | "/workspace-v022") {
-  return [
-    {
-      label: "nav.research",
-      items: [
-        ["nav.assets", prefix ? `${prefix}/context` : "/research-context"],
+function workspaceNavigation(prefix: "" | "/workspace-v022") {
+  const researchItems = prefix
+    ? [
+        ["nav.assets", `${prefix}/context`],
         ["nav.processing1", `${prefix}/processing-1`],
         ["nav.processing2", `${prefix}/processing-2`],
         ["nav.processing3", `${prefix}/processing-3`],
         ["nav.aggregation", `${prefix}/aggregation`],
-      ],
+      ] as const
+    : [
+        ["nav.assets", "/research-context"],
+        ["nav.factors", "/factors"],
+        ["nav.aggregation", "/aggregation"],
+      ] as const;
+  return [
+    {
+      label: "nav.research",
+      items: researchItems,
     },
     {
       label: "nav.products",
@@ -28,7 +35,7 @@ function v022Navigation(prefix: "" | "/workspace-v022") {
     },
     {
       label: "nav.system",
-      items: [["nav.artifacts", "/artifacts"], ["nav.runs", "/runs"], ["nav.api", "/api"]],
+      items: [["nav.dataOps", "/data-ops"], ["nav.artifacts", "/artifacts"], ["nav.runs", "/runs"], ["nav.api", "/api"]],
     },
   ] as const;
 }
@@ -36,7 +43,7 @@ function v022Navigation(prefix: "" | "/workspace-v022") {
 const neutralNavigation = [
   {
     label: "nav.system",
-    items: [["nav.artifacts", "/artifacts"], ["nav.runs", "/runs"], ["nav.api", "/api"]],
+    items: [["nav.dataOps", "/data-ops"], ["nav.artifacts", "/artifacts"], ["nav.runs", "/runs"], ["nav.api", "/api"]],
   },
 ] as const;
 
@@ -44,12 +51,13 @@ function buildNavigationSearch(
   locationSearch: string,
   language: SupportedLanguage,
   frequency: "weekly" | "monthly",
+  previewMode: boolean,
 ) {
   const current = new URLSearchParams(locationSearch);
   const params = new URLSearchParams({
     lang: language,
     frequency,
-    contract: "v0.22",
+    contract: previewMode ? "v0.22" : "v0.23",
   });
   const launchBatchId = current.get("launch_batch");
   const graphSuiteId = current.get("graph_suite");
@@ -67,10 +75,10 @@ export function AppShell() {
   const language = (i18n.resolvedLanguage ?? "zh-CN") as SupportedLanguage;
   const requestedFrequency = new URLSearchParams(location.search).get("frequency");
   const frequency = requestedFrequency === "monthly" ? "monthly" : "weekly";
-  const navigationSearch = buildNavigationSearch(location.search, language, frequency);
+  const navigationSearch = buildNavigationSearch(location.search, language, frequency, previewMode);
   const navigation = neutralMode
     ? neutralNavigation
-    : v022Navigation(previewMode ? "/workspace-v022" : "");
+    : workspaceNavigation(previewMode ? "/workspace-v022" : "");
   const [navigationOpen, setNavigationOpen] = useState(false);
 
   return (
@@ -79,7 +87,7 @@ export function AppShell() {
       <aside className={`sidebar${navigationOpen ? " nav-open" : ""}`}>
         <div className="brand-lockup">
           <img className="brand-mark" src={fledglingLogo} alt="" aria-hidden="true" />
-          <div><strong>{t("brand.name")}</strong><small>{language === "zh-CN" ? "研究与产品工作台 · v0.22" : "Research and product workspace · v0.22"}</small></div>
+          <div><strong>{t("brand.name")}</strong><small>{language === "zh-CN" ? `研究与产品工作台 · ${previewMode ? "v0.22" : "v0.23"}` : `Research and product workspace · ${previewMode ? "v0.22" : "v0.23"}`}</small></div>
         </div>
         <button
           className="mobile-nav-toggle"
@@ -106,7 +114,7 @@ export function AppShell() {
       </aside>
       <div className="workspace">
         <header className="topbar">
-          <span className="topbar-context">MIGRATORY BIRD LAB · v0.22</span>
+          <span className="topbar-context">MIGRATORY BIRD LAB · {previewMode ? "v0.22" : "v0.23"}</span>
           <div className="language-switch" aria-label={t("common.language")}>
             {(["zh-CN", "en"] as const).map((item) => (
               <button

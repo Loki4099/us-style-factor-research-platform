@@ -619,6 +619,16 @@ def _v022_product_item(row: RowMapping) -> dict[str, Any]:
     }
 
 
+def _v022_allowed_lifecycle_targets(lifecycle: str) -> list[str]:
+    return {
+        "active": ["suspended", "retired", "invalidated"],
+        "suspended": ["active", "retired", "invalidated"],
+        "superseded": ["retired"],
+        "retired": [],
+        "invalidated": [],
+    }.get(lifecycle, [])
+
+
 _WORKSPACE_ASSET_SELECTION_SQL = """
     SELECT security.security_id, profile.instrument_type, profile.tradability,
            profile.maturity,
@@ -858,6 +868,7 @@ class ArtifactQueryService:
             connection.execute(text("SET TRANSACTION READ ONLY"))
             stock_identity = active_v022_workspace_identity(connection)
             expanded_etf_environment = True
+            etf_identity: ActiveV022WorkspaceIdentity | None
             try:
                 etf_identity = complete_workspace_identity_for_catalog_version(
                     connection, "0.23.4"
@@ -1126,7 +1137,7 @@ class ArtifactQueryService:
                 "release_artifact_id": release["artifact_id"],
                 "release_version_number": release["version_number"],
                 "catalog_version": release["catalog_version"],
-                "as_of_date": release["as_of_date"].isoformat(),
+                "as_of_date": cast(date, release["as_of_date"]).isoformat(),
                 "total": total,
                 "limit": limit,
                 "offset": offset,
@@ -1929,6 +1940,37 @@ class ArtifactQueryService:
                 .mappings()
                 .one_or_none()
             )
+            current_pricing_row = (
+                connection.execute(
+                    text(
+                        "SELECT current_pricing_snapshot_id,artifact_id,dataset_key,"
+                        "pricing_session,fetched_at,provider_key,freshness_status,"
+                        "freshness_reason,snapshot_fingerprint,observation_count "
+                        "FROM product.v023_current_pricing_snapshot "
+                        "ORDER BY pricing_session DESC,fetched_at DESC LIMIT 1"
+                    )
+                )
+                .mappings()
+                .one_or_none()
+            )
+            pricing_observations: list[dict[str, Any]] = []
+            if current_pricing_row is not None:
+                pricing_observations = [
+                    dict(item)
+                    for item in connection.execute(
+                        text(
+                            "SELECT observation.security_id,security.security_key AS asset_key,"
+                            "observation.provider_symbol,observation.raw_close,"
+                            "observation.pricing_session,observation.raw_snapshot_artifact_id "
+                            "FROM product.v023_current_pricing_observation observation "
+                            "JOIN catalog.security security "
+                            "ON security.security_id=observation.security_id "
+                            "WHERE observation.current_pricing_snapshot_id=:snapshot "
+                            "ORDER BY observation.provider_symbol"
+                        ),
+                        {"snapshot": current_pricing_row["current_pricing_snapshot_id"]},
+                    ).mappings()
+                ]
             decisions = [
                 dict(item)
                 for item in connection.execute(
@@ -1977,9 +2019,18 @@ class ArtifactQueryService:
             "monitoring_policy": dict(row["monitoring_policy_document"]),
             "data_disclosure": dict(row["disclosure_document"] or {}),
             "lifecycle_events": lifecycle_events,
+            "next_lifecycle_sequence": len(lifecycle_events) + 1,
+            "allowed_lifecycle_targets": _v022_allowed_lifecycle_targets(
+                str(row["lifecycle"])
+            ),
             "monitoring_snapshots": snapshots,
             "decisions": decisions,
             "latest_decision": dict(latest_decision_row) if latest_decision_row else None,
+            "current_pricing": (
+                {**dict(current_pricing_row), "observations": pricing_observations}
+                if current_pricing_row is not None
+                else None
+            ),
             "active_ensemble_state": (
                 {
                     **dict(active_ensemble_state_row),

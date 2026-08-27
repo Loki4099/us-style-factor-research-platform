@@ -15,7 +15,9 @@ export interface SavedV023FeatureSelection {
   explicit_definition_ids: string[];
   ordered_definition_ids: string[];
   selection_fingerprint: string;
-  context_broadcast_policy?: unknown;
+  context_broadcast_policy?: {
+    ordered_definition_ids?: string[];
+  } | null;
 }
 
 export function V023FactorSelectionPanel({

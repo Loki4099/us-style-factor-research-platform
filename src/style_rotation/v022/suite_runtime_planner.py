@@ -20,7 +20,8 @@ from style_rotation.v022.runtime_contract import (
 from style_rotation.v023.aggregation_v2 import CompiledAggregationV2
 
 CONTRACT_VERSION = "v0.22.0"
-RUNTIME_CATALOG_VERSION = semantic_version_number("0.22.16")
+TYPED_WORK_RUNTIME_VERSION = "v022-typed-work-runtime-2"
+RUNTIME_CATALOG_VERSION = semantic_version_number("0.22.18")
 PROCESSING_RUNTIME_EXECUTOR_VERSION = "v022-first-slice-runtime-24"
 PROCESSING_RUNTIME_ENVIRONMENT_FINGERPRINT = sha256_hexdigest(
     {
@@ -344,8 +345,7 @@ def load_verified_facts(
         v023_factor_materialization is not None
         and bool(aggregations)
         and all(
-            item.execution_mode == "supervised" and bool(item.v023_members)
-            for item in aggregations
+            item.execution_mode == "supervised" and bool(item.v023_members) for item in aggregations
         )
     )
     materializations = (
@@ -514,34 +514,34 @@ def build_suite_runtime_preflight(
     for aggregation in sorted(
         aggregations.values(), key=lambda item: str(item.compiled_aggregation_instance_id)
     ):
-        if facts.v023_signal_materialization is not None:
+        v023_signal_materialization = facts.v023_signal_materialization
+        uses_v023_signal_view = (
+            v023_signal_materialization is not None
+            and aggregation.execution_mode == "deterministic"
+        )
+        if uses_v023_signal_view:
+            assert v023_signal_materialization is not None
             supported_v023_implementations = {
                 "style_rotation.v022.aggregation.single_signal_identity_v1",
                 "style_rotation.v022.aggregation.flat_equal_weight_mean_v1",
             }
-            if (
-                aggregation.execution_mode != "deterministic"
-                or aggregation.implementation_key not in supported_v023_implementations
-                or (
-                    aggregation.implementation_key
-                    == "style_rotation.v022.aggregation.single_signal_identity_v1"
-                    and facts.v023_signal_materialization.signal_count != 1
-                )
+            if aggregation.implementation_key not in supported_v023_implementations or (
+                aggregation.implementation_key
+                == "style_rotation.v022.aggregation.single_signal_identity_v1"
+                and v023_signal_materialization.signal_count != 1
             ):
                 _fail(
                     "v023_signal_aggregation_route_unsupported",
                     "Pinned v0.23 Signal Views require identity or flat deterministic aggregation",
                 )
         if aggregation.v023_members and (
-            facts.v023_factor_materialization is None
-            or facts.v023_signal_materialization is not None
-            or aggregation.execution_mode != "supervised"
+            facts.v023_factor_materialization is None or aggregation.execution_mode != "supervised"
         ):
             _fail(
                 "v023_aggregation_v2_runtime_binding_invalid",
                 "Aggregation v2 requires one pinned Factor panel and supervised execution",
             )
-        if not aggregation.inputs:
+        if not aggregation.inputs and not uses_v023_signal_view and not aggregation.v023_members:
             _fail(
                 "v022_aggregation_input_set_empty",
                 "Runtime Aggregation requires at least one explicit input",
@@ -549,17 +549,16 @@ def build_suite_runtime_preflight(
         compiled_ordered_inputs = sorted(
             aggregation.inputs, key=lambda item: (item.slot_key, item.ordinal)
         )
-        if len(
-            {(item.slot_key, item.ordinal) for item in compiled_ordered_inputs}
-        ) != len(compiled_ordered_inputs):
+        if len({(item.slot_key, item.ordinal) for item in compiled_ordered_inputs}) != len(
+            compiled_ordered_inputs
+        ):
             _fail(
                 "v022_aggregation_input_identity_duplicate",
                 "Runtime Aggregation input slot and ordinal must be unique",
             )
         ordered_inputs = (
             compiled_ordered_inputs
-            if facts.v023_signal_materialization is None
-            and not aggregation.v023_members
+            if not uses_v023_signal_view and not aggregation.v023_members
             else ()
         )
         input_semantics: list[dict[str, object]] = []
@@ -644,15 +643,14 @@ def build_suite_runtime_preflight(
                     "logical_payload_fingerprint": binding.logical_payload_fingerprint,
                 }
             )
-        if facts.v023_signal_materialization is not None:
+        if uses_v023_signal_view:
+            assert v023_signal_materialization is not None
             input_semantics = [
                 {
                     "source_kind": "v023_signal_materialization",
-                    "artifact_id": str(
-                        facts.v023_signal_materialization.artifact_id
-                    ),
-                    "cache_key": facts.v023_signal_materialization.cache_key,
-                    "signal_count": facts.v023_signal_materialization.signal_count,
+                    "artifact_id": str(v023_signal_materialization.artifact_id),
+                    "cache_key": v023_signal_materialization.cache_key,
+                    "signal_count": v023_signal_materialization.signal_count,
                 }
             ]
             upstream_keys.clear()
@@ -661,19 +659,34 @@ def build_suite_runtime_preflight(
             input_semantics = [
                 {
                     "source_kind": "v023_factor_materialization",
-                    "artifact_id": str(
-                        facts.v023_factor_materialization.artifact_id
-                    ),
+                    "artifact_id": str(facts.v023_factor_materialization.artifact_id),
                     "cache_key": facts.v023_factor_materialization.cache_key,
-                    "definition_count": (
-                        facts.v023_factor_materialization.definition_count
-                    ),
+                    "definition_count": (facts.v023_factor_materialization.definition_count),
                 }
             ]
             upstream_keys.clear()
         semantic: dict[str, object] = {
             "contract_version": CONTRACT_VERSION,
             "work_kind": "aggregation",
+            "effective_range": facts.effective_range,
+            "evaluation_cohort_version_id": (
+                str(facts.evaluation_cohort_version_id)
+                if facts.evaluation_cohort_version_id is not None
+                else None
+            ),
+            "evaluation_cohort_fingerprint": facts.evaluation_cohort_fingerprint,
+            "evaluation_cohort_runtime_contract_id": (
+                str(facts.evaluation_cohort_runtime_contract_id)
+                if facts.evaluation_cohort_runtime_contract_id is not None
+                else None
+            ),
+            "evaluation_cohort_runtime_fingerprint": (facts.evaluation_cohort_runtime_fingerprint),
+            "dataset_gate_assessment_id": (
+                str(facts.dataset_gate_assessment_id)
+                if facts.dataset_gate_assessment_id is not None
+                else None
+            ),
+            "dataset_gate_fingerprint": facts.dataset_gate_fingerprint,
             "execution_mode": aggregation.execution_mode,
             "implementation_key": aggregation.implementation_key,
             "aggregation_version_id": str(aggregation.aggregation_version_id),
@@ -717,24 +730,22 @@ def build_suite_runtime_preflight(
             "ordered_input_manifests": input_semantics,
             "v023_signal_materialization_artifact_id": (
                 str(facts.v023_signal_materialization.artifact_id)
-                if facts.v023_signal_materialization is not None
+                if uses_v023_signal_view and facts.v023_signal_materialization is not None
                 else None
             ),
             "v023_signal_materialization_cache_key": (
                 facts.v023_signal_materialization.cache_key
-                if facts.v023_signal_materialization is not None
+                if uses_v023_signal_view and facts.v023_signal_materialization is not None
                 else None
             ),
             "v023_factor_materialization_artifact_id": (
                 str(facts.v023_factor_materialization.artifact_id)
-                if aggregation.v023_members
-                and facts.v023_factor_materialization is not None
+                if aggregation.v023_members and facts.v023_factor_materialization is not None
                 else None
             ),
             "v023_factor_materialization_cache_key": (
                 facts.v023_factor_materialization.cache_key
-                if aggregation.v023_members
-                and facts.v023_factor_materialization is not None
+                if aggregation.v023_members and facts.v023_factor_materialization is not None
                 else None
             ),
             "v023_aggregation_v2_members": [
@@ -803,6 +814,7 @@ def build_suite_runtime_preflight(
         }
         strategy_semantic: dict[str, object] = {
             "contract_version": CONTRACT_VERSION,
+            "typed_work_runtime_version": TYPED_WORK_RUNTIME_VERSION,
             "work_kind": "strategy_target",
             **common,
             "strategy_version_id": str(branch.strategy_version_id),
@@ -1183,7 +1195,10 @@ def _load_suite_header(connection: Connection, request: SuiteRuntimePlanRequest)
         or row["branch_count"] < 1
         or row["cell_count"] < 1
         or row["aggregation_instance_count"] < 1
-        or row["occurrence_count"] < 1
+        or (
+            row["occurrence_count"] < 1
+            and not _has_native_v023_factor_selection(row["normalized_graph"])
+        )
         or row["execution_input_count"] < 1
         or (
             row["evaluation_cohort_version_id"] is not None
@@ -1220,6 +1235,23 @@ def _load_suite_header(connection: Connection, request: SuiteRuntimePlanRequest)
                 "Runtime requested range must exactly equal the bound Cohort evaluation range",
             )
     return row
+
+
+def _has_native_v023_factor_selection(normalized_graph: object) -> bool:
+    """Recognize a non-empty v0.23 Factor contract without legacy occurrences."""
+
+    if not isinstance(normalized_graph, Mapping):
+        return False
+    selection = normalized_graph.get("v023_feature_selection")
+    if not isinstance(selection, Mapping):
+        return False
+    definition_ids = selection.get("ordered_definition_ids")
+    return (
+        isinstance(definition_ids, list)
+        and bool(definition_ids)
+        and all(isinstance(item, str) and bool(item) for item in definition_ids)
+        and len(set(definition_ids)) == len(definition_ids)
+    )
 
 
 def _load_v023_factor_materialization(
@@ -1517,6 +1549,37 @@ def _load_runtime_occurrences(
         .mappings()
         .all()
     )
+    if not rows:
+        native = (
+            connection.execute(
+                text(
+                    """
+                    SELECT graph.normalized_graph,
+                           EXISTS (
+                             SELECT 1
+                               FROM workspace.v023_graph_factor_materialization_binding binding
+                               JOIN lineage.artifact artifact
+                                 ON artifact.artifact_id=
+                                      binding.factor_materialization_artifact_id
+                              WHERE binding.compiled_research_graph_id=
+                                      graph.compiled_research_graph_id
+                                AND artifact.status='published'
+                           ) AS factor_materialization_published
+                      FROM workspace.compiled_research_graph graph
+                     WHERE graph.compiled_research_graph_id=:graph
+                    """
+                ),
+                {"graph": compiled_research_graph_id},
+            )
+            .mappings()
+            .one_or_none()
+        )
+        if (
+            native is not None
+            and native["factor_materialization_published"]
+            and _has_native_v023_factor_selection(native["normalized_graph"])
+        ):
+            return ()
     if not rows or any(
         row["feature_status"] != "published"
         or row["component_artifact_id"] is None
@@ -1828,6 +1891,9 @@ def _load_runtime_aggregations(
     uses_v023_selection = isinstance(normalized_graph, Mapping) and bool(
         normalized_graph.get("v023_feature_selection")
     )
+    uses_v023_signals = isinstance(normalized_graph, Mapping) and bool(
+        normalized_graph.get("v023_signal_views")
+    )
     v2_rows = (
         connection.execute(
             text(
@@ -1853,19 +1919,11 @@ def _load_runtime_aggregations(
     grouped_v2: dict[uuid.UUID, list[RuntimeAggregationV2Member]] = {
         item: [] for item in instance_ids
     }
-    row_by_instance = {
-        row["compiled_aggregation_instance_id"]: row for row in rows
-    }
+    row_by_instance = {row["compiled_aggregation_instance_id"]: row for row in rows}
     for v2_row in v2_rows:
-        document = CompiledAggregationV2.model_validate(
-            v2_row["aggregation_document"]
-        )
-        instance_row = row_by_instance[
-            v2_row["compiled_aggregation_instance_id"]
-        ]
-        ensemble_members = grouped_members[
-            v2_row["compiled_aggregation_instance_id"]
-        ]
+        document = CompiledAggregationV2.model_validate(v2_row["aggregation_document"])
+        instance_row = row_by_instance[v2_row["compiled_aggregation_instance_id"]]
+        ensemble_members = grouped_members[v2_row["compiled_aggregation_instance_id"]]
         expected_axes = (
             tuple(
                 (item.ordinal, item.target_key, item.training_preset_key)
@@ -1899,12 +1957,9 @@ def _load_runtime_aggregations(
             or v2_row["artifact_type"] != "v023_compiled_aggregation_v2"
             or v2_row["artifact_key"] != v2_row["aggregation_fingerprint"]
             or v2_row["status"] != "published"
-            or document.aggregation_fingerprint
-            != v2_row["aggregation_fingerprint"]
-            or document.feature_selection_fingerprint
-            != v2_row["feature_selection_fingerprint"]
-            or len(document.ordered_definition_ids)
-            != v2_row["ordered_definition_count"]
+            or document.aggregation_fingerprint != v2_row["aggregation_fingerprint"]
+            or document.feature_selection_fingerprint != v2_row["feature_selection_fingerprint"]
+            or len(document.ordered_definition_ids) != v2_row["ordered_definition_count"]
             or document.family_key != instance_row["family_key"]
             or document.target_key != local_target_key
             or document.training_preset_key != local_training_preset_key
@@ -1918,17 +1973,13 @@ def _load_runtime_aggregations(
                 member_ordinal=v2_row["member_ordinal"],
                 artifact_id=v2_row["compiled_aggregation_v2_artifact_id"],
                 aggregation_fingerprint=v2_row["aggregation_fingerprint"],
-                feature_selection_fingerprint=v2_row[
-                    "feature_selection_fingerprint"
-                ],
+                feature_selection_fingerprint=v2_row["feature_selection_fingerprint"],
                 document=document.model_dump(mode="json"),
             )
         )
     for row in rows:
         bindings = grouped_v2[row["compiled_aggregation_instance_id"]]
-        expected_count = (
-            len(grouped_members[row["compiled_aggregation_instance_id"]]) or 1
-        )
+        expected_count = len(grouped_members[row["compiled_aggregation_instance_id"]]) or 1
         if row["execution_mode"] == "supervised" and uses_v023_selection:
             if len(bindings) != expected_count or tuple(
                 item.member_ordinal for item in bindings
@@ -1967,11 +2018,21 @@ def _load_runtime_aggregations(
                 row["compiled_feature_occurrence_id"],
             )
         )
-    if any(not grouped[item] for item in instance_ids):
-        _fail(
-            "v022_aggregation_input_set_empty",
-            "Every compiled Runtime Aggregation needs at least one exact input",
+    for row in rows:
+        instance_id = row["compiled_aggregation_instance_id"]
+        if grouped[instance_id]:
+            continue
+        v023_supervised = (
+            row["execution_mode"] == "supervised"
+            and uses_v023_selection
+            and bool(grouped_v2[instance_id])
         )
+        v023_deterministic = row["execution_mode"] == "deterministic" and uses_v023_signals
+        if not v023_supervised and not v023_deterministic:
+            _fail(
+                "v022_aggregation_input_set_empty",
+                "Every compiled Runtime Aggregation needs an exact legacy or v0.23 input",
+            )
     return tuple(
         RuntimeAggregation(
             row["compiled_aggregation_instance_id"],

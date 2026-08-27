@@ -17,6 +17,7 @@ from style_rotation.experiment.contracts import (
 from style_rotation.v022.aggregation_work_runtime import SignalManifestPoint
 from style_rotation.v022.defense_runtime import (
     DefenseAllocationMember,
+    DefenseDecision,
     DefensePriceObservation,
 )
 from style_rotation.v022.runtime_contract import V022RuntimeDataError
@@ -26,6 +27,7 @@ from style_rotation.v022.suite_typed_work_runtime import (
     PortfolioMarketInputRequest,
     PortfolioMarketInputs,
     RepresentativePortfolioMarketInputLoader,
+    _restrict_cohort_selectability_to_graph,
     build_defense_payload,
     build_fixed20_defense_payload,
     build_merged_target_payload,
@@ -54,6 +56,22 @@ SESSIONS = (
     date(2025, 1, 6),
     date(2025, 1, 7),
 )
+
+
+def test_cohort_selectability_is_projected_onto_frozen_graph_assets() -> None:
+    outside = uuid.UUID("00000000-0000-0000-0000-000000000777")
+    rows = (
+        {"session_date": SESSIONS[0], "security_id": ASSETS[0]},
+        {"session_date": SESSIONS[0], "security_id": ASSETS[1]},
+        {"session_date": SESSIONS[0], "security_id": outside},
+    )
+
+    projected = _restrict_cohort_selectability_to_graph(
+        rows,
+        graph_asset_ids=frozenset(ASSETS[:2]),
+    )
+
+    assert projected == {SESSIONS[0]: {ASSETS[0], ASSETS[1]}}
 
 
 class _MemoryPortfolioLoader:
@@ -412,6 +430,75 @@ def test_ma200_defense_starts_at_first_complete_timing_window() -> None:
     assert [item.decision_date for item in decisions] == [sessions[-1]]
     assert decisions[0].timing_variant_key == "spy_ma200_tiered_budget"
     assert [item.decision_date for item in merged] == [sessions[-1]]
+
+
+def test_p00_weekly_overlay_carries_monthly_rank_without_reranking() -> None:
+    monthly_dates = (date(2025, 1, 2), date(2025, 1, 31))
+    points = tuple(
+        SignalManifestPoint(
+            asset_id,
+            f"asset_{ordinal}",
+            decision,
+            D((10 - ordinal) if decision == monthly_dates[0] else ordinal),
+            datetime.combine(decision, time(21), tzinfo=UTC),
+            f"revision-{decision}-{ordinal}",
+            None,
+        )
+        for decision in monthly_dates
+        for ordinal, asset_id in enumerate(ASSETS)
+    )
+    targets = decode_strategy_targets(
+        build_strategy_target_payload(
+            points,
+            variant_key="cross_section_rank_top_k_parity",
+            resolved_parameters={
+                "target_k": 2,
+                "selection_buffer": "none",
+                "sector_cap": "none",
+            },
+            research_mode="exploratory",
+            work_execution_fingerprint="4" * 64,
+        )
+    )
+    decisions = tuple(
+        DefenseDecision(
+            decision,
+            datetime.combine(decision, time(21), tzinfo=UTC),
+            "rsp_spy63_p00_exposure",
+            regime,
+            reason,
+            risk,
+            D(1) - risk,
+            D("0.1"),
+            datetime.combine(decision, time(21), tzinfo=UTC),
+        )
+        for decision, regime, reason, risk in (
+            (date(2025, 1, 3), "p00_normal", "normal_hold", D(1)),
+            (date(2025, 1, 10), "p00_defense", "risk_veto", D("0.5")),
+        )
+    )
+    merged = decode_merged_targets(
+        build_merged_target_payload(
+            targets,
+            defense_decisions=decisions,
+            allocation_members=(
+                DefenseAllocationMember(None, "synthetic_reserve", "reserve", D(1), 0),
+            ),
+            compiled_strategy_branch_id=BRANCH,
+            work_execution_fingerprint="5" * 64,
+        )
+    )
+
+    assert [item.decision_date for item in merged] == [
+        date(2025, 1, 3),
+        date(2025, 1, 10),
+        date(2025, 1, 31),
+    ]
+    assert tuple(item.asset_id for item in merged[0].net_asset_weights) == tuple(
+        item.asset_id for item in merged[1].net_asset_weights
+    )
+    assert merged[1].risk_budget == D("0.5")
+    assert merged[1].reserve_target_weight == D("0.5")
 
 
 def test_ma200_loader_reads_exact_defense_context_dataset_and_calendar() -> None:

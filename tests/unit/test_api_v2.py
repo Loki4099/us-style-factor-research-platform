@@ -1389,7 +1389,12 @@ def test_health_capabilities_and_openapi_expose_only_controlled_commands() -> No
             "/api/v2/workspace/graph-suites",
             "/api/v2/workspace/graph-suite-launch-batches",
             "/api/v2/v023/feature-packs/compile-preview",
+            "/api/v2/v023/factor-selections/closure-preview",
             "/api/v2/v023/signal-views/compile-preview",
+                "/api/v2/v023/experiment-results/{result_artifact_id}/factors/"
+                "{definition_id}/processing-diagnostics",
+                "/api/v2/v023/processing-diagnostic-jobs/{job_id}/retry",
+                "/api/v2/v023/processing-diagnostic-jobs/{job_id}/cancel",
             "/api/v2/workspace/suites",
             "/api/v2/signals/research-export.zip",
             "/api/v2/workspace/suites/{research_suite_id}/cancel",
@@ -1958,3 +1963,21 @@ def test_committed_openapi_contract_matches_application() -> None:
     committed = json.loads(contract_path.read_text(encoding="utf-8"))
     generated = create_app(FakeArtifactReader()).openapi()
     assert committed == generated
+def test_graph_workspace_summary_accepts_v023_semantic_counts() -> None:
+    from style_rotation.api.schemas import GraphWorkspaceSummary
+
+    summary = GraphWorkspaceSummary.model_validate(
+        {
+            "explicit_count": 0,
+            "required_count": 0,
+            "stage3_input_count": 0,
+            "v023_factor_count": 28,
+            "v023_signal_count": 2,
+            "aggregation_instance_count": 0,
+            "strategy_branch_count": 0,
+            "backtest_cell_count": 0,
+        }
+    )
+
+    assert summary.v023_factor_count == 28
+    assert summary.v023_signal_count == 2

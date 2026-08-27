@@ -254,15 +254,18 @@ class GraphCompilerService:
                 .one()
             )
             intent = DraftIntent.model_validate(row["intent_document"])
-            retired_defenses = sorted(
-                defense_key for defense_key in intent.defense_keys if defense_key != "none"
-            )
-            if retired_defenses:
-                context_preflight_error = ValueError(
-                    "defense_retired: v0.22 currently supports only the no-defense "
-                    f"branch; remove {retired_defenses[0]} before compiling"
-                )
             catalog = load_graph_catalog(connection, row["catalog_release_id"])
+            available_defenses = {"none", *catalog.defense_versions}
+            unavailable_defenses = sorted(
+                defense_key
+                for defense_key in intent.defense_keys
+                if defense_key not in available_defenses
+            )
+            if unavailable_defenses:
+                context_preflight_error = ValueError(
+                    "defense_unavailable: Defense is absent from the Draft's pinned "
+                    f"Catalog Release; remove {unavailable_defenses[0]} before compiling"
+                )
             requires_asset_context = _requires_asset_context_snapshot(intent, catalog)
             requires_execution_context = bool(
                 connection.scalar(

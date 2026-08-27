@@ -126,7 +126,7 @@ class DraftIntent(StrictModel):
     asset_context_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
     resolved_data_binding_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
     frequency: Key
-    aggregation_inputs: tuple[Key, ...] = Field(min_length=1)
+    aggregation_inputs: tuple[Key, ...] = ()
     explicit_features: tuple[FeatureSelection, ...] = ()
     aggregations: tuple[AggregationSelection, ...] = Field(min_length=1)
     strategy_keys: tuple[Key, ...] = Field(min_length=1)
@@ -137,6 +137,8 @@ class DraftIntent(StrictModel):
 
     @model_validator(mode="after")
     def validate_identity(self) -> DraftIntent:
+        if not self.aggregation_inputs and self.v023_feature_selection is None:
+            raise ValueError("Legacy Draft Intent requires at least one aggregation input")
         _unique("aggregation input", self.aggregation_inputs)
         _unique(
             "explicit feature",
@@ -366,10 +368,14 @@ def compile_intent(
     ):
         raise ValueError("asset_context_snapshot_mismatch: fingerprint differs from Intent")
 
+    legacy_features = intent.explicit_features if intent.v023_feature_selection is None else ()
+    legacy_aggregation_inputs = (
+        intent.aggregation_inputs if intent.v023_feature_selection is None else ()
+    )
     occurrence_flags: dict[tuple[str, int], bool] = {
-        (item.feature_key, item.visible_stage): True for item in intent.explicit_features
+        (item.feature_key, item.visible_stage): True for item in legacy_features
     }
-    for key in intent.aggregation_inputs:
+    for key in legacy_aggregation_inputs:
         occurrence_flags[(key, 3)] = True
 
     occurrences: dict[tuple[str, int], FeatureOccurrence] = {}
@@ -455,17 +461,33 @@ def compile_intent(
         return occurrence_key
 
     for item in sorted(
-        intent.explicit_features,
+        legacy_features,
         key=lambda value: (value.visible_stage, value.feature_key),
     ):
         expand(item.feature_key, item.visible_stage)
-    ordered_aggregation_inputs = tuple(expand(key, 3) for key in intent.aggregation_inputs)
+    ordered_aggregation_inputs = tuple(expand(key, 3) for key in legacy_aggregation_inputs)
 
     instances: list[AggregationInstance] = []
     for selection in sorted(intent.aggregations, key=lambda item: item.family_key):
         specification = _required(catalog.aggregations, selection.family_key, "aggregation")
-        input_count = len(ordered_aggregation_inputs)
-        if not specification.minimum_inputs <= input_count <= specification.maximum_inputs:
+        v023_input_count = (
+            len(intent.v023_feature_selection.ordered_definition_ids)
+            if intent.v023_feature_selection is not None
+            and specification.execution_mode == "supervised"
+            else len(intent.v023_signal_views)
+        )
+        input_count = (
+            v023_input_count
+            if intent.v023_feature_selection is not None
+            else len(ordered_aggregation_inputs)
+        )
+        accepted_input_count = (
+            1 <= input_count <= 256
+            if intent.v023_feature_selection is not None
+            and specification.execution_mode == "supervised"
+            else specification.minimum_inputs <= input_count <= specification.maximum_inputs
+        )
+        if not accepted_input_count:
             raise ValueError(f"Aggregation {selection.family_key} rejects {input_count} inputs")
         for occurrence_key in ordered_aggregation_inputs:
             feature = catalog.features[occurrence_key[0]]

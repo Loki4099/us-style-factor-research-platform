@@ -6,11 +6,11 @@ import json
 import re
 import uuid
 from collections import OrderedDict, defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from contextlib import nullcontext
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
-from decimal import Decimal
+from decimal import Decimal, localcontext
 from pathlib import Path
 from typing import Any, Literal, Protocol, cast
 
@@ -71,6 +71,7 @@ from style_rotation.v022.strategy_compat_runtime import (
     UnitRiskPosition,
     build_unit_risk_topk_target,
 )
+from style_rotation.v023.p00_policy import P00WeeklyScore, evaluate_p00_path
 
 TypedWorkKind = Literal["strategy_target", "defense_decision", "sleeve_merge", "portfolio_cell"]
 
@@ -772,6 +773,18 @@ class TypedSuiteWorkExecutor:
                 if timing_variant_key == "spy_ma200_tiered_budget"
                 else None
             )
+            p00_scores = (
+                load_p00_weekly_scores(
+                    self._engine,
+                    compiled_defense_execution_context_id=cast(
+                        uuid.UUID,
+                        context.values["compiled_defense_execution_context_id"],
+                    ),
+                    evaluation_end=cast(date, context.values["effective_end"]),
+                )
+                if timing_variant_key == "rsp_spy63_p00_exposure"
+                else None
+            )
             return build_defense_payload(
                 targets,
                 defense_version_id=cast(uuid.UUID, context.values["defense_version_id"]),
@@ -783,6 +796,7 @@ class TypedSuiteWorkExecutor:
                 ),
                 timing_variant_key=timing_variant_key,
                 timing_windows=timing_windows,
+                p00_scores=p00_scores,
                 work_execution_fingerprint=context.execution_fingerprint,
             )
         if context.work_kind == "sleeve_merge":
@@ -1084,6 +1098,7 @@ def build_fixed20_defense_payload(
         allocation_policy_version_id=allocation_policy_version_id,
         timing_variant_key=timing_variant_key,
         timing_windows=None,
+        p00_scores=None,
         work_execution_fingerprint=work_execution_fingerprint,
     )
 
@@ -1096,21 +1111,26 @@ def build_defense_payload(
     allocation_policy_version_id: uuid.UUID,
     timing_variant_key: str,
     timing_windows: Mapping[date, DefenseTimingWindow] | None,
+    p00_scores: Sequence[P00WeeklyScore] | None = None,
     work_execution_fingerprint: str,
 ) -> CanonicalRuntimePayload:
-    if timing_variant_key not in {"fixed20_budget", "spy_ma200_tiered_budget"}:
+    if timing_variant_key not in {
+        "fixed20_budget",
+        "spy_ma200_tiered_budget",
+        "rsp_spy63_p00_exposure",
+    }:
         raise V022RuntimeContractError(
             "defense_runtime_variant_unsupported",
             "Defense Timing Variant is not executable",
         )
     if timing_variant_key == "fixed20_budget":
-        if timing_windows is not None:
+        if timing_windows is not None or p00_scores is not None:
             raise V022RuntimeContractError(
                 "fixed20_timing_window_forbidden",
                 "Fixed20 Defense cannot consume a market Timing window",
             )
         executable_targets = tuple(targets)
-    else:
+    elif timing_variant_key == "spy_ma200_tiered_budget":
         if timing_windows is None:
             raise V022RuntimeContractError(
                 "ma200_timing_window_missing",
@@ -1124,24 +1144,47 @@ def build_defense_payload(
                 "ma200_no_post_warmup_decision",
                 "MA200 Defense has no Strategy decision after its 200-session warm-up",
             )
-    decisions = tuple(
-        evaluate_defense_timing(
-            cast(Any, timing_variant_key),
-            decision_date=item.decision_date,
-            decision_cutoff_at=item.decision_cutoff_at,
-            observations=(
-                timing_windows[item.decision_date].observations
-                if timing_windows is not None
-                else ()
-            ),
-            expected_window_sessions=(
-                timing_windows[item.decision_date].expected_sessions
-                if timing_windows is not None
-                else ()
-            ),
+    else:
+        if timing_windows is not None or p00_scores is None:
+            raise V022RuntimeContractError(
+                "p00_score_path_missing",
+                "P00 Defense requires its frozen weekly RSP/SPY63 score path",
+            )
+        p00_path = evaluate_p00_path(tuple(p00_scores))
+        decisions = tuple(
+            DefenseDecision(
+                item.signal_date,
+                item.input_known_at,
+                "rsp_spy63_p00_exposure",
+                "p00_defense" if item.state == "DEFENSE" else "p00_normal",
+                item.transition_reason,
+                item.target_risk_budget,
+                Decimal(1) - item.target_risk_budget,
+                item.risk_score,
+                item.input_known_at,
+            )
+            for item in p00_path
         )
-        for item in executable_targets
-    )
+        executable_targets = ()
+    if timing_variant_key != "rsp_spy63_p00_exposure":
+        decisions = tuple(
+            evaluate_defense_timing(
+                cast(Any, timing_variant_key),
+                decision_date=item.decision_date,
+                decision_cutoff_at=item.decision_cutoff_at,
+                observations=(
+                    timing_windows[item.decision_date].observations
+                    if timing_windows is not None
+                    else ()
+                ),
+                expected_window_sessions=(
+                    timing_windows[item.decision_date].expected_sessions
+                    if timing_windows is not None
+                    else ()
+                ),
+            )
+            for item in executable_targets
+        )
     return adapt_defense_budget_decisions(
         decisions,
         work_execution_fingerprint=work_execution_fingerprint,
@@ -1239,6 +1282,125 @@ def load_ma200_defense_timing_windows(
     return windows
 
 
+def load_p00_weekly_scores(
+    engine: Engine,
+    *,
+    compiled_defense_execution_context_id: uuid.UUID,
+    evaluation_end: date,
+) -> tuple[P00WeeklyScore, ...]:
+    """Load the exact shared RSP/SPY daily path and derive frozen weekly P00 scores."""
+
+    with engine.connect() as connection:
+        identities = (
+            connection.execute(
+                text(
+                    """
+                    SELECT input.dataset_publication_id,input.calendar_version_id,
+                           security.security_key,security.legacy_asset_id
+                      FROM defense.v022_compiled_defense_execution_data_input input
+                      JOIN catalog.security security
+                        ON security.security_id=(input.security_ids->>0)::uuid
+                     WHERE input.compiled_defense_execution_context_id=:context
+                       AND input.input_role='timing_reference'
+                     ORDER BY security.security_key
+                    """
+                ),
+                {"context": compiled_defense_execution_context_id},
+            )
+            .mappings()
+            .all()
+        )
+        by_key = {str(item["security_key"]): item for item in identities}
+        if set(by_key) != {"rsp", "spy"}:
+            raise V022RuntimeContractError(
+                "p00_timing_references_missing",
+                "P00 Defense Context requires exact RSP and SPY timing references",
+            )
+        datasets = {item["dataset_publication_id"] for item in identities}
+        calendars = {item["calendar_version_id"] for item in identities}
+        if len(datasets) != 1 or len(calendars) != 1 or None in calendars:
+            raise V022RuntimeContractError(
+                "p00_timing_context_split",
+                "P00 RSP and SPY must share one exact Dataset and Calendar",
+            )
+        rows = (
+            connection.execute(
+                text(
+                    """
+                    SELECT session.session_date,session.close_at_utc,
+                           rsp.close_adj AS rsp_close,spy.close_adj AS spy_close
+                      FROM catalog.calendar_session session
+                      LEFT JOIN data.daily_bar rsp
+                        ON rsp.dataset_publication_id=:dataset
+                       AND rsp.asset_id=:rsp_asset
+                       AND rsp.session_date=session.session_date
+                      LEFT JOIN data.daily_bar spy
+                        ON spy.dataset_publication_id=:dataset
+                       AND spy.asset_id=:spy_asset
+                       AND spy.session_date=session.session_date
+                     WHERE session.calendar_version_id=:calendar
+                       AND session.session_date<=:evaluation_end
+                     ORDER BY session.session_date
+                    """
+                ),
+                {
+                    "dataset": next(iter(datasets)),
+                    "calendar": next(iter(calendars)),
+                    "rsp_asset": by_key["rsp"]["legacy_asset_id"],
+                    "spy_asset": by_key["spy"]["legacy_asset_id"],
+                    "evaluation_end": evaluation_end,
+                },
+            )
+            .mappings()
+            .all()
+        )
+    common_rows = tuple(
+        item
+        for item in rows
+        if item["rsp_close"] is not None and item["spy_close"] is not None
+    )
+    if len(common_rows) < 64:
+        raise V022RuntimeDataError(
+            "p00_history_insufficient",
+            "P00 requires at least 64 common RSP/SPY daily observations",
+        )
+    sessions = tuple(cast(date, item["session_date"]) for item in common_rows)
+    row_by_session = {cast(date, item["session_date"]): item for item in common_rows}
+    scheduled = tuple(
+        session
+        for index, session in enumerate(sessions[:-1])
+        if session.isocalendar()[:2] != sessions[index + 1].isocalendar()[:2]
+    )
+    index_by_session = {session: index for index, session in enumerate(sessions)}
+    scores: list[P00WeeklyScore] = []
+    with localcontext() as context:
+        context.prec = 38
+        for signal_date in scheduled:
+            index = index_by_session[signal_date]
+            if index < 63 or index + 1 >= len(sessions):
+                continue
+            prior = row_by_session[sessions[index - 63]]
+            current = row_by_session[signal_date]
+            current_ratio = Decimal(current["rsp_close"]) / Decimal(current["spy_close"])
+            prior_ratio = Decimal(prior["rsp_close"]) / Decimal(prior["spy_close"])
+            risk_score = -(current_ratio.ln() - prior_ratio.ln())
+            known_at = cast(datetime, current["close_at_utc"])
+            if known_at.utcoffset() is None:
+                raise V022RuntimeDataError(
+                    "p00_calendar_cutoff_naive",
+                    "P00 Calendar close timestamp must be timezone-aware",
+                )
+            scores.append(
+                P00WeeklyScore(
+                    signal_date,
+                    sessions[index + 1],
+                    known_at.astimezone(UTC),
+                    risk_score,
+                )
+            )
+    return tuple(scores)
+
+
 def build_merged_target_payload(
     targets: Sequence[StrategyUnitRiskTarget],
     *,
@@ -1247,6 +1409,17 @@ def build_merged_target_payload(
     compiled_strategy_branch_id: uuid.UUID,
     work_execution_fingerprint: str,
 ) -> CanonicalRuntimePayload:
+    if defense_decisions and all(
+        item.timing_variant_key == "rsp_spy63_p00_exposure"
+        for item in defense_decisions
+    ):
+        return _build_p00_union_merged_payload(
+            tuple(targets),
+            tuple(defense_decisions),
+            allocation_members=allocation_members,
+            compiled_strategy_branch_id=compiled_strategy_branch_id,
+            work_execution_fingerprint=work_execution_fingerprint,
+        )
     decisions_by_date = (
         {item.decision_date: item for item in defense_decisions}
         if defense_decisions is not None
@@ -1272,6 +1445,81 @@ def build_merged_target_payload(
     )
     return adapt_merged_portfolio_targets(
         merged,
+        work_execution_fingerprint=work_execution_fingerprint,
+        compiled_strategy_branch_id=compiled_strategy_branch_id,
+    )
+
+
+def _build_p00_union_merged_payload(
+    targets: tuple[StrategyUnitRiskTarget, ...],
+    decisions: tuple[DefenseDecision, ...],
+    *,
+    allocation_members: tuple[DefenseAllocationMember, ...],
+    compiled_strategy_branch_id: uuid.UUID,
+    work_execution_fingerprint: str,
+) -> CanonicalRuntimePayload:
+    """Merge monthly/weekly strategy targets with weekly P00 exposure events.
+
+    An overlay-only event carries the last ranked holdings verbatim.  It changes
+    total exposure, never reranks the strategy sleeve.
+    """
+
+    if not targets or not decisions:
+        raise V022RuntimeDataError(
+            "p00_merge_inputs_empty", "P00 merge requires Strategy and Defense paths"
+        )
+    target_by_date = {item.decision_date: item for item in targets}
+    decision_by_date = {item.decision_date: item for item in decisions}
+    event_dates = tuple(sorted(set(target_by_date) | set(decision_by_date)))
+    current_target: StrategyUnitRiskTarget | None = None
+    current_decision: DefenseDecision | None = None
+    merged: list[MergedPortfolioTarget] = []
+    for event_date in event_dates:
+        current_target = target_by_date.get(event_date, current_target)
+        current_decision = decision_by_date.get(event_date, current_decision)
+        if current_target is None or current_decision is None:
+            continue
+        exact_target = target_by_date.get(event_date)
+        exact_decision = decision_by_date.get(event_date)
+        cutoff = (
+            exact_target.decision_cutoff_at
+            if exact_target is not None
+            else cast(DefenseDecision, exact_decision).decision_cutoff_at
+        )
+        carried_target = StrategyUnitRiskTarget(
+            event_date,
+            cutoff,
+            current_target.input_known_at,
+            current_target.eligible_count,
+            current_target.rankable_count,
+            current_target.coverage_ratio,
+            current_target.positions,
+        )
+        carried_decision = DefenseDecision(
+            event_date,
+            cutoff,
+            "rsp_spy63_p00_exposure",
+            current_decision.regime_key,
+            current_decision.reason_code,
+            current_decision.risk_budget,
+            current_decision.defense_budget,
+            current_decision.indicator_value,
+            current_decision.input_known_at,
+        )
+        merged.append(
+            merge_sleeves(
+                carried_target,
+                defense_decision=carried_decision,
+                allocation_members=allocation_members,
+            )
+        )
+    if not merged:
+        raise V022RuntimeDataError(
+            "p00_no_post_warmup_merge",
+            "P00 has no common post-warm-up Strategy and Defense event",
+        )
+    return adapt_merged_portfolio_targets(
+        tuple(merged),
         work_execution_fingerprint=work_execution_fingerprint,
         compiled_strategy_branch_id=compiled_strategy_branch_id,
     )
@@ -1696,7 +1944,12 @@ def decode_defense_decisions(payload: CanonicalRuntimePayload) -> tuple[DefenseD
             _parse_datetime(row["decision_cutoff_at"]),
             cast(
                 Any,
-                "fixed20_budget" if row["indicator_value"] is None else "spy_ma200_tiered_budget",
+                row.get("timing_variant_key")
+                or (
+                    "fixed20_budget"
+                    if row["indicator_value"] is None
+                    else "spy_ma200_tiered_budget"
+                ),
             ),
             cast(Any, row["regime_key"]),
             row["reason_code"],
@@ -1992,15 +2245,14 @@ def _load_strategy_context(
         ),
         {"contract": row["evaluation_cohort_runtime_contract_id"]},
     ).mappings().all()
-    selectable_by_date: dict[date, set[uuid.UUID]] = defaultdict(set)
-    for item in selectable_rows:
-        selectable_by_date[cast(date, item["session_date"])].add(
-            cast(uuid.UUID, item["security_id"])
-        )
+    selectable_by_date = _restrict_cohort_selectability_to_graph(
+        selectable_rows,
+        graph_asset_ids=frozenset(item["security_id"] for item in asset_rows),
+    )
     if not selectable_by_date:
         raise V022RuntimeDataError(
             "cohort_decision_mask_empty",
-            "Strategy Work requires a nonempty M106 decision-session selection mask",
+            "Strategy Work requires a nonempty Graph-scoped decision-session mask",
         )
     values: dict[str, object] = {
         "source_manifest_id": row["source_manifest_id"],
@@ -2035,6 +2287,21 @@ def _load_strategy_context(
         )
     )
     return values, dependencies, row
+
+
+def _restrict_cohort_selectability_to_graph(
+    rows: Iterable[RowMapping | Mapping[str, object]],
+    *,
+    graph_asset_ids: frozenset[uuid.UUID],
+) -> dict[date, set[uuid.UUID]]:
+    """Project the broad Dataset Cohort mask onto one frozen Graph universe."""
+
+    selectable_by_date: dict[date, set[uuid.UUID]] = defaultdict(set)
+    for item in rows:
+        security_id = cast(uuid.UUID, item["security_id"])
+        if security_id in graph_asset_ids:
+            selectable_by_date[cast(date, item["session_date"])].add(security_id)
+    return dict(selectable_by_date)
 
 
 def _load_defense_context(
@@ -2087,6 +2354,11 @@ def _load_defense_context(
         "compiled_defense_execution_context_id": row[
             "compiled_defense_execution_context_id"
         ],
+        "effective_end": date.fromisoformat(
+            cast(Mapping[str, str], row["specification_document"]["effective_range"])[
+                "end"
+            ]
+        ),
     }
     dependencies = tuple(
         DependencyInput(cast(uuid.UUID, artifact_id), role, ordinal)

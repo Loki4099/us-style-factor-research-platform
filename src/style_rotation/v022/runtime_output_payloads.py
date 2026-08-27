@@ -299,6 +299,7 @@ def adapt_defense_budget_decisions(
             "defense_version_id": str(defense_version_id),
             "timing_policy_version_id": str(timing_policy_version_id),
             "allocation_policy_version_id": str(allocation_policy_version_id),
+            "timing_variant_key": item.timing_variant_key,
             "regime_key": item.regime_key,
             "reason_code": item.reason_code,
             "indicator_value": (
@@ -717,6 +718,7 @@ def _validate_defense_document(document: Mapping[str, Any]) -> int:
         "defense_version_id",
         "timing_policy_version_id",
         "allocation_policy_version_id",
+        "timing_variant_key",
         "regime_key",
         "reason_code",
         "indicator_value",
@@ -765,6 +767,7 @@ def _validate_defense_document(document: Mapping[str, Any]) -> int:
             or risk + defense != ONE
             or not _nonblank(row["regime_key"])
             or not _nonblank(row["reason_code"])
+            or not _nonblank(row["timing_variant_key"])
         ):
             raise V022RuntimeContractError(
                 "defense_output_decision_invalid",

@@ -9,13 +9,19 @@ def validate_exact20_runtime_binding(
     frequency: str | None = None,
     cohort_key: str | None = None,
 ) -> None:
-    """Fail closed for the frozen 0.23.4 ETF execution environment."""
+    """Fail closed whenever the exact20 Dataset participates in execution.
 
-    if registry_catalog_version != "0.23.4":
+    Registry catalog versions describe selectable identities, not the freshness
+    of a daily Dataset.  Guarding only catalog 0.23.4 allowed successor data to
+    bypass the ETF isolation contract.
+    """
+
+    is_exact20 = dataset_key == "us_etf_daily_market_exact20"
+    if not is_exact20 and registry_catalog_version != "0.23.4":
         return
     if asset_context_class != "etf":
         raise ValueError("exact20_runtime_requires_etf_asset_context")
-    if dataset_key != "us_etf_daily_market_exact20":
+    if not is_exact20:
         raise ValueError("exact20_runtime_forbids_stock_dataset_fallback")
     if frequency is None and cohort_key is None:
         return

@@ -27,6 +27,10 @@ export function AssetsPage() {
       maturity: maturity || undefined,
     }),
   });
+  const dataStatus = useQuery({
+    queryKey: ["v023", "data-refresh", "status"],
+    queryFn: api.v023DataRefreshStatus,
+  });
   const series = useQuery({
     queryKey: ["catalog", "asset-series", detail?.security_id],
     queryFn: () => api.assetSeries(detail!.security_id),
@@ -43,6 +47,9 @@ export function AssetsPage() {
   };
   const selectableVisible = assets.data.items.filter((item) => item.selectable).map((item) => item.security_id);
   const allVisibleSelected = selectableVisible.length > 0 && selectableVisible.every((id) => workspace.assetSecurityIds.includes(id));
+  const researchHead = dataStatus.data?.channels.find(
+    (item) => item.channel_key === "research_consumable",
+  );
 
   return (
     <div className="page asset-catalog-page">
@@ -61,6 +68,7 @@ export function AssetsPage() {
         <div><span>{copy.catalogSize}</span><strong>{category ? assets.data.total : sumCategories(assets.data.categories)}</strong></div>
         <div><span>{copy.matches}</span><strong>{assets.data.total}</strong></div>
         <div><span>{copy.selected}</span><strong>{workspace.assetSecurityIds.length}</strong></div>
+        <div><span>{isZh ? "研究数据截止" : "Research data through"}</span><strong>{researchHead?.coverage_end ?? "—"}</strong><small>{researchHead ? `${researchHead.quality_status} · Gate ${researchHead.blocker_count ?? 0} blockers` : (isZh ? "等待可消费版本" : "Awaiting consumable revision")}</small></div>
       </section>
 
       <section className="asset-controls" aria-label={copy.filters}>

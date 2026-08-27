@@ -580,7 +580,7 @@ class ExecutionDataContextService:
                 "execution_data_context_dataset_unpublished: exact Dataset required "
                 f"for {binding.input_key}"
             )
-        _validate_v023_exact20_data_binding(asset_context, binding, row)
+        _validate_v023_exact20_data_binding(asset_context, binding, dict(row))
         expected_security_ids = tuple(member.security_id for member in asset_context.members)
         if binding.security_ids != expected_security_ids:
             raise ValueError(

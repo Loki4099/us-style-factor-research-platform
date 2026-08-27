@@ -18,6 +18,7 @@ from style_rotation.data.bundle import publish_data_bundle
 from style_rotation.lineage.service import ArtifactService, DependencyInput
 from style_rotation.v022.cohort_runtime_contract import CohortRuntimeContractService
 from style_rotation.v022.data_seed_import import (
+    ExternalImportManifestPublication,
     ExternalImportManifestService,
     ExternalImportManifestSpec,
     ExternalImportObjectSpec,
@@ -34,6 +35,7 @@ from style_rotation.v022.evaluation_cohort import (
 )
 from style_rotation.v022.historical_universe import (
     HistoricalMembershipSnapshot,
+    HistoricalSp500UniversePublication,
     HistoricalSp500UniversePublicationService,
     HistoricalSp500UniverseSpec,
     MembershipSecurityMapping,
@@ -328,16 +330,10 @@ class Exact20EtfEnvironmentService:
     def _portable_inputs(
         self,
     ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any], dict[str, Any]]:
-        documents = tuple(
-            json.loads(path.read_text(encoding="utf-8"))
-            for path in (
-                self._manifest_path,
-                self._raw_path,
-                self._canonical_path,
-                self._quality_path,
-            )
-        )
-        manifest, raw, canonical, quality = documents
+        manifest = _json_object(self._manifest_path)
+        raw = _json_object(self._raw_path)
+        canonical = _json_object(self._canonical_path)
+        quality = _json_object(self._quality_path)
         expected = {
             "manifest": (manifest.get("fingerprint"), MANIFEST_FINGERPRINT),
             "raw": (raw.get("batch_fingerprint"), RAW_FINGERPRINT),
@@ -356,7 +352,7 @@ class Exact20EtfEnvironmentService:
             raise ValueError("portable Canonical/Quality gate is not clean exact20")
         if quality.get("unresolved_review_count") != 0:
             raise ValueError("portable Quality contains unresolved reviews")
-        return cast(Any, documents)
+        return manifest, raw, canonical, quality
 
     def _identities(
         self, members: tuple[dict[str, Any], ...]
@@ -424,7 +420,7 @@ class Exact20EtfEnvironmentService:
             raise ValueError("frozen complete Registry 0.22.3 baseline was not resolved")
         return rows[0]
 
-    def _publish_import_manifest(self, created_by: str):
+    def _publish_import_manifest(self, created_by: str) -> ExternalImportManifestPublication:
         raw = json.loads(self._raw_path.read_text(encoding="utf-8"))
         canonical = json.loads(self._canonical_path.read_text(encoding="utf-8"))
         quality_root = self._quality_path.parent
@@ -972,7 +968,7 @@ class Exact20EtfEnvironmentService:
         identities: dict[str, tuple[uuid.UUID, uuid.UUID]],
         import_artifact: uuid.UUID,
         created_by: str,
-    ):
+    ) -> HistoricalSp500UniversePublication:
         ordered_dates = sorted({date.fromisoformat(item["listing_date"]) for item in members})
         snapshots = []
         for ordinal, effective in enumerate(ordered_dates, start=2):
@@ -1412,3 +1408,10 @@ def relational_provider_volume(canonical_row: dict[str, Any]) -> int:
 
 def _json(value: object) -> str:
     return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), default=str)
+
+
+def _json_object(path: Path) -> dict[str, Any]:
+    document = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(document, dict):
+        raise ValueError(f"expected JSON object: {path.name}")
+    return document

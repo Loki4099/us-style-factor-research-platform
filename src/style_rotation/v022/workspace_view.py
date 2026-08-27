@@ -38,6 +38,10 @@ class WorkspacePreviewIntent:
     strategy_parameter_preset_keys: tuple[tuple[str, tuple[str, ...]], ...] = ()
     aggregation_target_keys: tuple[tuple[str, tuple[str, ...]], ...] = ()
     aggregation_training_preset_keys: tuple[tuple[str, tuple[str, ...]], ...] = ()
+    v023_factor_count: int = 0
+    v023_signal_count: int = 0
+    v023_selection_fingerprint: str | None = None
+    v023_signal_fingerprints: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -423,13 +427,13 @@ class GraphWorkspacePreviewService:
                 timing,
                 allocation,
             )
-        # v0.22 freezes the research mainline without a defensive sleeve.  The
-        # historical Catalog identities remain readable for immutable replay,
-        # but they are deliberately not projected into an editable Workspace.
-        # A future defense-specific release may opt back in with a new contract.
-        self._defenses: dict[str, _Defense] = {}
+        # The pinned Catalog Release is the single source of truth for the
+        # editable defense set. Historical releases remain replayable through
+        # their own manifests; the current release must not be narrowed again
+        # here or every new defense would require another hidden allow-list.
+        self._defenses = defenses
         self._strategy_keys = set(self._strategies)
-        self._defense_keys = {"none"}
+        self._defense_keys = {"none", *self._defenses}
 
     @classmethod
     def from_manifest(cls, manifest: Path) -> GraphWorkspacePreviewService:
@@ -617,7 +621,12 @@ class GraphWorkspacePreviewService:
             )
 
         aggregation_inputs = tuple(sorted(key[0] for key in explicit if key[1] == 3))
-        blockers = self._aggregation_blockers(aggregation_inputs, intent.aggregation_family_keys)
+        blockers = self._aggregation_blockers(
+            aggregation_inputs,
+            intent.aggregation_family_keys,
+            v023_factor_count=intent.v023_factor_count,
+            v023_signal_count=intent.v023_signal_count,
+        )
         aggregation_instances = 0
         trainable_member_counts: dict[str, int] = {}
         for family_key in intent.aggregation_family_keys:
@@ -844,6 +853,15 @@ class GraphWorkspacePreviewService:
             },
             "defense_keys": list(intent.defense_keys),
             "frequency": intent.frequency,
+            **(
+                {
+                    "v023_selection_fingerprint": intent.v023_selection_fingerprint,
+                    "v023_factor_count": intent.v023_factor_count,
+                    "v023_signal_fingerprints": list(intent.v023_signal_fingerprints),
+                }
+                if intent.v023_selection_fingerprint is not None
+                else {}
+            ),
         }
         derived_document = {
             "selection": selection_document,
@@ -868,6 +886,14 @@ class GraphWorkspacePreviewService:
                 "explicit_count": len(explicit),
                 "required_count": len(present - explicit),
                 "stage3_input_count": len(aggregation_inputs),
+                **(
+                    {
+                        "v023_factor_count": intent.v023_factor_count,
+                        "v023_signal_count": intent.v023_signal_count,
+                    }
+                    if intent.v023_selection_fingerprint is not None
+                    else {}
+                ),
                 "aggregation_instance_count": aggregation_instances,
                 "strategy_branch_count": strategy_branches,
                 "backtest_cell_count": resource_estimates["backtest_cells"],
@@ -1355,9 +1381,12 @@ class GraphWorkspacePreviewService:
         self,
         aggregation_inputs: tuple[str, ...],
         aggregation_family_keys: tuple[str, ...],
+        *,
+        v023_factor_count: int = 0,
+        v023_signal_count: int = 0,
     ) -> list[dict[str, object]]:
         blockers: list[dict[str, object]] = []
-        if not aggregation_inputs:
+        if not aggregation_inputs and not v023_factor_count:
             blockers.append(
                 {
                     "layer": "stage3",
@@ -1375,8 +1404,15 @@ class GraphWorkspacePreviewService:
             )
         for family_key in aggregation_family_keys:
             aggregation = self._aggregations[family_key]
+            input_count = (
+                v023_factor_count
+                if aggregation.execution_mode == "supervised" and v023_factor_count
+                else v023_signal_count
+                if aggregation.execution_mode == "deterministic" and v023_factor_count
+                else len(aggregation_inputs)
+            )
             if not (
-                aggregation.minimum_inputs <= len(aggregation_inputs) <= aggregation.maximum_inputs
+                aggregation.minimum_inputs <= input_count <= aggregation.maximum_inputs
             ):
                 blockers.append(
                     {
@@ -1391,7 +1427,7 @@ class GraphWorkspacePreviewService:
                 if self._features[key].payload_contract_key
                 != aggregation.input_payload_contract_key
             ]
-            if rejected:
+            if rejected and not v023_factor_count:
                 blockers.append(
                     {
                         "layer": "aggregation",
@@ -1548,6 +1584,6 @@ def representative_workspace_service() -> GraphWorkspacePreviewService:
         / "v0.22"
         / "catalogs"
         / "releases"
-        / "catalog_release.v0.22.16.json"
+        / "catalog_release.v0.22.18.json"
     )
     return GraphWorkspacePreviewService.from_manifest(manifest)

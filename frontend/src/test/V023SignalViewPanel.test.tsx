@@ -21,17 +21,21 @@ describe("V023SignalViewPanel", () => {
       onClear={vi.fn().mockResolvedValue(true)}
     />);
 
+    fireEvent.click(screen.getByRole("button", { name: "添加输入视图" }));
     fireEvent.change(screen.getByLabelText("来源因子"), {
       target: { value: "core.realized_volatility.w20" },
     });
     fireEvent.change(screen.getByLabelText("经济方向"), {
       target: { value: "-1" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "保存信号视图" }));
+    fireEvent.click(screen.getByRole("button", { name: "保存确定性聚合视图" }));
 
     await waitFor(() => expect(onSave).toHaveBeenCalledWith([{
       definitionId: "core.realized_volatility.w20",
-      transforms: [{ transform: "cs_rank", direction: -1 }],
+      transforms: [
+        { transform: "cs_rank", direction: 1 },
+        { transform: "signed_view", direction: -1 },
+      ],
     }]));
   });
 });

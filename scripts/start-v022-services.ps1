@@ -1,6 +1,6 @@
 param(
     [double]$PollSeconds = 1.0,
-    [int]$HealthTimeoutSeconds = 120,
+    [int]$HealthTimeoutSeconds = 180,
     [switch]$SkipFrontendBuild,
     [switch]$EnableProductWorker,
     [switch]$EnableResearchGC
@@ -34,6 +34,30 @@ if ($LASTEXITCODE -ne 0 -or -not $runtimeAttestationJson) {
     throw "Unable to resolve the v0.22 runtime attestation"
 }
 $runtimeAttestation = $runtimeAttestationJson | ConvertFrom-Json
+$sourceRoot = Join-Path $workspace "src\style_rotation"
+$sourceDigestInput = @(
+    Get-ChildItem -LiteralPath $sourceRoot -Recurse -File -Filter "*.py" |
+        Sort-Object FullName |
+        ForEach-Object {
+            $relativePath = $_.FullName.Substring($sourceRoot.Length)
+            $contentHash = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash
+            "$relativePath=$contentHash"
+        }
+) -join "`n"
+$sourceDigestBytes = [Text.Encoding]::UTF8.GetBytes($sourceDigestInput)
+$sourceDigestAlgorithm = [Security.Cryptography.SHA256]::Create()
+try {
+    $sourceFingerprint = (
+        [BitConverter]::ToString(
+            $sourceDigestAlgorithm.ComputeHash($sourceDigestBytes)
+        ) -replace "-", ""
+    ).ToLowerInvariant()
+} finally {
+    $sourceDigestAlgorithm.Dispose()
+}
+$runtimeAttestation | Add-Member -NotePropertyName source_fingerprint `
+    -NotePropertyValue $sourceFingerprint
+$runtimeAttestationJson = $runtimeAttestation | ConvertTo-Json -Compress
 $expectedSuiteWorkerKey = "v022-suite-worker-local|suite=$($runtimeAttestation.suite_runtime)|processing=$($runtimeAttestation.processing_runtime)|catalog=$($runtimeAttestation.catalog_version)|encoding=$($runtimeAttestation.encoding_version)"
 
 if (-not $SkipFrontendBuild) {
@@ -58,7 +82,20 @@ function Test-RecordedProcess {
     $process = Get-Process -Id ([int]$Record.pid) -ErrorAction SilentlyContinue
     if ($null -eq $process) { return $false }
     try {
-        $expected = [DateTimeOffset]::Parse([string]$Record.started_at).UtcDateTime
+        # ConvertFrom-Json materializes ISO timestamps as DateTime values on newer
+        # PowerShell versions.  Casting such a value to string drops the original
+        # `Z` suffix, and reparsing that string as local time shifts the expected
+        # start by the host UTC offset.  Preserve the DateTime kind when it has
+        # already been parsed; only parse strings as round-trip ISO timestamps.
+        $expected = if ($Record.started_at -is [DateTime]) {
+            ([DateTime]$Record.started_at).ToUniversalTime()
+        } else {
+            [DateTimeOffset]::Parse(
+                [string]$Record.started_at,
+                [Globalization.CultureInfo]::InvariantCulture,
+                [Globalization.DateTimeStyles]::RoundtripKind
+            ).UtcDateTime
+        }
         return [Math]::Abs(($process.StartTime.ToUniversalTime() - $expected).TotalSeconds) -le 30
     } catch { return $false }
 }
@@ -136,7 +173,13 @@ if (-not $EnableResearchGC -and $records.ContainsKey("gc-worker")) {
     $records.Remove("gc-worker")
 }
 
-$requiredServices = @("api", "suite-worker", "asset-export-worker")
+$requiredServices = @(
+    "api",
+    "suite-worker",
+    "asset-export-worker",
+    "processing-diagnostic-worker",
+    "daily-refresh-worker"
+)
 if ($EnableResearchGC) { $requiredServices += "gc-worker" }
 if ($EnableProductWorker) { $requiredServices += "product-worker" }
 

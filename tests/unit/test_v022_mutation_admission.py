@@ -100,6 +100,7 @@ class _GraphSuites:
         self.submit_calls = 0
         self.graph_id = uuid.uuid4()
         self.suite_id = uuid.uuid4()
+        self.result_id = uuid.uuid4()
         self.cached = {
             "contract_version": "v0.22.0",
             "research_suite_id": self.suite_id,
@@ -153,7 +154,7 @@ class _GraphSuites:
                     "compiled_strategy_branch_id": uuid.uuid4(),
                     "configuration_snapshot_id": uuid.uuid4(),
                     "portfolio_evaluation_data_context_id": uuid.uuid4(),
-                    "result_artifact_id": uuid.uuid4(),
+                    "result_artifact_id": self.result_id,
                     "payload_manifest_id": uuid.uuid4(),
                     "payload_manifest_artifact_id": uuid.uuid4(),
                     "result_fingerprint": "c" * 64,
@@ -465,6 +466,20 @@ def test_graph_suite_uses_v022_admission_and_replays_before_current_release_gate
     assert results.status_code == 200
     assert results.json()["result_count"] == 1
     assert results.json()["results"][0]["quality_status"] == "passed"
+    exported = client.get(
+        f"/api/v2/workspace/graph-suites/{suites.suite_id}/results/"
+        f"{suites.result_id}/download.json"
+    )
+    assert exported.status_code == 200
+    assert exported.headers["content-type"].startswith("application/json")
+    assert "attachment;" in exported.headers["content-disposition"]
+    assert exported.json()["research_suite_id"] == str(suites.suite_id)
+    assert exported.json()["result"]["result_artifact_id"] == str(suites.result_id)
+    missing_export = client.get(
+        f"/api/v2/workspace/graph-suites/{suites.suite_id}/results/"
+        f"{uuid.uuid4()}/download.json"
+    )
+    assert missing_export.status_code == 404
     history = client.get("/api/v2/workspace/graph-suites?limit=25&offset=0")
     assert history.status_code == 200
     assert history.json()["total_count"] == 1
