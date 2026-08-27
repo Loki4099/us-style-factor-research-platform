@@ -8,7 +8,7 @@ from style_rotation.experiment.diagnostics.calculations import (
     ProcessingNodeDiagnosticPeriod,
     ProcessingNodeDiagnosticSummary,
 )
-from style_rotation.v023.processing_diagnostic_publication import (
+from style_rotation.experiment.diagnostics.publication import (
     ProcessingDiagnosticContext,
     write_periodic_diagnostic_payload,
 )

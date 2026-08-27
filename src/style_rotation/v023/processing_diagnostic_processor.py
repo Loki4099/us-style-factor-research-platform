@@ -25,6 +25,10 @@ from style_rotation.experiment.diagnostics.node_bundle import load_processing_no
 from style_rotation.experiment.diagnostics.node_bundle_publication import (
     ProcessingNodeBundlePublicationService,
 )
+from style_rotation.experiment.diagnostics.publication import (
+    ProcessingDiagnosticContext,
+    ProcessingDiagnosticPublicationService,
+)
 from style_rotation.factor.construction_index import ConstructionEntry, construction_entry
 from style_rotation.factor.graph_materialization import resolve_context_bindings
 from style_rotation.factor.materialization import (
@@ -35,10 +39,6 @@ from style_rotation.factor.materialization import (
     load_verified_factor_materialization,
 )
 from style_rotation.v023.processing_diagnostic_jobs import ProcessingDiagnosticJobRecord
-from style_rotation.v023.processing_diagnostic_publication import (
-    ProcessingDiagnosticContext,
-    ProcessingDiagnosticPublicationService,
-)
 from style_rotation.v023.publication import publish_factor_materialization_manifest
 
 

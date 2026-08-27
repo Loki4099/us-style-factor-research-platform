@@ -138,6 +138,9 @@ from style_rotation.data.asset_export import (
     AssetDataExportPreview,
     AssetDataExportService,
 )
+from style_rotation.experiment.diagnostics.export import (
+    build_processing_diagnostic_export,
+)
 from style_rotation.experiment.suite_submission import FormalSubmissionBlocked
 from style_rotation.factor.feature_packs import CompiledFeaturePackSelection
 from style_rotation.factor.library_api import (
@@ -222,9 +225,6 @@ from style_rotation.v022.workspace_view import (
     representative_workspace_service,
 )
 from style_rotation.v023.daily_refresh_status import daily_refresh_status
-from style_rotation.v023.processing_diagnostic_export import (
-    build_processing_diagnostic_export,
-)
 from style_rotation.v023.processing_diagnostic_jobs import (
     ProcessingDiagnosticJobService,
 )
