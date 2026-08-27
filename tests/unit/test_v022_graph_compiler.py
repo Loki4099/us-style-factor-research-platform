@@ -18,6 +18,7 @@ from style_rotation.v022.graph import (
     AggregationSelection,
     AggregationSpec,
     AssetContextSnapshot,
+    CurrentResearchDraftIntent,
     DefenseAssetContextSpec,
     DefenseSpec,
     DraftIntent,
@@ -218,6 +219,41 @@ def test_v023_factor_selection_is_part_of_compiled_graph_identity() -> None:
     assert with_signal.normalized_graph["v023_signal_views"] == [
         signal_view.model_dump(mode="json")
     ]
+
+
+def test_current_research_intent_has_one_factor_and_signal_json_shape() -> None:
+    selection = compile_feature_pack_selection(("core_technical_28",), asset_type="etf")
+    signal_view = compile_signal_view(
+        SignalViewCompileRequest(
+            definition_id=selection.ordered_definition_ids[0],
+            asset_type="etf",
+            asset_context_fingerprint=HASH_B,
+            transforms=(CrossSectionalRankStep(direction=1),),
+        )
+    )
+    intent = CurrentResearchDraftIntent(
+        catalog_release_fingerprint=HASH_A,
+        asset_context_fingerprint=HASH_B,
+        resolved_data_binding_fingerprint=HASH_C,
+        frequency="daily",
+        aggregations=(AggregationSelection(family_key="identity"),),
+        strategy_keys=("topk",),
+        defense_keys=("none",),
+        factor_selection=selection,
+        signal_views=(signal_view,),
+    )
+
+    compiled = compile_intent(intent, _catalog())
+
+    assert compiled.normalized_graph["factor_selection"] == selection.model_dump(
+        mode="json"
+    )
+    assert compiled.normalized_graph["signal_views"] == [
+        signal_view.model_dump(mode="json")
+    ]
+    assert "v023_feature_selection" not in compiled.normalized_graph
+    assert "v023_signal_views" not in compiled.normalized_graph
+    assert compiled.occurrences == ()
 
 
 def test_legacy_defense_normalized_graph_fingerprint_is_frozen() -> None:

@@ -58,17 +58,7 @@ export function AppRoutes() {
           <Route path="experiment-launch" element={lazyRoute(<GraphWorkspaceViewRoute view="launch" />)} />
           <Route path="research-review" element={<RedirectWithSearch pathname="/strategy-configuration" hash="#configuration-review" />} />
         </Route>
-        <Route path="workspace-v022" element={lazyRoute(<GraphWorkspaceRoute />)}>
-          <Route index element={<Navigate replace to="processing-1" />} />
-          <Route path="context" element={lazyRoute(<GraphWorkspaceViewRoute view="context" />)} />
-          <Route path="processing-1" element={lazyRoute(<GraphWorkspaceViewRoute view={1} />)} />
-          <Route path="processing-2" element={lazyRoute(<GraphWorkspaceViewRoute view={2} />)} />
-          <Route path="processing-3" element={lazyRoute(<GraphWorkspaceViewRoute view={3} />)} />
-          <Route path="aggregation" element={lazyRoute(<GraphWorkspaceViewRoute view="aggregation" />)} />
-          <Route path="strategy" element={lazyRoute(<GraphWorkspaceViewRoute view="strategy" />)} />
-          <Route path="launch" element={lazyRoute(<GraphWorkspaceViewRoute view="launch" />)} />
-          <Route path="review" element={<RedirectWithSearch pathname="/workspace-v022/strategy" hash="#configuration-review" />} />
-        </Route>
+        <Route path="workspace-v022/*" element={<RedirectWithSearch pathname="/research-context" />} />
         <Route path="experiments" element={<ExperimentsPage />} />
         <Route path="experiments/results/:evidenceId" element={<ExperimentResultPage />} />
         <Route path="products" element={lazyRoute(<ProductsPage />)} />

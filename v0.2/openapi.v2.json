@@ -1715,6 +1715,102 @@
         "title": "CrossSectionalZScoreStep",
         "type": "object"
       },
+      "CurrentResearchDraftIntent": {
+        "additionalProperties": false,
+        "properties": {
+          "aggregation_family_keys": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Aggregation Family Keys",
+            "type": "array"
+          },
+          "aggregation_parameter_preset_keys": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Aggregation Parameter Preset Keys",
+            "type": "object"
+          },
+          "aggregation_target_keys": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Aggregation Target Keys",
+            "type": "object"
+          },
+          "aggregation_training_preset_keys": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Aggregation Training Preset Keys",
+            "type": "object"
+          },
+          "defense_keys": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Defense Keys",
+            "type": "array"
+          },
+          "factor_selection": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CompiledFeaturePackSelection"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "frequency": {
+            "enum": [
+              "weekly",
+              "monthly"
+            ],
+            "title": "Frequency",
+            "type": "string"
+          },
+          "signal_views": {
+            "items": {
+              "$ref": "#/components/schemas/CompiledSignalView"
+            },
+            "title": "Signal Views",
+            "type": "array"
+          },
+          "strategy_keys": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Strategy Keys",
+            "type": "array"
+          },
+          "strategy_parameter_preset_keys": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Strategy Parameter Preset Keys",
+            "type": "object"
+          }
+        },
+        "required": [
+          "frequency"
+        ],
+        "title": "CurrentResearchDraftIntent",
+        "type": "object"
+      },
       "DataBundleItem": {
         "additionalProperties": false,
         "properties": {
@@ -6078,12 +6174,6 @@
           },
           "event_type": {
             "enum": [
-              "select_feature_occurrence",
-              "deselect_feature_occurrence",
-              "batch_select_feature_occurrences",
-              "batch_deselect_feature_occurrences",
-              "select_all_legal_feature_occurrences",
-              "clear_stage_feature_occurrences",
               "select_aggregation_family",
               "deselect_aggregation_family",
               "set_aggregation_parameter_presets",
@@ -6100,10 +6190,10 @@
               "clear_defenses",
               "set_frequency",
               "set_asset_selection",
-              "set_v023_feature_selection",
-              "clear_v023_feature_selection",
-              "set_v023_signal_views",
-              "clear_v023_signal_views"
+              "set_factor_selection",
+              "clear_factor_selection",
+              "set_signal_views",
+              "clear_signal_views"
             ],
             "title": "Event Type",
             "type": "string"
@@ -6254,9 +6344,7 @@
             "type": "string"
           },
           "intent": {
-            "additionalProperties": true,
-            "title": "Intent",
-            "type": "object"
+            "$ref": "#/components/schemas/CurrentResearchDraftIntent"
           },
           "name": {
             "title": "Name",

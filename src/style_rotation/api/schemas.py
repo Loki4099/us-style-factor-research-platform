@@ -7,6 +7,8 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from style_rotation.config.current_release import current_release_manifest
+from style_rotation.v023.feature_packs import CompiledFeaturePackSelection
+from style_rotation.v023.signal_views import CompiledSignalView
 
 ArtifactStatus = Literal["draft", "published", "retired", "superseded", "invalidated", "tainted"]
 QualityState = Literal["ok", "partial", "warning", "error"]
@@ -1002,12 +1004,6 @@ class GraphDraftEventRequest(ApiModel):
     actor_key: str
     idempotency_key: UUID
     event_type: Literal[
-        "select_feature_occurrence",
-        "deselect_feature_occurrence",
-        "batch_select_feature_occurrences",
-        "batch_deselect_feature_occurrences",
-        "select_all_legal_feature_occurrences",
-        "clear_stage_feature_occurrences",
         "select_aggregation_family",
         "deselect_aggregation_family",
         "set_aggregation_parameter_presets",
@@ -1024,10 +1020,10 @@ class GraphDraftEventRequest(ApiModel):
         "clear_defenses",
         "set_frequency",
         "set_asset_selection",
-        "set_v023_feature_selection",
-        "clear_v023_feature_selection",
-        "set_v023_signal_views",
-        "clear_v023_signal_views",
+        "set_factor_selection",
+        "clear_factor_selection",
+        "set_signal_views",
+        "clear_signal_views",
     ]
     event: dict[str, Any]
 
@@ -1114,6 +1110,19 @@ class GraphDraftResetSummaryResponse(ApiModel):
     ordinary_experiment_cleanup_state: Literal["gc_pending", "gc_complete"]
 
 
+class CurrentResearchDraftIntent(ApiModel):
+    frequency: Literal["weekly", "monthly"]
+    factor_selection: CompiledFeaturePackSelection | None = None
+    signal_views: list[CompiledSignalView] = Field(default_factory=list)
+    aggregation_family_keys: list[str] = Field(default_factory=list)
+    aggregation_parameter_preset_keys: dict[str, list[str]] = Field(default_factory=dict)
+    aggregation_target_keys: dict[str, list[str]] = Field(default_factory=dict)
+    aggregation_training_preset_keys: dict[str, list[str]] = Field(default_factory=dict)
+    strategy_keys: list[str] = Field(default_factory=list)
+    strategy_parameter_preset_keys: dict[str, list[str]] = Field(default_factory=dict)
+    defense_keys: list[str] = Field(default_factory=list)
+
+
 class GraphDraftSnapshotResponse(ApiModel):
     context: ApiContext
     quality: QualitySummary
@@ -1125,7 +1134,7 @@ class GraphDraftSnapshotResponse(ApiModel):
     status: str
     asset_context: dict[str, Any]
     resolved_data_binding: dict[str, Any]
-    intent: dict[str, Any]
+    intent: CurrentResearchDraftIntent
     derived_view: GraphDraftDerivedViewResponse
     cloned_from_graph_draft_id: UUID | None = None
     cloned_from_revision: int | None = None

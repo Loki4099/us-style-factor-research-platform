@@ -2283,6 +2283,39 @@ export interface components {
              */
             transform: "cs_zscore";
         };
+        /** CurrentResearchDraftIntent */
+        CurrentResearchDraftIntent: {
+            /** Aggregation Family Keys */
+            aggregation_family_keys?: string[];
+            /** Aggregation Parameter Preset Keys */
+            aggregation_parameter_preset_keys?: {
+                [key: string]: string[];
+            };
+            /** Aggregation Target Keys */
+            aggregation_target_keys?: {
+                [key: string]: string[];
+            };
+            /** Aggregation Training Preset Keys */
+            aggregation_training_preset_keys?: {
+                [key: string]: string[];
+            };
+            /** Defense Keys */
+            defense_keys?: string[];
+            factor_selection?: components["schemas"]["CompiledFeaturePackSelection"] | null;
+            /**
+             * Frequency
+             * @enum {string}
+             */
+            frequency: "weekly" | "monthly";
+            /** Signal Views */
+            signal_views?: components["schemas"]["CompiledSignalView"][];
+            /** Strategy Keys */
+            strategy_keys?: string[];
+            /** Strategy Parameter Preset Keys */
+            strategy_parameter_preset_keys?: {
+                [key: string]: string[];
+            };
+        };
         /** DataBundleItem */
         DataBundleItem: {
             /**
@@ -4041,7 +4074,7 @@ export interface components {
              * Event Type
              * @enum {string}
              */
-            event_type: "select_feature_occurrence" | "deselect_feature_occurrence" | "batch_select_feature_occurrences" | "batch_deselect_feature_occurrences" | "select_all_legal_feature_occurrences" | "clear_stage_feature_occurrences" | "select_aggregation_family" | "deselect_aggregation_family" | "set_aggregation_parameter_presets" | "set_aggregation_targets" | "set_aggregation_training_presets" | "set_strategy_parameter_presets" | "select_all_compatible_strategy_presets" | "clear_strategy_presets" | "select_strategy" | "deselect_strategy" | "select_defense" | "deselect_defense" | "select_all_compatible_defenses" | "clear_defenses" | "set_frequency" | "set_asset_selection" | "set_v023_feature_selection" | "clear_v023_feature_selection" | "set_v023_signal_views" | "clear_v023_signal_views";
+            event_type: "select_aggregation_family" | "deselect_aggregation_family" | "set_aggregation_parameter_presets" | "set_aggregation_targets" | "set_aggregation_training_presets" | "set_strategy_parameter_presets" | "select_all_compatible_strategy_presets" | "clear_strategy_presets" | "select_strategy" | "deselect_strategy" | "select_defense" | "deselect_defense" | "select_all_compatible_defenses" | "clear_defenses" | "set_frequency" | "set_asset_selection" | "set_factor_selection" | "clear_factor_selection" | "set_signal_views" | "clear_signal_views";
             /** Expected Revision */
             expected_revision: number;
             /**
@@ -4108,10 +4141,7 @@ export interface components {
              * Format: uuid
              */
             graph_draft_id: string;
-            /** Intent */
-            intent: {
-                [key: string]: unknown;
-            };
+            intent: components["schemas"]["CurrentResearchDraftIntent"];
             /** Name */
             name: string;
             quality: components["schemas"]["QualitySummary"];

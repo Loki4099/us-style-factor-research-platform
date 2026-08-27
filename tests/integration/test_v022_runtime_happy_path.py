@@ -1044,7 +1044,7 @@ def test_v023_supervised_factor_panel_canary_completes_without_legacy_nodes(
                 },
             ),
             (
-                "set_v023_feature_selection",
+                "set_factor_selection",
                 {
                     "asset_type": "etf",
                     "pack_keys": ["core_technical_28"],

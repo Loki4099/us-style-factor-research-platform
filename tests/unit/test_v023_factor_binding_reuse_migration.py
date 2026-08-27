@@ -23,7 +23,7 @@ def test_native_factor_runtime_resolves_raw_features_from_catalog_release() -> N
         PROJECT_ROOT / "src/style_rotation/v022/representative_pipeline_runtime.py"
     ).read_text(encoding="utf-8")
 
-    assert 'normalized_graph.get("v023_feature_selection")' in source
+    assert 'normalized_graph.get("factor_selection")' in source
     assert "component.catalog_release_id=:release" in source
     assert "variant.variant_key IN :raw_feature_keys" in source
     assert 'bindparam("raw_feature_keys", expanding=True)' in source
@@ -45,14 +45,12 @@ def test_native_calculation_context_trigger_uses_catalog_raw_features() -> None:
 def test_every_native_factor_graph_can_bind_catalog_raw_features() -> None:
     source = (
         PROJECT_ROOT
-        / "migrations/versions/20260827_167_v023_factor_graph_calc_context.py"
+        / "migrations/versions/20260827_168_current_graph_intent.py"
     ).read_text(encoding="utf-8")
 
-    assert 'down_revision = "20260827_166_v023_p00_candidate"' in source
-    assert "graph.normalized_graph->'v023_feature_selection'" in source
-    assert "jsonb_array_length" in source
-    assert "'adjusted_close','close_raw','volume_raw'" in source
-    assert "native_raw_feature_count<>3" in source
+    assert 'down_revision = "20260827_167_v023_factor_calc"' in source
+    assert "pg_get_functiondef" in source
+    assert '"v023_feature_selection", "factor_selection"' in source
 
 
 def test_native_runtime_planner_allows_published_factor_route_without_occurrences() -> None:

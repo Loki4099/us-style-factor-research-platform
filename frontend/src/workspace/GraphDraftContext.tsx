@@ -24,7 +24,7 @@ import { V022_RELEASE_CONTROL_QUERY_KEY } from "../release/useV022ReleaseControl
 const STORAGE_KEY = "style-rotation-v022-graph-draft";
 const COMPILE_STORAGE_KEY = "style-rotation-v022-last-compile";
 const REVISION_CHANNEL = "style-rotation-v022-graph-revisions";
-export const DEFAULT_WORKSPACE_EPOCH = "v0.23-research-workspace-6";
+export const DEFAULT_WORKSPACE_EPOCH = "v0.23-research-workspace-7";
 
 export type GraphDerivedView = GraphDraftDerivedViewResponse;
 type StageNo = 0 | 1 | 2 | 3;
@@ -67,19 +67,18 @@ interface GraphDraftContextValue {
   clearDefenses: () => Promise<void>;
   setFrequency: (frequency: "weekly" | "monthly") => Promise<void>;
   setAssetSelection: (securityIds: string[]) => Promise<boolean>;
-  setV023FeatureSelection: (input: {
+  setFactorSelection: (input: {
     assetType: "stock" | "etf";
     packKeys: string[];
     explicitDefinitionIds: string[];
     broadcastContext: boolean;
   }) => Promise<boolean>;
-  clearV023FeatureSelection: () => Promise<boolean>;
-  setV023SignalViews: (signalViews: Array<{
+  clearFactorSelection: () => Promise<boolean>;
+  setSignalViews: (signalViews: Array<{
     definitionId: string;
     transforms: Array<Record<string, unknown>>;
   }>) => Promise<boolean>;
-  clearV023SignalViews: () => Promise<boolean>;
-  loadRepresentative: () => Promise<void>;
+  clearSignalViews: () => Promise<boolean>;
   cloneRevision: () => Promise<void>;
   previewCatalogRebase: () => Promise<void>;
   confirmImpact: () => Promise<void>;
@@ -483,12 +482,12 @@ export function GraphDraftProvider({
       });
       return saved;
     },
-    setV023FeatureSelection: async (input) => {
+    setFactorSelection: async (input) => {
       let saved = false;
       await runExclusive(async () => {
         const snapshot = current();
         if (!snapshot) return;
-        await applyDirect(snapshot, "set_v023_feature_selection", {
+        await applyDirect(snapshot, "set_factor_selection", {
           asset_type: input.assetType,
           pack_keys: input.packKeys,
           explicit_definition_ids: input.explicitDefinitionIds,
@@ -498,22 +497,22 @@ export function GraphDraftProvider({
       });
       return saved;
     },
-    clearV023FeatureSelection: async () => {
+    clearFactorSelection: async () => {
       let saved = false;
       await runExclusive(async () => {
         const snapshot = current();
         if (!snapshot) return;
-        await applyDirect(snapshot, "clear_v023_feature_selection", {});
+        await applyDirect(snapshot, "clear_factor_selection", {});
         saved = true;
       });
       return saved;
     },
-    setV023SignalViews: async (signalViews) => {
+    setSignalViews: async (signalViews) => {
       let saved = false;
       await runExclusive(async () => {
         const snapshot = current();
         if (!snapshot) return;
-        await applyDirect(snapshot, "set_v023_signal_views", {
+        await applyDirect(snapshot, "set_signal_views", {
           signal_views: signalViews.map((item) => ({
             definition_id: item.definitionId,
             transforms: item.transforms,
@@ -523,37 +522,16 @@ export function GraphDraftProvider({
       });
       return saved;
     },
-    clearV023SignalViews: async () => {
+    clearSignalViews: async () => {
       let saved = false;
       await runExclusive(async () => {
         const snapshot = current();
         if (!snapshot) return;
-        await applyDirect(snapshot, "clear_v023_signal_views", {});
+        await applyDirect(snapshot, "clear_signal_views", {});
         saved = true;
       });
       return saved;
     },
-    loadRepresentative: () => runExclusive(async () => {
-      let snapshot = current();
-      if (!snapshot) return;
-      const representative = [
-        "return_continuation__w120",
-        "price_cross_above_ma__s1_l200",
-        "low_illiquidity_quality__w20",
-      ];
-      for (const featureKey of representative) {
-        const explicit = snapshot.intent.explicit_features as Array<{
-          feature_key: string;
-          stage_no: number;
-        }>;
-        if (!explicit.some((item) => item.feature_key === featureKey && item.stage_no === 3)) {
-          snapshot = await applyDirect(snapshot, "select_feature_occurrence", {
-            feature_key: featureKey,
-            stage_no: 3,
-          });
-        }
-      }
-    }),
     cloneRevision: () => runExclusive(async () => {
       const snapshot = current();
       if (!snapshot) return;

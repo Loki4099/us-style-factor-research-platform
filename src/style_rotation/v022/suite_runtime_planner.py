@@ -1245,7 +1245,7 @@ def _has_native_v023_factor_selection(normalized_graph: object) -> bool:
 
     if not isinstance(normalized_graph, Mapping):
         return False
-    selection = normalized_graph.get("v023_feature_selection")
+    selection = normalized_graph.get("factor_selection")
     if not isinstance(selection, Mapping):
         return False
     definition_ids = selection.get("ordered_definition_ids")
@@ -1269,7 +1269,7 @@ def _load_v023_factor_materialization(
             "v023_compiled_graph_document_invalid",
             "Compiled Graph normalized document is not an object",
         )
-    selection = normalized_graph.get("v023_feature_selection")
+    selection = normalized_graph.get("factor_selection")
     if not selection:
         return None
     if not isinstance(selection, Mapping) or not isinstance(
@@ -1348,7 +1348,7 @@ def _load_v023_signal_materialization(
             "v023_compiled_graph_document_invalid",
             "Compiled Graph normalized document is not an object",
         )
-    signal_views = normalized_graph.get("v023_signal_views")
+    signal_views = normalized_graph.get("signal_views")
     if not signal_views:
         return None
     materialization_range = request.materialization_range or request.requested_range
@@ -1895,10 +1895,10 @@ def _load_runtime_aggregations(
         {"graph": compiled_research_graph_id},
     )
     uses_v023_selection = isinstance(normalized_graph, Mapping) and bool(
-        normalized_graph.get("v023_feature_selection")
+        normalized_graph.get("factor_selection")
     )
     uses_v023_signals = isinstance(normalized_graph, Mapping) and bool(
-        normalized_graph.get("v023_signal_views")
+        normalized_graph.get("signal_views")
     )
     v2_rows = (
         connection.execute(

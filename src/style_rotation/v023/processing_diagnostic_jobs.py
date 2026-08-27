@@ -451,7 +451,7 @@ def _job_record(row: dict[str, object]) -> ProcessingDiagnosticJobRecord:
 def _selected_definition_ids(normalized_graph: object) -> tuple[str, ...]:
     if not isinstance(normalized_graph, dict):
         return ()
-    selection = normalized_graph.get("v023_feature_selection")
+    selection = normalized_graph.get("factor_selection")
     if not isinstance(selection, dict):
         return ()
     raw = selection.get("ordered_definition_ids")

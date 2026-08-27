@@ -172,7 +172,7 @@ function FactorWorkbenchPageContent() {
     setBusy(true);
     setMessage(null);
     try {
-      const savedOk = await graph.setV023FeatureSelection({
+      const savedOk = await graph.setFactorSelection({
         assetType,
         packKeys,
         explicitDefinitionIds: explicitIds,
@@ -189,7 +189,7 @@ function FactorWorkbenchPageContent() {
     setBusy(true);
     setMessage(null);
     try {
-      if (await graph.clearV023FeatureSelection()) {
+      if (await graph.clearFactorSelection()) {
         setPackKeys([]);
         setExplicitIds([]);
       }
@@ -381,7 +381,7 @@ function assetTypeFromContext(context: Record<string, unknown> | undefined): Ass
 }
 
 function savedSelection(intent: Record<string, unknown> | undefined): SavedSelection | null {
-  const value = intent?.v023_feature_selection;
+  const value = intent?.factor_selection;
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const candidate = value as Partial<SavedSelection>;
   if ((candidate.asset_type !== "stock" && candidate.asset_type !== "etf")

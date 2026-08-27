@@ -31,10 +31,10 @@ function graph(snapshot: Record<string, unknown> | undefined, loading = false) {
     locked: false,
     busy: false,
     error: null,
-    setV023FeatureSelection: vi.fn().mockResolvedValue(true),
-    clearV023FeatureSelection: vi.fn().mockResolvedValue(true),
-    setV023SignalViews: vi.fn().mockResolvedValue(true),
-    clearV023SignalViews: vi.fn().mockResolvedValue(true),
+    setFactorSelection: vi.fn().mockResolvedValue(true),
+    clearFactorSelection: vi.fn().mockResolvedValue(true),
+    setSignalViews: vi.fn().mockResolvedValue(true),
+    clearSignalViews: vi.fn().mockResolvedValue(true),
   };
 }
 
@@ -117,7 +117,7 @@ describe("FactorWorkbenchPage", () => {
     </QueryClientProvider>);
 
     expect(screen.getByText("正在恢复当前研究")).toBeInTheDocument();
-    graphState.current = graph(snapshot({ v023_feature_selection: selection }));
+    graphState.current = graph(snapshot({ factor_selection: selection }));
     view.rerender(<QueryClientProvider client={queryClient}>
       <FactorWorkbenchPage />
     </QueryClientProvider>);

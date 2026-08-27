@@ -1,7 +1,7 @@
 {
   "schema": "v0.23.active-runtime-inventory.v1",
-  "generated_at": "2026-08-27T03:09:03.010472+00:00",
-  "source_commit": "fd92ab51461b4df61e02a1a81355e0bee1ec7f71",
+  "generated_at": "2026-08-27T05:21:22.015388+00:00",
+  "source_commit": "739ab94010b1c119513c4a7500bc3814d96690f1",
   "scope": {
     "python_root": "src/style_rotation",
     "frontend_root": "frontend/src",
@@ -12,7 +12,7 @@
       "api": {
         "module": "style_rotation.api.app",
         "source": "src/style_rotation/api/app.py",
-        "reachable_module_count": 104,
+        "reachable_module_count": 105,
         "reachable_modules": [
           "style_rotation",
           "style_rotation.api.actor_context",
@@ -22,6 +22,7 @@
           "style_rotation.api.schemas",
           "style_rotation.architecture",
           "style_rotation.catalog.versioning",
+          "style_rotation.config.current_release",
           "style_rotation.config.settings",
           "style_rotation.core.canonical",
           "style_rotation.data.bundle",
@@ -458,7 +459,7 @@
       "cli": {
         "module": "style_rotation.cli.main",
         "source": "src/style_rotation/cli/main.py",
-        "reachable_module_count": 148,
+        "reachable_module_count": 149,
         "reachable_modules": [
           "style_rotation",
           "style_rotation.api.actor_context",
@@ -472,6 +473,7 @@
           "style_rotation.catalog.versioning",
           "style_rotation.cli.main",
           "style_rotation.cli.v022_shadow_worker",
+          "style_rotation.config.current_release",
           "style_rotation.config.settings",
           "style_rotation.contracts.spec",
           "style_rotation.core.canonical",
@@ -950,10 +952,11 @@
       "suite-worker": {
         "module": "style_rotation.cli.v022_suite_worker",
         "source": "src/style_rotation/cli/v022_suite_worker.py",
-        "reachable_module_count": 78,
+        "reachable_module_count": 79,
         "reachable_modules": [
           "style_rotation.catalog.versioning",
           "style_rotation.cli.v022_suite_worker",
+          "style_rotation.config.current_release",
           "style_rotation.config.settings",
           "style_rotation.core.canonical",
           "style_rotation.data.forward_return_calculator",
@@ -966,6 +969,7 @@
           "style_rotation.lineage.service",
           "style_rotation.metrics.types",
           "style_rotation.persistence.session",
+          "style_rotation.strategy.cross_section_topk",
           "style_rotation.v022.aggregation_runtime",
           "style_rotation.v022.aggregation_work_runtime",
           "style_rotation.v022.compact_trainable_ensemble",
@@ -992,7 +996,6 @@
           "style_rotation.v022.runtime_output_payloads",
           "style_rotation.v022.runtime_telemetry",
           "style_rotation.v022.settlement_accounting",
-          "style_rotation.v022.strategy_compat_runtime",
           "style_rotation.v022.suite_element_diagnostics",
           "style_rotation.v022.suite_identity",
           "style_rotation.v022.suite_result_evidence",
@@ -1135,6 +1138,7 @@
           "security.security_id",
           "security.security_key",
           "strategy.annualization_start",
+          "strategy.cross_section_topk",
           "strategy.execution_fingerprint",
           "strategy.occurrence_key",
           "strategy.points",
@@ -1160,9 +1164,10 @@
       "asset-export-worker": {
         "module": "style_rotation.cli.v022_asset_data_export_worker",
         "source": "src/style_rotation/cli/v022_asset_data_export_worker.py",
-        "reachable_module_count": 11,
+        "reachable_module_count": 12,
         "reachable_modules": [
           "style_rotation.cli.v022_asset_data_export_worker",
+          "style_rotation.config.current_release",
           "style_rotation.config.settings",
           "style_rotation.core.canonical",
           "style_rotation.domain.enums",
@@ -1227,10 +1232,11 @@
       "product-worker": {
         "module": "style_rotation.cli.v022_product_worker",
         "source": "src/style_rotation/cli/v022_product_worker.py",
-        "reachable_module_count": 85,
+        "reachable_module_count": 86,
         "reachable_modules": [
           "style_rotation.catalog.versioning",
           "style_rotation.cli.v022_product_worker",
+          "style_rotation.config.current_release",
           "style_rotation.config.settings",
           "style_rotation.core.canonical",
           "style_rotation.data.forward_return_calculator",
@@ -1243,6 +1249,7 @@
           "style_rotation.lineage.service",
           "style_rotation.metrics.types",
           "style_rotation.persistence.session",
+          "style_rotation.strategy.cross_section_topk",
           "style_rotation.v022.aggregation_runtime",
           "style_rotation.v022.aggregation_work_runtime",
           "style_rotation.v022.compact_trainable_ensemble",
@@ -1277,7 +1284,6 @@
           "style_rotation.v022.runtime_output_payloads",
           "style_rotation.v022.runtime_telemetry",
           "style_rotation.v022.settlement_accounting",
-          "style_rotation.v022.strategy_compat_runtime",
           "style_rotation.v022.suite_element_diagnostics",
           "style_rotation.v022.suite_identity",
           "style_rotation.v022.suite_result_evidence",
@@ -1439,6 +1445,7 @@
           "security.security_key",
           "strategy.annualization_start",
           "strategy.artifact_id",
+          "strategy.cross_section_topk",
           "strategy.execution_fingerprint",
           "strategy.occurrence_key",
           "strategy.points",
@@ -1472,9 +1479,10 @@
       "gc-worker": {
         "module": "style_rotation.cli.v022_research_round_gc",
         "source": "src/style_rotation/cli/v022_research_round_gc.py",
-        "reachable_module_count": 9,
+        "reachable_module_count": 10,
         "reachable_modules": [
           "style_rotation.cli.v022_research_round_gc",
+          "style_rotation.config.current_release",
           "style_rotation.config.settings",
           "style_rotation.core.canonical",
           "style_rotation.lineage.service",
@@ -1510,9 +1518,10 @@
       "processing-diagnostic-worker": {
         "module": "style_rotation.cli.v023_processing_diagnostic_worker",
         "source": "src/style_rotation/cli/v023_processing_diagnostic_worker.py",
-        "reachable_module_count": 30,
+        "reachable_module_count": 31,
         "reachable_modules": [
           "style_rotation.cli.v023_processing_diagnostic_worker",
+          "style_rotation.config.current_release",
           "style_rotation.config.settings",
           "style_rotation.core.canonical",
           "style_rotation.data.forward_return_calculator",
@@ -1590,10 +1599,11 @@
       "daily-refresh-worker": {
         "module": "style_rotation.cli.v023_daily_refresh_worker",
         "source": "src/style_rotation/cli/v023_daily_refresh_worker.py",
-        "reachable_module_count": 44,
+        "reachable_module_count": 45,
         "reachable_modules": [
           "style_rotation.catalog.versioning",
           "style_rotation.cli.v023_daily_refresh_worker",
+          "style_rotation.config.current_release",
           "style_rotation.config.settings",
           "style_rotation.contracts.spec",
           "style_rotation.core.canonical",
@@ -2089,7 +2099,8 @@
           "ApiContext",
           "HTTPException",
           "QualitySummary",
-          "V022ReleaseControlResponse"
+          "V022ReleaseControlResponse",
+          "current_release_manifest"
         ]
       },
       {
@@ -2924,6 +2935,7 @@
       "style_rotation.cli.v022_suite_worker",
       "style_rotation.cli.v023_daily_refresh_worker",
       "style_rotation.cli.v023_processing_diagnostic_worker",
+      "style_rotation.config.current_release",
       "style_rotation.config.settings",
       "style_rotation.contracts.spec",
       "style_rotation.core.canonical",
@@ -3017,6 +3029,7 @@
       "style_rotation.storage.maintenance",
       "style_rotation.strategy.calculator",
       "style_rotation.strategy.contracts",
+      "style_rotation.strategy.cross_section_topk",
       "style_rotation.strategy.engine",
       "style_rotation.strategy.grid",
       "style_rotation.strategy.product_service",
@@ -3090,7 +3103,6 @@
       "style_rotation.v022.shadow_dual_run",
       "style_rotation.v022.shadow_runtime_worker",
       "style_rotation.v022.shadow_v021_replay",
-      "style_rotation.v022.strategy_compat_runtime",
       "style_rotation.v022.suite_element_diagnostics",
       "style_rotation.v022.suite_identity",
       "style_rotation.v022.suite_launch_batch",
@@ -3200,6 +3212,7 @@
       "style_rotation.cli.v022_security_lifecycle",
       "style_rotation.cli.v022_sp500_data",
       "style_rotation.cli.v022_targeted_yahoo_market_repair",
+      "style_rotation.cli.v023_research_epoch_retirement",
       "style_rotation.cli.web",
       "style_rotation.compatibility",
       "style_rotation.compatibility.v021_baseline",
@@ -3280,6 +3293,7 @@
       "style_rotation.v022.security_market_data",
       "style_rotation.v022.shadow_plan",
       "style_rotation.v022.sp500_data_audit",
+      "style_rotation.v022.strategy_compat_runtime",
       "style_rotation.v022.strategy_product_migration",
       "style_rotation.v022.strategy_product_parity",
       "style_rotation.v022.targeted_yahoo_market_repair",
@@ -3295,13 +3309,16 @@
       "style_rotation.v023.etf_quality",
       "style_rotation.v023.etf_v7_environment",
       "style_rotation.v023.etf_wp0_preflight",
+      "style_rotation.v023.research_epoch_retirement",
       "style_rotation.web",
       "style_rotation.web.app",
       "style_rotation.web.repository",
       "style_rotation.workspace"
     ],
     "import_edges": {
-      "style_rotation": [],
+      "style_rotation": [
+        "style_rotation.config.current_release"
+      ],
       "style_rotation.api.actor_context": [],
       "style_rotation.api.app": [
         "style_rotation",
@@ -3310,6 +3327,7 @@
         "style_rotation.api.query",
         "style_rotation.api.schemas",
         "style_rotation.architecture",
+        "style_rotation.config.current_release",
         "style_rotation.config.settings",
         "style_rotation.core.canonical",
         "style_rotation.experiment.suite_submission",
@@ -3367,7 +3385,11 @@
         "style_rotation.workspace.options",
         "style_rotation.workspace.preview"
       ],
-      "style_rotation.api.schemas": [],
+      "style_rotation.api.schemas": [
+        "style_rotation.config.current_release",
+        "style_rotation.v023.feature_packs",
+        "style_rotation.v023.signal_views"
+      ],
       "style_rotation.architecture": [],
       "style_rotation.catalog.asset_registry": [
         "style_rotation.catalog.v021_assets",
@@ -3512,7 +3534,10 @@
         "style_rotation.v023.processing_diagnostic_jobs",
         "style_rotation.v023.processing_diagnostic_processor"
       ],
-      "style_rotation.config.settings": [],
+      "style_rotation.config.current_release": [],
+      "style_rotation.config.settings": [
+        "style_rotation.config.current_release"
+      ],
       "style_rotation.contracts.spec": [
         "style_rotation.core.canonical"
       ],
@@ -3882,6 +3907,9 @@
       ],
       "style_rotation.strategy.calculator": [],
       "style_rotation.strategy.contracts": [],
+      "style_rotation.strategy.cross_section_topk": [
+        "style_rotation.v022.runtime_contract"
+      ],
       "style_rotation.strategy.engine": [
         "style_rotation",
         "style_rotation.core.canonical",
@@ -3978,8 +4006,8 @@
         "style_rotation.v022.graph"
       ],
       "style_rotation.v022.defense_runtime": [
-        "style_rotation.v022.runtime_contract",
-        "style_rotation.v022.strategy_compat_runtime"
+        "style_rotation.strategy.cross_section_topk",
+        "style_rotation.v022.runtime_contract"
       ],
       "style_rotation.v022.draft_service": [
         "style_rotation.core.canonical",
@@ -4157,10 +4185,10 @@
         "style_rotation.v022.runtime_output_payloads"
       ],
       "style_rotation.v022.product_runtime_pipeline": [
+        "style_rotation.strategy.cross_section_topk",
         "style_rotation.v022.aggregation_work_runtime",
         "style_rotation.v022.defense_runtime",
-        "style_rotation.v022.runtime_contract",
-        "style_rotation.v022.strategy_compat_runtime"
+        "style_rotation.v022.runtime_contract"
       ],
       "style_rotation.v022.product_runtime_worker": [
         "style_rotation.core.canonical",
@@ -4220,10 +4248,10 @@
       "style_rotation.v022.runtime_output_payloads": [
         "style_rotation.core.canonical",
         "style_rotation.metrics.types",
+        "style_rotation.strategy.cross_section_topk",
         "style_rotation.v022.defense_runtime",
         "style_rotation.v022.portfolio_runtime",
-        "style_rotation.v022.runtime_contract",
-        "style_rotation.v022.strategy_compat_runtime"
+        "style_rotation.v022.runtime_contract"
       ],
       "style_rotation.v022.runtime_telemetry": [],
       "style_rotation.v022.settlement_accounting": [
@@ -4256,9 +4284,6 @@
         "style_rotation.product.v021_monitoring",
         "style_rotation.strategy.v021_topk"
       ],
-      "style_rotation.v022.strategy_compat_runtime": [
-        "style_rotation.v022.runtime_contract"
-      ],
       "style_rotation.v022.suite_element_diagnostics": [
         "style_rotation.data.forward_return_calculator",
         "style_rotation.data.forward_return_contracts",
@@ -4290,6 +4315,7 @@
       ],
       "style_rotation.v022.suite_runtime_planner": [
         "style_rotation.catalog.versioning",
+        "style_rotation.config.current_release",
         "style_rotation.core.canonical",
         "style_rotation.v022.dag",
         "style_rotation.v022.runtime_contract",
@@ -4318,6 +4344,7 @@
         "style_rotation.core.canonical",
         "style_rotation.experiment.contracts",
         "style_rotation.lineage.service",
+        "style_rotation.strategy.cross_section_topk",
         "style_rotation.v022.aggregation_work_runtime",
         "style_rotation.v022.dag",
         "style_rotation.v022.defense_runtime",
@@ -4326,7 +4353,6 @@
         "style_rotation.v022.runtime_contract",
         "style_rotation.v022.runtime_output_payloads",
         "style_rotation.v022.settlement_accounting",
-        "style_rotation.v022.strategy_compat_runtime",
         "style_rotation.v023.p00_policy"
       ],
       "style_rotation.v022.suite_worker_readiness": [],
@@ -4383,6 +4409,7 @@
         "style_rotation.v022.asset_selection"
       ],
       "style_rotation.v022.workspace_view": [
+        "style_rotation.config.current_release",
         "style_rotation.core.canonical",
         "style_rotation.v022.admission",
         "style_rotation.v022.catalog",
@@ -4690,14 +4717,12 @@
       "artifacts/:artifactId",
       "assets",
       "compare",
-      "context",
       "data",
       "data-ops",
       "experiment-launch",
       "experiments",
       "experiments/results/:evidenceId",
       "factors",
-      "launch",
       "models",
       "processing",
       "processing-1",
@@ -4707,13 +4732,11 @@
       "products/:enrollmentId",
       "research-context",
       "research-review",
-      "review",
       "runs",
       "signals",
       "strategies",
-      "strategy",
       "strategy-configuration",
-      "workspace-v022"
+      "workspace-v022/*"
     ],
     "api_endpoint_literals": [
       "/api/v2/artifacts",
@@ -4851,23 +4874,23 @@
   },
   "artifact_filesystem": {
     "root": "artifacts",
-    "files": 8506,
-    "bytes": 5514507116,
+    "files": 8689,
+    "bytes": 16179389831,
     "children": [
+      {
+        "root": "backups",
+        "files": 56,
+        "bytes": 12450972662
+      },
       {
         "root": "v0.2-full-parameter-space.dump",
         "files": 1,
         "bytes": 2172310723
       },
       {
-        "root": "backups",
-        "files": 29,
-        "bytes": 1687825557
-      },
-      {
         "root": "v022_payloads",
-        "files": 8235,
-        "bytes": 1236746641
+        "files": 8391,
+        "bytes": 1138482251
       },
       {
         "root": "cell_result_payloads",

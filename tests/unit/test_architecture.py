@@ -41,7 +41,7 @@ class ArchitectureTests(unittest.TestCase):
         self.assertEqual(manifest.system_version, style_rotation.__version__)
         self.assertEqual(manifest.runtime_catalog.catalog_version, "0.22.21")
         self.assertEqual(manifest.factor_library.active_definition_count, 215)
-        self.assertEqual(manifest.workspace_compatibility_epoch, "v0.23-research-workspace-6")
+        self.assertEqual(manifest.workspace_compatibility_epoch, "v0.23-research-workspace-7")
 
     def test_current_strategy_catalog_uses_version_neutral_topk_runtime(self) -> None:
         project_root = Path(__file__).resolve().parents[2]

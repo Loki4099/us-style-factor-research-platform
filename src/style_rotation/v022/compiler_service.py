@@ -33,7 +33,6 @@ from style_rotation.v022.graph import (
     CompilationResult,
     DefenseAssetContextSpec,
     DefenseSpec,
-    DraftIntent,
     FeatureSpec,
     GraphCatalog,
     NodeInputSpec,
@@ -43,6 +42,9 @@ from style_rotation.v022.graph import (
     compile_intent,
     strategy_branch_identity_document,
     strategy_required_instrument_types,
+)
+from style_rotation.v022.graph import (
+    CurrentResearchDraftIntent as DraftIntent,
 )
 from style_rotation.v023.aggregation_v2 import (
     AggregationV2CompileRequest,
@@ -385,8 +387,8 @@ class GraphCompilerService:
         v023_aggregation_v2_publications: dict[
             str, tuple[_AggregationV2MemberPublication, ...]
         ] = {}
-        if intent.v023_feature_selection is not None:
-            selection = intent.v023_feature_selection
+        if intent.factor_selection is not None:
+            selection = intent.factor_selection
             selection_request = FeaturePackCompileRequest(
                 asset_type=selection.asset_type,
                 pack_keys=selection.selected_pack_keys,
@@ -403,7 +405,7 @@ class GraphCompilerService:
                 selection_request,
                 selection.selection_fingerprint,
             )
-            for signal_view in intent.v023_signal_views:
+            for signal_view in intent.signal_views:
                 signal_request = SignalViewCompileRequest.model_validate(
                     {
                         "definition_id": signal_view.source_definition_id,
@@ -602,7 +604,7 @@ class GraphCompilerService:
             dependencies.append(
                 DependencyInput(
                     v023_selection_artifact_id,
-                    "v023_feature_selection",
+                    "factor_selection",
                     0,
                 )
             )
@@ -2231,12 +2233,10 @@ def _validate_v023_selection_context(
     intent: DraftIntent,
     asset_context_snapshot: AssetContextSnapshot | None,
 ) -> None:
-    selection = intent.v023_feature_selection
-    if selection is None:
-        return
+    selection = intent.factor_selection
     if asset_context_snapshot is None:
         raise ValueError(
-            "v023_feature_selection_requires_asset_context: freeze the candidate universe"
+            "factor_selection_requires_asset_context: freeze the candidate universe"
         )
     expected = (
         "stock"
@@ -2261,7 +2261,7 @@ def _validate_v023_selection_context(
             expected = "stock"
     if expected is None or selection.asset_type != expected:
         raise ValueError(
-            "v023_feature_selection_asset_context_mismatch: saved Factors do not "
+            "factor_selection_asset_context_mismatch: saved Factors do not "
             "match the frozen candidate universe"
         )
 

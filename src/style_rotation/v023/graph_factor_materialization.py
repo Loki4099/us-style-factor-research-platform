@@ -576,7 +576,7 @@ def _load_graph_materialization_input(
         if row is None:
             raise ValueError("v023_graph_execution_context_missing")
         normalized = cast(dict[str, Any], row["normalized_graph"])
-        raw_selection = normalized.get("v023_feature_selection")
+        raw_selection = normalized.get("factor_selection")
         if raw_selection is None:
             return None
         if any(
@@ -587,7 +587,7 @@ def _load_graph_materialization_input(
         selection = CompiledFeaturePackSelection.model_validate(raw_selection)
         signal_views = tuple(
             CompiledSignalView.model_validate(item)
-            for item in normalized.get("v023_signal_views", [])
+            for item in normalized.get("signal_views", [])
         )
         security_ids = tuple(uuid.UUID(value) for value in row["security_ids"])
         legacy_rows = connection.execute(

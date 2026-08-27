@@ -20,8 +20,9 @@ from style_rotation.v022.execution_context import ResolvedDataBindingSnapshot
 from style_rotation.v022.graph import (
     AggregationSelection,
     AssetContextSnapshot,
-    DraftIntent,
-    FeatureSelection,
+)
+from style_rotation.v022.graph import (
+    CurrentResearchDraftIntent as DraftIntent,
 )
 from style_rotation.v022.workspace_context import (
     CANONICAL_MARKET_INPUT,
@@ -31,7 +32,6 @@ from style_rotation.v022.workspace_context import (
     unconfigured_workspace_context,
 )
 from style_rotation.v022.workspace_view import (
-    ExplicitFeature,
     GraphWorkspacePreviewService,
     WorkspacePreviewIntent,
 )
@@ -1296,11 +1296,9 @@ class GraphDraftService:
                 raise ValueError("Occurrence is not locked; use a normal deselect event")
             removals = set(locked_by) | {f"{feature_key}@{stage_no}"}
             next_intent = deepcopy(current.intent)
-            next_intent["explicit_features"] = [
-                item
-                for item in next_intent["explicit_features"]
-                if f"{item['feature_key']}@{item['stage_no']}" not in removals
-            ]
+            raise ValueError(
+                "Processing-layer occurrence editing is retired; edit the Factor Selection"
+            )
             next_derived = self._derive(next_intent, current.asset_context)
             before = self._present_labels(current.derived_view)
             after = self._present_labels(next_derived)
@@ -1728,30 +1726,29 @@ class GraphDraftService:
                     ),
                 )
             )
-        raw_v023_selection = snapshot.intent.get("v023_feature_selection")
-        v023_selection = (
-            CompiledFeaturePackSelection.model_validate(raw_v023_selection)
-            if raw_v023_selection is not None
-            else None
+        raw_factor_selection = snapshot.intent.get("factor_selection")
+        if raw_factor_selection is None:
+            raise GraphDraftCompilationBlocked(
+                (
+                    {
+                        "layer": "factor",
+                        "object_key": "factor_selection",
+                        "reason_codes": ["factor_selection_required"],
+                    },
+                )
+            )
+        factor_selection = CompiledFeaturePackSelection.model_validate(
+            raw_factor_selection
         )
-        v023_signal_views = tuple(
+        signal_views = tuple(
             CompiledSignalView.model_validate(item)
-            for item in snapshot.intent.get("v023_signal_views", [])
+            for item in snapshot.intent.get("signal_views", [])
         )
         return DraftIntent(
             catalog_release_fingerprint=release_fingerprint,
             asset_context_fingerprint=asset_context_fingerprint,
             resolved_data_binding_fingerprint=resolved_data_binding_fingerprint,
             frequency=snapshot.intent["frequency"],
-            aggregation_inputs=(
-                () if v023_selection is not None else tuple(derived["aggregation_inputs"])
-            ),
-            explicit_features=tuple(
-                FeatureSelection(feature_key=item["feature_key"], visible_stage=item["stage_no"])
-                for item in (
-                    [] if v023_selection is not None else snapshot.intent["explicit_features"]
-                )
-            ),
             aggregations=tuple(aggregations),
             strategy_keys=tuple(snapshot.intent["strategy_keys"]),
             strategy_parameter_preset_keys=tuple(
@@ -1764,8 +1761,8 @@ class GraphDraftService:
                 )
             ),
             defense_keys=tuple(snapshot.intent["defense_keys"]),
-            v023_feature_selection=v023_selection,
-            v023_signal_views=v023_signal_views,
+            factor_selection=factor_selection,
+            signal_views=signal_views,
         )
 
     @staticmethod
@@ -1802,87 +1799,18 @@ class GraphDraftService:
         self, current: GraphDraftSnapshot, event_type: str, event: dict[str, Any]
     ) -> dict[str, Any]:
         intent = deepcopy(current.intent)
-        feature_event_types = {
+        retired_feature_event_types = {
             "select_feature_occurrence",
             "deselect_feature_occurrence",
             "batch_select_feature_occurrences",
             "batch_deselect_feature_occurrences",
-        }
-        if event_type in {
             "select_all_legal_feature_occurrences",
             "clear_stage_feature_occurrences",
-        }:
-            stage_no = int(event["stage_no"])
-            if stage_no not in {1, 2, 3}:
-                raise ValueError("Processing stage must be 1, 2, or 3")
-            if event_type == "clear_stage_feature_occurrences":
-                intent["explicit_features"] = [
-                    item
-                    for item in intent["explicit_features"]
-                    if int(item["stage_no"]) != stage_no
-                ]
-            else:
-                stage = next(
-                    item
-                    for item in current.derived_view["stages"]
-                    if int(item["stage_no"]) == stage_no
-                )
-                selected = intent["explicit_features"]
-                for family in stage["families"]:
-                    for occurrence in family["variants"]:
-                        candidate = {
-                            "feature_key": str(occurrence["feature_key"]),
-                            "stage_no": stage_no,
-                        }
-                        if (
-                            occurrence["availability"] != "hard_incompatible"
-                            and candidate not in selected
-                        ):
-                            selected.append(candidate)
-                selected.sort(key=lambda item: (item["stage_no"], item["feature_key"]))
-        elif event_type in feature_event_types:
-            batch = event_type.startswith("batch_")
-            raw_occurrences = event.get("occurrences") if batch else [event]
-            if not isinstance(raw_occurrences, list) or not raw_occurrences:
-                raise ValueError("Feature batch must contain at least one occurrence")
-            if len(raw_occurrences) > 500:
-                raise ValueError("Feature batch cannot exceed 500 occurrences")
-            occurrences = [
-                (str(item["feature_key"]), int(item["stage_no"]))
-                for item in raw_occurrences
-                if isinstance(item, dict)
-            ]
-            if len(occurrences) != len(raw_occurrences):
-                raise ValueError("Every Feature batch item must be an occurrence object")
-            if len(set(occurrences)) != len(occurrences):
-                raise ValueError("Feature batch contains duplicate occurrences")
-            candidates = [
-                {"feature_key": feature_key, "stage_no": stage_no}
-                for feature_key, stage_no in occurrences
-            ]
-            selected = intent["explicit_features"]
-            selecting = event_type in {
-                "select_feature_occurrence",
-                "batch_select_feature_occurrences",
-            }
-            if selecting:
-                for feature_key, stage_no in occurrences:
-                    self._occurrence(current.derived_view, feature_key, stage_no)
-                selected.extend(candidate for candidate in candidates if candidate not in selected)
-                selected.sort(key=lambda item: (item["stage_no"], item["feature_key"]))
-            else:
-                removal_labels = {
-                    f"{feature_key}@{stage_no}" for feature_key, stage_no in occurrences
-                }
-                unresolved_locks: set[str] = set()
-                for feature_key, stage_no in occurrences:
-                    occurrence = self._occurrence(current.derived_view, feature_key, stage_no)
-                    unresolved_locks.update(
-                        set(cast(list[str], occurrence["locked_by"])) - removal_labels
-                    )
-                if unresolved_locks:
-                    raise CascadeConfirmationRequired(tuple(sorted(unresolved_locks)))
-                intent["explicit_features"] = [item for item in selected if item not in candidates]
+        }
+        if event_type in retired_feature_event_types:
+            raise ValueError(
+                "Processing-layer occurrence editing is retired; edit the Factor Selection"
+            )
         elif event_type in {"select_aggregation_family", "deselect_aggregation_family"}:
             family_key = str(event["family_key"])
             selected_families = intent["aggregation_family_keys"]
@@ -2010,7 +1938,7 @@ class GraphDraftService:
             if frequency not in {"weekly", "monthly"}:
                 raise ValueError("Frequency must be weekly or monthly")
             intent["frequency"] = frequency
-        elif event_type == "set_v023_feature_selection":
+        elif event_type == "set_factor_selection":
             asset_type = _v023_asset_type(current.asset_context)
             request = FeaturePackCompileRequest.model_validate(
                 {
@@ -2027,14 +1955,13 @@ class GraphDraftService:
                     "v0.23 Factor selection asset type does not match the saved universe"
                 )
             compiled = compile_feature_pack_request(request)
-            intent["v023_feature_selection"] = compiled.model_dump(mode="json")
-            intent.pop("v023_signal_views", None)
-            intent["explicit_features"] = []
-        elif event_type == "clear_v023_feature_selection":
-            intent.pop("v023_feature_selection", None)
-            intent.pop("v023_signal_views", None)
-        elif event_type == "set_v023_signal_views":
-            raw_selection = intent.get("v023_feature_selection")
+            intent["factor_selection"] = compiled.model_dump(mode="json")
+            intent["signal_views"] = []
+        elif event_type == "clear_factor_selection":
+            intent["factor_selection"] = None
+            intent["signal_views"] = []
+        elif event_type == "set_signal_views":
+            raw_selection = intent.get("factor_selection")
             if raw_selection is None:
                 raise ValueError("Save a v0.23 Factor Selection before Signal Views")
             selection = CompiledFeaturePackSelection.model_validate(raw_selection)
@@ -2067,15 +1994,15 @@ class GraphDraftService:
             signal_view_ids = [str(item["signal_view_id"]) for item in compiled_views]
             if len(signal_view_ids) != len(set(signal_view_ids)):
                 raise ValueError("v0.23 Signal View selection must be unique")
-            intent["v023_signal_views"] = compiled_views
-        elif event_type == "clear_v023_signal_views":
-            intent.pop("v023_signal_views", None)
+            intent["signal_views"] = compiled_views
+        elif event_type == "clear_signal_views":
+            intent["signal_views"] = []
         elif event_type == "set_asset_selection":
             # Asset identity is revision-scoped and resolved transactionally by apply_event.
             # A selection compiled for the previous asset type is not portable to the
             # replacement universe. The caller must choose Factors again after saving.
-            intent.pop("v023_feature_selection", None)
-            intent.pop("v023_signal_views", None)
+            intent["factor_selection"] = None
+            intent["signal_views"] = []
         else:
             raise ValueError(f"Unsupported Graph Draft event: {event_type}")
         return intent
@@ -2100,22 +2027,19 @@ class GraphDraftService:
             dict[str, list[str]],
             intent.get("aggregation_training_preset_keys", {}),
         )
-        raw_v023_selection = intent.get("v023_feature_selection")
-        v023_selection = (
-            CompiledFeaturePackSelection.model_validate(raw_v023_selection)
-            if raw_v023_selection is not None
+        raw_factor_selection = intent.get("factor_selection")
+        factor_selection = (
+            CompiledFeaturePackSelection.model_validate(raw_factor_selection)
+            if raw_factor_selection is not None
             else None
         )
-        v023_signal_views = tuple(
+        signal_views = tuple(
             CompiledSignalView.model_validate(item)
-            for item in intent.get("v023_signal_views", [])
+            for item in intent.get("signal_views", [])
         )
         return self._workspace.preview(
             WorkspacePreviewIntent(
-                tuple(
-                    ExplicitFeature(item["feature_key"], item["stage_no"])
-                    for item in intent["explicit_features"]
-                ),
+                (),
                 tuple(intent["aggregation_family_keys"]),
                 intent["frequency"],
                 tuple((key, tuple(values)) for key, values in sorted(preset_selections.items())),
@@ -2131,18 +2055,18 @@ class GraphDraftService:
                     for key, values in sorted(training_selections.items())
                 ),
                 v023_factor_count=(
-                    len(v023_selection.ordered_definition_ids)
-                    if v023_selection is not None
+                    len(factor_selection.ordered_definition_ids)
+                    if factor_selection is not None
                     else 0
                 ),
-                v023_signal_count=len(v023_signal_views),
+                v023_signal_count=len(signal_views),
                 v023_selection_fingerprint=(
-                    v023_selection.selection_fingerprint
-                    if v023_selection is not None
+                    factor_selection.selection_fingerprint
+                    if factor_selection is not None
                     else None
                 ),
                 v023_signal_fingerprints=tuple(
-                    item.signal_fingerprint for item in v023_signal_views
+                    item.signal_fingerprint for item in signal_views
                 ),
             ),
             asset_context=asset_context,
@@ -2152,7 +2076,8 @@ class GraphDraftService:
         self, frequency: Literal["weekly", "monthly"]
     ) -> dict[str, Any]:
         return {
-            "explicit_features": [],
+            "factor_selection": None,
+            "signal_views": [],
             "aggregation_family_keys": [],
             "aggregation_parameter_preset_keys": {},
             "aggregation_target_keys": {},
@@ -2498,7 +2423,8 @@ class GraphDraftService:
 
     @staticmethod
     def _explicit_labels(intent: dict[str, Any]) -> set[str]:
-        return {f"{item['feature_key']}@{item['stage_no']}" for item in intent["explicit_features"]}
+        del intent
+        return set()
 
     @staticmethod
     def _present_labels(derived: dict[str, Any]) -> set[str]:

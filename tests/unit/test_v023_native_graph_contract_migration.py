@@ -16,12 +16,12 @@ def test_native_graph_migration_allows_only_nonempty_v023_selection() -> None:
 
 def test_native_v023_factor_selection_requires_unique_nonempty_ids() -> None:
     assert _has_native_v023_factor_selection(
-        {"v023_feature_selection": {"ordered_definition_ids": ["alpha001", "alpha002"]}}
+        {"factor_selection": {"ordered_definition_ids": ["alpha001", "alpha002"]}}
     )
     assert not _has_native_v023_factor_selection({})
     assert not _has_native_v023_factor_selection(
-        {"v023_feature_selection": {"ordered_definition_ids": []}}
+        {"factor_selection": {"ordered_definition_ids": []}}
     )
     assert not _has_native_v023_factor_selection(
-        {"v023_feature_selection": {"ordered_definition_ids": ["alpha001", "alpha001"]}}
+        {"factor_selection": {"ordered_definition_ids": ["alpha001", "alpha001"]}}
     )

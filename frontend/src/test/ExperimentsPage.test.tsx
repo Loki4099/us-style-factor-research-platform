@@ -20,7 +20,7 @@ beforeEach(async () => {
 
 test("experiment history exposes the exact current compile launch action", async () => {
   window.localStorage.setItem("style-rotation-v022-graph-draft", JSON.stringify({
-    workspaceEpoch: "v0.23-research-workspace-6",
+    workspaceEpoch: "v0.23-research-workspace-7",
     graphDraftId: "11111111-1111-4111-8111-111111111111",
     createIdempotencyKey: crypto.randomUUID(),
   }));
@@ -35,7 +35,7 @@ test("experiment history exposes the exact current compile launch action", async
     shadow_runtime_allowed: true,
     v021_research_creation_allowed: false,
     v022_explicit_creation_allowed: true,
-    workspace_compatibility_epoch: "v0.23-research-workspace-6",
+    workspace_compatibility_epoch: "v0.23-research-workspace-7",
   });
   vi.spyOn(api, "graphDraft").mockResolvedValue({
     graph_draft_id: "11111111-1111-4111-8111-111111111111",

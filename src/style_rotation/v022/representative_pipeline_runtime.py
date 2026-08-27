@@ -4787,8 +4787,8 @@ def _load_dataset_snapshot_context(
         normalized_graph = header["normalized_graph"]
         native_v023_factor_graph = (
             isinstance(normalized_graph, Mapping)
-            and isinstance(normalized_graph.get("v023_feature_selection"), Mapping)
-            and bool(normalized_graph["v023_feature_selection"].get("ordered_definition_ids"))
+            and isinstance(normalized_graph.get("factor_selection"), Mapping)
+            and bool(normalized_graph["factor_selection"].get("ordered_definition_ids"))
         )
         feature_rows = (
             connection.execute(

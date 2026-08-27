@@ -880,22 +880,13 @@ def test_bulk_selection_events_update_each_axis_in_one_intent_change() -> None:
     )
     assert selected_defense["defense_keys"] == ["catalog_defined_defense"]
 
-    selected = service._mutate(
-        current, "select_all_legal_feature_occurrences", {"stage_no": 1}
-    )
-    expected = {
-        (variant["feature_key"], 1)
-        for family in derived["stages"][1]["families"]
-        for variant in family["variants"]
-        if variant["availability"] != "hard_incompatible"
-    }
-    assert {
-        (item["feature_key"], item["stage_no"])
-        for item in selected["explicit_features"]
-    } == expected
+    with pytest.raises(ValueError, match="occurrence editing is retired"):
+        service._mutate(
+            current, "select_all_legal_feature_occurrences", {"stage_no": 1}
+        )
 
 
-def test_v023_feature_selection_is_compiled_for_saved_asset_type() -> None:
+def test_current_factor_selection_is_compiled_for_saved_asset_type() -> None:
     workspace, snapshot = _runtime_draft_snapshot()
     service = GraphDraftService(
         MagicMock(), workspace, compiler=MagicMock(), context_resolver=MagicMock()
@@ -909,7 +900,7 @@ def test_v023_feature_selection_is_compiled_for_saved_asset_type() -> None:
 
     selected = service._mutate(
         current,
-        "set_v023_feature_selection",
+        "set_factor_selection",
         {
             "asset_type": "etf",
             "pack_keys": ["core_technical_28"],
@@ -918,7 +909,7 @@ def test_v023_feature_selection_is_compiled_for_saved_asset_type() -> None:
         },
     )
 
-    compiled = selected["v023_feature_selection"]
+    compiled = selected["factor_selection"]
     assert compiled["asset_type"] == "etf"
     assert compiled["selected_pack_keys"] == ["core_technical_28"]
     assert len(compiled["ordered_definition_ids"]) == 28
@@ -926,7 +917,7 @@ def test_v023_feature_selection_is_compiled_for_saved_asset_type() -> None:
 
     with_signal = service._mutate(
         replace(current, intent=selected),
-        "set_v023_signal_views",
+        "set_signal_views",
         {
             "signal_views": [
                 {
@@ -936,16 +927,16 @@ def test_v023_feature_selection_is_compiled_for_saved_asset_type() -> None:
             ]
         },
     )
-    assert len(with_signal["v023_signal_views"]) == 1
-    assert with_signal["v023_signal_views"][0]["source_definition_id"] == (
+    assert len(with_signal["signal_views"]) == 1
+    assert with_signal["signal_views"][0]["source_definition_id"] == (
         compiled["ordered_definition_ids"][0]
     )
-    assert with_signal["v023_signal_views"][0]["asset_type"] == "etf"
+    assert with_signal["signal_views"][0]["asset_type"] == "etf"
 
     with pytest.raises(ValueError, match="must be unique"):
         service._mutate(
             replace(current, intent=selected),
-            "set_v023_signal_views",
+            "set_signal_views",
             {
                 "signal_views": [
                     {
@@ -963,7 +954,7 @@ def test_v023_feature_selection_is_compiled_for_saved_asset_type() -> None:
     with pytest.raises(ValueError, match="incompatible with etf"):
         service._mutate(
             current,
-            "set_v023_feature_selection",
+            "set_factor_selection",
             {
                 "asset_type": "etf",
                 "pack_keys": ["xs_market_11"],
@@ -974,7 +965,7 @@ def test_v023_feature_selection_is_compiled_for_saved_asset_type() -> None:
     with pytest.raises(ValueError, match="does not match the saved universe"):
         service._mutate(
             current,
-            "set_v023_feature_selection",
+            "set_factor_selection",
             {
                 "asset_type": "stock",
                 "pack_keys": ["core_technical_28"],
@@ -985,5 +976,5 @@ def test_v023_feature_selection_is_compiled_for_saved_asset_type() -> None:
     replaced = service._mutate(
         replace(current, intent=with_signal), "set_asset_selection", {}
     )
-    assert "v023_feature_selection" not in replaced
-    assert "v023_signal_views" not in replaced
+    assert replaced["factor_selection"] is None
+    assert replaced["signal_views"] == []

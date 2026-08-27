@@ -1,0 +1,66 @@
+{
+  "checkpoint": "wp2_current_research_draft_intent",
+  "recorded_at": "2026-08-27",
+  "status": "passed",
+  "contract": {
+    "backend_type": "CurrentResearchDraftIntent",
+    "workspace_epoch": "v0.23-research-workspace-7",
+    "factor_key": "factor_selection",
+    "signal_key": "signal_views",
+    "retired_public_fields": [
+      "explicit_features",
+      "v023_feature_selection",
+      "v023_signal_views"
+    ],
+    "retired_public_events": [
+      "select_feature_occurrence",
+      "deselect_feature_occurrence",
+      "batch_select_feature_occurrences",
+      "batch_deselect_feature_occurrences",
+      "select_all_legal_feature_occurrences",
+      "clear_stage_feature_occurrences",
+      "set_v023_feature_selection",
+      "clear_v023_feature_selection",
+      "set_v023_signal_views",
+      "clear_v023_signal_views"
+    ]
+  },
+  "database": {
+    "alembic_head": "20260827_168_current_intent",
+    "calculation_binding_current_key": true,
+    "calculation_binding_legacy_key": false
+  },
+  "runtime_probe": {
+    "initial_shape_graph_draft_id": "fd6bbcfc-ac1a-44bb-a89b-599ff4030386",
+    "initial_factor_selection_is_null": true,
+    "initial_signal_views_count": 0,
+    "initial_legacy_field_present": false,
+    "initial_shape_validation_draft_archived": true,
+    "asset_set": "us_style_rotation_4_etf_sample_v1",
+    "factor_pack": "core_technical_28",
+    "factor_count": 28,
+    "signal_view_count": 1,
+    "aggregation": "flat_equal_weight_mean__signal_equal_v1",
+    "strategy": "cross_section_rank_top_k_parity__k2",
+    "defense": "none",
+    "graph_fingerprint": "20048de498727ae3134784c92375c14761aae5cae1ecff905a70419fa8e17033",
+    "selection_fingerprint": "a19f6cc41c4f57f3fe476915de164dd3f6d98c6aee9c73e80dd12b32edfec0f0",
+    "legacy_field_present": false,
+    "validation_draft_archived": true
+  },
+  "release": {
+    "manifest_fingerprint": "a367c16551b269e8a088e197abdfa84255dd212d64a666f62014125774374c80",
+    "catalog_version": "0.22.21"
+  },
+  "validation": {
+    "backend_unit_suite": "1319 passed",
+    "mypy": "399 source files passed",
+    "ruff": "passed",
+    "frontend_lint": "passed",
+    "frontend_typecheck": "passed",
+    "frontend_tests": "78 passed, 21 skipped",
+    "frontend_build": "passed",
+    "real_api_create_save_compile": "passed"
+  },
+  "compatibility_boundary": "The legacy DraftIntent compiler fixture remains test-only for frozen migration characterization; the public API and current service path use CurrentResearchDraftIntent exclusively."
+}

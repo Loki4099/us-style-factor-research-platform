@@ -83,7 +83,7 @@ def test_diagnostic_worker_completes_after_processor_publication() -> None:
 def test_selected_definition_ids_are_read_from_frozen_graph() -> None:
     assert _selected_definition_ids(
         {
-            "v023_feature_selection": {
+            "factor_selection": {
                 "ordered_definition_ids": ["qlib.alpha001", "price.momentum_12_1"]
             }
         }
@@ -92,5 +92,5 @@ def test_selected_definition_ids_are_read_from_frozen_graph() -> None:
 
     with pytest.raises(ValueError, match="invalid"):
         _selected_definition_ids(
-            {"v023_feature_selection": {"ordered_definition_ids": ["same", "same"]}}
+            {"factor_selection": {"ordered_definition_ids": ["same", "same"]}}
         )

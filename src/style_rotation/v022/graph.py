@@ -121,29 +121,20 @@ class AssetContextSnapshot(StrictModel):
         return document
 
 
-class DraftIntent(StrictModel):
+class CurrentResearchDraftIntent(StrictModel):
     catalog_release_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
     asset_context_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
     resolved_data_binding_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
     frequency: Key
-    aggregation_inputs: tuple[Key, ...] = ()
-    explicit_features: tuple[FeatureSelection, ...] = ()
     aggregations: tuple[AggregationSelection, ...] = Field(min_length=1)
     strategy_keys: tuple[Key, ...] = Field(min_length=1)
     strategy_parameter_preset_keys: tuple[tuple[Key, tuple[Key, ...]], ...] = ()
     defense_keys: tuple[Key | Literal["none"], ...] = ("none",)
-    v023_feature_selection: CompiledFeaturePackSelection | None = None
-    v023_signal_views: tuple[CompiledSignalView, ...] = ()
+    factor_selection: CompiledFeaturePackSelection
+    signal_views: tuple[CompiledSignalView, ...] = ()
 
     @model_validator(mode="after")
-    def validate_identity(self) -> DraftIntent:
-        if not self.aggregation_inputs and self.v023_feature_selection is None:
-            raise ValueError("Legacy Draft Intent requires at least one aggregation input")
-        _unique("aggregation input", self.aggregation_inputs)
-        _unique(
-            "explicit feature",
-            [(item.feature_key, item.visible_stage) for item in self.explicit_features],
-        )
+    def validate_identity(self) -> CurrentResearchDraftIntent:
         _unique("aggregation selection", [item.family_key for item in self.aggregations])
         _unique("strategy", self.strategy_keys)
         _unique(
@@ -153,25 +144,45 @@ class DraftIntent(StrictModel):
         for strategy_key, preset_keys in self.strategy_parameter_preset_keys:
             _unique(f"strategy parameter preset for {strategy_key}", preset_keys)
         _unique("defense", self.defense_keys)
-        if self.v023_feature_selection is not None:
-            if not self.v023_feature_selection.ordered_definition_ids:
-                raise ValueError("v0.23 Factor Selection cannot be empty")
-            if len(self.v023_feature_selection.ordered_definition_ids) != len(
-                self.v023_feature_selection.ordered_stage3_occurrences
-            ):
-                raise ValueError("v0.23 Factor Selection occurrence closure is incomplete")
-        if self.v023_signal_views:
-            if self.v023_feature_selection is None:
-                raise ValueError("v0.23 Signal Views require a Factor Selection")
+        if not self.factor_selection.ordered_definition_ids:
+            raise ValueError("Current Factor Selection cannot be empty")
+        if len(self.factor_selection.ordered_definition_ids) != len(
+            self.factor_selection.ordered_stage3_occurrences
+        ):
+            raise ValueError("Current Factor Selection occurrence closure is incomplete")
+        if self.signal_views:
             _unique(
-                "v0.23 Signal View",
-                [item.signal_view_id for item in self.v023_signal_views],
+                "current Signal View",
+                [item.signal_view_id for item in self.signal_views],
             )
             unknown_sources = {
-                item.source_definition_id for item in self.v023_signal_views
-            }.difference(self.v023_feature_selection.ordered_definition_ids)
+                item.source_definition_id for item in self.signal_views
+            }.difference(self.factor_selection.ordered_definition_ids)
             if unknown_sources:
-                raise ValueError("v0.23 Signal View source is absent from Factor Selection")
+                raise ValueError("Current Signal View source is absent from Factor Selection")
+        return self
+
+
+class DraftIntent(StrictModel):
+    """Frozen legacy compiler input retained only for migration characterization tests."""
+
+    catalog_release_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
+    asset_context_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
+    resolved_data_binding_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
+    frequency: Key
+    aggregation_inputs: tuple[Key, ...]
+    explicit_features: tuple[FeatureSelection, ...] = ()
+    aggregations: tuple[AggregationSelection, ...] = Field(min_length=1)
+    strategy_keys: tuple[Key, ...] = Field(min_length=1)
+    strategy_parameter_preset_keys: tuple[tuple[Key, tuple[Key, ...]], ...] = ()
+    defense_keys: tuple[Key | Literal["none"], ...] = ("none",)
+    v023_feature_selection: CompiledFeaturePackSelection | None = None
+    v023_signal_views: tuple[CompiledSignalView, ...] = ()
+
+    @model_validator(mode="after")
+    def validate_legacy_identity(self) -> DraftIntent:
+        if not self.aggregation_inputs and self.v023_feature_selection is None:
+            raise ValueError("Legacy Draft Intent requires at least one aggregation input")
         return self
 
 
@@ -355,7 +366,7 @@ class CompilationResult:
 
 
 def compile_intent(
-    intent: DraftIntent,
+    intent: CurrentResearchDraftIntent | DraftIntent,
     catalog: GraphCatalog,
     *,
     asset_context_snapshot: AssetContextSnapshot | None = None,
@@ -369,10 +380,20 @@ def compile_intent(
     ):
         raise ValueError("asset_context_snapshot_mismatch: fingerprint differs from Intent")
 
-    legacy_features = intent.explicit_features if intent.v023_feature_selection is None else ()
-    legacy_aggregation_inputs = (
-        intent.aggregation_inputs if intent.v023_feature_selection is None else ()
-    )
+    factor_selection: CompiledFeaturePackSelection | None
+    signal_views: tuple[CompiledSignalView, ...]
+    if isinstance(intent, CurrentResearchDraftIntent):
+        legacy_features: tuple[FeatureSelection, ...] = ()
+        legacy_aggregation_inputs: tuple[Key, ...] = ()
+        factor_selection = intent.factor_selection
+        signal_views = intent.signal_views
+    else:
+        factor_selection = intent.v023_feature_selection
+        signal_views = intent.v023_signal_views
+        legacy_features = () if factor_selection is not None else intent.explicit_features
+        legacy_aggregation_inputs = (
+            () if factor_selection is not None else intent.aggregation_inputs
+        )
     occurrence_flags: dict[tuple[str, int], bool] = {
         (item.feature_key, item.visible_stage): True for item in legacy_features
     }
@@ -408,7 +429,7 @@ def compile_intent(
                 None,
                 None,
                 occurrence_flags.get(occurrence_key, False),
-                stage == 3 and feature_key in intent.aggregation_inputs,
+                stage == 3 and feature_key in legacy_aggregation_inputs,
             )
         elif feature.origin_stage == 0:
             occurrence = FeatureOccurrence(
@@ -454,7 +475,7 @@ def compile_intent(
                         node.node_key,
                         output_feature.output_port_key,
                         occurrence_flags.get(output_occurrence_key, False),
-                        stage == 3 and output_key in intent.aggregation_inputs,
+                        stage == 3 and output_key in legacy_aggregation_inputs,
                     )
             occurrence = occurrences[occurrence_key]
         visiting.remove(occurrence_key)
@@ -472,15 +493,14 @@ def compile_intent(
     for selection in sorted(intent.aggregations, key=lambda item: item.family_key):
         specification = _required(catalog.aggregations, selection.family_key, "aggregation")
         v023_input_count = (
-            len(intent.v023_feature_selection.ordered_definition_ids)
-            if intent.v023_feature_selection is not None
-            and specification.execution_mode == "supervised"
-            else len(intent.v023_signal_views)
+            len(factor_selection.ordered_definition_ids)
+            if factor_selection is not None and specification.execution_mode == "supervised"
+            else len(signal_views)
         )
         if (
-            intent.v023_feature_selection is not None
+            factor_selection is not None
             and specification.execution_mode == "deterministic"
-            and not intent.v023_signal_views
+            and not signal_views
         ):
             raise ValueError(
                 "deterministic_signal_view_required: deterministic aggregation "
@@ -488,13 +508,12 @@ def compile_intent(
             )
         input_count = (
             v023_input_count
-            if intent.v023_feature_selection is not None
+            if factor_selection is not None
             else len(ordered_aggregation_inputs)
         )
         accepted_input_count = (
             1 <= input_count <= 256
-            if intent.v023_feature_selection is not None
-            and specification.execution_mode == "supervised"
+            if factor_selection is not None and specification.execution_mode == "supervised"
             else specification.minimum_inputs <= input_count <= specification.maximum_inputs
         )
         if not accepted_input_count:
@@ -539,14 +558,14 @@ def compile_intent(
                     {
                         "version_number": 2,
                         "ordered_feature_keys": list(
-                            intent.v023_feature_selection.ordered_definition_ids
+                            factor_selection.ordered_definition_ids
                         ),
                         "missing_policy": "complete_case_fail_closed",
                         "known_at_policy": (
                             "feature_known_at_not_after_decision_cutoff"
                         ),
                     }
-                    if intent.v023_feature_selection is not None
+                    if factor_selection is not None
                     else {
                         "version_number": 1,
                         "ordered_feature_keys": [
@@ -770,7 +789,7 @@ def _conditional_axes(
 
 
 def _normalized_graph(
-    intent: DraftIntent,
+    intent: CurrentResearchDraftIntent | DraftIntent,
     occurrences: Iterable[FeatureOccurrence],
     nodes: Iterable[CompiledNode],
     instances: Iterable[AggregationInstance],
@@ -783,21 +802,38 @@ def _normalized_graph(
         "resolved_data_binding_fingerprint": intent.resolved_data_binding_fingerprint,
         "frequency": intent.frequency,
         **(
-            {
-                "v023_feature_selection": intent.v023_feature_selection.model_dump(
-                    mode="json"
-                )
-            }
-            if intent.v023_feature_selection is not None
-            else {}
+            {"factor_selection": intent.factor_selection.model_dump(mode="json")}
+            if isinstance(intent, CurrentResearchDraftIntent)
+            else (
+                {
+                    "v023_feature_selection": intent.v023_feature_selection.model_dump(
+                        mode="json"
+                    )
+                }
+                if intent.v023_feature_selection is not None
+                else {}
+            )
         ),
         **(
             {
-                "v023_signal_views": [
-                    item.model_dump(mode="json") for item in intent.v023_signal_views
+                (
+                    "signal_views"
+                    if isinstance(intent, CurrentResearchDraftIntent)
+                    else "v023_signal_views"
+                ): [
+                    item.model_dump(mode="json")
+                    for item in (
+                        intent.signal_views
+                        if isinstance(intent, CurrentResearchDraftIntent)
+                        else intent.v023_signal_views
+                    )
                 ]
             }
-            if intent.v023_signal_views
+            if (
+                intent.signal_views
+                if isinstance(intent, CurrentResearchDraftIntent)
+                else intent.v023_signal_views
+            )
             else {}
         ),
         "occurrences": [item.__dict__ if hasattr(item, "__dict__") else {

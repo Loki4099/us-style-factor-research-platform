@@ -328,8 +328,8 @@ export function GraphWorkspacePage({ view }: { view: GraphWorkspaceView }) {
         saved={savedV023FeatureSelection(graph.snapshot?.intent)}
         disabled={mutationDisabled}
         chinese={chinese}
-        onSave={graph.setV023FeatureSelection}
-        onClear={graph.clearV023FeatureSelection}
+        onSave={graph.setFactorSelection}
+        onClear={graph.clearFactorSelection}
       /> : null}
       <div className="graph-variant-actions graph-page-bulk-actions">
         <button type="button" disabled={mutationDisabled} onClick={() => void graph.selectAllStage(stageNo)}>
@@ -361,7 +361,7 @@ export function GraphWorkspacePage({ view }: { view: GraphWorkspaceView }) {
       onInspect={setInspected}
       />
     </> : null}
-    {view === "aggregation" && data ? <AggregationPanel data={data} selected={aggregations} factorIds={v023FactorIds} signalIds={v023SignalIds} featureSelection={v023Selection} savedSignals={v023Signals} disabled={mutationDisabled} onChange={changeAggregation} onPresetChange={changeAggregationPresets} onTargetChange={changeAggregationTargets} onTrainingChange={changeAggregationTrainingPresets} onSaveSignalViews={graph.setV023SignalViews} onClearSignalViews={graph.clearV023SignalViews} chinese={chinese} /> : null}
+    {view === "aggregation" && data ? <AggregationPanel data={data} selected={aggregations} factorIds={v023FactorIds} signalIds={v023SignalIds} featureSelection={v023Selection} savedSignals={v023Signals} disabled={mutationDisabled} onChange={changeAggregation} onPresetChange={changeAggregationPresets} onTargetChange={changeAggregationTargets} onTrainingChange={changeAggregationTrainingPresets} onSaveSignalViews={graph.setSignalViews} onClearSignalViews={graph.clearSignalViews} chinese={chinese} /> : null}
     {view === "strategy" && data ? <div className="graph-strategy-flow">
       <ReviewPanel
         data={data}
@@ -845,7 +845,7 @@ function v023AssetType(context: Record<string, unknown> | undefined): "stock" | 
 function savedV023FeatureSelection(
   intent: Record<string, unknown> | undefined,
 ): SavedV023FeatureSelection | null {
-  const value = intent?.v023_feature_selection;
+  const value = intent?.factor_selection;
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const candidate = value as Partial<SavedV023FeatureSelection>;
   if (
@@ -861,7 +861,7 @@ function savedV023FeatureSelection(
 function savedV023SignalViews(
   intent: Record<string, unknown> | undefined,
 ): SavedV023SignalView[] {
-  const value = intent?.v023_signal_views;
+  const value = intent?.signal_views;
   if (!Array.isArray(value)) return [];
   return value.flatMap((item) => {
     if (!item || typeof item !== "object" || Array.isArray(item)) return [];

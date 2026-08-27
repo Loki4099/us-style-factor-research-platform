@@ -628,13 +628,16 @@ test.skip("retired v0.21 Workspace route", async () => {
   expect(screen.queryByRole("link", { name: "加工层 1" })).not.toBeInTheDocument();
 });
 
-test("hidden release shows the split v0.22 navigation without creating a Graph Draft", async () => {
+test("retired split workspace returns to the current research entry without creating a Graph Draft", async () => {
   renderRoute("/workspace-v022?lang=zh-CN&frequency=weekly");
 
+  await waitFor(() => expect(screen.getByTestId("current-location")).toHaveTextContent(
+    "/research-context?lang=zh-CN&frequency=weekly",
+  ));
   expect(await screen.findByRole("heading", { name: "v0.22 研究编辑尚未开放" })).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "加工层 1" })).toHaveAttribute("href", expect.stringContaining("/workspace-v022/processing-1"));
-  expect(screen.getByRole("link", { name: "加工层 2" })).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "加工层 3" })).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "加工层 1" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "加工层 2" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "加工层 3" })).not.toBeInTheDocument();
   expect(screen.getByRole("link", { name: "聚合层" })).toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "检查并编译" })).not.toBeInTheDocument();
   expect(screen.queryByText("三层加工工作台")).not.toBeInTheDocument();
@@ -852,22 +855,32 @@ test("experiment index lists persisted v0.22 Suites without querying the v0.21 o
   ))).toBe(false);
 });
 
-test.each([
-  ["/research-review?lang=zh-CN&frequency=weekly", "/strategy-configuration?lang=zh-CN&frequency=weekly#configuration-review"],
-  ["/workspace-v022/review?lang=zh-CN&frequency=weekly&contract=v0.22", "/workspace-v022/strategy?lang=zh-CN&frequency=weekly&contract=v0.22#configuration-review"],
-])("legacy review route %s redirects inside the same Graph workflow", async (source, target) => {
+test("the current review alias redirects inside the current Graph workflow", async () => {
   releaseControlFixture = {
     ...hiddenReleaseControl,
     state: "explicit_eligible",
     transition_sequence: 2,
     v022_explicit_creation_allowed: true,
   };
-  renderRoute(source);
+  renderRoute("/research-review?lang=zh-CN&frequency=weekly");
 
-  await waitFor(() => expect(screen.getByTestId("current-location")).toHaveTextContent(target));
+  await waitFor(() => expect(screen.getByTestId("current-location")).toHaveTextContent(
+    "/strategy-configuration?lang=zh-CN&frequency=weekly#configuration-review",
+  ));
   await waitFor(() => expect(vi.mocked(globalThis.fetch).mock.calls.filter(([input, init]) => (
     String(input).endsWith("/api/v2/workspace/graph-drafts") && init?.method === "POST"
   ))).toHaveLength(1));
+});
+
+test("the retired split review route returns to the current research entry without creating a Draft", async () => {
+  renderRoute("/workspace-v022/review?lang=zh-CN&frequency=weekly&contract=v0.22");
+
+  await waitFor(() => expect(screen.getByTestId("current-location")).toHaveTextContent(
+    "/research-context?lang=zh-CN&frequency=weekly&contract=v0.22",
+  ));
+  expect(vi.mocked(globalThis.fetch).mock.calls.filter(([input, init]) => (
+    String(input).endsWith("/api/v2/workspace/graph-drafts") && init?.method === "POST"
+  ))).toHaveLength(0);
 });
 
 test.skip("superseded split-contract release failure presentation", async () => {

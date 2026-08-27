@@ -4,8 +4,8 @@
   "system_version": "0.23.0",
   "display_version": "v0.23",
   "api_contract_version": "v2",
-  "workspace_compatibility_epoch": "v0.23-research-workspace-6",
-  "database_baseline_identity": "alembic-20260827-167-v023-factor-calc",
+  "workspace_compatibility_epoch": "v0.23-research-workspace-7",
+  "database_baseline_identity": "alembic-20260827-168-current-intent",
   "runtime_catalog": {
     "catalog_version": "0.22.21",
     "manifest_path": "v0.23/catalogs/current/releases/catalog_release.current-v0.23.0.json",

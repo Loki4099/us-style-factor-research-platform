@@ -422,9 +422,6 @@ function snapshot(
           : {}),
       },
       defense_keys: [selectedDefense],
-      explicit_features: selected
-        ? [{ feature_key: "return_continuation__w120", stage_no: 3 }]
-        : [],
     },
     asset_context: {
       asset_context_key: "us_style_rotation_4_etf_sample_v1",
@@ -554,11 +551,11 @@ test("a clean browser creates a disposable version-scoped Draft", async () => {
   expect(api.graphDraftByKey).not.toHaveBeenCalled();
   expect(api.createGraphDraft).toHaveBeenCalledWith(expect.objectContaining({
     idempotencyKey: expect.any(String),
-    draftKey: expect.stringMatching(/^browser_v0_23-research-workspace-6_/),
+    draftKey: expect.stringMatching(/^browser_v0_23-research-workspace-7_/),
   }));
   expect(JSON.parse(window.localStorage.getItem("style-rotation-v022-graph-draft") ?? "{}"))
     .toMatchObject({
-      workspaceEpoch: "v0.23-research-workspace-6",
+      workspaceEpoch: "v0.23-research-workspace-7",
       graphDraftId: "11111111-1111-4111-8111-111111111111",
     });
 });
@@ -685,7 +682,7 @@ test("a clean browser restores the current compile from the server", async () =>
     selection_fingerprint: restored.derived_view.selection_fingerprint,
   };
   window.localStorage.setItem("style-rotation-v022-graph-draft", JSON.stringify({
-    workspaceEpoch: "v0.23-research-workspace-6",
+    workspaceEpoch: "v0.23-research-workspace-7",
     graphDraftId: restored.graph_draft_id,
     createIdempotencyKey: crypto.randomUUID(),
   }));
