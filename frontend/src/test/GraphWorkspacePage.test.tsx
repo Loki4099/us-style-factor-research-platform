@@ -521,7 +521,7 @@ beforeEach(async () => {
   vi.spyOn(api, "graphSuiteRuntimeReadiness").mockResolvedValue({
     context: { api_version: "v2", system_version: "0.22.0", read_only: false },
     quality: { state: "ok", codes: [] },
-    contract_version: "v0.22.0",
+    contract_version: "v0.23.0",
     ready: true,
     state: "ready",
     worker_key: "test-suite-worker",
@@ -551,11 +551,11 @@ test("a clean browser creates a disposable version-scoped Draft", async () => {
   expect(api.graphDraftByKey).not.toHaveBeenCalled();
   expect(api.createGraphDraft).toHaveBeenCalledWith(expect.objectContaining({
     idempotencyKey: expect.any(String),
-    draftKey: expect.stringMatching(/^browser_v0_23-research-workspace-7_/),
+    draftKey: expect.stringMatching(/^browser_v0_23-current-runtime-1_/),
   }));
   expect(JSON.parse(window.localStorage.getItem("style-rotation-current-graph-draft") ?? "{}"))
     .toMatchObject({
-      workspaceEpoch: "v0.23-research-workspace-7",
+      workspaceEpoch: "v0.23-current-runtime-1",
       graphDraftId: "11111111-1111-4111-8111-111111111111",
     });
 });
@@ -682,7 +682,7 @@ test("a clean browser restores the current compile from the server", async () =>
     selection_fingerprint: restored.derived_view.selection_fingerprint,
   };
   window.localStorage.setItem("style-rotation-current-graph-draft", JSON.stringify({
-    workspaceEpoch: "v0.23-research-workspace-7",
+    workspaceEpoch: "v0.23-current-runtime-1",
     graphDraftId: restored.graph_draft_id,
     createIdempotencyKey: crypto.randomUUID(),
   }));
@@ -712,7 +712,7 @@ function universeAssetCatalog(): AssetCatalogResponse {
     instrumentType: string,
     categoryKey: string,
     selectable = true,
-    v022CandidateSelectable = selectable,
+    researchCandidateSelectable = selectable,
   ): AssetCatalogResponse["items"][number] => ({
     security_id: securityId,
     asset_id: securityId,
@@ -734,16 +734,16 @@ function universeAssetCatalog(): AssetCatalogResponse {
     missing_requirements: [],
     canonical_data_available: true,
     selectable,
-    v022_candidate_selectable: v022CandidateSelectable,
-    v022_candidate_reason_codes: v022CandidateSelectable
+    research_candidate_selectable: researchCandidateSelectable,
+    research_candidate_reason_codes: researchCandidateSelectable
       ? []
       : ["outside_frozen_candidate_dataset"],
-    v022_candidate_dataset_key: v022CandidateSelectable
+    research_candidate_dataset_key: researchCandidateSelectable
       ? (categoryKey === "stocks"
         ? "us_sp500_historical_daily_free_research_v1"
         : "us_etf_daily_market_canonical")
       : null,
-    v022_candidate_dataset_version: v022CandidateSelectable ? 1 : null,
+    research_candidate_dataset_version: researchCandidateSelectable ? 1 : null,
     data_inputs: [],
   });
   const items = [
@@ -1364,7 +1364,7 @@ test("a successful compile navigates directly to experiment confirmation", async
     .mockResolvedValue({
       context: { api_version: "v2", system_version: "0.22.0", read_only: false },
       quality: { state: "ok", codes: [] },
-      contract_version: "v0.22.0",
+      contract_version: "v0.23.0",
       suite_launch_batch_id: "99999999-9999-4999-8999-999999999999",
       source_graph_draft_id: "11111111-1111-4111-8111-111111111111",
       source_graph_draft_revision: 2,
@@ -1430,7 +1430,7 @@ test("experiment launch cannot create a Suite while the runtime is unavailable",
   vi.mocked(api.graphSuiteRuntimeReadiness).mockResolvedValue({
     context: { api_version: "v2", system_version: "0.22.0", read_only: false },
     quality: { state: "warning", codes: ["suite_worker.unavailable"] },
-    contract_version: "v0.22.0",
+    contract_version: "v0.23.0",
     ready: false,
     state: "unavailable",
     worker_key: null,

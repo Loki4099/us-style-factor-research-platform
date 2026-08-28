@@ -7,6 +7,7 @@ from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.data.etf.acquisition import (
     CapturedRaw,
     CapturingYFinanceAdapter,
+    DirectYahooChartAdapter,
 )
 from style_rotation.data.providers.snapshots import (
     FredCsvSnapshotAdapter,
@@ -25,7 +26,12 @@ class YahooDailySeriesProvider:
 
     def __init__(
         self,
-        adapter: YahooYFinanceSnapshotAdapter | CapturingYFinanceAdapter | None = None,
+        adapter: (
+            YahooYFinanceSnapshotAdapter
+            | CapturingYFinanceAdapter
+            | DirectYahooChartAdapter
+            | None
+        ) = None,
     ) -> None:
         # Daily revisions publish the actually installed wrapper version in the
         # provider contract. The historical exact20 WP1 adapter keeps its strict

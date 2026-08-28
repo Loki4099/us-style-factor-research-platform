@@ -4,7 +4,7 @@ import json
 import uuid
 from dataclasses import dataclass
 from datetime import date, datetime
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 from sqlalchemy import Engine, text
 from sqlalchemy.engine import Connection, RowMapping
@@ -21,6 +21,7 @@ class ProductInputSnapshotSpec:
     created_by: str
     dataset_channel_activation_id: uuid.UUID | None = None
     dataset_channel_activation_artifact_id: uuid.UUID | None = None
+    input_purpose: Literal["prospective_oos", "bootstrap_research"] = "prospective_oos"
 
     def __post_init__(self) -> None:
         if not self.created_by.strip():
@@ -68,7 +69,7 @@ class ProductInputSnapshotService:
                     {"gate": spec.dataset_gate_assessment_id},
                 ).scalars()
             )
-        _validate_source(source)
+        _validate_source(source, input_purpose=spec.input_purpose)
         with self._engine.connect() as connection:
             members = _load_members(connection, source)
         if not members:
@@ -83,6 +84,7 @@ class ProductInputSnapshotService:
         member_set_fingerprint = sha256_hexdigest(member_documents)
         document: dict[str, object] = {
             "contract_version": "v0.22.product_input_snapshot.v1",
+            "input_purpose": spec.input_purpose,
             "product_enrollment_id": str(spec.product_enrollment_id),
             "execution_version_id": str(source["execution_version_id"]),
             "decision_session_id": str(spec.decision_session_id),
@@ -348,7 +350,11 @@ def _load_source(connection: Connection, spec: ProductInputSnapshotSpec) -> RowM
     return row
 
 
-def _validate_source(row: RowMapping | dict[str, Any]) -> None:
+def _validate_source(
+    row: RowMapping | dict[str, Any],
+    *,
+    input_purpose: Literal["prospective_oos", "bootstrap_research"] = "prospective_oos",
+) -> None:
     if any(
         row[key] != "published"
         for key in (
@@ -375,7 +381,13 @@ def _validate_source(row: RowMapping | dict[str, Any]) -> None:
         )
     ):
         raise ValueError("Product disclosure does not authorize exact offline future inputs")
-    if row["ordinal"] < row["first_ordinal"] or row["lifecycle"] != "active":
+    eligible_ordinal = row["ordinal"] >= row["first_ordinal"]
+    bootstrap_ordinal = row["ordinal"] == row["first_ordinal"] - 1
+    if (
+        row["lifecycle"] != "active"
+        or (input_purpose == "prospective_oos" and not eligible_ordinal)
+        or (input_purpose == "bootstrap_research" and not bootstrap_ordinal)
+    ):
         raise ValueError("Product Input Snapshot Session is not active and eligible")
     if row["product_eligibility"] == "ineligible" or row["blocker_count"] != 0:
         raise ValueError("Dataset Gate makes this Product input ineligible")
@@ -418,7 +430,8 @@ def _load_members(connection: Connection, source: RowMapping) -> tuple[RowMappin
                 )
                 SELECT member.ordinal,member.universe_snapshot_id,member.security_id,
                        security.legacy_asset_id,security.security_key,
-                       count(DISTINCT bar.session_date) AS observed_session_count,
+                       COALESCE(coverage.observed_session_count,0)
+                         AS observed_session_count,
                        EXISTS (
                          SELECT 1 FROM data.v022_dataset_gate_uniform_exclusion exclusion
                           WHERE exclusion.dataset_gate_assessment_id=:gate
@@ -436,13 +449,33 @@ def _load_members(connection: Connection, source: RowMapping) -> tuple[RowMappin
                   JOIN catalog.universe_snapshot_member member
                     ON member.universe_snapshot_id=exact_snapshot.universe_snapshot_id
                   JOIN catalog.security security ON security.security_id=member.security_id
-                  LEFT JOIN data.daily_bar bar
-                    ON bar.dataset_publication_id=:dataset
-                   AND bar.asset_id=security.legacy_asset_id
-                   AND bar.session_date BETWEEN :input_start AND :input_end
+                  LEFT JOIN LATERAL (
+                    SELECT count(DISTINCT observed.session_date)
+                             AS observed_session_count
+                      FROM (
+                        SELECT direct.session_date
+                          FROM data.daily_bar direct
+                         WHERE direct.dataset_publication_id=:dataset
+                           AND direct.asset_id=security.legacy_asset_id
+                           AND direct.session_date BETWEEN :input_start AND :input_end
+                        UNION ALL
+                        SELECT base.session_date
+                          FROM data.v023_dataset_overlay_binding binding
+                          JOIN data.daily_bar base
+                            ON base.dataset_publication_id=
+                               binding.base_dataset_publication_id
+                           AND base.asset_id=security.legacy_asset_id
+                           AND base.session_date BETWEEN :input_start AND :input_end
+                         WHERE binding.overlay_dataset_publication_id=:dataset
+                           AND NOT EXISTS (
+                             SELECT 1 FROM data.daily_bar replacement
+                              WHERE replacement.dataset_publication_id=:dataset
+                                AND replacement.asset_id=base.asset_id
+                                AND replacement.session_date=base.session_date
+                           )
+                      ) observed
+                  ) coverage ON true
                  WHERE security.legacy_asset_id IS NOT NULL
-                 GROUP BY member.ordinal,member.universe_snapshot_id,member.security_id,
-                          security.legacy_asset_id,security.security_key
                  ORDER BY member.ordinal
                 """
             ),

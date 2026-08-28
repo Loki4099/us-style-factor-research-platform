@@ -8,7 +8,6 @@ param(
 $ErrorActionPreference = "Stop"
 $env:PYTHONHOME = $null
 $env:STYLE_ROTATION_ENVIRONMENT = "local"
-$env:STYLE_ROTATION_LOCAL_DEVELOPMENT_ENABLED = "true"
 $workspace = Split-Path -Parent $PSScriptRoot
 $runtimeDirectory = if ($env:LOCALAPPDATA) {
     Join-Path $env:LOCALAPPDATA "style-rotation\current-services"
@@ -16,6 +15,7 @@ $runtimeDirectory = if ($env:LOCALAPPDATA) {
     Join-Path $workspace ".codex_work\current-services"
 }
 $env:STYLE_ROTATION_WORKER_HEARTBEAT_PATH = Join-Path $runtimeDirectory "suite-worker.json"
+$env:STYLE_ROTATION_PRODUCT_WORKER_HEARTBEAT_PATH = Join-Path $runtimeDirectory "product-worker.json"
 $stdoutLog = Join-Path $runtimeDirectory ("{0}.stdout.log" -f $Service)
 $stderrLog = Join-Path $runtimeDirectory ("{0}.stderr.log" -f $Service)
 $exitRecord = Join-Path $runtimeDirectory ("{0}.exit.json" -f $Service)
@@ -31,10 +31,7 @@ $pythonCandidates = @(
 )
 if ($pythonCandidates.Count -eq 0) { throw "No current Python runtime was found" }
 $python = $pythonCandidates[0]
-$runtimeIdentity = (& $python -c "from style_rotation.runtime.runtime_contract import INTERMEDIATE_NUMERIC_ENCODING_VERSION as e; from style_rotation.runtime.suite_runtime_commands import SUITE_RUNTIME_EXECUTOR_VERSION as s; from style_rotation.runtime.suite_runtime_planner import PROCESSING_RUNTIME_EXECUTOR_VERSION as p, RUNTIME_CATALOG_VERSION as c; print(f'current-suite-worker-local|suite={s}|processing={p}|catalog={c}|encoding={e}')").Trim()
-if ($LASTEXITCODE -ne 0 -or -not $runtimeIdentity) {
-    throw "Unable to resolve the current runtime identity"
-}
+$suiteWorkerKey = "current-suite-worker-local"
 
 New-Item -ItemType Directory -Path $runtimeDirectory -Force | Out-Null
 $arguments = switch ($Service) {
@@ -44,7 +41,7 @@ $arguments = switch ($Service) {
     "suite-worker" {
         @(
         "-m", "style_rotation.cli.suite_worker",
-        "--worker-id", $runtimeIdentity,
+        "--worker-id", $suiteWorkerKey,
         "--forever", "--poll-seconds", [string]$PollSeconds
         )
     }

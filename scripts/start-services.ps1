@@ -2,8 +2,9 @@ param(
     [double]$PollSeconds = 1.0,
     [int]$HealthTimeoutSeconds = 180,
     [switch]$SkipFrontendBuild,
-    [switch]$EnableProductWorker,
-    [switch]$EnableResearchGC
+    [switch]$DisableProductWorker,
+    [switch]$EnableResearchGC,
+    [switch]$DisableResearchGC
 )
 
 $ErrorActionPreference = "Stop"
@@ -19,6 +20,10 @@ $powershell = (Get-Command powershell.exe -ErrorAction Stop).Source
 
 if ($PollSeconds -le 0) { throw "PollSeconds must be positive" }
 if ($HealthTimeoutSeconds -lt 10) { throw "HealthTimeoutSeconds must be at least 10" }
+if ($EnableResearchGC -and $DisableResearchGC) {
+    throw "EnableResearchGC and DisableResearchGC cannot be used together"
+}
+$researchGCEnabled = -not $DisableResearchGC
 
 $pythonCandidates = @(
     @(
@@ -58,7 +63,8 @@ try {
 $runtimeAttestation | Add-Member -NotePropertyName source_fingerprint `
     -NotePropertyValue $sourceFingerprint
 $runtimeAttestationJson = $runtimeAttestation | ConvertTo-Json -Compress
-$expectedSuiteWorkerKey = "current-suite-worker-local|suite=$($runtimeAttestation.suite_runtime)|processing=$($runtimeAttestation.processing_runtime)|catalog=$($runtimeAttestation.catalog_version)|encoding=$($runtimeAttestation.encoding_version)"
+$expectedSuiteWorkerKey = "current-suite-worker-local"
+$expectedProductWorkerKey = "current-product-worker-local"
 
 if (-not $SkipFrontendBuild) {
     $pnpmCandidates = @(
@@ -74,6 +80,8 @@ if (-not $SkipFrontendBuild) {
 
 & $python -m alembic upgrade head
 if ($LASTEXITCODE -ne 0) { throw "Database migration failed" }
+& $python (Join-Path $PSScriptRoot "publish_current_runtime_catalog.py")
+if ($LASTEXITCODE -ne 0) { throw "Current runtime catalog publication failed" }
 New-Item -ItemType Directory -Path $runtimeDirectory -Force | Out-Null
 
 function Test-RecordedProcess {
@@ -124,6 +132,7 @@ function Save-ServiceState {
 }
 
 $records = @{}
+$newServiceNames = @()
 $stateAttestationMatches = $false
 if (Test-Path -LiteralPath $stateFile) {
     try {
@@ -161,11 +170,7 @@ if (-not $records.ContainsKey("api") -and $stateAttestationMatches) {
     } catch { }
 }
 
-if (-not $EnableProductWorker -and $records.ContainsKey("product-worker")) {
-    throw "A Product worker is already running; stop current services before starting this profile"
-}
-
-if (-not $EnableResearchGC -and $records.ContainsKey("gc-worker")) {
+if (-not $researchGCEnabled -and $records.ContainsKey("gc-worker")) {
     $gcRecord = $records["gc-worker"]
     if (Test-RecordedProcess $gcRecord) {
         Stop-Process -Id ([int]$gcRecord.pid) -Force
@@ -180,8 +185,8 @@ $requiredServices = @(
     "processing-diagnostic-worker",
     "daily-refresh-worker"
 )
-if ($EnableResearchGC) { $requiredServices += "gc-worker" }
-if ($EnableProductWorker) { $requiredServices += "product-worker" }
+if ($researchGCEnabled) { $requiredServices += "gc-worker" }
+if (-not $DisableProductWorker) { $requiredServices += "product-worker" }
 
 # Fail immediately when another application owns the API port.  Without this
 # check the generic readiness loop waits for its full timeout while polling the
@@ -220,6 +225,7 @@ foreach ($name in $requiredServices) {
             pid = [int]$process.Id
             started_at = (Get-Date).ToUniversalTime().ToString("o")
         }
+        $newServiceNames += $name
     }
 }
 
@@ -230,7 +236,12 @@ do {
     try {
         $health = Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/v2/health" -TimeoutSec 5
         $readiness = Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/v2/workspace/graph-suite-runtime/readiness" -TimeoutSec 5
-        $releaseControl = Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/v2/release-control" -TimeoutSec 5
+        $productReadiness = if ($DisableProductWorker) {
+            $null
+        } else {
+            Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/v2/current/products/runtime/readiness" -TimeoutSec 5
+        }
+        $runtimeStatus = Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/v2/runtime-status" -TimeoutSec 5
         if (-not (Test-RecordedProcess $records["api"])) {
             Set-ApiRecordFromListener | Out-Null
         }
@@ -243,14 +254,34 @@ do {
             $health.quality.state -eq "ok" -and
             $readiness.ready -eq $true -and
             $readiness.worker_key -eq $expectedSuiteWorkerKey -and
-            $releaseControl.v022_explicit_creation_allowed -eq $true -and
+            ($DisableProductWorker -or (
+                $productReadiness.ready -eq $true -and
+                $productReadiness.worker_key -eq $expectedProductWorkerKey
+            )) -and
+            $runtimeStatus.mode -eq "active" -and
+            $runtimeStatus.research_editing_allowed -eq $true -and
             $servicesAlive
         ) { break }
     } catch { }
     Start-Sleep -Milliseconds 500
 } while ((Get-Date) -lt $deadline)
 
-if ((Get-Date) -ge $deadline) { throw "A required v0.22 API or worker service did not become ready" }
+if ((Get-Date) -ge $deadline) {
+    foreach ($name in $newServiceNames) {
+        if (-not $records.ContainsKey($name)) { continue }
+        $record = $records[$name]
+        if (Test-RecordedProcess $record) {
+            & taskkill.exe /PID ([int]$record.pid) /T /F | Out-Null
+        }
+        $records.Remove($name)
+    }
+    if ($records.Count -gt 0) {
+        Save-ServiceState
+    } elseif (Test-Path -LiteralPath $stateFile) {
+        Remove-Item -LiteralPath $stateFile
+    }
+    throw "A required current v0.23 API or worker service did not become ready"
+}
 Save-ServiceState
-Write-Output "v0.22 local services are ready at http://127.0.0.1:8000"
+Write-Output "Current v0.23 local services are ready at http://127.0.0.1:8000"
 Write-Output "Runtime attestation: $runtimeAttestationJson"

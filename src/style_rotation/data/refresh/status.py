@@ -13,7 +13,10 @@ def daily_refresh_status(engine: Engine) -> dict[str, object]:
                 text(
                     "SELECT run.data_refresh_run_id,scope.dataset_key,run.target_session,"
                     "run.refresh_mode,run.generation_ordinal,run.status,run.requested_at,"
-                    "run.published_at,run.first_root_cause_code,run.first_root_cause_message "
+                    "run.published_at,run.first_root_cause_code,run.first_root_cause_message,"
+                    "CASE WHEN run.status='failed' THEN run.requested_at + "
+                    "make_interval(secs=>LEAST(21600,900*power(2,"
+                    "run.generation_ordinal-1))) END AS next_retry_at "
                     "FROM ops.v023_data_refresh_run run JOIN "
                     "data.v023_refresh_scope_snapshot scope "
                     "ON scope.refresh_scope_snapshot_id=run.refresh_scope_snapshot_id "

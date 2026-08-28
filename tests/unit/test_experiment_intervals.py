@@ -84,3 +84,21 @@ def test_trailing_year_resolution_handles_leap_day() -> None:
         template_key="trailing_1_year", path_dates=dates, as_of_date=date(2024, 2, 29)
     )
     assert interval.requested_start == date(2023, 2, 28)
+
+
+def test_trailing_four_year_window_uses_calendar_years_and_next_session() -> None:
+    dates = (
+        date(2022, 8, 24),
+        date(2022, 8, 26),
+        date(2026, 8, 25),
+    )
+
+    interval = resolve_interval(
+        template_key="trailing_4_years",
+        path_dates=dates,
+        as_of_date=date(2026, 8, 25),
+    )
+
+    assert interval.requested_start == date(2022, 8, 25)
+    assert interval.resolved_start == date(2022, 8, 26)
+    assert interval.normalization_nav_date == date(2022, 8, 24)

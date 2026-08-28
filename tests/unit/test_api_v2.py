@@ -128,10 +128,10 @@ class FakeArtifactReader:
             "missing_requirements": ["pit_master_data"],
             "canonical_data_available": True,
             "selectable": True,
-            "v022_candidate_selectable": True,
-            "v022_candidate_reason_codes": [],
-            "v022_candidate_dataset_key": "us_sp500_historical_daily_free_research_v1",
-            "v022_candidate_dataset_version": 4,
+            "research_candidate_selectable": True,
+            "research_candidate_reason_codes": [],
+            "research_candidate_dataset_key": "us_sp500_historical_daily_free_research_v1",
+            "research_candidate_dataset_version": 4,
         }
         matches = category in (None, "stocks") and (
             search is None or search.casefold() in "aapl apple appl technology"
@@ -1218,6 +1218,7 @@ class FakeSuiteLaunchBatches:
     def __init__(self) -> None:
         self.request: SuiteLaunchBatchRequest | None = None
         self.batch_id = uuid.uuid4()
+        self.rerun_request: tuple[uuid.UUID, str, uuid.UUID] | None = None
 
     def submit(self, request: SuiteLaunchBatchRequest) -> dict[str, Any]:
         self.request = request
@@ -1226,6 +1227,18 @@ class FakeSuiteLaunchBatches:
     def status(self, suite_launch_batch_id: uuid.UUID) -> dict[str, Any]:
         assert suite_launch_batch_id == self.batch_id
         return self._document(reused=True)
+
+    def rerun_terminal(
+        self,
+        suite_launch_batch_id: uuid.UUID,
+        *,
+        actor_key: str,
+        idempotency_key: uuid.UUID,
+    ) -> dict[str, Any]:
+        assert suite_launch_batch_id == self.batch_id
+        self.rerun_request = (suite_launch_batch_id, actor_key, idempotency_key)
+        self.batch_id = uuid.uuid4()
+        return self._document(reused=False)
 
     def _document(self, *, reused: bool) -> dict[str, Any]:
         assert self.request is not None
@@ -1294,6 +1307,16 @@ def test_graph_suite_launch_batch_submits_both_frequencies_and_is_readable() -> 
     )
     assert replay.status_code == 200
     assert replay.json()["reused"] is True
+
+    failed_batch_id = batches.batch_id
+    rerun_key = uuid.uuid4()
+    rerun = client.post(
+        f"/api/v2/workspace/graph-suite-launch-batches/{failed_batch_id}/rerun",
+        json={"actor_key": "local", "idempotency_key": str(rerun_key)},
+    )
+    assert rerun.status_code == 200
+    assert rerun.json()["suite_launch_batch_id"] == str(batches.batch_id)
+    assert batches.rerun_request == (failed_batch_id, "local", rerun_key)
 
 
 def test_promotion_qualification_response_includes_predictive_evidence_ids() -> None:
@@ -1388,6 +1411,8 @@ def test_health_capabilities_and_openapi_expose_only_controlled_commands() -> No
             "/api/v2/workspace/graph-drafts/{graph_draft_id}/reset",
             "/api/v2/workspace/graph-suites",
             "/api/v2/workspace/graph-suite-launch-batches",
+            "/api/v2/workspace/graph-suite-launch-batches/"
+            "{suite_launch_batch_id}/rerun",
             "/api/v2/current/feature-packs/compile-preview",
             "/api/v2/current/factor-selections/closure-preview",
             "/api/v2/current/signal-views/compile-preview",
@@ -1625,8 +1650,8 @@ def test_asset_catalog_search_series_and_canonical_csv_download() -> None:
     assert payload["items"][0]["symbol"] == "AAPL"
     assert payload["items"][0]["aliases"] == ["Apple", "APPL"]
     assert payload["items"][0]["canonical_data_available"] is True
-    assert payload["items"][0]["v022_candidate_selectable"] is True
-    assert payload["items"][0]["v022_candidate_dataset_version"] == 4
+    assert payload["items"][0]["research_candidate_selectable"] is True
+    assert payload["items"][0]["research_candidate_dataset_version"] == 4
     security_id = payload["items"][0]["security_id"]
 
     series = client.get(f"/api/v2/catalog/assets/{security_id}/series")
@@ -1959,7 +1984,12 @@ def test_controlled_compare_and_decision_explorer_are_explicit_read_only_views()
 
 
 def test_committed_openapi_contract_matches_application() -> None:
-    contract_path = Path(__file__).parents[2] / "v0.2" / "openapi.v2.json"
+    contract_path = (
+        Path(__file__).parents[2]
+        / "v0.23"
+        / "contracts"
+        / "openapi.current.json"
+    )
     committed = json.loads(contract_path.read_text(encoding="utf-8"))
     generated = create_app(FakeArtifactReader()).openapi()
     assert committed == generated

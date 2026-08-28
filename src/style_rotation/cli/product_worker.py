@@ -4,9 +4,11 @@ import argparse
 import json
 import sys
 import time
+from collections.abc import Callable
 from contextlib import suppress
 from dataclasses import asdict
 from datetime import UTC, datetime
+from threading import Event, Thread
 
 from style_rotation.config.settings import get_settings
 from style_rotation.persistence.session import create_postgres_engine
@@ -15,6 +17,46 @@ from style_rotation.runtime.product_decision_worker import (
     ProductDecisionWorkerOutcome,
 )
 from style_rotation.runtime.product_input_refresh import ProductInputRefreshService
+from style_rotation.runtime.product_recommendation_worker import (
+    ProductRecommendationWorker,
+    ProductRecommendationWorkerOutcome,
+)
+from style_rotation.runtime.suite_worker_readiness import (
+    LocalSuiteWorkerHeartbeat,
+    default_product_heartbeat_path,
+)
+
+_HEARTBEAT_REFRESH_SECONDS = 2.0
+
+
+def _with_heartbeat[T](
+    operation: Callable[[], T],
+    heartbeat: LocalSuiteWorkerHeartbeat,
+    *,
+    worker_key: str,
+) -> T:
+    stop = Event()
+    errors: list[Exception] = []
+
+    def refresh() -> None:
+        while not stop.wait(_HEARTBEAT_REFRESH_SECONDS):
+            try:
+                heartbeat.write(worker_key=worker_key, state="working")
+            except Exception as error:  # pragma: no cover - platform I/O failure
+                errors.append(error)
+                return
+
+    heartbeat.write(worker_key=worker_key, state="working")
+    thread = Thread(target=refresh, name=f"{worker_key}-heartbeat", daemon=True)
+    thread.start()
+    try:
+        result = operation()
+    finally:
+        stop.set()
+        thread.join()
+    if errors:
+        raise RuntimeError("Current Product worker heartbeat refresh failed") from errors[0]
+    return result
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -46,6 +88,13 @@ def _run_cycle(
     return len(prepared), worker.run_once(observed_at=observed_at)
 
 
+def _run_recommendation_cycle(
+    worker: ProductRecommendationWorker, *, observed_at: datetime
+) -> tuple[int, ProductRecommendationWorkerOutcome]:
+    queued = worker.enqueue_due(observed_at=observed_at)
+    return queued, worker.run_once(observed_at=observed_at)
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.max_items < 1:
@@ -62,23 +111,56 @@ def main(argv: list[str] | None = None) -> int:
         worker_key=args.worker_id,
     )
     inputs = ProductInputRefreshService(engine)
+    recommendations = ProductRecommendationWorker(
+        engine,
+        payload_directory=settings.v022_payload_directory,
+        worker_key=f"{args.worker_id}:recommendation",
+    )
     input_actor_key = args.input_actor_key or f"{args.worker_id}:input-refresh"
+    heartbeat = LocalSuiteWorkerHeartbeat(default_product_heartbeat_path())
     outcomes: list[dict[str, object]] = []
+    stopped_cleanly = False
     try:
+        heartbeat.write(worker_key=args.worker_id, state="ready")
         if args.forever:
             with suppress(KeyboardInterrupt):
                 while True:
-                    prepared_count, outcome = _run_cycle(
-                        worker,
-                        inputs,
-                        observed_at=datetime.now(UTC),
-                        actor_key=input_actor_key,
-                        refresh_limit=args.input_refresh_limit,
+                    prepared_count, outcome, queued_count, recommendation_outcome = (
+                        _with_heartbeat(
+                            lambda: (
+                                *_run_cycle(
+                                    worker,
+                                    inputs,
+                                    observed_at=datetime.now(UTC),
+                                    actor_key=input_actor_key,
+                                    refresh_limit=args.input_refresh_limit,
+                                ),
+                                *_run_recommendation_cycle(
+                                    recommendations,
+                                    observed_at=datetime.now(UTC),
+                                ),
+                            ),
+                            heartbeat,
+                            worker_key=args.worker_id,
+                        )
                     )
+                    heartbeat.write(worker_key=args.worker_id, state="ready")
                     if prepared_count:
                         print(
                             json.dumps(
                                 {"status": "inputs_prepared", "count": prepared_count}
+                            ),
+                            flush=True,
+                        )
+                    if queued_count or recommendation_outcome.status != "idle":
+                        print(
+                            json.dumps(
+                                {
+                                    "status": "recommendation_cycle",
+                                    "queued": queued_count,
+                                    "outcome": asdict(recommendation_outcome),
+                                },
+                                default=str,
                             ),
                             flush=True,
                         )
@@ -88,19 +170,50 @@ def main(argv: list[str] | None = None) -> int:
                         time.sleep(args.poll_seconds)
                         continue
                     print(json.dumps(asdict(outcome), default=str), flush=True)
+            stopped_cleanly = True
             return 0
         for _ in range(args.max_items):
-            _prepared_count, outcome = _run_cycle(
-                worker,
-                inputs,
-                observed_at=datetime.now(UTC),
-                actor_key=input_actor_key,
-                refresh_limit=args.input_refresh_limit,
+            _prepared_count, outcome, _queued_count, recommendation_outcome = (
+                _with_heartbeat(
+                    lambda: (
+                        *_run_cycle(
+                            worker,
+                            inputs,
+                            observed_at=datetime.now(UTC),
+                            actor_key=input_actor_key,
+                            refresh_limit=args.input_refresh_limit,
+                        ),
+                        *_run_recommendation_cycle(
+                            recommendations,
+                            observed_at=datetime.now(UTC),
+                        ),
+                    ),
+                    heartbeat,
+                    worker_key=args.worker_id,
+                )
             )
+            heartbeat.write(worker_key=args.worker_id, state="ready")
             outcomes.append(asdict(outcome))
-            if outcome.status == "idle":
+            if recommendation_outcome.status != "idle":
+                outcomes.append(
+                    {
+                        "status": "recommendation_cycle",
+                        **asdict(recommendation_outcome),
+                    }
+                )
+            if outcome.status == "idle" and recommendation_outcome.status == "idle":
                 break
+        stopped_cleanly = True
+    except Exception as error:
+        heartbeat.write(
+            worker_key=args.worker_id,
+            state="error",
+            error_summary=f"{type(error).__name__}: {error}",
+        )
+        raise
     finally:
+        if stopped_cleanly:
+            heartbeat.write(worker_key=args.worker_id, state="stopped")
         engine.dispose()
     print(json.dumps(outcomes, indent=2, default=str))
     return 0

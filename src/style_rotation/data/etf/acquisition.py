@@ -4,6 +4,7 @@ import hashlib
 import importlib.metadata
 import json
 import os
+import tempfile
 import threading
 import time
 from collections.abc import Callable
@@ -12,9 +13,11 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, Literal, Protocol
+from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
 import yfinance as yf
+import yfinance.cache as yf_cache  # type: ignore[import-untyped]
 from curl_cffi.requests import Response, Session
 from curl_cffi.requests.session import HttpMethod
 
@@ -71,6 +74,16 @@ class CapturingYFinanceAdapter:
         required_wrapper_version: str | None = WRAPPER_VERSION,
     ) -> None:
         self.timeout_seconds = timeout_seconds
+        cache_root = Path(
+            os.environ.get(
+                "MIGRATORY_BIRD_YFINANCE_CACHE",
+                str(Path(tempfile.gettempdir()) / "migratory-bird-yfinance-cache"),
+            )
+        ).resolve()
+        cache_root.mkdir(parents=True, exist_ok=True)
+        # yfinance otherwise chooses a user cache that can resolve into an
+        # inaccessible OneDrive/Windows path in the service process.
+        yf_cache.set_cache_location(str(cache_root))
         installed = importlib.metadata.version("yfinance")
         self.wrapper_version = installed
         if required_wrapper_version is not None and installed != required_wrapper_version:
@@ -133,6 +146,64 @@ class CapturingYFinanceAdapter:
             last_date=parsed["last_date"],
             actions=parsed["actions"],
             http_responses=http_responses,
+        )
+
+
+class DirectYahooChartAdapter:
+    """Capture Yahoo Chart JSON directly for parallel current-data refreshes."""
+
+    wrapper_version = "direct-chart-v8"
+
+    def __init__(self, *, timeout_seconds: float = 45.0) -> None:
+        self.timeout_seconds = timeout_seconds
+
+    def fetch(self, symbol: str, start: date, end_exclusive: date) -> CapturedRaw:
+        if start >= end_exclusive:
+            raise ValueError("start must precede exclusive end")
+        period1 = int(datetime.combine(start, datetime.min.time(), tzinfo=UTC).timestamp())
+        period2 = int(
+            datetime.combine(end_exclusive, datetime.min.time(), tzinfo=UTC).timestamp()
+        )
+        url = (
+            f"https://query1.finance.yahoo.com/v8/finance/chart/{quote(symbol)}"
+            f"?period1={period1}&period2={period2}&interval=1d"
+            "&events=div%2Csplits%2CcapitalGains&includeAdjustedClose=true"
+        )
+        requested_at = utc_now()
+        with Session(impersonate="chrome") as session:
+            response = session.get(url, timeout=self.timeout_seconds)
+        fetched_at = utc_now()
+        payload = bytes(response.content)
+        if response.status_code != 200:
+            raise RetryableAcquisitionError(
+                f"Yahoo chart returned HTTP {response.status_code} for {symbol}"
+            )
+        parsed = inspect_chart_payload(payload, symbol)
+        headers = {
+            key.lower(): value
+            for key, value in response.headers.items()
+            if key.lower() in {"content-type", "etag", "last-modified", "date"}
+        }
+        return CapturedRaw(
+            payload=payload,
+            requested_at=requested_at,
+            fetched_at=fetched_at,
+            final_url=str(response.url),
+            status_code=int(response.status_code),
+            response_headers=headers,
+            row_count=parsed["row_count"],
+            first_date=parsed["first_date"],
+            last_date=parsed["last_date"],
+            actions=parsed["actions"],
+            http_responses=(
+                {
+                    "ordinal": 0,
+                    "url": str(response.url),
+                    "status_code": int(response.status_code),
+                    "sha256": hashlib.sha256(payload).hexdigest(),
+                    "size_bytes": len(payload),
+                },
+            ),
         )
 
 

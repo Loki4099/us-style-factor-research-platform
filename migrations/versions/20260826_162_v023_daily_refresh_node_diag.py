@@ -1,3 +1,4 @@
+# ruff: noqa: E501
 """Add v0.23 daily refresh and processing-node diagnostic ledgers.
 
 Revision ID: 20260826_162_v023_refresh_diag

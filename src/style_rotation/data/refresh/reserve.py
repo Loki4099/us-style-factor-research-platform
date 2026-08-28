@@ -73,24 +73,18 @@ class DailyReserveRefreshService:
 
         calendar = CalendarPublicationService(self._engine).publish(
             XNYSCalendarGenerator().generate(self._coverage_start, target_session),
-            version_number=self._next_version(
-                "catalog.calendar_version", "calendar_key='XNYS'"
-            ),
+            version_number=self._next_calendar_version("XNYS"),
         )
         rate = CanonicalDataPublicationService(self._engine).publish_rate(
             uuid.UUID(acquired[0].artifact_id),
-            version_number=self._next_version(
-                "data.dataset_publication", "dataset_key='dgs3mo_canonical'"
-            ),
+            version_number=self._next_dataset_version("dgs3mo_canonical"),
         )
         model_artifact_id = self._reserve_model_artifact_id()
         reserve = ReservePublicationService(self._engine).publish(
             rate.artifact_id,
             calendar.artifact_id,
             model_artifact_id,
-            version_number=self._next_version(
-                "data.dataset_publication", "dataset_key='dgs3mo_reserve_return'"
-            ),
+            version_number=self._next_dataset_version("dgs3mo_reserve_return"),
         )
         return DailyReserveRefresh(
             target_session=target_session,
@@ -139,17 +133,33 @@ class DailyReserveRefreshService:
             reused=True,
         )
 
-    def _next_version(self, table: str, predicate: str) -> int:
-        allowed = {
-            ("catalog.calendar_version", "calendar_key='XNYS'"),
-            ("data.dataset_publication", "dataset_key='dgs3mo_canonical'"),
-            ("data.dataset_publication", "dataset_key='dgs3mo_reserve_return'"),
-        }
-        if (table, predicate) not in allowed:
-            raise ValueError("unsupported daily reserve version sequence")
+    def _next_calendar_version(self, calendar_key: str) -> int:
+        if calendar_key != "XNYS":
+            raise ValueError("unsupported daily reserve calendar")
         with self._engine.connect() as connection:
             value = connection.scalar(
-                text(f"SELECT COALESCE(MAX(version_number),0)+1 FROM {table} WHERE {predicate}")
+                text(
+                    "SELECT COALESCE(MAX(version.version_number),0)+1 "
+                    "FROM catalog.calendar_version version JOIN "
+                    "catalog.calendar_definition definition ON "
+                    "definition.calendar_definition_id="
+                    "version.calendar_definition_id WHERE "
+                    "definition.calendar_key=:calendar_key"
+                ),
+                {"calendar_key": calendar_key},
+            )
+        return int(value)
+
+    def _next_dataset_version(self, dataset_key: str) -> int:
+        if dataset_key not in {"dgs3mo_canonical", "dgs3mo_reserve_return"}:
+            raise ValueError("unsupported daily reserve dataset")
+        with self._engine.connect() as connection:
+            value = connection.scalar(
+                text(
+                    "SELECT COALESCE(MAX(version_number),0)+1 "
+                    "FROM data.dataset_publication WHERE dataset_key=:dataset_key"
+                ),
+                {"dataset_key": dataset_key},
             )
         return int(value)
 

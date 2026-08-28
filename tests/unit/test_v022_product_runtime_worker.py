@@ -25,6 +25,7 @@ from style_rotation.runtime.product_runtime_worker import (
     _load_product_executable_asset_keys,
     _load_product_input_snapshot,
     _load_product_members,
+    _load_product_output_defense,
     _local_aggregation_preset_key,
     _predict_product_ensemble,
     _ProductEnsembleState,
@@ -94,6 +95,20 @@ def test_product_runtime_decision_document_is_single_configuration_target() -> N
     assert document["market_price_basis"] == "raw_open_at_execution"
 
 
+def test_current_product_ranking_does_not_require_position_defense() -> None:
+    engine = MagicMock()
+
+    defense = _load_product_output_defense(
+        engine,
+        MagicMock(spec=_RuntimeConfiguration),
+        uuid.uuid4(),
+        date(2026, 8, 21),
+    )
+
+    assert defense is None
+    engine.connect.assert_not_called()
+
+
 def test_product_runtime_aggregation_preset_requires_owning_family() -> None:
     assert (
         _local_aggregation_preset_key(
@@ -138,7 +153,7 @@ def test_product_runtime_loads_member_count_from_exact_snapshot_members() -> Non
     assert publication.member_count == 503
 
 
-def test_product_aggregation_context_excludes_uniform_provider_exclusions() -> None:
+def test_product_aggregation_context_uses_only_selectable_members() -> None:
     security_id = uuid.uuid4()
     engine = MagicMock()
     connection = engine.connect.return_value.__enter__.return_value
@@ -149,7 +164,7 @@ def test_product_aggregation_context_excludes_uniform_provider_exclusions() -> N
     asset_keys = _load_product_executable_asset_keys(engine, uuid.uuid4())
 
     statement = str(connection.execute.call_args.args[0])
-    assert "AND NOT is_uniformly_excluded" in statement
+    assert "AND is_selectable" in statement
     assert asset_keys == {security_id: "aapl"}
 
 

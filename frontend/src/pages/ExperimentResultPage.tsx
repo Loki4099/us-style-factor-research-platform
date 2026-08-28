@@ -1,4 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams } from "react-router-dom";
 
@@ -19,10 +20,18 @@ export function ExperimentResultPage() {
     queryFn: () => api.currentExperiment(evidenceId),
     enabled: Boolean(evidenceId),
   });
-  const series = useQuery({
-    queryKey: ["current", "experiment-result", evidenceId, "series"],
-    queryFn: () => api.currentExperimentSeries(evidenceId),
+  const [windowKey, setWindowKey] = useState<ResultWindowKey>("full_history");
+  const intervalDiagnostic = useQuery({
+    queryKey: ["current", "experiment-result", evidenceId, "interval-diagnostics"],
+    queryFn: () => api.currentResultIntervalDiagnostic(evidenceId),
     enabled: Boolean(evidenceId),
+  });
+  const intervalSeries = useQuery({
+    queryKey: ["current", "experiment-result", evidenceId, "interval-series", windowKey],
+    queryFn: () => api.currentResultIntervalSeries(evidenceId, windowKey),
+    enabled: Boolean(evidenceId && intervalDiagnostic.data?.windows.some(
+      (item) => item.window_key === windowKey && item.availability_status === "eligible",
+    )),
   });
   const promote = useMutation({
     mutationFn: async () => {
@@ -35,21 +44,22 @@ export function ExperimentResultPage() {
         display.aggregation?.name,
         display.strategy?.name,
         display.strategy?.parameter_preset?.name,
-      ].filter(Boolean).join(" · ") || `v0.22 ${evidenceId.slice(0, 8)}`;
+      ].filter(Boolean).join(" · ") || `v0.23 ${evidenceId.slice(0, 8)}`;
       return api.promoteAndEnrollCurrentProduct(evidenceId, {
         idempotencyKey: crypto.randomUUID(),
         productKey: `result_${evidenceId.replaceAll("-", "").slice(0, 24)}`,
         name,
-        description: "Promoted from one exact frozen v0.22 Result Evidence.",
+        description: "Promoted from one exact frozen current Result Evidence.",
       });
     },
     onSuccess: () => void detail.refetch(),
   });
 
-  if (detail.isLoading || series.isLoading) return <LoadingState />;
+  if (detail.isLoading || intervalDiagnostic.isLoading || intervalSeries.isLoading) return <LoadingState />;
   if (detail.error) return <ErrorState error={detail.error} retry={() => void detail.refetch()} />;
-  if (series.error) return <ErrorState error={series.error} retry={() => void series.refetch()} />;
-  if (!detail.data || !series.data) return null;
+  if (intervalDiagnostic.error) return <ErrorState error={intervalDiagnostic.error} retry={() => void intervalDiagnostic.refetch()} />;
+  if (intervalSeries.error) return <ErrorState error={intervalSeries.error} retry={() => void intervalSeries.refetch()} />;
+  if (!detail.data || !intervalDiagnostic.data || !intervalSeries.data) return null;
 
   const data = detail.data;
   const display = data.display as {
@@ -87,7 +97,7 @@ export function ExperimentResultPage() {
 
   return <div className="page experiment-result-page">
     <header className="page-heading"><div>
-      <p className="eyebrow">V0.22 / IMMUTABLE PORTFOLIO CELL RESULT</p>
+      <p className="eyebrow">V0.23 / IMMUTABLE PORTFOLIO CELL RESULT</p>
       <h1>{chinese ? "实验结果详情" : "Experiment result detail"}</h1>
       <p>{chinese ? "该页面只投影已发布的配置、指标、路径、质量和血缘，不会重新运行回测。" : "This page projects published configuration, metrics, paths, quality and lineage without rerunning the backtest."}</p>
     </div><Link className="arrow-link" to="/experiments">← {chinese ? "返回排行榜" : "Back to leaderboard"}</Link></header>
@@ -103,7 +113,13 @@ export function ExperimentResultPage() {
       {!comparison && <p className="scope-note warning">{chinese ? "该结果早于统一 Evaluation Cohort，只保留历史查看，不进入主排行榜或 Product 升级。" : "This result predates the strict Evaluation Cohort. It remains readable but cannot enter the leaderboard or Product promotion."}</p>}
     </section>
 
-    <FrozenBacktestPanel detail={data} series={series.data} chinese={chinese} />
+    <FrozenBacktestPanel
+      diagnostic={intervalDiagnostic.data}
+      selectedWindow={windowKey}
+      series={intervalSeries.data}
+      chinese={chinese}
+      onSelectWindow={setWindowKey}
+    />
 
     {trainableDiagnostic && <section className="catalog-section trainable-diagnostic-section">
       <div className="section-heading"><div><p className="eyebrow">STRICT OOF / MODEL GROUP DIAGNOSTICS</p><h2>{chinese ? "模型组样本外诊断" : "Model-group out-of-fold diagnostics"}</h2></div></div>
@@ -165,28 +181,62 @@ export function ExperimentResultPage() {
   </div>;
 }
 
-type PathPoint = Awaited<ReturnType<typeof api.currentExperimentSeries>>["points"][number];
+type ResultWindowKey = "full_history" | "trailing_10_years" | "trailing_4_years" | "trailing_1_year";
+type PathPoint = Awaited<ReturnType<typeof api.currentResultIntervalSeries>>["points"][number];
 type PathField = "strategy_nav" | "benchmark_nav" | "excess_nav" | "drawdown";
-type BacktestDetail = Awaited<ReturnType<typeof api.currentExperiment>>;
-type BacktestSeries = Awaited<ReturnType<typeof api.currentExperimentSeries>>;
+type BacktestDiagnostic = Awaited<ReturnType<typeof api.currentResultIntervalDiagnostic>>;
+type BacktestSeries = Awaited<ReturnType<typeof api.currentResultIntervalSeries>>;
+
+type DiagnosticPerformance = {
+  metrics?: Record<string, { value?: string | null }>;
+};
+
+const windowLabels: Record<ResultWindowKey, { zh: string; en: string }> = {
+  full_history: { zh: "全历史", en: "Full history" },
+  trailing_10_years: { zh: "近 10 年", en: "Trailing 10 years" },
+  trailing_4_years: { zh: "近 4 年", en: "Trailing 4 years" },
+  trailing_1_year: { zh: "近 1 年", en: "Trailing 1 year" },
+};
+
+function metricValue(performance: unknown, key: string) {
+  return (performance as DiagnosticPerformance | null)?.metrics?.[key]?.value;
+}
 
 export function FrozenBacktestPanel({
-  detail,
+  diagnostic,
+  selectedWindow,
   series,
   chinese,
+  onSelectWindow,
 }: {
-  detail: BacktestDetail;
+  diagnostic: BacktestDiagnostic;
+  selectedWindow: ResultWindowKey;
   series: BacktestSeries;
   chinese: boolean;
+  onSelectWindow: (windowKey: ResultWindowKey) => void;
 }) {
+  const window = diagnostic.windows.find((item) => item.window_key === selectedWindow);
+  if (!window) return null;
   return <section className="catalog-section frozen-backtest-panel">
-    <div className="section-heading"><div><p className="eyebrow">CORE PERFORMANCE / IMMUTABLE EVIDENCE</p><h2>{chinese ? "冻结研究回测" : "Frozen research backtest"}</h2><p>{chinese ? "指标和路径直接来自来源 Result Evidence，不会在 Product 页面重新计算。" : "Metrics and paths are projected directly from the source Result Evidence and are never recomputed on the Product page."}</p></div></div>
+    <div className="section-heading"><div><p className="eyebrow">CORE PERFORMANCE / IMMUTABLE DERIVED EVIDENCE</p><h2>{chinese ? "冻结研究回测 · 分区间诊断" : "Frozen backtest · interval diagnostics"}</h2><p>{chinese ? "四个视图来自同一条完整历史回测路径；切换窗口只做切片、继承窗口前一交易日净值并重新计算局部指标，不会重跑策略。" : "All four views derive from one complete frozen path. Switching windows slices with carry-in NAV and recalculates local metrics without rerunning the strategy."}</p></div><QualityBadge state={window.availability_status === "eligible" ? "ok" : "warning"} /></div>
+    <nav className="current-result-tabs result-window-tabs" role="tablist" aria-label={chinese ? "回测诊断区间" : "Backtest diagnostic interval"}>
+      {diagnostic.windows.map((item) => <button
+        type="button"
+        role="tab"
+        aria-selected={selectedWindow === item.window_key}
+        className={selectedWindow === item.window_key ? "active" : ""}
+        disabled={item.availability_status !== "eligible"}
+        key={item.window_key}
+        onClick={() => onSelectWindow(item.window_key)}
+      >{chinese ? windowLabels[item.window_key].zh : windowLabels[item.window_key].en}</button>)}
+    </nav>
+    <p className="scope-note">{window.resolved_start} → {window.resolved_end} · {window.observation_count.toLocaleString()} {chinese ? "个日线观测" : "daily observations"}{window.normalization_nav_date ? ` · ${chinese ? "承接净值日" : "carry-in NAV"} ${window.normalization_nav_date}` : ""}</p>
     <div className="product-performance-strip">
-      <div><span>CAGR</span><strong>{percent(detail.core_metrics.cagr)}</strong></div>
-      <div><span>{chinese ? "SPY 年化" : "SPY CAGR"}</span><strong>{percent(detail.core_metrics.benchmark_cagr)}</strong></div>
-      <div><span>{chinese ? "年化超额" : "Annualized excess"}</span><strong>{percent(detail.core_metrics.cagr_spread)}</strong></div>
-      <div><span>Sharpe</span><strong>{number(detail.core_metrics.sharpe_ratio)}</strong></div>
-      <div><span>{chinese ? "最大回撤" : "Maximum drawdown"}</span><strong>{percent(detail.core_metrics.maximum_drawdown)}</strong></div>
+      <div><span>CAGR</span><strong>{percent(metricValue(window.strategy, "cagr"))}</strong></div>
+      <div><span>{chinese ? "SPY 年化" : "SPY CAGR"}</span><strong>{percent(metricValue(window.benchmark, "cagr"))}</strong></div>
+      <div><span>{chinese ? "年化超额" : "Annualized excess"}</span><strong>{percent(metricValue(window.relative, "cagr_spread"))}</strong></div>
+      <div><span>Sharpe</span><strong>{number(metricValue(window.strategy, "sharpe_ratio"))}</strong></div>
+      <div><span>{chinese ? "最大回撤" : "Maximum drawdown"}</span><strong>{percent(metricValue(window.strategy, "maximum_drawdown"))}</strong></div>
     </div>
     <div className="experiment-chart-grid">
       <ResultPathChart title={chinese ? "策略净值 vs SPY" : "Strategy NAV vs SPY"} points={series.points} fields={["strategy_nav", "benchmark_nav"]} />

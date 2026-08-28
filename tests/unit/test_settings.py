@@ -15,6 +15,7 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual(settings.system_version, "0.23.0")
         self.assertEqual(settings.cell_result_directory, "artifacts/cell_result_payloads")
         self.assertEqual(settings.signal_export_directory, "artifacts/signal_research_exports")
+        self.assertFalse(settings.maintenance_read_only)
         self.assertTrue(settings.database_url.startswith("postgresql+psycopg://"))
 
     def test_operational_environment_overrides_are_validated_but_release_is_frozen(self) -> None:
@@ -31,6 +32,15 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual(settings.system_version, "0.23.0")
         self.assertEqual(settings.log_level, "DEBUG")
         self.assertEqual(settings.cell_result_directory, "D:/shared/cell-results")
+
+    def test_current_maintenance_mode_uses_the_version_neutral_environment_key(self) -> None:
+        with patch.dict(
+            os.environ,
+            {"STYLE_ROTATION_MAINTENANCE_READ_ONLY": "true"},
+            clear=True,
+        ):
+            settings = Settings(_env_file=None)  # type: ignore[call-arg]
+        self.assertTrue(settings.maintenance_read_only)
 
 
 if __name__ == "__main__":

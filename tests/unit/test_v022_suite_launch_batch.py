@@ -8,10 +8,117 @@ from typing import Any, cast
 import pytest
 
 from style_rotation.runtime.suite_launch_batch import (
+    SuiteLaunchBatchRequest,
+    SuiteLaunchBatchService,
     _batch_status,
     _normalize_frequencies,
     _require_rankable_frequency_graph,
 )
+
+
+class _OneResult:
+    def __init__(self, row: dict[str, object]) -> None:
+        self._row = row
+
+    def mappings(self) -> _OneResult:
+        return self
+
+    def one(self) -> dict[str, object]:
+        return self._row
+
+
+class _RerunConnection:
+    def __init__(self, source: dict[str, object]) -> None:
+        self.source = source
+
+    def __enter__(self) -> _RerunConnection:
+        return self
+
+    def __exit__(self, *_args: object) -> None:
+        return None
+
+    def scalar(self, _statement: object, _parameters: dict[str, object]) -> bool:
+        return False
+
+    def execute(self, _statement: object, _parameters: dict[str, object]) -> _OneResult:
+        return _OneResult(self.source)
+
+
+class _RerunEngine:
+    def __init__(self, source: dict[str, object]) -> None:
+        self.connection = _RerunConnection(source)
+
+    def connect(self) -> _RerunConnection:
+        return self.connection
+
+
+class _RerunDrafts:
+    def __init__(self, graph_draft_id: uuid.UUID) -> None:
+        self.graph_draft_id = graph_draft_id
+        self.restart_request: dict[str, object] | None = None
+
+    def reset_current_research(self, graph_draft_id: uuid.UUID, **request: object) -> Any:
+        self.restart_request = {"graph_draft_id": graph_draft_id, **request}
+        snapshot = type("Snapshot", (), {"graph_draft_id": graph_draft_id, "revision": 9})()
+        return type("Reset", (), {"snapshot": snapshot})()
+
+    def compile(self, graph_draft_id: uuid.UUID, **_request: object) -> Any:
+        assert graph_draft_id == self.graph_draft_id
+        return type(
+            "Compile",
+            (),
+            {"compiled_research_graph_id": uuid.UUID("33333333-3333-4333-8333-333333333333")},
+        )()
+
+
+def test_terminal_batch_rerun_replaces_old_round_and_uses_a_fresh_batch(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source_draft_id = uuid.UUID("22222222-2222-4222-8222-222222222222")
+    engine = _RerunEngine(
+        {
+            "actor_key": "researcher",
+            "source_graph_draft_id": source_draft_id,
+            "source_graph_draft_revision": 8,
+            "requested_frequencies": ["weekly", "monthly"],
+            "suite_mode": "exploratory",
+        }
+    )
+    drafts = _RerunDrafts(source_draft_id)
+    service = SuiteLaunchBatchService(
+        cast(Any, engine), graph_drafts=cast(Any, drafts), graph_suites=cast(Any, object())
+    )
+    old_batch_id = uuid.uuid4()
+    monkeypatch.setattr(
+        service,
+        "_document",
+        lambda batch_id, *, reused: {
+            "suite_launch_batch_id": batch_id,
+            "status": "failed",
+            "reused": reused,
+        },
+    )
+    submitted: list[object] = []
+    monkeypatch.setattr(
+        service,
+        "submit",
+        lambda request: submitted.append(request) or {"status": "submitted"},
+    )
+
+    result = service.rerun_terminal(
+        old_batch_id,
+        actor_key="researcher",
+        idempotency_key=uuid.uuid4(),
+    )
+
+    assert result == {"status": "submitted"}
+    assert drafts.restart_request is not None
+    assert drafts.restart_request["expected_revision"] == 8
+    assert drafts.restart_request["preserve_configuration"] is True
+    assert len(submitted) == 1
+    request = cast(SuiteLaunchBatchRequest, submitted[0])
+    assert request.source_graph_draft_revision == 9
+    assert request.frequencies == ("weekly", "monthly")
 
 
 def test_launch_batch_normalizes_frequency_order_and_rejects_empty() -> None:

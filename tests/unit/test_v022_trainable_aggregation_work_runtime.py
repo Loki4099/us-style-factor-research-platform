@@ -14,6 +14,7 @@ from style_rotation.runtime.payload_runtime import LocalPayloadObjectStore
 from style_rotation.runtime.trainable_aggregation import (
     AdjustedOpenPoint,
     FixedSessionTarget,
+    TrainableAggregationError,
 )
 from style_rotation.runtime.trainable_aggregation_publication import (
     StagedTrainableFoldCheckpoint,
@@ -85,7 +86,7 @@ def test_v023_factor_panel_projects_security_identity_and_preserves_order() -> N
     assert missing[0].missing_reason == "v023_factor_missing"
 
 
-def test_v023_factor_panel_expands_explicit_warmup_missing_rows() -> None:
+def test_v023_factor_panel_preserves_sparse_warmup_boundary() -> None:
     sessions = (date(2024, 1, 2), date(2024, 1, 3))
     security_id = uuid.uuid4()
     legacy_asset_id = uuid.uuid4()
@@ -110,11 +111,92 @@ def test_v023_factor_panel_expands_explicit_warmup_missing_rows() -> None:
         },
     )
 
-    assert len(inputs[0].points) == 2
+    assert len(inputs[0].points) == 1
     assert inputs[0].points[0] is not None
-    assert inputs[0].points[0].missing_reason == "v023_factor_warmup"
-    assert inputs[0].points[1] is not None
-    assert inputs[0].points[1].signal_value == Decimal("1.0")
+    assert inputs[0].points[0].decision_date == sessions[1]
+    assert inputs[0].points[0].signal_value == Decimal("1.0")
+
+
+def test_v023_sparse_listing_history_executes_against_exact_candidate_mask() -> None:
+    source = _request("ols_cross_sectional_regression")
+    securities = tuple(source.security_keys_by_asset_id)
+    legacy_assets = {security_id: uuid.uuid4() for security_id in securities}
+    candidates = {
+        day: frozenset(securities[:2] if ordinal < 5 else securities)
+        for ordinal, day in enumerate(source.sessions)
+    }
+    records = [
+        {
+            "session_date": pd.Timestamp(day),
+            "asset_id": str(legacy_assets[security_id]),
+            "factor.a": float(10 + ordinal + security_id.int),
+            "factor.b": float(20 + ordinal + security_id.int),
+        }
+        for ordinal, day in enumerate(source.sessions[:-7])
+        for security_id in candidates[day]
+    ]
+    panel = pd.DataFrame.from_records(records).set_index(["session_date", "asset_id"])
+    inputs = _v023_factor_feature_inputs(
+        factor_panel=panel,
+        ordered_definition_ids=("factor.a", "factor.b"),
+        cache_key="b" * 64,
+        effective_start=source.sessions[0],
+        security_keys=source.security_keys_by_asset_id,
+        legacy_asset_id_by_security_id=legacy_assets,
+        cohort_sessions=source.sessions[:-7],
+        decision_cutoff_at_by_date={
+            day: source.decision_cutoff_at_by_date[day] for day in source.sessions[:-7]
+        },
+    )
+    request = TrainableAggregationExecutionRequest(
+        **{
+            field: getattr(source, field)
+            for field in source.__dataclass_fields__
+            if field not in {
+                "feature_inputs",
+                "candidate_security_ids_by_date",
+                "candidate_mask_is_feature_complete",
+            }
+        },
+        feature_inputs=inputs,
+        candidate_security_ids_by_date=candidates,
+        candidate_mask_is_feature_complete=False,
+    )
+
+    execution = execute_trainable_aggregation(request)
+
+    assert execution.calculation.points
+    assert all(
+        point.asset_id in candidates[point.decision_date]
+        for point in execution.calculation.points
+    )
+
+
+def test_v023_factor_panel_rejects_duplicate_projected_identity() -> None:
+    session = date(2024, 1, 2)
+    security_id = uuid.uuid4()
+    legacy_asset_id = uuid.uuid4()
+    panel = pd.DataFrame(
+        {
+            "session_date": (pd.Timestamp(session), pd.Timestamp(session)),
+            "asset_id": (str(legacy_asset_id), str(legacy_asset_id)),
+            "factor.a": (1.0, 2.0),
+        }
+    ).set_index(["session_date", "asset_id"])
+
+    with pytest.raises(TrainableAggregationError, match="duplicate"):
+        _v023_factor_feature_inputs(
+            factor_panel=panel,
+            ordered_definition_ids=("factor.a",),
+            cache_key="c" * 64,
+            effective_start=session,
+            security_keys={security_id: "s0"},
+            legacy_asset_id_by_security_id={security_id: legacy_asset_id},
+            cohort_sessions=(session,),
+            decision_cutoff_at_by_date={
+                session: datetime.combine(session, time(21), tzinfo=UTC)
+            },
+        )
 
 
 def test_v023_execution_request_accepts_185_ordered_features() -> None:

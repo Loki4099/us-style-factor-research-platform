@@ -913,6 +913,7 @@ main:focus { outline: none; }
 .product-target-table .head { background: #eef0ea; color: var(--muted); font-size: 8px; text-transform: uppercase; }
 .product-target-table > div > span:first-child { display: grid; gap: 3px; }
 .product-target-table .reserve { background: var(--green-soft); }
+.product-ranking-table > div { grid-template-columns: minmax(240px, 1.7fr) minmax(160px, .8fr) minmax(150px, .7fr); min-width: 620px; }
 .pending-price { color: #9a7124; font-size: 9px; }
 .product-event-timeline { display: grid; gap: 8px; }
 .product-event-timeline article { align-items: start; display: grid; gap: 10px; grid-template-columns: 28px 1fr; }

@@ -1258,6 +1258,7 @@ def materialize_representative_processing(
     executor_version: str,
     environment_fingerprint: str,
     product_input_snapshot_id: uuid.UUID | None = None,
+    resume_downstream_on_replay: bool = False,
 ) -> RepresentativeProcessingMaterialization:
     """Materialize the exact three-layer Processing topology of a compiled Graph.
 
@@ -1347,7 +1348,7 @@ def materialize_representative_processing(
         work=plans,
     )
     replayed = getattr(graph_run, "reused", False)
-    if replayed:
+    if replayed and not resume_downstream_on_replay:
         return _existing_representative_materialization(
             engine,
             object_store=object_store,
@@ -1744,6 +1745,7 @@ def materialize_product_representative_processing(
         executor_version=executor_version,
         environment_fingerprint=environment_fingerprint,
         product_input_snapshot_id=product_input_snapshot_id,
+        resume_downstream_on_replay=True,
     )
 
 
@@ -3813,10 +3815,13 @@ def _requested_sessions(
             connection.scalars(
                 text(
                     """
-                    SELECT DISTINCT session_date FROM data.daily_bar
-                     WHERE dataset_publication_id=:dataset
-                       AND session_date BETWEEN :start AND :end
-                     ORDER BY session_date
+                    SELECT session.session_date
+                      FROM data.dataset_publication dataset
+                      JOIN catalog.calendar_session session
+                        ON session.calendar_version_id=dataset.calendar_version_id
+                     WHERE dataset.dataset_publication_id=:dataset
+                       AND session.session_date BETWEEN :start AND :end
+                     ORDER BY session.session_date
                     """
                 ),
                 {
@@ -4766,6 +4771,41 @@ def _load_dataset_snapshot_context(
                     }
                     for security_id, (_asset_id, security_key) in assets.items()
                 ]
+            else:
+                current_acquisition_proof = (
+                    connection.execute(
+                        text(
+                            """
+                        SELECT evidence.artifact_id,evidence.published_at,evidence.status
+                          FROM lineage.artifact_dependency dependency
+                          JOIN lineage.artifact evidence
+                            ON evidence.artifact_id=dependency.depends_on_artifact_id
+                         WHERE dependency.artifact_id=:dataset_artifact
+                           AND dependency.role='current_market_evidence'
+                           AND evidence.artifact_type='v023_stock_current_acquisition'
+                           AND evidence.status='published'
+                         ORDER BY dependency.ordinal
+                        """
+                        ),
+                        {"dataset_artifact": header["dataset_artifact_id"]},
+                    )
+                    .mappings()
+                    .all()
+                )
+                if len(current_acquisition_proof) == 1:
+                    proof = current_acquisition_proof[0]
+                    snapshot_rows = [
+                        {
+                            "artifact_id": proof["artifact_id"],
+                            "fetched_at": proof["published_at"],
+                            "as_of_at": proof["published_at"],
+                            "asset_symbol": security_key.casefold(),
+                            "status": proof["status"],
+                            "subject_security_id": security_id,
+                            "subject_fetch_status": "fetched",
+                        }
+                        for security_id, (_asset_id, security_key) in assets.items()
+                    ]
         else:
             upstream_import_proof = (
                 connection.execute(
@@ -5087,7 +5127,8 @@ def _load_product_dataset_snapshot_context(
                 text(
                     """
                 SELECT member.security_id,member.legacy_asset_id,member.asset_key,
-                       member.ordinal,member.is_uniformly_excluded
+                       member.ordinal,member.is_uniformly_excluded,
+                       member.is_selectable
                   FROM product.v022_product_input_member member
                  WHERE member.product_input_snapshot_id=:snapshot
                  ORDER BY member.ordinal
@@ -5159,8 +5200,9 @@ def _load_product_dataset_snapshot_context(
             .mappings()
             .all()
         )
-        snapshot_rows = (
-            connection.execute(
+        snapshot_rows = cast(
+            list[Mapping[str, object]],
+            list(connection.execute(
                 text(
                     """
                 SELECT snapshot.artifact_id,snapshot.fetched_at,snapshot.as_of_at,
@@ -5183,8 +5225,43 @@ def _load_product_dataset_snapshot_context(
                 {"dataset": header["dataset_publication_id"]},
             )
             .mappings()
-            .all()
+            .all())
         )
+        if not snapshot_rows:
+            current_acquisition_proof = (
+                connection.execute(
+                    text(
+                        """
+                    SELECT evidence.artifact_id,evidence.published_at,evidence.status
+                      FROM lineage.artifact_dependency dependency
+                      JOIN lineage.artifact evidence
+                        ON evidence.artifact_id=dependency.depends_on_artifact_id
+                     WHERE dependency.artifact_id=:dataset_artifact
+                       AND dependency.role='current_market_evidence'
+                       AND evidence.artifact_type='v023_stock_current_acquisition'
+                       AND evidence.status='published'
+                     ORDER BY dependency.ordinal
+                    """
+                    ),
+                    {"dataset_artifact": header["dataset_artifact_id"]},
+                )
+                .mappings()
+                .all()
+            )
+            if len(current_acquisition_proof) == 1:
+                proof = current_acquisition_proof[0]
+                snapshot_rows = [
+                    {
+                        "artifact_id": proof["artifact_id"],
+                        "fetched_at": proof["published_at"],
+                        "as_of_at": proof["published_at"],
+                        "asset_symbol": asset_key.casefold(),
+                        "status": proof["status"],
+                        "subject_security_id": security_id,
+                        "subject_fetch_status": "fetched",
+                    }
+                    for security_id, (_asset_id, asset_key) in assets.items()
+                ]
         snapshots = _resolve_asset_snapshot_proofs(
             assets=assets,
             snapshot_rows=cast(tuple[Mapping[str, object], ...], tuple(snapshot_rows)),
@@ -5294,7 +5371,7 @@ def _load_product_dataset_snapshot_context(
 def _product_executable_assets(
     member_rows: Sequence[RowMapping | Mapping[str, object]],
 ) -> dict[uuid.UUID, tuple[uuid.UUID, str]]:
-    executable = tuple(row for row in member_rows if row["is_uniformly_excluded"] is not True)
+    executable = tuple(row for row in member_rows if row["is_selectable"] is True)
     assets = {
         cast(uuid.UUID, row["security_id"]): (
             cast(uuid.UUID, row["legacy_asset_id"]),
@@ -5324,7 +5401,7 @@ def _load_market_rows(
                 text(
                     """
                 SELECT asset_id,session_date,close_adj,close_raw,volume_raw
-                  FROM data.daily_bar
+                  FROM data.v023_resolved_daily_bar
                  WHERE dataset_publication_id=:dataset
                    AND asset_id IN :asset_ids
                    AND session_date BETWEEN :start AND :end
@@ -5377,7 +5454,7 @@ def _iter_market_rows(
     statement = text(
         f"""
         SELECT asset_id,session_date,{selected_fields}
-          FROM data.daily_bar
+          FROM data.v023_resolved_daily_bar
          WHERE dataset_publication_id=:dataset
            AND asset_id IN :asset_ids
            AND session_date BETWEEN :start AND :end

@@ -1,0 +1,95 @@
+{
+  "schema_version": "v0.23.result_product_optimization_wp0_golden.v1",
+  "frozen_on": "2026-08-28",
+  "status": "wp0_frozen",
+  "policy_fingerprints": {
+    "result_interval_diagnostics": "540c37d78965d3dff9cb3da9bec7e4a5ee5fb5134dd9fd9fe518c6b2d80ba36e",
+    "product_recommendation_continuity": "0165418219f353aeb4f02090ec551f7f14d7d6ac2243c7e59ea65963e5948c57",
+    "daily_refresh_availability": "4b3c45192624c5274da1d36a020488d24d3a3d095244cac50615c3314bdc6dc4"
+  },
+  "real_result": {
+    "result_evidence_snapshot_id": "d8b5c1e0-aea9-5520-ad66-eefd57744363",
+    "result_artifact_id": "4ec2b0b4-41dd-4b04-ba1e-15843a3fb120",
+    "cohort_key": "us_etf_exact20_weekly",
+    "frequency": "weekly",
+    "effective_start": "2007-01-03",
+    "effective_end": "2026-08-25",
+    "observed_display_metrics_only": {
+      "strategy_cagr": "0.0936",
+      "benchmark_cagr": "0.1095",
+      "cagr_spread": "-0.0159",
+      "sharpe_ratio": "0.62",
+      "maximum_drawdown": "-0.2085"
+    },
+    "observed_display_metrics_are_rounded": true,
+    "strict_parity_source": "database_metric_document_when_available"
+  },
+  "resolved_window_fixture": [
+    {
+      "window_key": "full_history",
+      "requested_start": "2007-01-03",
+      "requested_end": "2026-08-25",
+      "resolved_start": "2007-01-03",
+      "resolved_end": "2026-08-25",
+      "normalization_session": null
+    },
+    {
+      "window_key": "trailing_10_years",
+      "requested_start": "2016-08-25",
+      "requested_end": "2026-08-25",
+      "resolved_start": "2016-08-25",
+      "resolved_end": "2026-08-25",
+      "normalization_session": "prior_common_xnys_session"
+    },
+    {
+      "window_key": "trailing_4_years",
+      "requested_start": "2022-08-25",
+      "requested_end": "2026-08-25",
+      "resolved_start": "2022-08-25",
+      "resolved_end": "2026-08-25",
+      "normalization_session": "prior_common_xnys_session"
+    },
+    {
+      "window_key": "trailing_1_year",
+      "requested_start": "2025-08-25",
+      "requested_end": "2026-08-25",
+      "resolved_start": "2025-08-25",
+      "resolved_end": "2026-08-25",
+      "normalization_session": "prior_common_xnys_session"
+    }
+  ],
+  "product_state_fixtures": [
+    {
+      "fixture_key": "completed_previous_successor_pending",
+      "latest_completed_signal_session": "2026-08-21",
+      "latest_attempt_session": "2026-08-28",
+      "latest_attempt_state": "waiting_for_input",
+      "expected_recommendation_state": "pending_successor",
+      "expected_last_known_good_visible": true
+    },
+    {
+      "fixture_key": "completed_previous_successor_missing",
+      "latest_completed_signal_session": "2026-08-21",
+      "latest_attempt_session": "2026-08-28",
+      "latest_attempt_state": "missing",
+      "expected_recommendation_state": "carried_forward_degraded",
+      "expected_last_known_good_visible": true
+    },
+    {
+      "fixture_key": "new_exact20_product_bootstrap",
+      "latest_completed_signal_session": "2026-08-21",
+      "oos_decision_count": 0,
+      "current_membership_available": true,
+      "expected_source_kind": "bootstrap_research",
+      "expected_not_oos": true,
+      "expected_last_known_good_visible": true
+    },
+    {
+      "fixture_key": "new_stock_product_membership_blocked",
+      "oos_decision_count": 0,
+      "current_membership_available": false,
+      "expected_recommendation_state": "unavailable",
+      "expected_last_known_good_visible": false
+    }
+  ]
+}

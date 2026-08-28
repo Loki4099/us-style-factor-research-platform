@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import dataclass
+from datetime import datetime
 from functools import lru_cache
 from importlib.resources import files
 from pathlib import Path
@@ -37,6 +38,7 @@ class CurrentReleaseManifest:
     display_version: str
     api_contract_version: str
     workspace_compatibility_epoch: str
+    active_instance_started_at: datetime
     database_baseline_identity: str
     runtime_catalog: CatalogBinding
     factor_library: FactorLibraryBinding
@@ -69,6 +71,7 @@ def current_release_manifest() -> CurrentReleaseManifest:
             "display_version",
             "api_contract_version",
             "workspace_compatibility_epoch",
+            "active_instance_started_at",
             "database_baseline_identity",
             "runtime_catalog",
             "factor_library",
@@ -102,6 +105,11 @@ def current_release_manifest() -> CurrentReleaseManifest:
         scope="research_policy",
     )
     canonical = json.dumps(document, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    active_instance_started_at = datetime.fromisoformat(
+        str(document["active_instance_started_at"]).replace("Z", "+00:00")
+    )
+    if active_instance_started_at.tzinfo is None:
+        raise ValueError("Current Release active instance cutoff must be timezone-aware")
     return CurrentReleaseManifest(
         schema=str(document["schema"]),
         release_key=str(document["release_key"]),
@@ -109,6 +117,7 @@ def current_release_manifest() -> CurrentReleaseManifest:
         display_version=str(document["display_version"]),
         api_contract_version=str(document["api_contract_version"]),
         workspace_compatibility_epoch=str(document["workspace_compatibility_epoch"]),
+        active_instance_started_at=active_instance_started_at,
         database_baseline_identity=str(document["database_baseline_identity"]),
         runtime_catalog=CatalogBinding(**runtime),
         factor_library=FactorLibraryBinding(**factor),

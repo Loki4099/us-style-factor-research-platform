@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams } from "react-router-dom";
@@ -65,18 +65,17 @@ type ProductDecisionDocument = {
   research_signal_price_basis?: string;
 };
 
-type CurrentPricingSnapshot = {
-  pricing_session?: string;
-  fetched_at?: string;
-  provider_key?: string;
-  freshness_status?: string;
-  freshness_reason?: string;
-  observations?: Array<{
-    security_id?: string;
-    asset_key?: string;
-    provider_symbol?: string;
-    raw_close?: number;
-  }>;
+type CurrentRecommendationRecord = {
+  product_recommendation_id?: string;
+  recommendation_fingerprint?: string;
+  source_kind?: "bootstrap_research" | "completed_oos_decision";
+  decision_session?: string;
+  decision_cutoff_at?: string;
+  data_known_at?: string;
+  oos_eligible?: boolean;
+  member_count?: number;
+  selected_risk_count?: number;
+  recommendation_document?: ProductDecisionDocument;
 };
 
 const warningLabels: Record<string, { zh: string; en: string }> = {
@@ -161,7 +160,7 @@ export function CurrentProductsPage() {
   if (!catalog.data) return <EmptyState />;
 
   return <div className="page products-page">
-    <header className="page-heading"><div><p className="eyebrow">V0.22 PRODUCT / PROSPECTIVE OOS</p><h1>{chinese ? "研究候选 Product" : "Research candidate Products"}</h1><p>{chinese ? "每个 Product 只来自一条冻结实验结果，并从激活后开始独立记录样本外决策与监控。" : "Every Product originates from one frozen experiment result and records prospective OOS decisions and monitoring after activation."}</p></div><QualityBadge state={catalog.data.quality.state} /></header>
+    <header className="page-heading"><div><p className="eyebrow">V0.23 PRODUCT / PROSPECTIVE OOS</p><h1>{chinese ? "研究候选 Product" : "Research candidate Products"}</h1><p>{chinese ? "每个 Product 只来自一条冻结实验结果，并从激活后开始独立记录样本外决策与监控。" : "Every Product originates from one frozen experiment result and records prospective OOS decisions and monitoring after activation."}</p></div><QualityBadge state={catalog.data.quality.state} /></header>
     <section className="scope-strip"><div><span>{chinese ? "总数" : "Total"}</span><strong>{catalog.data.items.length}</strong></div><div><span>{chinese ? "运行中" : "Active"}</span><strong>{catalog.data.items.filter((item) => item.lifecycle === "active").length}</strong></div><div><span>{chinese ? "定义" : "Identity"}</span><strong>Result Evidence → Product</strong></div><div><span>{chinese ? "模式" : "Mode"}</span><strong>{chinese ? "前瞻样本外" : "Prospective OOS"}</strong></div></section>
     <section className="product-lab-toolbar"><div><h2>{chinese ? "策略家族与版本" : "Strategy families and versions"}</h2><p>{chinese ? "同一产品定义的执行版本集中展示；默认隐藏已退役和已失效版本。" : "Execution versions of one Product definition stay together; retired and invalidated versions are hidden by default."}</p></div><label><input type="checkbox" checked={showRetired} onChange={(event) => setShowRetired(event.target.checked)} /> {chinese ? "查看退役版本" : "Show retired versions"}</label></section>
     {catalog.data.items.length === 0 ? <section className="workspace-default-card"><div><h2>{chinese ? "还没有 Product" : "No Product yet"}</h2><p>{chinese ? "请在实验排行榜或结果详情中升级一条通过质量门禁的配置。" : "Promote one quality-passed configuration from the experiment leaderboard or result detail."}</p></div><Link className="arrow-link" to="/experiments">{chinese ? "打开实验排行榜" : "Open experiment leaderboard"} →</Link></section> : families.length ? <section className="product-family-grid">{families.map(({ productKey, versions }) => {
@@ -179,14 +178,15 @@ type Detail = Awaited<ReturnType<typeof api.currentProduct>>;
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 function CurrentProductDetail({ data, chinese }: { data: Detail; chinese: boolean }) {
   const sourceEvidenceId = data.source_result_evidence_snapshot_id;
-  const sourceBacktest = useQuery({
-    queryKey: ["current", "experiment-result", sourceEvidenceId],
-    queryFn: () => api.currentExperiment(sourceEvidenceId),
+  const [sourceWindowKey, setSourceWindowKey] = useState<"full_history" | "trailing_10_years" | "trailing_4_years" | "trailing_1_year">("full_history");
+  const sourceDiagnostic = useQuery({
+    queryKey: ["current", "experiment-result", sourceEvidenceId, "interval-diagnostics"],
+    queryFn: () => api.currentResultIntervalDiagnostic(sourceEvidenceId),
     staleTime: Infinity,
   });
   const sourceSeries = useQuery({
-    queryKey: ["current", "experiment-result", sourceEvidenceId, "series"],
-    queryFn: () => api.currentExperimentSeries(sourceEvidenceId),
+    queryKey: ["current", "experiment-result", sourceEvidenceId, "interval-series", sourceWindowKey],
+    queryFn: () => api.currentResultIntervalSeries(sourceEvidenceId, sourceWindowKey),
     staleTime: Infinity,
   });
   const display = (data.display ?? {}) as ProductDisplay;
@@ -199,14 +199,14 @@ function CurrentProductDetail({ data, chinese }: { data: Detail; chinese: boolea
   const ensembleState = data.active_ensemble_state as ProductEnsembleState | null;
   return <div className="page products-page">
     <Link className="arrow-link" to="/products">← {chinese ? "返回 Product 列表" : "Back to Products"}</Link>
-    <header className="page-heading"><div><p className="eyebrow">V0.22 PRODUCT / {lifecycle.toUpperCase()}</p><h1>{data.name}</h1><p>{chinese ? "该 Product 冻结自一条具体实验结果；研究回测与激活后的样本外记录严格分离。" : "This Product is frozen from one exact experiment result. Research backtest and post-activation OOS records remain separate."}</p></div><QualityBadge state={health === "healthy" ? "ok" : "partial"}>{localizedStatus(health, chinese)}</QualityBadge></header>
+    <header className="page-heading"><div><p className="eyebrow">V0.23 PRODUCT / {lifecycle.toUpperCase()}</p><h1>{data.name}</h1><p>{chinese ? "该 Product 冻结自一条具体实验结果；研究回测与激活后的样本外记录严格分离。" : "This Product is frozen from one exact experiment result. Research backtest and post-activation OOS records remain separate."}</p></div><QualityBadge state={health === "healthy" ? "ok" : "partial"}>{localizedStatus(health, chinese)}</QualityBadge></header>
     <section className="scope-strip"><div><span>{chinese ? "生命周期" : "Lifecycle"}</span><strong>{localizedStatus(lifecycle, chinese)}</strong></div><div><span>{chinese ? "状态" : "Health"}</span><strong>{localizedStatus(health, chinese)}</strong></div><div><span>{chinese ? "激活时间" : "Activated"}</span><strong>{data.activation_effective_at ? new Date(data.activation_effective_at).toLocaleString() : "—"}</strong></div><div><span>{chinese ? "监控快照" : "Monitoring snapshots"}</span><strong>{monitoringSnapshots.length}</strong></div></section>
     <section className={`workspace-default-card ${data.product_eligibility === "eligible_with_warnings" ? "warning-card" : ""}`}><div><p className="eyebrow">PRODUCT DATA DISCLOSURE</p><h2>{chinese ? "数据口径与已知限制" : "Data basis and known limitations"}</h2><p>{data.product_data_disclosure_id ? (chinese ? "该 Product 冻结自历史成分 PIT 与回溯价格快照；所有免费数据修复、统一排除和备用源均随版本保留。" : "This Product freezes historical-membership PIT and retrospective prices; free-source repairs, exclusions, and alternates remain versioned.") : (chinese ? "这是在 M107 披露契约之前创建的历史 Product；旧身份保持可读，但未回填新的披露。" : "This legacy Product predates the M107 disclosure contract and remains readable without synthetic backfill.")}</p></div><QualityBadge state={data.product_eligibility === "eligible" ? "ok" : "partial"}>{data.product_eligibility === "eligible" ? (chinese ? "符合资格" : "Eligible") : (chinese ? "带数据警告" : "Data warnings")}</QualityBadge>{warningCodes.length > 0 && <ul>{warningCodes.map((code) => <li key={code}><strong>{warningLabels[code]?.[chinese ? "zh" : "en"] ?? code}</strong><code>{code}</code></li>)}</ul>}</section>
     {Object.keys(dataDisclosure).length > 0 && <details className="catalog-section"><summary>{chinese ? "查看冻结数据身份与未来输入政策" : "View frozen data identities and future-input policy"}</summary><pre>{JSON.stringify(dataDisclosure, null, 2)}</pre></details>}
-    {sourceBacktest.isLoading || sourceSeries.isLoading
+    {sourceDiagnostic.isLoading || sourceSeries.isLoading
       ? <section className="catalog-section"><LoadingState /></section>
-      : sourceBacktest.data && sourceSeries.data
-        ? <FrozenBacktestPanel detail={sourceBacktest.data} series={sourceSeries.data} chinese={chinese} />
+      : sourceDiagnostic.data && sourceSeries.data
+        ? <FrozenBacktestPanel diagnostic={sourceDiagnostic.data} selectedWindow={sourceWindowKey} series={sourceSeries.data} chinese={chinese} onSelectWindow={setSourceWindowKey} />
         : <section className="catalog-section warning-card"><div className="section-heading"><div><p className="eyebrow">SOURCE RESULT / RETENTION ERROR</p><h2>{chinese ? "冻结研究回测暂时不可读" : "Frozen research backtest is temporarily unavailable"}</h2><p>{chinese ? "Product 身份仍然有效，但来源 Evidence 或曲线读取失败；系统不会用空值或重新计算的结果替代它。" : "The Product identity remains valid, but its source Evidence or series could not be read. The system will not replace it with empty or recomputed values."}</p></div><Link className="arrow-link" to={`/experiments/results/${sourceEvidenceId}`}>{chinese ? "检查来源证据" : "Inspect source evidence"} →</Link></div></section>}
     <section className="catalog-section"><div className="section-heading"><div><p className="eyebrow">SOURCE RESULT / FROZEN CONFIGURATION</p><h2>{chinese ? "来源实验与配置" : "Source experiment and configuration"}</h2></div><Link className="arrow-link" to={`/experiments/results/${sourceEvidenceId}`}>{chinese ? "打开完整证据" : "Open full evidence"} →</Link></div><div className="result-configuration-grid"><article><span>{chinese ? "进入聚合的因子 / 信号" : "Inputs entering aggregation"}</span><ul>{(display.direct_inputs ?? []).map((item) => <li key={item.variant_key}><strong>{item.name ?? item.variant_key}</strong><code>{item.variant_key}</code></li>)}</ul></article><article><span>{chinese ? "聚合器" : "Aggregator"}</span><strong>{display.aggregation?.name ?? "—"}</strong><code>{display.aggregation?.family_key}</code>{display.aggregation?.trainable_ensemble && <div className="ensemble-summary"><p>{chinese ? `${display.aggregation.trainable_ensemble.member_count ?? 0} 个内部成员` : `${display.aggregation.trainable_ensemble.member_count ?? 0} internal members`}</p>{display.aggregation.trainable_ensemble.target_groups?.map((group) => <small key={group.target_key}>{group.target_name ?? group.target_key}: {group.members?.map((member) => member.training_preset_name ?? member.training_preset_key).join(" · ")}</small>)}</div>}</article><article><span>{chinese ? "策略" : "Strategy"}</span><strong>{display.strategy?.name ?? "—"}</strong><p>{display.strategy?.parameter_preset?.name}</p></article><article><span>{chinese ? "防御" : "Defense"}</span><strong>{display.defense?.none ? (chinese ? "无防御" : "No defense") : display.defense?.name ?? "—"}</strong></article></div></section>
     {ensembleState && <section className="catalog-section"><div className="section-heading"><div><p className="eyebrow">ACTIVE MODEL STATE / COMPLETE ATOMIC SET</p><h2>{chinese ? "当前生效的模型状态" : "Active model state"}</h2><p>{chinese ? "Product 的每次前瞻决策只使用这组完整、已发布的冻结模型；重训练失败时继续保留上一组完整状态。" : "Every prospective decision uses this complete published frozen model set. A failed retrain retains the previous complete state."}</p></div><QualityBadge state="ok">v{ensembleState.state_version_number ?? 1}</QualityBadge></div><div className="scope-strip"><div><span>{chinese ? "成员数" : "Members"}</span><strong>{ensembleState.member_count ?? ensembleState.state_document?.members?.length ?? 0}</strong></div><div><span>{chinese ? "激活计划日" : "Activated session"}</span><strong>{ensembleState.activated_session ?? "—"}</strong></div><div><span>{chinese ? "失败政策" : "Failure policy"}</span><strong>{ensembleState.state_document?.failure_policy === "retain_previous_complete_state" ? (chinese ? "保留上一完整状态" : "Retain prior complete state") : ensembleState.state_document?.failure_policy ?? "—"}</strong></div><div><span>{chinese ? "状态指纹" : "State fingerprint"}</span><code>{ensembleState.state_fingerprint?.slice(0, 16) ?? "—"}…</code></div></div><div className="diagnostic-card-grid">{ensembleState.state_document?.members?.map((member) => <article key={`${member.ordinal}:${member.target_key}:${member.training_preset_key}`}><span>{chinese ? `成员 ${Number(member.ordinal ?? 0) + 1}` : `Member ${Number(member.ordinal ?? 0) + 1}`}</span><h3>{member.target_key ?? "—"}</h3><p>{member.training_preset_key ?? "—"}</p><code>{member.adapter_key ?? "—"}</code></article>)}</div></section>}
@@ -214,7 +214,7 @@ function CurrentProductDetail({ data, chinese }: { data: Detail; chinese: boolea
   </div>;
 }
 
-type ProductLabTab = "overview" | "performance" | "risk" | "holdings" | "method";
+type ProductLabTab = "overview" | "performance" | "risk" | "method";
 type LifecycleTarget = "active" | "suspended" | "retired" | "invalidated";
 
 function ProductLabDetail({ data, chinese }: { data: Detail; chinese: boolean }) {
@@ -223,20 +223,31 @@ function ProductLabDetail({ data, chinese }: { data: Detail; chinese: boolean })
   const [lifecycleTarget, setLifecycleTarget] = useState<LifecycleTarget | null>(null);
   const [lifecycleReason, setLifecycleReason] = useState("");
   const sourceEvidenceId = data.source_result_evidence_snapshot_id;
-  const sourceBacktest = useQuery({
-    queryKey: ["current", "experiment-result", sourceEvidenceId],
-    queryFn: () => api.currentExperiment(sourceEvidenceId),
+  const [sourceWindowKey, setSourceWindowKey] = useState<"full_history" | "trailing_10_years" | "trailing_4_years" | "trailing_1_year">("full_history");
+  const sourceDiagnostic = useQuery({
+    queryKey: ["current", "experiment-result", sourceEvidenceId, "interval-diagnostics"],
+    queryFn: () => api.currentResultIntervalDiagnostic(sourceEvidenceId),
     staleTime: Infinity,
   });
   const sourceSeries = useQuery({
-    queryKey: ["current", "experiment-result", sourceEvidenceId, "series"],
-    queryFn: () => api.currentExperimentSeries(sourceEvidenceId),
+    queryKey: ["current", "experiment-result", sourceEvidenceId, "interval-series", sourceWindowKey],
+    queryFn: () => api.currentResultIntervalSeries(sourceEvidenceId, sourceWindowKey),
     staleTime: Infinity,
   });
   const dataFreshness = useQuery({
     queryKey: ["v023", "data-refresh", "status"],
     queryFn: api.v023DataRefreshStatus,
     refetchInterval: 10_000,
+  });
+  const productRuntime = useQuery({
+    queryKey: ["current", "products", "runtime-readiness"],
+    queryFn: api.currentProductRuntimeReadiness,
+    refetchInterval: 5000,
+  });
+  const recommendationQuery = useQuery({
+    queryKey: ["current", "products", data.product_enrollment_id, "recommendation"],
+    queryFn: () => api.currentProductRecommendation(data.product_enrollment_id),
+    refetchInterval: 5000,
   });
   const lifecycleMutation = useMutation({
     mutationFn: ({ target, reason }: { target: LifecycleTarget; reason: string }) => api.changeCurrentProductLifecycle(
@@ -261,43 +272,66 @@ function ProductLabDetail({ data, chinese }: { data: Detail; chinese: boolean })
   });
   const display = (data.display ?? {}) as ProductDisplay;
   const latest = data.latest_decision as { session_date?: string; decision_status?: string; decision_document?: ProductDecisionDocument } | null;
-  const decision = latest?.decision_document;
+  const recommendation = recommendationQuery.data;
+  const currentRecommendation = recommendation?.current_recommendation as CurrentRecommendationRecord | null | undefined;
+  const recommendationDocument = currentRecommendation?.recommendation_document;
+  const recommendationMembers = recommendation?.target_members ?? [];
+  const reserveMember = recommendationMembers.find((item) => item.member_role === "reserve");
+  const decision: ProductDecisionDocument | undefined = currentRecommendation ? {
+    ...recommendationDocument,
+    decision_session: currentRecommendation.decision_session,
+    decision_cutoff_at: currentRecommendation.decision_cutoff_at,
+    ordered_net_asset_targets: recommendationMembers
+      .filter((item) => item.member_role !== "reserve")
+      .map((item) => ({
+        asset_id: item.security_id ?? undefined,
+        asset_key: item.asset_key,
+        target_weight: item.target_weight,
+      })),
+    reserve_target: reserveMember
+      ? { reserve_target_weight: reserveMember.target_weight }
+      : recommendationDocument?.reserve_target,
+  } : undefined;
   const warningCodes = data.warning_codes ?? [];
   const tabs: Array<{ key: ProductLabTab; zh: string; en: string }> = [
     { key: "overview", zh: "概览", en: "Overview" },
     { key: "performance", zh: "业绩", en: "Performance" },
     { key: "risk", zh: "风险与暴露", en: "Risk & Exposure" },
-    { key: "holdings", zh: "持仓与调仓", en: "Holdings & Rebalances" },
     { key: "method", zh: "方法与假设", en: "Method & Assumptions" },
   ];
   const allowedTargets = (data.allowed_lifecycle_targets ?? []) as LifecycleTarget[];
-  const decisionReady = Boolean(latest && latest.decision_status === "completed");
+  const decisionReady = Boolean(recommendation?.available && decision);
+  const recommendationState = recommendation?.recommendation_state ?? "unavailable";
+  const pipelineStatus = String(recommendation?.next_pipeline?.status ?? data.decision_pipeline_state);
+  const pipelineCode = pipelineStatus === "succeeded"
+    ? "no_failure"
+    : String(recommendation?.latest_attempt?.root_cause_code ?? recommendation?.next_pipeline?.first_root_cause_code ?? "no_failure");
   const productHeads = dataFreshness.data?.channels.filter(
-    (channel) => channel.channel_key === "product_consumable",
+    (channel) => channel.channel_key === "product_consumable"
+      && channel.dataset_key === data.baseline_dataset_key,
   ) ?? [];
 
   return <div className="page products-page product-lab-detail">
     <Link className="arrow-link" to="/products">← {chinese ? "返回产品池" : "Back to Product pool"}</Link>
-    <header className="page-heading product-lab-heading"><div><p className="eyebrow">MIGRATORY BIRD PRODUCT LAB / V{data.execution_version_number}</p><h1>{data.name}</h1><p>{chinese ? "一个页面同时给出冻结研究证据、本周期目标与激活后的前瞻记录；三者身份独立，不拼接、不回写。" : "One page presents frozen research evidence, the current target and prospective records while keeping their identities separate."}</p></div><div className="product-lab-status"><QualityBadge state={data.health === "healthy" ? "ok" : "partial"}>{localizedStatus(data.health, chinese)}</QualityBadge><strong>{localizedStatus(data.lifecycle, chinese)}</strong><small>{decisionState(data.decision_pipeline_state, chinese)}</small></div></header>
-    <section className="product-identity-strip"><span><small>UNIVERSE / FREQUENCY</small><strong>{data.frequency === "weekly" ? (chinese ? "周频" : "Weekly") : (chinese ? "月频" : "Monthly")}</strong></span><span><small>FACTOR / MODEL</small><strong>{display.aggregation?.name ?? "—"}</strong></span><span><small>ALLOCATION / POLICY</small><strong>{display.strategy?.name ?? "—"} · {display.defense?.none ? (chinese ? "无防守" : "No defense") : display.defense?.name ?? "—"}</strong></span><span><small>DATA / NEXT DECISION</small><strong>{data.next_pending_decision_session ?? latest?.session_date ?? "—"}</strong></span></section>
+    <header className="page-heading product-lab-heading"><div><p className="eyebrow">MIGRATORY BIRD PRODUCT LAB / V{data.execution_version_number}</p><h1>{data.name}</h1><p>{chinese ? "一个页面同时给出冻结研究证据、本周期选股排名与激活后的前瞻记录；当前版本只提供排名建议，不提供买卖数量或仓位管理。" : "One page presents frozen research evidence, the current selection ranking and prospective records. This version provides rankings, not trade sizing or position management."}</p></div><div className="product-lab-status"><QualityBadge state={data.health === "healthy" ? "ok" : "partial"}>{localizedStatus(data.health, chinese)}</QualityBadge><strong>{localizedStatus(data.lifecycle, chinese)}</strong><small>{decisionState(data.decision_pipeline_state, chinese)} · {productRuntime.data?.ready ? (chinese ? "持续服务在线" : "Continuous worker online") : (chinese ? "持续服务不可用" : "Continuous worker unavailable")}</small></div></header>
+    <section className="product-identity-strip"><span><small>UNIVERSE / FREQUENCY</small><strong>{data.frequency === "weekly" ? (chinese ? "周频" : "Weekly") : (chinese ? "月频" : "Monthly")}</strong></span><span><small>FACTOR / MODEL</small><strong>{display.aggregation?.name ?? "—"}</strong></span><span><small>ALLOCATION / POLICY</small><strong>{display.strategy?.name ?? "—"} · {display.defense?.none ? (chinese ? "无防守" : "No defense") : display.defense?.name ?? "—"}</strong></span><span><small>DATA / NEXT DECISION</small><strong>{data.next_pending_decision_session ?? currentRecommendation?.decision_session ?? latest?.session_date ?? "—"}</strong></span></section>
     <section className="product-lifecycle-bar"><div><span>{chinese ? "生命周期" : "Lifecycle"}</span><strong>{localizedStatus(data.lifecycle, chinese)}</strong><code>sequence {data.next_lifecycle_sequence}</code></div><div className="product-lifecycle-actions">{allowedTargets.map((target) => <button className={target === "retired" || target === "invalidated" ? "danger" : ""} type="button" key={target} onClick={() => setLifecycleTarget(target)}>{lifecycleActionLabel(target, chinese)}</button>)}</div></section>
     <nav className="product-lab-tabs" aria-label={chinese ? "产品详情" : "Product details"}>{tabs.map((item) => <button type="button" className={tab === item.key ? "active" : ""} aria-current={tab === item.key ? "page" : undefined} onClick={() => setTab(item.key)} key={item.key}>{chinese ? item.zh : item.en}</button>)}</nav>
 
     {tab === "overview" ? <div className="product-tab-panel">
+      <section className={`catalog-section ${recommendationState === "carried_forward_degraded" ? "warning-card" : ""}`}><div className="section-heading"><div><p className="eyebrow">CURRENT RANKING / DATA / PIPELINE</p><h2>{chinese ? "当前选股建议与数据更新" : "Current selection recommendation and data update"}</h2><p>{chinese ? "新一期等待或失败不会清空上一份成功排名；页面始终显示最近一次已成功发布的建议。" : "A pending or failed successor never clears the last successful ranking; the page always keeps the latest successfully published recommendation."}</p></div><QualityBadge state={decisionReady ? (recommendationState === "carried_forward_degraded" ? "warning" : "ok") : "warning"}>{recommendationState}</QualityBadge></div><div className="scope-strip"><div><span>{chinese ? "排名数据日" : "Ranking data date"}</span><strong>{currentRecommendation?.decision_session ?? "—"}</strong><code>{currentRecommendation?.source_kind === "bootstrap_research" ? "bootstrap_research" : "completed_oos"}</code></div><div><span>{chinese ? "本期流水线" : "Latest pipeline"}</span><strong>{pipelineStatus}</strong><code>{pipelineCode}</code></div><div><span>{chinese ? "本期入选" : "Selected this period"}</span><strong>{currentRecommendation?.selected_risk_count ?? 0}</strong><code>{chinese ? "完整排名见下方；不计算买卖数量" : "full ranking below; no trade sizing"}</code></div></div></section>
       <section className={`catalog-section ${dataFreshness.data?.first_root_cause ? "warning-card" : ""}`}><div className="section-heading"><div><p className="eyebrow">DATA FRESHNESS / PRODUCT-CONSUMABLE</p><h2>{chinese ? "当前可消费数据" : "Current consumable data"}</h2><p>{chinese ? "Product 只会固定到明确激活且通过 Gate 的不可变版本，不会读取尚未物化的逻辑最新数据。" : "Products pin only explicitly activated immutable revisions with a passing Gate; they never consume an unmaterialized logical-current revision."}</p></div><QualityBadge state={dataFreshness.data?.first_root_cause ? "warning" : productHeads.length ? "ok" : "partial"}>{productHeads.length ? (chinese ? "已有可用头" : "Head available") : (chinese ? "等待首次激活" : "Awaiting activation")}</QualityBadge></div>{dataFreshness.error ? <p role="alert">{String(dataFreshness.error)}</p> : productHeads.length ? <div className="scope-strip">{productHeads.slice(0, 4).map((head) => <div key={`${head.dataset_key}:${head.sequence_number}`}><span>{head.dataset_key}</span><strong>{new Date(head.activated_at).toLocaleString()}</strong><code>{head.dataset_revision_manifest_id.slice(0, 16)}</code></div>)}</div> : <p className="scope-note">{chinese ? "当前继续保留上一份 Product 输入；数据流水线完成首次正式激活后会在这里显示 revision 与时间。" : "The prior Product input remains retained until the data pipeline completes its first formal activation."}</p>}</section>
-      <section className="product-current-target"><div className="section-heading"><div><p className="eyebrow">CURRENT CANONICAL TARGET / RAW-PRICE PLANE</p><h2>{chinese ? "本周期策略目标" : "Current strategy target"}</h2><p>{chinese ? "目标权重来自最新不可变 Product Decision；这里不会拿历史后复权价格伪装成当前报价。" : "Target weights come from the latest immutable Product Decision; historical adjusted prices are never presented as current quotes."}</p></div><QualityBadge state={decisionReady ? "ok" : "warning"}>{decisionReady ? (chinese ? "目标可用" : "Target available") : (chinese ? "尚无目标" : "No target yet")}</QualityBadge></div><CurrentTargetPanel decision={decision} pricing={data.current_pricing as CurrentPricingSnapshot | null} state={data.decision_pipeline_state} chinese={chinese} /></section>
+      {currentRecommendation ? <CurrentRecommendationRankingPanel enrollmentId={data.product_enrollment_id} chinese={chinese} /> : <section className="product-current-target"><div className="section-heading"><div><p className="eyebrow">CURRENT SELECTION RANKING</p><h2>{chinese ? "尚无已发布排名" : "No published ranking yet"}</h2><p>{decisionStateDescription(data.decision_pipeline_state, chinese)}</p></div><QualityBadge state="warning">{recommendationState}</QualityBadge></div></section>}
       <section className={`workspace-default-card ${data.product_eligibility === "eligible_with_warnings" ? "warning-card" : ""}`}><div><p className="eyebrow">PRODUCT READINESS / DATA DISCLOSURE</p><h2>{chinese ? "产品状态与数据边界" : "Product readiness and data boundary"}</h2><p>{decisionStateDescription(data.decision_pipeline_state, chinese)}</p><p>{chinese ? "冻结回测使用后复权研究价格；当前建议使用独立 raw-price 快照；激活后的 OOS 指标只从激活日累计。" : "Frozen backtests use adjusted research prices; current suggestions use a separate raw-price snapshot; OOS metrics start at activation."}</p></div><QualityBadge state={data.product_eligibility === "eligible" ? "ok" : "partial"}>{data.product_eligibility === "eligible" ? (chinese ? "符合资格" : "Eligible") : (chinese ? "带披露" : "Disclosed warnings")}</QualityBadge>{warningCodes.length ? <ul>{warningCodes.map((code) => <li key={code}><strong>{warningLabels[code]?.[chinese ? "zh" : "en"] ?? code}</strong><code>{code}</code></li>)}</ul> : null}</section>
       <section className="catalog-section"><div className="section-heading"><div><p className="eyebrow">LIFECYCLE / APPEND-ONLY AUDIT</p><h2>{chinese ? "产品事件时间线" : "Product event timeline"}</h2></div><strong>{data.lifecycle_events.length}</strong></div>{data.lifecycle_events.length ? <div className="product-event-timeline">{data.lifecycle_events.map((event, index) => <article key={`${String(event.sequence_number)}-${index}`}><span>{String(event.sequence_number)}</span><div><strong>{localizedStatus(String(event.from_lifecycle), chinese)} → {localizedStatus(String(event.to_lifecycle), chinese)}</strong><p>{String(event.reason ?? "—")}</p><small>{event.effective_at ? new Date(String(event.effective_at)).toLocaleString() : "—"} · {String(event.requested_by ?? "—")}</small></div></article>)}</div> : <p className="scope-note">{chinese ? "尚无变更事件；初始状态为 Active。" : "No lifecycle change yet; the initial state is Active."}</p>}</section>
     </div> : null}
 
     {tab === "performance" ? <div className="product-tab-panel">
-      {sourceBacktest.isLoading || sourceSeries.isLoading ? <LoadingState /> : sourceBacktest.data && sourceSeries.data ? <FrozenBacktestPanel detail={sourceBacktest.data} series={sourceSeries.data} chinese={chinese} /> : <section className="catalog-section warning-card"><h2>{chinese ? "冻结回测不可读" : "Frozen backtest unavailable"}</h2><p>{chinese ? "不会用重算结果替代来源 Evidence。" : "The source Evidence will not be replaced by a recomputation."}</p></section>}
+      {sourceDiagnostic.isLoading || sourceSeries.isLoading ? <LoadingState /> : sourceDiagnostic.data && sourceSeries.data ? <FrozenBacktestPanel diagnostic={sourceDiagnostic.data} selectedWindow={sourceWindowKey} series={sourceSeries.data} chinese={chinese} onSelectWindow={setSourceWindowKey} /> : <section className="catalog-section warning-card"><h2>{chinese ? "冻结回测不可读" : "Frozen backtest unavailable"}</h2><p>{chinese ? "不会用重算结果替代来源 Evidence。" : "The source Evidence will not be replaced by a recomputation."}</p></section>}
       <section className="catalog-section"><div className="section-heading"><div><p className="eyebrow">PROSPECTIVE OOS / ACTIVATION-BOUND</p><h2>{chinese ? "激活后样本外表现" : "Post-activation OOS performance"}</h2><p>{chinese ? "这一块只消费激活后发布的 Product accounting，不与上方冻结回测拼接。" : "This section consumes only post-activation Product accounting and is never spliced onto the frozen backtest."}</p></div><QualityBadge state={data.monitoring_snapshots.length ? "ok" : "warning"}>{data.monitoring_snapshots.length ? (chinese ? "已有监控" : "Monitoring available") : (chinese ? "等待首个快照" : "Awaiting first snapshot")}</QualityBadge></div>{data.monitoring_snapshots.length ? <div className="product-monitoring-grid">{data.monitoring_snapshots.slice(0, 6).map((snapshot, index) => <article key={`${String(snapshot.oos_monitoring_snapshot_id)}-${index}`}><strong>{snapshot.known_at ? new Date(String(snapshot.known_at)).toLocaleString() : "—"}</strong><span>{localizedStatus(String(snapshot.health ?? "unknown"), chinese)}</span><dl><div><dt>{chinese ? "合格决策" : "Eligible"}</dt><dd>{String(snapshot.eligible_decision_count ?? 0)}</dd></div><div><dt>{chinese ? "完成" : "Completed"}</dt><dd>{String(snapshot.completed_decision_count ?? 0)}</dd></div><div><dt>{chinese ? "缺失" : "Missing"}</dt><dd>{String(snapshot.missing_decision_count ?? 0)}</dd></div></dl></article>)}</div> : <div className="product-oos-empty"><strong>{chinese ? "尚无可计算的 OOS NAV" : "No OOS NAV is available yet"}</strong><p>{chinese ? `产品从 ${new Date(data.activation_effective_at).toLocaleString()} 起进入前瞻区；系统会在真实决策和定价快照发布后开始累计。` : `The prospective plane starts at ${new Date(data.activation_effective_at).toLocaleString()} and accumulates only after real decisions and pricing snapshots are published.`}</p></div>}</section>
     </div> : null}
 
     {tab === "risk" ? <div className="product-tab-panel"><section className="catalog-section"><div className="section-heading"><div><p className="eyebrow">RISK BUDGET / DEFENSE STATE</p><h2>{chinese ? "当前风险暴露" : "Current risk exposure"}</h2></div></div><div className="product-risk-grid"><article><span>{chinese ? "风险预算" : "Risk budget"}</span><strong>{formatPercent(decision?.target_identity?.risk_budget)}</strong></article><article><span>{chinese ? "防守预算" : "Defense budget"}</span><strong>{formatPercent(decision?.target_identity?.defense_budget)}</strong></article><article><span>{chinese ? "现金 / 储备" : "Cash / reserve"}</span><strong>{formatPercent(decision?.reserve_target?.reserve_target_weight ?? decision?.target_identity?.reserve_target_weight)}</strong></article><article><span>{chinese ? "防守系统" : "Defense system"}</span><strong>{display.defense?.none ? (chinese ? "无防守" : "None") : display.defense?.name ?? "—"}</strong></article></div></section><ActiveEnsemblePanel state={data.active_ensemble_state as ProductEnsembleState | null} chinese={chinese} /></div> : null}
-
-    {tab === "holdings" ? <div className="product-tab-panel"><section className="product-current-target"><div className="section-heading"><div><p className="eyebrow">HOLDINGS / NEXT-OPEN TARGET</p><h2>{chinese ? "目标持仓与执行时钟" : "Target holdings and execution clock"}</h2></div></div><CurrentTargetPanel decision={decision} pricing={data.current_pricing as CurrentPricingSnapshot | null} state={data.decision_pipeline_state} chinese={chinese} /></section><section className="catalog-section"><div className="section-heading"><div><p className="eyebrow">REBALANCE AUDIT</p><h2>{chinese ? "历史不可变决策" : "Immutable decision history"}</h2></div><strong>{data.decisions.length}</strong></div>{data.decisions.length ? <div className="product-decision-history">{data.decisions.map((item, index) => <article key={`${String(item.product_decision_id)}-${index}`}><strong>{String(item.session_date ?? "—")}</strong><span>{String(item.decision_status ?? "—")}</span><code>{String(item.decision_fingerprint ?? "").slice(0, 16)}</code></article>)}</div> : <p className="scope-note">{chinese ? "尚未发布历史调仓决策。" : "No historical rebalance decision has been published."}</p>}</section></div> : null}
 
     {tab === "method" ? <div className="product-tab-panel"><section className="catalog-section"><div className="section-heading"><div><p className="eyebrow">METHOD / HUMAN-READABLE CONTRACT</p><h2>{chinese ? "从研究定义到产品决策" : "From research definition to Product decision"}</h2></div><Link className="arrow-link" to={`/experiments/results/${sourceEvidenceId}`}>{chinese ? "打开完整来源证据" : "Open source evidence"} →</Link></div><div className="product-method-flow"><article><span>01</span><strong>Universe</strong><p>{data.frequency === "weekly" ? (chinese ? "冻结资产池 · 周频" : "Frozen universe · weekly") : (chinese ? "冻结资产池 · 月频" : "Frozen universe · monthly")}</p></article><b>→</b><article><span>02</span><strong>Evidence / Factor</strong><p>{(display.direct_inputs ?? []).map((item) => item.name ?? item.variant_key).join(" · ") || "—"}</p></article><b>→</b><article><span>03</span><strong>Aggregation</strong><p>{display.aggregation?.name ?? "—"}</p></article><b>→</b><article><span>04</span><strong>Allocate / Defend</strong><p>{display.strategy?.name ?? "—"} · {display.defense?.name ?? (chinese ? "无防守" : "No defense")}</p></article></div><dl className="product-assumption-grid"><div><dt>{chinese ? "研究价格" : "Research prices"}</dt><dd>back-adjusted</dd></div><div><dt>{chinese ? "目标执行" : "Target execution"}</dt><dd>{decision?.execution_timing ?? "next_scheduled_open"}</dd></div><div><dt>{chinese ? "执行报价" : "Execution price"}</dt><dd>{decision?.market_price_basis ?? "raw_open_at_execution"}</dd></div><div><dt>Benchmark</dt><dd>SPY / frozen evidence</dd></div></dl></section><details className="catalog-section"><summary>{chinese ? "查看配置、披露与完整身份" : "View configuration, disclosure and exact identity"}</summary><pre>{JSON.stringify({ configuration: data.configuration, qualification: data.qualification, monitoring_policy: data.monitoring_policy, data_disclosure: data.data_disclosure }, null, 2)}</pre><div className="product-fingerprint-list"><code>execution · {data.execution_fingerprint}</code><code>configuration · {data.configuration_fingerprint}</code><code>source evidence · {data.source_result_evidence_snapshot_id}</code></div></details></div> : null}
 
@@ -305,14 +339,17 @@ function ProductLabDetail({ data, chinese }: { data: Detail; chinese: boolean })
   </div>;
 }
 
-function CurrentTargetPanel({ decision, pricing, state, chinese }: { decision: ProductDecisionDocument | undefined; pricing: CurrentPricingSnapshot | null; state: string; chinese: boolean }) {
-  const [referenceCapital, setReferenceCapital] = useState("100000");
-  const holdings = decision?.ordered_net_asset_targets ?? [];
-  if (!decision || !holdings.length) return <div className="product-target-empty"><strong>{decisionState(state, chinese)}</strong><p>{decisionStateDescription(state, chinese)}</p><small>{chinese ? "系统不会用旧回测末期持仓伪造本周期建议。" : "The system never substitutes end-of-backtest holdings for a current target."}</small></div>;
-  const capital = Number(referenceCapital);
-  const fresh = pricing?.freshness_status === "fresh";
-  const prices = new Map((pricing?.observations ?? []).flatMap((item) => [[item.security_id, item], [item.asset_key, item], [item.provider_symbol, item]].filter(([key]) => Boolean(key)) as Array<[string, NonNullable<CurrentPricingSnapshot["observations"]>[number]]>));
-  return <><div className="product-target-clock"><span><small>{chinese ? "信号 / 决策日" : "Signal / decision date"}</small><strong>{decision.decision_session ?? decision.target_identity?.decision_date ?? "—"}</strong></span><span><small>{chinese ? "决策截止" : "Decision cutoff"}</small><strong>{decision.decision_cutoff_at ?? "—"}</strong></span><span><small>{chinese ? "执行" : "Execution"}</small><strong>{decision.execution_timing ?? "—"}</strong></span><span><small>{chinese ? "当前定价" : "Current pricing"}</small><strong>{fresh ? `${pricing?.pricing_session} · ${pricing?.provider_key}` : (chinese ? "不可用或已过期" : "Unavailable or stale")}</strong></span></div><label className="reference-capital-input"><span>{chinese ? "参考资本（仅换算金额）" : "Reference capital (amount sizing only)"}</span><input type="number" min="0" step="1000" value={referenceCapital} onChange={(event) => setReferenceCapital(event.target.value)} /></label><div className="product-target-table"><div className="head"><span>{chinese ? "资产" : "Asset"}</span><span>{chinese ? "目标权重" : "Target weight"}</span><span>{chinese ? "参考金额" : "Reference amount"}</span><span>{chinese ? "原始价格 / 参考股数" : "Raw price / reference shares"}</span></div>{holdings.map((item) => { const weight = Number(item.target_weight ?? 0); const price = (item.asset_id ? prices.get(item.asset_id) : undefined) ?? (item.asset_key ? prices.get(item.asset_key) : undefined); const rawClose = fresh ? Number(price?.raw_close) : Number.NaN; const shares = Number.isFinite(capital) && Number.isFinite(rawClose) && rawClose > 0 ? capital * weight / rawClose : Number.NaN; return <div key={item.asset_id ?? item.asset_key}><span><strong>{item.asset_key ?? "—"}</strong><code>{item.asset_id ?? "—"}</code></span><span>{formatPercent(item.target_weight)}</span><span>{Number.isFinite(capital) ? (capital * weight).toLocaleString(undefined, { maximumFractionDigits: 2 }) : "—"}</span><span className={Number.isFinite(shares) ? "" : "pending-price"}>{Number.isFinite(shares) ? `${rawClose.toFixed(2)} / ${shares.toFixed(2)}` : (chinese ? "等待新鲜独立定价" : "Awaiting fresh pricing")}</span></div>; })}<div className="reserve"><span><strong>{chinese ? "现金 / 储备" : "Cash / reserve"}</strong></span><span>{formatPercent(decision.reserve_target?.reserve_target_weight ?? decision.target_identity?.reserve_target_weight)}</span><span>{Number.isFinite(capital) ? (capital * Number(decision.reserve_target?.reserve_target_weight ?? decision.target_identity?.reserve_target_weight ?? 0)).toLocaleString(undefined, { maximumFractionDigits: 2 }) : "—"}</span><span>—</span></div></div><p className="scope-note">{fresh ? (chinese ? `原始价格来自 ${pricing?.pricing_session} 的独立快照；股数仅为参考换算，不是交易指令。` : `Raw prices come from the independent ${pricing?.pricing_session} snapshot; share counts are indicative, not trading instructions.`) : (pricing?.freshness_reason ?? (chinese ? "没有新鲜的独立 raw-price 快照，因此系统不会伪造股数。" : "No fresh independent raw-price snapshot is available, so share counts are not fabricated."))}</p></>;
+function CurrentRecommendationRankingPanel({ enrollmentId, chinese }: { enrollmentId: string; chinese: boolean }) {
+  const [search, setSearch] = useState("");
+  const ranking = useInfiniteQuery({
+    queryKey: ["current", "products", enrollmentId, "recommendation", "ranking", search.trim()],
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam }) => api.currentProductRecommendationRanking(enrollmentId, { limit: 50, cursor: pageParam, search }),
+    getNextPageParam: (page) => page.next_cursor ?? undefined,
+  });
+  const items = ranking.data?.pages.flatMap((page) => page.items) ?? [];
+  const exportBase = `/api/v2/current/products/${encodeURIComponent(enrollmentId)}/recommendation/ranking`;
+  return <section className="catalog-section"><div className="section-heading"><div><p className="eyebrow">IMMUTABLE CANDIDATE RANKING / SAME RECOMMENDATION</p><h2>{chinese ? "候选排名与替代选择" : "Candidate ranking and alternatives"}</h2><p>{chinese ? "排名和入选状态来自同一份冻结建议。当前版本不计算具体买卖数量；你可以向下查看候选替代品，或导出完整排名。" : "Ranks and selection states come from one frozen Recommendation. This version does not size trades; inspect lower-ranked alternatives or export the complete ranking."}</p></div><strong>{items.length}/{ranking.data?.pages[0]?.total ?? 0}</strong></div><div className="product-lab-toolbar"><label><span>{chinese ? "搜索完整冻结排名" : "Search full frozen ranking"}</span><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={chinese ? "代码、名称或资产 key" : "Symbol, name, or asset key"} /></label><div><a className="button-link" href={`${exportBase}.csv`}>CSV</a> <a className="button-link" href={`${exportBase}.json`}>JSON</a></div></div>{ranking.isLoading ? <LoadingState /> : ranking.error ? <ErrorState error={ranking.error} retry={() => void ranking.refetch()} /> : <div className="product-target-table product-ranking-table"><div className="head"><span>{chinese ? "名次 / 资产" : "Rank / asset"}</span><span>{chinese ? "模型分数" : "Model score"}</span><span>{chinese ? "选择状态" : "Selection"}</span></div>{items.map((item) => <div key={item.security_id ?? item.asset_key}><span><strong>#{item.model_rank} · {item.symbol ?? item.asset_key}</strong><code>{item.name ?? item.asset_key}</code></span><span>{item.model_score ?? "—"}</span><span>{item.selected ? (item.retained_by_buffer ? (chinese ? "缓冲规则保留" : "Retained by buffer") : (chinese ? "本期入选" : "Selected")) : item.rankable ? (chinese ? "候选" : "Candidate") : (item.missing_reason ?? (chinese ? "不可排名" : "Unrankable"))}</span></div>)}</div>}{ranking.hasNextPage ? <button type="button" disabled={ranking.isFetchingNextPage} onClick={() => void ranking.fetchNextPage()}>{ranking.isFetchingNextPage ? "…" : (chinese ? "继续载入排名" : "Load more ranking")}</button> : null}</section>;
 }
 
 function ActiveEnsemblePanel({ state, chinese }: { state: ProductEnsembleState | null; chinese: boolean }) {

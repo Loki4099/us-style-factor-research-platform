@@ -21,6 +21,20 @@ def test_product_input_snapshot_accepts_new_exact_published_dataset_version() ->
     _validate_source(source)
 
 
+def test_product_input_snapshot_accepts_only_exact_prior_bootstrap_ordinal() -> None:
+    source = _source()
+    source["ordinal"] = source["first_ordinal"] - 1
+
+    _validate_source(source, input_purpose="bootstrap_research")
+
+    with pytest.raises(ValueError, match="not active and eligible"):
+        _validate_source(source)
+
+    source["ordinal"] = source["first_ordinal"] - 2
+    with pytest.raises(ValueError, match="not active and eligible"):
+        _validate_source(source, input_purpose="bootstrap_research")
+
+
 def test_product_input_snapshot_rejects_dynamic_range_or_methodology_drift() -> None:
     source = _source()
     source["dataset_coverage_start"] = date(2002, 1, 3)

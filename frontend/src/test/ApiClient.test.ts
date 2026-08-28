@@ -66,26 +66,23 @@ test("mutation actor claims come from the trusted session and are cached", async
   ))).toBe(true);
 });
 
-test("release control is read from the authoritative v0.22 endpoint", async () => {
+test("current runtime status is read from the version-neutral endpoint", async () => {
   const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({
     context: { api_version: "v2", system_version: "0.22.0", read_only: false },
     quality: { state: "ok", codes: [] },
-    state: "explicit_eligible",
-    transition_sequence: 2,
-    transition_artifact_id: "00000000-0000-0000-0000-000000000022",
-    default_contract: "v0.21",
+    mode: "active",
+    research_editing_allowed: true,
+    product_operations_allowed: true,
     maintenance_read_only: false,
-    shadow_runtime_allowed: true,
-    v021_research_creation_allowed: true,
-    v022_explicit_creation_allowed: true,
+    workspace_compatibility_epoch: "v0.23-current-runtime-1",
+    reason_codes: [],
   }), { status: 200, headers: { "Content-Type": "application/json" } }));
 
-  const release = await api.releaseControl();
+  const runtime = await api.runtimeStatus();
 
-  expect(fetch).toHaveBeenCalledWith("/api/v2/release-control", expect.any(Object));
-  expect(release.state).toBe("explicit_eligible");
-  expect(release.default_contract).toBe("v0.21");
-  expect(release.v022_explicit_creation_allowed).toBe(true);
+  expect(fetch).toHaveBeenCalledWith("/api/v2/runtime-status", expect.any(Object));
+  expect(runtime.mode).toBe("active");
+  expect(runtime.research_editing_allowed).toBe(true);
 });
 
 test("graph preview serializes strategy parameter preset selections exactly", async () => {

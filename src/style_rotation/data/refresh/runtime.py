@@ -187,6 +187,12 @@ class Exact20DailyRefreshRuntime:
         existing = self._latest_cycle_run(cycle.fingerprint)
         if existing is not None and existing.status.value == "completed":
             return existing
+        if (
+            existing is not None
+            and existing.status.value == "failed"
+            and not self._retry_due(cycle.fingerprint)
+        ):
+            return existing
         generation_ordinal = (
             existing.generation_ordinal + 1
             if existing is not None and existing.status.value == "failed"
@@ -657,6 +663,20 @@ class Exact20DailyRefreshRuntime:
                 {"cycle": cycle_fingerprint},
             )
         return self._repository.get(run_id) if isinstance(run_id, uuid.UUID) else None
+
+    def _retry_due(self, cycle_fingerprint: str) -> bool:
+        """Back off repeated failures without creating another immutable generation."""
+        with self._engine.connect() as connection:
+            due = connection.scalar(
+                text(
+                    "SELECT requested_at + make_interval(secs=>LEAST(21600,"
+                    "900*power(2,generation_ordinal-1)))<=now() FROM "
+                    "ops.v023_data_refresh_run WHERE cycle_fingerprint=:cycle "
+                    "ORDER BY generation_ordinal DESC LIMIT 1"
+                ),
+                {"cycle": cycle_fingerprint},
+            )
+        return due is True
 
     def _latest_manifest_id(
         self, dataset_key: str, *, channel_key: str = "logical_current"

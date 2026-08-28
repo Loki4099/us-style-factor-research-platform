@@ -23,14 +23,12 @@ const artifacts = {
 const hiddenReleaseControl = {
   context: health.context,
   quality: health.quality,
-  state: "hidden",
-  transition_sequence: 0,
-  transition_artifact_id: null,
-  default_contract: "v0.21",
+  mode: "active",
+  research_editing_allowed: true,
+  product_operations_allowed: true,
   maintenance_read_only: false,
-  shadow_runtime_allowed: false,
-  v021_research_creation_allowed: true,
-  v022_explicit_creation_allowed: false,
+  workspace_compatibility_epoch: "v0.23-current-runtime-1",
+  reason_codes: [],
 };
 const graphDraftSnapshot = {
   context: { api_version: "v2", system_version: "0.22.0", read_only: false },
@@ -515,9 +513,9 @@ beforeEach(async () => {
         authentication_source: "trusted_local_config",
       }), { status: 200, headers: { "Content-Type": "application/json" } });
     }
-    if (url.endsWith("/api/v2/release-control")) {
+    if (url.endsWith("/api/v2/runtime-status")) {
       if (!releaseControlFixture) {
-        return new Response(JSON.stringify({ message: "Release control unavailable" }), { status: 503, headers: { "Content-Type": "application/json" } });
+        return new Response(JSON.stringify({ message: "Runtime status unavailable" }), { status: 503, headers: { "Content-Type": "application/json" } });
       }
       return new Response(JSON.stringify(releaseControlFixture), { status: 200, headers: { "Content-Type": "application/json" } });
     }
@@ -617,17 +615,6 @@ test("opens the current v0.23 research assets as the default page", async () => 
   expect(screen.queryByRole("link", { name: "加工层 1" })).not.toBeInTheDocument();
 });
 
-test.skip("retired v0.21 Workspace route", async () => {
-  renderRoute("/?lang=zh-CN");
-  expect(await screen.findByRole("heading", { name: "定向研究工作台" })).toBeInTheDocument();
-  expect(screen.getByText("20260802_02_v02_lineage")).toBeInTheDocument();
-  expect(screen.getByText("US Style Rotation 4 ETF Sample v1")).toBeInTheDocument();
-  expect(screen.getByText("候鸟实验室")).toBeInTheDocument();
-  expect(screen.queryByRole("link", { name: "数据" })).not.toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "因子" })).toBeInTheDocument();
-  expect(screen.queryByRole("link", { name: "加工层 1" })).not.toBeInTheDocument();
-});
-
 test("default workspace exposes the consolidated v0.23 Factor and Aggregation navigation", async () => {
   releaseControlFixture = {
     ...hiddenReleaseControl,
@@ -694,18 +681,18 @@ test("sidebar navigation preserves the active launch batch and drops unrelated p
     .toHaveTextContent(`launch_batch=${batchId}`));
 });
 
-test("v0.22 experiment reads typed Suite results without querying the v0.21 overview", async () => {
+test("current experiment reads typed Suite results without querying the retired overview", async () => {
   await i18n.changeLanguage("en");
   const suiteId = "00000000-0000-4000-8000-000000000401";
   graphSuiteStatusFixture = {
-    context: health.context, quality: health.quality, contract_version: "v0.22.0",
+    context: health.context, quality: health.quality, contract_version: "v0.23.0",
     research_suite_id: suiteId,
     compiled_research_graph_id: "00000000-0000-4000-8000-000000000402",
     status: "completed", total: 4, terminal: 4, complete: true,
     status_counts: { completed: 4 }, suite_mode: "exploratory",
   };
   graphSuiteResultsFixture = {
-    context: health.context, quality: health.quality, contract_version: "v0.22.0",
+    context: health.context, quality: health.quality, contract_version: "v0.23.0",
     research_suite_id: suiteId,
     compiled_research_graph_id: "00000000-0000-4000-8000-000000000402",
     status: "completed", complete: true, expected_result_count: 1, result_count: 1,
@@ -786,7 +773,7 @@ test("v0.22 experiment reads typed Suite results without querying the v0.21 over
 
   renderRoute(`/experiments?graph_suite=${suiteId}&lang=en`);
 
-  expect(await screen.findByRole("heading", { name: "v0.22 strategy experiment" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "Current strategy experiment" })).toBeInTheDocument();
   expect(await screen.findByRole("button", { name: "Weekly" })).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "This run" }));
   expect(await screen.findByRole("heading", { name: "Portfolio Cell results" })).toBeInTheDocument();
@@ -807,10 +794,10 @@ test("v0.22 experiment reads typed Suite results without querying the v0.21 over
   ))).toBe(false);
 });
 
-test("experiment index lists persisted v0.22 Suites without querying the v0.21 overview", async () => {
+test("experiment index lists persisted current Suites without querying the retired overview", async () => {
   const suiteId = "00000000-0000-4000-8000-000000000421";
   graphSuiteListFixture = {
-    context: health.context, quality: health.quality, contract_version: "v0.22.0",
+    context: health.context, quality: health.quality, contract_version: "v0.23.0",
     total_count: 1, limit: 50, offset: 0,
     items: [{
       research_suite_id: suiteId,
@@ -826,7 +813,7 @@ test("experiment index lists persisted v0.22 Suites without querying the v0.21 o
   renderRoute("/experiments?lang=zh-CN");
 
   fireEvent.click(await screen.findByRole("button", { name: "运行与历史" }));
-  expect(await screen.findByRole("heading", { name: "v0.22 实验历史" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "当前实验历史" })).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "查看结果 →" })).toHaveAttribute(
     "href", `/experiments?graph_suite=${suiteId}`,
   );
@@ -851,167 +838,6 @@ test("the current review alias redirects inside the current Graph workflow", asy
   await waitFor(() => expect(vi.mocked(globalThis.fetch).mock.calls.filter(([input, init]) => (
     String(input).endsWith("/api/v2/workspace/graph-drafts") && init?.method === "POST"
   ))).toHaveLength(1));
-});
-
-test.skip("superseded split-contract release failure presentation", async () => {
-  releaseControlFixture = null;
-  renderRoute("/?lang=zh-CN");
-
-  expect(await screen.findByRole("heading", { name: "无法验证研究发布状态" })).toBeInTheDocument();
-  expect(screen.queryByRole("link", { name: "因子" })).not.toBeInTheDocument();
-  expect(vi.mocked(globalThis.fetch).mock.calls.some(([input]) => String(input).includes("/workspace/drafts/"))).toBe(false);
-});
-
-test.skip("superseded split-contract maintenance presentation", async () => {
-  releaseControlFixture = {
-    ...hiddenReleaseControl,
-    state: "maintenance_read_only",
-    transition_sequence: 4,
-    maintenance_read_only: true,
-    v021_research_creation_allowed: false,
-    v022_explicit_creation_allowed: false,
-  };
-  renderRoute("/?lang=zh-CN");
-
-  expect(await screen.findByRole("heading", { name: "系统处于维护只读状态" })).toBeInTheDocument();
-  expect(screen.queryByRole("link", { name: "因子" })).not.toBeInTheDocument();
-  expect(vi.mocked(globalThis.fetch).mock.calls.some(([input]) => String(input).includes("/workspace/drafts/"))).toBe(false);
-});
-
-test.each([
-  ["/assets?lang=en", "/research-context"],
-  ["/factors?lang=en", "/factors"],
-  ["/models?lang=en", "/aggregation"],
-  ["/strategies?lang=en", "/strategy-configuration"],
-])("retired editable route %s redirects into the current workflow", async (source, target) => {
-  releaseControlFixture = {
-    ...hiddenReleaseControl,
-    state: "explicit_eligible",
-    transition_sequence: 2,
-    v022_explicit_creation_allowed: true,
-  };
-  renderRoute(source);
-  await waitFor(() => expect(screen.getByTestId("current-location")).toHaveTextContent(target));
-});
-
-test.skip("superseded legacy deep-link blocker page", async () => {
-  releaseControlFixture = {
-    ...hiddenReleaseControl,
-    state: "default",
-    default_contract: "v0.22",
-    transition_sequence: 3,
-    v021_research_creation_allowed: false,
-    v022_explicit_creation_allowed: true,
-  };
-  renderRoute("/factors?lang=zh-CN");
-
-  expect(await screen.findByRole("heading", { name: "v0.21 研究编辑已关闭" })).toBeInTheDocument();
-  expect(screen.queryByRole("heading", { name: "因子库与参数选择" })).not.toBeInTheDocument();
-  expect(vi.mocked(globalThis.fetch).mock.calls.some(([input]) => String(input).includes("/factors/overview"))).toBe(false);
-});
-
-test.skip("superseded split-contract query selection", async () => {
-  renderRoute("/experiments?lang=zh-CN&contract=v0.22");
-
-  expect(await screen.findByRole("heading", { name: "策略实验与可追溯绩效" })).toBeInTheDocument();
-  expect(await screen.findByRole("link", { name: "因子" })).toBeInTheDocument();
-  expect(screen.queryByRole("link", { name: "加工层 1" })).not.toBeInTheDocument();
-});
-
-test.skip("retired legacy Workspace options", async () => {
-  await i18n.changeLanguage("en");
-  const legacyOptions: Record<string, unknown> = { ...workspaceOptions };
-  delete legacyOptions.asset_data_input_blockers;
-  workspaceOptionsFixture = legacyOptions;
-  workspaceDraftFixture = {
-    context: health.context, quality: health.quality,
-    research_draft_id: "00000000-0000-0000-0000-000000000099",
-    researcher_id: "local", draft_key: "default", name: "Legacy local draft", revision: 88,
-    selection: { frequency: "weekly", asset_security_ids: ["00000000-0000-0000-0000-000000000022"], factor_variant_keys: [], signal_version_keys: [], model_preset_keys: [], model_target_keys: ["cross_sectional_relative_return__h5"], strategy_preset_keys: [] },
-    last_compiled_artifact_id: null,
-  };
-
-  renderRoute("/?lang=en");
-
-  expect(await screen.findByRole("heading", { name: "Targeted research workspace" })).toBeInTheDocument();
-  expect(screen.getByText("Invalid selections").nextElementSibling).toHaveTextContent("0");
-});
-
-test.skip("retired legacy exploratory submission", async () => {
-  workspaceDraftFixture = {
-    context: health.context, quality: health.quality,
-    research_draft_id: "00000000-0000-0000-0000-000000000099",
-    researcher_id: "local", draft_key: "default", name: "Local research draft", revision: 3,
-    selection: { frequency: "weekly", asset_security_ids: [], factor_variant_keys: [], signal_version_keys: [], model_preset_keys: [], model_target_keys: ["cross_sectional_relative_return__h5"], strategy_preset_keys: [] },
-    last_compiled_artifact_id: null,
-  };
-  renderRoute("/?lang=zh-CN");
-  fireEvent.click(await screen.findByRole("button", { name: "运行探索性实验" }));
-  expect(await screen.findByRole("heading", { name: "策略实验与可追溯绩效" })).toBeInTheDocument();
-  expect(await screen.findByRole("status")).toHaveTextContent("实验已排队");
-  expect(screen.getByRole("status")).toHaveTextContent("2 / 7");
-  expect(screen.getByRole("progressbar", { name: "回测进度" })).toHaveAttribute("aria-valuenow", "2");
-});
-
-test.skip("retired legacy browser draft reconciliation", async () => {
-  const selectedId = "00000000-0000-0000-0000-000000000022";
-  window.localStorage.setItem("style-rotation-v021-workspace-draft", JSON.stringify({
-    revision: 6,
-    selection: { assetSecurityIds: [], factorVariantKeys: [], signalVersionKeys: [], modelPresetKeys: [], modelTargetKeys: ["cross_sectional_relative_return__h5"], strategyPresetKeys: [], frequency: "weekly" },
-  }));
-  workspaceDraftFixture = {
-    context: health.context, quality: health.quality,
-    research_draft_id: "00000000-0000-0000-0000-000000000099",
-    researcher_id: "local", draft_key: "default", name: "Local research draft", revision: 7,
-    selection: { frequency: "weekly", asset_security_ids: [selectedId], factor_variant_keys: [], signal_version_keys: [], model_preset_keys: [], model_target_keys: ["cross_sectional_relative_return__h5"], strategy_preset_keys: [] },
-    last_compiled_artifact_id: null,
-  };
-  renderRoute("/?lang=zh-CN");
-  expect(await screen.findByRole("heading", { name: "定向研究工作台" })).toBeInTheDocument();
-  await vi.waitFor(() => expect(document.querySelector(".workspace-stage-card .workspace-stage-state strong")?.textContent).toBe("1"));
-});
-
-test.skip("retired legacy local-storage draft", async () => {
-  const selectedId = "00000000-0000-0000-0000-000000000022";
-  const localSelection = {
-    assetSecurityIds: [selectedId],
-    assetDataInputs: { [selectedId]: ["canonical_market_bars"] },
-    factorVariantKeys: ["total_return__w120"],
-    signalVersionKeys: ["return_continuation__total_return__w120"],
-    modelPresetKeys: ["single_signal__identity_v1"],
-    modelTargetKeys: ["cross_sectional_relative_return__h5"],
-    strategyPresetKeys: ["multi_etf_top_k__k2__none__none__none"],
-    frequency: "weekly",
-  };
-  window.localStorage.setItem("style-rotation-v021-workspace-draft", JSON.stringify({
-    revision: 7,
-    selection: localSelection,
-  }));
-  workspaceDraftFixture = {
-    context: health.context, quality: health.quality,
-    research_draft_id: "00000000-0000-0000-0000-000000000099",
-    researcher_id: "local", draft_key: "default", name: "Local research draft", revision: 7,
-    selection: {
-      frequency: "weekly",
-      asset_security_ids: [selectedId],
-      asset_data_inputs: { [selectedId]: ["canonical_market_bars"] },
-      factor_variant_keys: ["total_return__w120"],
-      signal_version_keys: ["return_continuation__total_return__w120"],
-      model_preset_keys: ["single_signal__identity_v1"],
-      model_target_keys: ["cross_sectional_relative_return__h5"],
-      strategy_preset_keys: ["multi_etf_top_k__k2__none__none__none"],
-    },
-    last_compiled_artifact_id: null,
-  };
-
-  renderRoute("/?lang=zh-CN");
-  expect(await screen.findByRole("heading", { name: "定向研究工作台" })).toBeInTheDocument();
-  await new Promise((resolve) => window.setTimeout(resolve, 1_100));
-
-  const draftWrites = vi.mocked(globalThis.fetch).mock.calls.filter(([input, init]) => (
-    String(input).includes("/workspace/drafts/") && init?.method === "PUT"
-  ));
-  expect(draftWrites).toHaveLength(0);
 });
 
 test("language switch keeps the current asset route and translates its heading", async () => {
@@ -1045,65 +871,50 @@ test("mobile navigation closes after selecting a current route", async () => {
   expect(screen.getByRole("button", { name: "Open menu" })).toHaveAttribute("aria-expanded", "false");
 });
 
-test.skip("retired factor-page language switch", async () => {
-  renderRoute("/factors?lang=zh-CN");
-  expect(await screen.findByRole("heading", { name: "因子库与参数选择" })).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "EN" }));
-  expect(await screen.findByRole("heading", { name: "Factor catalog and parameter choices" })).toBeInTheDocument();
-  expect(screen.getByRole("heading", { name: "Factor families and parameter choices" })).toBeInTheDocument();
-});
-
-test.skip("retired legacy mobile route selection", async () => {
-  await i18n.changeLanguage("en");
-  renderRoute("/factors?lang=en&frequency=weekly");
-  expect(await screen.findByRole("heading", { name: "Factor catalog and parameter choices" })).toBeInTheDocument();
-  const open = screen.getByRole("button", { name: "Open menu" });
-  expect(open).toHaveAttribute("aria-expanded", "false");
-  fireEvent.click(open);
-  expect(screen.getByRole("button", { name: "Close menu" })).toHaveAttribute("aria-expanded", "true");
-  fireEvent.click(screen.getByRole("link", { name: "Models" }));
-  expect(await screen.findByRole("heading", { name: "Model structures and input contracts" })).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Open menu" })).toHaveAttribute("aria-expanded", "false");
-});
-
-test("Runs queries only v0.21 research Suite IDs and keeps progress bilingual", async () => {
+test("Runs reads the current Graph Suite queue and keeps progress bilingual", async () => {
   const researchSuiteId = "00000000-0000-0000-0000-000000000301";
-  const suiteArtifactId = "00000000-0000-0000-0000-000000000302";
-  experimentOverviewFixture = {
-    ...experimentOverview,
-    suites: [
-      experimentOverview.suites[0],
-      { artifact_id: suiteArtifactId, research_suite_id: researchSuiteId, suite_key: "v021-targeted",
-        version_number: 2, name: "Targeted Suite", description: "v0.21 queue fixture", specification_count: 7 },
-    ],
-  };
-  suiteStatusFixture = {
-    context: health.context, quality: health.quality, research_suite_id: researchSuiteId,
-    total: 7, terminal: 3, complete: false,
-    status_counts: { accepted: 2, running: 1, queued: 4 }, suite_mode: "exploratory",
+  graphSuiteListFixture = {
+    context: health.context,
+    quality: health.quality,
+    contract_version: "v0.22.0",
+    items: [{
+      research_suite_id: researchSuiteId,
+      compiled_research_graph_id: "00000000-0000-0000-0000-000000000302",
+      graph_fingerprint: "a".repeat(64),
+      suite_fingerprint: "b".repeat(64),
+      status: "evaluating",
+      total: 7,
+      terminal: 3,
+      complete: false,
+      status_counts: { completed: 2, evaluating: 1, not_started: 4 },
+      failure_details: null,
+      strategy_branch_count: 1,
+      backtest_cell_count: 7,
+      suite_mode: "exploratory",
+      created_at: "2026-08-27T10:00:00Z",
+    }],
+    total_count: 1,
+    limit: 100,
+    offset: 0,
   };
 
   renderRoute("/runs?lang=zh-CN");
   expect(await screen.findByRole("heading", { name: "运行记录" })).toBeInTheDocument();
-  expect(screen.getByRole("heading", { name: "Targeted Suite" })).toBeInTheDocument();
-  expect(screen.queryByText("Formal v0.2")).not.toBeInTheDocument();
-  expect(screen.getByText("研究 Suite ID")).toBeInTheDocument();
+  expect(screen.getByText("Graph Suite ID")).toBeInTheDocument();
   expect(screen.getByText(researchSuiteId)).toBeInTheDocument();
-  expect(screen.queryByText(suiteArtifactId)).not.toBeInTheDocument();
-  expect(await screen.findByRole("progressbar", { name: "Targeted Suite 回测进度" })).toHaveAttribute("aria-valuenow", "3");
-  expect(screen.getByText("已接受 2 · 运行中 1 · 排队 4")).toBeInTheDocument();
-  await vi.waitFor(() => expect(requestedSuiteStatusIds).toEqual([researchSuiteId]));
-  expect(screen.getByRole("link", { name: /查看实验与进度/ })).toHaveAttribute(
-    "href", `/experiments?suite=${researchSuiteId}&lang=zh-CN`,
+  expect(await screen.findByRole("progressbar", { name: "实验回测进度" })).toHaveAttribute("aria-valuenow", "3");
+  expect(screen.getByText("完成 2 · 评价中 1 · 等待运行 4")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: /查看进度/ })).toHaveAttribute(
+    "href", `/experiments?graph_suite=${researchSuiteId}&lang=zh-CN`,
   );
 
   fireEvent.click(screen.getByRole("button", { name: "EN" }));
   expect(await screen.findByRole("heading", { name: "Runs" })).toBeInTheDocument();
   expect(screen.getByText("Visible Suites")).toBeInTheDocument();
-  expect(screen.getByRole("progressbar", { name: "Targeted Suite backtest progress" })).toHaveAttribute("aria-valuenow", "3");
-  expect(screen.getByText("accepted 2 · running 1 · queued 4")).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: /Open experiment and progress/ })).toHaveAttribute(
-    "href", `/experiments?suite=${researchSuiteId}&lang=en`,
+  expect(screen.getByRole("progressbar", { name: "Experiment progress" })).toHaveAttribute("aria-valuenow", "3");
+  expect(screen.getByText("completed 2 · evaluating 1 · not_started 4")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: /Open progress/ })).toHaveAttribute(
+    "href", `/experiments?graph_suite=${researchSuiteId}&lang=en`,
   );
 });
 
@@ -1111,58 +922,6 @@ test("artifact empty state is explicit", async () => {
   await i18n.changeLanguage("en");
   renderRoute("/artifacts?lang=en");
   expect(await screen.findByText("No matching published data")).toBeInTheDocument();
-});
-
-test.skip("retired legacy data route", async () => {
-  await i18n.changeLanguage("en");
-  renderRoute("/data?lang=en");
-  expect(await screen.findByRole("heading", { name: "Targeted research workspace" })).toBeInTheDocument();
-  expect(screen.queryByRole("link", { name: "Data" })).not.toBeInTheDocument();
-});
-
-test.skip("retired legacy asset editor", async () => {
-  await i18n.changeLanguage("en");
-  renderRoute("/assets?lang=en");
-  expect(await screen.findByRole("heading", { name: "Assets and research capability" })).toBeInTheDocument();
-  expect(screen.getByText("Apple Inc.")).toBeInTheDocument();
-  expect(screen.getByText("Apple · APPL")).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: /Stocks/ })).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: /Apple Inc\./ }));
-  expect(await screen.findByRole("heading", { name: "Adjusted price history" })).toBeInTheDocument();
-  expect(screen.getByRole("dialog").parentElement?.parentElement).toBe(document.body);
-  expect(screen.getByRole("link", { name: "Download cleaned CSV" })).toHaveAttribute(
-    "href", "/api/v2/catalog/assets/00000000-0000-0000-0000-000000000022/download.csv",
-  );
-  const marketInput = screen.getByRole("checkbox", { name: /Canonical OHLCV/ });
-  const fundamentalInput = screen.getByRole("checkbox", { name: /Filed fundamental facts/ });
-  expect(marketInput).not.toBeChecked();
-  expect(fundamentalInput).toBeDisabled();
-  fireEvent.click(marketInput);
-  expect(marketInput).toBeChecked();
-  expect(JSON.parse(String(window.localStorage.getItem("style-rotation-v021-workspace-draft"))).selection.assetDataInputs).toEqual({
-    "00000000-0000-0000-0000-000000000022": ["canonical_market_bars"],
-  });
-});
-
-test.skip("retired legacy asset local-storage selection", async () => {
-  await i18n.changeLanguage("en");
-  const first = renderRoute("/assets?lang=en");
-  expect(await screen.findByText("Apple Inc.")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("checkbox", { name: "Select" }));
-  expect(JSON.parse(String(window.localStorage.getItem("style-rotation-v021-workspace-draft"))).selection.assetSecurityIds).toEqual([
-    "00000000-0000-0000-0000-000000000022",
-  ]);
-  expect(JSON.parse(String(window.localStorage.getItem("style-rotation-v021-workspace-draft"))).selection.assetDataInputs).toEqual({
-    "00000000-0000-0000-0000-000000000022": ["canonical_market_bars"],
-  });
-  fireEvent.click(screen.getByRole("link", { name: "Workspace" }));
-  expect(await screen.findByRole("heading", { name: "Targeted research workspace" })).toBeInTheDocument();
-  expect(document.querySelector(".workspace-stage-card .workspace-stage-state strong")?.textContent).toBe("1");
-  first.unmount();
-
-  renderRoute("/?lang=en");
-  expect(await screen.findByRole("heading", { name: "Targeted research workspace" })).toBeInTheDocument();
-  expect(document.querySelector(".workspace-stage-card .workspace-stage-state strong")?.textContent).toBe("1");
 });
 
 test("asset catalog loads every API page before offering filtered select-all", async () => {
@@ -1189,106 +948,4 @@ test("asset catalog loads every API page before offering filtered select-all", a
   expect(result.items).toHaveLength(201);
   expect(result.items.at(-1)?.symbol).toBe("LAST");
   expect(globalThis.fetch).toHaveBeenCalledTimes(2);
-});
-
-test.skip("retired legacy factor editor", async () => {
-  await i18n.changeLanguage("en");
-  renderRoute("/factors?lang=en");
-  expect((await screen.findAllByText("total_return__w120")).length).toBeGreaterThan(0);
-  expect(screen.queryByText("Redundancy alerts")).not.toBeInTheDocument();
-  expect(screen.queryByText("ρ 0.91")).not.toBeInTheDocument();
-  expect(screen.getAllByText("Pₜ ÷ Pₜ₋w − 1").length).toBeGreaterThan(0);
-  expect(screen.getAllByText("Show exact calculation definition").length).toBeGreaterThan(0);
-  expect(screen.getByRole("link", { name: "Skip to main content" })).toHaveAttribute("href", "#main-content");
-  expect(screen.queryByText(/Sharpe/i)).not.toBeInTheDocument();
-  fireEvent.click(screen.getAllByRole("checkbox")[0]);
-  expect(screen.getByRole("heading", { name: "Factor catalog and parameter choices" })).toBeInTheDocument();
-});
-
-test.skip("retired legacy signal editor", async () => {
-  await i18n.changeLanguage("en");
-  renderRoute("/signals?lang=en&frequency=weekly");
-  expect(await screen.findByRole("heading", { name: "Signal catalog and legal inputs" })).toBeInTheDocument();
-  expect(screen.getByRole("heading", { name: "Signal families and parameter versions" })).toBeInTheDocument();
-  expect(screen.getAllByText("return_continuation").length).toBeGreaterThan(0);
-  expect(screen.queryByText("Mean Rank IC")).not.toBeInTheDocument();
-  expect(screen.queryByText(/Sharpe/i)).not.toBeInTheDocument();
-});
-
-test.skip("retired legacy model editor", async () => {
-  await i18n.changeLanguage("en");
-  renderRoute("/models?lang=en&frequency=weekly");
-  expect(await screen.findByRole("heading", { name: "Model structures and input contracts" })).toBeInTheDocument();
-  expect(screen.getByRole("heading", { name: "Model families and fixed presets" })).toBeInTheDocument();
-  expect(screen.getByText("Prediction targets and horizons")).toBeInTheDocument();
-  expect(screen.getByText("Cross-sectional relative future return")).toBeInTheDocument();
-  expect(screen.queryByText("Controlled dimension ablation")).not.toBeInTheDocument();
-  expect(screen.queryByText(/Sharpe/i)).not.toBeInTheDocument();
-});
-
-test.skip("retired legacy strategy editor", async () => {
-  await i18n.changeLanguage("en");
-  renderRoute("/strategies?lang=en");
-  expect(await screen.findByRole("heading", { name: "Strategy rules and fixed parameters" })).toBeInTheDocument();
-  expect(screen.getByText("Multi-ETF Cross-sectional Top-K Rotation")).toBeInTheDocument();
-  expect(screen.getByText("multi_etf_top_k__k2__none__none__none")).toBeInTheDocument();
-  expect(screen.queryByText("selected_by_rank")).not.toBeInTheDocument();
-  expect(screen.queryByText(/Sharpe ratio/i)).not.toBeInTheDocument();
-});
-
-test.skip("retired legacy experiment results", async () => {
-  await i18n.changeLanguage("en");
-  renderRoute("/experiments?version=legacy&lang=en");
-  expect(await screen.findByRole("heading", { name: "Strategy experiments and traceable performance" })).toBeInTheDocument();
-  expect(screen.getByRole("heading", { name: "Predictive diagnostics" })).toBeInTheDocument();
-  expect(screen.getByText(/Model outputs are evaluated period by period/)).toBeInTheDocument();
-  expect(screen.getByText("12%")).toBeInTheDocument();
-  expect(screen.getByText("9%")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: /Momentum and trend equal-weight model/ }));
-  expect(await screen.findByText("All outputs published")).toBeInTheDocument();
-  expect(screen.getByText("Complete performance metrics")).toBeInTheDocument();
-  expect(screen.getByLabelText("Net wealth vs SPY benchmark")).toBeInTheDocument();
-  expect(screen.getByLabelText("Excess wealth")).toBeInTheDocument();
-  expect(screen.getAllByText("1.1").length).toBeGreaterThan(0);
-  expect(await screen.findByRole("heading", { name: "Decision Explorer" })).toBeInTheDocument();
-  expect(screen.getByText("total_return__w252")).toBeInTheDocument();
-  expect(await screen.findByRole("heading", { name: "Not currently eligible for research-candidate promotion" })).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Promote to Product candidate" })).toBeDisabled();
-});
-
-test.skip("retired legacy Suite query results", async () => {
-  const researchSuiteId = "00000000-0000-0000-0000-000000000301";
-  const failed = {
-    ...experimentOverview.specifications[0],
-    result_artifact_id: null,
-    suite_mode: "exploratory",
-    status: "failed",
-    availability_status: null,
-    quality_status: null,
-    attempt_number: 3,
-    error_summary: "Portfolio Cell is waiting for its Predictive Result",
-    core_metrics: {},
-  };
-  experimentOverviewFixture = {
-    ...experimentOverview,
-    quality: { state: "warning", codes: ["experiment.failed_cells"] },
-    accepted_count: 0,
-    failed_count: 1,
-    specifications: [failed],
-  };
-
-  renderRoute(`/experiments?suite=${researchSuiteId}&lang=zh-CN`);
-
-  expect(await screen.findByText(/尝试 3 次 · Portfolio Cell is waiting/)).toBeInTheDocument();
-  await vi.waitFor(() => expect(vi.mocked(globalThis.fetch).mock.calls.some(
-    ([input]) => String(input).includes(
-      `/api/v2/experiments/overview?research_suite_id=${researchSuiteId}`,
-    ),
-  )).toBe(true));
-});
-
-test.skip("retired legacy Workspace Product copy", async () => {
-  renderRoute("/?lang=zh-CN");
-  expect(await screen.findByText(/可升级为带警告的样本外研究候选/)).toBeInTheDocument();
-  expect(screen.queryByText(/不能升级为Product/)).not.toBeInTheDocument();
 });

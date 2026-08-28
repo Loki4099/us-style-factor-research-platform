@@ -116,7 +116,7 @@
       "canonicalization_policy": {"column_order": "contract_order", "dictionary_encoding": false, "timestamp_zone": "UTC"},
       "partition_policy": {"stable_ordinal_required": true, "default_keys": ["coverage_year"]},
       "encryption_policy": {"required": false, "at_rest": "deployment_owned"},
-      "verification_implementation": "style_rotation.runtime.payload.verify_parquet_v1"
+      "verification_implementation": "style_rotation.v022.payload.verify_parquet_v1"
     }
   ]
 }

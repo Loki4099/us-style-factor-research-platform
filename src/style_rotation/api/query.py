@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import base64
+import json
 import uuid
 from collections.abc import Sequence
 from datetime import date
@@ -9,6 +11,7 @@ from typing import Any, cast
 from sqlalchemy import Engine, bindparam, text
 from sqlalchemy.engine import Connection, RowMapping
 
+from style_rotation.config.current_release import current_release_manifest
 from style_rotation.experiment.compare import classify_comparison
 from style_rotation.experiment.ranking import RankableValue, competition_ranks
 from style_rotation.experiment.result_payload import hydrate_cell_result_row
@@ -35,7 +38,7 @@ _RANKING_METRICS = {
     "calmar": ("strategy", "absolute", "calmar_ratio", "higher_is_better"),
 }
 
-def _v022_candidate_dataset_members(
+def _current_candidate_dataset_members(
     connection: Connection,
     identity: ActiveCurrentWorkspaceIdentity,
     *,
@@ -366,6 +369,7 @@ _Current_PRODUCT_IDENTITY_SQL = """
            disclosure.disclosure_fingerprint AS product_data_disclosure_fingerprint,
            disclosure.product_eligibility,disclosure.warning_codes,
            disclosure.disclosure_document,
+           baseline_dataset.dataset_key AS baseline_dataset_key,
            COALESCE(lifecycle.to_lifecycle,'active') AS lifecycle,
            COALESCE(monitoring.health,'observing') AS health
       FROM product.v022_product_enrollment enrollment
@@ -392,6 +396,12 @@ _Current_PRODUCT_IDENTITY_SQL = """
       LEFT JOIN lineage.artifact disclosure_artifact
         ON disclosure_artifact.artifact_id=disclosure.artifact_id
        AND disclosure_artifact.status='published'
+      LEFT JOIN data.v022_dataset_gate_assessment baseline_gate
+        ON baseline_gate.dataset_gate_assessment_id=
+           disclosure.dataset_gate_assessment_id
+      LEFT JOIN data.dataset_publication baseline_dataset
+        ON baseline_dataset.dataset_publication_id=
+           baseline_gate.dataset_publication_id
       LEFT JOIN LATERAL (
         SELECT event.to_lifecycle FROM product.v022_enrollment_lifecycle_event event
          WHERE event.product_enrollment_id=enrollment.product_enrollment_id
@@ -547,7 +557,7 @@ def _v022_result_series(result_document: Any, *, maximum: int) -> dict[str, Any]
     if not strategy_rows or len(strategy_rows) != len(benchmark_rows):
         raise ValueError("v0.22 Result net paths are empty or misaligned")
     points: list[dict[str, Any]] = []
-    peak: Decimal | None = None
+    peak = Decimal(1)
     previous_date: date | None = None
     for strategy_row, benchmark_row in zip(strategy_rows, benchmark_rows, strict=True):
         if not isinstance(strategy_row, dict) or not isinstance(benchmark_row, dict):
@@ -561,7 +571,7 @@ def _v022_result_series(result_document: Any, *, maximum: int) -> dict[str, Any]
         benchmark = Decimal(str(benchmark_row.get("normalized_value")))
         if not strategy.is_finite() or not benchmark.is_finite() or min(strategy, benchmark) <= 0:
             raise ValueError("v0.22 Result net path values must be finite and positive")
-        peak = strategy if peak is None else max(peak, strategy)
+        peak = max(peak, strategy)
         points.append(
             {
                 "session_date": session_date,
@@ -576,6 +586,68 @@ def _v022_result_series(result_document: Any, *, maximum: int) -> dict[str, Any]
         "total_points": len(points),
         "points": _downsample_points(points, maximum=maximum),
     }
+
+
+def _v023_interval_series_points(
+    result_document: Any,
+    *,
+    resolved_start: date,
+    resolved_end: date,
+    normalization_nav_date: date | None,
+) -> list[dict[str, Any]]:
+    """Slice before downsampling and normalize from the frozen carry-in session."""
+
+    document = dict(result_document or {})
+    strategy_rows = document.get("net_path")
+    benchmark_rows = document.get("benchmark_net_path")
+    if not isinstance(strategy_rows, list) or not isinstance(benchmark_rows, list):
+        raise ValueError("Current Result net paths are missing")
+    strategy_by_date = {
+        date.fromisoformat(str(item["session_date"])): Decimal(
+            str(item["normalized_value"])
+        )
+        for item in strategy_rows
+    }
+    benchmark_by_date = {
+        date.fromisoformat(str(item["session_date"])): Decimal(
+            str(item["normalized_value"])
+        )
+        for item in benchmark_rows
+    }
+    if tuple(strategy_by_date) != tuple(benchmark_by_date):
+        raise ValueError("Current Result strategy and benchmark dates differ")
+    strategy_baseline = (
+        strategy_by_date[normalization_nav_date]
+        if normalization_nav_date is not None
+        else Decimal(1)
+    )
+    benchmark_baseline = (
+        benchmark_by_date[normalization_nav_date]
+        if normalization_nav_date is not None
+        else Decimal(1)
+    )
+    peak = Decimal(1)
+    points: list[dict[str, Any]] = []
+    for session_date, frozen_strategy in strategy_by_date.items():
+        if session_date < resolved_start or session_date > resolved_end:
+            continue
+        strategy = frozen_strategy / strategy_baseline
+        benchmark = benchmark_by_date[session_date] / benchmark_baseline
+        peak = max(peak, strategy)
+        points.append(
+            {
+                "session_date": session_date,
+                "strategy_nav": str(strategy),
+                "benchmark_nav": str(benchmark),
+                "excess_nav": str(strategy / benchmark),
+                "drawdown": str(strategy / peak - Decimal(1)),
+            }
+        )
+    if not points or points[0]["session_date"] != resolved_start:
+        raise ValueError("Current Result interval series is incomplete")
+    if points[-1]["session_date"] != resolved_end:
+        raise ValueError("Current Result interval series end is incomplete")
+    return points
 
 
 def _v022_product_item(row: RowMapping) -> dict[str, Any]:
@@ -618,6 +690,7 @@ def _v022_product_item(row: RowMapping) -> dict[str, Any]:
         ],
         "product_eligibility": row["product_eligibility"],
         "warning_codes": list(row["warning_codes"] or []),
+        "baseline_dataset_key": row["baseline_dataset_key"],
     }
 
 
@@ -629,6 +702,407 @@ def _v022_allowed_lifecycle_targets(lifecycle: str) -> list[str]:
         "retired": [],
         "invalidated": [],
     }.get(lifecycle, [])
+
+
+def _recommendation_member_item(row: RowMapping) -> dict[str, Any]:
+    return {
+        "ordinal": int(row["ordinal"]),
+        "member_role": row["member_role"],
+        "security_id": row["security_id"],
+        "asset_key": row["asset_key"],
+        "asset_registry_release_id": row["asset_registry_release_id"],
+        "security_profile_id": row["security_profile_id"],
+        "symbol": row.get("symbol"),
+        "name": row.get("name"),
+        "model_rank": (
+            int(row["model_rank"]) if row["model_rank"] is not None else None
+        ),
+        "model_score": (
+            str(row["model_score"]) if row["model_score"] is not None else None
+        ),
+        "selectable": True,
+        "rankable": row["model_score"] is not None,
+        "missing_reason": (
+            None if row["model_score"] is not None else "aggregation_signal_missing"
+        ),
+        "selected": bool(row["selected"]),
+        "retained_by_buffer": bool(row["retained_by_buffer"]),
+        "target_weight": str(row["target_weight"]),
+    }
+
+
+def _encode_recommendation_cursor(
+    *,
+    recommendation_id: uuid.UUID,
+    recommendation_fingerprint: str,
+    last_rank: int,
+    security_id: uuid.UUID,
+) -> str:
+    document = {
+        "recommendation_id": str(recommendation_id),
+        "recommendation_fingerprint": recommendation_fingerprint,
+        "last_rank": last_rank,
+        "security_id": str(security_id),
+    }
+    payload = json.dumps(
+        document, sort_keys=True, separators=(",", ":"), ensure_ascii=True
+    ).encode("utf-8")
+    return base64.urlsafe_b64encode(payload).decode("ascii").rstrip("=")
+
+
+def _decode_recommendation_cursor(cursor: str) -> dict[str, Any]:
+    try:
+        padding = "=" * (-len(cursor) % 4)
+        document = json.loads(
+            base64.urlsafe_b64decode((cursor + padding).encode("ascii")).decode(
+                "utf-8"
+            )
+        )
+        expected = {
+            "recommendation_id",
+            "recommendation_fingerprint",
+            "last_rank",
+            "security_id",
+        }
+        if not isinstance(document, dict) or set(document) != expected:
+            raise ValueError
+        uuid.UUID(str(document["recommendation_id"]))
+        uuid.UUID(str(document["security_id"]))
+        if (
+            not isinstance(document["recommendation_fingerprint"], str)
+            or len(document["recommendation_fingerprint"]) != 64
+            or any(
+                character not in "0123456789abcdef"
+                for character in document["recommendation_fingerprint"]
+            )
+            or not isinstance(document["last_rank"], int)
+            or isinstance(document["last_rank"], bool)
+            or document["last_rank"] < 1
+        ):
+            raise ValueError
+    except (UnicodeError, ValueError, TypeError, json.JSONDecodeError) as error:
+        raise ValueError("Recommendation ranking cursor is invalid") from error
+    return document
+
+
+def _recommendation_state(
+    *,
+    lifecycle: str,
+    has_recommendation: bool,
+    recommendation_session: date | None,
+    latest_work_session: date | None,
+    latest_work_status: str | None,
+) -> tuple[str, bool, bool]:
+    if lifecycle in {"retired", "invalidated"}:
+        return "unavailable", False, False
+    if not has_recommendation:
+        return "unavailable", False, False
+    if lifecycle == "suspended":
+        return "suspended_non_executable", True, False
+    has_successor = (
+        latest_work_session is not None
+        and recommendation_session is not None
+        and latest_work_session > recommendation_session
+    )
+    if has_successor and latest_work_status == "failed":
+        return "carried_forward_degraded", True, True
+    if has_successor and latest_work_status in {"pending", "running"}:
+        return "pending_successor", True, True
+    return "current", True, True
+
+
+def _current_recommendation_projection(
+    connection: Connection, enrollment_id: uuid.UUID
+) -> dict[str, Any]:
+    lifecycle = connection.scalar(
+        text(
+            """
+            SELECT COALESCE((
+              SELECT event.to_lifecycle
+                FROM product.v022_enrollment_lifecycle_event event
+               WHERE event.product_enrollment_id=enrollment.product_enrollment_id
+                 AND event.effective_at<=now()
+               ORDER BY event.effective_at DESC,event.sequence_number DESC LIMIT 1
+            ),'active')
+              FROM product.v022_product_enrollment enrollment
+             WHERE enrollment.product_enrollment_id=:enrollment
+            """
+        ),
+        {"enrollment": enrollment_id},
+    )
+    if lifecycle is None:
+        raise LookupError(f"Current Product Enrollment not found: {enrollment_id}")
+
+    product_dataset_key = connection.scalar(
+        text(
+            """
+            SELECT dataset.dataset_key
+              FROM product.v022_product_enrollment enrollment
+              JOIN product.v022_product_data_disclosure disclosure
+                ON disclosure.execution_version_id=enrollment.execution_version_id
+              JOIN data.v022_dataset_gate_assessment gate_assessment
+                ON gate_assessment.dataset_gate_assessment_id=
+                   disclosure.dataset_gate_assessment_id
+              JOIN data.dataset_publication dataset
+                ON dataset.dataset_publication_id=
+                   gate_assessment.dataset_publication_id
+             WHERE enrollment.product_enrollment_id=:enrollment
+            """
+        ),
+        {"enrollment": enrollment_id},
+    )
+
+    recommendation = (
+        connection.execute(
+            text(
+                """
+                SELECT recommendation.product_recommendation_id,
+                       recommendation.artifact_id,
+                       recommendation.recommendation_fingerprint,
+                       recommendation.source_kind,
+                       recommendation.source_product_decision_id,
+                       recommendation.decision_session,
+                       recommendation.decision_cutoff_at,
+                       recommendation.data_known_at,
+                       recommendation.oos_eligible,
+                       recommendation.member_count,
+                       recommendation.selected_risk_count,
+                       recommendation.recommendation_document,
+                       head.recommendation_head_activation_id,
+                       head.sequence_number AS head_sequence_number,
+                       head.effective_at AS head_effective_at
+                  FROM product.v023_current_recommendation_head head
+                  JOIN product.v023_product_recommendation recommendation
+                    ON recommendation.product_recommendation_id=
+                       head.product_recommendation_id
+                 WHERE head.product_enrollment_id=:enrollment
+                """
+            ),
+            {"enrollment": enrollment_id},
+        )
+        .mappings()
+        .one_or_none()
+    )
+    completed_oos = (
+        connection.execute(
+            text(
+                """
+                SELECT decision.product_decision_id,decision.artifact_id,
+                       decision.decision_status,decision.evidence_class,
+                       decision.oos_eligible,decision.decision_fingerprint,
+                       decision.decision_document,decision.quality_document,
+                       decision.reason_codes,session.session_date,
+                       session.decision_cutoff_at,session.ordinal
+                  FROM product.v022_product_decision decision
+                  JOIN product.v022_decision_schedule_session session
+                    ON session.decision_session_id=decision.decision_session_id
+                 WHERE decision.product_enrollment_id=:enrollment
+                   AND decision.decision_status='completed'
+                   AND decision.oos_eligible
+                 ORDER BY session.ordinal DESC LIMIT 1
+                """
+            ),
+            {"enrollment": enrollment_id},
+        )
+        .mappings()
+        .one_or_none()
+    )
+    work = (
+        connection.execute(
+            text(
+                """
+                SELECT work.*,attempt.recommendation_attempt_id,
+                       attempt.attempt_number,attempt.status AS attempt_status,
+                       attempt.worker_key,attempt.started_at,attempt.completed_at,
+                       attempt.root_cause_code,attempt.root_cause_document
+                  FROM product.v023_recommendation_work_item work
+                  LEFT JOIN LATERAL (
+                    SELECT candidate.*
+                      FROM product.v023_recommendation_attempt candidate
+                     WHERE candidate.recommendation_work_item_id=
+                           work.recommendation_work_item_id
+                     ORDER BY candidate.attempt_number DESC LIMIT 1
+                  ) attempt ON true
+                 WHERE work.product_enrollment_id=:enrollment
+                 ORDER BY work.cadence_session DESC,work.created_at DESC LIMIT 1
+                """
+            ),
+            {"enrollment": enrollment_id},
+        )
+        .mappings()
+        .one_or_none()
+    )
+
+    target_members: list[dict[str, Any]] = []
+    if recommendation is not None:
+        target_members = [
+            _recommendation_member_item(item)
+            for item in connection.execute(
+                text(
+                    """
+                    SELECT member.*,profile.symbol,security.name
+                      FROM product.v023_product_recommendation_member member
+                      LEFT JOIN catalog.security_profile profile
+                        ON profile.security_profile_id=member.security_profile_id
+                      LEFT JOIN catalog.security security
+                        ON security.security_id=member.security_id
+                     WHERE member.product_recommendation_id=:recommendation
+                       AND member.target_weight>0
+                     ORDER BY CASE member_role
+                                WHEN 'risk' THEN 0 WHEN 'defense' THEN 1 ELSE 2 END,
+                              model_rank NULLS LAST,ordinal
+                    """
+                ),
+                {"recommendation": recommendation["product_recommendation_id"]},
+            ).mappings()
+        ]
+
+    pricing = (
+        connection.execute(
+            text(
+                """
+                SELECT snapshot.current_pricing_snapshot_id,snapshot.artifact_id,
+                       snapshot.dataset_key,snapshot.pricing_session,
+                       snapshot.fetched_at,snapshot.provider_key,
+                       snapshot.freshness_status,snapshot.freshness_reason,
+                       snapshot.snapshot_fingerprint,snapshot.observation_count
+                  FROM product.v023_current_pricing_snapshot snapshot
+                 WHERE snapshot.dataset_key=:dataset_key
+                 ORDER BY snapshot.pricing_session DESC,snapshot.fetched_at DESC LIMIT 1
+                """
+            ),
+            {"dataset_key": product_dataset_key},
+        )
+        .mappings()
+        .one_or_none()
+    )
+    required_security_ids = {
+        item["security_id"]
+        for item in target_members
+        if item["security_id"] is not None
+    }
+    covered_count = 0
+    if pricing is not None and required_security_ids:
+        covered_count = int(
+            connection.scalar(
+                text(
+                    """
+                    SELECT count(*)
+                      FROM product.v023_current_pricing_observation observation
+                     WHERE observation.current_pricing_snapshot_id=:snapshot
+                       AND observation.security_id IN :securities
+                    """
+                ).bindparams(bindparam("securities", expanding=True)),
+                {
+                    "snapshot": pricing["current_pricing_snapshot_id"],
+                    "securities": tuple(sorted(required_security_ids, key=str)),
+                },
+            )
+            or 0
+        )
+    coverage_complete = bool(required_security_ids) and covered_count == len(
+        required_security_ids
+    )
+    pricing_projection = (
+        {
+            **dict(pricing),
+            "required_target_count": len(required_security_ids),
+            "covered_target_count": covered_count,
+            "coverage_complete": coverage_complete,
+            "weights_available": recommendation is not None,
+            "ranking_available": recommendation is not None,
+            "amounts_available": (
+                pricing["freshness_status"] == "fresh" and coverage_complete
+            ),
+            "shares_available": (
+                pricing["freshness_status"] == "fresh" and coverage_complete
+            ),
+        }
+        if pricing is not None
+        else {
+            "required_target_count": len(required_security_ids),
+            "covered_target_count": 0,
+            "coverage_complete": False,
+            "weights_available": recommendation is not None,
+            "ranking_available": recommendation is not None,
+            "amounts_available": False,
+            "shares_available": False,
+        }
+    )
+    recommendation_session = (
+        recommendation["decision_session"] if recommendation is not None else None
+    )
+    work_session = work["cadence_session"] if work is not None else None
+    work_status = work["status"] if work is not None else None
+    state, available, executable = _recommendation_state(
+        lifecycle=str(lifecycle),
+        has_recommendation=recommendation is not None,
+        recommendation_session=recommendation_session,
+        latest_work_session=work_session,
+        latest_work_status=work_status,
+    )
+    current_recommendation = None
+    if recommendation is not None:
+        current_recommendation = dict(recommendation)
+        current_recommendation["recommendation_document"] = dict(
+            recommendation["recommendation_document"]
+        )
+    latest_completed = None
+    if completed_oos is not None:
+        latest_completed = dict(completed_oos)
+        latest_completed["decision_document"] = dict(
+            completed_oos["decision_document"]
+        )
+        latest_completed["quality_document"] = dict(completed_oos["quality_document"])
+        latest_completed["reason_codes"] = list(completed_oos["reason_codes"] or [])
+    latest_attempt = None
+    next_pipeline = None
+    if work is not None:
+        next_pipeline = {
+            "recommendation_work_item_id": work["recommendation_work_item_id"],
+            "cadence_session": work["cadence_session"],
+            "source_kind": work["source_kind"],
+            "status": work["status"],
+            "available_at": work["available_at"],
+            "next_attempt_at": work["next_attempt_at"],
+            "attempt_count": int(work["attempt_count"]),
+            "first_root_cause_code": work["first_root_cause_code"],
+            "first_root_cause_document": (
+                dict(work["first_root_cause_document"])
+                if work["first_root_cause_document"] is not None
+                else None
+            ),
+            "succeeded_recommendation_id": work["succeeded_recommendation_id"],
+        }
+        if work["recommendation_attempt_id"] is not None:
+            latest_attempt = {
+                "recommendation_attempt_id": work["recommendation_attempt_id"],
+                "recommendation_work_item_id": work["recommendation_work_item_id"],
+                "attempt_number": int(work["attempt_number"]),
+                "status": work["attempt_status"],
+                "worker_key": work["worker_key"],
+                "started_at": work["started_at"],
+                "completed_at": work["completed_at"],
+                "root_cause_code": work["root_cause_code"],
+                "root_cause_document": (
+                    dict(work["root_cause_document"])
+                    if work["root_cause_document"] is not None
+                    else None
+                ),
+            }
+    return {
+        "product_enrollment_id": enrollment_id,
+        "product_dataset_key": product_dataset_key,
+        "available": available,
+        "recommendation_state": state,
+        "executable": executable,
+        "current_recommendation": current_recommendation,
+        "latest_completed_oos_decision": latest_completed,
+        "latest_attempt": latest_attempt,
+        "next_pipeline": next_pipeline,
+        "current_pricing_coverage": pricing_projection,
+        "target_members": target_members,
+    }
 
 
 _WORKSPACE_ASSET_SELECTION_SQL = """
@@ -730,6 +1204,9 @@ class ArtifactQueryService:
 
     def __init__(self, engine: Engine) -> None:
         self._engine = engine
+        self._active_instance_started_at = (
+            current_release_manifest().active_instance_started_at
+        )
 
     def database_revision(self) -> str | None:
         with self._engine.connect() as connection:
@@ -1049,16 +1526,16 @@ class ArtifactQueryService:
                 .mappings()
                 .all()
             )
-            v022_candidate_members: dict[uuid.UUID, tuple[str, int]] = {}
+            research_candidate_members: dict[uuid.UUID, tuple[str, int]] = {}
             if stock_identity is not None:
-                v022_candidate_members.update(
-                    _v022_candidate_dataset_members(
+                research_candidate_members.update(
+                    _current_candidate_dataset_members(
                         connection, stock_identity, candidate_group="stock"
                     )
                 )
             if etf_identity is not None:
-                v022_candidate_members.update(
-                    _v022_candidate_dataset_members(
+                research_candidate_members.update(
+                    _current_candidate_dataset_members(
                         connection, etf_identity, candidate_group="fund"
                     )
                     if expanded_etf_environment
@@ -1067,28 +1544,28 @@ class ArtifactQueryService:
             items = [dict(row) for row in rows]
             for item in items:
                 item["selectable"] = bool(item["selectable"] and item["canonical_data_available"])
-                candidate_dataset = v022_candidate_members.get(item["security_id"])
-                item["v022_candidate_selectable"] = bool(
+                candidate_dataset = research_candidate_members.get(item["security_id"])
+                item["research_candidate_selectable"] = bool(
                     item["selectable"] and candidate_dataset is not None
                 )
-                item["v022_candidate_dataset_key"] = (
+                item["research_candidate_dataset_key"] = (
                     candidate_dataset[0] if candidate_dataset is not None else None
                 )
-                item["v022_candidate_dataset_version"] = (
+                item["research_candidate_dataset_version"] = (
                     candidate_dataset[1] if candidate_dataset is not None else None
                 )
-                if item["v022_candidate_selectable"]:
-                    item["v022_candidate_reason_codes"] = []
+                if item["research_candidate_selectable"]:
+                    item["research_candidate_reason_codes"] = []
                 elif not item["selectable"]:
-                    item["v022_candidate_reason_codes"] = [
+                    item["research_candidate_reason_codes"] = [
                         "asset_not_individually_executable"
                     ]
                 elif primary_identity is None:
-                    item["v022_candidate_reason_codes"] = [
-                        "active_v022_environment_unavailable"
+                    item["research_candidate_reason_codes"] = [
+                        "active_research_environment_unavailable"
                     ]
                 else:
-                    item["v022_candidate_reason_codes"] = [
+                    item["research_candidate_reason_codes"] = [
                         "outside_frozen_candidate_dataset"
                     ]
                 item["data_inputs"] = [
@@ -1494,7 +1971,7 @@ class ArtifactQueryService:
                         "JOIN experiment.v022_research_configuration_snapshot configuration "
                         "ON configuration.configuration_snapshot_id="
                         "evidence.configuration_snapshot_id "
-                        "WHERE EXISTS ("
+                        "WHERE evidence.created_at>=:active_instance_started_at AND EXISTS ("
                         "SELECT 1 FROM experiment.v022_portfolio_cell_runtime_result result "
                         "JOIN lineage.artifact result_artifact ON "
                         "result_artifact.artifact_id=result.artifact_id "
@@ -1512,7 +1989,8 @@ class ArtifactQueryService:
                         "AND research_round.status='active' "
                         "WHERE result.artifact_id=evidence.result_artifact_id) "
                         "ORDER BY evidence.created_at DESC LIMIT 200"
-                    )
+                    ),
+                    {"active_instance_started_at": self._active_instance_started_at},
                 ).mappings()
             )
         return {"items": [_v022_experiment_item(row) for row in rows]}
@@ -1872,12 +2350,133 @@ class ArtifactQueryService:
             "points": points,
         }
 
+    def current_result_interval_diagnostic(
+        self, evidence_id: uuid.UUID
+    ) -> dict[str, Any]:
+        with self._engine.connect() as connection:
+            connection.execute(text("SET TRANSACTION READ ONLY"))
+            row = (
+                connection.execute(
+                    text(
+                        """
+                        SELECT diagnostic.result_interval_diagnostic_id,
+                               diagnostic.artifact_id AS diagnostic_artifact_id,
+                               diagnostic.result_evidence_snapshot_id,
+                               diagnostic.source_result_artifact_id,
+                               diagnostic.methodology_key,
+                               diagnostic.methodology_fingerprint,
+                               diagnostic.diagnostic_fingerprint,
+                               diagnostic.as_of_date,
+                               diagnostic.diagnostic_document
+                          FROM experiment.v023_result_interval_diagnostic diagnostic
+                          JOIN lineage.artifact artifact
+                            ON artifact.artifact_id=diagnostic.artifact_id
+                           AND artifact.status='published'
+                         WHERE diagnostic.result_evidence_snapshot_id=:evidence
+                        """
+                    ),
+                    {"evidence": evidence_id},
+                )
+                .mappings()
+                .one_or_none()
+            )
+        if row is None:
+            raise LookupError(
+                f"Current Result interval diagnostic not found: {evidence_id}"
+            )
+        document = dict(row["diagnostic_document"])
+        return {
+            "result_interval_diagnostic_id": row["result_interval_diagnostic_id"],
+            "diagnostic_artifact_id": row["diagnostic_artifact_id"],
+            "result_evidence_snapshot_id": row["result_evidence_snapshot_id"],
+            "source_result_artifact_id": row["source_result_artifact_id"],
+            "methodology_key": row["methodology_key"],
+            "methodology_fingerprint": row["methodology_fingerprint"],
+            "diagnostic_fingerprint": row["diagnostic_fingerprint"],
+            "as_of_date": row["as_of_date"],
+            "windows": document["windows"],
+        }
+
+    def current_result_interval_series(
+        self, evidence_id: uuid.UUID, *, window_key: str, max_points: int
+    ) -> dict[str, Any]:
+        if max_points < 2:
+            raise ValueError("Current interval series maximum must be at least two")
+        with self._engine.connect() as connection:
+            connection.execute(text("SET TRANSACTION READ ONLY"))
+            row = (
+                connection.execute(
+                    text(
+                        """
+                        SELECT diagnostic.result_interval_diagnostic_id,
+                               diagnostic.diagnostic_fingerprint,
+                               diagnostic.methodology_key,
+                               diagnostic.diagnostic_document,
+                               result.result_document
+                          FROM experiment.v023_result_interval_diagnostic diagnostic
+                          JOIN lineage.artifact artifact
+                            ON artifact.artifact_id=diagnostic.artifact_id
+                           AND artifact.status='published'
+                          JOIN experiment.v022_portfolio_cell_runtime_result result
+                            ON result.artifact_id=diagnostic.source_result_artifact_id
+                         WHERE diagnostic.result_evidence_snapshot_id=:evidence
+                        """
+                    ),
+                    {"evidence": evidence_id},
+                )
+                .mappings()
+                .one_or_none()
+            )
+        if row is None:
+            raise LookupError(
+                f"Current Result interval diagnostic not found: {evidence_id}"
+            )
+        document = dict(row["diagnostic_document"])
+        window = next(
+            (item for item in document["windows"] if item["window_key"] == window_key),
+            None,
+        )
+        if window is None:
+            raise LookupError(f"Current Result interval window not found: {window_key}")
+        if window["availability_status"] != "eligible":
+            raise ValueError(f"Current Result interval window is excluded: {window_key}")
+        points = _v023_interval_series_points(
+            row["result_document"],
+            resolved_start=date.fromisoformat(window["resolved_start"]),
+            resolved_end=date.fromisoformat(window["resolved_end"]),
+            normalization_nav_date=(
+                date.fromisoformat(window["normalization_nav_date"])
+                if window["normalization_nav_date"] is not None
+                else None
+            ),
+        )
+        returned = _downsample_points(points, maximum=max_points)
+        return {
+            "result_interval_diagnostic_id": row["result_interval_diagnostic_id"],
+            "diagnostic_fingerprint": row["diagnostic_fingerprint"],
+            "methodology_key": row["methodology_key"],
+            "window_key": window_key,
+            "requested_start": window["requested_start"],
+            "requested_end": window["requested_end"],
+            "resolved_start": window["resolved_start"],
+            "resolved_end": window["resolved_end"],
+            "normalization_nav_date": window["normalization_nav_date"],
+            "total_points": len(points),
+            "returned_points": len(returned),
+            "points": returned,
+        }
+
     def v022_product_identity_catalog(self) -> dict[str, Any]:
         with self._engine.connect() as connection:
             connection.execute(text("SET TRANSACTION READ ONLY"))
             rows = tuple(
                 connection.execute(
-                    text(_Current_PRODUCT_IDENTITY_SQL + " ORDER BY enrollment.created_at DESC")
+                    text(
+                        _Current_PRODUCT_IDENTITY_SQL
+                        + " AND enrollment.created_at>=:active_instance_started_at "
+                        "ORDER BY enrollment.created_at DESC"
+                    ),
+                    {"active_instance_started_at": self._active_instance_started_at},
                 ).mappings()
             )
         return {"items": [_v022_product_item(row) for row in rows]}
@@ -1889,9 +2488,13 @@ class ArtifactQueryService:
                 connection.execute(
                     text(
                         _Current_PRODUCT_IDENTITY_SQL
+                        + " AND enrollment.created_at>=:active_instance_started_at"
                         + " AND enrollment.product_enrollment_id=:enrollment"
                     ),
-                    {"enrollment": enrollment_id},
+                    {
+                        "enrollment": enrollment_id,
+                        "active_instance_started_at": self._active_instance_started_at,
+                    },
                 )
                 .mappings()
                 .one_or_none()
@@ -1949,8 +2552,10 @@ class ArtifactQueryService:
                         "pricing_session,fetched_at,provider_key,freshness_status,"
                         "freshness_reason,snapshot_fingerprint,observation_count "
                         "FROM product.v023_current_pricing_snapshot "
+                        "WHERE dataset_key=:dataset_key "
                         "ORDER BY pricing_session DESC,fetched_at DESC LIMIT 1"
-                    )
+                    ),
+                    {"dataset_key": row["baseline_dataset_key"]},
                 )
                 .mappings()
                 .one_or_none()
@@ -2015,6 +2620,9 @@ class ArtifactQueryService:
                 .mappings()
                 .one_or_none()
             )
+            recommendation_projection = _current_recommendation_projection(
+                connection, enrollment_id
+            )
         return {
             **_v022_product_item(row),
             "qualification": dict(row["qualification_document"]),
@@ -2041,6 +2649,238 @@ class ArtifactQueryService:
                 if active_ensemble_state_row is not None
                 else None
             ),
+            "current_recommendation": recommendation_projection[
+                "current_recommendation"
+            ],
+            "latest_completed_oos_decision": recommendation_projection[
+                "latest_completed_oos_decision"
+            ],
+            "latest_attempt": recommendation_projection["latest_attempt"],
+            "next_pipeline": recommendation_projection["next_pipeline"],
+            "current_pricing_coverage": recommendation_projection[
+                "current_pricing_coverage"
+            ],
+        }
+
+    def current_product_recommendation(
+        self, enrollment_id: uuid.UUID
+    ) -> dict[str, Any]:
+        with self._engine.connect() as connection:
+            connection.execute(text("SET TRANSACTION READ ONLY"))
+            projection = _current_recommendation_projection(connection, enrollment_id)
+        return projection
+
+    def current_product_recommendation_ranking(
+        self,
+        enrollment_id: uuid.UUID,
+        *,
+        limit: int,
+        cursor: str | None,
+        search: str | None = None,
+    ) -> dict[str, Any]:
+        if limit < 1 or limit > 100:
+            raise ValueError("Recommendation ranking limit must be between 1 and 100")
+        with self._engine.connect() as connection:
+            connection.execute(text("SET TRANSACTION READ ONLY"))
+            normalized_search = search.strip().lower() if search else ""
+            search_sql = (
+                " AND (lower(member.asset_key) LIKE :search OR "
+                "lower(profile.symbol) LIKE :search OR lower(security.name) LIKE :search)"
+                if normalized_search
+                else ""
+            )
+            search_parameters = (
+                {"search": f"%{normalized_search}%"} if normalized_search else {}
+            )
+            head = (
+                connection.execute(
+                    text(
+                        """
+                        SELECT head.product_recommendation_id,
+                               head.recommendation_fingerprint
+                          FROM product.v023_current_recommendation_head head
+                         WHERE head.product_enrollment_id=:enrollment
+                        """
+                    ),
+                    {"enrollment": enrollment_id},
+                )
+                .mappings()
+                .one_or_none()
+            )
+            if head is None:
+                raise LookupError(
+                    f"Current Product Recommendation not found: {enrollment_id}"
+            )
+            after_rank = 0
+            after_security: uuid.UUID | None = None
+            if cursor is not None:
+                cursor_value = _decode_recommendation_cursor(cursor)
+                if (
+                    cursor_value["recommendation_id"]
+                    != str(head["product_recommendation_id"])
+                    or cursor_value["recommendation_fingerprint"]
+                    != head["recommendation_fingerprint"]
+                ):
+                    raise ValueError("Recommendation ranking cursor identity is stale")
+                after_rank = int(cursor_value["last_rank"])
+                after_security = uuid.UUID(cursor_value["security_id"])
+                valid_cursor = connection.scalar(
+                    text(
+                        """
+                        SELECT EXISTS (
+                          SELECT 1
+                            FROM product.v023_product_recommendation_member member
+                            JOIN catalog.security_profile profile
+                              ON profile.security_profile_id=member.security_profile_id
+                            JOIN catalog.security security
+                              ON security.security_id=member.security_id
+                           WHERE member.product_recommendation_id=:recommendation
+                             AND member.member_role='risk' AND member.model_rank=:rank
+                             AND member.security_id=:security
+                        """
+                        + search_sql
+                        + """
+                        )
+                        """
+                    ),
+                    {
+                        "recommendation": head["product_recommendation_id"],
+                        "rank": after_rank,
+                        "security": after_security,
+                        **search_parameters,
+                    },
+                )
+                if valid_cursor is not True:
+                    raise ValueError("Recommendation ranking cursor member is invalid")
+            total = int(
+                connection.scalar(
+                    text(
+                        """
+                        SELECT count(*)
+                          FROM product.v023_product_recommendation_member member
+                          JOIN catalog.security_profile profile
+                            ON profile.security_profile_id=member.security_profile_id
+                          JOIN catalog.security security
+                            ON security.security_id=member.security_id
+                         WHERE member.product_recommendation_id=:recommendation
+                           AND member.member_role='risk'
+                        """
+                        + search_sql
+                    ),
+                    {
+                        "recommendation": head["product_recommendation_id"],
+                        **search_parameters,
+                    },
+                )
+                or 0
+            )
+            rows = tuple(
+                connection.execute(
+                    text(
+                        """
+                        SELECT member.*,profile.symbol,security.name
+                          FROM product.v023_product_recommendation_member member
+                          JOIN catalog.security_profile profile
+                            ON profile.security_profile_id=member.security_profile_id
+                          JOIN catalog.security security
+                            ON security.security_id=member.security_id
+                         WHERE member.product_recommendation_id=:recommendation
+                           AND member.member_role='risk'
+                           AND (
+                             CAST(:after_security AS uuid) IS NULL OR
+                             member.model_rank>:after_rank OR
+                             (member.model_rank=:after_rank AND
+                              member.security_id>CAST(:after_security AS uuid))
+                           )
+                        """
+                        + search_sql
+                        + """
+                         ORDER BY member.model_rank,member.security_id
+                         LIMIT :fetch_limit
+                        """
+                    ),
+                    {
+                        "recommendation": head["product_recommendation_id"],
+                        "after_rank": after_rank,
+                        "after_security": after_security,
+                        "fetch_limit": limit + 1,
+                        **search_parameters,
+                    },
+                ).mappings()
+            )
+        page = rows[:limit]
+        next_cursor = None
+        if len(rows) > limit:
+            last = page[-1]
+            next_cursor = _encode_recommendation_cursor(
+                recommendation_id=head["product_recommendation_id"],
+                recommendation_fingerprint=head["recommendation_fingerprint"],
+                last_rank=last["model_rank"],
+                security_id=last["security_id"],
+            )
+        return {
+            "product_enrollment_id": enrollment_id,
+            "product_recommendation_id": head["product_recommendation_id"],
+            "recommendation_fingerprint": head["recommendation_fingerprint"],
+            "total": total,
+            "limit": limit,
+            "next_cursor": next_cursor,
+            "items": [_recommendation_member_item(item) for item in page],
+        }
+
+    def current_product_recommendation_export(
+        self, enrollment_id: uuid.UUID
+    ) -> dict[str, Any]:
+        with self._engine.connect() as connection:
+            connection.execute(text("SET TRANSACTION READ ONLY"))
+            head = (
+                connection.execute(
+                    text(
+                        """
+                        SELECT head.product_recommendation_id,
+                               head.recommendation_fingerprint,
+                               recommendation.decision_session,
+                               recommendation.source_kind
+                          FROM product.v023_current_recommendation_head head
+                          JOIN product.v023_product_recommendation recommendation
+                            ON recommendation.product_recommendation_id=
+                               head.product_recommendation_id
+                         WHERE head.product_enrollment_id=:enrollment
+                        """
+                    ),
+                    {"enrollment": enrollment_id},
+                )
+                .mappings()
+                .one_or_none()
+            )
+            if head is None:
+                raise LookupError(
+                    f"Current Product Recommendation not found: {enrollment_id}"
+                )
+            rows = tuple(
+                connection.execute(
+                    text(
+                        """
+                        SELECT member.*,profile.symbol,security.name
+                          FROM product.v023_product_recommendation_member member
+                          LEFT JOIN catalog.security_profile profile
+                            ON profile.security_profile_id=member.security_profile_id
+                          LEFT JOIN catalog.security security
+                            ON security.security_id=member.security_id
+                         WHERE member.product_recommendation_id=:recommendation
+                         ORDER BY CASE member.member_role
+                                    WHEN 'risk' THEN 0 WHEN 'defense' THEN 1 ELSE 2 END,
+                                  member.model_rank NULLS LAST,member.ordinal
+                        """
+                    ),
+                    {"recommendation": head["product_recommendation_id"]},
+                ).mappings()
+            )
+        return {
+            "schema_version": "v0.23.current_recommendation_ranking_export.v1",
+            "product_enrollment_id": enrollment_id,
+            **dict(head),
+            "items": [_recommendation_member_item(item) for item in rows],
         }
 
     def product_detail(self, enrollment_id: uuid.UUID) -> dict[str, Any]:

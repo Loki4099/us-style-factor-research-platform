@@ -2,7 +2,7 @@ param(
     [double]$PollSeconds = 1.0,
     [int]$HealthTimeoutSeconds = 180,
     [switch]$SkipFrontendBuild,
-    [switch]$EnableProductWorker,
+    [switch]$DisableProductWorker,
     [switch]$EnableResearchGC
 )
 
@@ -39,7 +39,7 @@ $arguments = @{
     PollSeconds = $PollSeconds
     HealthTimeoutSeconds = $HealthTimeoutSeconds
     SkipFrontendBuild = $SkipFrontendBuild
-    EnableProductWorker = $EnableProductWorker
+    DisableProductWorker = $DisableProductWorker
     EnableResearchGC = $EnableResearchGC
 }
 & $starter @arguments

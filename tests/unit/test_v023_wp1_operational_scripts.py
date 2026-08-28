@@ -26,3 +26,30 @@ def test_service_launcher_fails_fast_on_foreign_api_port_owner() -> None:
     readiness_deadline = source.index("$deadline = (Get-Date)")
     assert conflict_check < service_launch < readiness_deadline
     assert "already owned by PID" in source
+
+
+def test_current_launcher_uses_runtime_status_and_cleans_new_processes_on_timeout() -> None:
+    source = (PROJECT_ROOT / "scripts/start-services.ps1").read_text(
+        encoding="utf-8"
+    )
+
+    assert "/api/v2/runtime-status" in source
+    assert "publish_current_runtime_catalog.py" in source
+    assert "$runtimeStatus.research_editing_allowed -eq $true" in source
+    assert "$newServiceNames += $name" in source
+    assert 'if (-not $DisableProductWorker) { $requiredServices += "product-worker" }' in source
+    assert "/api/v2/current/products/runtime/readiness" in source
+    assert "foreach ($name in $newServiceNames)" in source
+    assert "v0.22" not in source
+    assert "v022" not in source.lower()
+
+
+def test_current_runner_and_stopper_do_not_depend_on_legacy_release_overrides() -> None:
+    runner = (PROJECT_ROOT / "scripts/run-service.ps1").read_text(encoding="utf-8")
+    stopper = (PROJECT_ROOT / "scripts/stop-services.ps1").read_text(encoding="utf-8")
+
+    assert "LOCAL_DEVELOPMENT_ENABLED" not in runner
+    assert "v0.22" not in runner
+    assert "v0.22" not in stopper
+    assert '$suiteWorkerKey = "current-suite-worker-local"' in runner
+    assert "|suite=" not in runner

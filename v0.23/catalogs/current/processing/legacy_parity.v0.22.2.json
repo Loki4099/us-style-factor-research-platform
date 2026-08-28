@@ -18,7 +18,7 @@
         "revision_impact_policy": "from_revised_session_forward",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.amihud_daily_primitives_v1",
+      "implementation_key": "style_rotation.v022.processing.amihud_daily_primitives_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -182,7 +182,7 @@
         "revision_impact_policy": "windowed_forward",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.downside_deviation_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.downside_deviation_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -261,7 +261,7 @@
         "revision_impact_policy": "windowed_forward",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.downside_deviation_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.downside_deviation_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -340,7 +340,7 @@
         "revision_impact_policy": "windowed_forward",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.lagged_return_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.lagged_return_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -421,7 +421,7 @@
         "revision_impact_policy": "windowed_forward",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.lagged_return_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.lagged_return_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -502,7 +502,7 @@
         "revision_impact_policy": "windowed_forward",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.maximum_drawdown_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.maximum_drawdown_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -581,7 +581,7 @@
         "revision_impact_policy": "windowed_forward",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.maximum_drawdown_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.maximum_drawdown_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -660,7 +660,7 @@
         "revision_impact_policy": "windowed_forward",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.moving_average_ratio_v1",
+      "implementation_key": "style_rotation.v022.processing.moving_average_ratio_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -741,7 +741,7 @@
         "revision_impact_policy": "windowed_forward",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.moving_average_ratio_v1",
+      "implementation_key": "style_rotation.v022.processing.moving_average_ratio_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -822,7 +822,7 @@
         "revision_impact_policy": "windowed_forward",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.moving_average_ratio_v1",
+      "implementation_key": "style_rotation.v022.processing.moving_average_ratio_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -903,7 +903,7 @@
         "revision_impact_policy": "windowed_forward",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.moving_average_ratio_v1",
+      "implementation_key": "style_rotation.v022.processing.moving_average_ratio_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -984,7 +984,7 @@
         "revision_impact_policy": "windowed_forward",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.moving_average_ratio_v1",
+      "implementation_key": "style_rotation.v022.processing.moving_average_ratio_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -1065,7 +1065,7 @@
         "revision_impact_policy": "windowed_forward",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.ppo_histogram_sma_seed_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.ppo_histogram_sma_seed_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -1148,7 +1148,7 @@
         "revision_impact_policy": "windowed_forward",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.realized_volatility_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.realized_volatility_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -1227,7 +1227,7 @@
         "revision_impact_policy": "windowed_forward",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.realized_volatility_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.realized_volatility_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -1306,7 +1306,7 @@
         "revision_impact_policy": "windowed_forward",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.relative_dollar_volume_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.relative_dollar_volume_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -1401,7 +1401,7 @@
         "revision_impact_policy": "windowed_forward",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.relative_dollar_volume_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.relative_dollar_volume_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -1496,7 +1496,7 @@
         "revision_impact_policy": "windowed_forward",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.return_excess_kurtosis_fisher_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.return_excess_kurtosis_fisher_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -1575,7 +1575,7 @@
         "revision_impact_policy": "windowed_forward",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.return_excess_kurtosis_fisher_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.return_excess_kurtosis_fisher_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -1654,7 +1654,7 @@
         "revision_impact_policy": "windowed_forward",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.return_skewness_fisher_pearson_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.return_skewness_fisher_pearson_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -1733,7 +1733,7 @@
         "revision_impact_policy": "windowed_forward",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.return_skewness_fisher_pearson_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.return_skewness_fisher_pearson_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -1812,7 +1812,7 @@
         "revision_impact_policy": "windowed_forward",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.rsi_wilder_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.rsi_wilder_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -1891,7 +1891,7 @@
         "revision_impact_policy": "from_revised_session_forward",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.total_return_v1",
+      "implementation_key": "style_rotation.v022.processing.total_return_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -1970,7 +1970,7 @@
         "revision_impact_policy": "from_revised_session_forward",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.total_return_v1",
+      "implementation_key": "style_rotation.v022.processing.total_return_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -2049,7 +2049,7 @@
         "revision_impact_policy": "from_revised_session_forward",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.total_return_v1",
+      "implementation_key": "style_rotation.v022.processing.total_return_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -2128,7 +2128,7 @@
         "revision_impact_policy": "from_revised_session_forward",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.total_return_v1",
+      "implementation_key": "style_rotation.v022.processing.total_return_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -2207,7 +2207,7 @@
         "revision_impact_policy": "from_revised_session_forward",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.total_return_v1",
+      "implementation_key": "style_rotation.v022.processing.total_return_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -2286,7 +2286,7 @@
         "revision_impact_policy": "windowed_forward",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.amihud_illiquidity_v1",
+      "implementation_key": "style_rotation.v022.processing.amihud_illiquidity_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -2365,7 +2365,7 @@
         "revision_impact_policy": "windowed_forward",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.amihud_illiquidity_v1",
+      "implementation_key": "style_rotation.v022.processing.amihud_illiquidity_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -2444,7 +2444,7 @@
         "revision_impact_policy": "from_revised_session_forward",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.crossover_event_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.crossover_event_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -2546,7 +2546,7 @@
         "revision_impact_policy": "same_cross_section",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.continuous_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.continuous_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -2632,7 +2632,7 @@
         "revision_impact_policy": "same_cross_section",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.continuous_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.continuous_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -2718,7 +2718,7 @@
         "revision_impact_policy": "same_cross_section",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.continuous_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.continuous_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -2804,7 +2804,7 @@
         "revision_impact_policy": "same_cross_section",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.continuous_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.continuous_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -2890,7 +2890,7 @@
         "revision_impact_policy": "same_cross_section",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.continuous_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.continuous_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -2976,7 +2976,7 @@
         "revision_impact_policy": "same_cross_section",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.continuous_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.continuous_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -3062,7 +3062,7 @@
         "revision_impact_policy": "from_revised_session_forward",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.crossover_event_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.crossover_event_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -3164,7 +3164,7 @@
         "revision_impact_policy": "same_cross_section",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.continuous_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.continuous_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -3250,7 +3250,7 @@
         "revision_impact_policy": "same_cross_section",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.continuous_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.continuous_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -3336,7 +3336,7 @@
         "revision_impact_policy": "same_cross_section",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.continuous_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.continuous_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -3422,7 +3422,7 @@
         "revision_impact_policy": "same_cross_section",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.continuous_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.continuous_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -3508,7 +3508,7 @@
         "revision_impact_policy": "same_cross_section",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.continuous_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.continuous_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -3596,7 +3596,7 @@
         "revision_impact_policy": "same_cross_section",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.continuous_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.continuous_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -3684,7 +3684,7 @@
         "revision_impact_policy": "same_cross_section",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.continuous_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.continuous_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -3770,7 +3770,7 @@
         "revision_impact_policy": "same_cross_section",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.continuous_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.continuous_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -3856,7 +3856,7 @@
         "revision_impact_policy": "same_cross_section",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.continuous_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.continuous_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -3942,7 +3942,7 @@
         "revision_impact_policy": "same_cross_section",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.continuous_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.continuous_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -4028,7 +4028,7 @@
         "revision_impact_policy": "same_cross_section",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.continuous_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.continuous_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -4114,7 +4114,7 @@
         "revision_impact_policy": "same_cross_section",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.continuous_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.continuous_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -4200,7 +4200,7 @@
         "revision_impact_policy": "same_cross_section",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.continuous_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.continuous_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -4286,7 +4286,7 @@
         "revision_impact_policy": "same_cross_section",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.continuous_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.continuous_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -4372,7 +4372,7 @@
         "revision_impact_policy": "same_cross_section",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.continuous_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.continuous_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -4460,7 +4460,7 @@
         "revision_impact_policy": "same_cross_section",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.continuous_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.continuous_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -4548,7 +4548,7 @@
         "revision_impact_policy": "same_cross_section",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.continuous_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.continuous_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -4636,7 +4636,7 @@
         "revision_impact_policy": "same_cross_section",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.continuous_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.continuous_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -4724,7 +4724,7 @@
         "revision_impact_policy": "same_cross_section",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.continuous_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.continuous_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -4812,7 +4812,7 @@
         "revision_impact_policy": "from_revised_session_forward",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.crossover_event_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.crossover_event_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -4916,7 +4916,7 @@
         "revision_impact_policy": "from_revised_session_forward",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.crossover_event_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.crossover_event_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -5020,7 +5020,7 @@
         "revision_impact_policy": "same_cross_section",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.continuous_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.continuous_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -5110,7 +5110,7 @@
         "revision_impact_policy": "from_revised_session_forward",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.threshold_state_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.threshold_state_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -5212,7 +5212,7 @@
         "revision_impact_policy": "from_revised_session_forward",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.threshold_state_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.threshold_state_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -5314,7 +5314,7 @@
         "revision_impact_policy": "from_revised_session_forward",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.price_cross_above_ma_v1",
+      "implementation_key": "style_rotation.v022.processing.price_cross_above_ma_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -5401,7 +5401,7 @@
         "revision_impact_policy": "from_revised_session_forward",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.crossover_event_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.crossover_event_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -5498,7 +5498,7 @@
         "revision_impact_policy": "from_revised_session_forward",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.crossover_event_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.crossover_event_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -5600,7 +5600,7 @@
         "revision_impact_policy": "from_revised_session_forward",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.crossover_event_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.crossover_event_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -5702,7 +5702,7 @@
         "revision_impact_policy": "same_cross_section",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.continuous_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.continuous_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -5788,7 +5788,7 @@
         "revision_impact_policy": "from_revised_session_forward",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.threshold_state_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.threshold_state_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -5888,7 +5888,7 @@
         "revision_impact_policy": "from_revised_session_forward",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.threshold_state_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.threshold_state_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -5988,7 +5988,7 @@
         "revision_impact_policy": "same_cross_section",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.continuous_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.continuous_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -6074,7 +6074,7 @@
         "revision_impact_policy": "same_cross_section",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.continuous_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.continuous_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -6160,7 +6160,7 @@
         "revision_impact_policy": "same_cross_section",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.continuous_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.continuous_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -6246,7 +6246,7 @@
         "revision_impact_policy": "same_cross_section",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.continuous_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.continuous_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -6332,7 +6332,7 @@
         "revision_impact_policy": "same_cross_section",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.continuous_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.continuous_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -6418,7 +6418,7 @@
         "revision_impact_policy": "same_cross_section",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.continuous_cross_sectional_signal_v1",
+      "implementation_key": "style_rotation.v022.processing.continuous_cross_sectional_signal_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -6505,7 +6505,7 @@
         "revision_impact_policy": "same_cross_section",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.continuous_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.continuous_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -6591,7 +6591,7 @@
         "revision_impact_policy": "same_cross_section",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.continuous_cross_sectional_signal_v1",
+      "implementation_key": "style_rotation.v022.processing.continuous_cross_sectional_signal_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -6678,7 +6678,7 @@
         "revision_impact_policy": "same_cross_section",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.continuous_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.continuous_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -6764,7 +6764,7 @@
         "revision_impact_policy": "same_cross_section",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.continuous_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.continuous_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -6850,7 +6850,7 @@
         "revision_impact_policy": "same_cross_section",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.continuous_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.continuous_v1",
       "implementation_version": "1",
       "input_bindings": [
         {
@@ -6936,7 +6936,7 @@
         "revision_impact_policy": "same_cross_section",
         "watermark_policy": "completed_session"
       },
-      "implementation_key": "style_rotation.runtime.processing.compat.continuous_v1",
+      "implementation_key": "style_rotation.v022.processing.compat.continuous_v1",
       "implementation_version": "1",
       "input_bindings": [
         {

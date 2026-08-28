@@ -268,8 +268,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Promote And Enroll V022 Product */
-        post: operations["promote_and_enroll_v022_product_api_v2_current_experiment_results__evidence_id__promote_and_enroll_post"];
+        /** Promote And Enroll Current Product */
+        post: operations["promote_and_enroll_current_product_api_v2_current_experiment_results__evidence_id__promote_and_enroll_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -301,8 +301,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** V022 Experiment Identities */
-        get: operations["v022_experiment_identities_api_v2_current_experiments_get"];
+        /** Current Experiment Identities */
+        get: operations["current_experiment_identities_api_v2_current_experiments_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -318,8 +318,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** V022 Experiment Leaderboard */
-        get: operations["v022_experiment_leaderboard_api_v2_current_experiments_leaderboard_get"];
+        /** Current Experiment Leaderboard */
+        get: operations["current_experiment_leaderboard_api_v2_current_experiments_leaderboard_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -335,8 +335,42 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** V022 Experiment Identity */
-        get: operations["v022_experiment_identity_api_v2_current_experiments__evidence_id__get"];
+        /** Current Experiment Identity */
+        get: operations["current_experiment_identity_api_v2_current_experiments__evidence_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/current/experiments/{evidence_id}/interval-diagnostics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Current Result Interval Diagnostic */
+        get: operations["current_result_interval_diagnostic_api_v2_current_experiments__evidence_id__interval_diagnostics_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/current/experiments/{evidence_id}/interval-diagnostics/{window_key}/series": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Current Result Interval Series */
+        get: operations["current_result_interval_series_api_v2_current_experiments__evidence_id__interval_diagnostics__window_key__series_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -354,8 +388,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Promote V022 Product Candidate */
-        post: operations["promote_v022_product_candidate_api_v2_current_experiments__evidence_id__promote_post"];
+        /** Promote Current Product Candidate */
+        post: operations["promote_current_product_candidate_api_v2_current_experiments__evidence_id__promote_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -369,8 +403,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** V022 Experiment Series */
-        get: operations["v022_experiment_series_api_v2_current_experiments__evidence_id__series_get"];
+        /** Current Experiment Series */
+        get: operations["current_experiment_series_api_v2_current_experiments__evidence_id__series_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -609,8 +643,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Enroll V022 Product Candidate */
-        post: operations["enroll_v022_product_candidate_api_v2_current_product_candidates__execution_version_id__enroll_post"];
+        /** Enroll Current Product Candidate */
+        post: operations["enroll_current_product_candidate_api_v2_current_product_candidates__execution_version_id__enroll_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -624,8 +658,25 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** V022 Product Identities */
-        get: operations["v022_product_identities_api_v2_current_products_get"];
+        /** Current Product Identities */
+        get: operations["current_product_identities_api_v2_current_products_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/current/products/runtime/readiness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Current Product Runtime Readiness */
+        get: operations["current_product_runtime_readiness_api_v2_current_products_runtime_readiness_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -641,8 +692,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** V022 Product Identity */
-        get: operations["v022_product_identity_api_v2_current_products__enrollment_id__get"];
+        /** Current Product Identity */
+        get: operations["current_product_identity_api_v2_current_products__enrollment_id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -660,8 +711,76 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Change V022 Product Lifecycle */
-        post: operations["change_v022_product_lifecycle_api_v2_current_products__enrollment_id__lifecycle_post"];
+        /** Change Current Product Lifecycle */
+        post: operations["change_current_product_lifecycle_api_v2_current_products__enrollment_id__lifecycle_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/current/products/{enrollment_id}/recommendation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Current Product Recommendation */
+        get: operations["current_product_recommendation_api_v2_current_products__enrollment_id__recommendation_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/current/products/{enrollment_id}/recommendation/ranking": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Current Product Recommendation Ranking */
+        get: operations["current_product_recommendation_ranking_api_v2_current_products__enrollment_id__recommendation_ranking_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/current/products/{enrollment_id}/recommendation/ranking.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Current Product Recommendation Ranking Csv */
+        get: operations["current_product_recommendation_ranking_csv_api_v2_current_products__enrollment_id__recommendation_ranking_csv_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/current/products/{enrollment_id}/recommendation/ranking.json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Current Product Recommendation Ranking Json */
+        get: operations["current_product_recommendation_ranking_json_api_v2_current_products__enrollment_id__recommendation_ranking_json_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -923,23 +1042,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/products/{enrollment_id}/recommendation": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Product Recommendation */
-        get: operations["product_recommendation_api_v2_products__enrollment_id__recommendation_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v2/products/{enrollment_id}/reviews": {
         parameters: {
             query?: never;
@@ -974,23 +1076,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/release-control": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Release Control Status */
-        get: operations["release_control_status_api_v2_release_control_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v2/release-gates": {
         parameters: {
             query?: never;
@@ -1000,6 +1085,23 @@ export interface paths {
         };
         /** Release Gates */
         get: operations["release_gates_api_v2_release_gates_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/runtime-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Runtime Status */
+        get: operations["runtime_status_api_v2_runtime_status_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1434,6 +1536,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/workspace/graph-suite-launch-batches/{suite_launch_batch_id}/rerun": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Rerun Graph Suite Launch Batch */
+        post: operations["rerun_graph_suite_launch_batch_api_v2_workspace_graph_suite_launch_batches__suite_launch_batch_id__rerun_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/workspace/graph-suite-runtime/readiness": {
         parameters: {
             query?: never;
@@ -1692,6 +1811,17 @@ export interface components {
             missing_requirements: string[];
             /** Name */
             name: string;
+            /** Research Candidate Dataset Key */
+            research_candidate_dataset_key?: string | null;
+            /** Research Candidate Dataset Version */
+            research_candidate_dataset_version?: number | null;
+            /** Research Candidate Reason Codes */
+            research_candidate_reason_codes?: string[];
+            /**
+             * Research Candidate Selectable
+             * @default false
+             */
+            research_candidate_selectable: boolean;
             /**
              * Security Id
              * Format: uuid
@@ -1709,17 +1839,6 @@ export interface components {
             target_maturity: string;
             /** Tradability */
             tradability: string;
-            /** V022 Candidate Dataset Key */
-            v022_candidate_dataset_key?: string | null;
-            /** V022 Candidate Dataset Version */
-            v022_candidate_dataset_version?: number | null;
-            /** V022 Candidate Reason Codes */
-            v022_candidate_reason_codes?: string[];
-            /**
-             * V022 Candidate Selectable
-             * @default false
-             */
-            v022_candidate_selectable: boolean;
             /** Venue Mic */
             venue_mic: string | null;
         };
@@ -2823,6 +2942,8 @@ export interface components {
             } | null;
             /** Allowed Lifecycle Targets */
             allowed_lifecycle_targets: ("active" | "suspended" | "retired" | "invalidated")[];
+            /** Baseline Dataset Key */
+            baseline_dataset_key?: string | null;
             /** Completed Decision Count */
             completed_decision_count: number;
             /** Configuration */
@@ -2839,6 +2960,14 @@ export interface components {
             context: components["schemas"]["ApiContext"];
             /** Current Pricing */
             current_pricing?: {
+                [key: string]: unknown;
+            } | null;
+            /** Current Pricing Coverage */
+            current_pricing_coverage?: {
+                [key: string]: unknown;
+            } | null;
+            /** Current Recommendation */
+            current_recommendation?: {
                 [key: string]: unknown;
             } | null;
             /** Data Disclosure */
@@ -2886,6 +3015,14 @@ export interface components {
             frequency: "weekly" | "monthly";
             /** Health */
             health: string;
+            /** Latest Attempt */
+            latest_attempt?: {
+                [key: string]: unknown;
+            } | null;
+            /** Latest Completed Oos Decision */
+            latest_completed_oos_decision?: {
+                [key: string]: unknown;
+            } | null;
             /** Latest Decision */
             latest_decision: {
                 [key: string]: unknown;
@@ -2918,6 +3055,10 @@ export interface components {
             next_pending_decision_cutoff_at: string | null;
             /** Next Pending Decision Session */
             next_pending_decision_session: string | null;
+            /** Next Pipeline */
+            next_pipeline?: {
+                [key: string]: unknown;
+            } | null;
             /** Next Product Input Available At */
             next_product_input_available_at: string | null;
             /** Next Product Input Snapshot Id */
@@ -2962,6 +3103,8 @@ export interface components {
              * Format: date-time
              */
             activation_effective_at: string;
+            /** Baseline Dataset Key */
+            baseline_dataset_key?: string | null;
             /** Completed Decision Count */
             completed_decision_count: number;
             /** Configuration */
@@ -3228,34 +3371,117 @@ export interface components {
             /** Warning Codes */
             warning_codes: string[];
         };
-        /** CurrentReleaseControlResponse */
-        CurrentReleaseControlResponse: {
+        /** CurrentProductRecommendationResponse */
+        CurrentProductRecommendationResponse: {
+            /** Available */
+            available: boolean;
             context: components["schemas"]["ApiContext"];
+            /** Current Pricing Coverage */
+            current_pricing_coverage: {
+                [key: string]: unknown;
+            } | null;
+            /** Current Recommendation */
+            current_recommendation: {
+                [key: string]: unknown;
+            } | null;
+            /** Executable */
+            executable: boolean;
+            /** Latest Attempt */
+            latest_attempt: {
+                [key: string]: unknown;
+            } | null;
+            /** Latest Completed Oos Decision */
+            latest_completed_oos_decision: {
+                [key: string]: unknown;
+            } | null;
+            /** Next Pipeline */
+            next_pipeline: {
+                [key: string]: unknown;
+            } | null;
+            /** Product Dataset Key */
+            product_dataset_key?: string | null;
             /**
-             * Default Contract
-             * @enum {string}
+             * Product Enrollment Id
+             * Format: uuid
              */
-            default_contract: "v0.21" | "v0.22";
-            /** Maintenance Read Only */
-            maintenance_read_only: boolean;
+            product_enrollment_id: string;
             quality: components["schemas"]["QualitySummary"];
-            /** Shadow Runtime Allowed */
-            shadow_runtime_allowed: boolean;
             /**
-             * State
+             * Recommendation State
              * @enum {string}
              */
-            state: "hidden" | "shadow" | "explicit_eligible" | "default" | "maintenance_read_only";
-            /** Transition Artifact Id */
-            transition_artifact_id: string | null;
-            /** Transition Sequence */
-            transition_sequence: number;
-            /** V021 Research Creation Allowed */
-            v021_research_creation_allowed: boolean;
-            /** V022 Explicit Creation Allowed */
-            v022_explicit_creation_allowed: boolean;
-            /** Workspace Compatibility Epoch */
-            workspace_compatibility_epoch?: string;
+            recommendation_state: "current" | "pending_successor" | "carried_forward_degraded" | "unavailable" | "suspended_non_executable";
+            /** Target Members */
+            target_members: components["schemas"]["CurrentRecommendationMemberItem"][];
+        };
+        /** CurrentRecommendationMemberItem */
+        CurrentRecommendationMemberItem: {
+            /** Asset Key */
+            asset_key: string;
+            /** Asset Registry Release Id */
+            asset_registry_release_id: string | null;
+            /**
+             * Member Role
+             * @enum {string}
+             */
+            member_role: "risk" | "defense" | "reserve";
+            /** Missing Reason */
+            missing_reason?: string | null;
+            /** Model Rank */
+            model_rank: number | null;
+            /** Model Score */
+            model_score: string | null;
+            /** Name */
+            name?: string | null;
+            /** Ordinal */
+            ordinal: number;
+            /**
+             * Rankable
+             * @default true
+             */
+            rankable: boolean;
+            /** Retained By Buffer */
+            retained_by_buffer: boolean;
+            /** Security Id */
+            security_id: string | null;
+            /** Security Profile Id */
+            security_profile_id: string | null;
+            /**
+             * Selectable
+             * @default true
+             */
+            selectable: boolean;
+            /** Selected */
+            selected: boolean;
+            /** Symbol */
+            symbol?: string | null;
+            /** Target Weight */
+            target_weight: string;
+        };
+        /** CurrentRecommendationRankingResponse */
+        CurrentRecommendationRankingResponse: {
+            context: components["schemas"]["ApiContext"];
+            /** Items */
+            items: components["schemas"]["CurrentRecommendationMemberItem"][];
+            /** Limit */
+            limit: number;
+            /** Next Cursor */
+            next_cursor: string | null;
+            /**
+             * Product Enrollment Id
+             * Format: uuid
+             */
+            product_enrollment_id: string;
+            /**
+             * Product Recommendation Id
+             * Format: uuid
+             */
+            product_recommendation_id: string;
+            quality: components["schemas"]["QualitySummary"];
+            /** Recommendation Fingerprint */
+            recommendation_fingerprint: string;
+            /** Total */
+            total: number;
         };
         /** CurrentResearchDraftIntent */
         CurrentResearchDraftIntent: {
@@ -3289,6 +3515,161 @@ export interface components {
             strategy_parameter_preset_keys?: {
                 [key: string]: string[];
             };
+        };
+        /** CurrentResultIntervalDiagnosticResponse */
+        CurrentResultIntervalDiagnosticResponse: {
+            /**
+             * As Of Date
+             * Format: date
+             */
+            as_of_date: string;
+            context: components["schemas"]["ApiContext"];
+            /**
+             * Diagnostic Artifact Id
+             * Format: uuid
+             */
+            diagnostic_artifact_id: string;
+            /** Diagnostic Fingerprint */
+            diagnostic_fingerprint: string;
+            /** Methodology Fingerprint */
+            methodology_fingerprint: string;
+            /** Methodology Key */
+            methodology_key: string;
+            quality: components["schemas"]["QualitySummary"];
+            /**
+             * Result Evidence Snapshot Id
+             * Format: uuid
+             */
+            result_evidence_snapshot_id: string;
+            /**
+             * Result Interval Diagnostic Id
+             * Format: uuid
+             */
+            result_interval_diagnostic_id: string;
+            /**
+             * Source Result Artifact Id
+             * Format: uuid
+             */
+            source_result_artifact_id: string;
+            /** Windows */
+            windows: components["schemas"]["CurrentResultIntervalWindow"][];
+        };
+        /** CurrentResultIntervalSeriesResponse */
+        CurrentResultIntervalSeriesResponse: {
+            context: components["schemas"]["ApiContext"];
+            /** Diagnostic Fingerprint */
+            diagnostic_fingerprint: string;
+            /** Methodology Key */
+            methodology_key: string;
+            /** Normalization Nav Date */
+            normalization_nav_date: string | null;
+            /** Points */
+            points: components["schemas"]["CurrentExperimentSeriesPoint"][];
+            quality: components["schemas"]["QualitySummary"];
+            /**
+             * Requested End
+             * Format: date
+             */
+            requested_end: string;
+            /**
+             * Requested Start
+             * Format: date
+             */
+            requested_start: string;
+            /**
+             * Resolved End
+             * Format: date
+             */
+            resolved_end: string;
+            /**
+             * Resolved Start
+             * Format: date
+             */
+            resolved_start: string;
+            /**
+             * Result Interval Diagnostic Id
+             * Format: uuid
+             */
+            result_interval_diagnostic_id: string;
+            /** Returned Points */
+            returned_points: number;
+            /** Total Points */
+            total_points: number;
+            /**
+             * Window Key
+             * @enum {string}
+             */
+            window_key: "full_history" | "trailing_10_years" | "trailing_4_years" | "trailing_1_year";
+        };
+        /** CurrentResultIntervalWindow */
+        CurrentResultIntervalWindow: {
+            /**
+             * Availability Status
+             * @enum {string}
+             */
+            availability_status: "eligible" | "excluded";
+            /** Benchmark */
+            benchmark: {
+                [key: string]: unknown;
+            } | null;
+            /** Exclusion Reason */
+            exclusion_reason: string | null;
+            /**
+             * Initialization Policy
+             * @enum {string}
+             */
+            initialization_policy: "source_path" | "carry_in";
+            /** Normalization Nav Date */
+            normalization_nav_date: string | null;
+            /** Observation Count */
+            observation_count: number;
+            /** Relative */
+            relative: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Requested End
+             * Format: date
+             */
+            requested_end: string;
+            /**
+             * Requested Start
+             * Format: date
+             */
+            requested_start: string;
+            /** Resolved End */
+            resolved_end: string | null;
+            /** Resolved Start */
+            resolved_start: string | null;
+            /** Strategy */
+            strategy: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Window Key
+             * @enum {string}
+             */
+            window_key: "full_history" | "trailing_10_years" | "trailing_4_years" | "trailing_1_year";
+        };
+        /** CurrentRuntimeStatusResponse */
+        CurrentRuntimeStatusResponse: {
+            context: components["schemas"]["ApiContext"];
+            /** Maintenance Read Only */
+            maintenance_read_only: boolean;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "active" | "maintenance_read_only";
+            /** Product Operations Allowed */
+            product_operations_allowed: boolean;
+            quality: components["schemas"]["QualitySummary"];
+            /** Reason Codes */
+            reason_codes?: string[];
+            /** Research Editing Allowed */
+            research_editing_allowed: boolean;
+            /** Workspace Compatibility Epoch */
+            workspace_compatibility_epoch?: string;
         };
         /** DataBundleItem */
         DataBundleItem: {
@@ -5574,6 +5955,16 @@ export interface components {
              */
             suite_mode: "exploratory";
         };
+        /** GraphSuiteLaunchBatchRerunRequest */
+        GraphSuiteLaunchBatchRerunRequest: {
+            /** Actor Key */
+            actor_key: string;
+            /**
+             * Idempotency Key
+             * Format: uuid
+             */
+            idempotency_key: string;
+        };
         /** GraphSuiteLaunchBatchResponse */
         GraphSuiteLaunchBatchResponse: {
             /** Batch Fingerprint */
@@ -5583,10 +5974,10 @@ export interface components {
             context: components["schemas"]["ApiContext"];
             /**
              * Contract Version
-             * @default v0.22.0
+             * @default v0.23.0
              * @constant
              */
-            contract_version: "v0.22.0";
+            contract_version: "v0.23.0";
             /** Failed Frequency */
             failed_frequency?: ("weekly" | "monthly") | null;
             /** Failure Code */
@@ -5596,6 +5987,8 @@ export interface components {
             quality: components["schemas"]["QualitySummary"];
             /** Reused */
             reused: boolean;
+            /** Runtime Component Contract Version */
+            runtime_component_contract_version?: string | null;
             /**
              * Source Graph Draft Id
              * Format: uuid
@@ -5621,10 +6014,10 @@ export interface components {
             context: components["schemas"]["ApiContext"];
             /**
              * Contract Version
-             * @default v0.22.0
+             * @default v0.23.0
              * @constant
              */
-            contract_version: "v0.22.0";
+            contract_version: "v0.23.0";
             /** Items */
             items: components["schemas"]["GraphSuiteSummary"][];
             /** Limit */
@@ -5632,6 +6025,8 @@ export interface components {
             /** Offset */
             offset: number;
             quality: components["schemas"]["QualitySummary"];
+            /** Runtime Component Contract Version */
+            runtime_component_contract_version?: string | null;
             /** Total Count */
             total_count: number;
         };
@@ -5777,10 +6172,10 @@ export interface components {
             context: components["schemas"]["ApiContext"];
             /**
              * Contract Version
-             * @default v0.22.0
+             * @default v0.23.0
              * @constant
              */
-            contract_version: "v0.22.0";
+            contract_version: "v0.23.0";
             /** Expected Result Count */
             expected_result_count: number;
             quality: components["schemas"]["QualitySummary"];
@@ -5793,6 +6188,8 @@ export interface components {
             result_count: number;
             /** Results */
             results: components["schemas"]["GraphSuiteResultItem"][];
+            /** Runtime Component Contract Version */
+            runtime_component_contract_version?: string | null;
             /**
              * Status
              * @enum {string}
@@ -5804,10 +6201,10 @@ export interface components {
             context: components["schemas"]["ApiContext"];
             /**
              * Contract Version
-             * @default v0.22.0
+             * @default v0.23.0
              * @constant
              */
-            contract_version: "v0.22.0";
+            contract_version: "v0.23.0";
             /** Error Summary */
             error_summary?: string | null;
             /** Heartbeat At */
@@ -5819,6 +6216,8 @@ export interface components {
             quality: components["schemas"]["QualitySummary"];
             /** Ready */
             ready: boolean;
+            /** Runtime Component Contract Version */
+            runtime_component_contract_version?: string | null;
             /**
              * State
              * @enum {string}
@@ -5839,10 +6238,10 @@ export interface components {
             context: components["schemas"]["ApiContext"];
             /**
              * Contract Version
-             * @default v0.22.0
+             * @default v0.23.0
              * @constant
              */
-            contract_version: "v0.22.0";
+            contract_version: "v0.23.0";
             /** Failure Details */
             failure_details?: {
                 [key: string]: unknown;
@@ -5855,6 +6254,8 @@ export interface components {
              * Format: uuid
              */
             research_suite_id: string;
+            /** Runtime Component Contract Version */
+            runtime_component_contract_version?: string | null;
             /**
              * Status
              * @enum {string}
@@ -5877,7 +6278,7 @@ export interface components {
         };
         /**
          * GraphSuiteSubmitRequest
-         * @description Submit one immutable v0.22 Compiled Graph; never reinterpret a Draft.
+         * @description Submit one immutable current Compiled Graph; never reinterpret a Draft.
          */
         GraphSuiteSubmitRequest: {
             /** Actor Key */
@@ -5918,10 +6319,10 @@ export interface components {
             context: components["schemas"]["ApiContext"];
             /**
              * Contract Version
-             * @default v0.22.0
+             * @default v0.23.0
              * @constant
              */
-            contract_version: "v0.22.0";
+            contract_version: "v0.23.0";
             /** Graph Fingerprint */
             graph_fingerprint: string;
             quality: components["schemas"]["QualitySummary"];
@@ -5932,6 +6333,8 @@ export interface components {
             research_suite_id: string;
             /** Reused */
             reused: boolean;
+            /** Runtime Component Contract Version */
+            runtime_component_contract_version?: string | null;
             /**
              * Status
              * @enum {string}
@@ -6962,80 +7365,6 @@ export interface components {
             ranking_direction: "higher_is_better" | "lower_is_better";
             /** Selected Metric */
             selected_metric: string;
-        };
-        /** ProductRecommendationPosition */
-        ProductRecommendationPosition: {
-            /**
-             * Allocation Role
-             * @enum {string}
-             */
-            allocation_role: "risk" | "defense" | "reserve";
-            /** Asset Key */
-            asset_key: string;
-            /** Model Score */
-            model_score: number | null;
-            /** Name */
-            name: string;
-            /** Rank */
-            rank: number | null;
-            /** Retained By Buffer */
-            retained_by_buffer: boolean;
-            /** Symbol */
-            symbol: string;
-            /** Target Weight */
-            target_weight: number;
-        };
-        /** ProductRecommendationResponse */
-        ProductRecommendationResponse: {
-            /** Available */
-            available: boolean;
-            context: components["schemas"]["ApiContext"];
-            /** Coverage Ratio */
-            coverage_ratio: number;
-            /**
-             * Data As Of Session
-             * Format: date
-             */
-            data_as_of_session: string;
-            /**
-             * Data Bundle Artifact Id
-             * Format: uuid
-             */
-            data_bundle_artifact_id: string;
-            /**
-             * Data Known At
-             * Format: date-time
-             */
-            data_known_at: string;
-            /**
-             * Decision Session
-             * Format: date
-             */
-            decision_session: string;
-            /** Eligible Count */
-            eligible_count: number;
-            /** Frequency */
-            frequency: string;
-            /** Next Expected Signal Session */
-            next_expected_signal_session: string | null;
-            /** Not Oos */
-            not_oos: boolean;
-            /** Positions */
-            positions: components["schemas"]["ProductRecommendationPosition"][];
-            quality: components["schemas"]["QualitySummary"];
-            /** Rankable Count */
-            rankable_count: number;
-            /** Reason Codes */
-            reason_codes: string[];
-            /** Recommended Execution Session */
-            recommended_execution_session: string | null;
-            /** Refresh Policy */
-            refresh_policy: string;
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "accepted" | "failed";
         };
         /** ProductResearchAssetItem */
         ProductResearchAssetItem: {
@@ -8929,7 +9258,7 @@ export interface operations {
             };
         };
     };
-    promote_and_enroll_v022_product_api_v2_current_experiment_results__evidence_id__promote_and_enroll_post: {
+    promote_and_enroll_current_product_api_v2_current_experiment_results__evidence_id__promote_and_enroll_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -9032,7 +9361,7 @@ export interface operations {
             };
         };
     };
-    v022_experiment_identities_api_v2_current_experiments_get: {
+    current_experiment_identities_api_v2_current_experiments_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -9052,7 +9381,7 @@ export interface operations {
             };
         };
     };
-    v022_experiment_leaderboard_api_v2_current_experiments_leaderboard_get: {
+    current_experiment_leaderboard_api_v2_current_experiments_leaderboard_get: {
         parameters: {
             query?: {
                 frequency?: "weekly" | "monthly";
@@ -9087,7 +9416,7 @@ export interface operations {
             };
         };
     };
-    v022_experiment_identity_api_v2_current_experiments__evidence_id__get: {
+    current_experiment_identity_api_v2_current_experiments__evidence_id__get: {
         parameters: {
             query?: never;
             header?: never;
@@ -9118,7 +9447,72 @@ export interface operations {
             };
         };
     };
-    promote_v022_product_candidate_api_v2_current_experiments__evidence_id__promote_post: {
+    current_result_interval_diagnostic_api_v2_current_experiments__evidence_id__interval_diagnostics_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                evidence_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentResultIntervalDiagnosticResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    current_result_interval_series_api_v2_current_experiments__evidence_id__interval_diagnostics__window_key__series_get: {
+        parameters: {
+            query?: {
+                max_points?: number;
+            };
+            header?: never;
+            path: {
+                evidence_id: string;
+                window_key: "full_history" | "trailing_10_years" | "trailing_4_years" | "trailing_1_year";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentResultIntervalSeriesResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    promote_current_product_candidate_api_v2_current_experiments__evidence_id__promote_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -9153,7 +9547,7 @@ export interface operations {
             };
         };
     };
-    v022_experiment_series_api_v2_current_experiments__evidence_id__series_get: {
+    current_experiment_series_api_v2_current_experiments__evidence_id__series_get: {
         parameters: {
             query?: {
                 max_points?: number;
@@ -9585,7 +9979,7 @@ export interface operations {
             };
         };
     };
-    enroll_v022_product_candidate_api_v2_current_product_candidates__execution_version_id__enroll_post: {
+    enroll_current_product_candidate_api_v2_current_product_candidates__execution_version_id__enroll_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -9620,7 +10014,7 @@ export interface operations {
             };
         };
     };
-    v022_product_identities_api_v2_current_products_get: {
+    current_product_identities_api_v2_current_products_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -9640,7 +10034,27 @@ export interface operations {
             };
         };
     };
-    v022_product_identity_api_v2_current_products__enrollment_id__get: {
+    current_product_runtime_readiness_api_v2_current_products_runtime_readiness_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphSuiteRuntimeReadinessResponse"];
+                };
+            };
+        };
+    };
+    current_product_identity_api_v2_current_products__enrollment_id__get: {
         parameters: {
             query?: never;
             header?: never;
@@ -9671,7 +10085,7 @@ export interface operations {
             };
         };
     };
-    change_v022_product_lifecycle_api_v2_current_products__enrollment_id__lifecycle_post: {
+    change_current_product_lifecycle_api_v2_current_products__enrollment_id__lifecycle_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -9694,6 +10108,130 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["CurrentProductLifecycleResponse"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    current_product_recommendation_api_v2_current_products__enrollment_id__recommendation_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                enrollment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentProductRecommendationResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    current_product_recommendation_ranking_api_v2_current_products__enrollment_id__recommendation_ranking_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string | null;
+                search?: string | null;
+            };
+            header?: never;
+            path: {
+                enrollment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentRecommendationRankingResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    current_product_recommendation_ranking_csv_api_v2_current_products__enrollment_id__recommendation_ranking_csv_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                enrollment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    current_product_recommendation_ranking_json_api_v2_current_products__enrollment_id__recommendation_ranking_json_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                enrollment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -10222,37 +10760,6 @@ export interface operations {
             };
         };
     };
-    product_recommendation_api_v2_products__enrollment_id__recommendation_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                enrollment_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProductRecommendationResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     record_product_review_api_v2_products__enrollment_id__reviews_post: {
         parameters: {
             query?: never;
@@ -10329,26 +10836,6 @@ export interface operations {
             };
         };
     };
-    release_control_status_api_v2_release_control_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CurrentReleaseControlResponse"];
-                };
-            };
-        };
-    };
     release_gates_api_v2_release_gates_get: {
         parameters: {
             query?: never;
@@ -10365,6 +10852,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReleaseGateResponse"];
+                };
+            };
+        };
+    };
+    runtime_status_api_v2_runtime_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentRuntimeStatusResponse"];
                 };
             };
         };
@@ -11218,6 +11725,41 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphSuiteLaunchBatchResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rerun_graph_suite_launch_batch_api_v2_workspace_graph_suite_launch_batches__suite_launch_batch_id__rerun_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                suite_launch_batch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GraphSuiteLaunchBatchRerunRequest"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

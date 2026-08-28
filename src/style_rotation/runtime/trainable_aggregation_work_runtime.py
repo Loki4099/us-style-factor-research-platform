@@ -3,12 +3,12 @@ from __future__ import annotations
 import hashlib
 import io
 import uuid
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, datetime
 from decimal import ROUND_HALF_EVEN, Decimal
 from pathlib import Path
-from typing import cast
+from typing import cast, overload
 
 import numpy as np
 import numpy.typing as npt
@@ -108,13 +108,80 @@ from style_rotation.runtime.xgboost_trainable_aggregation import (
 class TrainableFeatureInput:
     feature_key: str
     manifest_fingerprint: str
-    points: tuple[SignalManifestPoint, ...] | list[SignalManifestPoint | None]
+    points: Sequence[SignalManifestPoint | None]
 
     def __post_init__(self) -> None:
         if not self.feature_key.strip():
             raise ValueError("Trainable Feature input key must be nonempty")
         if len(self.manifest_fingerprint) != 64:
             raise ValueError("Trainable Feature Manifest fingerprint must be SHA-256")
+
+
+@dataclass(frozen=True, slots=True)
+class _ColumnarFactorPoints(Sequence[SignalManifestPoint]):
+    """Lazy Signal points backed by one shared verified Factor frame."""
+
+    frame: pd.DataFrame
+    definition_id: str
+    revision: str
+    security_keys: Mapping[uuid.UUID, str]
+    decision_cutoff_at_by_date: Mapping[date, datetime]
+    effective_start: date
+
+    def __len__(self) -> int:
+        return len(self.frame)
+
+    @overload
+    def __getitem__(self, index: int) -> SignalManifestPoint: ...
+
+    @overload
+    def __getitem__(self, index: slice) -> Sequence[SignalManifestPoint]: ...
+
+    def __getitem__(
+        self, index: int | slice
+    ) -> SignalManifestPoint | Sequence[SignalManifestPoint]:
+        if isinstance(index, slice):
+            return tuple(self[position] for position in range(*index.indices(len(self))))
+        if index < 0:
+            index += len(self)
+        if index < 0 or index >= len(self):
+            raise IndexError(index)
+        row = self.frame.iloc[index]
+        return self._point(
+            cast(date, row["session_date"]),
+            cast(uuid.UUID, row["security_id"]),
+            float(row[self.definition_id]),
+        )
+
+    def __iter__(self) -> Iterator[SignalManifestPoint]:
+        columns = self.frame[["session_date", "security_id", self.definition_id]]
+        for session, security_id, value in columns.itertuples(index=False, name=None):
+            yield self._point(cast(date, session), cast(uuid.UUID, security_id), float(value))
+
+    def _point(
+        self,
+        session: date,
+        security_id: uuid.UUID,
+        value: float,
+    ) -> SignalManifestPoint:
+        present = bool(np.isfinite(value))
+        return SignalManifestPoint(
+            asset_id=security_id,
+            asset_key=self.security_keys[security_id],
+            decision_date=session,
+            signal_value=Decimal(str(value)) if present else None,
+            known_at=self.decision_cutoff_at_by_date[session],
+            input_revision=self.revision,
+            missing_reason=(
+                None
+                if present
+                else (
+                    "v023_factor_warmup"
+                    if session < self.effective_start
+                    else "v023_factor_missing"
+                )
+            ),
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -1000,34 +1067,18 @@ def _v023_factor_feature_inputs(
         raise TrainableAggregationError(
             "Factor panel contains an Asset outside the frozen Security projection"
         ) from error
-    expected_materialized_identities = {
-        (session, security_id)
-        for session in cohort_sessions
-        if session >= effective_start
-        for security_id in security_keys
-    }
-    actual_identities = set(zip(reset["session_date"], reset["security_id"], strict=True))
-    if actual_identities != expected_materialized_identities or len(reset) != len(
-        expected_materialized_identities
-    ):
+    if reset.duplicated(["session_date", "security_id"]).any():
         raise TrainableAggregationError(
-            "Factor panel does not cover the exact frozen Cohort/Security grid"
+            "Factor panel contains duplicate frozen Security/session identities"
         )
-    ordered_security_ids = tuple(sorted(security_keys, key=str))
-    full_index = pd.MultiIndex.from_product(
-        (cohort_sessions, ordered_security_ids),
-        names=("session_date", "security_id"),
-    )
-    reset = reset.set_index(["session_date", "security_id"]).reindex(full_index).reset_index()
+    if any(session < effective_start for session in reset["session_date"]):
+        raise TrainableAggregationError(
+            "Factor panel contains observations before its effective start"
+        )
     reset["security_id_text"] = reset["security_id"].map(str)
     reset = reset.sort_values(["session_date", "security_id_text"], kind="stable")
-    identities = tuple(
-        (
-            cast(date, row.session_date),
-            cast(uuid.UUID, row.security_id),
-        )
-        for row in reset[["session_date", "security_id"]].itertuples(index=False)
-    )
+    reset["security_key"] = reset["security_id"].map(security_keys)
+    reset = reset.drop(columns=["asset_id", "security_id_text"]).reset_index(drop=True)
     result: list[TrainableFeatureInput] = []
     for definition_id in ordered_definition_ids:
         revision = sha256_hexdigest(
@@ -1036,31 +1087,18 @@ def _v023_factor_feature_inputs(
                 "definition_id": definition_id,
             }
         )
-        values = reset[definition_id].to_numpy(dtype=np.float64, copy=False)
-        points: list[SignalManifestPoint | None] = []
-        for (session, security_id), value in zip(identities, values, strict=True):
-            present = bool(np.isfinite(value))
-            missing_reason = None
-            if not present:
-                missing_reason = (
-                    "v023_factor_warmup" if session < effective_start else "v023_factor_missing"
-                )
-            points.append(
-                SignalManifestPoint(
-                    asset_id=security_id,
-                    asset_key=security_keys[security_id],
-                    decision_date=session,
-                    signal_value=Decimal(str(value)) if present else None,
-                    known_at=decision_cutoff_at_by_date[session],
-                    input_revision=revision,
-                    missing_reason=missing_reason,
-                )
-            )
         result.append(
             TrainableFeatureInput(
                 feature_key=definition_id,
                 manifest_fingerprint=revision,
-                points=points,
+                points=_ColumnarFactorPoints(
+                    frame=reset,
+                    definition_id=definition_id,
+                    revision=revision,
+                    security_keys=security_keys,
+                    decision_cutoff_at_by_date=decision_cutoff_at_by_date,
+                    effective_start=effective_start,
+                ),
             )
         )
     return tuple(result)
@@ -1117,12 +1155,24 @@ def execute_trainable_aggregation(
         # The target panel is now self-contained.  Drop the multi-million-row
         # adjusted-open source before the Matrix starts to grow.
         request = replace(request, adjusted_opens=())
-    matrix = _build_training_matrix_from_manifests(
-        request,
-        schema,
-        target,
-        target_points,
-        model_candidates,
+    columnar_frame = _shared_columnar_factor_frame(request.feature_inputs)
+    matrix = (
+        _build_training_matrix_from_columnar_factors(
+            request,
+            schema,
+            target,
+            target_points,
+            model_candidates,
+            columnar_frame,
+        )
+        if columnar_frame is not None
+        else _build_training_matrix_from_manifests(
+            request,
+            schema,
+            target,
+            target_points,
+            model_candidates,
+        )
     )
     # Matrix rows are the compact canonical representation used by fitting and
     # publication.  Release the much larger source manifests, adjusted-open
@@ -1546,6 +1596,133 @@ def _build_training_matrix_from_manifests(
         tuple(rows),
         tuple(sorted(observed_dates)),
     )
+
+
+def _shared_columnar_factor_frame(
+    feature_inputs: tuple[TrainableFeatureInput, ...],
+) -> pd.DataFrame | None:
+    if not feature_inputs or not all(
+        isinstance(input_.points, _ColumnarFactorPoints) for input_ in feature_inputs
+    ):
+        return None
+    sources = tuple(cast(_ColumnarFactorPoints, input_.points) for input_ in feature_inputs)
+    frame = sources[0].frame
+    if any(source.frame is not frame for source in sources[1:]):
+        raise TrainableAggregationError("Columnar Factor inputs do not share one verified panel")
+    if tuple(source.definition_id for source in sources) != tuple(
+        input_.feature_key for input_ in feature_inputs
+    ):
+        raise TrainableAggregationError("Columnar Factor definition ordering drift")
+    return frame
+
+
+def _build_training_matrix_from_columnar_factors(
+    request: TrainableAggregationExecutionRequest,
+    schema: FeatureSchema,
+    target: FixedSessionTarget,
+    target_points: list[CrossSectionalTargetPoint | None],
+    candidate_security_ids_by_date: Mapping[date, frozenset[uuid.UUID]],
+    frame: pd.DataFrame,
+) -> TrainingMatrix:
+    """Build the complete-case Matrix with one pass over the sparse Factor frame."""
+
+    target_index = 0
+
+    def next_target() -> CrossSectionalTargetPoint | None:
+        nonlocal target_index
+        if target_index >= len(target_points):
+            return None
+        point = target_points[target_index]
+        if point is None:
+            raise TrainableAggregationError("Target source was consumed before execution")
+        target_points[target_index] = None
+        target_index += 1
+        return point
+
+    target_point = next_target()
+    target_day: date | None = None
+    targets_for_day: dict[uuid.UUID, CrossSectionalTargetPoint] = {}
+    rows: list[TrainingMatrixRow] = []
+    observed_dates: set[date] = set()
+    columns = ["session_date", "security_id", "security_key", *schema.ordered_feature_keys]
+    for raw in frame[columns].itertuples(index=False, name=None):
+        decision_date = cast(date, raw[0])
+        security_id = cast(uuid.UUID, raw[1])
+        if not request.training_start <= decision_date <= request.prediction_end:
+            continue
+        candidates = candidate_security_ids_by_date.get(decision_date)
+        if candidates is None or security_id not in candidates:
+            continue
+        security_key = request.security_keys_by_asset_id.get(security_id)
+        if security_key is None or raw[2] != security_key:
+            raise TrainableAggregationError("Columnar Factor Security mapping drift")
+        cutoff = request.decision_cutoff_at_by_date.get(decision_date)
+        if cutoff is None:
+            raise TrainableAggregationError("Training matrix lacks a decision cutoff")
+        values = tuple(float(value) for value in raw[3:])
+        if not all(np.isfinite(value) for value in values):
+            raise TrainableAggregationError(
+                "A selectable columnar training observation has a missing Feature value"
+            )
+        if target_day != decision_date:
+            if targets_for_day:
+                raise TrainableAggregationError(
+                    "Target panel contains an observation outside the Feature panel"
+                )
+            target_day = decision_date
+            while target_point is not None and target_point.decision_date < decision_date:
+                raise TrainableAggregationError(
+                    "Target panel contains an observation outside the Feature panel"
+                )
+            while target_point is not None and target_point.decision_date == decision_date:
+                targets_for_day[target_point.security_id] = target_point
+                target_point = next_target()
+        row_target = targets_for_day.pop(security_id, None)
+        rows.append(
+            TrainingMatrixRow(
+                security_id=security_id,
+                security_key=security_key,
+                decision_date=decision_date,
+                decision_cutoff_at=cutoff,
+                feature_values=tuple(
+                    Decimal(str(value)).quantize(VALUE_QUANTUM, rounding=ROUND_HALF_EVEN)
+                    for value in values
+                ),
+                target_value=(row_target.centered_rank if row_target is not None else Decimal()),
+                target_known_at=(row_target.label_known_at if row_target is not None else cutoff),
+                target_entry_date=(
+                    row_target.entry_date if row_target is not None else decision_date
+                ),
+                target_exit_date=(
+                    row_target.exit_date if row_target is not None else decision_date
+                ),
+                target_available=row_target is not None,
+            )
+        )
+        observed_dates.add(decision_date)
+    if targets_for_day or target_point is not None:
+        raise TrainableAggregationError(
+            "Target panel contains an observation outside the Feature panel"
+        )
+    expected_row_count = sum(
+        len(security_ids)
+        for day, security_ids in candidate_security_ids_by_date.items()
+        if request.training_start <= day <= request.prediction_end
+    )
+    if len(rows) != expected_row_count:
+        raise TrainableAggregationError(
+            "Training matrix does not cover the exact frozen candidate panel"
+        )
+    expected_prediction_dates = {
+        day
+        for day in request.decision_cutoff_at_by_date
+        if request.prediction_start <= day <= request.prediction_end
+    }
+    if not expected_prediction_dates.issubset(observed_dates):
+        raise TrainableAggregationError(
+            "Prediction matrix cannot form a complete cross-section on every evaluation date"
+        )
+    return TrainingMatrix(schema, target, tuple(rows), tuple(sorted(observed_dates)))
 
 
 def _oof_calculation(
@@ -2265,6 +2442,31 @@ def _feature_complete_candidate_mask(
         for decision_date, candidates in candidate_security_ids_by_date.items()
     }
     result = {day: candidates for day, candidates in result.items() if candidates}
+    columnar_frame = _shared_columnar_factor_frame(feature_inputs)
+    if columnar_frame is not None:
+        feature_columns = [input_.feature_key for input_ in feature_inputs]
+        complete = np.isfinite(
+            columnar_frame[feature_columns].to_numpy(dtype=np.float64, copy=False)
+        ).all(axis=1)
+        available_by_date: dict[date, set[uuid.UUID]] = {}
+        identities = columnar_frame[["session_date", "security_id"]]
+        for (decision_date, security_id), present in zip(
+            identities.itertuples(index=False, name=None), complete, strict=True
+        ):
+            day = cast(date, decision_date)
+            asset_id = cast(uuid.UUID, security_id)
+            candidates = result.get(day)
+            if present and candidates is not None and asset_id in candidates:
+                available_by_date.setdefault(day, set()).add(asset_id)
+        return {
+            day: frozenset(
+                security_id
+                for security_id in candidates
+                if security_id in available_by_date.get(day, set())
+            )
+            for day, candidates in result.items()
+            if available_by_date.get(day)
+        }
     for input_ in feature_inputs:
         complete_by_date: dict[date, set[uuid.UUID]] = {}
         for point in input_.points:

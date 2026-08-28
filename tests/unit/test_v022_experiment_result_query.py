@@ -98,3 +98,20 @@ def test_v022_result_series_rejects_misaligned_dates() -> None:
         assert "dates differ" in str(error)
     else:
         raise AssertionError("misaligned v0.22 paths must fail closed")
+
+
+def test_v022_result_series_drawdown_includes_first_session_loss() -> None:
+    document = {
+        "net_path": [
+            {"session_date": "2020-01-02", "normalized_value": "0.99"},
+            {"session_date": "2020-01-03", "normalized_value": "1.01"},
+        ],
+        "benchmark_net_path": [
+            {"session_date": "2020-01-02", "normalized_value": "1"},
+            {"session_date": "2020-01-03", "normalized_value": "1"},
+        ],
+    }
+
+    result = _v022_result_series(document, maximum=2)
+
+    assert result["points"][0]["drawdown"] == "-0.01"

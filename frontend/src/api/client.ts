@@ -3,7 +3,7 @@ import type { components } from "./schema.generated";
 export type HealthResponse = components["schemas"]["HealthResponse"];
 export type CapabilitiesResponse = components["schemas"]["CapabilitiesResponse"];
 export type SessionContextResponse = components["schemas"]["SessionContextResponse"];
-export type CurrentReleaseControlResponse = components["schemas"]["CurrentReleaseControlResponse"];
+export type CurrentRuntimeStatusResponse = components["schemas"]["CurrentRuntimeStatusResponse"];
 export type ArtifactListResponse = components["schemas"]["ArtifactListResponse"];
 export type ArtifactDetailResponse = components["schemas"]["ArtifactDetailResponse"];
 export type LineageManifestResponse = components["schemas"]["LineageManifestResponse"];
@@ -37,7 +37,6 @@ export type ProductAlertChangeResponse = components["schemas"]["ProductAlertChan
 export type ProductReviewResponse = components["schemas"]["ProductReviewResponse"];
 export type ProductCatalogResponse = components["schemas"]["ProductCatalogResponse"];
 export type ProductDetailResponse = components["schemas"]["ProductDetailResponse"];
-export type ProductRecommendationResponse = components["schemas"]["ProductRecommendationResponse"];
 export type DataRequirementResponse = components["schemas"]["DataRequirementResponse"];
 export type DataOverviewResponse = components["schemas"]["DataOverviewResponse"];
 export type FactorOverviewResponse = components["schemas"]["FactorOverviewResponse"];
@@ -55,12 +54,16 @@ export type CurrentExperimentIdentityCatalogResponse = components["schemas"]["Cu
 export type CurrentExperimentIdentityDetailResponse = components["schemas"]["CurrentExperimentIdentityDetailResponse"];
 export type CurrentExperimentLeaderboardResponse = components["schemas"]["CurrentExperimentLeaderboardResponse"];
 export type CurrentExperimentSeriesResponse = components["schemas"]["CurrentExperimentSeriesResponse"];
+export type CurrentResultIntervalDiagnosticResponse = components["schemas"]["CurrentResultIntervalDiagnosticResponse"];
+export type CurrentResultIntervalSeriesResponse = components["schemas"]["CurrentResultIntervalSeriesResponse"];
 export type CurrentProductCandidateResponse = components["schemas"]["CurrentProductCandidateResponse"];
 export type CurrentProductPromotionResponse = components["schemas"]["CurrentProductPromotionResponse"];
 export type CurrentProductEnrollmentResponse = components["schemas"]["CurrentProductEnrollmentResponse"];
 export type CurrentProductIdentityCatalogResponse = components["schemas"]["CurrentProductIdentityCatalogResponse"];
 export type CurrentProductIdentityDetailResponse = components["schemas"]["CurrentProductIdentityDetailResponse"];
 export type CurrentProductLifecycleResponse = components["schemas"]["CurrentProductLifecycleResponse"];
+export type CurrentProductRecommendationResponse = components["schemas"]["CurrentProductRecommendationResponse"];
+export type CurrentRecommendationRankingResponse = components["schemas"]["CurrentRecommendationRankingResponse"];
 type GeneratedV023FactorLibraryPage = components["schemas"]["FactorLibraryPage"];
 export type V023FactorSummary = GeneratedV023FactorLibraryPage["items"][number] & {
   definition_kind: "asset_factor" | "market_context";
@@ -390,7 +393,7 @@ function assetCatalogPage(filters: AssetCatalogFilters = {}) {
 export const api = {
   health: () => getJson<HealthResponse>("/api/v2/health"),
   session: authenticatedSession,
-  releaseControl: () => getJson<CurrentReleaseControlResponse>("/api/v2/release-control"),
+  runtimeStatus: () => getJson<CurrentRuntimeStatusResponse>("/api/v2/runtime-status"),
   capabilities: () => getJson<CapabilitiesResponse>("/api/v2/capabilities"),
   v023DataRefreshStatus: () => getJson<V023DataRefreshStatusResponse>(
     "/api/v2/current/data-refresh/status",
@@ -574,7 +577,7 @@ export const api = {
   }) => postJson<GraphDraftSnapshotResponse>("/api/v2/workspace/graph-drafts", {
     researcher_key: await authenticatedActorKey(),
     draft_key: input.draftKey ?? "browser_default_v1",
-    name: "v0.22 Graph Workspace",
+    name: "v0.23 Graph Workspace",
     idempotency_key: input.idempotencyKey,
     frequency: input.frequency ?? "weekly",
     asset_context_key: null,
@@ -780,6 +783,14 @@ export const api = {
     getJson<GraphSuiteLaunchBatchResponse>(
       `/api/v2/workspace/graph-suite-launch-batches/${encodeURIComponent(batchId)}`,
     ),
+  rerunGraphSuiteLaunchBatch: async (batchId: string) =>
+    postJson<GraphSuiteLaunchBatchResponse>(
+      `/api/v2/workspace/graph-suite-launch-batches/${encodeURIComponent(batchId)}/rerun`,
+      {
+        actor_key: await authenticatedActorKey(),
+        idempotency_key: crypto.randomUUID(),
+      },
+    ),
   graphSuiteStatus: (suiteId: string) =>
     getJson<GraphSuiteStatusResponse>(`/api/v2/workspace/graph-suites/${suiteId}`),
   graphSuiteRuntimeReadiness: () =>
@@ -888,6 +899,20 @@ export const api = {
         max_points: String(maxPoints),
       })}`,
     ),
+  currentResultIntervalDiagnostic: (evidenceId: string) =>
+    getJson<CurrentResultIntervalDiagnosticResponse>(
+      `/api/v2/current/experiments/${encodeURIComponent(evidenceId)}/interval-diagnostics`,
+    ),
+  currentResultIntervalSeries: (
+    evidenceId: string,
+    windowKey: "full_history" | "trailing_10_years" | "trailing_4_years" | "trailing_1_year",
+    maxPoints = 600,
+  ) => getJson<CurrentResultIntervalSeriesResponse>(
+    `/api/v2/current/experiments/${encodeURIComponent(evidenceId)}`
+      + `/interval-diagnostics/${windowKey}/series?${new URLSearchParams({
+        max_points: String(maxPoints),
+      })}`,
+  ),
   promoteAndEnrollCurrentProduct: async (evidenceId: string, input: {
     idempotencyKey: string;
     productKey: string;
@@ -952,8 +977,28 @@ export const api = {
   ),
   currentProducts: () =>
     getJson<CurrentProductIdentityCatalogResponse>("/api/v2/current/products"),
+  currentProductRuntimeReadiness: () =>
+    getJson<GraphSuiteRuntimeReadinessResponse>(
+      "/api/v2/current/products/runtime/readiness",
+    ),
   currentProduct: (enrollmentId: string) =>
     getJson<CurrentProductIdentityDetailResponse>(`/api/v2/current/products/${enrollmentId}`),
+  currentProductRecommendation: (enrollmentId: string) =>
+    getJson<CurrentProductRecommendationResponse>(
+      `/api/v2/current/products/${encodeURIComponent(enrollmentId)}/recommendation`,
+    ),
+  currentProductRecommendationRanking: (
+    enrollmentId: string,
+    input: { limit?: number; cursor?: string | null; search?: string } = {},
+  ) => {
+    const parameters = new URLSearchParams({ limit: String(input.limit ?? 50) });
+    if (input.cursor) parameters.set("cursor", input.cursor);
+    if (input.search?.trim()) parameters.set("search", input.search.trim());
+    return getJson<CurrentRecommendationRankingResponse>(
+      `/api/v2/current/products/${encodeURIComponent(enrollmentId)}`
+        + `/recommendation/ranking?${parameters}`,
+    );
+  },
   changeCurrentProductLifecycle: async (enrollmentId: string, input: {
     idempotencyKey: string;
     expectedSequence: number;
@@ -976,8 +1021,6 @@ export const api = {
   ),
   productDetail: (enrollmentId: string) =>
     getJson<ProductDetailResponse>(`/api/v2/products/${enrollmentId}`),
-  productRecommendation: (enrollmentId: string) =>
-    getJson<ProductRecommendationResponse>(`/api/v2/products/${enrollmentId}/recommendation`),
   changeProductLifecycle: async (enrollmentId: string, input: {
     target: "active" | "suspended" | "retired" | "invalidated";
     expectedRevision: number;

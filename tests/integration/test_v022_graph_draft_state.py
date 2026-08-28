@@ -372,6 +372,73 @@ def test_reset_opens_an_idempotent_blank_research_round() -> None:
 
 
 @pytest.mark.skipif(not DATABASE_URL, reason="STYLE_ROTATION_TEST_DATABASE_URL is not set")
+def test_rerun_replaces_disposable_round_but_preserves_exact_configuration() -> None:
+    assert DATABASE_URL is not None
+    reset_database(DATABASE_URL, "style_rotation_test", "test")
+    engine = create_postgres_engine(DATABASE_URL)
+    _publish_workspace_context(engine)
+    publish_catalog_release(engine, CURRENT_MANIFEST, context=CONTEXT)
+    publish_factor_library_and_packs(engine)
+    publish_aggregation_v2_catalog(engine)
+    service = GraphDraftService(
+        engine, GraphWorkspacePreviewService.from_manifest(CURRENT_MANIFEST)
+    )
+    draft = service.create(
+        researcher_key="rerun_researcher",
+        draft_key="rerun_round",
+        name="Rerun round",
+        idempotency_key=uuid.uuid4(),
+        asset_context_key="us_style_rotation_4_etf_sample_v1",
+        data_input_keys=("canonical_market_bars",),
+    )
+    selected = service.apply_event(
+        draft.graph_draft_id,
+        expected_revision=draft.revision,
+        actor_key="rerun_researcher",
+        idempotency_key=uuid.uuid4(),
+        event_type="set_factor_selection",
+        event={
+            "asset_type": "etf",
+            "pack_keys": [],
+            "explicit_definition_ids": ["core.total_return.w120"],
+            "broadcast_context": False,
+        },
+    ).snapshot
+
+    rerun = service.reset_current_research(
+        draft.graph_draft_id,
+        expected_revision=selected.revision,
+        actor_key="rerun_researcher",
+        idempotency_key=uuid.uuid4(),
+        preserve_configuration=True,
+    )
+
+    assert rerun.snapshot.status == "draft"
+    assert rerun.snapshot.revision == selected.revision + 1
+    assert rerun.snapshot.intent == selected.intent
+    assert rerun.snapshot.asset_context == selected.asset_context
+    assert rerun.snapshot.resolved_data_binding == selected.resolved_data_binding
+    assert rerun.snapshot.derived_view == selected.derived_view
+    with engine.connect() as connection:
+        rounds = tuple(
+            connection.execute(
+                text(
+                    "SELECT ordinal,status,close_reason "
+                    "FROM workspace.v022_research_round "
+                    "WHERE root_graph_draft_id=:draft ORDER BY ordinal"
+                ),
+                {"draft": draft.graph_draft_id},
+            ).mappings()
+        )
+    engine.dispose()
+    assert [(row["ordinal"], row["status"]) for row in rounds] == [
+        (1, "gc_pending"),
+        (2, "active"),
+    ]
+    assert rounds[0]["close_reason"] == "experiment_rerun"
+
+
+@pytest.mark.skipif(not DATABASE_URL, reason="STYLE_ROTATION_TEST_DATABASE_URL is not set")
 def test_graph_draft_revision_idempotency_and_locked_cascade() -> None:
     assert DATABASE_URL is not None
     reset_database(DATABASE_URL, "style_rotation_test", "test")

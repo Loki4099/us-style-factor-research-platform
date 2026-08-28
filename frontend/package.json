@@ -9,7 +9,7 @@
     "typecheck": "tsc -b --pretty false",
     "lint": "eslint .",
     "test": "vitest run",
-    "generate:api": "openapi-typescript ../v0.2/openapi.v2.json -o src/api/schema.generated.ts"
+    "generate:api": "openapi-typescript ../v0.23/contracts/openapi.current.json -o src/api/schema.generated.ts"
   },
   "dependencies": {
     "@tanstack/react-query": "5.101.4",

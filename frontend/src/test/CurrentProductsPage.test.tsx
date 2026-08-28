@@ -99,20 +99,105 @@ beforeEach(async () => {
     metrics: {},
     product: { is_candidate: true, is_enrolled: true, product_candidate_definition_id: null, execution_version_id: null, qualification_version_id: null, product_enrollment_id: enrollmentId },
   } as never);
-  vi.spyOn(api, "currentExperimentSeries").mockResolvedValue({
+  vi.spyOn(api, "currentResultIntervalDiagnostic").mockResolvedValue({
+    context: { api_version: "v2", system_version: "0.23.0", read_only: true },
+    quality: { state: "ok", codes: [] },
+    result_interval_diagnostic_id: "00000000-0000-4000-8000-000000000035",
+    diagnostic_artifact_id: "00000000-0000-4000-8000-000000000036",
+    result_evidence_snapshot_id: evidenceId,
+    source_result_artifact_id: "00000000-0000-4000-8000-000000000032",
+    methodology_key: "current-result-interval-carry-in-v1",
+    methodology_fingerprint: "c".repeat(64),
+    diagnostic_fingerprint: "d".repeat(64),
+    as_of_date: "2026-06-30",
+    windows: (["full_history", "trailing_10_years", "trailing_4_years", "trailing_1_year"] as const).map((window_key) => ({
+      window_key,
+      initialization_policy: window_key === "full_history" ? "source_path" as const : "carry_in" as const,
+      availability_status: "eligible" as const,
+      exclusion_reason: null,
+      requested_start: "2007-01-03", requested_end: "2026-06-30",
+      resolved_start: "2007-01-03", resolved_end: "2026-06-30",
+      normalization_nav_date: null, observation_count: 2,
+      strategy: { metrics: { cagr: { value: "0.18" }, sharpe_ratio: { value: "1.4" }, maximum_drawdown: { value: "-0.22" } } },
+      benchmark: { metrics: { cagr: { value: "0.10" } } },
+      relative: { metrics: { cagr_spread: { value: "0.08" } } },
+    })),
+  });
+  vi.spyOn(api, "currentResultIntervalSeries").mockResolvedValue({
     context: { api_version: "v2", system_version: "0.22.0", read_only: true },
     quality: { state: "ok", codes: [] },
-    result_evidence_snapshot_id: evidenceId,
-    effective_start: "2007-01-03", effective_end: "2026-06-30",
+    result_interval_diagnostic_id: "00000000-0000-4000-8000-000000000035",
+    diagnostic_fingerprint: "d".repeat(64), methodology_key: "current-result-interval-carry-in-v1",
+    window_key: "full_history", requested_start: "2007-01-03", requested_end: "2026-06-30",
+    resolved_start: "2007-01-03", resolved_end: "2026-06-30", normalization_nav_date: null,
     total_points: 2, returned_points: 2,
     points: [
       { session_date: "2007-01-03", strategy_nav: "1", benchmark_nav: "1", excess_nav: "1", drawdown: "0" },
       { session_date: "2026-06-30", strategy_nav: "4", benchmark_nav: "2", excess_nav: "2", drawdown: "-0.10" },
     ],
   });
+  vi.spyOn(api, "currentProductRecommendation").mockResolvedValue({
+    context: { api_version: "v2", system_version: "0.23.0", read_only: true },
+    quality: { state: "warning", codes: ["product.recommendation.pending_successor"] },
+    product_enrollment_id: enrollmentId,
+    available: true,
+    recommendation_state: "pending_successor",
+    executable: true,
+    current_recommendation: {
+      product_recommendation_id: "00000000-0000-4000-8000-000000000041",
+      recommendation_fingerprint: "e".repeat(64),
+      source_kind: "bootstrap_research",
+      decision_session: "2026-06-26",
+      decision_cutoff_at: "2026-06-26T20:00:00Z",
+      data_known_at: "2026-06-26T20:00:00Z",
+      oos_eligible: false,
+      recommendation_document: { target_identity: { risk_budget: "0.8", defense_budget: "0.1" } },
+    },
+    latest_completed_oos_decision: null,
+    latest_attempt: null,
+    next_pipeline: { status: "running", first_root_cause_code: null },
+    current_pricing_coverage: {
+      freshness_status: "stale",
+      freshness_reason: "awaiting_current_session",
+      required_target_count: 1,
+      covered_target_count: 1,
+      coverage_complete: true,
+      amounts_available: false,
+      shares_available: false,
+    },
+    target_members: [
+      {
+        ordinal: 0, member_role: "risk", security_id: "00000000-0000-4000-8000-000000000051",
+        asset_key: "us_etf.spy", asset_registry_release_id: "00000000-0000-4000-8000-000000000052",
+        security_profile_id: "00000000-0000-4000-8000-000000000053", symbol: "SPY", name: "SPDR S&P 500 ETF",
+        model_rank: 1, model_score: "0.42", selectable: true, rankable: true, missing_reason: null,
+        selected: true, retained_by_buffer: false, target_weight: "0.8",
+      },
+      {
+        ordinal: 1, member_role: "reserve", security_id: null, asset_key: "__reserve__",
+        asset_registry_release_id: null, security_profile_id: null, symbol: null, name: null,
+        model_rank: null, model_score: null, selectable: true, rankable: false,
+        missing_reason: "aggregation_signal_missing", selected: true, retained_by_buffer: false,
+        target_weight: "0.2",
+      },
+    ],
+  });
+  vi.spyOn(api, "currentProductRecommendationRanking").mockResolvedValue({
+    context: { api_version: "v2", system_version: "0.23.0", read_only: true },
+    quality: { state: "ok", codes: [] }, product_enrollment_id: enrollmentId,
+    product_recommendation_id: "00000000-0000-4000-8000-000000000041",
+    recommendation_fingerprint: "e".repeat(64), total: 1, limit: 50, next_cursor: null,
+    items: [{
+      ordinal: 0, member_role: "risk", security_id: "00000000-0000-4000-8000-000000000051",
+      asset_key: "us_etf.spy", asset_registry_release_id: "00000000-0000-4000-8000-000000000052",
+      security_profile_id: "00000000-0000-4000-8000-000000000053", symbol: "SPY", name: "SPDR S&P 500 ETF",
+      model_rank: 1, model_score: "0.42", selectable: true, rankable: true, missing_reason: null,
+      selected: true, retained_by_buffer: false, target_weight: "0.8",
+    }],
+  });
 });
 
-test("v0.22 Product catalog links each enrollment to its own detail", async () => {
+test("current Product catalog links each enrollment to its own detail", async () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(<QueryClientProvider client={client}><MemoryRouter initialEntries={["/products"]}><CurrentProductsPage /></MemoryRouter></QueryClientProvider>);
   expect(await screen.findByText("Momentum Top 10")).toBeInTheDocument();
@@ -122,7 +207,7 @@ test("v0.22 Product catalog links each enrollment to its own detail", async () =
   expect(screen.getByRole("link", { name: /v1.*Active.*Observing/i })).toHaveAttribute("href", `/products/${enrollmentId}`);
 });
 
-test("v0.22 Product detail links back to its exact frozen experiment", async () => {
+test("current Product detail links back to its exact frozen experiment", async () => {
   vi.spyOn(api, "currentProduct").mockResolvedValue({
     context: { api_version: "v2", system_version: "0.22.0", read_only: true },
     quality: { state: "ok", codes: [] },
@@ -152,13 +237,13 @@ test("v0.22 Product detail links back to its exact frozen experiment", async () 
   });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/products/${enrollmentId}`]}><Routes><Route path="/products/:enrollmentId" element={<CurrentProductsPage />} /></Routes></MemoryRouter></QueryClientProvider>);
-  expect(await screen.findByText("Current strategy target")).toBeInTheDocument();
+  expect(await screen.findByText("Current selection recommendation and data update")).toBeInTheDocument();
   expect(screen.getByText("Research Product using free data sources")).toBeInTheDocument();
   expect(screen.getByText("free_data_research_product")).toBeInTheDocument();
   expect(screen.getByText("Daily adjusted moves above 50% remain recorded for review in the weekly closure")).toBeInTheDocument();
 
   fireEvent.click(screen.getByRole("button", { name: "Performance" }));
-  expect(screen.getByText("Frozen research backtest")).toBeInTheDocument();
+  expect(screen.getByText("Frozen backtest · interval diagnostics")).toBeInTheDocument();
   expect(screen.getByText("Strategy NAV vs SPY")).toBeInTheDocument();
   expect(screen.getByText("18%")).toBeInTheDocument();
 
@@ -166,12 +251,17 @@ test("v0.22 Product detail links back to its exact frozen experiment", async () 
   expect(screen.getByText("Active model state")).toBeInTheDocument();
   expect(screen.getByText("2")).toBeInTheDocument();
 
+  fireEvent.click(screen.getByRole("button", { name: "Overview" }));
+  expect(screen.getByText("Candidate ranking and alternatives")).toBeInTheDocument();
+  expect(await screen.findByText(/#1 · SPY/)).toBeInTheDocument();
+  expect(screen.getByText("pending_successor")).toBeInTheDocument();
+
   fireEvent.click(screen.getByRole("button", { name: "Method & Assumptions" }));
   expect(screen.getByText("12-month momentum")).toBeInTheDocument();
   expect(screen.getByRole("link", { name: /Open source evidence/ })).toHaveAttribute("href", `/experiments/results/${evidenceId}`);
 });
 
-test("v0.22 Product lifecycle uses the server sequence and requires a reason", async () => {
+test("current Product lifecycle uses the server sequence and requires a reason", async () => {
   vi.spyOn(api, "currentProduct").mockResolvedValue({
     context: { api_version: "v2", system_version: "0.22.0", read_only: true },
     quality: { state: "ok", codes: [] },

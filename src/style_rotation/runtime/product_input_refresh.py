@@ -3,6 +3,7 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Literal
 
 from sqlalchemy import Engine, text
 
@@ -44,6 +45,7 @@ class ProductInputRefreshService:
         actor_key: str,
         dataset_channel_activation_id: uuid.UUID | None = None,
         dataset_channel_activation_artifact_id: uuid.UUID | None = None,
+        input_purpose: Literal["prospective_oos", "bootstrap_research"] = "prospective_oos",
     ) -> ProductInputSnapshotPublication:
         return self._snapshots.publish(
             ProductInputSnapshotSpec(
@@ -55,6 +57,7 @@ class ProductInputRefreshService:
                 dataset_channel_activation_artifact_id=(
                     dataset_channel_activation_artifact_id
                 ),
+                input_purpose=input_purpose,
             )
         )
 

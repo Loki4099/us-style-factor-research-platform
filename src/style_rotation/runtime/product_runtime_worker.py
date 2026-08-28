@@ -15,16 +15,22 @@ from sqlalchemy import Engine, text
 from sqlalchemy.engine import Connection, RowMapping
 
 from style_rotation.core.canonical import sha256_hexdigest
+from style_rotation.factor.graph_materialization import (
+    GraphFactorMaterialization,
+    materialize_graph_factor_selection,
+)
 from style_rotation.runtime.aggregation_work_runtime import (
     AggregationCalculation,
     AggregationOutputPoint,
     FrozenAggregationRecipeResolver,
     VerifiedAggregationInput,
     VerifiedSignalManifestReader,
+    _v023_verified_aggregation_inputs,
     execute_verified_aggregation,
 )
 from style_rotation.runtime.defense_runtime import (
     DefenseAllocationMember,
+    DefenseDecision,
     DefensePriceObservation,
 )
 from style_rotation.runtime.lightgbm_trainable_aggregation import LightGbmRegressionAdapter
@@ -60,6 +66,9 @@ from style_rotation.runtime.runtime_contract import (
     V022RuntimeContractError,
     V022RuntimeDataError,
 )
+from style_rotation.runtime.suite_typed_work_runtime import (
+    load_p00_weekly_scores_from_dataset,
+)
 from style_rotation.runtime.trainable_aggregation import (
     FeatureSchema,
     FittedRegressionModel,
@@ -72,12 +81,16 @@ from style_rotation.runtime.trainable_ensemble import (
 )
 from style_rotation.runtime.tree_trainable_aggregation import RandomForestRegressionAdapter
 from style_rotation.runtime.xgboost_trainable_aggregation import XgBoostRegressionAdapter
+from style_rotation.signal.materialization import load_verified_signal_panel
+from style_rotation.strategy.p00_policy import evaluate_p00_path
+
+_PRODUCT_POSITION_MANAGEMENT_ENABLED = False
 
 
 @dataclass(frozen=True, slots=True)
 class ProductRuntimePublication:
     input_snapshot: ProductInputSnapshotPublication
-    processing: RepresentativeProcessingMaterialization
+    processing: RepresentativeProcessingMaterialization | GraphFactorMaterialization
     execution: ProductRuntimeExecutionPublication
     aggregation: ProductRuntimeStagePublication
     targets: ProductRuntimeTargetStages
@@ -109,6 +122,7 @@ class _RuntimeConfiguration:
     allocation_policy_version_id: uuid.UUID | None
     timing_variant_key: str | None
     execution_mode: str
+    v023_signal_count: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -143,10 +157,9 @@ class ProductRuntimeWorker:
     ) -> None:
         self._engine = engine
         self._object_store = object_store
+        self._object_root = object_root
         self._reader = VerifiedSignalManifestReader(engine, object_root)
-        self._recipe_resolver = FrozenAggregationRecipeResolver.from_path(
-            model_registry_path
-        )
+        self._recipe_resolver = FrozenAggregationRecipeResolver.from_path(model_registry_path)
         self._runtime = ProductRuntimeExecutionService(engine)
 
     def execute(
@@ -176,24 +189,54 @@ class ProductRuntimeWorker:
             product_enrollment_id=product_enrollment_id,
             decision_session_id=decision_session_id,
         )
-        processing = materialize_product_representative_processing(
-            self._engine,
-            object_store=self._object_store,
-            product_input_snapshot_id=snapshot.product_input_snapshot_id,
-            compiled_research_graph_id=compiled_research_graph_id,
-            requested_by=actor_key,
-            executor_version=runtime_version,
-            environment_fingerprint=environment_fingerprint,
-        )
-        aggregation_calculation, manifest_artifact_ids, active_state = self._aggregate(
-            configuration,
-            processing,
-            snapshot_id=snapshot.product_input_snapshot_id,
-            product_enrollment_id=product_enrollment_id,
-            decision_session_id=decision_session_id,
-            decision_date=decision_date,
-            decision_cutoff_at=decision_cutoff_at.astimezone(UTC),
-        )
+        if configuration.v023_signal_count:
+            v023_processing = materialize_graph_factor_selection(
+                self._engine,
+                cache_root=self._object_root / "artifacts" / "v023_factor_materialization",
+                compiled_research_graph_id=compiled_research_graph_id,
+                evaluation_start=decision_date,
+                evaluation_end=decision_date,
+                product_input_snapshot_id=snapshot.product_input_snapshot_id,
+            )
+            if (
+                v023_processing is None
+                or v023_processing.signal_result is None
+                or v023_processing.signal_artifact_id is None
+            ):
+                raise V022RuntimeDataError(
+                    "product_v023_signal_materialization_missing",
+                    "Product v0.23 configuration did not publish its Signal panel",
+                )
+            processing: RepresentativeProcessingMaterialization | GraphFactorMaterialization = (
+                v023_processing
+            )
+            aggregation_calculation, manifest_artifact_ids, active_state = self._aggregate_v023(
+                configuration,
+                v023_processing,
+                snapshot_id=snapshot.product_input_snapshot_id,
+                decision_date=decision_date,
+                decision_cutoff_at=decision_cutoff_at.astimezone(UTC),
+            )
+        else:
+            legacy_processing = materialize_product_representative_processing(
+                self._engine,
+                object_store=self._object_store,
+                product_input_snapshot_id=snapshot.product_input_snapshot_id,
+                compiled_research_graph_id=compiled_research_graph_id,
+                requested_by=actor_key,
+                executor_version=runtime_version,
+                environment_fingerprint=environment_fingerprint,
+            )
+            processing = legacy_processing
+            aggregation_calculation, manifest_artifact_ids, active_state = self._aggregate(
+                configuration,
+                legacy_processing,
+                snapshot_id=snapshot.product_input_snapshot_id,
+                product_enrollment_id=product_enrollment_id,
+                decision_session_id=decision_session_id,
+                decision_date=decision_date,
+                decision_cutoff_at=decision_cutoff_at.astimezone(UTC),
+            )
         execution = self._runtime.publish_execution(
             product_input_snapshot_id=snapshot.product_input_snapshot_id,
             runtime_version=runtime_version,
@@ -211,7 +254,7 @@ class ProductRuntimeWorker:
             snapshot.product_input_snapshot_id,
             decision_session_id,
         )
-        defense = _load_product_defense(
+        defense = _load_product_output_defense(
             self._engine,
             configuration,
             snapshot.product_input_snapshot_id,
@@ -230,9 +273,15 @@ class ProductRuntimeWorker:
             aggregation_stage=aggregation,
             calculation=calculation,
             compiled_strategy_branch_id=configuration.compiled_strategy_branch_id,
-            defense_version_id=configuration.defense_version_id,
-            timing_policy_version_id=configuration.timing_policy_version_id,
-            allocation_policy_version_id=configuration.allocation_policy_version_id,
+            defense_version_id=(
+                None if defense is None else configuration.defense_version_id
+            ),
+            timing_policy_version_id=(
+                None if defense is None else configuration.timing_policy_version_id
+            ),
+            allocation_policy_version_id=(
+                None if defense is None else configuration.allocation_policy_version_id
+            ),
         )
         artifacts = RuntimeArtifactSet(
             input_manifest_artifact_id=manifest_artifact_ids[0],
@@ -252,9 +301,7 @@ class ProductRuntimeWorker:
             aggregation_stage_id=aggregation.product_runtime_stage_id,
             strategy_stage_id=targets.strategy.product_runtime_stage_id,
             defense_stage_id=(
-                None
-                if targets.defense is None
-                else targets.defense.product_runtime_stage_id
+                None if targets.defense is None else targets.defense.product_runtime_stage_id
             ),
             merge_stage_id=targets.merge.product_runtime_stage_id,
         )
@@ -363,6 +410,54 @@ class ProductRuntimeWorker:
             tuple(item.manifest_artifact_id for item in inputs),
             active_state,
         )
+
+    def _aggregate_v023(
+        self,
+        configuration: _RuntimeConfiguration,
+        processing: GraphFactorMaterialization,
+        *,
+        snapshot_id: uuid.UUID,
+        decision_date: date,
+        decision_cutoff_at: datetime,
+    ) -> tuple[
+        AggregationCalculation,
+        tuple[uuid.UUID, ...],
+        _ProductEnsembleState | None,
+    ]:
+        if configuration.execution_mode != "deterministic":
+            raise V022RuntimeContractError(
+                "product_v023_signal_aggregation_unsupported",
+                "Product Signal Views currently require deterministic Aggregation",
+            )
+        signal_result = processing.signal_result
+        signal_artifact_id = processing.signal_artifact_id
+        if signal_result is None or signal_artifact_id is None:
+            raise V022RuntimeDataError(
+                "product_v023_signal_materialization_missing",
+                "Product v0.23 Signal materialization is incomplete",
+            )
+        asset_keys = _load_product_executable_asset_keys(self._engine, snapshot_id)
+        panel = load_verified_signal_panel(
+            cache_root=self._object_root / "artifacts" / "v023_signal_view_materialization",
+            cache_key=signal_result.cache_key,
+        )
+        inputs = _v023_verified_aggregation_inputs(
+            panel,
+            signal_artifact_id=signal_artifact_id,
+            cache_key=signal_result.cache_key,
+            expected_signal_count=configuration.v023_signal_count,
+            asset_keys=asset_keys,
+            decision_dates=frozenset((decision_date,)),
+            known_at_by_date={decision_date: decision_cutoff_at},
+        )
+        calculation = execute_verified_aggregation(
+            family_key=configuration.aggregation_family_key,
+            parameter_preset_key=configuration.aggregation_parameter_preset_key,
+            inputs=inputs,
+            recipe_resolver=self._recipe_resolver,
+            compiled_recipe=configuration.aggregation_recipe,
+        )
+        return calculation, (signal_artifact_id,), None
 
 
 def _load_active_product_ensemble_state(
@@ -573,8 +668,7 @@ def _predict_product_ensemble(
             decision_date=decision_date,
             decision_cutoff_at=decision_cutoff_at,
             feature_values=tuple(
-                cast(Decimal, indexed[asset_id].signal_value)
-                for indexed in indexed_inputs
+                cast(Decimal, indexed[asset_id].signal_value) for indexed in indexed_inputs
             ),
             target_value=Decimal(),
             target_known_at=decision_cutoff_at,
@@ -692,7 +786,7 @@ def _load_product_executable_asset_keys(
                     "SELECT security_id,asset_key FROM "
                     "product.v022_product_input_member "
                     "WHERE product_input_snapshot_id=:snapshot "
-                    "AND NOT is_uniformly_excluded ORDER BY ordinal"
+                    "AND is_selectable ORDER BY ordinal"
                 ),
                 {"snapshot": snapshot_id},
             ).mappings()
@@ -779,7 +873,7 @@ def _load_runtime_configuration(
                     """
                     SELECT snapshot.compiled_strategy_branch_id,
                            snapshot.semantic_identity_document,
-                           graph.catalog_release_id,
+                           graph.catalog_release_id,graph.normalized_graph,
                            family.family_key AS aggregation_family_key,
                            aggregation_version.execution_mode,
                            preset_definition.parameter_preset_key,
@@ -880,17 +974,25 @@ def _load_runtime_configuration(
                 {"configuration": configuration_snapshot_id},
             ).mappings()
         )
-    if not input_rows or tuple(item["ordinal"] for item in input_rows) != tuple(
-        range(len(input_rows))
-    ):
+    normalized_graph = cast(dict[str, Any], row["normalized_graph"])
+    signal_views = normalized_graph.get("signal_views", [])
+    if not isinstance(signal_views, list):
+        raise V022RuntimeContractError(
+            "product_v023_signal_identity_invalid",
+            "Product compiled Graph Signal Views must be an array",
+        )
+    v023_signal_count = len(signal_views)
+    legacy_inputs_invalid = not input_rows or tuple(
+        item["ordinal"] for item in input_rows
+    ) != tuple(range(len(input_rows)))
+    if (v023_signal_count and input_rows) or (not v023_signal_count and legacy_inputs_invalid):
         raise V022RuntimeContractError(
             "product_aggregation_inputs_invalid",
-            "Product configuration requires contiguous ordered Aggregation inputs",
+            "Product configuration requires either one native Signal panel or "
+            "contiguous ordered legacy Aggregation inputs",
         )
     semantic = cast(dict[str, Any], row["semantic_identity_document"])
-    mode = cast(dict[str, Any], semantic.get("execution_policy", {})).get(
-        "research_mode", "formal"
-    )
+    mode = cast(dict[str, Any], semantic.get("execution_policy", {})).get("research_mode", "formal")
     resolved = cast(dict[str, Any], row["resolved_parameters"])
     family_key = cast(str, row["aggregation_family_key"])
     stored_preset_key = cast(str | None, row["parameter_preset_key"])
@@ -922,9 +1024,7 @@ def _load_runtime_configuration(
             "Defended Product configuration lacks exact Defense policy identities",
         )
     return _RuntimeConfiguration(
-        compiled_strategy_branch_id=cast(
-            uuid.UUID, row["compiled_strategy_branch_id"]
-        ),
+        compiled_strategy_branch_id=cast(uuid.UUID, row["compiled_strategy_branch_id"]),
         catalog_release_id=cast(uuid.UUID, row["catalog_release_id"]),
         aggregation_family_key=family_key,
         aggregation_parameter_preset_key=preset_key,
@@ -937,9 +1037,7 @@ def _load_runtime_configuration(
             )
             for item in input_rows
         ),
-        aggregation_recipe=cast(
-            Mapping[str, object] | None, row["recipe_document"]
-        ),
+        aggregation_recipe=cast(Mapping[str, object] | None, row["recipe_document"]),
         strategy=ProductStrategyContract(
             variant_key=cast(Any, row["strategy_variant_key"]),
             target_k=_positive_int(resolved.get("target_k"), "target_k"),
@@ -948,14 +1046,11 @@ def _load_runtime_configuration(
             sector_cap=cast(Any, resolved.get("sector_cap", "none")),
         ),
         defense_version_id=defense_version_id,
-        timing_policy_version_id=cast(
-            uuid.UUID | None, row["timing_policy_version_id"]
-        ),
-        allocation_policy_version_id=cast(
-            uuid.UUID | None, row["allocation_policy_version_id"]
-        ),
+        timing_policy_version_id=cast(uuid.UUID | None, row["timing_policy_version_id"]),
+        allocation_policy_version_id=cast(uuid.UUID | None, row["allocation_policy_version_id"]),
         timing_variant_key=cast(str | None, row["timing_variant_key"]),
         execution_mode=cast(str, row["execution_mode"]),
+        v023_signal_count=v023_signal_count,
     )
 
 
@@ -983,7 +1078,22 @@ def _load_product_members(
             connection.scalars(
                 text(
                     """
-                    SELECT (target->>'asset_id')::uuid
+                    WITH identity AS (
+                      SELECT enrollment.product_enrollment_id,
+                             enrollment.execution_version_id,
+                             current_session.decision_schedule_version_id,
+                             current_session.ordinal,current_session.session_date
+                        FROM product.v022_product_input_snapshot snapshot
+                        JOIN product.v022_product_enrollment enrollment
+                          ON enrollment.product_enrollment_id=
+                             snapshot.product_enrollment_id
+                        JOIN product.v022_decision_schedule_session current_session
+                          ON current_session.decision_session_id=:session
+                         AND current_session.decision_schedule_version_id=
+                             enrollment.decision_schedule_version_id
+                       WHERE snapshot.product_input_snapshot_id=:snapshot
+                    ), prior_decision_holding AS (
+                    SELECT (target->>'asset_id')::uuid AS security_id
                       FROM product.v022_product_input_snapshot snapshot
                       JOIN product.v022_product_enrollment enrollment
                         ON enrollment.product_enrollment_id=
@@ -1004,6 +1114,26 @@ def _load_product_members(
                         prior.decision_document->'ordered_net_asset_targets'
                       ) target
                      WHERE snapshot.product_input_snapshot_id=:snapshot
+                    ), prior_recommendation AS (
+                      SELECT recommendation.product_recommendation_id
+                        FROM identity
+                        JOIN product.v023_product_recommendation recommendation
+                          ON recommendation.product_enrollment_id=
+                             identity.product_enrollment_id
+                         AND recommendation.decision_session<identity.session_date
+                       ORDER BY recommendation.decision_session DESC,
+                                recommendation.created_at DESC LIMIT 1
+                    ), prior_recommendation_holding AS (
+                      SELECT member.security_id
+                        FROM prior_recommendation prior
+                        JOIN product.v023_product_recommendation_member member
+                          ON member.product_recommendation_id=
+                             prior.product_recommendation_id
+                       WHERE member.member_role='risk' AND member.target_weight>0
+                    )
+                    SELECT security_id FROM prior_decision_holding
+                    UNION
+                    SELECT security_id FROM prior_recommendation_holding
                     """
                 ),
                 {"snapshot": snapshot_id, "session": decision_session_id},
@@ -1032,9 +1162,7 @@ def _load_product_defense(
 ) -> ProductDefenseContract | None:
     if configuration.defense_version_id is None:
         return None
-    allocation_id = cast(
-        uuid.UUID, configuration.allocation_policy_version_id
-    )
+    allocation_id = cast(uuid.UUID, configuration.allocation_policy_version_id)
     with engine.connect() as connection:
         members = tuple(
             DefenseAllocationMember(
@@ -1064,6 +1192,13 @@ def _load_product_defense(
     timing_key = cast(str, configuration.timing_variant_key)
     if timing_key == "fixed20_budget":
         return ProductDefenseContract(cast(Any, timing_key), (), (), members)
+    if timing_key == "rsp_spy63_p00_exposure":
+        decision = _load_current_p00_decision(
+            engine,
+            decision_date=decision_date,
+            decision_cutoff_at=_decision_cutoff(engine, snapshot_id),
+        )
+        return ProductDefenseContract(cast(Any, timing_key), (), (), members, decision)
     if timing_key != "spy_ma200_tiered_budget":
         raise V022RuntimeContractError(
             "product_defense_variant_unsupported",
@@ -1073,6 +1208,110 @@ def _load_product_defense(
         engine, snapshot_id=snapshot_id, decision_date=decision_date
     )
     return ProductDefenseContract(cast(Any, timing_key), observations, sessions, members)
+
+
+def _load_product_output_defense(
+    engine: Engine,
+    configuration: _RuntimeConfiguration,
+    snapshot_id: uuid.UUID,
+    decision_date: date,
+) -> ProductDefenseContract | None:
+    """Keep Current Product output ranking-only until position management ships.
+
+    Defense remains frozen in the promoted configuration and executable in
+    research. It must not block the current ranking while the Product surface
+    intentionally exposes neither holdings nor position sizing.
+    """
+
+    if not _PRODUCT_POSITION_MANAGEMENT_ENABLED:
+        return None
+    return _load_product_defense(engine, configuration, snapshot_id, decision_date)
+
+
+def _decision_cutoff(engine: Engine, snapshot_id: uuid.UUID) -> datetime:
+    with engine.connect() as connection:
+        value = connection.scalar(
+            text(
+                """
+                SELECT session.decision_cutoff_at
+                  FROM product.v022_product_input_snapshot snapshot
+                  JOIN product.v022_decision_schedule_session session
+                    ON session.decision_session_id=snapshot.decision_session_id
+                 WHERE snapshot.product_input_snapshot_id=:snapshot
+                """
+            ),
+            {"snapshot": snapshot_id},
+        )
+    if value is None or cast(datetime, value).utcoffset() is None:
+        raise V022RuntimeDataError(
+            "product_decision_cutoff_missing",
+            "Product P00 input lacks its exact timezone-aware cutoff",
+        )
+    return cast(datetime, value)
+
+
+def _load_current_p00_decision(
+    engine: Engine, *, decision_date: date, decision_cutoff_at: datetime
+) -> DefenseDecision:
+    """Evaluate P00 from one explicitly activated exact20 Product Dataset."""
+
+    with engine.connect() as connection:
+        identity = (
+            connection.execute(
+                text(
+                    """
+                    SELECT activation.dataset_publication_id,
+                           gate_assessment.calendar_version_id,
+                           rsp.legacy_asset_id AS rsp_asset_id,
+                           spy.legacy_asset_id AS spy_asset_id
+                      FROM data.v023_dataset_channel_activation activation
+                      JOIN data.v022_dataset_gate_assessment gate_assessment
+                        ON gate_assessment.dataset_gate_assessment_id=
+                           activation.gate_assessment_id
+                      JOIN catalog.security rsp ON rsp.security_key='rsp'
+                      JOIN catalog.security spy ON spy.security_key='spy'
+                     WHERE activation.channel_key='product_consumable'
+                       AND activation.dataset_key='us_etf_daily_market_exact20'
+                       AND activation.activated_at<=now()
+                     ORDER BY activation.sequence_number DESC LIMIT 1
+                    """
+                )
+            )
+            .mappings()
+            .one_or_none()
+        )
+    if identity is None:
+        raise V022RuntimeDataError(
+            "product_p00_current_input_missing",
+            "Product P00 requires an activated exact20 Product Dataset",
+        )
+    scores = load_p00_weekly_scores_from_dataset(
+        engine,
+        dataset_publication_id=cast(uuid.UUID, identity["dataset_publication_id"]),
+        calendar_version_id=cast(uuid.UUID, identity["calendar_version_id"]),
+        rsp_asset_id=cast(uuid.UUID, identity["rsp_asset_id"]),
+        spy_asset_id=cast(uuid.UUID, identity["spy_asset_id"]),
+        evaluation_end=decision_date,
+    )
+    path = evaluate_p00_path(scores)
+    item = next((value for value in path if value.signal_date == decision_date), None)
+    if item is None:
+        raise V022RuntimeDataError(
+            "product_p00_decision_missing",
+            "P00 has no causal decision for the Product cadence session",
+            details={"decision_date": decision_date.isoformat()},
+        )
+    return DefenseDecision(
+        decision_date,
+        decision_cutoff_at,
+        "rsp_spy63_p00_exposure",
+        "p00_defense" if item.state == "DEFENSE" else "p00_normal",
+        item.transition_reason,
+        item.target_risk_budget,
+        Decimal(1) - item.target_risk_budget,
+        item.risk_score,
+        item.input_known_at,
+    )
 
 
 def _load_spy_timing_window(
@@ -1088,7 +1327,7 @@ def _load_spy_timing_window(
                       JOIN catalog.calendar_session session
                         ON session.calendar_version_id=snapshot.calendar_version_id
                       JOIN catalog.asset spy ON spy.asset_key='spy'
-                      LEFT JOIN data.daily_bar bar
+                      LEFT JOIN data.v023_resolved_daily_bar bar
                         ON bar.dataset_publication_id=snapshot.dataset_publication_id
                        AND bar.asset_id=spy.asset_id
                        AND bar.session_date=session.session_date
@@ -1145,9 +1384,7 @@ def _manifest_identity(connection: Connection, manifest_id: uuid.UUID) -> RowMap
     return row
 
 
-def _local_aggregation_preset_key(
-    family_key: str, stored_key: str | None
-) -> str | None:
+def _local_aggregation_preset_key(family_key: str, stored_key: str | None) -> str | None:
     if stored_key is None:
         return None
     prefix = f"{family_key}__"

@@ -18,7 +18,7 @@ from style_rotation.runtime.product_runtime_worker import ProductRuntimeWorker
 from style_rotation.runtime.runtime_contract import V022RuntimeDataError
 from style_rotation.runtime.suite_runtime_worker import MODEL_MIGRATION_REGISTRY
 
-_RUNTIME_VERSION = "v022-product-decision-runtime-5"
+_RUNTIME_VERSION = "v022-product-decision-runtime-6"
 
 
 @dataclass(frozen=True, slots=True)

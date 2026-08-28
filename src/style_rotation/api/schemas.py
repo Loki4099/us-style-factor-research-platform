@@ -68,20 +68,17 @@ class V023DataRefreshStatusResponse(ApiModel):
     first_root_cause: dict[str, Any] | None
 
 
-class CurrentReleaseControlResponse(ApiModel):
+class CurrentRuntimeStatusResponse(ApiModel):
     context: ApiContext
     quality: QualitySummary
-    state: Literal["hidden", "shadow", "explicit_eligible", "default", "maintenance_read_only"]
-    transition_sequence: int
-    transition_artifact_id: UUID | None
-    default_contract: Literal["v0.21", "v0.22"]
+    mode: Literal["active", "maintenance_read_only"]
+    research_editing_allowed: bool
+    product_operations_allowed: bool
     maintenance_read_only: bool
-    shadow_runtime_allowed: bool
-    v021_research_creation_allowed: bool
-    v022_explicit_creation_allowed: bool
     workspace_compatibility_epoch: str = Field(
         default_factory=lambda: current_release_manifest().workspace_compatibility_epoch
     )
+    reason_codes: list[str] = Field(default_factory=list)
 
 
 class SessionContextResponse(ApiModel):
@@ -193,6 +190,63 @@ class CurrentExperimentSeriesResponse(ApiModel):
     result_evidence_snapshot_id: UUID
     effective_start: date
     effective_end: date
+    total_points: int = Field(ge=1)
+    returned_points: int = Field(ge=1)
+    points: list[CurrentExperimentSeriesPoint] = Field(min_length=1)
+
+
+class CurrentResultIntervalWindow(ApiModel):
+    window_key: Literal[
+        "full_history",
+        "trailing_10_years",
+        "trailing_4_years",
+        "trailing_1_year",
+    ]
+    initialization_policy: Literal["source_path", "carry_in"]
+    availability_status: Literal["eligible", "excluded"]
+    exclusion_reason: str | None
+    requested_start: date
+    requested_end: date
+    resolved_start: date | None
+    resolved_end: date | None
+    normalization_nav_date: date | None
+    observation_count: int = Field(ge=0)
+    strategy: dict[str, Any] | None
+    benchmark: dict[str, Any] | None
+    relative: dict[str, Any] | None
+
+
+class CurrentResultIntervalDiagnosticResponse(ApiModel):
+    context: ApiContext
+    quality: QualitySummary
+    result_interval_diagnostic_id: UUID
+    diagnostic_artifact_id: UUID
+    result_evidence_snapshot_id: UUID
+    source_result_artifact_id: UUID
+    methodology_key: str
+    methodology_fingerprint: str
+    diagnostic_fingerprint: str
+    as_of_date: date
+    windows: list[CurrentResultIntervalWindow] = Field(min_length=4, max_length=4)
+
+
+class CurrentResultIntervalSeriesResponse(ApiModel):
+    context: ApiContext
+    quality: QualitySummary
+    result_interval_diagnostic_id: UUID
+    diagnostic_fingerprint: str
+    methodology_key: str
+    window_key: Literal[
+        "full_history",
+        "trailing_10_years",
+        "trailing_4_years",
+        "trailing_1_year",
+    ]
+    requested_start: date
+    requested_end: date
+    resolved_start: date
+    resolved_end: date
+    normalization_nav_date: date | None
     total_points: int = Field(ge=1)
     returned_points: int = Field(ge=1)
     points: list[CurrentExperimentSeriesPoint] = Field(min_length=1)
@@ -352,6 +406,7 @@ class CurrentProductIdentityItem(ApiModel):
     product_data_disclosure_fingerprint: str | None
     product_eligibility: Literal["eligible", "eligible_with_warnings"] | None
     warning_codes: list[str]
+    baseline_dataset_key: str | None = None
 
 
 class CurrentProductIdentityCatalogResponse(ApiModel):
@@ -376,6 +431,64 @@ class CurrentProductIdentityDetailResponse(CurrentProductIdentityItem):
     current_pricing: dict[str, Any] | None = None
     data_disclosure: dict[str, Any]
     active_ensemble_state: dict[str, Any] | None = None
+    current_recommendation: dict[str, Any] | None = None
+    latest_completed_oos_decision: dict[str, Any] | None = None
+    latest_attempt: dict[str, Any] | None = None
+    next_pipeline: dict[str, Any] | None = None
+    current_pricing_coverage: dict[str, Any] | None = None
+
+
+class CurrentRecommendationMemberItem(ApiModel):
+    ordinal: int = Field(ge=0)
+    member_role: Literal["risk", "defense", "reserve"]
+    security_id: UUID | None
+    asset_key: str
+    asset_registry_release_id: UUID | None
+    security_profile_id: UUID | None
+    symbol: str | None = None
+    name: str | None = None
+    model_rank: int | None
+    model_score: str | None
+    selectable: bool = True
+    rankable: bool = True
+    missing_reason: str | None = None
+    selected: bool
+    retained_by_buffer: bool
+    target_weight: str
+
+
+class CurrentProductRecommendationResponse(ApiModel):
+    context: ApiContext
+    quality: QualitySummary
+    product_enrollment_id: UUID
+    product_dataset_key: str | None = None
+    available: bool
+    recommendation_state: Literal[
+        "current",
+        "pending_successor",
+        "carried_forward_degraded",
+        "unavailable",
+        "suspended_non_executable",
+    ]
+    executable: bool
+    current_recommendation: dict[str, Any] | None
+    latest_completed_oos_decision: dict[str, Any] | None
+    latest_attempt: dict[str, Any] | None
+    next_pipeline: dict[str, Any] | None
+    current_pricing_coverage: dict[str, Any] | None
+    target_members: list[CurrentRecommendationMemberItem]
+
+
+class CurrentRecommendationRankingResponse(ApiModel):
+    context: ApiContext
+    quality: QualitySummary
+    product_enrollment_id: UUID
+    product_recommendation_id: UUID
+    recommendation_fingerprint: str
+    total: int = Field(ge=0)
+    limit: int = Field(ge=1, le=100)
+    next_cursor: str | None
+    items: list[CurrentRecommendationMemberItem]
 
 
 class DomainCapability(ApiModel):
@@ -499,10 +612,10 @@ class AssetCatalogItem(ApiModel):
     missing_requirements: list[str]
     canonical_data_available: bool
     selectable: bool
-    v022_candidate_selectable: bool = False
-    v022_candidate_reason_codes: list[str] = Field(default_factory=list)
-    v022_candidate_dataset_key: str | None = None
-    v022_candidate_dataset_version: int | None = None
+    research_candidate_selectable: bool = False
+    research_candidate_reason_codes: list[str] = Field(default_factory=list)
+    research_candidate_dataset_key: str | None = None
+    research_candidate_dataset_version: int | None = None
     data_inputs: list[AssetDataInputOption] = Field(default_factory=list)
 
 
@@ -1034,6 +1147,11 @@ class GraphDraftResetRequest(ApiModel):
     idempotency_key: UUID
 
 
+class GraphSuiteLaunchBatchRerunRequest(ApiModel):
+    actor_key: str
+    idempotency_key: UUID
+
+
 class AssetDataExportPreviewRequest(ApiModel):
     researcher_key: str
     graph_draft_id: UUID
@@ -1291,7 +1409,7 @@ class GraphDraftCompileResponse(ApiModel):
 
 
 class GraphSuiteSubmitRequest(ApiModel):
-    """Submit one immutable v0.22 Compiled Graph; never reinterpret a Draft."""
+    """Submit one immutable current Compiled Graph; never reinterpret a Draft."""
 
     compiled_research_graph_id: UUID
     graph_draft_id: UUID
@@ -1304,7 +1422,8 @@ class GraphSuiteSubmitRequest(ApiModel):
 class GraphSuiteSubmitResponse(ApiModel):
     context: ApiContext
     quality: QualitySummary
-    contract_version: Literal["v0.22.0"] = "v0.22.0"
+    contract_version: Literal["v0.23.0"] = "v0.23.0"
+    runtime_component_contract_version: str | None = None
     research_suite_id: UUID
     suite_artifact_id: UUID
     compiled_research_graph_id: UUID
@@ -1383,7 +1502,8 @@ class GraphSuiteLaunchBatchChild(ApiModel):
 class GraphSuiteLaunchBatchResponse(ApiModel):
     context: ApiContext
     quality: QualitySummary
-    contract_version: Literal["v0.22.0"] = "v0.22.0"
+    contract_version: Literal["v0.23.0"] = "v0.23.0"
+    runtime_component_contract_version: str | None = None
     suite_launch_batch_id: UUID
     source_graph_draft_id: UUID
     source_graph_draft_revision: int = Field(ge=1)
@@ -1404,7 +1524,8 @@ class GraphSuiteLaunchBatchResponse(ApiModel):
 class GraphSuiteStatusResponse(ApiModel):
     context: ApiContext
     quality: QualitySummary
-    contract_version: Literal["v0.22.0"] = "v0.22.0"
+    contract_version: Literal["v0.23.0"] = "v0.23.0"
+    runtime_component_contract_version: str | None = None
     research_suite_id: UUID
     compiled_research_graph_id: UUID
     status: Literal[
@@ -1429,7 +1550,8 @@ class GraphSuiteStatusResponse(ApiModel):
 class GraphSuiteRuntimeReadinessResponse(ApiModel):
     context: ApiContext
     quality: QualitySummary
-    contract_version: Literal["v0.22.0"] = "v0.22.0"
+    contract_version: Literal["v0.23.0"] = "v0.23.0"
+    runtime_component_contract_version: str | None = None
     ready: bool
     state: Literal["ready", "working", "stopped", "stale", "unavailable", "error"]
     worker_key: str | None
@@ -1468,7 +1590,8 @@ class GraphSuiteSummary(ApiModel):
 class GraphSuiteListResponse(ApiModel):
     context: ApiContext
     quality: QualitySummary
-    contract_version: Literal["v0.22.0"] = "v0.22.0"
+    contract_version: Literal["v0.23.0"] = "v0.23.0"
+    runtime_component_contract_version: str | None = None
     items: list[GraphSuiteSummary]
     total_count: int = Field(ge=0)
     limit: int = Field(ge=1, le=100)
@@ -1582,7 +1705,8 @@ class GraphSuiteResultItem(ApiModel):
 class GraphSuiteResultsResponse(ApiModel):
     context: ApiContext
     quality: QualitySummary
-    contract_version: Literal["v0.22.0"] = "v0.22.0"
+    contract_version: Literal["v0.23.0"] = "v0.23.0"
+    runtime_component_contract_version: str | None = None
     research_suite_id: UUID
     compiled_research_graph_id: UUID
     status: Literal[

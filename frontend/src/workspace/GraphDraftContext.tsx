@@ -19,12 +19,12 @@ import {
   type GraphSuiteLaunchBatchResponse,
   type GraphSuiteSubmitResponse,
 } from "../api/client";
-import { Current_RELEASE_CONTROL_QUERY_KEY } from "../release/useCurrentReleaseControl";
+import { CURRENT_RUNTIME_STATUS_QUERY_KEY } from "../runtime/useCurrentRuntimeStatus";
 
 const STORAGE_KEY = "style-rotation-current-graph-draft";
 const COMPILE_STORAGE_KEY = "style-rotation-current-last-compile";
 const REVISION_CHANNEL = "style-rotation-current-graph-revisions";
-export const DEFAULT_WORKSPACE_EPOCH = "v0.23-research-workspace-7";
+export const DEFAULT_WORKSPACE_EPOCH = "v0.23-current-runtime-1";
 
 export type GraphDerivedView = GraphDraftDerivedViewResponse;
 type StageNo = 0 | 1 | 2 | 3;
@@ -148,7 +148,7 @@ export function GraphDraftProvider({
   const current = () => queryClient.getQueryData<GraphDraftSnapshotResponse>(queryKey);
   const invalidateReleaseAdmission = (caught: unknown) => {
     if (caught instanceof ApiClientError && caught.code === "mutation_admission_blocked") {
-      void queryClient.invalidateQueries({ queryKey: Current_RELEASE_CONTROL_QUERY_KEY });
+      void queryClient.invalidateQueries({ queryKey: CURRENT_RUNTIME_STATUS_QUERY_KEY });
     }
   };
   const storeSnapshot = (snapshot: GraphDraftSnapshotResponse) => {

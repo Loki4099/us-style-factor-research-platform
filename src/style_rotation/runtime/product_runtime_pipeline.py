@@ -58,6 +58,7 @@ class ProductDefenseContract:
     observations: tuple[DefensePriceObservation, ...]
     expected_window_sessions: tuple[date, ...]
     allocation_members: tuple[DefenseAllocationMember, ...]
+    precomputed_decision: DefenseDecision | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -106,17 +107,25 @@ def calculate_product_target(
         item for item in aggregation.points if item.decision_date == decision_date
     )
     points_by_id = {item.asset_id: item for item in signal_points}
+    selectable_members = tuple(item for item in members if item.is_selectable)
+    signal_member_ids = set(points_by_id)
+    signal_members = tuple(
+        item for item in selectable_members if item.asset_id in signal_member_ids
+    )
     if (
-        len(points_by_id) != len(signal_points)
-        or set(points_by_id) != set(member_ids)
+        not signal_members
+        or len(points_by_id) != len(signal_points)
+        or not signal_member_ids.issubset(set(member_ids))
         or any(
             points_by_id[item.asset_id].asset_key != item.asset_key
             for item in members
+            if item.asset_id in points_by_id
         )
     ):
         raise V022RuntimeDataError(
             "product_signal_member_panel_mismatch",
-            "Product signal does not reproduce the exact frozen decision-session members",
+            "Product signal does not reproduce the exact selectable frozen "
+            "decision-session members",
         )
     input_known_at = max(item.known_at for item in signal_points)
     strategy_target = build_unit_risk_topk_target(
@@ -129,7 +138,7 @@ def calculate_product_target(
                 sector_key=item.sector_key,
                 previously_held=item.previously_held,
             )
-            for item in members
+            for item in signal_members
         ),
         decision_date=decision_date,
         decision_cutoff_at=decision_cutoff_at,
@@ -143,20 +152,35 @@ def calculate_product_target(
     defense_decision = (
         None
         if defense is None
-        else evaluate_defense_timing(
-            timing_variant_key=defense.timing_variant_key,
-            decision_date=decision_date,
-            decision_cutoff_at=decision_cutoff_at,
-            observations=defense.observations,
-            expected_window_sessions=defense.expected_window_sessions,
+        else (
+            defense.precomputed_decision
+            if defense.precomputed_decision is not None
+            else evaluate_defense_timing(
+                timing_variant_key=defense.timing_variant_key,
+                decision_date=decision_date,
+                decision_cutoff_at=decision_cutoff_at,
+                observations=defense.observations,
+                expected_window_sessions=defense.expected_window_sessions,
+            )
         )
     )
+    if (
+        defense is not None
+        and defense_decision is not None
+        and (
+            defense_decision.decision_date != decision_date
+            or defense_decision.decision_cutoff_at != decision_cutoff_at
+            or defense_decision.timing_variant_key != defense.timing_variant_key
+        )
+    ):
+        raise V022RuntimeContractError(
+            "product_precomputed_defense_identity_mismatch",
+            "Precomputed Product Defense does not match the exact decision identity",
+        )
     merged = merge_sleeves(
         strategy_target,
         defense_decision=defense_decision,
-        allocation_members=(
-            () if defense is None else defense.allocation_members
-        ),
+        allocation_members=(() if defense is None else defense.allocation_members),
     )
     return ProductTargetCalculation(
         aggregation.calculation_fingerprint,

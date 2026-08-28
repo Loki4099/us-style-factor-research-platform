@@ -21,6 +21,8 @@ from style_rotation.workspace.context import AssetSelectionRejected
 
 
 def test_mutation_admission_matrix_matches_cutover_contract() -> None:
+    assert decide_mutation_admission("active", "current_research").allowed is True
+    assert decide_mutation_admission("active", "current_product").allowed is True
     assert decide_mutation_admission("hidden", "v021_research").allowed is True
     assert decide_mutation_admission("shadow", "v021_research").allowed is True
     assert decide_mutation_admission("explicit_eligible", "v022_research").allowed is True
@@ -39,7 +41,7 @@ def test_mutation_admission_matrix_matches_cutover_contract() -> None:
     ):
         blocked = decide_mutation_admission("maintenance_read_only", scope)
         assert blocked.allowed is False
-        assert blocked.reason_code == "release_maintenance_read_only"
+        assert blocked.reason_code == "current_runtime_maintenance_read_only"
     assert (
         decide_mutation_admission("maintenance_read_only", "historical_export").allowed
         is True
@@ -352,7 +354,7 @@ def test_api_guard_blocks_new_write_but_preserves_exact_idempotency_replay() -> 
     assert blocked.json()["code"] == "mutation_admission_blocked"
     assert blocked.json()["details"] == {
         "scope": "v021_research",
-        "release_state": "default",
+            "runtime_mode": "default",
         "reason_code": "v021_research_creation_retired",
     }
     assert commands.save_calls == 0
@@ -453,7 +455,7 @@ def test_graph_suite_uses_v022_admission_and_replays_before_current_release_gate
     submitted = client.post("/api/v2/workspace/graph-suites", json=request)
     assert submitted.status_code == 200
     assert submitted.json()["compiled_research_graph_id"] == str(suites.graph_id)
-    assert admission.calls == ["v022_research"]
+    assert admission.calls == ["current_research"]
     assert suites.submit_calls == 1
     assert drafts.lock_calls == 1
     status = client.get(f"/api/v2/workspace/graph-suites/{suites.suite_id}")
@@ -534,7 +536,7 @@ def test_graph_compile_exact_replay_precedes_maintenance_admission() -> None:
     )
     assert blocked.status_code == 423
     assert blocked_drafts.compile_calls == 0
-    assert blocked_admission.calls == ["v022_research"]
+    assert blocked_admission.calls == ["current_research"]
 
     replay_admission = _Admission("maintenance_read_only")
     replay_drafts = _GraphDrafts(replay=True)
@@ -658,7 +660,10 @@ def test_maintenance_blocks_persistent_graph_preview_but_allows_pure_preview() -
         },
     )
     assert blocked.status_code == 423
-    assert blocked.json()["details"]["reason_code"] == "release_maintenance_read_only"
+    assert (
+        blocked.json()["details"]["reason_code"]
+        == "current_runtime_maintenance_read_only"
+    )
 
     pure = client.post("/api/v2/workspace/graph-preview", json={})
     assert pure.status_code == 200

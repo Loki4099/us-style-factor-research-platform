@@ -10,6 +10,7 @@ from typing import Any, Literal, cast
 from sqlalchemy import Engine, text
 from sqlalchemy.engine import Connection, RowMapping
 
+from style_rotation.config.current_release import current_release_manifest
 from style_rotation.core.canonical import (
     CANONICAL_SERIALIZATION_VERSION,
     sha256_hexdigest,
@@ -34,7 +35,7 @@ BACK_ADJUSTED_RESEARCH_SEMANTICS: dict[str, object] = {
     "product_warning_required": True,
 }
 RESEARCH_DATA_BUNDLE_KEY = "us_style_daily_research_bundle"
-SUITE_RUNTIME_EXECUTOR_VERSION = "v022-first-slice-runtime-41"
+SUITE_RUNTIME_EXECUTOR_VERSION = "v023-sparse-factor-candidate-runtime-42"
 
 
 @dataclass(frozen=True, slots=True)
@@ -121,6 +122,9 @@ class SuiteRuntimeCommandService:
         self._materialize_sources = materialize_sources
         self._execute_runtime = execute_runtime
         self._source_environment_fingerprint = source_environment_fingerprint
+        self._active_instance_started_at = (
+            current_release_manifest().active_instance_started_at
+        )
 
     def submit_command(self, command: SuiteRuntimeSubmitCommand) -> SuiteRuntimeSubmission:
         if not command.requested_by.strip():
@@ -687,8 +691,10 @@ class SuiteRuntimeCommandService:
                       JOIN workspace.v022_research_round research_round
                         ON research_round.research_round_id=batch_round.research_round_id
                        AND research_round.status='active'
+                     WHERE suite.created_at>=:active_instance_started_at
                     """
-                )
+                ),
+                {"active_instance_started_at": self._active_instance_started_at},
             )
             rows = (
                 connection.execute(
@@ -780,11 +786,16 @@ class SuiteRuntimeCommandService:
                           ORDER BY failure.attempt_ordinal DESC
                           LIMIT 1
                        ) planning_failure ON true
+                     WHERE suite.created_at>=:active_instance_started_at
                      ORDER BY suite.created_at DESC,suite.research_suite_id DESC
                      LIMIT :limit OFFSET :offset
                     """
                     ),
-                    {"limit": limit, "offset": offset},
+                    {
+                        "limit": limit,
+                        "offset": offset,
+                        "active_instance_started_at": self._active_instance_started_at,
+                    },
                 )
                 .mappings()
                 .all()

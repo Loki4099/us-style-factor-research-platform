@@ -39,6 +39,28 @@ def test_product_target_uses_exact_member_eligibility_and_none_defense() -> None
     assert result.merged_target.defense_budget == Decimal(0)
 
 
+def test_product_target_allows_frozen_unselectable_member_without_signal() -> None:
+    calculation, members, decision_date, cutoff = _inputs()
+    without_unselectable = AggregationCalculation(
+        calculation.family_key,
+        calculation.parameter_preset_key,
+        calculation.points[1:],
+        calculation.calculation_fingerprint,
+    )
+
+    result = calculate_product_target(
+        without_unselectable,
+        decision_date=decision_date,
+        decision_cutoff_at=cutoff,
+        members=members,
+        strategy=_strategy(),
+        defense=None,
+    )
+
+    assert len(result.strategy_target.positions) == 2
+    assert all(item.asset_key != "asset_0" for item in result.strategy_target.positions)
+
+
 def test_product_target_reuses_fixed_defense_and_merge_contract() -> None:
     calculation, members, decision_date, cutoff = _inputs()
     defense = ProductDefenseContract(
@@ -71,18 +93,39 @@ def test_product_target_reuses_fixed_defense_and_merge_contract() -> None:
     assert result.merged_target.reserve_target_weight == Decimal("0.2")
 
 
-def test_product_target_rejects_signal_panel_missing_a_frozen_member() -> None:
+def test_product_target_allows_signal_panel_missing_unavailable_selectable_member() -> None:
     calculation, members, decision_date, cutoff = _inputs()
     incomplete = AggregationCalculation(
         calculation.family_key,
         calculation.parameter_preset_key,
-        calculation.points[:-1],
+        calculation.points[1:-1],
+        calculation.calculation_fingerprint,
+    )
+
+    result = calculate_product_target(
+        incomplete,
+        decision_date=decision_date,
+        decision_cutoff_at=cutoff,
+        members=members,
+        strategy=_strategy(),
+        defense=None,
+    )
+
+    assert len(result.strategy_target.positions) == 2
+
+
+def test_product_target_rejects_signal_for_unselectable_member_only() -> None:
+    calculation, members, decision_date, cutoff = _inputs()
+    invalid = AggregationCalculation(
+        calculation.family_key,
+        calculation.parameter_preset_key,
+        calculation.points[:1],
         calculation.calculation_fingerprint,
     )
 
     with pytest.raises(V022RuntimeDataError) as error:
         calculate_product_target(
-            incomplete,
+            invalid,
             decision_date=decision_date,
             decision_cutoff_at=cutoff,
             members=members,
@@ -117,7 +160,7 @@ def _inputs() -> tuple[
             asset_key=f"asset_{ordinal}",
             is_selectable=ordinal != 0,
         )
-        for ordinal in range(5)
+        for ordinal in range(6)
     )
     points = tuple(
         AggregationOutputPoint(

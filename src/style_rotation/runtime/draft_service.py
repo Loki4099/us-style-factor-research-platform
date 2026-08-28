@@ -686,13 +686,19 @@ class GraphDraftService:
         expected_revision: int,
         actor_key: str,
         idempotency_key: uuid.UUID,
+        preserve_configuration: bool = False,
     ) -> GraphDraftResetResult:
         request = {
             "graph_draft_id": graph_draft_id,
             "expected_revision": expected_revision,
+            "preserve_configuration": preserve_configuration,
         }
         request_fingerprint = sha256_hexdigest(request)
-        event_type = "reset_current_research"
+        event_type = (
+            "restart_current_research"
+            if preserve_configuration
+            else "reset_current_research"
+        )
         with self._engine.begin() as connection:
             current = self._get(connection, graph_draft_id, lock=True)
             replay = (
@@ -799,14 +805,28 @@ class GraphDraftService:
                 text(
                     "UPDATE workspace.v022_research_round "
                     "SET status='gc_pending',closed_at=now(),"
-                    "close_reason='user_reset',reset_idempotency_key=:reset_key "
+                    "close_reason=:close_reason,reset_idempotency_key=:reset_key "
                     "WHERE research_round_id=:round AND status='active'"
                 ),
-                {"round": current_round_id, "reset_key": idempotency_key},
+                {
+                    "round": current_round_id,
+                    "reset_key": idempotency_key,
+                    "close_reason": (
+                        "experiment_rerun" if preserve_configuration else "user_reset"
+                    ),
+                },
             )
-            resolved_context = unconfigured_workspace_context()
-            intent = self._initial_intent("weekly")
-            derived = self._derive(intent, resolved_context.asset_context_document)
+            if preserve_configuration:
+                intent = current.intent
+                derived = current.derived_view
+                asset_context = current.asset_context
+                resolved_data_binding = current.resolved_data_binding
+            else:
+                resolved_context = unconfigured_workspace_context()
+                intent = self._initial_intent("weekly")
+                asset_context = resolved_context.asset_context_document
+                resolved_data_binding = resolved_context.resolved_data_binding_document
+                derived = self._derive(intent, asset_context)
             next_revision = current.revision + 1
             next_round_id = self._create_research_round(
                 connection,
@@ -822,8 +842,8 @@ class GraphDraftService:
                 release_id,
                 intent,
                 derived,
-                resolved_context.asset_context_document,
-                resolved_context.resolved_data_binding_document,
+                asset_context,
+                resolved_data_binding,
                 actor_key,
                 research_round_id=next_round_id,
             )
@@ -844,14 +864,10 @@ class GraphDraftService:
                 {
                     "release": release_id,
                     "revision": next_revision,
-                    "asset": resolved_context.asset_context_fingerprint,
-                    "binding": resolved_context.resolved_data_binding_fingerprint,
-                    "asset_document": json.dumps(
-                        resolved_context.asset_context_document, sort_keys=True
-                    ),
-                    "binding_document": json.dumps(
-                        resolved_context.resolved_data_binding_document, sort_keys=True
-                    ),
+                    "asset": sha256_hexdigest(asset_context),
+                    "binding": sha256_hexdigest(resolved_data_binding),
+                    "asset_document": json.dumps(asset_context, sort_keys=True),
+                    "binding_document": json.dumps(resolved_data_binding, sort_keys=True),
                     "draft": graph_draft_id,
                 },
             )

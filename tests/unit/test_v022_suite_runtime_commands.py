@@ -320,11 +320,11 @@ def test_public_submit_graph_uses_server_owned_runtime_identity(monkeypatch: Any
         "start": "2018-01-01",
         "end": "2025-12-31",
     }
-    assert command.executor_version == "v022-first-slice-runtime-41"
+    assert command.executor_version == "v023-sparse-factor-candidate-runtime-42"
     assert command.environment_fingerprint == sha256_hexdigest(
         {
             "contract_version": "v0.22.0",
-            "runtime": "v022-first-slice-runtime-41",
+            "runtime": "v023-sparse-factor-candidate-runtime-42",
         }
     )
     assert _public_status("ready", {"strategy_target": 1}) == "targeting"

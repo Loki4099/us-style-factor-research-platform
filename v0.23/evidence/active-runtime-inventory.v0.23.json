@@ -1,7 +1,8 @@
 {
   "schema": "v0.23.active-runtime-inventory.v1",
-  "generated_at": "2026-08-27T09:03:22.642458+00:00",
-  "source_commit": "e5de5423eabc7a4089317add44f2cd4504f4e86c",
+  "generated_at": "2026-08-27T11:06:29.770186+00:00",
+  "source_commit": "123b08dcfbc6f34cd4e32bbdfa8ed25d7d191be9",
+  "source_tree_fingerprint": "e9e7c713677fe69370b1f267fd77bb8dd7a07897c9fe1d5eff9e00aad40d17bc",
   "scope": {
     "python_root": "src/style_rotation",
     "frontend_root": "frontend/src",
@@ -12,7 +13,7 @@
       "api": {
         "module": "style_rotation.api.app",
         "source": "src/style_rotation/api/app.py",
-        "reachable_module_count": 105,
+        "reachable_module_count": 106,
         "reachable_modules": [
           "style_rotation",
           "style_rotation.aggregation.contracts",
@@ -77,6 +78,7 @@
           "style_rotation.product.v021_monitoring",
           "style_rotation.runtime.admission",
           "style_rotation.runtime.compiler_service",
+          "style_rotation.runtime.current_state",
           "style_rotation.runtime.dag",
           "style_rotation.runtime.defense_context",
           "style_rotation.runtime.draft_service",
@@ -472,7 +474,7 @@
       "cli": {
         "module": "style_rotation.cli.main",
         "source": "src/style_rotation/cli/main.py",
-        "reachable_module_count": 143,
+        "reachable_module_count": 144,
         "reachable_modules": [
           "style_rotation",
           "style_rotation.aggregation.contracts",
@@ -583,6 +585,7 @@
           "style_rotation.product.monitoring",
           "style_rotation.product.monitoring_service",
           "style_rotation.product.v021_monitoring",
+          "style_rotation.runtime.current_state",
           "style_rotation.runtime.incremental_runtime",
           "style_rotation.runtime.mutation_admission",
           "style_rotation.runtime.object_backup",
@@ -2031,7 +2034,7 @@
       {
         "method": "POST",
         "path": "/api/v2/current/experiment-results/{evidence_id}/promote-and-enroll",
-        "handler": "promote_and_enroll_v022_product",
+        "handler": "promote_and_enroll_current_product",
         "direct_call_symbols": [
           "CurrentProductPromotionResponse",
           "HTTPException",
@@ -2071,7 +2074,7 @@
       {
         "method": "GET",
         "path": "/api/v2/current/experiments",
-        "handler": "v022_experiment_identities",
+        "handler": "current_experiment_identities",
         "direct_call_symbols": [
           "CurrentExperimentIdentityCatalogResponse",
           "QualitySummary",
@@ -2081,7 +2084,7 @@
       {
         "method": "GET",
         "path": "/api/v2/current/experiments/leaderboard",
-        "handler": "v022_experiment_leaderboard",
+        "handler": "current_experiment_leaderboard",
         "direct_call_symbols": [
           "CurrentExperimentLeaderboardResponse",
           "QualitySummary",
@@ -2092,7 +2095,7 @@
       {
         "method": "GET",
         "path": "/api/v2/current/experiments/{evidence_id}",
-        "handler": "v022_experiment_identity",
+        "handler": "current_experiment_identity",
         "direct_call_symbols": [
           "CurrentExperimentIdentityDetailResponse",
           "QualitySummary",
@@ -2102,7 +2105,7 @@
       {
         "method": "POST",
         "path": "/api/v2/current/experiments/{evidence_id}/promote",
-        "handler": "promote_v022_product_candidate",
+        "handler": "promote_current_product_candidate",
         "direct_call_symbols": [
           "CurrentProductCandidateResponse",
           "HTTPException",
@@ -2115,7 +2118,7 @@
       {
         "method": "GET",
         "path": "/api/v2/current/experiments/{evidence_id}/series",
-        "handler": "v022_experiment_series",
+        "handler": "current_experiment_series",
         "direct_call_symbols": [
           "CurrentExperimentSeriesResponse",
           "QualitySummary",
@@ -2258,7 +2261,7 @@
       {
         "method": "POST",
         "path": "/api/v2/current/product-candidates/{execution_version_id}/enroll",
-        "handler": "enroll_v022_product_candidate",
+        "handler": "enroll_current_product_candidate",
         "direct_call_symbols": [
           "CurrentProductEnrollmentResponse",
           "DecisionSessionInput",
@@ -2274,7 +2277,7 @@
       {
         "method": "GET",
         "path": "/api/v2/current/products",
-        "handler": "v022_product_identities",
+        "handler": "current_product_identities",
         "direct_call_symbols": [
           "CurrentProductIdentityCatalogResponse",
           "QualitySummary",
@@ -2284,7 +2287,7 @@
       {
         "method": "GET",
         "path": "/api/v2/current/products/{enrollment_id}",
-        "handler": "v022_product_identity",
+        "handler": "current_product_identity",
         "direct_call_symbols": [
           "CurrentProductIdentityDetailResponse",
           "QualitySummary",
@@ -2294,7 +2297,7 @@
       {
         "method": "POST",
         "path": "/api/v2/current/products/{enrollment_id}/lifecycle",
-        "handler": "change_v022_product_lifecycle",
+        "handler": "change_current_product_lifecycle",
         "direct_call_symbols": [
           "CurrentProductLifecycleResponse",
           "HTTPException",
@@ -2523,18 +2526,6 @@
       },
       {
         "method": "GET",
-        "path": "/api/v2/release-control",
-        "handler": "release_control_status",
-        "direct_call_symbols": [
-          "ApiContext",
-          "CurrentReleaseControlResponse",
-          "HTTPException",
-          "QualitySummary",
-          "current_release_manifest"
-        ]
-      },
-      {
-        "method": "GET",
         "path": "/api/v2/release-gates",
         "handler": "release_gates",
         "direct_call_symbols": [
@@ -2545,6 +2536,18 @@
           "cast",
           "current_release_gates",
           "str"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v2/runtime-status",
+        "handler": "runtime_status",
+        "direct_call_symbols": [
+          "ApiContext",
+          "CurrentRuntimeStatusResponse",
+          "QualitySummary",
+          "current_release_manifest",
+          "list"
         ]
       },
       {
@@ -2837,6 +2840,7 @@
           "QualitySummary",
           "SuiteLaunchBatchRequest",
           "_context",
+          "_current_contract_payload",
           "authenticated_actor",
           "require_mutation",
           "tuple"
@@ -2850,7 +2854,8 @@
           "GraphSuiteLaunchBatchResponse",
           "HTTPException",
           "QualitySummary",
-          "_context"
+          "_context",
+          "_current_contract_payload"
         ]
       },
       {
@@ -2872,7 +2877,8 @@
           "HTTPException",
           "QualitySummary",
           "Query",
-          "_context"
+          "_context",
+          "_current_contract_payload"
         ]
       },
       {
@@ -2884,6 +2890,7 @@
           "HTTPException",
           "QualitySummary",
           "_context",
+          "_current_contract_payload",
           "authenticated_actor",
           "require_mutation"
         ]
@@ -2896,7 +2903,8 @@
           "GraphSuiteStatusResponse",
           "HTTPException",
           "QualitySummary",
-          "_context"
+          "_context",
+          "_current_contract_payload"
         ]
       },
       {
@@ -2907,7 +2915,8 @@
           "GraphSuiteResultsResponse",
           "HTTPException",
           "QualitySummary",
-          "_context"
+          "_context",
+          "_current_contract_payload"
         ]
       },
       {
@@ -3149,6 +3158,7 @@
       "style_rotation.runtime.aggregation_work_runtime",
       "style_rotation.runtime.compact_trainable_ensemble",
       "style_rotation.runtime.compiler_service",
+      "style_rotation.runtime.current_state",
       "style_rotation.runtime.dag",
       "style_rotation.runtime.defense_context",
       "style_rotation.runtime.defense_runtime",
@@ -3427,6 +3437,7 @@
         "style_rotation.persistence.session",
         "style_rotation.product.lifecycle_service",
         "style_rotation.product.recommendation",
+        "style_rotation.runtime.current_state",
         "style_rotation.runtime.draft_service",
         "style_rotation.runtime.mutation_admission",
         "style_rotation.runtime.product_candidate",
@@ -3434,7 +3445,6 @@
         "style_rotation.runtime.product_monitoring",
         "style_rotation.runtime.product_promotion",
         "style_rotation.runtime.product_runtime",
-        "style_rotation.runtime.release_control",
         "style_rotation.runtime.suite_launch_batch",
         "style_rotation.runtime.suite_runtime_commands",
         "style_rotation.runtime.suite_worker_readiness",
@@ -3463,6 +3473,7 @@
         "style_rotation.workspace.release_gates"
       ],
       "style_rotation.api.query": [
+        "style_rotation.config.current_release",
         "style_rotation.experiment.compare",
         "style_rotation.experiment.ranking",
         "style_rotation.experiment.result_payload",
@@ -4224,6 +4235,7 @@
         "style_rotation.signal.views",
         "style_rotation.workspace.publication"
       ],
+      "style_rotation.runtime.current_state": [],
       "style_rotation.runtime.dag": [
         "style_rotation.core.canonical"
       ],
@@ -4299,6 +4311,7 @@
         "style_rotation.core.canonical"
       ],
       "style_rotation.runtime.mutation_admission": [
+        "style_rotation.runtime.current_state",
         "style_rotation.runtime.release_control"
       ],
       "style_rotation.runtime.object_backup": [
@@ -4502,6 +4515,7 @@
         "style_rotation.runtime.experiment_identity"
       ],
       "style_rotation.runtime.suite_runtime_commands": [
+        "style_rotation.config.current_release",
         "style_rotation.core.canonical",
         "style_rotation.lineage.service",
         "style_rotation.runtime.retention_lock",
@@ -4750,7 +4764,81 @@
         "style_rotation.core.canonical",
         "style_rotation.lineage.service"
       ]
-    }
+    },
+    "compatibility_adapters": [
+      {
+        "module": "style_rotation.runtime.release_control",
+        "source": "src/style_rotation/runtime/release_control.py",
+        "callers": [
+          "style_rotation.cli.main",
+          "style_rotation.runtime.mutation_admission"
+        ],
+        "source_sha256": "5bd8770b95f0e3544d1864f4823ffada181514d5d5d08118598465a9c2c4466b",
+        "input_contract": "historical release rows and operator commands",
+        "output_contract": "archive/provenance status; never current mutation admission",
+        "reason": "Historical release evidence remains queryable while CurrentRuntimeState owns writes.",
+        "removal_condition": "Remove after archived release evidence has a standalone read-only reader."
+      },
+      {
+        "module": "style_rotation.experiment.v021_matrix",
+        "source": "src/style_rotation/experiment/v021_matrix.py",
+        "callers": [
+          "style_rotation.experiment.suite_submission",
+          "style_rotation.ops.v021_execution",
+          "style_rotation.product.v021_monitoring"
+        ],
+        "source_sha256": "54684d1e456b0cc9da5ea8be053d7c19fe76ce807bf97681a22cb4193f35391f",
+        "input_contract": "frozen v0.21 evaluation matrix identity",
+        "output_contract": "current Suite compatibility projection",
+        "reason": "Current Suite publication still reuses the frozen evaluation matrix component.",
+        "removal_condition": "Remove after a version-neutral matrix implementation passes fingerprint parity."
+      },
+      {
+        "module": "style_rotation.ops.v021_execution",
+        "source": "src/style_rotation/ops/v021_execution.py",
+        "callers": [
+          "style_rotation.cli.main",
+          "style_rotation.product.recommendation",
+          "style_rotation.product.v021_monitoring",
+          "style_rotation.runtime.shadow_v021_replay",
+          "style_rotation.signal.research_export"
+        ],
+        "source_sha256": "34167b473fb429f55fc3043603c04f3a49fedf5b97237da83e2a321ec1d98d77",
+        "input_contract": "frozen work and execution records",
+        "output_contract": "current worker compatibility operations",
+        "reason": "Current workers still reuse the proven fenced execution primitives.",
+        "removal_condition": "Remove after version-neutral queue/executor parity and zero live imports."
+      },
+      {
+        "module": "style_rotation.product.v021_monitoring",
+        "source": "src/style_rotation/product/v021_monitoring.py",
+        "callers": [
+          "style_rotation.cli.main",
+          "style_rotation.product.recommendation",
+          "style_rotation.runtime.shadow_v021_replay"
+        ],
+        "source_sha256": "967b2fa91a752a9e0f34da94ef0320eec122e42b1ce89f9832d8d8af58336755",
+        "input_contract": "published Product monitoring state",
+        "output_contract": "current Product recommendation compatibility view",
+        "reason": "Current Product monitoring retains the frozen recommendation calculations.",
+        "removal_condition": "Remove after current Product monitoring parity and artifact rebinding."
+      },
+      {
+        "module": "style_rotation.strategy.v021_topk",
+        "source": "src/style_rotation/strategy/v021_topk.py",
+        "callers": [
+          "style_rotation.ops.v021_execution",
+          "style_rotation.product.recommendation",
+          "style_rotation.product.v021_monitoring",
+          "style_rotation.runtime.shadow_v021_replay"
+        ],
+        "source_sha256": "c78ad5cdbec01aa6b52e48bae7f44b919295bbf0faab31c62d263cf561852c58",
+        "input_contract": "ordered scores and frozen Top-K parameters",
+        "output_contract": "deterministic portfolio targets",
+        "reason": "Current stock strategy execution reuses the frozen deterministic Top-K algorithm.",
+        "removal_condition": "Remove after version-neutral Top-K numeric and fingerprint parity."
+      }
+    ]
   },
   "frontend": {
     "entrypoint": "frontend/src/App.tsx",
@@ -4784,26 +4872,26 @@
     "api_endpoint_literals": [
       "/api/v2/artifacts",
       "/api/v2/artifacts/",
-      "/api/v2/artifacts{",
       "/api/v2/capabilities",
-      "/api/v2/capabilities{",
       "/api/v2/catalog/assets",
       "/api/v2/catalog/assets/",
       "/api/v2/catalog/assets{",
       "/api/v2/catalog/data-requirements",
       "/api/v2/compare/products",
-      "/api/v2/compare/products{",
       "/api/v2/current/asset-data-exports",
       "/api/v2/current/asset-data-exports/",
       "/api/v2/current/asset-data-exports/preview",
       "/api/v2/current/data-refresh/status",
+      "/api/v2/current/data-refresh/status{",
       "/api/v2/current/experiment-results/",
       "/api/v2/current/experiments",
       "/api/v2/current/experiments/",
       "/api/v2/current/experiments/leaderboard",
+      "/api/v2/current/experiments{",
       "/api/v2/current/factor-library",
       "/api/v2/current/factor-library/",
       "/api/v2/current/factor-library/facets",
+      "/api/v2/current/factor-library{",
       "/api/v2/current/factor-selections/closure-preview",
       "/api/v2/current/feature-packs",
       "/api/v2/current/feature-packs/compile-preview",
@@ -4813,46 +4901,43 @@
       "/api/v2/current/product-candidates/",
       "/api/v2/current/products",
       "/api/v2/current/products/",
+      "/api/v2/current/products{",
       "/api/v2/data/overview",
-      "/api/v2/data/overview{",
       "/api/v2/docs",
       "/api/v2/experiments/overview",
-      "/api/v2/experiments/overview{",
       "/api/v2/experiments/results/",
       "/api/v2/factors/overview",
-      "/api/v2/factors/overview{",
       "/api/v2/health",
       "/api/v2/health{",
       "/api/v2/models/overview",
-      "/api/v2/models/overview{",
       "/api/v2/openapi.json",
       "/api/v2/products",
       "/api/v2/products/",
       "/api/v2/products/alerts/",
       "/api/v2/rankings/products",
-      "/api/v2/rankings/products{",
-      "/api/v2/release-control",
-      "/api/v2/release-control{",
       "/api/v2/release-gates",
+      "/api/v2/runtime-status",
+      "/api/v2/runtime-status{",
       "/api/v2/session",
       "/api/v2/signals/overview",
-      "/api/v2/signals/overview{",
       "/api/v2/signals/research-export.zip",
       "/api/v2/signals/research-exports/",
       "/api/v2/strategies/overview",
-      "/api/v2/strategies/overview{",
       "/api/v2/strategies/targets/",
       "/api/v2/workspace/compile-preview",
       "/api/v2/workspace/drafts/",
       "/api/v2/workspace/graph-drafts",
       "/api/v2/workspace/graph-drafts/",
       "/api/v2/workspace/graph-drafts/by-key/",
+      "/api/v2/workspace/graph-drafts{",
       "/api/v2/workspace/graph-preview",
       "/api/v2/workspace/graph-suite-launch-batches",
       "/api/v2/workspace/graph-suite-launch-batches/",
+      "/api/v2/workspace/graph-suite-launch-batches{",
       "/api/v2/workspace/graph-suite-runtime/readiness",
       "/api/v2/workspace/graph-suites",
       "/api/v2/workspace/graph-suites/",
+      "/api/v2/workspace/graph-suites{",
       "/api/v2/workspace/options",
       "/api/v2/workspace/suites",
       "/api/v2/workspace/suites/"
@@ -4861,8 +4946,6 @@
       "frontend/src/App.tsx",
       "frontend/src/api/client.ts",
       "frontend/src/components/AppShell.tsx",
-      "frontend/src/components/CurrentIdentityPanel.tsx",
-      "frontend/src/components/DecisionExplorer.tsx",
       "frontend/src/components/QueryState.tsx",
       "frontend/src/components/ResearchText.tsx",
       "frontend/src/components/V023FactorSelectionPanel.tsx",
@@ -4879,45 +4962,33 @@
       "frontend/src/pages/GraphWorkspacePage.tsx",
       "frontend/src/pages/PlannedPage.tsx",
       "frontend/src/pages/RunsPage.tsx",
-      "frontend/src/release/useCurrentReleaseControl.ts",
+      "frontend/src/runtime/useCurrentRuntimeStatus.ts",
       "frontend/src/workspace/GraphDraftContext.tsx",
       "frontend/src/workspace/GraphWorkspaceRoute.tsx"
     ],
     "unreachable_candidates": [
       "frontend/src/api/schema.generated.ts",
+      "frontend/src/components/DecisionExplorer.tsx",
       "frontend/src/components/ProductRanking.tsx",
       "frontend/src/main.tsx",
-      "frontend/src/pages/AssetsPage.tsx",
-      "frontend/src/pages/ComparePage.tsx",
-      "frontend/src/pages/DashboardPage.tsx",
-      "frontend/src/pages/DataPage.tsx",
-      "frontend/src/pages/FactorsPage.tsx",
-      "frontend/src/pages/ModelsPage.tsx",
-      "frontend/src/pages/ProductsPage.tsx",
-      "frontend/src/pages/SignalsPage.tsx",
-      "frontend/src/pages/StrategiesPage.tsx",
-      "frontend/src/pages/WorkspacePage.tsx",
       "frontend/src/researchCatalogText.ts",
       "frontend/src/test/ApiClient.test.ts",
       "frontend/src/test/App.test.tsx",
-      "frontend/src/test/CurrentIdentityPanel.test.tsx",
       "frontend/src/test/CurrentProductsPage.test.tsx",
       "frontend/src/test/ExperimentResultPage.test.tsx",
       "frontend/src/test/ExperimentsPage.test.tsx",
       "frontend/src/test/GraphWorkspacePage.test.tsx",
-      "frontend/src/test/SignalsPage.test.tsx",
       "frontend/src/test/V023FactorSelectionPanel.test.tsx",
       "frontend/src/test/V023SignalViewPanel.test.tsx",
       "frontend/src/test/WorkbenchPages.test.tsx",
       "frontend/src/test/setup.ts",
-      "frontend/src/vite-env.d.ts",
-      "frontend/src/workspace/WorkspaceSelectionContext.tsx"
+      "frontend/src/vite-env.d.ts"
     ]
   },
   "artifact_filesystem": {
     "root": "artifacts",
-    "files": 8730,
-    "bytes": 16182562600,
+    "files": 8757,
+    "bytes": 16184766587,
     "children": [
       {
         "root": "backups",
@@ -4931,8 +5002,8 @@
       },
       {
         "root": "v022_payloads",
-        "files": 8432,
-        "bytes": 1141655020
+        "files": 8459,
+        "bytes": 1143859007
       },
       {
         "root": "cell_result_payloads",

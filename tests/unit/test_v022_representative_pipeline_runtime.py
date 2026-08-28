@@ -498,9 +498,10 @@ def test_snapshot_proof_prefers_exact_source_subject_identity() -> None:
     assert resolved == {security_id: (artifact_id, observed_at, observed_at)}
 
 
-def test_product_market_inputs_preserve_but_do_not_execute_uniform_exclusions() -> None:
+def test_product_market_inputs_execute_only_selectable_members() -> None:
     executable_security = uuid.uuid4()
     excluded_security = uuid.uuid4()
+    unready_security = uuid.uuid4()
     executable_asset = uuid.uuid4()
 
     assets = _product_executable_assets(
@@ -510,12 +511,21 @@ def test_product_market_inputs_preserve_but_do_not_execute_uniform_exclusions() 
                 "legacy_asset_id": executable_asset,
                 "asset_key": "aapl",
                 "is_uniformly_excluded": False,
+                "is_selectable": True,
             },
             {
                 "security_id": excluded_security,
                 "legacy_asset_id": uuid.uuid4(),
                 "asset_key": "fdxf",
                 "is_uniformly_excluded": True,
+                "is_selectable": False,
+            },
+            {
+                "security_id": unready_security,
+                "legacy_asset_id": uuid.uuid4(),
+                "asset_key": "hubb",
+                "is_uniformly_excluded": False,
+                "is_selectable": False,
             },
         )
     )

@@ -4,8 +4,9 @@
   "system_version": "0.23.0",
   "display_version": "v0.23",
   "api_contract_version": "v2",
-  "workspace_compatibility_epoch": "v0.23-research-workspace-7",
-  "database_baseline_identity": "alembic-20260827-168-current-intent",
+  "workspace_compatibility_epoch": "v0.23-current-runtime-1",
+  "active_instance_started_at": "2026-08-27T10:00:00Z",
+  "database_baseline_identity": "alembic-20260828-176-input-overlay-count",
   "runtime_catalog": {
     "catalog_version": "0.22.21",
     "manifest_path": "v0.23/catalogs/current/releases/catalog_release.current-v0.23.0.json",

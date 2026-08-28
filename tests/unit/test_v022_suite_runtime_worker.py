@@ -159,7 +159,7 @@ def test_worker_excludes_persisted_planning_failures_before_advisory_lock() -> N
 
 def test_processing_identity_is_independent_from_the_trainable_runtime_fix() -> None:
     assert PROCESSING_RUNTIME_EXECUTOR_VERSION == "v022-first-slice-runtime-24"
-    assert SUITE_RUNTIME_EXECUTOR_VERSION == "v022-first-slice-runtime-41"
+    assert SUITE_RUNTIME_EXECUTOR_VERSION == "v023-sparse-factor-candidate-runtime-42"
     assert (
         PROCESSING_RUNTIME_ENVIRONMENT_FINGERPRINT
         == "4e9ba5ad25cd2e06d2290dc7354bdc4197d81fd55c8b4f738226993d5a9725e8"

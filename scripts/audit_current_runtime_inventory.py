@@ -32,6 +32,51 @@ TABLE_PATTERN = re.compile(
 API_PATH_PATTERN = re.compile(r"/api/v2/[A-Za-z0-9_{}:/.-]+")
 ARTIFACT_TOKEN_PATTERN = re.compile(r"[A-Z][A-Z0-9_]*(?:ARTIFACT|PAYLOAD)[A-Z0-9_]*")
 
+COMPATIBILITY_ADAPTERS = {
+    "style_rotation.runtime.release_control": {
+        "input_contract": "historical release rows and operator commands",
+        "output_contract": "archive/provenance status; never current mutation admission",
+        "reason": (
+            "Historical release evidence remains queryable while CurrentRuntimeState owns writes."
+        ),
+        "removal_condition": (
+            "Remove after archived release evidence has a standalone read-only reader."
+        ),
+    },
+    "style_rotation.experiment.v021_matrix": {
+        "input_contract": "frozen v0.21 evaluation matrix identity",
+        "output_contract": "current Suite compatibility projection",
+        "reason": "Current Suite publication still reuses the frozen evaluation matrix component.",
+        "removal_condition": (
+            "Remove after a version-neutral matrix implementation passes fingerprint parity."
+        ),
+    },
+    "style_rotation.ops.v021_execution": {
+        "input_contract": "frozen work and execution records",
+        "output_contract": "current worker compatibility operations",
+        "reason": "Current workers still reuse the proven fenced execution primitives.",
+        "removal_condition": (
+            "Remove after version-neutral queue/executor parity and zero live imports."
+        ),
+    },
+    "style_rotation.product.v021_monitoring": {
+        "input_contract": "published Product monitoring state",
+        "output_contract": "current Product recommendation compatibility view",
+        "reason": "Current Product monitoring retains the frozen recommendation calculations.",
+        "removal_condition": (
+            "Remove after current Product monitoring parity and artifact rebinding."
+        ),
+    },
+    "style_rotation.strategy.v021_topk": {
+        "input_contract": "ordered scores and frozen Top-K parameters",
+        "output_contract": "deterministic portfolio targets",
+        "reason": (
+            "Current stock strategy execution reuses the frozen deterministic Top-K algorithm."
+        ),
+        "removal_condition": "Remove after version-neutral Top-K numeric and fingerprint parity.",
+    },
+}
+
 
 def _module_name(path: Path) -> str:
     relative = path.relative_to(ROOT / "src").with_suffix("")
@@ -217,6 +262,47 @@ def _artifact_inventory() -> dict[str, object]:
     }
 
 
+def _source_tree_fingerprint() -> str:
+    roots = (PYTHON_ROOT, FRONTEND_ROOT)
+    paths = sorted(
+        path
+        for root in roots
+        for path in root.rglob("*")
+        if path.is_file() and path.suffix in {".py", ".ts", ".tsx", ".json"}
+    )
+    digest = hashlib.sha256()
+    for path in paths:
+        digest.update(str(path.relative_to(ROOT)).replace("\\", "/").encode("utf-8"))
+        digest.update(b"\0")
+        digest.update(path.read_bytes())
+        digest.update(b"\0")
+    return digest.hexdigest()
+
+
+def _compatibility_inventory(
+    *,
+    reachable: set[str],
+    modules: dict[str, Path],
+    edges: dict[str, set[str]],
+) -> list[dict[str, object]]:
+    adapters: list[dict[str, object]] = []
+    for module, policy in COMPATIBILITY_ADAPTERS.items():
+        if module not in reachable:
+            continue
+        path = modules[module]
+        callers = sorted(caller for caller, targets in edges.items() if module in targets)
+        adapters.append(
+            {
+                "module": module,
+                "source": str(path.relative_to(ROOT)).replace("\\", "/"),
+                "callers": callers,
+                "source_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+                **policy,
+            }
+        )
+    return adapters
+
+
 def _build_inventory() -> dict[str, object]:
     modules = _python_modules()
     known = set(modules)
@@ -257,6 +343,7 @@ def _build_inventory() -> dict[str, object]:
         "schema": "v0.23.active-runtime-inventory.v1",
         "generated_at": datetime.now(UTC).isoformat(),
         "source_commit": _git_head(),
+        "source_tree_fingerprint": _source_tree_fingerprint(),
         "scope": {
             "python_root": "src/style_rotation",
             "frontend_root": "frontend/src",
@@ -270,6 +357,11 @@ def _build_inventory() -> dict[str, object]:
             "reachable_modules": sorted(all_reachable),
             "unreachable_candidates": sorted(known - all_reachable),
             "import_edges": {module: sorted(edges[module]) for module in sorted(all_reachable)},
+            "compatibility_adapters": _compatibility_inventory(
+                reachable=all_reachable,
+                modules=modules,
+                edges=edges,
+            ),
         },
         "frontend": _frontend_inventory(),
         "artifact_filesystem": _artifact_inventory(),

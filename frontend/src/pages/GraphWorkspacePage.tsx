@@ -876,7 +876,7 @@ function candidateGroup(item: AssetCatalogItem): CandidateGroup | null {
 }
 
 function isCurrentCandidate(item: AssetCatalogItem): boolean {
-  return Boolean(candidateGroup(item) && item.v022_candidate_selectable);
+  return Boolean(candidateGroup(item) && item.research_candidate_selectable);
 }
 
 function graphPageCopy(view: GraphWorkspaceView, chinese: boolean) {

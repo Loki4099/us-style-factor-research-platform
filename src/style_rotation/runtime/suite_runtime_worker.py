@@ -15,6 +15,9 @@ from sqlalchemy.engine import Connection
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.data.forward_return_calculator import ForwardReturnCalculationError
 from style_rotation.experiment.diagnostics.jobs import ProcessingDiagnosticJobService
+from style_rotation.experiment.result_interval_publication import (
+    ResultIntervalDiagnosticPublicationService,
+)
 from style_rotation.factor.graph_materialization import (
     materialize_graph_factor_selection,
 )
@@ -107,6 +110,7 @@ class SuiteRuntimeWorker:
             portfolio_input_loader=RepresentativePortfolioMarketInputLoader(engine),
         )
         self._evidence = SuiteResultEvidenceService(engine)
+        self._interval_diagnostics = ResultIntervalDiagnosticPublicationService(engine)
         self._ranking = RankingCohortService(engine)
         self._element_diagnostics = SuiteElementDiagnosticService(engine, object_root=object_root)
         self._processing_diagnostics = ProcessingDiagnosticJobService(engine)
@@ -426,6 +430,20 @@ class SuiteRuntimeWorker:
         ) as span:
             evidence = self._evidence.publish(suite_id)
             span.record(publication_count=len(evidence.publications))
+        # Interval diagnostics are immutable derived evidence. A sidecar failure
+        # cannot rewrite or invalidate the already accepted Result Evidence.
+        with suppress(Exception), self._telemetry.span(
+            RuntimeTelemetryIdentity(
+                worker_key=self._worker_key,
+                stage="result_interval_diagnostics",
+                research_suite_id=suite_id,
+            )
+        ) as span:
+            publications = tuple(
+                self._interval_diagnostics.publish(item.result_evidence_snapshot_id)
+                for item in evidence.publications
+            )
+            span.record(interval_diagnostic_count=len(publications))
         with self._telemetry.span(
             RuntimeTelemetryIdentity(
                 worker_key=self._worker_key,
@@ -753,6 +771,13 @@ def _lock_next_suite(
                               ON member.result_evidence_snapshot_id=
                                  evidence.result_evidence_snapshot_id
                            WHERE evidence.result_artifact_id=result.artifact_id
+                        ) OR NOT EXISTS (
+                          SELECT 1
+                            FROM experiment.v022_result_evidence_snapshot evidence
+                            JOIN experiment.v023_result_interval_diagnostic diagnostic
+                              ON diagnostic.result_evidence_snapshot_id=
+                                 evidence.result_evidence_snapshot_id
+                           WHERE evidence.result_artifact_id=result.artifact_id
                         ) OR (
                           plan.v023_signal_materialization_artifact_id IS NULL
                           AND plan.v023_factor_materialization_artifact_id IS NULL
@@ -825,6 +850,13 @@ def _latest_active_run(connection: Connection, research_suite_id: uuid.UUID) -> 
                               FROM experiment.v022_result_evidence_snapshot evidence
                               JOIN experiment.v022_ranking_cohort_member member
                                 ON member.result_evidence_snapshot_id=
+                                   evidence.result_evidence_snapshot_id
+                             WHERE evidence.result_artifact_id=result.artifact_id
+                          ) OR NOT EXISTS (
+                            SELECT 1
+                              FROM experiment.v022_result_evidence_snapshot evidence
+                              JOIN experiment.v023_result_interval_diagnostic diagnostic
+                                ON diagnostic.result_evidence_snapshot_id=
                                    evidence.result_evidence_snapshot_id
                              WHERE evidence.result_artifact_id=result.artifact_id
                           ) OR (

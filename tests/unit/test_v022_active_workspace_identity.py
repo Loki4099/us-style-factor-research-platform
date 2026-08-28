@@ -7,7 +7,7 @@ from typing import Any, cast
 
 import pytest
 
-from style_rotation.api.query import _v022_candidate_dataset_members
+from style_rotation.api.query import _current_candidate_dataset_members
 from style_rotation.workspace import context as workspace_context_module
 from style_rotation.workspace.context import (
     ActiveV022WorkspaceIdentity,
@@ -121,7 +121,7 @@ def test_candidate_members_use_only_exact_active_dataset_ids() -> None:
         ]
     )
 
-    members = _v022_candidate_dataset_members(cast(Any, connection), identity)
+    members = _current_candidate_dataset_members(cast(Any, connection), identity)
 
     assert members == {security_id: (identity.risk_dataset_key, 1)}
     assert connection.parameters["risk_dataset"] == identity.risk_dataset_publication_id

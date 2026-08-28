@@ -120,6 +120,28 @@ def test_runtime_readiness_api_uses_the_injected_heartbeat(tmp_path) -> None:
     )
 
 
+def test_current_product_runtime_readiness_is_independent_from_suite_worker(
+    tmp_path: Path,
+) -> None:
+    suite = LocalSuiteWorkerHeartbeat(tmp_path / "suite-worker.json")
+    product = LocalSuiteWorkerHeartbeat(tmp_path / "product-worker.json")
+    suite.write(worker_key="suite-worker", state="ready")
+    product.write(worker_key="current-product-worker-local", state="working")
+    client = TestClient(
+        create_app(  # type: ignore[arg-type]
+            _Reader(),
+            suite_worker_heartbeat=suite,
+            product_worker_heartbeat=product,
+        )
+    )
+
+    response = client.get("/api/v2/current/products/runtime/readiness")
+
+    assert response.status_code == 200
+    assert response.json()["ready"] is True
+    assert response.json()["worker_key"] == "current-product-worker-local"
+
+
 def test_suite_worker_records_a_safe_error_summary(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,

@@ -96,7 +96,7 @@
         "defense_exposure": 0.5
       },
       "version_number": 2,
-      "implementation_key": "style_rotation.runtime.defense_package.rsp_spy63_p00_v2",
+      "implementation_key": "style_rotation.v022.defense_package.rsp_spy63_p00_v2",
       "input_policy": {
         "market_timing_signal_required": true,
         "known_at_required": true,

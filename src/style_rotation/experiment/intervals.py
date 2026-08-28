@@ -10,6 +10,7 @@ from style_rotation.metrics.types import SeriesPoint
 IntervalTemplateKey = Literal[
     "full_history",
     "trailing_10_years",
+    "trailing_4_years",
     "trailing_5_years",
     "trailing_3_years",
     "trailing_1_year",
@@ -72,6 +73,7 @@ def resolve_interval(
         else:
             years = {
                 "trailing_10_years": 10,
+                "trailing_4_years": 4,
                 "trailing_5_years": 5,
                 "trailing_3_years": 3,
                 "trailing_1_year": 1,

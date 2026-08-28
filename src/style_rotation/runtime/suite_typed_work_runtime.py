@@ -291,7 +291,7 @@ class RepresentativePortfolioMarketInputLoader:
                     text(
                         """
                     SELECT asset_id,session_date,open_adj,close_adj
-                      FROM data.daily_bar
+                      FROM data.v023_resolved_daily_bar
                      WHERE dataset_publication_id=:dataset AND
                            asset_id IN :asset_ids AND
                            session_date BETWEEN :start AND :end
@@ -313,7 +313,7 @@ class RepresentativePortfolioMarketInputLoader:
                     text(
                         """
                     SELECT asset_id,session_date,open_adj,close_adj
-                      FROM data.daily_bar
+                      FROM data.v023_resolved_daily_bar
                      WHERE dataset_publication_id=:dataset AND asset_id=:asset AND
                            session_date BETWEEN :start AND :end
                      ORDER BY session_date
@@ -1239,7 +1239,7 @@ def load_ma200_defense_timing_windows(
                     """
                     SELECT session.session_date,session.close_at_utc,bar.close_adj
                       FROM catalog.calendar_session session
-                      LEFT JOIN data.daily_bar bar
+                      LEFT JOIN data.v023_resolved_daily_bar bar
                         ON bar.dataset_publication_id=:dataset
                        AND bar.asset_id=:asset
                        AND bar.session_date=session.session_date
@@ -1330,11 +1330,11 @@ def load_p00_weekly_scores(
                     SELECT session.session_date,session.close_at_utc,
                            rsp.close_adj AS rsp_close,spy.close_adj AS spy_close
                       FROM catalog.calendar_session session
-                      LEFT JOIN data.daily_bar rsp
+                      LEFT JOIN data.v023_resolved_daily_bar rsp
                         ON rsp.dataset_publication_id=:dataset
                        AND rsp.asset_id=:rsp_asset
                        AND rsp.session_date=session.session_date
-                      LEFT JOIN data.daily_bar spy
+                      LEFT JOIN data.v023_resolved_daily_bar spy
                         ON spy.dataset_publication_id=:dataset
                        AND spy.asset_id=:spy_asset
                        AND spy.session_date=session.session_date
@@ -1354,6 +1354,56 @@ def load_p00_weekly_scores(
             .mappings()
             .all()
         )
+    return _p00_weekly_scores_from_rows(rows)
+
+
+def load_p00_weekly_scores_from_dataset(
+    engine: Engine,
+    *,
+    dataset_publication_id: uuid.UUID,
+    calendar_version_id: uuid.UUID,
+    rsp_asset_id: uuid.UUID,
+    spy_asset_id: uuid.UUID,
+    evaluation_end: date,
+) -> tuple[P00WeeklyScore, ...]:
+    """Use the shared P00 calculation with an explicitly pinned current Dataset."""
+
+    with engine.connect() as connection:
+        rows = tuple(
+            connection.execute(
+                text(
+                    """
+                    SELECT session.session_date,session.close_at_utc,
+                           rsp.close_adj AS rsp_close,spy.close_adj AS spy_close
+                      FROM catalog.calendar_session session
+                      LEFT JOIN data.v023_resolved_daily_bar rsp
+                        ON rsp.dataset_publication_id=:dataset
+                       AND rsp.asset_id=:rsp_asset
+                       AND rsp.session_date=session.session_date
+                      LEFT JOIN data.v023_resolved_daily_bar spy
+                        ON spy.dataset_publication_id=:dataset
+                       AND spy.asset_id=:spy_asset
+                       AND spy.session_date=session.session_date
+                     WHERE session.calendar_version_id=:calendar
+                       AND session.session_date<=:evaluation_end
+                     ORDER BY session.session_date
+                    """
+                ),
+                {
+                    "dataset": dataset_publication_id,
+                    "calendar": calendar_version_id,
+                    "rsp_asset": rsp_asset_id,
+                    "spy_asset": spy_asset_id,
+                    "evaluation_end": evaluation_end,
+                },
+            ).mappings()
+        )
+    return _p00_weekly_scores_from_rows(rows)
+
+
+def _p00_weekly_scores_from_rows(
+    rows: Sequence[RowMapping],
+) -> tuple[P00WeeklyScore, ...]:
     common_rows = tuple(
         item
         for item in rows
@@ -1381,8 +1431,12 @@ def load_p00_weekly_scores(
                 continue
             prior = row_by_session[sessions[index - 63]]
             current = row_by_session[signal_date]
-            current_ratio = Decimal(current["rsp_close"]) / Decimal(current["spy_close"])
-            prior_ratio = Decimal(prior["rsp_close"]) / Decimal(prior["spy_close"])
+            current_ratio = Decimal(cast(Any, current["rsp_close"])) / Decimal(
+                cast(Any, current["spy_close"])
+            )
+            prior_ratio = Decimal(cast(Any, prior["rsp_close"])) / Decimal(
+                cast(Any, prior["spy_close"])
+            )
             risk_score = -(current_ratio.ln() - prior_ratio.ln())
             known_at = cast(datetime, current["close_at_utc"])
             if known_at.utcoffset() is None:

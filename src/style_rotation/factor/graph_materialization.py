@@ -53,6 +53,7 @@ def materialize_graph_factor_selection(
     evaluation_start: date,
     evaluation_end: date,
     evaluation_cohort_version_id: uuid.UUID | None = None,
+    product_input_snapshot_id: uuid.UUID | None = None,
 ) -> GraphFactorMaterialization | None:
     """Materialize a frozen v0.23 selection without mixing its source axes.
 
@@ -62,27 +63,24 @@ def materialize_graph_factor_selection(
     Suite.  No cross-session fill is performed.
     """
 
-    resolved = _load_graph_materialization_input(engine, compiled_research_graph_id)
+    resolved = _load_graph_materialization_input(
+        engine,
+        compiled_research_graph_id,
+        product_input_snapshot_id=product_input_snapshot_id,
+    )
     if resolved is None:
         return None
     selection, signal_views, dataset_publication_id, security_asset_pairs = resolved
     asset_ids = tuple(item[1] for item in security_asset_pairs)
-    definitions = {
-        item.definition_id: item
-        for item in build_factor_library_manifest().definitions
-    }
+    definitions = {item.definition_id: item for item in build_factor_library_manifest().definitions}
     context_ids = tuple(
-        key
-        for key in selection.ordered_definition_ids
-        if definitions[key].namespace == "context"
+        key for key in selection.ordered_definition_ids if definitions[key].namespace == "context"
     )
     asset_definition_ids = tuple(
         key for key in selection.ordered_definition_ids if key not in set(context_ids)
     )
     if not asset_definition_ids:
-        raise ValueError(
-            "v023_asset_factor_required: Context cannot be the sole model input"
-        )
+        raise ValueError("v023_asset_factor_required: Context cannot be the sole model input")
     request = FactorMaterializationRequest(
         dataset_publication_id=dataset_publication_id,
         asset_ids=asset_ids,
@@ -152,8 +150,7 @@ def materialize_graph_factor_selection(
             ordered_definition_ids=selection.ordered_definition_ids,
             signal_views=signal_views,
             security_id_by_asset_id={
-                asset_id: security_id
-                for security_id, asset_id in security_asset_pairs
+                asset_id: security_id for security_id, asset_id in security_asset_pairs
             },
         )
         signal_artifact_id = publish_graph_signal_materialization(
@@ -183,9 +180,7 @@ def resolve_context_bindings(
     evaluation_start: date,
     evaluation_end: date,
 ) -> ContextMaterializationBindings:
-    definitions = {
-        item.definition_id: item for item in build_factor_library_manifest().definitions
-    }
+    definitions = {item.definition_id: item for item in build_factor_library_manifest().definitions}
     field_keys = {
         str(node.params["field_key"])
         for definition_id in definition_ids
@@ -236,31 +231,36 @@ def resolve_context_bindings(
                 if semantic_field == "volume_provider_split_normalized"
                 else semantic_field
             )
-            row = connection.execute(
-                text(
-                    f"SELECT bar.dataset_publication_id,bar.asset_id FROM data.daily_bar bar "
-                    "JOIN data.dataset_publication publication ON "
-                    "publication.dataset_publication_id=bar.dataset_publication_id "
-                    "JOIN lineage.artifact artifact ON "
-                    "artifact.artifact_id=publication.artifact_id "
-                    "JOIN catalog.security security ON security.legacy_asset_id=bar.asset_id "
-                    "WHERE EXISTS (SELECT 1 FROM catalog.security_profile profile "
-                    "WHERE profile.security_id=security.security_id AND "
-                    "upper(profile.symbol) IN (:symbol,:caret_symbol)) "
-                    f"AND bar.{source_field} IS NOT NULL "
-                    "AND bar.session_date BETWEEN :start AND :end "
-                    "AND artifact.status='published' GROUP BY "
-                    "bar.dataset_publication_id,bar.asset_id "
-                    "ORDER BY (bar.dataset_publication_id=:preferred) DESC,count(*) DESC LIMIT 1"
-                ),
-                {
-                    "symbol": symbol.upper(),
-                    "caret_symbol": f"^{symbol.upper()}",
-                    "start": evaluation_start,
-                    "end": evaluation_end,
-                    "preferred": dataset_publication_id,
-                },
-            ).mappings().one_or_none()
+            row = (
+                connection.execute(
+                    text(
+                        f"SELECT bar.dataset_publication_id,bar.asset_id FROM data.daily_bar bar "
+                        "JOIN data.dataset_publication publication ON "
+                        "publication.dataset_publication_id=bar.dataset_publication_id "
+                        "JOIN lineage.artifact artifact ON "
+                        "artifact.artifact_id=publication.artifact_id "
+                        "JOIN catalog.security security ON security.legacy_asset_id=bar.asset_id "
+                        "WHERE EXISTS (SELECT 1 FROM catalog.security_profile profile "
+                        "WHERE profile.security_id=security.security_id AND "
+                        "upper(profile.symbol) IN (:symbol,:caret_symbol)) "
+                        f"AND bar.{source_field} IS NOT NULL "
+                        "AND bar.session_date BETWEEN :start AND :end "
+                        "AND artifact.status='published' GROUP BY "
+                        "bar.dataset_publication_id,bar.asset_id "
+                        "ORDER BY (bar.dataset_publication_id=:preferred) DESC,"
+                        "count(*) DESC LIMIT 1"
+                    ),
+                    {
+                        "symbol": symbol.upper(),
+                        "caret_symbol": f"^{symbol.upper()}",
+                        "start": evaluation_start,
+                        "end": evaluation_end,
+                        "preferred": dataset_publication_id,
+                    },
+                )
+                .mappings()
+                .one_or_none()
+            )
             if row is None:
                 raise ValueError(f"v023_context_market_binding_missing:{input_key}")
             market_bindings.append(
@@ -274,20 +274,29 @@ def resolve_context_bindings(
         rate_bindings: list[ContextRateBinding] = []
         for input_key in rate_keys:
             series_key = input_key.removeprefix("FRED.")
-            row = connection.execute(
-                text(
-                    "SELECT observation.dataset_publication_id FROM data.rate_observation "
-                    "observation JOIN data.dataset_publication publication ON "
-                    "publication.dataset_publication_id=observation.dataset_publication_id "
-                    "JOIN lineage.artifact artifact ON "
-                    "artifact.artifact_id=publication.artifact_id "
-                    "WHERE upper(observation.series_key)=:series AND "
-                    "observation.observation_date BETWEEN :start AND :end "
-                    "AND artifact.status='published' GROUP BY observation.dataset_publication_id "
-                    "ORDER BY count(*) DESC LIMIT 1"
-                ),
-                {"series": series_key.upper(), "start": evaluation_start, "end": evaluation_end},
-            ).mappings().one_or_none()
+            row = (
+                connection.execute(
+                    text(
+                        "SELECT observation.dataset_publication_id FROM data.rate_observation "
+                        "observation JOIN data.dataset_publication publication ON "
+                        "publication.dataset_publication_id=observation.dataset_publication_id "
+                        "JOIN lineage.artifact artifact ON "
+                        "artifact.artifact_id=publication.artifact_id "
+                        "WHERE upper(observation.series_key)=:series AND "
+                        "observation.observation_date BETWEEN :start AND :end "
+                        "AND artifact.status='published' GROUP BY "
+                        "observation.dataset_publication_id "
+                        "ORDER BY count(*) DESC LIMIT 1"
+                    ),
+                    {
+                        "series": series_key.upper(),
+                        "start": evaluation_start,
+                        "end": evaluation_end,
+                    },
+                )
+                .mappings()
+                .one_or_none()
+            )
             if row is None:
                 raise ValueError(f"v023_context_rate_binding_missing:{input_key}")
             rate_bindings.append(
@@ -315,13 +324,9 @@ def _combine_axis_materializations(
 ) -> FactorMaterializationResult:
     effective_start = max(asset_result.effective_start, context_result.effective_start)
     evaluation_end = min(asset_result.evaluation_end, context_result.evaluation_end)
-    definitions = {
-        item.definition_id: item for item in build_factor_library_manifest().definitions
-    }
+    definitions = {item.definition_id: item for item in build_factor_library_manifest().definitions}
     asset_manifest = json.loads(asset_result.manifest_path.read_text(encoding="utf-8"))
-    context_manifest = json.loads(
-        context_result.manifest_path.read_text(encoding="utf-8")
-    )
+    context_manifest = json.loads(context_result.manifest_path.read_text(encoding="utf-8"))
     cache_document = {
         "schema_version": "v0.23.factor_materialization.v1",
         "dataset_publication_id": asset_manifest["dataset_publication_id"],
@@ -329,8 +334,7 @@ def _combine_axis_materializations(
         "asset_type": selection.asset_type,
         "definition_ids": selection.ordered_definition_ids,
         "expression_fingerprints": tuple(
-            definitions[key].expression_fingerprint
-            for key in selection.ordered_definition_ids
+            definitions[key].expression_fingerprint for key in selection.ordered_definition_ids
         ),
         "evaluation_start": asset_manifest["evaluation_start"],
         "evaluation_end": evaluation_end.isoformat(),
@@ -393,8 +397,7 @@ def _combine_axis_materializations(
             "evaluation_stats": None,
         }
         (temporary / "manifest.json").write_text(
-            json.dumps(manifest, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-            + "\n",
+            json.dumps(manifest, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n",
             encoding="utf-8",
         )
         if target.exists():
@@ -480,8 +483,7 @@ def _bind_graph_factor_materialization(
     requested_start = date.fromisoformat(str(manifest["evaluation_start"]))
     binding_id = uuid.uuid5(
         uuid.NAMESPACE_URL,
-        f"bird:v0.23:graph-factor-materialization:{compiled_research_graph_id}:"
-        f"{result.cache_key}",
+        f"bird:v0.23:graph-factor-materialization:{compiled_research_graph_id}:{result.cache_key}",
     )
     expected = {
         "factor_materialization_artifact_id": factor_materialization_artifact_id,
@@ -535,17 +537,23 @@ def _bind_graph_factor_materialization(
 def _load_graph_materialization_input(
     engine: Engine,
     compiled_research_graph_id: uuid.UUID,
-) -> tuple[
-    CompiledFeaturePackSelection,
-    tuple[CompiledSignalView, ...],
-    uuid.UUID,
-    tuple[tuple[uuid.UUID, uuid.UUID], ...],
-] | None:
+    *,
+    product_input_snapshot_id: uuid.UUID | None = None,
+) -> (
+    tuple[
+        CompiledFeaturePackSelection,
+        tuple[CompiledSignalView, ...],
+        uuid.UUID,
+        tuple[tuple[uuid.UUID, uuid.UUID], ...],
+    ]
+    | None
+):
     with engine.connect() as connection:
-        row = (
-            connection.execute(
-                text(
-                    """
+        if product_input_snapshot_id is None:
+            row = (
+                connection.execute(
+                    text(
+                        """
                 SELECT graph.normalized_graph,graph_artifact.status AS graph_status,
                        context_artifact.status AS context_status,
                        input.dataset_publication_id,dataset_artifact.status AS dataset_status,
@@ -566,13 +574,51 @@ def _load_graph_materialization_input(
                   JOIN lineage.artifact dataset_artifact
                     ON dataset_artifact.artifact_id=dataset.artifact_id
                  WHERE graph.compiled_research_graph_id=:graph
-                """
-                ),
-                {"graph": compiled_research_graph_id},
+                        """
+                    ),
+                    {"graph": compiled_research_graph_id},
+                )
+                .mappings()
+                .one_or_none()
             )
-            .mappings()
-            .one_or_none()
-        )
+        else:
+            row = (
+                connection.execute(
+                    text(
+                        """
+                SELECT graph.normalized_graph,graph_artifact.status AS graph_status,
+                       input_artifact.status AS context_status,
+                       input.dataset_publication_id,
+                       dataset_artifact.status AS dataset_status,
+                       array_agg(member.security_id ORDER BY member.ordinal) AS security_ids
+                  FROM workspace.compiled_research_graph graph
+                  JOIN lineage.artifact graph_artifact
+                    ON graph_artifact.artifact_id=graph.artifact_id
+                  JOIN product.v022_product_input_snapshot input
+                    ON input.product_input_snapshot_id=:product_input
+                  JOIN lineage.artifact input_artifact
+                    ON input_artifact.artifact_id=input.artifact_id
+                  JOIN data.dataset_publication dataset
+                    ON dataset.dataset_publication_id=input.dataset_publication_id
+                  JOIN lineage.artifact dataset_artifact
+                    ON dataset_artifact.artifact_id=dataset.artifact_id
+                  JOIN product.v022_product_input_member member
+                    ON member.product_input_snapshot_id=input.product_input_snapshot_id
+                   AND member.is_selectable
+                 WHERE graph.compiled_research_graph_id=:graph
+                 GROUP BY graph.normalized_graph,graph_artifact.status,
+                          input_artifact.status,input.dataset_publication_id,
+                          dataset_artifact.status
+                        """
+                    ),
+                    {
+                        "graph": compiled_research_graph_id,
+                        "product_input": product_input_snapshot_id,
+                    },
+                )
+                .mappings()
+                .one_or_none()
+            )
         if row is None:
             raise ValueError("v023_graph_execution_context_missing")
         normalized = cast(dict[str, Any], row["normalized_graph"])
@@ -580,16 +626,17 @@ def _load_graph_materialization_input(
         if raw_selection is None:
             return None
         if any(
-            row[key] != "published"
-            for key in ("graph_status", "context_status", "dataset_status")
+            row[key] != "published" for key in ("graph_status", "context_status", "dataset_status")
         ):
             raise ValueError("v023_graph_materialization_lineage_unpublished")
         selection = CompiledFeaturePackSelection.model_validate(raw_selection)
         signal_views = tuple(
-            CompiledSignalView.model_validate(item)
-            for item in normalized.get("signal_views", [])
+            CompiledSignalView.model_validate(item) for item in normalized.get("signal_views", [])
         )
-        security_ids = tuple(uuid.UUID(value) for value in row["security_ids"])
+        security_ids = tuple(
+            value if isinstance(value, uuid.UUID) else uuid.UUID(str(value))
+            for value in row["security_ids"]
+        )
         legacy_rows = connection.execute(
             text(
                 "SELECT security_id,legacy_asset_id FROM catalog.security "
@@ -597,9 +644,7 @@ def _load_graph_materialization_input(
             ),
             {"security_ids": list(security_ids)},
         ).mappings()
-        legacy_by_security = {
-            item["security_id"]: item["legacy_asset_id"] for item in legacy_rows
-        }
+        legacy_by_security = {item["security_id"]: item["legacy_asset_id"] for item in legacy_rows}
     if set(legacy_by_security) != set(security_ids) or any(
         value is None for value in legacy_by_security.values()
     ):

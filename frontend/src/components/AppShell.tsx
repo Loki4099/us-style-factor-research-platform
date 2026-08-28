@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import { setLanguage, type SupportedLanguage } from "../i18n";
 import fledglingLogo from "../assets/fledgling-logo.svg";
-import { useCurrentReleaseControl } from "../release/useCurrentReleaseControl";
+import { useCurrentRuntimeStatus } from "../runtime/useCurrentRuntimeStatus";
 
 function workspaceNavigation() {
   const researchItems = [
@@ -60,8 +60,8 @@ function buildNavigationSearch(
 export function AppShell() {
   const { t, i18n } = useTranslation();
   const location = useLocation();
-  const release = useCurrentReleaseControl();
-  const neutralMode = release.isLoading || release.isError || release.data?.maintenance_read_only === true;
+  const runtime = useCurrentRuntimeStatus();
+  const neutralMode = runtime.isLoading || runtime.isError || runtime.data?.maintenance_read_only === true;
   const language = (i18n.resolvedLanguage ?? "zh-CN") as SupportedLanguage;
   const requestedFrequency = new URLSearchParams(location.search).get("frequency");
   const frequency = requestedFrequency === "monthly" ? "monthly" : "weekly";
@@ -99,7 +99,9 @@ export function AppShell() {
           ))}
         </nav>
         <div className="sidebar-footer">
-          <span className="read-only-dot" /> {t("common.readOnly")}
+          <span className="read-only-dot" /> {runtime.data?.maintenance_read_only
+            ? t("common.readOnly")
+            : (language === "zh-CN" ? "当前系统 · 可编辑" : "Current system · editable")}
         </div>
       </aside>
       <div className="workspace">

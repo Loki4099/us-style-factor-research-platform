@@ -124,6 +124,86 @@ class SuiteLaunchBatchService:
     def status(self, suite_launch_batch_id: uuid.UUID) -> dict[str, Any]:
         return self._document(suite_launch_batch_id, reused=True)
 
+    def rerun_terminal(
+        self,
+        suite_launch_batch_id: uuid.UUID,
+        *,
+        actor_key: str,
+        idempotency_key: uuid.UUID,
+    ) -> dict[str, Any]:
+        """Replace one disposable failed batch with a fresh attempt of its config."""
+
+        replacement_batch_id = uuid.uuid5(
+            _BATCH_NAMESPACE,
+            f"{actor_key}:{idempotency_key}",
+        )
+        with self._engine.connect() as connection:
+            replacement_exists = bool(
+                connection.scalar(
+                    text(
+                        "SELECT EXISTS (SELECT 1 FROM "
+                        "experiment.v022_suite_launch_batch "
+                        "WHERE suite_launch_batch_id=:batch AND actor_key=:actor)"
+                    ),
+                    {"batch": replacement_batch_id, "actor": actor_key},
+                )
+            )
+        if replacement_exists:
+            return self._document(replacement_batch_id, reused=True)
+
+        status = self._document(suite_launch_batch_id, reused=True)
+        if status["status"] not in {"failed", "cancelled"}:
+            raise ValueError("Only a failed or cancelled experiment batch may be rerun")
+        with self._engine.connect() as connection:
+            source = (
+                connection.execute(
+                    text(
+                        "SELECT actor_key,source_graph_draft_id,"
+                        "source_graph_draft_revision,requested_frequencies,suite_mode "
+                        "FROM experiment.v022_suite_launch_batch "
+                        "WHERE suite_launch_batch_id=:batch"
+                    ),
+                    {"batch": suite_launch_batch_id},
+                )
+                .mappings()
+                .one()
+            )
+        if source["actor_key"] != actor_key:
+            raise ValueError("Suite Launch Batch source owner differs from actor")
+
+        restart_key = uuid.uuid5(
+            uuid.NAMESPACE_URL,
+            f"bird:v0.23:batch-rerun:{idempotency_key}:restart",
+        )
+        restarted = self._drafts.reset_current_research(
+            cast(uuid.UUID, source["source_graph_draft_id"]),
+            expected_revision=int(source["source_graph_draft_revision"]),
+            actor_key=actor_key,
+            idempotency_key=restart_key,
+            preserve_configuration=True,
+        ).snapshot
+        compile_key = uuid.uuid5(
+            uuid.NAMESPACE_URL,
+            f"bird:v0.23:batch-rerun:{idempotency_key}:compile",
+        )
+        compiled = self._drafts.compile(
+            restarted.graph_draft_id,
+            expected_revision=restarted.revision,
+            actor_key=actor_key,
+            idempotency_key=compile_key,
+        )
+        return self.submit(
+            SuiteLaunchBatchRequest(
+                actor_key=actor_key,
+                idempotency_key=idempotency_key,
+                source_graph_draft_id=restarted.graph_draft_id,
+                source_graph_draft_revision=restarted.revision,
+                source_compiled_research_graph_id=compiled.compiled_research_graph_id,
+                frequencies=tuple(source["requested_frequencies"]),
+                suite_mode=cast(SuiteMode, source["suite_mode"]),
+            )
+        )
+
     def _ensure_batch(self, request: SuiteLaunchBatchRequest) -> tuple[uuid.UUID, bool]:
         if not request.actor_key.strip():
             raise ValueError("Suite Launch Batch actor is required")

@@ -1,4 +1,6 @@
+import re
 import unittest
+from pathlib import Path
 
 from style_rotation.persistence.base import SCHEMA_NAMES
 from style_rotation.persistence.database import head_revisions, validate_reset_target
@@ -35,7 +37,24 @@ class DatabaseFoundationUnitTests(unittest.TestCase):
     def test_clean_database_migration_has_one_v022_m1_head(self) -> None:
         self.assertEqual(
             head_revisions(LOCAL_TEST_URL),
-            ("20260827_168_current_intent",),
+            ("20260828_176_input_overlay_count",),
+        )
+
+    def test_all_revision_ids_fit_alembic_version_column(self) -> None:
+        revision_pattern = re.compile(
+            r'^revision(?:\s*:\s*str)?\s*=\s*["\']([^"\']+)',
+            re.MULTILINE,
+        )
+        revisions = {
+            path.name: match.group(1)
+            for path in Path("migrations/versions").glob("*.py")
+            if (match := revision_pattern.search(path.read_text(encoding="utf-8")))
+        }
+
+        self.assertTrue(revisions)
+        self.assertEqual(
+            {name: revision for name, revision in revisions.items() if len(revision) > 32},
+            {},
         )
 
     def test_reset_requires_exact_local_project_database_confirmation(self) -> None:

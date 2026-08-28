@@ -173,7 +173,10 @@ class _RepresentativeConnection:
                     "legacy_asset_id": SPY,
                 }]
             )
-        if "LEFT JOIN data.daily_bar" in query and "catalog.calendar_session" in query:
+        if (
+            "LEFT JOIN data.v023_resolved_daily_bar" in query
+            and "catalog.calendar_session" in query
+        ):
             start = date(2024, 1, 1)
             return _Rows(
                 [
@@ -215,7 +218,7 @@ class _RepresentativeConnection:
                     )
                 ]
             )
-        if "asset_id IN" in query and "FROM data.daily_bar" in query:
+        if "asset_id IN" in query and "FROM data.v023_resolved_daily_bar" in query:
             return _Rows(
                 [
                     {
@@ -229,7 +232,7 @@ class _RepresentativeConnection:
                     for ordinal, legacy_id in enumerate(self.legacy)
                 ]
             )
-        if "asset_id=:asset" in query and "FROM data.daily_bar" in query:
+        if "asset_id=:asset" in query and "FROM data.v023_resolved_daily_bar" in query:
             return _Rows(
                 [
                     {

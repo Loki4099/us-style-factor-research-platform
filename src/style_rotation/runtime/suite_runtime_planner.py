@@ -25,6 +25,7 @@ TYPED_WORK_RUNTIME_VERSION = "v022-typed-work-runtime-2"
 RUNTIME_CATALOG_VERSION = semantic_version_number(
     current_release_manifest().runtime_catalog.catalog_version
 )
+RUNTIME_CATALOG_RELEASE_KEY = "migratory_bird_current_catalog"
 PROCESSING_RUNTIME_EXECUTOR_VERSION = "v022-first-slice-runtime-24"
 PROCESSING_RUNTIME_ENVIRONMENT_FINGERPRINT = sha256_hexdigest(
     {
@@ -524,12 +525,15 @@ def build_suite_runtime_preflight(
         )
         if uses_v023_signal_view:
             assert v023_signal_materialization is not None
+            current_implementation_key = (aggregation.implementation_key or "").replace(
+                "style_rotation.v022.", "style_rotation.runtime.", 1
+            )
             supported_v023_implementations = {
                 "style_rotation.runtime.aggregation.single_signal_identity_v1",
                 "style_rotation.runtime.aggregation.flat_equal_weight_mean_v1",
             }
-            if aggregation.implementation_key not in supported_v023_implementations or (
-                aggregation.implementation_key
+            if current_implementation_key not in supported_v023_implementations or (
+                current_implementation_key
                 == "style_rotation.runtime.aggregation.single_signal_identity_v1"
                 and v023_signal_materialization.signal_count != 1
             ):
@@ -1187,7 +1191,7 @@ def _load_suite_header(connection: Connection, request: SuiteRuntimePlanRequest)
         or row["graph_artifact_key"] != row["graph_fingerprint"]
         or row["graph_artifact_version"] != 1
         or row["graph_artifact_status"] != "published"
-        or row["release_key"] != "bird_v022_catalog"
+        or row["release_key"] != RUNTIME_CATALOG_RELEASE_KEY
         or row["release_version"] != RUNTIME_CATALOG_VERSION
         or row["release_contract_version"] != CONTRACT_VERSION
         or row["catalog_release_artifact_status"] != "published"

@@ -7,10 +7,6 @@ import { api } from "../api/client";
 import i18n from "../i18n";
 import { ExperimentsPage } from "../pages/ExperimentsPage";
 
-vi.mock("../components/CurrentIdentityPanel", () => ({
-  CurrentIdentityPanel: () => <div data-testid="identity-panel" />,
-}));
-
 beforeEach(async () => {
   vi.restoreAllMocks();
   window.localStorage.clear();
@@ -20,22 +16,19 @@ beforeEach(async () => {
 
 test("experiment history exposes the exact current compile launch action", async () => {
   window.localStorage.setItem("style-rotation-current-graph-draft", JSON.stringify({
-    workspaceEpoch: "v0.23-research-workspace-7",
+    workspaceEpoch: "v0.23-current-runtime-1",
     graphDraftId: "11111111-1111-4111-8111-111111111111",
     createIdempotencyKey: crypto.randomUUID(),
   }));
-  vi.spyOn(api, "releaseControl").mockResolvedValue({
+  vi.spyOn(api, "runtimeStatus").mockResolvedValue({
     context: { api_version: "v2", system_version: "0.23.0", read_only: false },
     quality: { state: "ok", codes: [] },
-    state: "default",
-    transition_sequence: 1,
-    transition_artifact_id: null,
-    default_contract: "v0.22",
+    mode: "active",
+    research_editing_allowed: true,
+    product_operations_allowed: true,
     maintenance_read_only: false,
-    shadow_runtime_allowed: true,
-    v021_research_creation_allowed: false,
-    v022_explicit_creation_allowed: true,
-    workspace_compatibility_epoch: "v0.23-research-workspace-7",
+    workspace_compatibility_epoch: "v0.23-current-runtime-1",
+    reason_codes: [],
   });
   vi.spyOn(api, "graphDraft").mockResolvedValue({
     graph_draft_id: "11111111-1111-4111-8111-111111111111",
@@ -49,7 +42,7 @@ test("experiment history exposes the exact current compile launch action", async
   vi.spyOn(api, "graphSuites").mockResolvedValue({
     context: { api_version: "v2", system_version: "0.22.0", read_only: false },
     quality: { state: "ok", codes: [] },
-    contract_version: "v0.22.0",
+    contract_version: "v0.23.0",
     items: [],
     total_count: 0,
     limit: 50,
@@ -141,7 +134,7 @@ test("a completed Suite opens the leaderboard with frequency controls and keeps 
   vi.spyOn(api, "graphSuiteStatus").mockResolvedValue({
     context: { api_version: "v2", system_version: "0.22.0", read_only: false },
     quality: { state: "ok", codes: [] },
-    contract_version: "v0.22.0",
+    contract_version: "v0.23.0",
     research_suite_id: suiteId,
     compiled_research_graph_id: "33333333-3333-4333-8333-333333333333",
     status: "completed",
@@ -154,7 +147,7 @@ test("a completed Suite opens the leaderboard with frequency controls and keeps 
   vi.spyOn(api, "graphSuiteResults").mockResolvedValue({
     context: { api_version: "v2", system_version: "0.22.0", read_only: false },
     quality: { state: "ok", codes: [] },
-    contract_version: "v0.22.0",
+    contract_version: "v0.23.0",
     research_suite_id: suiteId,
     compiled_research_graph_id: "33333333-3333-4333-8333-333333333333",
     status: "completed",
@@ -210,7 +203,7 @@ test("a controlled launch batch shows independent weekly and monthly progress", 
   vi.spyOn(api, "graphSuiteLaunchBatchStatus").mockResolvedValue({
     context: { api_version: "v2", system_version: "0.22.0", read_only: false },
     quality: { state: "ok", codes: [] },
-    contract_version: "v0.22.0",
+    contract_version: "v0.23.0",
     suite_launch_batch_id: batchId,
     source_graph_draft_id: "22222222-2222-4222-8222-222222222222",
     source_graph_draft_revision: 8,
@@ -247,7 +240,7 @@ test("a controlled launch batch shows independent weekly and monthly progress", 
   vi.spyOn(api, "graphSuiteRuntimeReadiness").mockResolvedValue({
     context: { api_version: "v2", system_version: "0.22.0", read_only: false },
     quality: { state: "ok", codes: [] },
-    contract_version: "v0.22.0",
+    contract_version: "v0.23.0",
     ready: true,
     state: "working",
     worker_key: "test-worker",
@@ -278,12 +271,73 @@ test("a controlled launch batch shows independent weekly and monthly progress", 
   expect(screen.getAllByRole("link", { name: /Open Suite/ })).toHaveLength(2);
 });
 
+test("a failed launch batch shows its public stage and reason without a green badge", async () => {
+  const batchId = "99999999-9999-4999-8999-999999999999";
+  vi.spyOn(api, "graphSuiteLaunchBatchStatus").mockResolvedValue({
+    context: { api_version: "v2", system_version: "0.23.0", read_only: false },
+    quality: { state: "error", codes: ["suite_runtime_work_failed"] },
+    contract_version: "v0.23.0",
+    suite_launch_batch_id: batchId,
+    source_graph_draft_id: "22222222-2222-4222-8222-222222222222",
+    source_graph_draft_revision: 8,
+    batch_fingerprint: "a".repeat(64),
+    status: "failed",
+    failure_code: "suite_runtime_work_failed",
+    failure_summary: "Factor panel could not form the frozen candidate matrix",
+    children: [{
+      frequency: "weekly",
+      graph_draft_id: "22222222-2222-4222-8222-222222222222",
+      graph_draft_revision: 8,
+      compiled_research_graph_id: "33333333-3333-4333-8333-333333333333",
+      research_suite_id: "44444444-4444-4444-8444-444444444444",
+      status: "failed",
+      total: 5,
+      terminal: 5,
+      status_counts: { failed: 1, blocked_upstream_failed: 4 },
+      complete: true,
+      failure_code: "suite_runtime_work_failed",
+      failure_summary: "Factor panel could not form the frozen candidate matrix",
+    }],
+    reused: false,
+  });
+  const readiness = vi.spyOn(api, "graphSuiteRuntimeReadiness");
+  const rerun = vi.spyOn(api, "rerunGraphSuiteLaunchBatch").mockResolvedValue({
+    context: { api_version: "v2", system_version: "0.23.0", read_only: false },
+    quality: { state: "ok", codes: [] },
+    contract_version: "v0.23.0",
+    suite_launch_batch_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    source_graph_draft_id: "22222222-2222-4222-8222-222222222222",
+    source_graph_draft_revision: 9,
+    batch_fingerprint: "b".repeat(64),
+    status: "submitted",
+    children: [],
+    reused: false,
+  });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={[`/experiments?launch_batch=${batchId}`]}>
+        <ExperimentsPage />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+  expect(await screen.findAllByText("Experiment did not complete")).toHaveLength(2);
+  expect(screen.getAllByText("Factor panel could not form the frozen candidate matrix")).toHaveLength(2);
+  expect(screen.getAllByText(/suite_runtime_work_failed/)).toHaveLength(2);
+  expect(screen.getByText(/failed, unpromoted experiment is closed and reclaimed/i)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Rerun same configuration" }));
+  await waitFor(() => expect(rerun).toHaveBeenCalledWith(batchId));
+  expect(readiness).not.toHaveBeenCalled();
+});
+
 test("a submitted Suite with no work yet remains a waiting runtime state", async () => {
   const suiteId = "22222222-2222-4222-8222-222222222222";
   vi.spyOn(api, "graphSuiteStatus").mockResolvedValue({
     context: { api_version: "v2", system_version: "0.22.0", read_only: false },
     quality: { state: "ok", codes: [] },
-    contract_version: "v0.22.0",
+    contract_version: "v0.23.0",
     research_suite_id: suiteId,
     compiled_research_graph_id: "33333333-3333-4333-8333-333333333333",
     status: "not_started",
@@ -296,7 +350,7 @@ test("a submitted Suite with no work yet remains a waiting runtime state", async
   vi.spyOn(api, "graphSuiteRuntimeReadiness").mockResolvedValue({
     context: { api_version: "v2", system_version: "0.22.0", read_only: false },
     quality: { state: "ok", codes: [] },
-    contract_version: "v0.22.0",
+    contract_version: "v0.23.0",
     ready: true,
     state: "working",
     worker_key: "test-worker",
@@ -331,7 +385,7 @@ test("processing materialization is shown as real progress before the Suite plan
   vi.spyOn(api, "graphSuiteStatus").mockResolvedValue({
     context: { api_version: "v2", system_version: "0.22.0", read_only: false },
     quality: { state: "ok", codes: [] },
-    contract_version: "v0.22.0",
+    contract_version: "v0.23.0",
     research_suite_id: suiteId,
     compiled_research_graph_id: "33333333-3333-4333-8333-333333333333",
     status: "materializing",
@@ -344,7 +398,7 @@ test("processing materialization is shown as real progress before the Suite plan
   vi.spyOn(api, "graphSuiteRuntimeReadiness").mockResolvedValue({
     context: { api_version: "v2", system_version: "0.22.0", read_only: false },
     quality: { state: "ok", codes: [] },
-    contract_version: "v0.22.0",
+    contract_version: "v0.23.0",
     ready: true,
     state: "working",
     worker_key: "worker",
@@ -375,7 +429,7 @@ test("a worker error replaces the misleading not-started waiting state", async (
   vi.spyOn(api, "graphSuiteStatus").mockResolvedValue({
     context: { api_version: "v2", system_version: "0.22.0", read_only: false },
     quality: { state: "ok", codes: [] },
-    contract_version: "v0.22.0",
+    contract_version: "v0.23.0",
     research_suite_id: suiteId,
     compiled_research_graph_id: "33333333-3333-4333-8333-333333333333",
     status: "not_started",
@@ -388,7 +442,7 @@ test("a worker error replaces the misleading not-started waiting state", async (
   vi.spyOn(api, "graphSuiteRuntimeReadiness").mockResolvedValue({
     context: { api_version: "v2", system_version: "0.22.0", read_only: false },
     quality: { state: "warning", codes: ["suite_worker.error"] },
-    contract_version: "v0.22.0",
+    contract_version: "v0.23.0",
     ready: false,
     state: "error",
     worker_key: "test-worker",
@@ -423,7 +477,7 @@ test("a stale worker heartbeat is reported as uncertain rather than running", as
   vi.spyOn(api, "graphSuiteStatus").mockResolvedValue({
     context: { api_version: "v2", system_version: "0.22.0", read_only: false },
     quality: { state: "ok", codes: [] },
-    contract_version: "v0.22.0",
+    contract_version: "v0.23.0",
     research_suite_id: suiteId,
     compiled_research_graph_id: "33333333-3333-4333-8333-333333333333",
     status: "not_started",
@@ -436,7 +490,7 @@ test("a stale worker heartbeat is reported as uncertain rather than running", as
   vi.spyOn(api, "graphSuiteRuntimeReadiness").mockResolvedValue({
     context: { api_version: "v2", system_version: "0.22.0", read_only: false },
     quality: { state: "warning", codes: ["suite_worker.stale"] },
-    contract_version: "v0.22.0",
+    contract_version: "v0.23.0",
     ready: false,
     state: "stale",
     worker_key: "test-worker",

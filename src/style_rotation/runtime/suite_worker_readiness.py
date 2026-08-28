@@ -32,6 +32,13 @@ def default_heartbeat_path() -> Path:
     return (base / "style-rotation" / "current-services" / "suite-worker.json").resolve()
 
 
+def default_product_heartbeat_path() -> Path:
+    override = os.environ.get("STYLE_ROTATION_PRODUCT_WORKER_HEARTBEAT_PATH")
+    if override:
+        return Path(override).expanduser().resolve()
+    return default_heartbeat_path().with_name("product-worker.json")
+
+
 @dataclass(frozen=True, slots=True)
 class SuiteWorkerReadiness:
     ready: bool

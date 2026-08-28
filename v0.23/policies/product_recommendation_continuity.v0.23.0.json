@@ -1,0 +1,78 @@
+{
+  "schema_version": "v0.23.product_recommendation_continuity.v1",
+  "policy_version": 1,
+  "status": "wp0_frozen",
+  "current_head_projection": "latest_valid_append_only_activation_event",
+  "source_kinds": [
+    "bootstrap_research",
+    "completed_oos_decision"
+  ],
+  "recommendation_states": [
+    "current",
+    "pending_successor",
+    "carried_forward_degraded",
+    "unavailable",
+    "suspended_non_executable"
+  ],
+  "successor_failure_states_that_preserve_last_known_good": [
+    "waiting_for_input",
+    "running",
+    "missing",
+    "failed",
+    "provider_failed"
+  ],
+  "bootstrap_oos_policy": "not_oos_never_enters_product_accounting",
+  "bootstrap_source_policy": "latest_completed_cadence_from_exact_current_inputs",
+  "backtest_terminal_holdings_policy": "forbidden_as_current_recommendation",
+  "observation_clock": "observation_known_at_not_after_decision_cutoff",
+  "publication_clock": "artifact_may_publish_within_versioned_post_close_grace",
+  "daily_refresh_policy": "v0.23/policies/daily_refresh_availability.v0.23.0.json",
+  "grace_timezone": "America/New_York",
+  "grace_deadline_local": "08:30",
+  "lifecycle": {
+    "active": "executable_and_successor_enabled",
+    "suspended": "last_known_good_visible_non_executable_successor_disabled",
+    "retired": "historical_only",
+    "invalidated": "historical_only"
+  },
+  "pricing": {
+    "target_weight_visibility_when_stale": "visible",
+    "ranking_visibility_when_stale": "visible",
+    "reference_amount_when_stale": "unavailable",
+    "reference_shares_when_stale": "unavailable",
+    "freshness_scope": "exact_product_target_assets_and_dataset_identity"
+  },
+  "ranking": {
+    "source": "frozen_input_aggregation_strategy_merge_stages",
+    "read_time_reranking": false,
+    "etf_default_count": 20,
+    "etf_full_count": 20,
+    "stock_default_page_size": 50,
+    "maximum_page_size": 100,
+    "cursor_identity_fields": [
+      "recommendation_id",
+      "recommendation_fingerprint",
+      "last_rank",
+      "security_id"
+    ],
+    "member_identity_fields": [
+      "security_id",
+      "asset_key",
+      "registry_release_id",
+      "profile_identity"
+    ],
+    "core_ranking_excludes_defense_and_reserve": true
+  },
+  "worker": {
+    "standard_startup_default": true,
+    "research_only_opt_out": true,
+    "failure_scope": "product_capability_degraded_only",
+    "persistent_work_ledger": true,
+    "attempt_states": [
+      "pending",
+      "running",
+      "succeeded",
+      "failed"
+    ]
+  }
+}

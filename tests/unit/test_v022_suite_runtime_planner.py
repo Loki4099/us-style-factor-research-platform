@@ -10,6 +10,7 @@ import pytest
 from style_rotation.catalog.versioning import semantic_version_number
 from style_rotation.runtime.runtime_contract import V022RuntimeContractError
 from style_rotation.runtime.suite_runtime_planner import (
+    RUNTIME_CATALOG_RELEASE_KEY,
     RUNTIME_CATALOG_VERSION,
     ExactSourceMaterialization,
     RuntimeAggregation,
@@ -56,6 +57,7 @@ HASH_D = "d" * 64
 def test_runtime_catalog_version_uses_persisted_semantic_identity() -> None:
     assert semantic_version_number("0.22.21") == RUNTIME_CATALOG_VERSION
     assert RUNTIME_CATALOG_VERSION == 22022
+    assert RUNTIME_CATALOG_RELEASE_KEY == "migratory_bird_current_catalog"
 
 
 def test_v023_runtime_compares_local_aggregation_axis_keys() -> None:
@@ -820,6 +822,29 @@ def test_signal_materialization_pin_changes_run_and_plan_identity() -> None:
     )
     assert not any(item.occurrence_kind == "node" for item in pinned.work)
     assert pinned_aggregation.required_upstream_keys == ()
+
+
+def test_signal_materialization_accepts_frozen_component_implementation_key() -> None:
+    facts = _facts()
+    frozen_component = replace(
+        facts.aggregations[0],
+        implementation_key="style_rotation.v022.aggregation.single_signal_identity_v1",
+    )
+
+    result = build_suite_runtime_preflight(
+        _request(),
+        replace(
+            facts,
+            aggregations=(frozen_component,),
+            v023_signal_materialization=V023SignalMaterializationPin(
+                artifact_id=_id("frozen-component-signals"),
+                cache_key=HASH_D,
+                signal_count=1,
+            ),
+        ),
+    )
+
+    assert any(item.occurrence_kind == "aggregation" for item in result.work)
 
 
 def test_signal_and_factor_materializations_route_to_their_own_aggregation_branches() -> None:

@@ -8,7 +8,7 @@ $runtimeDirectory = if ($env:LOCALAPPDATA) {
 $stateFile = Join-Path $runtimeDirectory "services.json"
 
 if (-not (Test-Path -LiteralPath $stateFile)) {
-    Write-Output "No recorded v0.22 local services."
+    Write-Output "No recorded current local services."
     exit 0
 }
 
@@ -30,7 +30,7 @@ foreach ($record in @($state.processes)) {
     }
     & taskkill.exe /PID $process.Id /T /F | Out-Null
     if ($LASTEXITCODE -ne 0) {
-        throw "Failed to stop recorded v0.22 service tree for PID $($process.Id)"
+        throw "Failed to stop recorded current service tree for PID $($process.Id)"
     }
     Write-Output ("Stopped {0} (PID {1})" -f $record.name, $process.Id)
 }

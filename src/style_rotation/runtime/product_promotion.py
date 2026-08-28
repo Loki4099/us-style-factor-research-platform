@@ -228,18 +228,20 @@ class ProductPromotionService:
                           JOIN catalog.calendar_session session
                             ON session.calendar_version_id=
                                prospective.calendar_version_id
-                         WHERE session.close_at_utc>:anchor
                          ORDER BY session.session_date
                         """
                     ),
                     {"calendar": calendar_version_id, "anchor": anchor},
                 )
             )
-        sessions = _decision_sessions(rows, frequency=frequency)
-        if not sessions:
+        sessions = _bootstrap_and_future_sessions(
+            _decision_sessions(rows, frequency=frequency), anchor=anchor
+        )
+        if len(sessions) < 2:
             raise ValueError(
-                "Frozen Evaluation Cohort calendar has no prospective Product session; "
-                "publish a later Calendar Version before promotion"
+                "Frozen Evaluation Cohort calendar requires both one completed bootstrap "
+                "session and one prospective Product session; publish a later Calendar "
+                "Version before promotion"
             )
         return sessions
 
@@ -260,3 +262,17 @@ def _decision_sessions(
             key = (session_date.year, session_date.month)
         grouped[key] = DecisionSessionInput(session_date, close_at_utc)
     return tuple(grouped[key] for key in sorted(grouped))
+
+
+def _bootstrap_and_future_sessions(
+    sessions: tuple[DecisionSessionInput, ...], *, anchor: datetime
+) -> tuple[DecisionSessionInput, ...]:
+    """Keep one completed cadence as bootstrap plus every prospective cadence."""
+
+    if anchor.tzinfo is None:
+        raise ValueError("Product activation anchor must be timezone-aware")
+    completed = tuple(item for item in sessions if item.decision_cutoff_at <= anchor)
+    prospective = tuple(item for item in sessions if item.decision_cutoff_at > anchor)
+    if not completed or not prospective:
+        return ()
+    return (completed[-1], *prospective)

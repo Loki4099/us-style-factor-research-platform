@@ -53,7 +53,11 @@ from style_rotation.api.schemas import (
     CurrentProductLifecycleRequest,
     CurrentProductLifecycleResponse,
     CurrentProductPromotionResponse,
-    CurrentReleaseControlResponse,
+    CurrentProductRecommendationResponse,
+    CurrentRecommendationRankingResponse,
+    CurrentResultIntervalDiagnosticResponse,
+    CurrentResultIntervalSeriesResponse,
+    CurrentRuntimeStatusResponse,
     DataOverviewResponse,
     DataRequirementResponse,
     DatasetPublicationItem,
@@ -78,6 +82,7 @@ from style_rotation.api.schemas import (
     GraphDraftSnapshotResponse,
     GraphStageFamilyPageResponse,
     GraphSuiteLaunchBatchRequest,
+    GraphSuiteLaunchBatchRerunRequest,
     GraphSuiteLaunchBatchResponse,
     GraphSuiteListResponse,
     GraphSuiteResultsResponse,
@@ -101,7 +106,6 @@ from style_rotation.api.schemas import (
     ProductPromotionRequest,
     ProductPromotionResponse,
     ProductRankingResponse,
-    ProductRecommendationResponse,
     ProductReviewRequest,
     ProductReviewResponse,
     PromotionQualificationResponse,
@@ -171,7 +175,10 @@ from style_rotation.factor.library_contracts import OperatorSpec
 from style_rotation.ops.idempotency import CommandIdempotencyService, IdempotencyConflict
 from style_rotation.persistence.session import create_postgres_engine
 from style_rotation.product.lifecycle_service import ProductRevisionConflict
-from style_rotation.product.recommendation import ProductRecommendationService
+from style_rotation.runtime.current_state import (
+    ConfiguredCurrentRuntimeState,
+    CurrentRuntimeState,
+)
 from style_rotation.runtime.draft_service import (
     CascadeConfirmationRequired,
     ChangePreviewExpired,
@@ -201,10 +208,6 @@ from style_rotation.runtime.product_monitoring import (
 )
 from style_rotation.runtime.product_promotion import ProductPromotionService
 from style_rotation.runtime.product_runtime import DecisionSessionInput
-from style_rotation.runtime.release_control import (
-    LocalDevelopmentReleaseControlService,
-    ReleaseControlService,
-)
 from style_rotation.runtime.suite_launch_batch import (
     SuiteLaunchBatchRequest,
     SuiteLaunchBatchService,
@@ -215,7 +218,10 @@ from style_rotation.runtime.suite_runtime_commands import (
     GraphSuiteResultsNotReady,
     SuiteRuntimeCommandService,
 )
-from style_rotation.runtime.suite_worker_readiness import LocalSuiteWorkerHeartbeat
+from style_rotation.runtime.suite_worker_readiness import (
+    LocalSuiteWorkerHeartbeat,
+    default_product_heartbeat_path,
+)
 from style_rotation.runtime.workspace_view import (
     ExplicitFeature,
     GraphWorkspacePreviewService,
@@ -326,6 +332,12 @@ class ArtifactReader(Protocol):
     def v022_experiment_result_series(
         self, evidence_id: uuid.UUID, *, max_points: int
     ) -> dict[str, Any]: ...
+    def current_result_interval_diagnostic(
+        self, evidence_id: uuid.UUID
+    ) -> dict[str, Any]: ...
+    def current_result_interval_series(
+        self, evidence_id: uuid.UUID, *, window_key: str, max_points: int
+    ) -> dict[str, Any]: ...
     def v022_experiment_leaderboard(
         self,
         *,
@@ -337,6 +349,21 @@ class ArtifactReader(Protocol):
     ) -> dict[str, Any]: ...
     def v022_product_identity_catalog(self) -> dict[str, Any]: ...
     def v022_product_identity_detail(self, enrollment_id: uuid.UUID) -> dict[str, Any]: ...
+    def current_product_recommendation(
+        self, enrollment_id: uuid.UUID
+    ) -> dict[str, Any]: ...
+    def current_product_recommendation_ranking(
+        self,
+        enrollment_id: uuid.UUID,
+        *,
+        limit: int,
+        cursor: str | None,
+        search: str | None = None,
+    ) -> dict[str, Any]: ...
+
+    def current_product_recommendation_export(
+        self, enrollment_id: uuid.UUID
+    ) -> dict[str, Any]: ...
     def product_ranking(
         self, *, cohort_artifact_id: uuid.UUID | None, metric_key: str
     ) -> dict[str, Any]: ...
@@ -509,6 +536,16 @@ def _etag_response(
     return None
 
 
+def _current_contract_payload(payload: dict[str, Any]) -> dict[str, Any]:
+    """Expose the current API contract without rewriting component provenance."""
+
+    current = dict(payload)
+    component_contract = current.get("contract_version")
+    current["contract_version"] = "v0.23.0"
+    current["runtime_component_contract_version"] = component_contract
+    return current
+
+
 class GraphSuiteCommands(Protocol):
     """Public v0.22 Suite boundary, intentionally separate from legacy commands."""
 
@@ -542,6 +579,14 @@ class GraphSuiteLaunchBatches(Protocol):
 
     def status(self, suite_launch_batch_id: uuid.UUID) -> dict[str, Any]: ...
 
+    def rerun_terminal(
+        self,
+        suite_launch_batch_id: uuid.UUID,
+        *,
+        actor_key: str,
+        idempotency_key: uuid.UUID,
+    ) -> dict[str, Any]: ...
+
 
 def _production_graph_suite_commands(
     engine: Any, *, payload_directory: str | Path
@@ -571,9 +616,10 @@ def create_app(
     v022_product_lifecycle: EnrollmentLifecycleService | None = None,
     v022_command_idempotency: CommandIdempotencyService | None = None,
     mutation_admission: MutationAdmissionService | None = None,
-    release_control: ReleaseControlService | None = None,
+    current_runtime_state: CurrentRuntimeState | None = None,
     actor_context: ActorContext | None = None,
     suite_worker_heartbeat: LocalSuiteWorkerHeartbeat | None = None,
+    product_worker_heartbeat: LocalSuiteWorkerHeartbeat | None = None,
     processing_diagnostic_jobs: ProcessingDiagnosticJobService | None = None,
 ) -> FastAPI:
     application_engine = None
@@ -612,6 +658,9 @@ def create_app(
             graph_suites=graph_suites,
         )
     runtime_heartbeat = suite_worker_heartbeat or LocalSuiteWorkerHeartbeat()
+    product_runtime_heartbeat = product_worker_heartbeat or LocalSuiteWorkerHeartbeat(
+        default_product_heartbeat_path()
+    )
     if v022_product_candidates is None and application_engine is not None:
         v022_product_candidates = ProductCandidateService(application_engine)
     if v022_product_enrollments is None and application_engine is not None:
@@ -622,17 +671,14 @@ def create_app(
         v022_product_lifecycle = EnrollmentLifecycleService(application_engine)
     if v022_command_idempotency is None and application_engine is not None:
         v022_command_idempotency = CommandIdempotencyService(application_engine)
-    if release_control is None and application_engine is not None:
+    if current_runtime_state is None:
         settings = get_settings()
-        release_control = (
-            LocalDevelopmentReleaseControlService(application_engine)
-            if settings.environment == "local"
-            and settings.v022_local_development_enabled
-            else ReleaseControlService(application_engine)
+        current_runtime_state = ConfiguredCurrentRuntimeState(
+            maintenance_read_only=settings.maintenance_read_only
         )
     if mutation_admission is None and application_engine is not None:
         mutation_admission = MutationAdmissionService(
-            application_engine, release_control=release_control
+            application_engine, current_state=current_runtime_state
         )
     if actor_context is None and application_engine is not None:
         settings = get_settings()
@@ -640,9 +686,6 @@ def create_app(
             actor_key=settings.api_actor_key,
             operator_enabled=settings.api_operator_enabled,
         )
-    product_recommendations = (
-        ProductRecommendationService(application_engine) if application_engine is not None else None
-    )
     static_dir = static_directory or DEFAULT_STATIC_DIR
     app = FastAPI(
         title="Style Rotation Research API",
@@ -755,13 +798,13 @@ def create_app(
     ) -> JSONResponse:
         decision = error.decision
         return JSONResponse(
-            status_code=423 if decision.release_state == "maintenance_read_only" else 409,
+            status_code=423 if decision.runtime_mode == "maintenance_read_only" else 409,
             content=ApiError(
                 code="mutation_admission_blocked",
                 message=str(error),
                 details={
                     "scope": decision.scope,
-                    "release_state": decision.release_state,
+                    "runtime_mode": decision.runtime_mode,
                     "reason_code": decision.reason_code,
                 },
             ).model_dump(),
@@ -965,11 +1008,7 @@ def create_app(
 
     @app.get("/api/v2/health", response_model=HealthResponse, tags=["system"])
     def health() -> HealthResponse:
-        read_only = (
-            release_control.current().maintenance_read_only
-            if release_control is not None
-            else False
-        )
+        read_only = current_runtime_state.current().maintenance_read_only
         return HealthResponse(
             context=ApiContext(system_version=__version__, read_only=read_only),
             quality=QualitySummary(state="ok"),
@@ -977,30 +1016,23 @@ def create_app(
         )
 
     @app.get(
-        "/api/v2/release-control",
-        response_model=CurrentReleaseControlResponse,
-        tags=["system", "v0.22"],
+        "/api/v2/runtime-status",
+        response_model=CurrentRuntimeStatusResponse,
+        tags=["system"],
     )
-    def release_control_status() -> CurrentReleaseControlResponse:
-        if release_control is None:
-            raise HTTPException(status_code=503, detail="Release Control unavailable")
-        status = release_control.current()
-        return CurrentReleaseControlResponse(
-            context=ApiContext(
-                system_version=__version__, read_only=status.maintenance_read_only
-            ),
+    def runtime_status() -> CurrentRuntimeStatusResponse:
+        status = current_runtime_state.current()
+        return CurrentRuntimeStatusResponse(
+            context=ApiContext(system_version=__version__, read_only=status.maintenance_read_only),
             quality=QualitySummary(state="warning" if status.maintenance_read_only else "ok"),
-            state=status.state,
-            transition_sequence=status.transition_sequence,
-            transition_artifact_id=status.transition_artifact_id,
-            default_contract=status.default_contract,
+            mode=status.mode,
+            research_editing_allowed=status.research_editing_allowed,
+            product_operations_allowed=status.product_operations_allowed,
             maintenance_read_only=status.maintenance_read_only,
-            shadow_runtime_allowed=status.shadow_runtime_allowed,
-            v021_research_creation_allowed=status.v021_research_creation_allowed,
-            v022_explicit_creation_allowed=status.v022_explicit_creation_allowed,
             workspace_compatibility_epoch=(
                 current_release_manifest().workspace_compatibility_epoch
             ),
+            reason_codes=list(status.reason_codes),
         )
 
     @app.get("/api/v2/session", response_model=SessionContextResponse, tags=["system"])
@@ -1045,7 +1077,7 @@ def create_app(
             endpoints=[
                 "health",
                 "capabilities",
-                "release_control",
+                "runtime_status",
                 "session",
                 "assets",
                 "data_requirements",
@@ -1162,9 +1194,9 @@ def create_app(
     @app.get(
         "/api/v2/current/experiments",
         response_model=CurrentExperimentIdentityCatalogResponse,
-        tags=["experiment", "v0.22"],
+        tags=["experiment", "current"],
     )
-    def v022_experiment_identities() -> CurrentExperimentIdentityCatalogResponse:
+    def current_experiment_identities() -> CurrentExperimentIdentityCatalogResponse:
         return CurrentExperimentIdentityCatalogResponse(
             context=_context(),
             quality=QualitySummary(state="ok"),
@@ -1174,9 +1206,9 @@ def create_app(
     @app.get(
         "/api/v2/current/experiments/leaderboard",
         response_model=CurrentExperimentLeaderboardResponse,
-        tags=["experiment", "v0.22"],
+        tags=["experiment", "current"],
     )
-    def v022_experiment_leaderboard(
+    def current_experiment_leaderboard(
         frequency: Annotated[Literal["weekly", "monthly"], Query()] = "weekly",
         ranking_cohort_release_id: uuid.UUID | None = None,
         sort: Annotated[
@@ -1201,9 +1233,9 @@ def create_app(
     @app.get(
         "/api/v2/current/experiments/{evidence_id}",
         response_model=CurrentExperimentIdentityDetailResponse,
-        tags=["experiment", "v0.22"],
+        tags=["experiment", "current"],
     )
-    def v022_experiment_identity(
+    def current_experiment_identity(
         evidence_id: uuid.UUID,
     ) -> CurrentExperimentIdentityDetailResponse:
         return CurrentExperimentIdentityDetailResponse(
@@ -1215,9 +1247,9 @@ def create_app(
     @app.get(
         "/api/v2/current/experiments/{evidence_id}/series",
         response_model=CurrentExperimentSeriesResponse,
-        tags=["experiment", "v0.22"],
+        tags=["experiment", "current"],
     )
-    def v022_experiment_series(
+    def current_experiment_series(
         evidence_id: uuid.UUID,
         max_points: Annotated[int, Query(ge=2, le=2000)] = 600,
     ) -> CurrentExperimentSeriesResponse:
@@ -1230,19 +1262,58 @@ def create_app(
             ),
         )
 
+    @app.get(
+        "/api/v2/current/experiments/{evidence_id}/interval-diagnostics",
+        response_model=CurrentResultIntervalDiagnosticResponse,
+        tags=["experiment", "current"],
+    )
+    def current_result_interval_diagnostic(
+        evidence_id: uuid.UUID,
+    ) -> CurrentResultIntervalDiagnosticResponse:
+        return CurrentResultIntervalDiagnosticResponse(
+            context=_context(),
+            quality=QualitySummary(state="ok"),
+            **reader.current_result_interval_diagnostic(evidence_id),
+        )
+
+    @app.get(
+        "/api/v2/current/experiments/{evidence_id}/interval-diagnostics/{window_key}/series",
+        response_model=CurrentResultIntervalSeriesResponse,
+        tags=["experiment", "current"],
+    )
+    def current_result_interval_series(
+        evidence_id: uuid.UUID,
+        window_key: Literal[
+            "full_history",
+            "trailing_10_years",
+            "trailing_4_years",
+            "trailing_1_year",
+        ],
+        max_points: Annotated[int, Query(ge=2, le=2000)] = 600,
+    ) -> CurrentResultIntervalSeriesResponse:
+        return CurrentResultIntervalSeriesResponse(
+            context=_context(),
+            quality=QualitySummary(state="ok"),
+            **reader.current_result_interval_series(
+                evidence_id,
+                window_key=window_key,
+                max_points=max_points,
+            ),
+        )
+
     @app.post(
         "/api/v2/current/experiments/{evidence_id}/promote",
         response_model=CurrentProductCandidateResponse,
-        tags=["experiment", "product", "v0.22"],
+        tags=["experiment", "product", "current"],
     )
-    def promote_v022_product_candidate(
+    def promote_current_product_candidate(
         evidence_id: uuid.UUID,
         request: CurrentProductCandidateRequest,
     ) -> CurrentProductCandidateResponse:
         if v022_product_candidates is None:
-            raise HTTPException(status_code=503, detail="v0.22 Product candidates unavailable")
+            raise HTTPException(status_code=503, detail="Current Product candidates unavailable")
         actor_key = authenticated_actor(request.researcher_id)
-        require_mutation("v022_research")
+        require_mutation("current_research")
         return CurrentProductCandidateResponse(
             context=_context(),
             quality=QualitySummary(
@@ -1263,16 +1334,16 @@ def create_app(
     @app.post(
         "/api/v2/current/experiment-results/{evidence_id}/promote-and-enroll",
         response_model=CurrentProductPromotionResponse,
-        tags=["experiment", "product", "v0.22"],
+        tags=["experiment", "product", "current"],
     )
-    def promote_and_enroll_v022_product(
+    def promote_and_enroll_current_product(
         evidence_id: uuid.UUID,
         request: CurrentProductCandidateRequest,
     ) -> CurrentProductPromotionResponse:
         if v022_product_promotions is None:
-            raise HTTPException(status_code=503, detail="v0.22 Product promotion unavailable")
+            raise HTTPException(status_code=503, detail="Current Product promotion unavailable")
         actor_key = authenticated_actor(request.researcher_id)
-        require_mutation("v022_research")
+        require_mutation("current_research")
         publication = v022_product_promotions.promote_and_enroll(
             result_evidence_snapshot_id=evidence_id,
             actor_key=actor_key,
@@ -1298,16 +1369,16 @@ def create_app(
     @app.post(
         "/api/v2/current/product-candidates/{execution_version_id}/enroll",
         response_model=CurrentProductEnrollmentResponse,
-        tags=["product", "v0.22"],
+        tags=["product", "current"],
     )
-    def enroll_v022_product_candidate(
+    def enroll_current_product_candidate(
         execution_version_id: uuid.UUID,
         request: CurrentProductEnrollmentRequest,
     ) -> CurrentProductEnrollmentResponse:
         if v022_product_enrollments is None:
-            raise HTTPException(status_code=503, detail="v0.22 Product enrollment unavailable")
+            raise HTTPException(status_code=503, detail="Current Product enrollment unavailable")
         actor_key = authenticated_actor(request.researcher_id)
-        require_mutation("v022_research")
+        require_mutation("current_research")
         return CurrentProductEnrollmentResponse(
             context=_context(),
             quality=QualitySummary(
@@ -2265,7 +2336,7 @@ def create_app(
         if graph_drafts is None:
             raise HTTPException(status_code=503, detail="Graph Draft commands unavailable")
         actor_key = authenticated_actor(request.researcher_key)
-        require_mutation("v022_research")
+        require_mutation("current_research")
         snapshot = graph_drafts.create(
             researcher_key=actor_key,
             draft_key=request.draft_key,
@@ -2342,7 +2413,7 @@ def create_app(
         if graph_drafts is None:
             raise HTTPException(status_code=503, detail="Graph Draft commands unavailable")
         actor_key = authenticated_actor(request.researcher_key)
-        require_mutation("v022_research")
+        require_mutation("current_research")
         return graph_draft_response(
             graph_drafts.clone_revision(
                 graph_draft_id,
@@ -2402,7 +2473,7 @@ def create_app(
         if graph_drafts is None:
             raise HTTPException(status_code=503, detail="Graph Draft commands unavailable")
         actor_key = authenticated_actor(request.actor_key)
-        require_mutation("v022_research")
+        require_mutation("current_research")
         result = graph_drafts.apply_event(
             graph_draft_id,
             expected_revision=request.expected_revision,
@@ -2424,7 +2495,7 @@ def create_app(
         if graph_drafts is None:
             raise HTTPException(status_code=503, detail="Graph Draft commands unavailable")
         actor_key = authenticated_actor(request.actor_key)
-        require_mutation("v022_research")
+        require_mutation("current_research")
         result = graph_drafts.reset_current_research(
             graph_draft_id,
             expected_revision=request.expected_revision,
@@ -2452,7 +2523,7 @@ def create_app(
         if graph_drafts is None:
             raise HTTPException(status_code=503, detail="Graph Draft commands unavailable")
         actor_key = authenticated_actor(request.actor_key)
-        require_mutation("v022_research")
+        require_mutation("current_research")
         preview = graph_drafts.preview_cascade_deselect(
             graph_draft_id,
             expected_revision=request.expected_revision,
@@ -2475,7 +2546,7 @@ def create_app(
         if graph_drafts is None:
             raise HTTPException(status_code=503, detail="Graph Draft commands unavailable")
         actor_key = authenticated_actor(request.actor_key)
-        require_mutation("v022_research")
+        require_mutation("current_research")
         preview = graph_drafts.preview_catalog_rebase(
             graph_draft_id,
             expected_revision=request.expected_revision,
@@ -2498,7 +2569,7 @@ def create_app(
         if graph_drafts is None:
             raise HTTPException(status_code=503, detail="Graph Draft commands unavailable")
         actor_key = authenticated_actor(request.actor_key)
-        require_mutation("v022_research")
+        require_mutation("current_research")
         snapshot = graph_drafts.confirm_change_preview(
             graph_draft_id,
             impact_token,
@@ -2529,7 +2600,7 @@ def create_app(
             return GraphDraftCompileResponse(
                 context=_context(), quality=QualitySummary(state="ok"), **replayed.to_dict()
             )
-        require_mutation("v022_research")
+        require_mutation("current_research")
         outcome = graph_drafts.compile(
             graph_draft_id,
             expected_revision=request.expected_revision,
@@ -2560,11 +2631,11 @@ def create_app(
                 raise HTTPException(
                     status_code=503,
                     detail=(
-                        "v0.22 backtest runtime is not ready "
+                        "Current backtest runtime is not ready "
                         f"(suite_worker.{readiness.state})"
                     ),
                 )
-        require_mutation("v022_research")
+        require_mutation("current_research")
         submitted = graph_suite_batches.submit(
             SuiteLaunchBatchRequest(
                 actor_key=actor_key,
@@ -2579,7 +2650,9 @@ def create_app(
             )
         )
         return GraphSuiteLaunchBatchResponse(
-            context=_context(), quality=QualitySummary(state="ok"), **submitted
+            context=_context(),
+            quality=QualitySummary(state="ok"),
+            **_current_contract_payload(submitted),
         )
 
     @app.get(
@@ -2593,11 +2666,57 @@ def create_app(
         if graph_suite_batches is None:
             raise HTTPException(
                 status_code=503,
-                detail="v0.22 dual-frequency Suite launch is not enabled",
+                detail="Current dual-frequency Suite launch is not enabled",
             )
         status = graph_suite_batches.status(suite_launch_batch_id)
         return GraphSuiteLaunchBatchResponse(
-            context=_context(), quality=QualitySummary(state="ok"), **status
+            context=_context(),
+            quality=QualitySummary(
+                state="error" if status["status"] == "failed" else "ok",
+                codes=(
+                    [status.get("failure_code") or "suite_runtime.failed"]
+                    if status["status"] == "failed"
+                    else []
+                ),
+            ),
+            **_current_contract_payload(status),
+        )
+
+    @app.post(
+        "/api/v2/workspace/graph-suite-launch-batches/{suite_launch_batch_id}/rerun",
+        response_model=GraphSuiteLaunchBatchResponse,
+        tags=["workspace-current", "experiment-current"],
+    )
+    def rerun_graph_suite_launch_batch(
+        suite_launch_batch_id: uuid.UUID,
+        request: GraphSuiteLaunchBatchRerunRequest,
+    ) -> GraphSuiteLaunchBatchResponse:
+        actor_key = authenticated_actor(request.actor_key)
+        if graph_suite_batches is None:
+            raise HTTPException(
+                status_code=503,
+                detail="Current dual-frequency Suite launch is not enabled",
+            )
+        if enforce_suite_worker_readiness:
+            readiness = runtime_heartbeat.read()
+            if not readiness.ready:
+                raise HTTPException(
+                    status_code=503,
+                    detail=(
+                        "Current backtest runtime is not ready "
+                        f"(suite_worker.{readiness.state})"
+                    ),
+                )
+        require_mutation("current_research")
+        submitted = graph_suite_batches.rerun_terminal(
+            suite_launch_batch_id,
+            actor_key=actor_key,
+            idempotency_key=request.idempotency_key,
+        )
+        return GraphSuiteLaunchBatchResponse(
+            context=_context(),
+            quality=QualitySummary(state="ok"),
+            **_current_contract_payload(submitted),
         )
 
     @app.post(
@@ -2610,7 +2729,7 @@ def create_app(
         if graph_suites is None:
             raise HTTPException(
                 status_code=503,
-                detail="v0.22 Strategy/Defense/Portfolio Suite runtime is not enabled",
+                detail="Current Strategy/Defense/Portfolio Suite runtime is not enabled",
             )
         replayed = graph_suites.replay(
             actor_key=actor_key,
@@ -2628,7 +2747,9 @@ def create_app(
                 compiled_research_graph_id=request.compiled_research_graph_id,
             )
             return GraphSuiteSubmitResponse(
-                context=_context(), quality=QualitySummary(state="ok"), **replayed
+                context=_context(),
+                quality=QualitySummary(state="ok"),
+                **_current_contract_payload(replayed),
             )
         if enforce_suite_worker_readiness:
             readiness = runtime_heartbeat.read()
@@ -2636,11 +2757,11 @@ def create_app(
                 raise HTTPException(
                     status_code=503,
                     detail=(
-                        "v0.22 backtest runtime is not ready "
+                        "Current backtest runtime is not ready "
                         f"(suite_worker.{readiness.state})"
                     ),
                 )
-        require_mutation("v022_research")
+        require_mutation("current_research")
         if graph_drafts is None:
             raise HTTPException(status_code=503, detail="Graph Draft commands unavailable")
         submitted = graph_suites.submit(
@@ -2656,7 +2777,9 @@ def create_app(
             compiled_research_graph_id=request.compiled_research_graph_id,
         )
         return GraphSuiteSubmitResponse(
-            context=_context(), quality=QualitySummary(state="ok"), **submitted
+            context=_context(),
+            quality=QualitySummary(state="ok"),
+            **_current_contract_payload(submitted),
         )
 
     @app.get(
@@ -2671,11 +2794,11 @@ def create_app(
         if graph_suites is None:
             raise HTTPException(
                 status_code=503,
-                detail="v0.22 Strategy/Defense/Portfolio Suite runtime is not enabled",
+                detail="Current Strategy/Defense/Portfolio Suite runtime is not enabled",
             )
         return GraphSuiteListResponse(
             context=_context(), quality=QualitySummary(state="ok"),
-            **graph_suites.list_suites(limit=limit, offset=offset),
+            **_current_contract_payload(graph_suites.list_suites(limit=limit, offset=offset)),
         )
 
     @app.get(
@@ -2709,7 +2832,7 @@ def create_app(
         if graph_suites is None:
             raise HTTPException(
                 status_code=503,
-                detail="v0.22 Strategy/Defense/Portfolio Suite runtime is not enabled",
+                detail="Current Strategy/Defense/Portfolio Suite runtime is not enabled",
             )
         suite_status = graph_suites.status(research_suite_id)
         failed = suite_status["status"] == "failed"
@@ -2732,7 +2855,7 @@ def create_app(
                     else []
                 ),
             ),
-            **suite_status,
+            **_current_contract_payload(suite_status),
         )
 
     @app.get(
@@ -2744,11 +2867,11 @@ def create_app(
         if graph_suites is None:
             raise HTTPException(
                 status_code=503,
-                detail="v0.22 Strategy/Defense/Portfolio Suite runtime is not enabled",
+                detail="Current Strategy/Defense/Portfolio Suite runtime is not enabled",
             )
         return GraphSuiteResultsResponse(
             context=_context(), quality=QualitySummary(state="ok"),
-            **graph_suites.results(research_suite_id),
+            **_current_contract_payload(graph_suites.results(research_suite_id)),
         )
 
     @app.get(
@@ -2965,9 +3088,9 @@ def create_app(
     @app.get(
         "/api/v2/current/products",
         response_model=CurrentProductIdentityCatalogResponse,
-        tags=["product", "v0.22"],
+        tags=["product", "current"],
     )
-    def v022_product_identities() -> CurrentProductIdentityCatalogResponse:
+    def current_product_identities() -> CurrentProductIdentityCatalogResponse:
         return CurrentProductIdentityCatalogResponse(
             context=_context(),
             quality=QualitySummary(state="ok"),
@@ -2975,11 +3098,33 @@ def create_app(
         )
 
     @app.get(
+        "/api/v2/current/products/runtime/readiness",
+        response_model=GraphSuiteRuntimeReadinessResponse,
+        tags=["product", "current"],
+    )
+    def current_product_runtime_readiness() -> GraphSuiteRuntimeReadinessResponse:
+        readiness = product_runtime_heartbeat.read()
+        return GraphSuiteRuntimeReadinessResponse(
+            context=_context(),
+            quality=QualitySummary(
+                state="ok" if readiness.ready else "warning",
+                codes=[] if readiness.ready else [f"product_worker.{readiness.state}"],
+            ),
+            ready=readiness.ready,
+            state=readiness.state,
+            worker_key=readiness.worker_key,
+            process_id=readiness.process_id,
+            heartbeat_at=readiness.heartbeat_at,
+            max_age_seconds=readiness.max_age_seconds,
+            error_summary=readiness.error_summary,
+        )
+
+    @app.get(
         "/api/v2/current/products/{enrollment_id}",
         response_model=CurrentProductIdentityDetailResponse,
-        tags=["product", "v0.22"],
+        tags=["product", "current"],
     )
-    def v022_product_identity(
+    def current_product_identity(
         enrollment_id: uuid.UUID,
     ) -> CurrentProductIdentityDetailResponse:
         return CurrentProductIdentityDetailResponse(
@@ -2988,17 +3133,114 @@ def create_app(
             **reader.v022_product_identity_detail(enrollment_id),
         )
 
+    @app.get(
+        "/api/v2/current/products/{enrollment_id}/recommendation",
+        response_model=CurrentProductRecommendationResponse,
+        tags=["product", "current"],
+    )
+    def current_product_recommendation(
+        enrollment_id: uuid.UUID,
+    ) -> CurrentProductRecommendationResponse:
+        payload = reader.current_product_recommendation(enrollment_id)
+        return CurrentProductRecommendationResponse(
+            context=_context(),
+            quality=QualitySummary(
+                state="ok" if payload["recommendation_state"] == "current" else "warning",
+                codes=(
+                    []
+                    if payload["recommendation_state"] == "current"
+                    else [f"product.recommendation.{payload['recommendation_state']}"]
+                ),
+            ),
+            **payload,
+        )
+
+    @app.get(
+        "/api/v2/current/products/{enrollment_id}/recommendation/ranking",
+        response_model=CurrentRecommendationRankingResponse,
+        tags=["product", "current"],
+    )
+    def current_product_recommendation_ranking(
+        enrollment_id: uuid.UUID,
+        limit: Annotated[int, Query(ge=1, le=100)] = 50,
+        cursor: Annotated[str | None, Query(max_length=1000)] = None,
+        search: Annotated[str | None, Query(max_length=160)] = None,
+    ) -> CurrentRecommendationRankingResponse:
+        return CurrentRecommendationRankingResponse(
+            context=_context(),
+            quality=QualitySummary(state="ok"),
+            **reader.current_product_recommendation_ranking(
+                enrollment_id,
+                limit=limit,
+                cursor=cursor,
+                search=search,
+            ),
+        )
+
+    @app.get(
+        "/api/v2/current/products/{enrollment_id}/recommendation/ranking.csv",
+        response_class=Response,
+        tags=["product", "current"],
+    )
+    def current_product_recommendation_ranking_csv(
+        enrollment_id: uuid.UUID,
+    ) -> Response:
+        payload = reader.current_product_recommendation_export(enrollment_id)
+        output = io.StringIO()
+        fields = [
+            "member_role",
+            "model_rank",
+            "symbol",
+            "name",
+            "asset_key",
+            "model_score",
+            "selectable",
+            "rankable",
+            "selected",
+            "retained_by_buffer",
+            "target_weight",
+            "missing_reason",
+            "security_id",
+            "asset_registry_release_id",
+            "security_profile_id",
+        ]
+        writer = csv.DictWriter(output, fieldnames=fields, extrasaction="ignore")
+        writer.writeheader()
+        writer.writerows(payload["items"])
+        filename = f"recommendation-{payload['product_recommendation_id']}.csv"
+        return Response(
+            content="\ufeff" + output.getvalue(),
+            media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        )
+
+    @app.get(
+        "/api/v2/current/products/{enrollment_id}/recommendation/ranking.json",
+        response_class=Response,
+        tags=["product", "current"],
+    )
+    def current_product_recommendation_ranking_json(
+        enrollment_id: uuid.UUID,
+    ) -> Response:
+        payload = reader.current_product_recommendation_export(enrollment_id)
+        filename = f"recommendation-{payload['product_recommendation_id']}.json"
+        return Response(
+            content=json.dumps(payload, ensure_ascii=False, indent=2, default=str),
+            media_type="application/json",
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        )
+
     @app.post(
         "/api/v2/current/products/{enrollment_id}/lifecycle",
         response_model=CurrentProductLifecycleResponse,
-        tags=["product", "v0.22"],
+        tags=["product", "current"],
     )
-    def change_v022_product_lifecycle(
+    def change_current_product_lifecycle(
         enrollment_id: uuid.UUID,
         request: CurrentProductLifecycleRequest,
     ) -> CurrentProductLifecycleResponse:
         if v022_product_lifecycle is None or v022_command_idempotency is None:
-            raise HTTPException(status_code=503, detail="v0.22 Product lifecycle unavailable")
+            raise HTTPException(status_code=503, detail="Current Product lifecycle unavailable")
         actor_key = require_actor_claim(
             actor_context, request.researcher_id, required_role="operator"
         )
@@ -3027,7 +3269,7 @@ def create_app(
             }
 
         payload = v022_command_idempotency.execute(
-            command_name="change_v022_product_lifecycle",
+            command_name="change_current_product_lifecycle",
             idempotency_key=request.idempotency_key,
             request={
                 "product_enrollment_id": str(enrollment_id),
@@ -3039,21 +3281,6 @@ def create_app(
         return CurrentProductLifecycleResponse(
             context=_context(),
             quality=QualitySummary(state="ok"),
-            **payload,
-        )
-
-    @app.get(
-        "/api/v2/products/{enrollment_id}/recommendation",
-        response_model=ProductRecommendationResponse,
-        tags=["product"],
-    )
-    def product_recommendation(enrollment_id: uuid.UUID) -> ProductRecommendationResponse:
-        if product_recommendations is None:
-            raise HTTPException(status_code=503, detail="Product recommendations unavailable")
-        payload = product_recommendations.latest(enrollment_id)
-        return ProductRecommendationResponse(
-            context=_context(),
-            quality=QualitySummary(state="ok" if payload["available"] else "warning"),
             **payload,
         )
 
