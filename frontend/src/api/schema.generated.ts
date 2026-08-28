@@ -787,6 +787,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/current/research-products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Current Research Products */
+        get: operations["current_research_products_api_v2_current_research_products_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/current/signal-views/compile-preview": {
         parameters: {
             query?: never;
@@ -7572,6 +7589,73 @@ export interface components {
             /** Reason Codes */
             reason_codes: string[];
         };
+        /** ResearchProductCatalogResponse */
+        ResearchProductCatalogResponse: {
+            /** Canonical Factors */
+            canonical_factors: {
+                [key: string]: string;
+            };
+            /** Catalog Key */
+            catalog_key: string;
+            /** Catalog Version */
+            catalog_version: string;
+            context: components["schemas"]["ApiContext"];
+            /** Defense Axes */
+            defense_axes: {
+                [key: string]: unknown;
+            };
+            /** Governance */
+            governance: {
+                [key: string]: unknown;
+            };
+            /**
+             * Market Key
+             * @constant
+             */
+            market_key: "US";
+            /** Preprocessing */
+            preprocessing: {
+                [key: string]: unknown;
+            };
+            /** Products */
+            products: {
+                [key: string]: unknown;
+            }[];
+            quality: components["schemas"]["QualitySummary"];
+            /** Schema */
+            schema: string;
+            /** Shared Execution */
+            shared_execution: {
+                [key: string]: unknown;
+            };
+            /** Source Exit Registry */
+            source_exit_registry: {
+                [key: string]: string;
+            };
+            /** Source Manifest */
+            source_manifest: {
+                [key: string]: string;
+            };
+            /** Source Path Metrics */
+            source_path_metrics: {
+                [key: string]: string;
+            };
+            /**
+             * Source Program
+             * @constant
+             */
+            source_program: "XB06";
+            /** Source Registry */
+            source_registry: {
+                [key: string]: string;
+            };
+            /** Source Repository */
+            source_repository: string;
+            /** Training */
+            training: {
+                [key: string]: unknown;
+            };
+        };
         /** SessionContextResponse */
         SessionContextResponse: {
             /** Actor Key */
@@ -10240,6 +10324,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    current_research_products_api_v2_current_research_products_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResearchProductCatalogResponse"];
                 };
             };
         };

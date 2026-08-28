@@ -2,7 +2,7 @@ from decimal import Decimal
 
 import pytest
 
-from style_rotation.strategy.v021_topk import (
+from style_rotation.strategy.topk import (
     RankedAsset,
     build_topk_decision,
     internal_timing_defense_budget,

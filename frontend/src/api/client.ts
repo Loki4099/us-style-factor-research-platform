@@ -64,6 +64,7 @@ export type CurrentProductIdentityDetailResponse = components["schemas"]["Curren
 export type CurrentProductLifecycleResponse = components["schemas"]["CurrentProductLifecycleResponse"];
 export type CurrentProductRecommendationResponse = components["schemas"]["CurrentProductRecommendationResponse"];
 export type CurrentRecommendationRankingResponse = components["schemas"]["CurrentRecommendationRankingResponse"];
+export type ResearchProductCatalogResponse = components["schemas"]["ResearchProductCatalogResponse"];
 type GeneratedV023FactorLibraryPage = components["schemas"]["FactorLibraryPage"];
 export type V023FactorSummary = GeneratedV023FactorLibraryPage["items"][number] & {
   definition_kind: "asset_factor" | "market_context";
@@ -977,6 +978,8 @@ export const api = {
   ),
   currentProducts: () =>
     getJson<CurrentProductIdentityCatalogResponse>("/api/v2/current/products"),
+  researchProducts: () =>
+    getJson<ResearchProductCatalogResponse>("/api/v2/current/research-products"),
   currentProductRuntimeReadiness: () =>
     getJson<GraphSuiteRuntimeReadinessResponse>(
       "/api/v2/current/products/runtime/readiness",

@@ -10,7 +10,7 @@ from typing import Any, Literal
 import pandas as pd
 from sqlalchemy import Engine, bindparam, text
 
-from style_rotation.ops.v021_execution import V021DatabaseExecutor
+from style_rotation.ops.execution_runtime import DatabaseExecutor
 from style_rotation.workspace.materialization import WorkspaceSignalMaterializer
 
 
@@ -100,7 +100,7 @@ class SignalResearchExportService:
         target_frame = pd.DataFrame(columns=["decision_date", "asset_id", "symbol"])
         if include_targets:
             target_rows: dict[tuple[Any, str, str], dict[str, Any]] = {}
-            executor = V021DatabaseExecutor(self._engine)
+            executor = DatabaseExecutor(self._engine)
             for kind in ("future_return", "cross_sectional_relative_return"):
                 for horizon in (5, 21, 63):
                     target_key = f"{kind}__h{horizon}"

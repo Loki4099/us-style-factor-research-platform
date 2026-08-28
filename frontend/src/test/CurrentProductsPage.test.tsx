@@ -79,6 +79,39 @@ beforeEach(async () => {
     quality: { state: "ok", codes: [] },
     items: [item],
   });
+  vi.spyOn(api, "researchProducts").mockResolvedValue({
+    context: { api_version: "v2", system_version: "0.23.0", read_only: false },
+    quality: { state: "ok", codes: [] },
+    schema: "migratory-bird.research-product-catalog.v1",
+    catalog_key: "us.xb06.final-research-products",
+    catalog_version: "1.0.0",
+    market_key: "US",
+    source_program: "XB06",
+    source_repository: "FactorMachineLearning/MomentumRversionMethod",
+    source_registry: {}, source_path_metrics: {}, source_manifest: {}, source_exit_registry: {},
+    governance: {}, shared_execution: {}, preprocessing: {}, training: {}, canonical_factors: {},
+    defense_axes: {
+      portfolio_risk: ["NONE", "P00_RSP_SPY63"],
+      position_exit: ["NONE", "STOP_ATR2", "TAKE_ATR3", "BOTH_ATR2_ATR3"],
+    },
+    products: Array.from({ length: 10 }, (_, index) => ({
+      product_key: `us.research.xb06.product_${index + 1}`,
+      candidate_id: `XB06_${index + 1}`,
+      display_name: `XB06 Research ${index + 1}`,
+      description: `Frozen research candidate ${index + 1}`,
+      candidate_type: "raw_single_factor",
+      frequency: index === 0 ? "weekly" : "monthly",
+      target: "Y_RET_RANK_H21",
+      top_k: 20,
+      primary_cost_bps: 5,
+      factor_ids: ["xs.XS003_MOM_12_7"],
+      aggregation: { kind: "direct_rank" },
+      source_strategy_id: null,
+      p00_policy: "P00_SYNC",
+      metrics: { cagr: 0.2, sharpe: 0.8, maximum_drawdown: -0.3 },
+      runtime_state: "research_ready",
+    })),
+  } as never);
   vi.spyOn(api, "currentExperiment").mockResolvedValue({
     context: { api_version: "v2", system_version: "0.22.0", read_only: true },
     quality: { state: "ok", codes: [] },
@@ -205,6 +238,24 @@ test("current Product catalog links each enrollment to its own detail", async ()
   expect(screen.getByText("Awaiting current decision")).toBeInTheDocument();
   expect(screen.getByText("2026-07-03")).toBeInTheDocument();
   expect(screen.getByRole("link", { name: /v1.*Active.*Observing/i })).toHaveAttribute("href", `/products/${enrollmentId}`);
+});
+
+test("all XB06 research Products and independent defenses are selectable", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<QueryClientProvider client={client}><MemoryRouter initialEntries={["/products"]}><CurrentProductsPage /></MemoryRouter></QueryClientProvider>);
+
+  expect(await screen.findByText("All ten research Products")).toBeInTheDocument();
+  expect(screen.getAllByText("Research ready")).toHaveLength(10);
+  expect(screen.getByText("XB06 Research 1")).toBeInTheDocument();
+  expect(screen.getByText("XB06 Research 10")).toBeInTheDocument();
+
+  fireEvent.change(screen.getByLabelText("Portfolio risk"), {
+    target: { value: "P00_RSP_SPY63" },
+  });
+  fireEvent.change(screen.getByLabelText("Position exit"), {
+    target: { value: "BOTH_ATR2_ATR3" },
+  });
+  expect(screen.getByText("P00_RSP_SPY63 + BOTH_ATR2_ATR3")).toBeInTheDocument();
 });
 
 test("current Product detail links back to its exact frozen experiment", async () => {

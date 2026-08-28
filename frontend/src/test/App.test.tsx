@@ -867,7 +867,7 @@ test("mobile navigation closes after selecting a current route", async () => {
   fireEvent.click(open);
   expect(screen.getByRole("button", { name: "Close menu" })).toHaveAttribute("aria-expanded", "true");
   fireEvent.click(screen.getByRole("link", { name: "Products" }));
-  expect(await screen.findByRole("heading", { name: "Research candidate Products" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "US Research Products" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Open menu" })).toHaveAttribute("aria-expanded", "false");
 });
 

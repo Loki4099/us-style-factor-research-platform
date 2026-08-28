@@ -2,7 +2,7 @@ from datetime import date
 from decimal import Decimal
 
 from style_rotation.product.monitoring import MonitoringEvidence, evaluate_monitoring_health
-from style_rotation.product.v021_monitoring import V021MonitoringCalculator
+from style_rotation.product.monitoring_runtime import MonitoringCalculator
 
 
 def test_monitoring_stays_observing_until_both_sample_minima_are_met() -> None:
@@ -60,7 +60,7 @@ def test_hard_operational_evidence_applies_from_day_one() -> None:
 
 
 def test_exploratory_candidate_uses_linear_costs_without_fake_impact_or_adv_gate() -> None:
-    capacity_ok, primary, stress, audit = V021MonitoringCalculator._costs(
+    capacity_ok, primary, stress, audit = MonitoringCalculator._costs(
         [],
         [{"asset_key": "aapl", "target_weight": "0"}],
         [{"asset_key": "aapl", "target_weight": "1"}],

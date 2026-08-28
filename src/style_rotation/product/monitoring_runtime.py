@@ -11,12 +11,12 @@ from sqlalchemy import Engine, text
 
 from style_rotation.domain.enums import WorkFailureClass
 from style_rotation.experiment.contracts import AccountingReserveInterval
-from style_rotation.experiment.v021_matrix import (
+from style_rotation.experiment.evaluation_matrix import (
     ImpactPolicy,
     evaluate_capacity,
     square_root_impact_bps,
 )
-from style_rotation.ops.v021_execution import V021DatabaseExecutor, _defensive_allocations
+from style_rotation.ops.execution_runtime import DatabaseExecutor, _defensive_allocations
 from style_rotation.ops.worker import ClassifiedWorkFailure
 from style_rotation.product.monitoring import MonitoringEvidence
 from style_rotation.product.monitoring_service import (
@@ -24,7 +24,7 @@ from style_rotation.product.monitoring_service import (
     MonitoringRequest,
     MonitoringWorker,
 )
-from style_rotation.strategy.v021_topk import (
+from style_rotation.strategy.topk import (
     RankedAsset,
     build_topk_decision,
     internal_timing_defense_budget,
@@ -73,12 +73,12 @@ def _reserve_factor(
     return factor
 
 
-class V021MonitoringCalculator:
+class MonitoringCalculator:
     """Continue one Product candidate from frozen definition using only newer bundles."""
 
     def __init__(self, engine: Engine) -> None:
         self._engine = engine
-        self._executor = V021DatabaseExecutor(engine)
+        self._executor = DatabaseExecutor(engine)
 
     def calculate(self, request: MonitoringRequest) -> MonitoringOutput:
         context = self._context(request)
@@ -736,8 +736,8 @@ class V021MonitoringCalculator:
         )
 
 
-def build_v021_monitoring_worker(engine: Engine, *, worker_id: str) -> MonitoringWorker:
-    calculator = V021MonitoringCalculator(engine)
+def build_monitoring_worker(engine: Engine, *, worker_id: str) -> MonitoringWorker:
+    calculator = MonitoringCalculator(engine)
     return MonitoringWorker(engine, worker_id=worker_id, calculator=calculator.calculate)
 
 

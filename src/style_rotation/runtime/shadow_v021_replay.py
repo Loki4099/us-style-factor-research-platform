@@ -13,9 +13,9 @@ from sqlalchemy.engine import Connection
 
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.lineage.service import ArtifactService, DependencyInput
-from style_rotation.ops.v021_execution import V021DatabaseExecutor, _defensive_allocations
-from style_rotation.product.v021_monitoring import V021MonitoringCalculator
-from style_rotation.strategy.v021_topk import RankedAsset, build_topk_decision
+from style_rotation.ops.execution_runtime import DatabaseExecutor, _defensive_allocations
+from style_rotation.product.monitoring_runtime import MonitoringCalculator
+from style_rotation.strategy.topk import RankedAsset, build_topk_decision
 
 
 @dataclass(frozen=True, slots=True)
@@ -125,7 +125,7 @@ class V021ShadowReplayService:
 
     def __init__(self, engine: Engine) -> None:
         self._engine = engine
-        self._executor = V021DatabaseExecutor(engine)
+        self._executor = DatabaseExecutor(engine)
 
     def replay(
         self,
@@ -197,7 +197,7 @@ class V021ShadowReplayService:
             research_mode="formal" if formal_membership else "exploratory",
             selection_buffer=parameters.get("selection_buffer", "none"),
             sector_cap=parameters.get("sector_cap", "none"),
-            defense_budget=V021MonitoringCalculator._defense_budget(
+            defense_budget=MonitoringCalculator._defense_budget(
                 str(parameters.get("defense", "none")), raw, decision_session
             ),
         )

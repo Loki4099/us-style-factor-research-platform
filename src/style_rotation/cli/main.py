@@ -129,12 +129,12 @@ from style_rotation.model.service import publish_model_catalog
 from style_rotation.ops.backup import BackupService
 from style_rotation.ops.idempotency import CommandIdempotencyService
 from style_rotation.ops.maintenance import prune_latest_non_product_suites
-from style_rotation.ops.v021_execution import build_v021_worker
+from style_rotation.ops.execution_runtime import build_execution_worker
 from style_rotation.ops.worker import WorkerOutcome, run_persistent_worker
 from style_rotation.persistence.database import database_status, reset_database, upgrade_database
 from style_rotation.persistence.session import create_postgres_engine
 from style_rotation.product.monitoring_service import MonitoringScheduler
-from style_rotation.product.v021_monitoring import build_v021_monitoring_worker
+from style_rotation.product.monitoring_runtime import build_monitoring_worker
 from style_rotation.runtime.object_backup import StrongObjectBackupService
 from style_rotation.runtime.operations_probes import OperationsSLOProbeService
 from style_rotation.runtime.operations_slo import OperationsReadinessService
@@ -572,13 +572,13 @@ def _run_experiment_retention(engine: Engine) -> None:
         LOGGER.exception("Deferred experiment retention pass failed")
 
 
-def _experiment_run_v021_worker(
+def _experiment_run_worker(
     worker_id: str, max_items: int, forever: bool = False, poll_seconds: float = 1.0
 ) -> int:
     if max_items < 1:
         raise ValueError("max-items must be positive")
     engine = create_postgres_engine(get_settings().database_url)
-    worker = build_v021_worker(engine, worker_id=worker_id)
+    worker = build_execution_worker(engine, worker_id=worker_id)
     if forever:
         with suppress(KeyboardInterrupt):
             run_persistent_worker(
@@ -613,12 +613,12 @@ def _experiment_run_v021_worker(
     return 0
 
 
-def _product_run_v021_monitoring_worker(
+def _product_run_monitoring_worker(
     worker_id: str, max_items: int, forever: bool = False, poll_seconds: float = 1.0
 ) -> int:
     if max_items < 1:
         raise ValueError("max-items must be positive")
-    worker = build_v021_monitoring_worker(
+    worker = build_monitoring_worker(
         create_postgres_engine(get_settings().database_url), worker_id=worker_id
     )
     if forever:
@@ -676,7 +676,7 @@ def _signal_run_research_export_worker(
     return 0
 
 
-def _product_schedule_v021_monitoring(
+def _product_schedule_monitoring(
     data_bundle_artifact_id: str, as_of_session: date, known_at: datetime
 ) -> int:
     scheduler = MonitoringScheduler(create_postgres_engine(get_settings().database_url))
@@ -3072,33 +3072,33 @@ def build_parser() -> argparse.ArgumentParser:
     experiment_subparsers = experiment_parser.add_subparsers(
         dest="experiment_command", required=True
     )
-    v021_worker_parser = experiment_subparsers.add_parser(
-        "run-v021-worker",
-        help="Claim and execute v0.21 Predictive/Portfolio Cells from the persistent queue",
+    execution_worker_parser = experiment_subparsers.add_parser(
+        "run-execution-worker",
+        help="Claim and execute Predictive/Portfolio Cells from the persistent queue",
     )
-    v021_worker_parser.add_argument("--worker-id", default="v021-local-worker")
-    v021_worker_parser.add_argument("--max-items", type=int, default=1)
-    v021_worker_parser.add_argument(
+    execution_worker_parser.add_argument("--worker-id", default="current-execution-worker")
+    execution_worker_parser.add_argument("--max-items", type=int, default=1)
+    execution_worker_parser.add_argument(
         "--forever", action="store_true", help="Poll continuously and recover queued work"
     )
-    v021_worker_parser.add_argument("--poll-seconds", type=float, default=1.0)
-    v021_worker_parser.set_defaults(
-        handler=lambda args: _experiment_run_v021_worker(
+    execution_worker_parser.add_argument("--poll-seconds", type=float, default=1.0)
+    execution_worker_parser.set_defaults(
+        handler=lambda args: _experiment_run_worker(
             args.worker_id, args.max_items, args.forever, args.poll_seconds
         )
     )
-    v021_monitor_parser = experiment_subparsers.add_parser(
-        "run-v021-monitoring-worker",
+    monitoring_worker_parser = experiment_subparsers.add_parser(
+        "run-monitoring-worker",
         help="Execute post-activation Product monitoring jobs over newer Data Bundles",
     )
-    v021_monitor_parser.add_argument("--worker-id", default="v021-monitoring-worker")
-    v021_monitor_parser.add_argument("--max-items", type=int, default=1)
-    v021_monitor_parser.add_argument(
+    monitoring_worker_parser.add_argument("--worker-id", default="current-monitoring-worker")
+    monitoring_worker_parser.add_argument("--max-items", type=int, default=1)
+    monitoring_worker_parser.add_argument(
         "--forever", action="store_true", help="Poll continuously and recover monitoring work"
     )
-    v021_monitor_parser.add_argument("--poll-seconds", type=float, default=1.0)
-    v021_monitor_parser.set_defaults(
-        handler=lambda args: _product_run_v021_monitoring_worker(
+    monitoring_worker_parser.add_argument("--poll-seconds", type=float, default=1.0)
+    monitoring_worker_parser.set_defaults(
+        handler=lambda args: _product_run_monitoring_worker(
             args.worker_id, args.max_items, args.forever, args.poll_seconds
         )
     )
@@ -3117,15 +3117,15 @@ def build_parser() -> argparse.ArgumentParser:
             args.worker_id, args.max_items, args.forever, args.poll_seconds
         )
     )
-    v021_schedule_parser = experiment_subparsers.add_parser(
-        "schedule-v021-monitoring",
+    monitoring_schedule_parser = experiment_subparsers.add_parser(
+        "schedule-monitoring",
         help="Schedule every active Product candidate for one newly published Data Bundle",
     )
-    v021_schedule_parser.add_argument("--data-bundle-artifact-id", required=True)
-    v021_schedule_parser.add_argument("--as-of-session", required=True, type=_parse_date)
-    v021_schedule_parser.add_argument("--known-at", required=True, type=_parse_datetime)
-    v021_schedule_parser.set_defaults(
-        handler=lambda args: _product_schedule_v021_monitoring(
+    monitoring_schedule_parser.add_argument("--data-bundle-artifact-id", required=True)
+    monitoring_schedule_parser.add_argument("--as-of-session", required=True, type=_parse_date)
+    monitoring_schedule_parser.add_argument("--known-at", required=True, type=_parse_datetime)
+    monitoring_schedule_parser.set_defaults(
+        handler=lambda args: _product_schedule_monitoring(
             args.data_bundle_artifact_id, args.as_of_session, args.known_at
         )
     )

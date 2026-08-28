@@ -43,6 +43,23 @@ type ProductEnsembleState = {
 };
 
 type ProductCatalogItem = Awaited<ReturnType<typeof api.currentProducts>>["items"][number];
+type ResearchProduct = {
+  product_key: string;
+  candidate_id: string;
+  display_name: string;
+  description: string;
+  candidate_type: string;
+  frequency: "weekly" | "monthly" | "mixed_union";
+  target: string;
+  top_k: number;
+  primary_cost_bps: number;
+  factor_ids: string[];
+  context_ids?: string[];
+  aggregation: { kind?: string };
+  p00_policy: string;
+  metrics: { cagr: number; sharpe: number; maximum_drawdown: number };
+  runtime_state: string;
+};
 
 type ProductDecisionDocument = {
   decision_session?: string;
@@ -132,7 +149,14 @@ export function CurrentProductsPage() {
   const { i18n } = useTranslation();
   const chinese = i18n.resolvedLanguage !== "en";
   const [showRetired, setShowRetired] = useState(false);
+  const [portfolioRisk, setPortfolioRisk] = useState("NONE");
+  const [positionExit, setPositionExit] = useState("NONE");
   const catalog = useQuery({ queryKey: ["current", "products"], queryFn: api.currentProducts, refetchInterval: 5000 });
+  const researchCatalog = useQuery({
+    queryKey: ["current", "research-products"],
+    queryFn: api.researchProducts,
+    staleTime: Infinity,
+  });
   const detail = useQuery({
     queryKey: ["current", "products", enrollmentId],
     queryFn: () => api.currentProduct(enrollmentId!),
@@ -153,17 +177,31 @@ export function CurrentProductsPage() {
     }));
   }, [catalog.data?.items, showRetired]);
 
-  if (catalog.isLoading || (enrollmentId && detail.isLoading)) return <LoadingState />;
-  const error = catalog.error ?? detail.error;
+  if ((catalog.isLoading && researchCatalog.isLoading) || (enrollmentId && detail.isLoading)) return <LoadingState />;
+  const error = detail.error ?? (enrollmentId ? catalog.error : null);
   if (error) return <ErrorState error={error} retry={() => void (enrollmentId ? detail.refetch() : catalog.refetch())} />;
   if (enrollmentId && detail.data) return <ProductLabDetail data={detail.data} chinese={chinese} />;
-  if (!catalog.data) return <EmptyState />;
+  if (!catalog.data && !researchCatalog.data) return <EmptyState />;
+
+  const researchProducts = (researchCatalog.data?.products ?? []) as ResearchProduct[];
+  const defenseAxes = researchCatalog.data?.defense_axes as {
+    portfolio_risk?: string[];
+    position_exit?: string[];
+  } | undefined;
+  const enrolledItems = catalog.data?.items ?? [];
 
   return <div className="page products-page">
-    <header className="page-heading"><div><p className="eyebrow">V0.23 PRODUCT / PROSPECTIVE OOS</p><h1>{chinese ? "研究候选 Product" : "Research candidate Products"}</h1><p>{chinese ? "每个 Product 只来自一条冻结实验结果，并从激活后开始独立记录样本外决策与监控。" : "Every Product originates from one frozen experiment result and records prospective OOS decisions and monitoring after activation."}</p></div><QualityBadge state={catalog.data.quality.state} /></header>
-    <section className="scope-strip"><div><span>{chinese ? "总数" : "Total"}</span><strong>{catalog.data.items.length}</strong></div><div><span>{chinese ? "运行中" : "Active"}</span><strong>{catalog.data.items.filter((item) => item.lifecycle === "active").length}</strong></div><div><span>{chinese ? "定义" : "Identity"}</span><strong>Result Evidence → Product</strong></div><div><span>{chinese ? "模式" : "Mode"}</span><strong>{chinese ? "前瞻样本外" : "Prospective OOS"}</strong></div></section>
+    <header className="page-heading"><div><p className="eyebrow">V0.23 PRODUCT / RESEARCH CATALOG</p><h1>{chinese ? "美股研究 Product" : "US Research Products"}</h1><p>{chinese ? "XB06 最终十个候选全部开放研究，不做绩效淘汰；研究回测与前瞻运行状态严格分开。" : "All ten final XB06 candidates are available for research without a performance gate; frozen research evidence remains separate from prospective runtime state."}</p></div><QualityBadge state={researchCatalog.data ? "ok" : "warning"}>{chinese ? "仅研究" : "Research only"}</QualityBadge></header>
+    <section className="scope-strip"><div><span>{chinese ? "研究策略" : "Research strategies"}</span><strong>{researchProducts.length}</strong></div><div><span>{chinese ? "已登记运行" : "Enrolled runtime"}</span><strong>{enrolledItems.length}</strong></div><div><span>{chinese ? "选股" : "Selection"}</span><strong>Top 20 · Equal weight</strong></div><div><span>{chinese ? "权限" : "Authorization"}</span><strong>{chinese ? "研究，不授权实盘" : "Research, not live trading"}</strong></div></section>
+    {researchCatalog.error ? <section className="workspace-default-card warning-card"><div><h2>{chinese ? "研究目录暂时不可读" : "Research catalog unavailable"}</h2><p>{String(researchCatalog.error)}</p></div></section> : null}
+    {researchProducts.length > 0 ? <>
+      <section className="catalog-section"><div className="section-heading"><div><p className="eyebrow">INDEPENDENT DEFENSE AXES</p><h2>{chinese ? "研究防御组合" : "Research defense combination"}</h2><p>{chinese ? "P00 控制组合风险预算；ATR 止损/止盈控制单个持仓。两者默认关闭并独立选择。" : "P00 controls portfolio risk budget; ATR exits control individual positions. Both are opt-in and independently selected."}</p></div><QualityBadge state="ok">{portfolioRisk} + {positionExit}</QualityBadge></div><div className="product-lab-toolbar"><label><span>{chinese ? "组合风险" : "Portfolio risk"}</span><select aria-label={chinese ? "组合风险" : "Portfolio risk"} value={portfolioRisk} onChange={(event) => setPortfolioRisk(event.target.value)}>{(defenseAxes?.portfolio_risk ?? ["NONE", "P00_RSP_SPY63"]).map((value) => <option key={value} value={value}>{value === "NONE" ? (chinese ? "关闭" : "None") : "P00 · RSP/SPY 63"}</option>)}</select></label><label><span>{chinese ? "持仓退出" : "Position exit"}</span><select aria-label={chinese ? "持仓退出" : "Position exit"} value={positionExit} onChange={(event) => setPositionExit(event.target.value)}>{(defenseAxes?.position_exit ?? ["NONE", "STOP_ATR2", "TAKE_ATR3", "BOTH_ATR2_ATR3"]).map((value) => <option key={value} value={value}>{value}</option>)}</select></label></div><p className="scope-note">{chinese ? "ATR20 使用总回报复权 OHLC；收盘严格触发、下一交易日开盘退出；退出后不补位、不重新归一化，下一基础调仓日才允许重新进入。" : "ATR20 uses total-return-adjusted OHLC. A strict close trigger exits at the next session open; no replacement or renormalization occurs before the next base rebalance."}</p></section>
+      <section className="catalog-section"><div className="section-heading"><div><p className="eyebrow">XB06 / ALL FINAL CANDIDATES</p><h2>{chinese ? "全部十个研究 Product" : "All ten research Products"}</h2><p>{chinese ? "下列策略全部上线供研究，由你决定最终保留项。" : "Every strategy below is exposed for research; retention remains your decision."}</p></div><strong>{researchProducts.length}/10</strong></div><div className="diagnostic-card-grid">{researchProducts.map((product) => <article key={product.product_key}><span>{product.frequency === "weekly" ? (chinese ? "周频" : "Weekly") : product.frequency === "monthly" ? (chinese ? "月频" : "Monthly") : (chinese ? "周/月联合" : "Mixed union")}</span><h3>{product.display_name}</h3><code>{product.candidate_id}</code><p>{product.description}</p><div className="scope-strip"><div><span>CAGR</span><strong>{(product.metrics.cagr * 100).toFixed(1)}%</strong></div><div><span>Sharpe</span><strong>{product.metrics.sharpe.toFixed(2)}</strong></div><div><span>Max DD</span><strong>{(product.metrics.maximum_drawdown * 100).toFixed(1)}%</strong></div></div><p className="scope-note">{product.factor_ids.concat(product.context_ids ?? []).join(" · ") || product.aggregation.kind} · Top {product.top_k} · {product.primary_cost_bps} bps</p><QualityBadge state="ok">{chinese ? "研究可用" : "Research ready"}</QualityBadge></article>)}</div></section>
+    </> : null}
+    {catalog.error ? <section className="workspace-default-card warning-card"><div><h2>{chinese ? "前瞻运行目录暂时离线" : "Prospective runtime catalog is offline"}</h2><p>{chinese ? "十个研究 Product 仍可检查；数据库恢复后会继续显示登记版本与当前决策。" : "The ten research Products remain inspectable; enrolled versions and current decisions return when the database is available."}</p></div></section> : null}
+    <section className="scope-strip"><div><span>{chinese ? "登记总数" : "Enrolled total"}</span><strong>{enrolledItems.length}</strong></div><div><span>{chinese ? "运行中" : "Active"}</span><strong>{enrolledItems.filter((item) => item.lifecycle === "active").length}</strong></div><div><span>{chinese ? "定义" : "Identity"}</span><strong>Result Evidence → Product</strong></div><div><span>{chinese ? "模式" : "Mode"}</span><strong>{chinese ? "前瞻样本外" : "Prospective OOS"}</strong></div></section>
     <section className="product-lab-toolbar"><div><h2>{chinese ? "策略家族与版本" : "Strategy families and versions"}</h2><p>{chinese ? "同一产品定义的执行版本集中展示；默认隐藏已退役和已失效版本。" : "Execution versions of one Product definition stay together; retired and invalidated versions are hidden by default."}</p></div><label><input type="checkbox" checked={showRetired} onChange={(event) => setShowRetired(event.target.checked)} /> {chinese ? "查看退役版本" : "Show retired versions"}</label></section>
-    {catalog.data.items.length === 0 ? <section className="workspace-default-card"><div><h2>{chinese ? "还没有 Product" : "No Product yet"}</h2><p>{chinese ? "请在实验排行榜或结果详情中升级一条通过质量门禁的配置。" : "Promote one quality-passed configuration from the experiment leaderboard or result detail."}</p></div><Link className="arrow-link" to="/experiments">{chinese ? "打开实验排行榜" : "Open experiment leaderboard"} →</Link></section> : families.length ? <section className="product-family-grid">{families.map(({ productKey, versions }) => {
+    {enrolledItems.length === 0 ? <section className="workspace-default-card"><div><h2>{chinese ? "尚无前瞻登记版本" : "No prospective enrollment yet"}</h2><p>{chinese ? "这不影响上方十个策略用于研究；登记运行状态会在完成实验身份冻结后出现。" : "This does not block research on the ten strategies above; prospective enrollment appears after an experiment identity is frozen."}</p></div><Link className="arrow-link" to="/experiments">{chinese ? "打开实验排行榜" : "Open experiment leaderboard"} →</Link></section> : families.length ? <section className="product-family-grid">{families.map(({ productKey, versions }) => {
       const current = versions[0];
       const display = current.display as ProductDisplay;
       const ready = current.decision_count > 0 && current.decision_pipeline_state !== "waiting_for_input";

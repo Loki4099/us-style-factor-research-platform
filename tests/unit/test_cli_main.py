@@ -453,14 +453,14 @@ class UnifiedCliTests(unittest.TestCase):
             main(["--version"])
         self.assertEqual(output.getvalue().strip(), "style-rotation 0.23.0")
 
-    def test_v021_experiment_worker_supports_persistent_recovery_mode(self) -> None:
+    def test_execution_worker_supports_persistent_recovery_mode(self) -> None:
         with patch(
-            "style_rotation.cli.main._experiment_run_v021_worker", return_value=0
+            "style_rotation.cli.main._experiment_run_worker", return_value=0
         ) as command:
             result = main(
                 [
                     "experiment",
-                    "run-v021-worker",
+                    "run-execution-worker",
                     "--worker-id",
                     "recovery-worker",
                     "--forever",
@@ -471,19 +471,19 @@ class UnifiedCliTests(unittest.TestCase):
         self.assertEqual(result, 0)
         command.assert_called_once_with("recovery-worker", 1, True, 0.25)
 
-    def test_v021_monitoring_worker_supports_persistent_recovery_mode(self) -> None:
+    def test_monitoring_worker_supports_persistent_recovery_mode(self) -> None:
         with patch(
-            "style_rotation.cli.main._product_run_v021_monitoring_worker", return_value=0
+            "style_rotation.cli.main._product_run_monitoring_worker", return_value=0
         ) as command:
             result = main(
                 [
                     "experiment",
-                    "run-v021-monitoring-worker",
+                    "run-monitoring-worker",
                     "--forever",
                 ]
             )
         self.assertEqual(result, 0)
-        command.assert_called_once_with("v021-monitoring-worker", 1, True, 1.0)
+        command.assert_called_once_with("current-monitoring-worker", 1, True, 1.0)
 
     def test_signal_export_worker_supports_persistent_recovery_mode(self) -> None:
         with patch(

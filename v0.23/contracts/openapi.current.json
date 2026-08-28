@@ -14558,6 +14558,134 @@
         "title": "ReleaseGateResponse",
         "type": "object"
       },
+      "ResearchProductCatalogResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "canonical_factors": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Canonical Factors",
+            "type": "object"
+          },
+          "catalog_key": {
+            "title": "Catalog Key",
+            "type": "string"
+          },
+          "catalog_version": {
+            "title": "Catalog Version",
+            "type": "string"
+          },
+          "context": {
+            "$ref": "#/components/schemas/ApiContext"
+          },
+          "defense_axes": {
+            "additionalProperties": true,
+            "title": "Defense Axes",
+            "type": "object"
+          },
+          "governance": {
+            "additionalProperties": true,
+            "title": "Governance",
+            "type": "object"
+          },
+          "market_key": {
+            "const": "US",
+            "title": "Market Key",
+            "type": "string"
+          },
+          "preprocessing": {
+            "additionalProperties": true,
+            "title": "Preprocessing",
+            "type": "object"
+          },
+          "products": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Products",
+            "type": "array"
+          },
+          "quality": {
+            "$ref": "#/components/schemas/QualitySummary"
+          },
+          "schema": {
+            "title": "Schema",
+            "type": "string"
+          },
+          "shared_execution": {
+            "additionalProperties": true,
+            "title": "Shared Execution",
+            "type": "object"
+          },
+          "source_exit_registry": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Source Exit Registry",
+            "type": "object"
+          },
+          "source_manifest": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Source Manifest",
+            "type": "object"
+          },
+          "source_path_metrics": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Source Path Metrics",
+            "type": "object"
+          },
+          "source_program": {
+            "const": "XB06",
+            "title": "Source Program",
+            "type": "string"
+          },
+          "source_registry": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Source Registry",
+            "type": "object"
+          },
+          "source_repository": {
+            "title": "Source Repository",
+            "type": "string"
+          },
+          "training": {
+            "additionalProperties": true,
+            "title": "Training",
+            "type": "object"
+          }
+        },
+        "required": [
+          "context",
+          "quality",
+          "schema",
+          "catalog_key",
+          "catalog_version",
+          "market_key",
+          "source_program",
+          "source_repository",
+          "source_registry",
+          "source_path_metrics",
+          "source_manifest",
+          "source_exit_registry",
+          "governance",
+          "shared_execution",
+          "preprocessing",
+          "training",
+          "canonical_factors",
+          "defense_axes",
+          "products"
+        ],
+        "title": "ResearchProductCatalogResponse",
+        "type": "object"
+      },
       "SessionContextResponse": {
         "additionalProperties": false,
         "properties": {
@@ -20059,6 +20187,29 @@
         "tags": [
           "product",
           "current"
+        ]
+      }
+    },
+    "/api/v2/current/research-products": {
+      "get": {
+        "operationId": "current_research_products_api_v2_current_research_products_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResearchProductCatalogResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Current Research Products",
+        "tags": [
+          "product",
+          "current",
+          "research"
         ]
       }
     },

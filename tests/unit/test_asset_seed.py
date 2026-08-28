@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 
 from style_rotation.catalog.asset_registry import canonical_registry_payload
-from style_rotation.catalog.v021_assets import (
+from style_rotation.catalog.asset_seed import (
     AssetRegistryCatalog,
     load_asset_registry,
     searchable_document,
@@ -12,7 +12,7 @@ from style_rotation.catalog.v021_assets import (
 CATALOG_PATH = Path("v0.21/catalogs/assets.v0.21.1.json")
 
 
-def test_v021_registry_has_broad_but_honest_asset_coverage() -> None:
+def test_seed_registry_has_broad_but_honest_asset_coverage() -> None:
     catalog = load_asset_registry(CATALOG_PATH)
     assert len(catalog.categories) == 12
     assert len(catalog.securities) >= 80

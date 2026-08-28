@@ -1,8 +1,8 @@
 {
   "schema": "v0.23.active-runtime-inventory.v1",
-  "generated_at": "2026-08-27T11:06:29.770186+00:00",
-  "source_commit": "123b08dcfbc6f34cd4e32bbdfa8ed25d7d191be9",
-  "source_tree_fingerprint": "e9e7c713677fe69370b1f267fd77bb8dd7a07897c9fe1d5eff9e00aad40d17bc",
+  "generated_at": "2026-08-28T11:48:35.217084+00:00",
+  "source_commit": "011fb78b7178e334db86051465f3ba04e788fe01",
+  "source_tree_fingerprint": "6160b9c5df8e0b971105371f88c460f0bdc77c68d897c7155ecb373a799d16c6",
   "scope": {
     "python_root": "src/style_rotation",
     "frontend_root": "frontend/src",
@@ -13,7 +13,7 @@
       "api": {
         "module": "style_rotation.api.app",
         "source": "src/style_rotation/api/app.py",
-        "reachable_module_count": 106,
+        "reachable_module_count": 104,
         "reachable_modules": [
           "style_rotation",
           "style_rotation.aggregation.contracts",
@@ -43,13 +43,13 @@
           "style_rotation.experiment.diagnostics.contracts",
           "style_rotation.experiment.diagnostics.export",
           "style_rotation.experiment.diagnostics.jobs",
+          "style_rotation.experiment.evaluation_matrix",
           "style_rotation.experiment.history",
           "style_rotation.experiment.intervals",
           "style_rotation.experiment.performance",
           "style_rotation.experiment.ranking",
           "style_rotation.experiment.result_payload",
           "style_rotation.experiment.suite_submission",
-          "style_rotation.experiment.v021_matrix",
           "style_rotation.factor.calculator",
           "style_rotation.factor.construction_index",
           "style_rotation.factor.diagnostics",
@@ -60,22 +60,20 @@
           "style_rotation.factor.library_contracts",
           "style_rotation.lineage.service",
           "style_rotation.metrics.types",
+          "style_rotation.ops.execution_runtime",
           "style_rotation.ops.idempotency",
           "style_rotation.ops.maintenance",
-          "style_rotation.ops.v021_execution",
           "style_rotation.ops.work_queue",
           "style_rotation.ops.worker",
           "style_rotation.persistence.session",
+          "style_rotation.position.exit_policy",
           "style_rotation.product.alert_service",
           "style_rotation.product.evidence",
           "style_rotation.product.lifecycle_service",
-          "style_rotation.product.monitoring",
-          "style_rotation.product.monitoring_service",
           "style_rotation.product.promotion",
           "style_rotation.product.qualification",
-          "style_rotation.product.recommendation",
+          "style_rotation.product.research_catalog",
           "style_rotation.product.review_service",
-          "style_rotation.product.v021_monitoring",
           "style_rotation.runtime.admission",
           "style_rotation.runtime.compiler_service",
           "style_rotation.runtime.current_state",
@@ -111,7 +109,7 @@
           "style_rotation.signal.export_jobs",
           "style_rotation.signal.research_export",
           "style_rotation.signal.views",
-          "style_rotation.strategy.v021_topk",
+          "style_rotation.strategy.topk",
           "style_rotation.workspace.compiler",
           "style_rotation.workspace.context",
           "style_rotation.workspace.contracts",
@@ -175,6 +173,7 @@
           "catalog.universe_snapshot_member",
           "catalog.universe_version",
           "catalog.v022_security_lifecycle_event",
+          "catalog.v1",
           "catalog.version_number",
           "catalog.versioning",
           "catalog.warning_after_days",
@@ -235,6 +234,7 @@
           "experiment.contracts",
           "experiment.cost_scenario",
           "experiment.diagnostics",
+          "experiment.evaluation_matrix",
           "experiment.excluded_cells",
           "experiment.execution_policy_catalog",
           "experiment.experiment_specification",
@@ -261,7 +261,6 @@
           "experiment.result_payload",
           "experiment.result_publication",
           "experiment.suite_submission",
-          "experiment.v021_matrix",
           "experiment.v022_cohort_eligibility_interval",
           "experiment.v022_common_evaluation_panel",
           "experiment.v022_common_evaluation_panel_member",
@@ -295,6 +294,7 @@
           "experiment.v022_suite_launch_batch_event",
           "experiment.v022_suite_launch_batch_round",
           "experiment.v022_suite_runtime_plan",
+          "experiment.v023_result_interval_diagnostic",
           "experiment.v023_suite_runtime_planning_failure",
           "experiment.warmup_policy_version",
           "factor.calculator",
@@ -330,6 +330,7 @@
           "ops.engine_version",
           "ops.execution_policy_definition",
           "ops.execution_policy_version",
+          "ops.execution_runtime",
           "ops.idempotency",
           "ops.maintenance",
           "ops.quality_check_result",
@@ -338,7 +339,6 @@
           "ops.run_artifact",
           "ops.run_attempt",
           "ops.run_event",
-          "ops.v021_execution",
           "ops.v022_operations_readiness_snapshot",
           "ops.v022_restore_drill_object",
           "ops.v022_restore_drill_snapshot",
@@ -351,14 +351,14 @@
           "product.alert_service",
           "product.artifact_id",
           "product.candidate_not_enrolled",
+          "product.context_ids",
           "product.evidence",
           "product.execution_policy_version_id",
+          "product.factor_ids",
           "product.lifecycle_service",
           "product.market_price_mapping_required",
           "product.model_specification_id",
-          "product.monitoring",
           "product.monitoring_policy",
-          "product.monitoring_service",
           "product.monitoring_snapshot",
           "product.monitoring_work_item",
           "product.product_alert",
@@ -371,12 +371,12 @@
           "product.qualification",
           "product.rebalance_schedule_version_id",
           "product.recommendation",
+          "product.research_catalog",
           "product.review_service",
           "product.strategy_product_definition_id",
           "product.strategy_product_version_id",
           "product.strategy_variant_id",
           "product.universe_version_id",
-          "product.v021_monitoring",
           "product.v022_decision_schedule_session",
           "product.v022_decision_schedule_version",
           "product.v022_enrollment_lifecycle_event",
@@ -398,6 +398,11 @@
           "product.v022_qualification_version",
           "product.v023_current_pricing_observation",
           "product.v023_current_pricing_snapshot",
+          "product.v023_current_recommendation_head",
+          "product.v023_product_recommendation",
+          "product.v023_product_recommendation_member",
+          "product.v023_recommendation_attempt",
+          "product.v023_recommendation_work_item",
           "product.version_number",
           "security.currency",
           "security.instrument_type",
@@ -455,7 +460,7 @@
           "strategy.target_asset_position",
           "strategy.target_k",
           "strategy.target_path_auxiliary_input",
-          "strategy.v021_topk",
+          "strategy.topk",
           "strategy.v022_compiled_strategy_branch",
           "strategy.v022_compiled_strategy_branch_preset_binding",
           "strategy.v022_sleeve_merge_work_spec",
@@ -481,11 +486,11 @@
           "style_rotation.api.actor_context",
           "style_rotation.architecture",
           "style_rotation.catalog.asset_registry",
+          "style_rotation.catalog.asset_seed",
           "style_rotation.catalog.bootstrap",
           "style_rotation.catalog.contracts",
           "style_rotation.catalog.eligibility",
           "style_rotation.catalog.scope",
-          "style_rotation.catalog.v021_assets",
           "style_rotation.catalog.versioning",
           "style_rotation.cli.main",
           "style_rotation.config.current_release",
@@ -529,6 +534,7 @@
           "style_rotation.experiment.diagnostics.processor",
           "style_rotation.experiment.diagnostics.publication",
           "style_rotation.experiment.engine",
+          "style_rotation.experiment.evaluation_matrix",
           "style_rotation.experiment.execution",
           "style_rotation.experiment.history",
           "style_rotation.experiment.intervals",
@@ -540,7 +546,6 @@
           "style_rotation.experiment.release",
           "style_rotation.experiment.result_payload",
           "style_rotation.experiment.suite_publication",
-          "style_rotation.experiment.v021_matrix",
           "style_rotation.factor.calculator",
           "style_rotation.factor.construction_index",
           "style_rotation.factor.context_input_adapter",
@@ -572,9 +577,9 @@
           "style_rotation.model.service",
           "style_rotation.ops.backup",
           "style_rotation.ops.environment",
+          "style_rotation.ops.execution_runtime",
           "style_rotation.ops.idempotency",
           "style_rotation.ops.maintenance",
-          "style_rotation.ops.v021_execution",
           "style_rotation.ops.work_queue",
           "style_rotation.ops.worker",
           "style_rotation.persistence.base",
@@ -583,8 +588,8 @@
           "style_rotation.product.evidence",
           "style_rotation.product.lifecycle_service",
           "style_rotation.product.monitoring",
+          "style_rotation.product.monitoring_runtime",
           "style_rotation.product.monitoring_service",
-          "style_rotation.product.v021_monitoring",
           "style_rotation.runtime.current_state",
           "style_rotation.runtime.incremental_runtime",
           "style_rotation.runtime.mutation_admission",
@@ -614,7 +619,7 @@
           "style_rotation.strategy.product_service",
           "style_rotation.strategy.service",
           "style_rotation.strategy.target_publication",
-          "style_rotation.strategy.v021_topk",
+          "style_rotation.strategy.topk",
           "style_rotation.workspace.catalog",
           "style_rotation.workspace.contracts",
           "style_rotation.workspace.materialization",
@@ -631,6 +636,7 @@
           "catalog.asset_listing",
           "catalog.asset_registry",
           "catalog.asset_registry_release",
+          "catalog.asset_seed",
           "catalog.asset_sets",
           "catalog.assets",
           "catalog.bootstrap",
@@ -689,7 +695,6 @@
           "catalog.universe_definition",
           "catalog.universe_member",
           "catalog.universe_version",
-          "catalog.v021_assets",
           "catalog.variant_templates",
           "catalog.version_number",
           "catalog.versioning",
@@ -767,6 +772,7 @@
           "experiment.daily_reserve_position",
           "experiment.diagnostics",
           "experiment.engine",
+          "experiment.evaluation_matrix",
           "experiment.execution",
           "experiment.execution_cost",
           "experiment.execution_policy_catalog",
@@ -801,7 +807,6 @@
           "experiment.result_payload",
           "experiment.result_publication",
           "experiment.suite_publication",
-          "experiment.v021_matrix",
           "experiment.v022_cohort_eligibility_interval",
           "experiment.v022_evaluation_cohort_session",
           "experiment.v022_evaluation_cohort_version",
@@ -866,6 +871,7 @@
           "ops.environment",
           "ops.execution_policy_definition",
           "ops.execution_policy_version",
+          "ops.execution_runtime",
           "ops.idempotency",
           "ops.maintenance",
           "ops.quality_check_result",
@@ -875,7 +881,6 @@
           "ops.run_attempt",
           "ops.run_error",
           "ops.run_event",
-          "ops.v021_execution",
           "ops.v022_operational_alert",
           "ops.v022_operations_readiness_member",
           "ops.v022_operations_readiness_snapshot",
@@ -896,6 +901,7 @@
           "product.lifecycle_service",
           "product.monitoring",
           "product.monitoring_policy",
+          "product.monitoring_runtime",
           "product.monitoring_service",
           "product.monitoring_snapshot",
           "product.monitoring_work_item",
@@ -909,11 +915,12 @@
           "product.strategy_product_version_id",
           "product.strategy_variant_id",
           "product.update",
-          "product.v021_monitoring",
           "product.v022_decision_schedule_session",
           "product.v022_enrollment_lifecycle_event",
           "product.v022_product_decision",
           "product.v022_product_enrollment",
+          "product.v022_product_input_member",
+          "product.v022_product_input_snapshot",
           "product.v023_current_pricing_snapshot",
           "product.version_artifact_id",
           "security.aliases",
@@ -963,7 +970,7 @@
           "strategy.target_asset_position",
           "strategy.target_path_auxiliary_input",
           "strategy.target_publication",
-          "strategy.v021_topk",
+          "strategy.topk",
           "strategy.v022_strategy_parameter_fingerprint"
         ],
         "artifact_configuration_tokens": [
@@ -976,16 +983,18 @@
       "suite-worker": {
         "module": "style_rotation.cli.suite_worker",
         "source": "src/style_rotation/cli/suite_worker.py",
-        "reachable_module_count": 79,
+        "reachable_module_count": 83,
         "reachable_modules": [
           "style_rotation.aggregation.contracts",
           "style_rotation.catalog.versioning",
           "style_rotation.cli.suite_worker",
           "style_rotation.config.current_release",
+          "style_rotation.config.result_product_optimization",
           "style_rotation.config.settings",
           "style_rotation.core.canonical",
           "style_rotation.data.forward_return_calculator",
           "style_rotation.data.forward_return_contracts",
+          "style_rotation.data.refresh.contracts",
           "style_rotation.experiment.accounting",
           "style_rotation.experiment.contracts",
           "style_rotation.experiment.cost_accounting",
@@ -994,6 +1003,8 @@
           "style_rotation.experiment.diagnostics.node_bundle",
           "style_rotation.experiment.intervals",
           "style_rotation.experiment.performance",
+          "style_rotation.experiment.result_interval_diagnostics",
+          "style_rotation.experiment.result_interval_publication",
           "style_rotation.factor.construction_index",
           "style_rotation.factor.context_input_adapter",
           "style_rotation.factor.documentation",
@@ -1090,6 +1101,7 @@
           "data.payload_quality_summary",
           "data.physical_encoding_version",
           "data.rate_observation",
+          "data.refresh",
           "data.reserve_return",
           "data.source_snapshot",
           "data.source_snapshot_security_subject",
@@ -1099,6 +1111,7 @@
           "data.v022_external_import_manifest",
           "data.v022_product_input_payload_binding",
           "data.v023_dataset_channel_activation",
+          "data.v023_resolved_daily_bar",
           "experiment.accounting",
           "experiment.contracts",
           "experiment.cost_accounting",
@@ -1106,6 +1119,8 @@
           "experiment.intervals",
           "experiment.performance",
           "experiment.reserve_return_model_version",
+          "experiment.result_interval_diagnostics",
+          "experiment.result_interval_publication",
           "experiment.v022_cohort_eligibility_interval",
           "experiment.v022_cohort_runtime_mask_interval",
           "experiment.v022_cohort_settlement_instruction",
@@ -1138,6 +1153,7 @@
           "experiment.v022_suite_launch_batch_child",
           "experiment.v022_suite_launch_batch_round",
           "experiment.v022_suite_runtime_plan",
+          "experiment.v023_result_interval_diagnostic",
           "experiment.v023_suite_runtime_planning_failure",
           "factor.construction_index",
           "factor.context_input_adapter",
@@ -1176,13 +1192,16 @@
           "security.security_id",
           "security.security_key",
           "strategy.annualization_start",
+          "strategy.cagr",
           "strategy.cross_section_topk",
           "strategy.execution_fingerprint",
+          "strategy.maximum_drawdown",
           "strategy.occurrence_key",
           "strategy.p00_policy",
           "strategy.points",
           "strategy.pop",
           "strategy.semantic_identity",
+          "strategy.sharpe_ratio",
           "strategy.v022_compiled_strategy_branch",
           "strategy.v022_compiled_strategy_branch_preset_binding",
           "strategy.v022_merged_portfolio_target_path",
@@ -1273,16 +1292,18 @@
       "product-worker": {
         "module": "style_rotation.cli.product_worker",
         "source": "src/style_rotation/cli/product_worker.py",
-        "reachable_module_count": 86,
+        "reachable_module_count": 93,
         "reachable_modules": [
           "style_rotation.aggregation.contracts",
           "style_rotation.catalog.versioning",
           "style_rotation.cli.product_worker",
           "style_rotation.config.current_release",
+          "style_rotation.config.result_product_optimization",
           "style_rotation.config.settings",
           "style_rotation.core.canonical",
           "style_rotation.data.forward_return_calculator",
           "style_rotation.data.forward_return_contracts",
+          "style_rotation.data.refresh.contracts",
           "style_rotation.experiment.accounting",
           "style_rotation.experiment.contracts",
           "style_rotation.experiment.cost_accounting",
@@ -1291,6 +1312,8 @@
           "style_rotation.experiment.diagnostics.node_bundle",
           "style_rotation.experiment.intervals",
           "style_rotation.experiment.performance",
+          "style_rotation.experiment.result_interval_diagnostics",
+          "style_rotation.experiment.result_interval_publication",
           "style_rotation.factor.construction_index",
           "style_rotation.factor.context_input_adapter",
           "style_rotation.factor.documentation",
@@ -1307,6 +1330,7 @@
           "style_rotation.lineage.service",
           "style_rotation.metrics.types",
           "style_rotation.persistence.session",
+          "style_rotation.product.current_recommendation",
           "style_rotation.runtime.aggregation_runtime",
           "style_rotation.runtime.aggregation_work_runtime",
           "style_rotation.runtime.compact_trainable_ensemble",
@@ -1330,6 +1354,7 @@
           "style_rotation.runtime.product_input_refresh",
           "style_rotation.runtime.product_input_snapshot",
           "style_rotation.runtime.product_monitoring",
+          "style_rotation.runtime.product_recommendation_worker",
           "style_rotation.runtime.product_runtime",
           "style_rotation.runtime.product_runtime_execution",
           "style_rotation.runtime.product_runtime_pipeline",
@@ -1348,6 +1373,7 @@
           "style_rotation.runtime.suite_runtime_planner",
           "style_rotation.runtime.suite_runtime_worker",
           "style_rotation.runtime.suite_typed_work_runtime",
+          "style_rotation.runtime.suite_worker_readiness",
           "style_rotation.runtime.trainable_aggregation",
           "style_rotation.runtime.trainable_aggregation_publication",
           "style_rotation.runtime.trainable_aggregation_work_runtime",
@@ -1396,6 +1422,7 @@
           "data.payload_quality_summary",
           "data.physical_encoding_version",
           "data.rate_observation",
+          "data.refresh",
           "data.reserve_return",
           "data.source_snapshot",
           "data.source_snapshot_security_subject",
@@ -1407,6 +1434,8 @@
           "data.v022_external_import_manifest",
           "data.v022_product_input_payload_binding",
           "data.v023_dataset_channel_activation",
+          "data.v023_dataset_overlay_binding",
+          "data.v023_resolved_daily_bar",
           "experiment.accounting",
           "experiment.contracts",
           "experiment.cost_accounting",
@@ -1414,6 +1443,8 @@
           "experiment.intervals",
           "experiment.performance",
           "experiment.reserve_return_model_version",
+          "experiment.result_interval_diagnostics",
+          "experiment.result_interval_publication",
           "experiment.v022_cohort_eligibility_interval",
           "experiment.v022_cohort_runtime_mask_interval",
           "experiment.v022_cohort_settlement_instruction",
@@ -1446,6 +1477,7 @@
           "experiment.v022_suite_launch_batch_child",
           "experiment.v022_suite_launch_batch_round",
           "experiment.v022_suite_runtime_plan",
+          "experiment.v023_result_interval_diagnostic",
           "experiment.v023_suite_runtime_planning_failure",
           "factor.construction_index",
           "factor.context_input_adapter",
@@ -1475,6 +1507,7 @@
           "lineage.result_artifact_id",
           "lineage.service",
           "ops.v023_payload_invalidation_event",
+          "product.current_recommendation",
           "product.v022_decision_schedule_session",
           "product.v022_decision_schedule_version",
           "product.v022_enrollment_lifecycle_event",
@@ -1494,14 +1527,21 @@
           "product.v022_product_runtime_stage",
           "product.v022_product_runtime_stage_input",
           "product.v022_qualification_version",
+          "product.v023_product_recommendation",
+          "product.v023_product_recommendation_member",
+          "product.v023_recommendation_attempt",
+          "product.v023_recommendation_head_activation",
+          "product.v023_recommendation_work_item",
           "security.instrument_type",
           "security.legacy_asset_id",
           "security.security_id",
           "security.security_key",
           "strategy.annualization_start",
           "strategy.artifact_id",
+          "strategy.cagr",
           "strategy.cross_section_topk",
           "strategy.execution_fingerprint",
+          "strategy.maximum_drawdown",
           "strategy.occurrence_key",
           "strategy.p00_policy",
           "strategy.points",
@@ -1512,6 +1552,8 @@
           "strategy.sector_cap",
           "strategy.selection_buffer",
           "strategy.semantic_identity",
+          "strategy.sharpe_ratio",
+          "strategy.stage_document",
           "strategy.stage_kind",
           "strategy.target_k",
           "strategy.v022_compiled_strategy_branch",
@@ -1661,6 +1703,8 @@
           "lineage.artifact_invalidation",
           "lineage.lineage_manifest",
           "lineage.service",
+          "product.v022_product_input_member",
+          "product.v022_product_input_snapshot",
           "security.legacy_asset_id",
           "security.security_id"
         ],
@@ -1669,7 +1713,7 @@
       "daily-refresh-worker": {
         "module": "style_rotation.cli.daily_refresh_worker",
         "source": "src/style_rotation/cli/daily_refresh_worker.py",
-        "reachable_module_count": 45,
+        "reachable_module_count": 47,
         "reachable_modules": [
           "style_rotation.catalog.historical_universe",
           "style_rotation.catalog.versioning",
@@ -1702,6 +1746,7 @@
           "style_rotation.data.refresh.repository",
           "style_rotation.data.refresh.reserve",
           "style_rotation.data.refresh.runtime",
+          "style_rotation.data.refresh.stock_current",
           "style_rotation.data.reserve",
           "style_rotation.data.revision.contracts",
           "style_rotation.data.revision.publication",
@@ -1709,6 +1754,7 @@
           "style_rotation.data.seed_import",
           "style_rotation.data.service",
           "style_rotation.data.types",
+          "style_rotation.data.yahoo_ingestion",
           "style_rotation.experiment.cohort_runtime",
           "style_rotation.experiment.evaluation_cohort",
           "style_rotation.factor.library_contracts",
@@ -1721,6 +1767,7 @@
           "catalog.accrual_method",
           "catalog.asset",
           "catalog.asset_listing",
+          "catalog.asset_registry_release",
           "catalog.calendar_definition",
           "catalog.calendar_session",
           "catalog.calendar_version",
@@ -1737,6 +1784,7 @@
           "catalog.providers",
           "catalog.security",
           "catalog.security_identifier",
+          "catalog.security_profile",
           "catalog.security_terminal_event",
           "catalog.series",
           "catalog.universe_history",
@@ -1800,12 +1848,17 @@
           "data.v022_reconciled_market_dataset_binding",
           "data.v022_security_market_dataset_binding",
           "data.v022_security_market_quality_report",
+          "data.v022_yahoo_ingestion_attempt",
+          "data.v022_yahoo_ingestion_plan",
+          "data.v022_yahoo_ingestion_segment",
           "data.v023_capital_gain_distribution",
           "data.v023_dataset_channel_activation",
+          "data.v023_dataset_overlay_binding",
           "data.v023_dataset_revision_manifest",
           "data.v023_dataset_revision_partition",
           "data.v023_refresh_raw_snapshot",
           "data.v023_refresh_scope_snapshot",
+          "data.yahoo_ingestion",
           "experiment.cohort_runtime",
           "experiment.evaluation_cohort",
           "experiment.reserve_return_model_definition",
@@ -2103,6 +2156,27 @@
         ]
       },
       {
+        "method": "GET",
+        "path": "/api/v2/current/experiments/{evidence_id}/interval-diagnostics",
+        "handler": "current_result_interval_diagnostic",
+        "direct_call_symbols": [
+          "CurrentResultIntervalDiagnosticResponse",
+          "QualitySummary",
+          "_context"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v2/current/experiments/{evidence_id}/interval-diagnostics/{window_key}/series",
+        "handler": "current_result_interval_series",
+        "direct_call_symbols": [
+          "CurrentResultIntervalSeriesResponse",
+          "QualitySummary",
+          "Query",
+          "_context"
+        ]
+      },
+      {
         "method": "POST",
         "path": "/api/v2/current/experiments/{evidence_id}/promote",
         "handler": "promote_current_product_candidate",
@@ -2286,6 +2360,16 @@
       },
       {
         "method": "GET",
+        "path": "/api/v2/current/products/runtime/readiness",
+        "handler": "current_product_runtime_readiness",
+        "direct_call_symbols": [
+          "GraphSuiteRuntimeReadinessResponse",
+          "QualitySummary",
+          "_context"
+        ]
+      },
+      {
+        "method": "GET",
         "path": "/api/v2/current/products/{enrollment_id}",
         "handler": "current_product_identity",
         "direct_call_symbols": [
@@ -2306,6 +2390,54 @@
           "require_actor_claim",
           "require_mutation",
           "str"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v2/current/products/{enrollment_id}/recommendation",
+        "handler": "current_product_recommendation",
+        "direct_call_symbols": [
+          "CurrentProductRecommendationResponse",
+          "QualitySummary",
+          "_context"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v2/current/products/{enrollment_id}/recommendation/ranking",
+        "handler": "current_product_recommendation_ranking",
+        "direct_call_symbols": [
+          "CurrentRecommendationRankingResponse",
+          "QualitySummary",
+          "Query",
+          "_context"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v2/current/products/{enrollment_id}/recommendation/ranking.csv",
+        "handler": "current_product_recommendation_ranking_csv",
+        "direct_call_symbols": [
+          "Response"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v2/current/products/{enrollment_id}/recommendation/ranking.json",
+        "handler": "current_product_recommendation_ranking_json",
+        "direct_call_symbols": [
+          "Response"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v2/current/research-products",
+        "handler": "current_research_products",
+        "direct_call_symbols": [
+          "QualitySummary",
+          "ResearchProductCatalogResponse",
+          "_context",
+          "research_product_catalog_payload"
         ]
       },
       {
@@ -2485,17 +2617,6 @@
           "admitted_operation",
           "authenticated_actor",
           "str"
-        ]
-      },
-      {
-        "method": "GET",
-        "path": "/api/v2/products/{enrollment_id}/recommendation",
-        "handler": "product_recommendation",
-        "direct_call_symbols": [
-          "HTTPException",
-          "ProductRecommendationResponse",
-          "QualitySummary",
-          "_context"
         ]
       },
       {
@@ -2859,6 +2980,20 @@
         ]
       },
       {
+        "method": "POST",
+        "path": "/api/v2/workspace/graph-suite-launch-batches/{suite_launch_batch_id}/rerun",
+        "handler": "rerun_graph_suite_launch_batch",
+        "direct_call_symbols": [
+          "GraphSuiteLaunchBatchResponse",
+          "HTTPException",
+          "QualitySummary",
+          "_context",
+          "_current_contract_payload",
+          "authenticated_actor",
+          "require_mutation"
+        ]
+      },
+      {
         "method": "GET",
         "path": "/api/v2/workspace/graph-suite-runtime/readiness",
         "handler": "graph_suite_runtime_readiness",
@@ -3008,6 +3143,7 @@
       "style_rotation.api.schemas",
       "style_rotation.architecture",
       "style_rotation.catalog.asset_registry",
+      "style_rotation.catalog.asset_seed",
       "style_rotation.catalog.asset_selection",
       "style_rotation.catalog.bootstrap",
       "style_rotation.catalog.contracts",
@@ -3016,7 +3152,6 @@
       "style_rotation.catalog.runtime",
       "style_rotation.catalog.runtime_contracts",
       "style_rotation.catalog.scope",
-      "style_rotation.catalog.v021_assets",
       "style_rotation.catalog.versioning",
       "style_rotation.cli.asset_data_export_worker",
       "style_rotation.cli.daily_refresh_worker",
@@ -3026,6 +3161,7 @@
       "style_rotation.cli.research_round_gc_worker",
       "style_rotation.cli.suite_worker",
       "style_rotation.config.current_release",
+      "style_rotation.config.result_product_optimization",
       "style_rotation.config.settings",
       "style_rotation.contracts.spec",
       "style_rotation.core.canonical",
@@ -3061,6 +3197,7 @@
       "style_rotation.data.refresh.reserve",
       "style_rotation.data.refresh.runtime",
       "style_rotation.data.refresh.status",
+      "style_rotation.data.refresh.stock_current",
       "style_rotation.data.reserve",
       "style_rotation.data.revision.contracts",
       "style_rotation.data.revision.publication",
@@ -3068,6 +3205,7 @@
       "style_rotation.data.seed_import",
       "style_rotation.data.service",
       "style_rotation.data.types",
+      "style_rotation.data.yahoo_ingestion",
       "style_rotation.domain.enums",
       "style_rotation.domain.lifecycle",
       "style_rotation.experiment.accounting",
@@ -3090,6 +3228,7 @@
       "style_rotation.experiment.diagnostics.publication",
       "style_rotation.experiment.engine",
       "style_rotation.experiment.evaluation_cohort",
+      "style_rotation.experiment.evaluation_matrix",
       "style_rotation.experiment.execution",
       "style_rotation.experiment.history",
       "style_rotation.experiment.intervals",
@@ -3100,10 +3239,11 @@
       "style_rotation.experiment.publication",
       "style_rotation.experiment.ranking",
       "style_rotation.experiment.release",
+      "style_rotation.experiment.result_interval_diagnostics",
+      "style_rotation.experiment.result_interval_publication",
       "style_rotation.experiment.result_payload",
       "style_rotation.experiment.suite_publication",
       "style_rotation.experiment.suite_submission",
-      "style_rotation.experiment.v021_matrix",
       "style_rotation.factor.calculator",
       "style_rotation.factor.construction_index",
       "style_rotation.factor.context_input_adapter",
@@ -3135,24 +3275,26 @@
       "style_rotation.model.service",
       "style_rotation.ops.backup",
       "style_rotation.ops.environment",
+      "style_rotation.ops.execution_runtime",
       "style_rotation.ops.idempotency",
       "style_rotation.ops.maintenance",
-      "style_rotation.ops.v021_execution",
       "style_rotation.ops.work_queue",
       "style_rotation.ops.worker",
       "style_rotation.persistence.base",
       "style_rotation.persistence.database",
       "style_rotation.persistence.session",
+      "style_rotation.position.exit_policy",
       "style_rotation.product.alert_service",
+      "style_rotation.product.current_recommendation",
       "style_rotation.product.evidence",
       "style_rotation.product.lifecycle_service",
       "style_rotation.product.monitoring",
+      "style_rotation.product.monitoring_runtime",
       "style_rotation.product.monitoring_service",
       "style_rotation.product.promotion",
       "style_rotation.product.qualification",
-      "style_rotation.product.recommendation",
+      "style_rotation.product.research_catalog",
       "style_rotation.product.review_service",
-      "style_rotation.product.v021_monitoring",
       "style_rotation.runtime.admission",
       "style_rotation.runtime.aggregation_runtime",
       "style_rotation.runtime.aggregation_work_runtime",
@@ -3193,6 +3335,7 @@
       "style_rotation.runtime.product_input_snapshot",
       "style_rotation.runtime.product_monitoring",
       "style_rotation.runtime.product_promotion",
+      "style_rotation.runtime.product_recommendation_worker",
       "style_rotation.runtime.product_runtime",
       "style_rotation.runtime.product_runtime_execution",
       "style_rotation.runtime.product_runtime_pipeline",
@@ -3247,7 +3390,7 @@
       "style_rotation.strategy.product_service",
       "style_rotation.strategy.service",
       "style_rotation.strategy.target_publication",
-      "style_rotation.strategy.v021_topk",
+      "style_rotation.strategy.topk",
       "style_rotation.workspace.catalog",
       "style_rotation.workspace.compiler",
       "style_rotation.workspace.context",
@@ -3320,7 +3463,6 @@
       "style_rotation.data.repository",
       "style_rotation.data.revision",
       "style_rotation.data.security_market",
-      "style_rotation.data.yahoo_ingestion",
       "style_rotation.domain",
       "style_rotation.domain.fingerprints",
       "style_rotation.experiment",
@@ -3348,11 +3490,17 @@
       "style_rotation.metrics.service",
       "style_rotation.model",
       "style_rotation.model.models",
+      "style_rotation.multi_market",
+      "style_rotation.multi_market.bundle",
+      "style_rotation.multi_market.contracts",
+      "style_rotation.multi_market.routing",
       "style_rotation.ops",
       "style_rotation.ops.models",
       "style_rotation.persistence",
       "style_rotation.persistence.models",
+      "style_rotation.position",
       "style_rotation.product",
+      "style_rotation.product.recommendation",
       "style_rotation.runtime",
       "style_rotation.runtime.comparison_identity",
       "style_rotation.runtime.frozen_sp500_data_repair",
@@ -3436,7 +3584,7 @@
         "style_rotation.ops.idempotency",
         "style_rotation.persistence.session",
         "style_rotation.product.lifecycle_service",
-        "style_rotation.product.recommendation",
+        "style_rotation.product.research_catalog",
         "style_rotation.runtime.current_state",
         "style_rotation.runtime.draft_service",
         "style_rotation.runtime.mutation_admission",
@@ -3488,10 +3636,11 @@
       ],
       "style_rotation.architecture": [],
       "style_rotation.catalog.asset_registry": [
-        "style_rotation.catalog.v021_assets",
+        "style_rotation.catalog.asset_seed",
         "style_rotation.catalog.versioning",
         "style_rotation.lineage.service"
       ],
+      "style_rotation.catalog.asset_seed": [],
       "style_rotation.catalog.asset_selection": [
         "style_rotation.core.canonical",
         "style_rotation.lineage.service"
@@ -3520,7 +3669,6 @@
         "style_rotation.catalog.versioning",
         "style_rotation.lineage.service"
       ],
-      "style_rotation.catalog.v021_assets": [],
       "style_rotation.catalog.versioning": [],
       "style_rotation.cli.asset_data_export_worker": [
         "style_rotation.config.settings",
@@ -3533,6 +3681,7 @@
         "style_rotation.data.refresh.contracts",
         "style_rotation.data.refresh.planning",
         "style_rotation.data.refresh.runtime",
+        "style_rotation.data.refresh.stock_current",
         "style_rotation.persistence.session"
       ],
       "style_rotation.cli.main": [
@@ -3582,14 +3731,14 @@
         "style_rotation.model.publication",
         "style_rotation.model.service",
         "style_rotation.ops.backup",
+        "style_rotation.ops.execution_runtime",
         "style_rotation.ops.idempotency",
         "style_rotation.ops.maintenance",
-        "style_rotation.ops.v021_execution",
         "style_rotation.ops.worker",
         "style_rotation.persistence.database",
         "style_rotation.persistence.session",
+        "style_rotation.product.monitoring_runtime",
         "style_rotation.product.monitoring_service",
-        "style_rotation.product.v021_monitoring",
         "style_rotation.runtime.object_backup",
         "style_rotation.runtime.operations_probes",
         "style_rotation.runtime.operations_slo",
@@ -3623,7 +3772,9 @@
         "style_rotation.config.settings",
         "style_rotation.persistence.session",
         "style_rotation.runtime.product_decision_worker",
-        "style_rotation.runtime.product_input_refresh"
+        "style_rotation.runtime.product_input_refresh",
+        "style_rotation.runtime.product_recommendation_worker",
+        "style_rotation.runtime.suite_worker_readiness"
       ],
       "style_rotation.cli.research_round_gc_worker": [
         "style_rotation.config.settings",
@@ -3638,6 +3789,11 @@
         "style_rotation.runtime.suite_worker_readiness"
       ],
       "style_rotation.config.current_release": [],
+      "style_rotation.config.result_product_optimization": [
+        "style_rotation.core.canonical",
+        "style_rotation.data.refresh.contracts",
+        "style_rotation.factor.library_contracts"
+      ],
       "style_rotation.config.settings": [
         "style_rotation.config.current_release"
       ],
@@ -3801,6 +3957,25 @@
         "style_rotation.runtime.product_input_refresh"
       ],
       "style_rotation.data.refresh.status": [],
+      "style_rotation.data.refresh.stock_current": [
+        "style_rotation.catalog.historical_universe",
+        "style_rotation.core.canonical",
+        "style_rotation.data.calendar",
+        "style_rotation.data.dataset_gate",
+        "style_rotation.data.etf.acquisition",
+        "style_rotation.data.refresh.cleaning",
+        "style_rotation.data.refresh.contracts",
+        "style_rotation.data.refresh.planning",
+        "style_rotation.data.refresh.providers",
+        "style_rotation.data.refresh.repository",
+        "style_rotation.data.revision.contracts",
+        "style_rotation.data.revision.publication",
+        "style_rotation.data.revision.quality",
+        "style_rotation.data.seed_import",
+        "style_rotation.data.yahoo_ingestion",
+        "style_rotation.lineage.service",
+        "style_rotation.runtime.product_input_refresh"
+      ],
       "style_rotation.data.reserve": [],
       "style_rotation.data.revision.contracts": [
         "style_rotation.core.canonical",
@@ -3825,6 +4000,14 @@
         "style_rotation.lineage.service"
       ],
       "style_rotation.data.types": [],
+      "style_rotation.data.yahoo_ingestion": [
+        "style_rotation.catalog.versioning",
+        "style_rotation.core.canonical",
+        "style_rotation.data.providers.snapshots",
+        "style_rotation.data.seed_import",
+        "style_rotation.data.service",
+        "style_rotation.lineage.service"
+      ],
       "style_rotation.domain.enums": [],
       "style_rotation.domain.lifecycle": [
         "style_rotation.domain.enums"
@@ -3919,6 +4102,10 @@
         "style_rotation.core.canonical",
         "style_rotation.lineage.service"
       ],
+      "style_rotation.experiment.evaluation_matrix": [
+        "style_rotation.core.canonical",
+        "style_rotation.workspace.contracts"
+      ],
       "style_rotation.experiment.execution": [
         "style_rotation.core.canonical",
         "style_rotation.experiment.benchmark_publication",
@@ -3970,6 +4157,18 @@
         "style_rotation.experiment.suite_publication",
         "style_rotation.persistence.session"
       ],
+      "style_rotation.experiment.result_interval_diagnostics": [
+        "style_rotation.experiment.intervals",
+        "style_rotation.experiment.performance",
+        "style_rotation.metrics.types"
+      ],
+      "style_rotation.experiment.result_interval_publication": [
+        "style_rotation.config.result_product_optimization",
+        "style_rotation.core.canonical",
+        "style_rotation.experiment.performance",
+        "style_rotation.experiment.result_interval_diagnostics",
+        "style_rotation.lineage.service"
+      ],
       "style_rotation.experiment.result_payload": [
         "style_rotation.config.settings",
         "style_rotation.core.canonical"
@@ -3981,15 +4180,11 @@
       ],
       "style_rotation.experiment.suite_submission": [
         "style_rotation.core.canonical",
-        "style_rotation.experiment.v021_matrix",
+        "style_rotation.experiment.evaluation_matrix",
         "style_rotation.lineage.service",
         "style_rotation.ops.work_queue",
         "style_rotation.workspace.contracts",
         "style_rotation.workspace.release_gates"
-      ],
-      "style_rotation.experiment.v021_matrix": [
-        "style_rotation.core.canonical",
-        "style_rotation.workspace.contracts"
       ],
       "style_rotation.factor.calculator": [],
       "style_rotation.factor.construction_index": [
@@ -4123,25 +4318,25 @@
       "style_rotation.ops.environment": [
         "style_rotation.core.canonical"
       ],
+      "style_rotation.ops.execution_runtime": [
+        "style_rotation.domain.enums",
+        "style_rotation.experiment.accounting",
+        "style_rotation.experiment.contracts",
+        "style_rotation.experiment.evaluation_matrix",
+        "style_rotation.experiment.intervals",
+        "style_rotation.experiment.performance",
+        "style_rotation.experiment.result_payload",
+        "style_rotation.factor.diagnostics",
+        "style_rotation.metrics.types",
+        "style_rotation.ops.worker",
+        "style_rotation.strategy.topk",
+        "style_rotation.workspace.materialization"
+      ],
       "style_rotation.ops.idempotency": [
         "style_rotation.core.canonical"
       ],
       "style_rotation.ops.maintenance": [
         "style_rotation.experiment.history"
-      ],
-      "style_rotation.ops.v021_execution": [
-        "style_rotation.domain.enums",
-        "style_rotation.experiment.accounting",
-        "style_rotation.experiment.contracts",
-        "style_rotation.experiment.intervals",
-        "style_rotation.experiment.performance",
-        "style_rotation.experiment.result_payload",
-        "style_rotation.experiment.v021_matrix",
-        "style_rotation.factor.diagnostics",
-        "style_rotation.metrics.types",
-        "style_rotation.ops.worker",
-        "style_rotation.strategy.v021_topk",
-        "style_rotation.workspace.materialization"
       ],
       "style_rotation.ops.work_queue": [
         "style_rotation.domain.enums",
@@ -4160,9 +4355,15 @@
         "style_rotation.persistence.session"
       ],
       "style_rotation.persistence.session": [],
+      "style_rotation.position.exit_policy": [],
       "style_rotation.product.alert_service": [
         "style_rotation.domain.enums",
         "style_rotation.domain.lifecycle"
+      ],
+      "style_rotation.product.current_recommendation": [
+        "style_rotation.config.result_product_optimization",
+        "style_rotation.core.canonical",
+        "style_rotation.lineage.service"
       ],
       "style_rotation.product.evidence": [],
       "style_rotation.product.lifecycle_service": [
@@ -4170,6 +4371,16 @@
         "style_rotation.domain.lifecycle"
       ],
       "style_rotation.product.monitoring": [],
+      "style_rotation.product.monitoring_runtime": [
+        "style_rotation.domain.enums",
+        "style_rotation.experiment.contracts",
+        "style_rotation.experiment.evaluation_matrix",
+        "style_rotation.ops.execution_runtime",
+        "style_rotation.ops.worker",
+        "style_rotation.product.monitoring",
+        "style_rotation.product.monitoring_service",
+        "style_rotation.strategy.topk"
+      ],
       "style_rotation.product.monitoring_service": [
         "style_rotation.core.canonical",
         "style_rotation.domain.enums",
@@ -4188,22 +4399,11 @@
         "style_rotation.workspace.release_gates"
       ],
       "style_rotation.product.qualification": [],
-      "style_rotation.product.recommendation": [
-        "style_rotation.ops.v021_execution",
-        "style_rotation.product.v021_monitoring",
-        "style_rotation.strategy.v021_topk"
+      "style_rotation.product.research_catalog": [
+        "style_rotation.factor.library_catalog",
+        "style_rotation.position.exit_policy"
       ],
       "style_rotation.product.review_service": [],
-      "style_rotation.product.v021_monitoring": [
-        "style_rotation.domain.enums",
-        "style_rotation.experiment.contracts",
-        "style_rotation.experiment.v021_matrix",
-        "style_rotation.ops.v021_execution",
-        "style_rotation.ops.worker",
-        "style_rotation.product.monitoring",
-        "style_rotation.product.monitoring_service",
-        "style_rotation.strategy.v021_topk"
-      ],
       "style_rotation.runtime.admission": [],
       "style_rotation.runtime.aggregation_runtime": [],
       "style_rotation.runtime.aggregation_work_runtime": [
@@ -4407,6 +4607,14 @@
         "style_rotation.runtime.product_runtime",
         "style_rotation.runtime.retention_lock"
       ],
+      "style_rotation.runtime.product_recommendation_worker": [
+        "style_rotation.core.canonical",
+        "style_rotation.product.current_recommendation",
+        "style_rotation.runtime.payload_runtime",
+        "style_rotation.runtime.product_input_refresh",
+        "style_rotation.runtime.product_runtime_worker",
+        "style_rotation.runtime.suite_runtime_worker"
+      ],
       "style_rotation.runtime.product_runtime": [
         "style_rotation.core.canonical",
         "style_rotation.lineage.service"
@@ -4426,6 +4634,7 @@
       ],
       "style_rotation.runtime.product_runtime_worker": [
         "style_rotation.core.canonical",
+        "style_rotation.factor.graph_materialization",
         "style_rotation.runtime.aggregation_work_runtime",
         "style_rotation.runtime.defense_runtime",
         "style_rotation.runtime.lightgbm_trainable_aggregation",
@@ -4437,10 +4646,13 @@
         "style_rotation.runtime.product_runtime_pipeline",
         "style_rotation.runtime.representative_pipeline_runtime",
         "style_rotation.runtime.runtime_contract",
+        "style_rotation.runtime.suite_typed_work_runtime",
         "style_rotation.runtime.trainable_aggregation",
         "style_rotation.runtime.trainable_ensemble",
         "style_rotation.runtime.tree_trainable_aggregation",
-        "style_rotation.runtime.xgboost_trainable_aggregation"
+        "style_rotation.runtime.xgboost_trainable_aggregation",
+        "style_rotation.signal.materialization",
+        "style_rotation.strategy.p00_policy"
       ],
       "style_rotation.runtime.ranking_cohort": [
         "style_rotation.core.canonical",
@@ -4534,6 +4746,7 @@
         "style_rotation.core.canonical",
         "style_rotation.data.forward_return_calculator",
         "style_rotation.experiment.diagnostics.jobs",
+        "style_rotation.experiment.result_interval_publication",
         "style_rotation.factor.graph_materialization",
         "style_rotation.runtime.aggregation_work_runtime",
         "style_rotation.runtime.dag",
@@ -4665,7 +4878,7 @@
         "style_rotation.signal.calculator"
       ],
       "style_rotation.signal.research_export": [
-        "style_rotation.ops.v021_execution",
+        "style_rotation.ops.execution_runtime",
         "style_rotation.workspace.materialization"
       ],
       "style_rotation.signal.service": [
@@ -4719,7 +4932,7 @@
         "style_rotation.lineage.service",
         "style_rotation.strategy.calculator"
       ],
-      "style_rotation.strategy.v021_topk": [],
+      "style_rotation.strategy.topk": [],
       "style_rotation.workspace.catalog": [
         "style_rotation.catalog.versioning",
         "style_rotation.factor.contracts",
@@ -4765,80 +4978,7 @@
         "style_rotation.lineage.service"
       ]
     },
-    "compatibility_adapters": [
-      {
-        "module": "style_rotation.runtime.release_control",
-        "source": "src/style_rotation/runtime/release_control.py",
-        "callers": [
-          "style_rotation.cli.main",
-          "style_rotation.runtime.mutation_admission"
-        ],
-        "source_sha256": "5bd8770b95f0e3544d1864f4823ffada181514d5d5d08118598465a9c2c4466b",
-        "input_contract": "historical release rows and operator commands",
-        "output_contract": "archive/provenance status; never current mutation admission",
-        "reason": "Historical release evidence remains queryable while CurrentRuntimeState owns writes.",
-        "removal_condition": "Remove after archived release evidence has a standalone read-only reader."
-      },
-      {
-        "module": "style_rotation.experiment.v021_matrix",
-        "source": "src/style_rotation/experiment/v021_matrix.py",
-        "callers": [
-          "style_rotation.experiment.suite_submission",
-          "style_rotation.ops.v021_execution",
-          "style_rotation.product.v021_monitoring"
-        ],
-        "source_sha256": "54684d1e456b0cc9da5ea8be053d7c19fe76ce807bf97681a22cb4193f35391f",
-        "input_contract": "frozen v0.21 evaluation matrix identity",
-        "output_contract": "current Suite compatibility projection",
-        "reason": "Current Suite publication still reuses the frozen evaluation matrix component.",
-        "removal_condition": "Remove after a version-neutral matrix implementation passes fingerprint parity."
-      },
-      {
-        "module": "style_rotation.ops.v021_execution",
-        "source": "src/style_rotation/ops/v021_execution.py",
-        "callers": [
-          "style_rotation.cli.main",
-          "style_rotation.product.recommendation",
-          "style_rotation.product.v021_monitoring",
-          "style_rotation.runtime.shadow_v021_replay",
-          "style_rotation.signal.research_export"
-        ],
-        "source_sha256": "34167b473fb429f55fc3043603c04f3a49fedf5b97237da83e2a321ec1d98d77",
-        "input_contract": "frozen work and execution records",
-        "output_contract": "current worker compatibility operations",
-        "reason": "Current workers still reuse the proven fenced execution primitives.",
-        "removal_condition": "Remove after version-neutral queue/executor parity and zero live imports."
-      },
-      {
-        "module": "style_rotation.product.v021_monitoring",
-        "source": "src/style_rotation/product/v021_monitoring.py",
-        "callers": [
-          "style_rotation.cli.main",
-          "style_rotation.product.recommendation",
-          "style_rotation.runtime.shadow_v021_replay"
-        ],
-        "source_sha256": "967b2fa91a752a9e0f34da94ef0320eec122e42b1ce89f9832d8d8af58336755",
-        "input_contract": "published Product monitoring state",
-        "output_contract": "current Product recommendation compatibility view",
-        "reason": "Current Product monitoring retains the frozen recommendation calculations.",
-        "removal_condition": "Remove after current Product monitoring parity and artifact rebinding."
-      },
-      {
-        "module": "style_rotation.strategy.v021_topk",
-        "source": "src/style_rotation/strategy/v021_topk.py",
-        "callers": [
-          "style_rotation.ops.v021_execution",
-          "style_rotation.product.recommendation",
-          "style_rotation.product.v021_monitoring",
-          "style_rotation.runtime.shadow_v021_replay"
-        ],
-        "source_sha256": "c78ad5cdbec01aa6b52e48bae7f44b919295bbf0faab31c62d263cf561852c58",
-        "input_contract": "ordered scores and frozen Top-K parameters",
-        "output_contract": "deterministic portfolio targets",
-        "reason": "Current stock strategy execution reuses the frozen deterministic Top-K algorithm.",
-        "removal_condition": "Remove after version-neutral Top-K numeric and fingerprint parity."
-      }
-    ]
+    "compatibility_adapters": []
   },
   "frontend": {
     "entrypoint": "frontend/src/App.tsx",
@@ -4901,7 +5041,9 @@
       "/api/v2/current/product-candidates/",
       "/api/v2/current/products",
       "/api/v2/current/products/",
+      "/api/v2/current/products/runtime/readiness",
       "/api/v2/current/products{",
+      "/api/v2/current/research-products",
       "/api/v2/data/overview",
       "/api/v2/docs",
       "/api/v2/experiments/overview",
@@ -4968,10 +5110,7 @@
     ],
     "unreachable_candidates": [
       "frontend/src/api/schema.generated.ts",
-      "frontend/src/components/DecisionExplorer.tsx",
-      "frontend/src/components/ProductRanking.tsx",
       "frontend/src/main.tsx",
-      "frontend/src/researchCatalogText.ts",
       "frontend/src/test/ApiClient.test.ts",
       "frontend/src/test/App.test.tsx",
       "frontend/src/test/CurrentProductsPage.test.tsx",
@@ -4987,8 +5126,8 @@
   },
   "artifact_filesystem": {
     "root": "artifacts",
-    "files": 8757,
-    "bytes": 16184766587,
+    "files": 16117,
+    "bytes": 17121709370,
     "children": [
       {
         "root": "backups",
@@ -5002,8 +5141,8 @@
       },
       {
         "root": "v022_payloads",
-        "files": 8459,
-        "bytes": 1143859007
+        "files": 15819,
+        "bytes": 2080801790
       },
       {
         "root": "cell_result_payloads",

@@ -415,6 +415,28 @@ class CurrentProductIdentityCatalogResponse(ApiModel):
     items: list[CurrentProductIdentityItem]
 
 
+class ResearchProductCatalogResponse(ApiModel):
+    context: ApiContext
+    quality: QualitySummary
+    schema_: str = Field(alias="schema")
+    catalog_key: str
+    catalog_version: str
+    market_key: Literal["US"]
+    source_program: Literal["XB06"]
+    source_repository: str
+    source_registry: dict[str, str]
+    source_path_metrics: dict[str, str]
+    source_manifest: dict[str, str]
+    source_exit_registry: dict[str, str]
+    governance: dict[str, Any]
+    shared_execution: dict[str, Any]
+    preprocessing: dict[str, Any]
+    training: dict[str, Any]
+    canonical_factors: dict[str, str]
+    defense_axes: dict[str, Any]
+    products: list[dict[str, Any]]
+
+
 class CurrentProductIdentityDetailResponse(CurrentProductIdentityItem):
     context: ApiContext
     quality: QualitySummary

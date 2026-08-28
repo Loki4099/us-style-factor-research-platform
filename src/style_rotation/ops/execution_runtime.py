@@ -29,7 +29,7 @@ from style_rotation.experiment.performance import (
     calculate_relative_performance,
 )
 from style_rotation.experiment.result_payload import hydrate_cell_result_row
-from style_rotation.experiment.v021_matrix import (
+from style_rotation.experiment.evaluation_matrix import (
     ImpactPolicy,
     evaluate_capacity,
     square_root_impact_bps,
@@ -43,7 +43,7 @@ from style_rotation.ops.worker import (
     ResultType,
     WorkItemWorker,
 )
-from style_rotation.strategy.v021_topk import (
+from style_rotation.strategy.topk import (
     RankedAsset,
     build_topk_decision,
     internal_timing_defense_budget,
@@ -54,8 +54,8 @@ ZERO = Decimal(0)
 ONE = Decimal(1)
 
 
-class V021DatabaseExecutor:
-    """Production v0.21 executor over exact published Signal/Data/Context artifacts."""
+class DatabaseExecutor:
+    """Current executor over exact published Signal/Data/Context artifacts."""
 
     def __init__(self, engine: Engine) -> None:
         self._engine = engine
@@ -1558,8 +1558,8 @@ class V021DatabaseExecutor:
         return points, audit
 
 
-def build_v021_worker(engine: Engine, *, worker_id: str) -> WorkItemWorker:
-    executor = V021DatabaseExecutor(engine)
+def build_execution_worker(engine: Engine, *, worker_id: str) -> WorkItemWorker:
+    executor = DatabaseExecutor(engine)
     handlers: dict[ResultType, Callable[[CellExecutionRequest], CellExecutionOutput]] = {
         "predictive": executor.execute_predictive,
         "portfolio": executor.execute_portfolio,

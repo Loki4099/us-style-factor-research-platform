@@ -10,7 +10,7 @@ from typing import Any, cast
 from sqlalchemy import Engine, text
 from sqlalchemy.engine import Connection
 
-from style_rotation.catalog.v021_assets import (
+from style_rotation.catalog.asset_seed import (
     AssetRegistryCatalog,
     SecuritySeed,
     load_asset_registry,

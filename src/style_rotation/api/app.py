@@ -112,6 +112,7 @@ from style_rotation.api.schemas import (
     QualityState,
     QualitySummary,
     ReleaseGateResponse,
+    ResearchProductCatalogResponse,
     SessionContextResponse,
     SignalDiagnosticItem,
     SignalOverviewResponse,
@@ -175,6 +176,7 @@ from style_rotation.factor.library_contracts import OperatorSpec
 from style_rotation.ops.idempotency import CommandIdempotencyService, IdempotencyConflict
 from style_rotation.persistence.session import create_postgres_engine
 from style_rotation.product.lifecycle_service import ProductRevisionConflict
+from style_rotation.product.research_catalog import research_product_catalog_payload
 from style_rotation.runtime.current_state import (
     ConfiguredCurrentRuntimeState,
     CurrentRuntimeState,
@@ -3117,6 +3119,18 @@ def create_app(
             heartbeat_at=readiness.heartbeat_at,
             max_age_seconds=readiness.max_age_seconds,
             error_summary=readiness.error_summary,
+        )
+
+    @app.get(
+        "/api/v2/current/research-products",
+        response_model=ResearchProductCatalogResponse,
+        tags=["product", "current", "research"],
+    )
+    def current_research_products() -> ResearchProductCatalogResponse:
+        return ResearchProductCatalogResponse(
+            context=_context(),
+            quality=QualitySummary(state="ok"),
+            **research_product_catalog_payload(),
         )
 
     @app.get(

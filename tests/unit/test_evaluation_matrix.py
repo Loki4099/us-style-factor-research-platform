@@ -2,7 +2,7 @@ from decimal import Decimal
 
 import pytest
 
-from style_rotation.experiment.v021_matrix import (
+from style_rotation.experiment.evaluation_matrix import (
     ImpactPolicy,
     PortfolioMatrixPolicy,
     build_fixed_portfolio_matrix,

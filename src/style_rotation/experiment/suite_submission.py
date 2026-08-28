@@ -11,7 +11,7 @@ from sqlalchemy import Engine, text
 from sqlalchemy.engine import Connection
 
 from style_rotation.core.canonical import sha256_hexdigest
-from style_rotation.experiment.v021_matrix import (
+from style_rotation.experiment.evaluation_matrix import (
     PortfolioMatrixPolicy,
     build_fixed_portfolio_matrix,
 )

@@ -32,50 +32,7 @@ TABLE_PATTERN = re.compile(
 API_PATH_PATTERN = re.compile(r"/api/v2/[A-Za-z0-9_{}:/.-]+")
 ARTIFACT_TOKEN_PATTERN = re.compile(r"[A-Z][A-Z0-9_]*(?:ARTIFACT|PAYLOAD)[A-Z0-9_]*")
 
-COMPATIBILITY_ADAPTERS = {
-    "style_rotation.runtime.release_control": {
-        "input_contract": "historical release rows and operator commands",
-        "output_contract": "archive/provenance status; never current mutation admission",
-        "reason": (
-            "Historical release evidence remains queryable while CurrentRuntimeState owns writes."
-        ),
-        "removal_condition": (
-            "Remove after archived release evidence has a standalone read-only reader."
-        ),
-    },
-    "style_rotation.experiment.v021_matrix": {
-        "input_contract": "frozen v0.21 evaluation matrix identity",
-        "output_contract": "current Suite compatibility projection",
-        "reason": "Current Suite publication still reuses the frozen evaluation matrix component.",
-        "removal_condition": (
-            "Remove after a version-neutral matrix implementation passes fingerprint parity."
-        ),
-    },
-    "style_rotation.ops.v021_execution": {
-        "input_contract": "frozen work and execution records",
-        "output_contract": "current worker compatibility operations",
-        "reason": "Current workers still reuse the proven fenced execution primitives.",
-        "removal_condition": (
-            "Remove after version-neutral queue/executor parity and zero live imports."
-        ),
-    },
-    "style_rotation.product.v021_monitoring": {
-        "input_contract": "published Product monitoring state",
-        "output_contract": "current Product recommendation compatibility view",
-        "reason": "Current Product monitoring retains the frozen recommendation calculations.",
-        "removal_condition": (
-            "Remove after current Product monitoring parity and artifact rebinding."
-        ),
-    },
-    "style_rotation.strategy.v021_topk": {
-        "input_contract": "ordered scores and frozen Top-K parameters",
-        "output_contract": "deterministic portfolio targets",
-        "reason": (
-            "Current stock strategy execution reuses the frozen deterministic Top-K algorithm."
-        ),
-        "removal_condition": "Remove after version-neutral Top-K numeric and fingerprint parity.",
-    },
-}
+COMPATIBILITY_ADAPTERS: dict[str, dict[str, str]] = {}
 
 
 def _module_name(path: Path) -> str:

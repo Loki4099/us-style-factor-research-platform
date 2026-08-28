@@ -7,15 +7,15 @@ from typing import Any, Literal, cast
 
 from sqlalchemy import Engine
 
-from style_rotation.ops.v021_execution import (
-    V021DatabaseExecutor,
+from style_rotation.ops.execution_runtime import (
+    DatabaseExecutor,
     _complete_accounting_bar_grid,
     _defensive_allocations,
 )
 from style_rotation.ops.worker import CellExecutionRequest
 
 
-class _WeeklyPredictiveExecutor(V021DatabaseExecutor):
+class _WeeklyPredictiveExecutor(DatabaseExecutor):
     def __init__(self) -> None:
         super().__init__(cast(Engine, object()))
         self.asset_ids = (uuid.uuid4(), uuid.uuid4())
