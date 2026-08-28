@@ -1,0 +1,10 @@
+{
+  "schema_version": "v0.23.contract_supersession.v1",
+  "superseded_contract_hash": "e45f964539d465b4e63a481aabc69b14c3c05b83f9d9d9b5eaf03dda360c1b93",
+  "superseded_status": "BLOCKED/SUPERSEDED",
+  "reason": "Independent review found B1-B7 contract completeness blockers; this historical hash was never accepted.",
+  "successor_contract_hash": "453bfd4c36adef02f1230c1a4085aa52d21eada07ff99554281e9b4fe5ec9a3b",
+  "successor_status": "READY_FOR_INDEPENDENT_REVIEW",
+  "effective_date": "2026-08-28",
+  "acceptance_note": "Successor is not accepted or frozen until independent ACK of its exact hash."
+}

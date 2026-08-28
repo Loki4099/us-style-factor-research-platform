@@ -1,0 +1,44 @@
+{
+  "handoff_version": "v0.23.multi-market.wp0-remediation.v1.1",
+  "phase": "WP0 remediation",
+  "status": "READY_FOR_INDEPENDENT_REVIEW",
+  "base_commit": "123b08dcfbc6f34cd4e32bbdfa8ed25d7d191be9",
+  "contract_hash": "453bfd4c36adef02f1230c1a4085aa52d21eada07ff99554281e9b4fe5ec9a3b",
+  "contract_hash_algorithm": "canonical-json-v2-sha256",
+  "supersedes": {
+    "contract_hash": "e45f964539d465b4e63a481aabc69b14c3c05b83f9d9d9b5eaf03dda360c1b93",
+    "status": "BLOCKED/SUPERSEDED"
+  },
+  "stage_mapping": {
+    "CN0": ["WP0", "WP1", "WP2"],
+    "CN1/G1": ["WP3"],
+    "CN2/G2-G4": ["WP4", "MANDATORY_STOP_AFTER_DATA_QA"],
+    "CN3/G5-G10+MB1/G11": ["WP5"],
+    "Promotion/G12": ["WP6", "SEPARATE_MANUAL_APPROVAL"]
+  },
+  "us_parity_files": {
+    "v0.23/manifests/us_etf_exact20_v1.json": "454a97857ee52223c58df3e8d746b6f836a3f23e578b822233ad4f7a71fa669d",
+    "v0.23/catalogs/current/releases/catalog_release.current-v0.23.0.json": "4ee7b3ab031537b5d499b8a69e14279a15ea39467aad1fc179a26212f3a39aa2",
+    "src/style_rotation/data/consumer/resolver.py": "dac431dcec36da8cb6941fdd4b242ece874f2ca7fd85f05244f12f9e7bca176f"
+  },
+  "protected_config_files": {
+    ".env.example": "8c69188d7c2bca86b67a1128746dff41280e79a4f3f4f0b9ee32c3ad92ef0f60",
+    "compose.yaml": "373268175bfebe41db6a9d2c2503192f8ea85cd4b6274ca5ddb635a65d31d11b",
+    "compose.green.yaml": "ef03098dd4141ffec552c8008f1bcecdb967ebcff275e048c1daef46336472d3",
+    "alembic.ini": "7663f9f8841845eed52eed1ad5ed65be1df559f62a93b2c15a2837f2cdd01bdd",
+    "src/style_rotation/persistence/session.py": "74abdf32f492d33482cf8c2b8414a32f45e42846c4a277426db251ce32211632"
+  },
+  "forbidden_action_attestation": {
+    "database_created": false,
+    "migration_run": false,
+    "provider_accessed": false,
+    "us_active_written": false,
+    "runtime_wired": false,
+    "wp1_entered": false,
+    "docker_or_wsl_started": false
+  },
+  "output_artifact_ids": [
+    "contract-sha256:453bfd4c36adef02f1230c1a4085aa52d21eada07ff99554281e9b4fe5ec9a3b",
+    "supersession:e45f964539d465b4e63a481aabc69b14c3c05b83f9d9d9b5eaf03dda360c1b93"
+  ]
+}
