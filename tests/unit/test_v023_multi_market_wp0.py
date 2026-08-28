@@ -6,7 +6,7 @@ import uuid
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import pytest
 from pydantic import ValidationError
@@ -48,8 +48,8 @@ from style_rotation.multi_market import (
 )
 
 ROOT = Path(__file__).resolve().parents[2]
-CONTRACT = ROOT / "v0.23/contracts/multi_market_wp0.v0.23.1.json"
-EVIDENCE = ROOT / "v0.23/evidence/multi_market_wp0_contract.v0.23.1.20260828.json"
+CONTRACT = ROOT / "v0.23/contracts/multi_market_wp0.v0.23.2.json"
+EVIDENCE = ROOT / "v0.23/evidence/multi_market_wp0_contract.v0.23.2.20260828.json"
 SHA_A = "a" * 64
 SHA_B = "b" * 64
 SHA_C = "c" * 64
@@ -77,9 +77,18 @@ def _ref(
     )
 
 
-def _source() -> SourceSnapshotRef:
+def _source(
+    *,
+    adjustflag: Literal["1", "2", "3"] = "3",
+    key: str = "cn.baostock.510050.raw.v1",
+    identity: SecurityListingIdentity | None = None,
+) -> SourceSnapshotRef:
+    resolved_identity = identity or _identity()
     return SourceSnapshotRef(
-        publication_ref=_ref("CN", "source_snapshot", "cn.baostock.510050.raw.v1")
+        publication_ref=_ref("CN", "source_snapshot", key),
+        adjustflag=adjustflag,
+        security_sid=resolved_identity.security_sid,
+        listing_sid=resolved_identity.listing_sid,
     )
 
 
@@ -143,9 +152,11 @@ def _bar() -> dict[str, object]:
         "provider_hfq_preclose": Decimal("4.69"),
         "adjustment_factor": Decimal("1.735"),
         "available_at": datetime(2026, 8, 27, 16, 30, tzinfo=UTC),
-        "raw_source_snapshot_ref": _source(),
-        "provider_hfq_source_snapshot_ref": SourceSnapshotRef(
-            publication_ref=_ref("CN", "source_snapshot", "cn.baostock.510050.hfq.v1")
+        "raw_source_snapshot_ref": _source(identity=identity),
+        "provider_hfq_source_snapshot_ref": _source(
+            adjustflag="1",
+            key="cn.baostock.510050.hfq.v1",
+            identity=identity,
         ),
         "calendar_ref": _calendar(),
         "cleaning_policy_ref": _policy("cleaning"),
@@ -198,6 +209,64 @@ def _artifact(key: str, digest: str = SHA_A) -> ArtifactInventoryEntry:
         role="quality",
         row_count=1,
     )
+
+
+def _snapshot_payload(*, adjustflag: str = "3", byte_count: int = 10) -> dict[str, Any]:
+    identity = _identity()
+    fields = ("date", "code", "open", "close")
+    start_date = date(2026, 1, 1)
+    end_date = date(2026, 1, 31)
+    return {
+        "publication_ref": _ref("CN", "source_snapshot", "cn.baostock.510050.raw.v1"),
+        "provider": "baostock",
+        "provider_library_version": "0.8.9",
+        "provider_api_version": "python-api-v1",
+        "endpoint": "query_history_k_data_plus",
+        "mic": "XSHG",
+        "local_code": "510050",
+        "provider_symbol": "sh.510050",
+        "request_params": {
+            "code": "sh.510050",
+            "fields": ",".join(fields),
+            "start_date": start_date.isoformat(),
+            "end_date": end_date.isoformat(),
+            "frequency": "d",
+            "adjustflag": adjustflag,
+        },
+        "requested_fields": fields,
+        "security_sid": identity.security_sid,
+        "listing_sid": identity.listing_sid,
+        "security_key": identity.security_key,
+        "start_date": start_date,
+        "end_date": end_date,
+        "adjustflag": adjustflag,
+        "requested_at": datetime(2026, 2, 1, 9, tzinfo=UTC),
+        "fetched_at": datetime(2026, 2, 1, 10, tzinfo=UTC),
+        "as_of": datetime(2026, 1, 31, 16, tzinfo=UTC),
+        "received_at": datetime(2026, 2, 1, 11, tzinfo=UTC),
+        "available_at": datetime(2026, 2, 1, 12, tzinfo=UTC),
+        "provider_version": "0.8.9",
+        "return_code": "0",
+        "return_message": "success",
+        "row_count": 20,
+        "byte_count": byte_count,
+        "page_count": 1,
+        "retry_count": 0,
+        "payload": ArtifactObjectRef(
+            store_authority="mbl-local-v1",
+            media_type="application/octet-stream",
+            content_hash=SHA_A,
+            byte_size=byte_count,
+            storage_uri=f"payload-object://sha256/{SHA_A}.csv",
+        ),
+        "parser_version": "v1",
+        "attempt_number": 1,
+        "usage_classification": "personal_research_local_storage_review_required",
+        "license_evidence_ref": "baostock-license-review-v1",
+        "personal_research_allowed": True,
+        "local_persistence_allowed": True,
+        "redistribution_allowed": False,
+    }
 
 
 def _manifest_payload() -> dict[str, Any]:
@@ -460,11 +529,17 @@ def test_qlib_volume_is_rejected_by_bar_and_requires_post_bar_policy() -> None:
 def test_bar_rejects_wrong_type_or_cross_market_raw_and_hfq_refs() -> None:
     for field in ("raw_source_snapshot_ref", "provider_hfq_source_snapshot_ref"):
         payload = _bar()
-        payload[field] = {"publication_ref": _ref("CN", "calendar", "cn.calendar.xshg.v1")}
+        payload[field] = {
+            **_source().model_dump(mode="python"),
+            "publication_ref": _ref("CN", "calendar", "cn.calendar.xshg.v1"),
+        }
         with pytest.raises(ValidationError, match="source_snapshot"):
             CnCanonicalDailyBar.model_validate(payload)
         payload = _bar()
-        payload[field] = {"publication_ref": _ref("US", "source_snapshot", "us.source.raw.v1")}
+        payload[field] = {
+            **_source().model_dump(mode="python"),
+            "publication_ref": _ref("US", "source_snapshot", "us.source.raw.v1"),
+        }
         with pytest.raises(ValidationError, match="cross market"):
             CnCanonicalDailyBar.model_validate(payload)
 
@@ -505,6 +580,65 @@ def test_status_has_complete_limit_facts_and_lossless_taxonomy() -> None:
     assert tuple(normalize_cn_observation_status(item) for item in canonical) == canonical
     with pytest.raises(ValueError, match="lossy"):
         normalize_cn_observation_status("unknown")
+
+
+@pytest.mark.parametrize(
+    ("listing_status", "observation_status"),
+    (
+        ("not_listed", "normal_trade"),
+        ("terminated", "normal_trade"),
+        ("active", "not_listed"),
+        ("active", "terminated"),
+    ),
+)
+def test_status_rejects_inconsistent_listing_and_observation_status(
+    listing_status: str, observation_status: str
+) -> None:
+    payload = {
+        **_status(),
+        "listing_status": listing_status,
+        "observation_status": observation_status,
+    }
+    with pytest.raises(ValidationError, match="statuses must match|active listing"):
+        CnDailyBarStatusSidecar.model_validate(payload)
+
+
+@pytest.mark.parametrize("observation_status", ("provider_missing", "not_listed", "terminated"))
+def test_status_rejects_missing_or_nonlisted_normal_provider_trade(
+    observation_status: str,
+) -> None:
+    listing_status = observation_status if observation_status != "provider_missing" else "active"
+    payload = {
+        **_status(),
+        "listing_status": listing_status,
+        "observation_status": observation_status,
+        "provider_trade_status": "1",
+        "limit_observation": (
+            "not_applicable" if observation_status in {"not_listed", "terminated"} else "unknown"
+        ),
+        "reason_codes": ("PROVIDER_ROW_MISSING",),
+    }
+    with pytest.raises(ValidationError, match="normal provider trade"):
+        CnDailyBarStatusSidecar.model_validate(payload)
+
+
+@pytest.mark.parametrize(
+    "limit_observation",
+    ("at_limit_up", "at_limit_down", "one_price_limit_up", "one_price_limit_down"),
+)
+def test_status_limit_observations_require_ordered_positive_facts(
+    limit_observation: str,
+) -> None:
+    payload = {**_status(), "limit_observation": limit_observation}
+    assert CnDailyBarStatusSidecar.model_validate(payload).limit_observation == limit_observation
+    for missing in ("raw_reference_close", "raw_limit_up", "raw_limit_down"):
+        invalid = {**payload, missing: None}
+        with pytest.raises(ValidationError, match="positive reference/limit"):
+            CnDailyBarStatusSidecar.model_validate(invalid)
+    with pytest.raises(ValidationError, match="inverted"):
+        CnDailyBarStatusSidecar.model_validate(
+            {**payload, "raw_limit_down": Decimal("3.00"), "raw_limit_up": Decimal("2.00")}
+        )
 
 
 def test_canonical_contracts_reject_future_execution_fields() -> None:
@@ -562,6 +696,61 @@ def test_bootstrap_rejects_duplicate_coordinate_and_unlisted_or_unused_artifact(
         entries=(*payload["artifact_inventory"].entries, _artifact("cn.artifact.unused", SHA_C))
     )
     with pytest.raises(ValidationError, match="exactly equal|unreferenced"):
+        BootstrapManifest.model_validate(payload)
+
+
+@pytest.mark.parametrize(
+    "location",
+    ("root", "market_contract", "external", "policy", "entry", "waiver", "activation"),
+)
+def test_bootstrap_rejects_conflicting_exact_ref_for_any_coordinate(location: str) -> None:
+    payload = _manifest_payload()
+    entry_ref = payload["publication_entries"][0].publication_ref
+    conflicting = _ref(
+        "CN",
+        entry_ref.coordinate.publication_type,
+        entry_ref.coordinate.publication_key,
+        content=SHA_C,
+    )
+    if location == "root":
+        conflicting = _ref(
+            "CN",
+            "bootstrap_manifest",
+            payload["publication_ref"].coordinate.publication_key,
+            content=SHA_C,
+        )
+        payload["external_refs"] = (conflicting,)
+    elif location == "market_contract":
+        conflicting = _ref(
+            "CN",
+            "market_contract",
+            payload["market_contract_ref"].coordinate.publication_key,
+            content=SHA_C,
+        )
+        payload["external_refs"] = (conflicting,)
+    elif location == "external":
+        payload["external_refs"] = (entry_ref, conflicting)
+    elif location == "policy":
+        policy_ref = payload["policy_refs"][0].publication_ref
+        conflicting = _ref(
+            "CN",
+            policy_ref.coordinate.publication_type,
+            policy_ref.coordinate.publication_key,
+            content=SHA_C,
+        )
+        payload["external_refs"] = (conflicting,)
+    elif location == "entry":
+        payload["external_refs"] = (conflicting,)
+    elif location == "waiver":
+        waiver = _ref("CN", "waiver", "cn.waiver.qa.v1")
+        payload["waiver_refs"] = (waiver, _ref("CN", "waiver", "cn.waiver.qa.v1", content=SHA_C))
+    else:
+        activation = _ref("CN", "research_activation", "cn.activation.research.v1")
+        payload["activation_candidate_refs"] = (
+            activation,
+            _ref("CN", "research_activation", "cn.activation.research.v1", content=SHA_C),
+        )
+    with pytest.raises(ValidationError, match="conflicting exact refs"):
         BootstrapManifest.model_validate(payload)
 
 
@@ -654,54 +843,131 @@ def test_import_ledger_is_separate_ordered_and_research_activation_is_manual() -
 
 
 def test_source_snapshot_failed_empty_or_unlicensed_cannot_be_canonical_input() -> None:
-    identity = _identity()
-    payload = {
-        "publication_ref": _ref("CN", "source_snapshot", "cn.baostock.510050.raw.v1"),
-        "provider": "baostock",
-        "provider_library_version": "0.8.9",
-        "provider_api_version": "python-api-v1",
-        "endpoint": "query_history_k_data_plus",
-        "mic": "XSHG",
-        "local_code": "510050",
-        "provider_symbol": "sh.510050",
-        "request_params": {"adjustflag": "3"},
-        "requested_fields": ("date", "code", "open", "close"),
-        "security_sid": identity.security_sid,
-        "listing_sid": identity.listing_sid,
-        "security_key": identity.security_key,
-        "start_date": date(2026, 1, 1),
-        "end_date": date(2026, 1, 31),
-        "adjustflag": "3",
-        "requested_at": datetime(2026, 2, 1, tzinfo=UTC),
-        "fetched_at": datetime(2026, 2, 1, tzinfo=UTC),
-        "as_of": datetime(2026, 1, 31, tzinfo=UTC),
-        "received_at": datetime(2026, 2, 1, tzinfo=UTC),
-        "available_at": datetime(2026, 2, 1, tzinfo=UTC),
-        "provider_version": "0.8.9",
-        "return_code": "0",
-        "return_message": "success",
-        "row_count": 0,
-        "byte_count": 0,
-        "page_count": 1,
-        "retry_count": 0,
-        "payload": _artifact("cn.artifact.snapshot").object_ref,
-        "parser_version": "v1",
-        "attempt_number": 1,
-        "usage_classification": "personal_research_local_storage_review_required",
-        "license_evidence_ref": "baostock-license-review-v1",
-        "personal_research_allowed": True,
-        "local_persistence_allowed": True,
-        "redistribution_allowed": False,
-    }
+    payload = {**_snapshot_payload(), "row_count": 0}
     snapshot = SourceSnapshot.model_validate(payload)
     with pytest.raises(ValueError, match="Failed, empty, or unlicensed"):
         snapshot.canonical_ref()
-    eligible = SourceSnapshot.model_validate({**payload, "row_count": 20, "byte_count": 100})
-    assert eligible.canonical_ref().publication_ref == eligible.publication_ref
+    eligible = SourceSnapshot.model_validate(_snapshot_payload())
+    canonical_ref = eligible.canonical_ref()
+    assert canonical_ref.publication_ref == eligible.publication_ref
+    assert canonical_ref.schema_version == "v0.23.source_snapshot_ref.v1.1"
+    assert (
+        canonical_ref.adjustflag,
+        canonical_ref.security_sid,
+        canonical_ref.listing_sid,
+    ) == (eligible.adjustflag, eligible.security_sid, eligible.listing_sid)
     payload = _manifest_payload()
     payload["market_contract_ref"] = _ref("CN", "calendar", "cn.calendar.xshg.v1")
     with pytest.raises(ValidationError, match="market_contract"):
         BootstrapManifest.model_validate(payload)
+
+
+def test_source_snapshot_requires_exact_mic_symbol_security_and_request_identity() -> None:
+    assert SourceSnapshot.model_validate(_snapshot_payload()).provider_symbol == "sh.510050"
+    for field, value in (
+        ("provider_symbol", "sz.510050"),
+        ("security_key", "cn:xshg:510300"),
+    ):
+        with pytest.raises(ValidationError, match="identity is inconsistent"):
+            SourceSnapshot.model_validate({**_snapshot_payload(), field: value})
+    xshe = _snapshot_payload()
+    xshe.update(
+        {
+            "mic": "XSHE",
+            "provider_symbol": "sz.510050",
+            "security_key": "cn:xshe:510050",
+        }
+    )
+    xshe["request_params"] = {
+        **xshe["request_params"],
+        "code": "sz.510050",
+    }
+    assert SourceSnapshot.model_validate(xshe).mic == "XSHE"
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    (
+        "missing_key",
+        "extra_key",
+        "field_order",
+        "adjustflag",
+    ),
+)
+def test_source_snapshot_rejects_request_drift(mutation: str) -> None:
+    payload = _snapshot_payload()
+    request = dict(payload["request_params"])
+    if mutation == "missing_key":
+        request.pop("frequency")
+    elif mutation == "extra_key":
+        request["alias"] = "forbidden"
+    elif mutation == "field_order":
+        request["fields"] = "code,date,open,close"
+    else:
+        request["adjustflag"] = "1"
+    payload["request_params"] = request
+    with pytest.raises(ValidationError, match="request_params"):
+        SourceSnapshot.model_validate(payload)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    (
+        ("fetched_at", datetime(2026, 2, 1, 8, tzinfo=UTC)),
+        ("received_at", datetime(2026, 2, 1, 9, 30, tzinfo=UTC)),
+        ("available_at", datetime(2026, 2, 1, 10, 30, tzinfo=UTC)),
+        ("as_of", datetime(2026, 2, 2, tzinfo=UTC)),
+    ),
+)
+def test_source_snapshot_rejects_timestamp_ordering(field: str, value: datetime) -> None:
+    with pytest.raises(ValidationError, match="timestamp ordering"):
+        SourceSnapshot.model_validate({**_snapshot_payload(), field: value})
+
+
+def test_source_snapshot_rejects_byte_count_drift() -> None:
+    with pytest.raises(ValidationError, match="byte_count"):
+        SourceSnapshot.model_validate({**_snapshot_payload(), "byte_count": 11})
+
+
+def test_bar_rejects_raw_hfq_same_exact_ref_or_wrong_adjustflag_or_sid() -> None:
+    payload = _bar()
+    payload["provider_hfq_source_snapshot_ref"] = payload["raw_source_snapshot_ref"]
+    with pytest.raises(ValidationError, match="provider-HFQ source requires adjustflag=1"):
+        CnCanonicalDailyBar.model_validate(payload)
+
+    payload = _bar()
+    payload["raw_source_snapshot_ref"] = _source(adjustflag="1")
+    with pytest.raises(ValidationError, match="raw bar source requires adjustflag=3"):
+        CnCanonicalDailyBar.model_validate(payload)
+
+    payload = _bar()
+    payload["provider_hfq_source_snapshot_ref"] = _source(
+        adjustflag="3", key="cn.baostock.510050.hfq.v1"
+    )
+    with pytest.raises(ValidationError, match="provider-HFQ source requires adjustflag=1"):
+        CnCanonicalDailyBar.model_validate(payload)
+
+    reused = _identity(
+        first_listed_date=date(2035, 1, 4),
+        economic_security_source_key="cn:fund-master:sse:510050:2035-01-04",
+        listing_occurrence_key="cn:xshg:510050:occurrence:2035-01-04",
+    )
+    payload = _bar()
+    payload["raw_source_snapshot_ref"] = _source(identity=reused)
+    with pytest.raises(ValidationError, match="source SID"):
+        CnCanonicalDailyBar.model_validate(payload)
+
+    payload = _bar()
+    raw = payload["raw_source_snapshot_ref"]
+    assert isinstance(raw, SourceSnapshotRef)
+    payload["provider_hfq_source_snapshot_ref"] = SourceSnapshotRef(
+        publication_ref=raw.publication_ref,
+        adjustflag="1",
+        security_sid=raw.security_sid,
+        listing_sid=raw.listing_sid,
+    )
+    with pytest.raises(ValidationError, match="distinct exact refs"):
+        CnCanonicalDailyBar.model_validate(payload)
 
 
 def test_market_scoped_objects_forbid_mixed_universe_experiment_product() -> None:
@@ -723,6 +989,13 @@ def test_contract_bundle_and_successor_evidence_match_exact_hash() -> None:
     assert evidence["contract_hash"] == sha256_hexdigest(bundle)
     assert evidence["status"] == "READY_FOR_INDEPENDENT_REVIEW"
     assert evidence["supersedes"]["status"] == "BLOCKED/SUPERSEDED"
+    assert evidence["supersedes"]["contract_hash"] == (
+        "453bfd4c36adef02f1230c1a4085aa52d21eada07ff99554281e9b4fe5ec9a3b"
+    )
+    assert (
+        "e45f964539d465b4e63a481aabc69b14c3c05b83f9d9d9b5eaf03dda360c1b93"
+        in evidence["supersedes"]["historical_blocked_contract_hashes"]
+    )
 
 
 def test_protected_us_parity_files_are_unchanged() -> None:

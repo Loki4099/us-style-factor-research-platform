@@ -241,12 +241,8 @@ class MarketProfile(StrictContract):
     @model_validator(mode="after")
     def validate_frozen_profile(self) -> Self:
         if any(
-            ref.publication_ref.market_key != self.market_key
-            for ref in self.calendar_refs
-        ) or any(
-            ref.publication_ref.market_key != self.market_key
-            for ref in self.policy_refs
-        ):
+            ref.publication_ref.market_key != self.market_key for ref in self.calendar_refs
+        ) or any(ref.publication_ref.market_key != self.market_key for ref in self.policy_refs):
             raise ValueError("MarketProfile refs must all belong to its exact market")
         expected = (
             ("us", "USD", "America/New_York", ("XNYS", "XNAS", "ARCX"))
@@ -497,8 +493,11 @@ class SecurityListingIdentity(StrictContract):
 
 
 class SourceSnapshotRef(StrictContract):
-    schema_version: Literal["v0.23.source_snapshot_ref.v1"] = "v0.23.source_snapshot_ref.v1"
+    schema_version: Literal["v0.23.source_snapshot_ref.v1.1"] = "v0.23.source_snapshot_ref.v1.1"
     publication_ref: PublicationRef
+    adjustflag: Literal["1", "2", "3"]
+    security_sid: uuid.UUID
+    listing_sid: uuid.UUID
     eligibility: Literal["canonical_input_eligible"] = "canonical_input_eligible"
 
     @model_validator(mode="after")
@@ -562,6 +561,21 @@ class SourceSnapshot(StrictContract):
             raise ValueError("Baostock SourceSnapshot requires a CN source_snapshot ref")
         if len(set(self.requested_fields)) != len(self.requested_fields):
             raise ValueError("requested_fields must be unique and ordered")
+        venue_prefix = {"XSHG": "sh", "XSHE": "sz"}[self.mic]
+        if self.provider_symbol != f"{venue_prefix}.{self.local_code}":
+            raise ValueError("SourceSnapshot MIC/provider_symbol identity is inconsistent")
+        if self.security_key != f"cn:{self.mic.lower()}:{self.local_code}":
+            raise ValueError("SourceSnapshot MIC/local_code/security_key identity is inconsistent")
+        expected_request = {
+            "code": self.provider_symbol,
+            "fields": ",".join(self.requested_fields),
+            "start_date": self.start_date.isoformat(),
+            "end_date": self.end_date.isoformat(),
+            "frequency": self.frequency,
+            "adjustflag": self.adjustflag,
+        }
+        if self.request_params != expected_request:
+            raise ValueError("SourceSnapshot request_params do not exactly match structured fields")
         if self.start_date > self.end_date:
             raise ValueError("SourceSnapshot date range is invalid")
         if any(
@@ -575,6 +589,13 @@ class SourceSnapshot(StrictContract):
             )
         ):
             raise ValueError("SourceSnapshot timestamps must be timezone-aware")
+        if (
+            not (self.requested_at <= self.fetched_at <= self.received_at <= self.available_at)
+            or self.as_of > self.available_at
+        ):
+            raise ValueError("SourceSnapshot timestamp ordering is invalid")
+        if self.byte_count != self.payload.byte_size:
+            raise ValueError("SourceSnapshot byte_count must equal payload.byte_size")
         if self.previous_snapshot_ref and self.previous_snapshot_ref.market_key != "CN":
             raise ValueError("SourceSnapshot predecessor cannot cross market")
         return self
@@ -594,7 +615,12 @@ class SourceSnapshot(StrictContract):
             raise ValueError(
                 "Failed, empty, or unlicensed SourceSnapshot cannot be canonical input"
             )
-        return SourceSnapshotRef(publication_ref=self.publication_ref)
+        return SourceSnapshotRef(
+            publication_ref=self.publication_ref,
+            adjustflag=self.adjustflag,
+            security_sid=self.security_sid,
+            listing_sid=self.listing_sid,
+        )
 
 
 class CnCanonicalDailyBar(StrictContract):
@@ -649,6 +675,24 @@ class CnCanonicalDailyBar(StrictContract):
         )
         if any(ref.market_key != "CN" for ref in refs):
             raise ValueError("CN bar lineage cannot cross market")
+        if self.raw_source_snapshot_ref.adjustflag != "3":
+            raise ValueError("CN raw bar source requires adjustflag=3")
+        if self.provider_hfq_source_snapshot_ref.adjustflag != "1":
+            raise ValueError("CN provider-HFQ source requires adjustflag=1")
+        if (
+            self.raw_source_snapshot_ref.publication_ref.fingerprint
+            == self.provider_hfq_source_snapshot_ref.publication_ref.fingerprint
+        ):
+            raise ValueError("CN raw and provider-HFQ sources require distinct exact refs")
+        for source_ref in (
+            self.raw_source_snapshot_ref,
+            self.provider_hfq_source_snapshot_ref,
+        ):
+            if (
+                source_ref.security_sid != self.security_sid
+                or source_ref.listing_sid != self.listing_sid
+            ):
+                raise ValueError("CN bar source SID does not match bar identity")
         if (
             self.cleaning_policy_ref.policy_kind != "cleaning"
             or self.adjustment_policy_ref.policy_kind != "adjustment"
@@ -758,6 +802,19 @@ class CnDailyBarStatusSidecar(StrictContract):
             raise ValueError("CN status policy lineage has the wrong type")
         if self.tick_size <= 0:
             raise ValueError("tick_size must be positive")
+        if (self.listing_status == "not_listed") != (self.observation_status == "not_listed"):
+            raise ValueError("not_listed listing and observation statuses must match")
+        if (self.listing_status == "terminated") != (self.observation_status == "terminated"):
+            raise ValueError("terminated listing and observation statuses must match")
+        if self.listing_status == "active" and self.observation_status in {
+            "not_listed",
+            "terminated",
+        }:
+            raise ValueError("active listing cannot have a non-listed observation")
+        if self.observation_status in {"provider_missing", "not_listed", "terminated"} and (
+            self.provider_trade_status == "1"
+        ):
+            raise ValueError("Missing or non-listed observation cannot be a normal provider trade")
         if self.observation_status == "suspended_full_day" and self.provider_trade_status != "0":
             raise ValueError("Suspended provider row requires tradestatus=0")
         if (
@@ -775,6 +832,20 @@ class CnDailyBarStatusSidecar(StrictContract):
             and not self.reason_codes
         ):
             raise ValueError("Missing/quarantined status requires a reason code")
+        if self.limit_observation in {
+            "at_limit_up",
+            "at_limit_down",
+            "one_price_limit_up",
+            "one_price_limit_down",
+        }:
+            limit_facts = (self.raw_reference_close, self.raw_limit_up, self.raw_limit_down)
+            if any(value is None or value <= 0 for value in limit_facts):
+                raise ValueError("Price-limit observation requires positive reference/limit facts")
+            assert self.raw_reference_close is not None
+            assert self.raw_limit_up is not None
+            assert self.raw_limit_down is not None
+            if not self.raw_limit_down <= self.raw_reference_close <= self.raw_limit_up:
+                raise ValueError("Price-limit facts are inverted")
         return self
 
     @property
@@ -906,6 +977,21 @@ class BootstrapManifest(StrictContract):
             ref.publication_type != "research_activation" for ref in self.activation_candidate_refs
         ):
             raise ValueError("Activation candidates must be Research activation refs")
+        all_exact_refs = (
+            self.publication_ref,
+            self.market_contract_ref,
+            *self.external_refs,
+            *(policy.publication_ref for policy in self.policy_refs),
+            *refs,
+            *self.waiver_refs,
+            *self.activation_candidate_refs,
+        )
+        exact_by_coordinate: dict[str, str] = {}
+        for ref in all_exact_refs:
+            coordinate = ref.coordinate.fingerprint
+            previous = exact_by_coordinate.setdefault(coordinate, ref.fingerprint)
+            if previous != ref.fingerprint:
+                raise ValueError("Bootstrap coordinate has conflicting exact refs/hashes")
         coordinates = [ref.coordinate.fingerprint for ref in refs]
         if len(coordinates) != len(set(coordinates)):
             raise ValueError("Bootstrap contains duplicate publication coordinates")

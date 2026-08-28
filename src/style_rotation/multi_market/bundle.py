@@ -152,7 +152,7 @@ def cn_market_profile() -> MarketProfile:
 
 
 def build_wp0_contract_bundle() -> dict[str, object]:
-    """Canonical v1.1 review candidate. This is contract data, never runtime wiring."""
+    """Canonical v0.23.2 review candidate. This is contract data, never runtime wiring."""
     models: tuple[type[BaseModel], ...] = (
         PublicationCoordinate,
         PublicationRef,
@@ -190,12 +190,15 @@ def build_wp0_contract_bundle() -> dict[str, object]:
     )
     profiles = {"US": us_market_profile(), "CN": cn_market_profile()}
     return {
-        "schema_version": "v0.23.multi_market_contract_bundle.v1.1",
+        "schema_version": "v0.23.multi_market_contract_bundle.v1.2",
         "rfc_version": "v0.23.multi-market-data-plane.v1.1",
         "status": "READY_FOR_INDEPENDENT_REVIEW",
         "supersedes": {
-            "contract_hash": "e45f964539d465b4e63a481aabc69b14c3c05b83f9d9d9b5eaf03dda360c1b93",
+            "contract_hash": "453bfd4c36adef02f1230c1a4085aa52d21eada07ff99554281e9b4fe5ec9a3b",
             "status": "BLOCKED/SUPERSEDED",
+            "historical_blocked_contract_hashes": [
+                "e45f964539d465b4e63a481aabc69b14c3c05b83f9d9d9b5eaf03dda360c1b93"
+            ],
         },
         "canonicalization": CANONICAL_JSON_CONTRACT,
         "identity_contract": {
