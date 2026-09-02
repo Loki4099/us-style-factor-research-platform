@@ -421,6 +421,16 @@ def _resolve_active_market_dataset(
                         ON gate_artifact.artifact_id=gate.artifact_id
                        AND gate_artifact.status='published'
                      WHERE activation.channel_key='research_consumable'
+                ), resolved_coverage AS (
+                    SELECT coverage.dataset_publication_id,coverage.asset_id
+                      FROM data.dataset_coverage coverage
+                    UNION
+                    SELECT binding.overlay_dataset_publication_id,
+                           base_coverage.asset_id
+                      FROM data.v023_dataset_overlay_binding binding
+                      JOIN data.dataset_coverage base_coverage
+                        ON base_coverage.dataset_publication_id=
+                           binding.base_dataset_publication_id
                 )
                 SELECT publication.dataset_publication_id,publication.artifact_id,
                        publication.dataset_key,publication.version_number,
@@ -450,7 +460,7 @@ def _resolve_active_market_dataset(
                    AND artifact.status='published'
                   LEFT JOIN catalog.calendar_version calendar
                     ON calendar.calendar_version_id=publication.calendar_version_id
-                  JOIN data.dataset_coverage coverage
+                  JOIN resolved_coverage coverage
                     ON coverage.dataset_publication_id=publication.dataset_publication_id
                  WHERE publication.value_kind='daily_bar'
                    AND coverage.asset_id IN :asset_ids

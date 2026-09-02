@@ -19,6 +19,7 @@ from style_rotation.runtime.aggregation_work_runtime import (
     FrozenAggregationRecipeResolver,
     SignalManifestPoint,
     VerifiedAggregationInput,
+    _aggregation_implementation_supported,
     _partition_intersects_dates,
     _v023_verified_aggregation_inputs,
     _validate_manifest_partition_projection,
@@ -42,6 +43,36 @@ ASSETS = (
     (uuid.uuid5(uuid.NAMESPACE_URL, "aggregation-test:asset-b"), "asset_b"),
     (uuid.uuid5(uuid.NAMESPACE_URL, "aggregation-test:asset-c"), "asset_c"),
 )
+
+
+@pytest.mark.parametrize(
+    ("family_key", "implementation_key"),
+    (
+        (
+            "ridge_cross_sectional_regression",
+            "style_rotation.v023.aggregation.ridge_cross_sectional_regression_v2",
+        ),
+        (
+            "ols_cross_sectional_regression",
+            "style_rotation.v023.aggregation.ols_cross_sectional_regression_v2",
+        ),
+        (
+            "ridge_cross_sectional_regression",
+            "style_rotation.v022.aggregation.ridge_cross_sectional_regression_v1",
+        ),
+    ),
+)
+def test_current_and_legacy_linear_aggregation_implementations_are_supported(
+    family_key: str, implementation_key: str
+) -> None:
+    assert _aggregation_implementation_supported(family_key, implementation_key)
+
+
+def test_unpublished_aggregation_implementation_is_rejected() -> None:
+    assert not _aggregation_implementation_supported(
+        "ridge_cross_sectional_regression",
+        "style_rotation.v023.aggregation.ridge_cross_sectional_regression_v99",
+    )
 
 
 def test_v023_signal_panel_projects_frozen_matrix_and_q18_values() -> None:

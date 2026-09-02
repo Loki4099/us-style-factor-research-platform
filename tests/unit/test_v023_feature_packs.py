@@ -32,7 +32,8 @@ def test_feature_pack_counts_and_namespaces_are_frozen() -> None:
     assert len(packs["xs_market_11"].ordered_definition_ids) == 11
     assert len(packs["etf_research_185"].ordered_definition_ids) == 185
     assert len(packs["stock_research_196"].ordered_definition_ids) == 196
-    assert len(packs["market_context_19"].ordered_definition_ids) == 19
+    assert len(packs["market_context_20"].ordered_definition_ids) == 20
+    assert packs["market_context_20"].name == "Market Context"
 
 
 def test_pack_expansion_preserves_order_deduplicates_and_filters_asset_type() -> None:
@@ -63,7 +64,7 @@ def test_aggregation_v2_accepts_196_features_and_rejects_257() -> None:
 
 
 def test_context_requires_explicit_broadcast_adapter() -> None:
-    context = expand_feature_packs(("market_context_19",), asset_type="stock")
+    context = expand_feature_packs(("market_context_20",), asset_type="stock")
 
     with pytest.raises(ValueError, match="BroadcastContextToAssetPanel"):
         build_ordered_model_feature_schema(context)
@@ -71,21 +72,83 @@ def test_context_requires_explicit_broadcast_adapter() -> None:
 
 def test_context_pack_compiles_with_explicit_broadcast_lineage() -> None:
     compiled = compile_feature_pack_selection(
-        ("core_technical_28", "market_context_19"),
+        ("core_technical_28", "market_context_20"),
         asset_type="stock",
         broadcast_context=True,
     )
 
-    assert len(compiled.ordered_definition_ids) == 47
+    assert len(compiled.ordered_definition_ids) == 48
     assert compiled.context_broadcast_policy is not None
     assert compiled.context_broadcast_policy.cross_session_fill is False
-    assert len(compiled.context_broadcast_policy.ordered_definition_ids) == 19
+    assert len(compiled.context_broadcast_policy.ordered_definition_ids) == 20
     assert compiled.model_feature_schema.context_broadcast_definition_ids == (
         compiled.context_broadcast_policy.ordered_definition_ids
     )
     assert all(
         "@BroadcastContextToAssetPanel@3" in occurrence
-        for occurrence in compiled.ordered_stage3_occurrences[-19:]
+        for occurrence in compiled.ordered_stage3_occurrences[-20:]
+    )
+
+
+def test_p00_dependency_is_materialized_once_without_becoming_a_model_feature() -> None:
+    definition_id = "context.RSP_SPY_REL_LOGRET_63"
+    factor_only = compile_feature_pack_selection(
+        (),
+        asset_type="stock",
+        explicit_definition_ids=("core.total_return.w252", definition_id),
+        broadcast_context=True,
+    )
+    p00_only = compile_feature_pack_selection(
+        (),
+        asset_type="stock",
+        explicit_definition_ids=("core.total_return.w252",),
+        defense_dependency_definition_ids=(definition_id,),
+    )
+    both = compile_feature_pack_selection(
+        (),
+        asset_type="stock",
+        explicit_definition_ids=("core.total_return.w252", definition_id),
+        broadcast_context=True,
+        defense_dependency_definition_ids=(definition_id,),
+    )
+
+    assert factor_only.defense_dependency_definition_ids == ()
+    assert p00_only.ordered_definition_ids == (
+        "core.total_return.w252",
+        definition_id,
+    )
+    assert p00_only.model_feature_schema.ordered_definition_ids == (
+        "core.total_return.w252",
+    )
+    assert p00_only.ordered_stage3_occurrences[-1].endswith("@DefenseDependency@3")
+    assert both.ordered_definition_ids.count(definition_id) == 1
+    assert both.model_feature_schema.ordered_definition_ids[-1] == definition_id
+    assert both.defense_dependency_definition_ids == (definition_id,)
+
+
+def test_asset_context_multiplication_freezes_derived_model_schema() -> None:
+    context = "context.RSP_SPY_REL_LOGRET_63"
+    resi5 = "qlib.v0_9_7.RESI5"
+    resi60 = "qlib.v0_9_7.RESI60"
+    compiled = compile_feature_pack_selection(
+        (),
+        asset_type="stock",
+        explicit_definition_ids=(resi5, resi60, context),
+        broadcast_context=True,
+        interaction_pairs=((resi5, context), (resi60, context)),
+        interaction_source_mode="interaction_only",
+    )
+
+    assert compiled.ordered_definition_ids == (resi5, resi60, context)
+    assert len(compiled.model_feature_schema.interactions) == 2
+    assert compiled.model_feature_schema.ordered_definition_ids == tuple(
+        item.output_key for item in compiled.model_feature_schema.interactions
+    )
+    assert compiled.materialized_definition_ids == (
+        resi5,
+        resi60,
+        context,
+        *compiled.model_feature_schema.ordered_definition_ids,
     )
 
 

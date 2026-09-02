@@ -626,9 +626,20 @@ class ExecutionDataContextService:
             connection.execute(
                 text(
                     """
+                    WITH resolved_coverage AS (
+                        SELECT coverage.dataset_publication_id,coverage.asset_id
+                          FROM data.dataset_coverage coverage
+                        UNION
+                        SELECT binding.overlay_dataset_publication_id,
+                               base_coverage.asset_id
+                          FROM data.v023_dataset_overlay_binding binding
+                          JOIN data.dataset_coverage base_coverage
+                            ON base_coverage.dataset_publication_id=
+                               binding.base_dataset_publication_id
+                    )
                     SELECT DISTINCT security.security_id
                       FROM catalog.security security
-                      JOIN data.dataset_coverage coverage
+                      JOIN resolved_coverage coverage
                         ON coverage.asset_id=security.legacy_asset_id
                      WHERE coverage.dataset_publication_id=:publication
                        AND security.security_id IN :security_ids

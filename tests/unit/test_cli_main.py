@@ -453,37 +453,10 @@ class UnifiedCliTests(unittest.TestCase):
             main(["--version"])
         self.assertEqual(output.getvalue().strip(), "style-rotation 0.23.0")
 
-    def test_execution_worker_supports_persistent_recovery_mode(self) -> None:
-        with patch(
-            "style_rotation.cli.main._experiment_run_worker", return_value=0
-        ) as command:
-            result = main(
-                [
-                    "experiment",
-                    "run-execution-worker",
-                    "--worker-id",
-                    "recovery-worker",
-                    "--forever",
-                    "--poll-seconds",
-                    "0.25",
-                ]
-            )
-        self.assertEqual(result, 0)
-        command.assert_called_once_with("recovery-worker", 1, True, 0.25)
-
-    def test_monitoring_worker_supports_persistent_recovery_mode(self) -> None:
-        with patch(
-            "style_rotation.cli.main._product_run_monitoring_worker", return_value=0
-        ) as command:
-            result = main(
-                [
-                    "experiment",
-                    "run-monitoring-worker",
-                    "--forever",
-                ]
-            )
-        self.assertEqual(result, 0)
-        command.assert_called_once_with("current-monitoring-worker", 1, True, 1.0)
+    def test_legacy_execution_and_monitoring_workers_are_not_cli_commands(self) -> None:
+        for command in ("run-execution-worker", "run-monitoring-worker"):
+            with self.assertRaisesRegex(SystemExit, "2"):
+                main(["experiment", command])
 
     def test_signal_export_worker_supports_persistent_recovery_mode(self) -> None:
         with patch(

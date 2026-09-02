@@ -175,7 +175,7 @@ cd ..
 
 ```powershell
 docker compose -p migratorybird-green -f compose.green.yaml up -d postgres-green
-$env:STYLE_ROTATION_DATABASE_URL = "postgresql+psycopg://style_rotation:style_rotation@127.0.0.1:55433/style_rotation_green"
+$env:STYLE_ROTATION_DATABASE_URL = "postgresql+psycopg://style_rotation:style_rotation@127.0.0.1:55435/style_rotation_green"
 python -m alembic upgrade head
 ```
 
@@ -185,11 +185,13 @@ weekly/monthly Evaluation Cohorts, Runtime Contracts, and Asset Registry have be
 After publishing an eligible local baseline:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts/start-v022-green-services.ps1
+powershell -ExecutionPolicy Bypass -File scripts/start-services.ps1
+# Later, stop the same current service set without touching PostgreSQL volumes:
+powershell -ExecutionPolicy Bypass -File scripts/stop-services.ps1
 ```
 
-Open <http://127.0.0.1:8000>. The default frozen profile runs the API, Suite Worker, asset-export
-worker, and Research Round GC worker. Product monitoring is opt-in.
+Open <http://127.0.0.1:8000>. The current launcher verifies the PostgreSQL container contract,
+migrates the selected database, and starts the single current API/worker service set.
 
 ## Verification
 

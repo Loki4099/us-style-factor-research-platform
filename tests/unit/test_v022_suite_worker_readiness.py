@@ -64,6 +64,27 @@ def test_local_suite_worker_heartbeat_fails_closed_on_malformed_document(tmp_pat
     assert heartbeat.read().state == "error"
 
 
+def test_product_heartbeat_fails_closed_on_source_schema_or_contract_drift(tmp_path) -> None:
+    path = tmp_path / "product-worker.json"
+    writer = LocalSuiteWorkerHeartbeat(
+        path,
+        expected_source_fingerprint="a" * 64,
+        expected_alembic_head="20260831_199_legacy_purge_gate",
+        expected_runtime_contract_version="v0.23.product-runtime.v1",
+    )
+    writer.write(worker_key="product-a", state="ready")
+    assert writer.read().ready is True
+
+    for kwargs in (
+        {"expected_source_fingerprint": "b" * 64},
+        {"expected_alembic_head": "wrong-head"},
+        {"expected_runtime_contract_version": "wrong-contract"},
+    ):
+        reader = LocalSuiteWorkerHeartbeat(path, **kwargs)
+        assert reader.read().state == "error"
+        assert reader.read().ready is False
+
+
 def test_local_suite_worker_heartbeat_supports_concurrent_refreshes(tmp_path) -> None:
     heartbeat = LocalSuiteWorkerHeartbeat(tmp_path / "suite-worker.json")
     errors: list[Exception] = []
@@ -140,6 +161,30 @@ def test_current_product_runtime_readiness_is_independent_from_suite_worker(
     assert response.status_code == 200
     assert response.json()["ready"] is True
     assert response.json()["worker_key"] == "current-product-worker-local"
+
+
+def test_disabled_product_worker_readiness_does_not_leak_stale_error(
+    tmp_path: Path,
+) -> None:
+    suite = LocalSuiteWorkerHeartbeat(tmp_path / "suite-worker.json")
+    product = LocalSuiteWorkerHeartbeat(tmp_path / "product-worker.json")
+    suite.write(worker_key="suite-worker", state="ready")
+    product.write(worker_key="current-product-worker-local", state="disabled")
+    client = TestClient(
+        create_app(  # type: ignore[arg-type]
+            _Reader(),
+            suite_worker_heartbeat=suite,
+            product_worker_heartbeat=product,
+        )
+    )
+
+    response = client.get("/api/v2/current/products/runtime/readiness")
+
+    assert response.status_code == 200
+    assert response.json()["ready"] is False
+    assert response.json()["state"] == "disabled"
+    assert response.json()["quality"]["codes"] == ["product_worker.disabled"]
+    assert response.json()["error_summary"] is None
 
 
 def test_suite_worker_records_a_safe_error_summary(

@@ -3,6 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from style_rotation.catalog.runtime import lint_catalog_release, load_catalog_release
+from style_rotation.runtime.defense_configuration import DraftDefenseConfiguration
 from style_rotation.runtime.workspace_view import (
     ExplicitFeature,
     GraphWorkspacePreviewService,
@@ -72,7 +73,10 @@ def test_supervised_workspace_requires_and_projects_exact_axes() -> None:
         aggregation_family_keys=("ols_cross_sectional_regression",),
         frequency="weekly",
         strategy_keys=("cross_section_rank_top_k_parity",),
-        defense_keys=("none",),
+        defense_configuration=DraftDefenseConfiguration(
+            portfolio_defense_key="none",
+            position_defense_key="NONE",
+        ),
         strategy_parameter_preset_keys=(("cross_section_rank_top_k_parity", ("k2",)),),
     )
 
@@ -123,7 +127,10 @@ def test_random_forest_workspace_projects_target_preset_cartesian_members() -> N
             aggregation_family_keys=("random_forest_cross_sectional_regression",),
             frequency="weekly",
             strategy_keys=("cross_section_rank_top_k_parity",),
-            defense_keys=("none",),
+            defense_configuration=DraftDefenseConfiguration(
+                portfolio_defense_key="none",
+                position_defense_key="NONE",
+            ),
             strategy_parameter_preset_keys=(
                 ("cross_section_rank_top_k_parity", ("k2",)),
             ),

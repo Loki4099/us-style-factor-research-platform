@@ -4,16 +4,14 @@ import uuid
 from copy import deepcopy
 from dataclasses import replace
 from pathlib import Path
-from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
 
+from style_rotation.runtime.defense_configuration import DraftDefenseConfiguration
 from style_rotation.runtime.draft_service import (
-    GraphCatalogRebaseRequired,
     GraphDraftService,
     GraphDraftSnapshot,
-    GraphWorkspaceViewIncompatible,
 )
 from style_rotation.runtime.workspace_view import (
     ExplicitFeature,
@@ -26,7 +24,7 @@ ROOT = Path(__file__).parents[2]
 MANIFEST = ROOT / "v0.22/catalogs/releases/catalog_release.v0.22.1.json"
 CURRENT_MANIFEST = ROOT / "v0.22/catalogs/releases/catalog_release.v0.22.4.json"
 DEFENSE_MANIFEST = ROOT / "v0.22/catalogs/releases/catalog_release.v0.22.5.json"
-RUNTIME_MANIFEST = ROOT / "v0.23/catalogs/current/releases/catalog_release.current-v0.23.0.json"
+RUNTIME_MANIFEST = ROOT / "v0.23/catalogs/current/releases/catalog_release.current-v0.23.1.json"
 
 
 def _service() -> GraphWorkspacePreviewService:
@@ -43,7 +41,10 @@ def _runtime_draft_snapshot() -> tuple[
         "aggregation_parameter_preset_keys": {},
         "strategy_keys": ["cross_section_rank_top_k_parity"],
         "strategy_parameter_preset_keys": {},
-        "defense_keys": ["none"],
+        "defense_configuration": {
+            "portfolio_defense_key": "none",
+            "position_defense_key": "NONE",
+        },
         "frequency": "weekly",
     }
     derived = workspace.preview(
@@ -63,51 +64,6 @@ def _runtime_draft_snapshot() -> tuple[
         intent,
         derived,
     )
-
-
-def _without_presentation_fields(derived: dict[str, Any]) -> dict[str, Any]:
-    legacy = deepcopy(derived)
-    for stage in legacy["stages"]:
-        for family in stage["families"]:
-            for variant in family["variants"]:
-                for key in (
-                    "formula_identity",
-                    "semantic_role",
-                    "unit",
-                    "input_feature_keys",
-                    "output_semantics",
-                ):
-                    variant.pop(key)
-    return legacy
-
-
-def test_legacy_stage_presentation_is_enriched_without_identity_mutation() -> None:
-    workspace, current = _runtime_draft_snapshot()
-    legacy_view = _without_presentation_fields(current.derived_view)
-    snapshot = GraphDraftSnapshot(
-        current.graph_draft_id,
-        current.catalog_release_id,
-        current.draft_key,
-        current.name,
-        current.revision,
-        current.status,
-        current.asset_context,
-        current.resolved_data_binding,
-        current.intent,
-        legacy_view,
-    )
-    service = GraphDraftService(MagicMock(), workspace, compiler=MagicMock())
-
-    enriched = service._stage_derived_view(
-        snapshot,
-        current_catalog_release_id=current.catalog_release_id,
-    )
-
-    first_variant = enriched["stages"][0]["families"][0]["variants"][0]
-    assert first_variant["formula_identity"]
-    assert enriched["selection_fingerprint"] == legacy_view["selection_fingerprint"]
-    assert enriched["derived_state_fingerprint"] == legacy_view["derived_state_fingerprint"]
-    assert "formula_identity" not in legacy_view["stages"][0]["families"][0]["variants"][0]
 
 
 def test_current_draft_refreshes_derivable_presentation_without_writing_revision() -> None:
@@ -170,38 +126,6 @@ def test_stale_catalog_draft_adds_only_legacy_aggregation_presentation() -> None
     assert "internal_member_count" not in legacy_view["aggregations"][0]
 
 
-def test_legacy_stage_presentation_fails_closed_on_identity_or_catalog_drift() -> None:
-    workspace, current = _runtime_draft_snapshot()
-    legacy_view = _without_presentation_fields(current.derived_view)
-    legacy_view["derived_state_fingerprint"] = "0" * 64
-    snapshot = GraphDraftSnapshot(
-        current.graph_draft_id,
-        current.catalog_release_id,
-        current.draft_key,
-        current.name,
-        current.revision,
-        current.status,
-        current.asset_context,
-        current.resolved_data_binding,
-        current.intent,
-        legacy_view,
-    )
-    service = GraphDraftService(MagicMock(), workspace, compiler=MagicMock())
-
-    with pytest.raises(GraphWorkspaceViewIncompatible) as mismatch:
-        service._stage_derived_view(
-            snapshot,
-            current_catalog_release_id=current.catalog_release_id,
-        )
-    assert mismatch.value.reason_code == "workspace_view_identity_mismatch"
-
-    with pytest.raises(GraphCatalogRebaseRequired):
-        service._stage_derived_view(
-            snapshot,
-            current_catalog_release_id=uuid.uuid4(),
-        )
-
-
 def test_production_workspace_uses_runtime_catalog_without_mutating_old_intent() -> None:
     production = representative_workspace_service()
     expected = GraphWorkspacePreviewService.from_manifest(RUNTIME_MANIFEST)
@@ -217,7 +141,10 @@ def test_production_workspace_uses_runtime_catalog_without_mutating_old_intent()
         "strategy_parameter_preset_keys": {
             "cross_section_rank_top_k_parity": ["k2"]
         },
-        "defense_keys": ["none"],
+        "defense_configuration": {
+            "portfolio_defense_key": "none",
+            "position_defense_key": "NONE",
+        },
     }
     frozen_old_intent = {
         key: value.copy() if isinstance(value, list) else value.copy()
@@ -227,7 +154,7 @@ def test_production_workspace_uses_runtime_catalog_without_mutating_old_intent()
     rebased, removals = production.rebase_intent(old_intent)
 
     assert production.catalog_identity() == expected.catalog_identity()
-    assert production.catalog_identity()["catalog_version"] == "0.22.21"
+    assert production.catalog_identity()["catalog_version"] == "0.22.25"
     assert old_intent == frozen_old_intent
     assert rebased == old_intent
     assert all(not removed for removed in removals.values())
@@ -258,7 +185,10 @@ def test_current_catalog_rebase_does_not_restore_retired_occurrence_contract() -
         "strategy_parameter_preset_keys": {
             "cross_section_rank_top_k_parity": ["k2"]
         },
-        "defense_keys": ["none"],
+        "defense_configuration": {
+            "portfolio_defense_key": "none",
+            "position_defense_key": "NONE",
+        },
         "frequency": "weekly",
     }
 
@@ -287,7 +217,10 @@ def test_runtime_workspace_accepts_the_p00_research_defense() -> None:
             strategy_parameter_preset_keys=(
                 ("cross_section_rank_top_k_parity", ("k2",)),
             ),
-            defense_keys=("rsp_spy63_p00",),
+            defense_configuration=DraftDefenseConfiguration(
+                portfolio_defense_key="rsp_spy63_p00",
+                position_defense_key="NONE",
+            ),
         )
     )
 
@@ -308,7 +241,10 @@ def test_p00_accepts_explicit_stock_selection_from_independent_candidate_registr
             strategy_parameter_preset_keys=(
                 ("cross_section_rank_top_k_parity", ("k2",)),
             ),
-            defense_keys=("rsp_spy63_p00",),
+            defense_configuration=DraftDefenseConfiguration(
+                portfolio_defense_key="rsp_spy63_p00",
+                position_defense_key="NONE",
+            ),
         ),
         asset_context={
             "selection_kind": "explicit_security_selection",
@@ -740,13 +676,12 @@ def test_strategy_presets_expand_branches_and_use_frozen_asset_context_legality(
     }
     view = service.preview(
         WorkspacePreviewIntent(
-            (ExplicitFeature("return_continuation__w120", 3),),
-            ("flat_equal_weight_mean",),
-            "weekly",
-            (("flat_equal_weight_mean", ("signal_equal_v1",)),),
-            ("cross_section_rank_top_k_parity",),
-            ("none",),
-            (("cross_section_rank_top_k_parity", ("k1", "k2")),),
+            explicit_features=(ExplicitFeature("return_continuation__w120", 3),),
+            aggregation_family_keys=("flat_equal_weight_mean",),
+            frequency="weekly",
+            aggregation_parameter_preset_keys=(("flat_equal_weight_mean", ("signal_equal_v1",)),),
+            strategy_keys=("cross_section_rank_top_k_parity",),
+            strategy_parameter_preset_keys=(("cross_section_rank_top_k_parity", ("k1", "k2")),),
         ),
         asset_context=asset_context,
     )
@@ -800,13 +735,12 @@ def test_selected_strategy_preset_requires_the_frozen_asset_context() -> None:
     service = GraphWorkspacePreviewService.from_manifest(CURRENT_MANIFEST)
     view = service.preview(
         WorkspacePreviewIntent(
-            (ExplicitFeature("return_continuation__w120", 3),),
-            ("flat_equal_weight_mean",),
-            "weekly",
-            (("flat_equal_weight_mean", ("signal_equal_v1",)),),
-            ("cross_section_rank_top_k_parity",),
-            ("none",),
-            (("cross_section_rank_top_k_parity", ("k2",)),),
+            explicit_features=(ExplicitFeature("return_continuation__w120", 3),),
+            aggregation_family_keys=("flat_equal_weight_mean",),
+            frequency="weekly",
+            aggregation_parameter_preset_keys=(("flat_equal_weight_mean", ("signal_equal_v1",)),),
+            strategy_keys=("cross_section_rank_top_k_parity",),
+            strategy_parameter_preset_keys=(("cross_section_rank_top_k_parity", ("k2",)),),
         )
     )
     assert {
@@ -827,13 +761,12 @@ def test_current_catalog_projects_none_and_p00_without_a_hidden_allowlist() -> N
     }
     view = service.preview(
         WorkspacePreviewIntent(
-            (ExplicitFeature("return_continuation__w120", 3),),
-            ("flat_equal_weight_mean",),
-            "weekly",
-            (("flat_equal_weight_mean", ("signal_equal_v1",)),),
-            ("cross_section_rank_top_k_parity",),
-            ("none",),
-            (("cross_section_rank_top_k_parity", ("k2",)),),
+            explicit_features=(ExplicitFeature("return_continuation__w120", 3),),
+            aggregation_family_keys=("flat_equal_weight_mean",),
+            frequency="weekly",
+            aggregation_parameter_preset_keys=(("flat_equal_weight_mean", ("signal_equal_v1",)),),
+            strategy_keys=("cross_section_rank_top_k_parity",),
+            strategy_parameter_preset_keys=(("cross_section_rank_top_k_parity", ("k2",)),),
         ),
         asset_context=asset_context,
     )
@@ -849,16 +782,21 @@ def test_current_catalog_projects_none_and_p00_without_a_hidden_allowlist() -> N
 @pytest.mark.parametrize("defense_key", ["fixed20_defense", "ma200_tiered_defense"])
 def test_defense_absent_from_current_catalog_is_rejected(defense_key: str) -> None:
     service = GraphWorkspacePreviewService.from_manifest(RUNTIME_MANIFEST)
-    with pytest.raises(ValueError, match=f"Unknown Defense: {defense_key}"):
+    with pytest.raises(ValueError, match=f"Unknown Portfolio Defense: {defense_key}"):
         service.preview(
             WorkspacePreviewIntent(
-                (ExplicitFeature("return_continuation__w120", 3),),
-                ("flat_equal_weight_mean",),
-                "weekly",
-                (("flat_equal_weight_mean", ("signal_equal_v1",)),),
-                ("cross_section_rank_top_k_parity",),
-                (defense_key,),
-                (("cross_section_rank_top_k_parity", ("k2",)),),
+                explicit_features=(ExplicitFeature("return_continuation__w120", 3),),
+                aggregation_family_keys=("flat_equal_weight_mean",),
+                frequency="weekly",
+                aggregation_parameter_preset_keys=(
+                    ("flat_equal_weight_mean", ("signal_equal_v1",)),
+                ),
+                strategy_keys=("cross_section_rank_top_k_parity",),
+                strategy_parameter_preset_keys=(("cross_section_rank_top_k_parity", ("k2",)),),
+                defense_configuration=DraftDefenseConfiguration(
+                    portfolio_defense_key=defense_key,
+                    position_defense_key="NONE",
+                ),
             )
         )
 
@@ -890,6 +828,10 @@ def test_bulk_selection_events_update_each_axis_in_one_intent_change() -> None:
         {"variant_key": "catalog_defined_defense", "compatible": True},
         {"variant_key": "unsupported", "compatible": False},
     ]
+    derived["position_defenses"] = [
+        {"variant_key": "NONE", "runtime_status": "executable"},
+        {"variant_key": "BOTH_ATR2_ATR3", "runtime_status": "unavailable"},
+    ]
     current = GraphDraftSnapshot(
         snapshot.graph_draft_id,
         snapshot.catalog_release_id,
@@ -911,14 +853,31 @@ def test_bulk_selection_events_update_each_axis_in_one_intent_change() -> None:
         "strategy_a": ["a1"],
         "strategy_b": ["b1"],
     }
-    defenses = service._mutate(current, "select_all_compatible_defenses", {})
-    assert defenses["defense_keys"] == ["catalog_defined_defense"]
     selected_defense = service._mutate(
         current,
-        "select_defense",
-        {"defense_key": "catalog_defined_defense"},
+        "set_defense_configuration",
+        {
+            "defense_configuration": {
+                "portfolio_defense_key": "catalog_defined_defense",
+                "position_defense_key": "BOTH_ATR2_ATR3",
+            }
+        },
     )
-    assert selected_defense["defense_keys"] == ["catalog_defined_defense"]
+    assert selected_defense["defense_configuration"] == {
+        "portfolio_defense_key": "catalog_defined_defense",
+        "position_defense_key": "BOTH_ATR2_ATR3",
+    }
+    with pytest.raises(ValueError, match="position_defense_key"):
+        service._mutate(
+            current,
+            "set_defense_configuration",
+            {
+                "defense_configuration": {
+                    "portfolio_defense_key": "none",
+                    "position_defense_key": "TRAILING_MAGIC",
+                }
+            },
+        )
 
     with pytest.raises(ValueError, match="occurrence editing is retired"):
         service._mutate(
@@ -1018,3 +977,61 @@ def test_current_factor_selection_is_compiled_for_saved_asset_type() -> None:
     )
     assert replaced["factor_selection"] is None
     assert replaced["signal_views"] == []
+
+
+def test_unified_defense_configuration_reports_each_missing_domain_exactly() -> None:
+    view = _service().preview(
+        WorkspacePreviewIntent(
+            explicit_features=(),
+            aggregation_family_keys=(),
+            frequency="weekly",
+            strategy_keys=(),
+            defense_configuration=DraftDefenseConfiguration(),
+        )
+    )
+
+    defense_blockers = [
+        blocker
+        for blocker in view["blockers"]
+        if blocker["layer"] in {"defense", "position_defense"}
+    ]
+    assert defense_blockers == [
+        {
+            "layer": "defense",
+            "object_key": "portfolio_defense",
+            "reason_codes": ["portfolio_defense_required"],
+        },
+        {
+            "layer": "position_defense",
+            "object_key": "position_defense",
+            "reason_codes": ["position_defense_required"],
+        },
+    ]
+
+
+def test_non_none_position_defense_is_saved_in_identity_but_fail_closed() -> None:
+    service = _service()
+    baseline = service.preview(WorkspacePreviewIntent((), (), "weekly"))
+    selected = service.preview(
+        WorkspacePreviewIntent(
+            explicit_features=(),
+            aggregation_family_keys=(),
+            frequency="weekly",
+            defense_configuration=DraftDefenseConfiguration(
+                portfolio_defense_key="none",
+                position_defense_key="BOTH_ATR2_ATR3",
+            ),
+        )
+    )
+
+    assert selected["selection_fingerprint"] != baseline["selection_fingerprint"]
+    assert next(
+        item
+        for item in selected["position_defenses"]
+        if item["variant_key"] == "BOTH_ATR2_ATR3"
+    )["selected"] is True
+    assert {
+        "layer": "position_defense",
+        "object_key": "BOTH_ATR2_ATR3",
+        "reason_codes": ["position_exit_runtime_unavailable"],
+    } in selected["blockers"]

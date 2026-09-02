@@ -241,6 +241,43 @@ def test_k20_boundary_thirds_conserve_unit_risk_after_decimal_rounding() -> None
     assert sum((item.unit_risk_weight for item in target.positions), Decimal()) == 1
 
 
+def test_k20_large_boundary_tie_conserves_exact_slot_count() -> None:
+    assets = (
+        *(
+            StrategyAssetInput(
+                uuid.UUID(int=index + 1),
+                f"tie_{index:03}",
+                Decimal("0.1"),
+            )
+            for index in range(36)
+        ),
+        *(
+            StrategyAssetInput(
+                uuid.UUID(int=index + 100),
+                f"low_{index:03}",
+                Decimal(-index - 1),
+            )
+            for index in range(367)
+        ),
+    )
+
+    target = build_unit_risk_topk_target(
+        assets,
+        decision_date=DECISION_DATE,
+        decision_cutoff_at=DECISION_CUTOFF,
+        input_known_at=INPUT_KNOWN_AT,
+        variant_key="cross_section_rank_top_k_large_cap_multi_frequency",
+        target_k=20,
+        research_mode="exploratory",
+        selection_buffer="half_k",
+        sector_cap="none",
+    )
+
+    assert len(target.positions) == 36
+    assert sum((item.slot_share for item in target.positions), Decimal()) == 20
+    assert sum((item.unit_risk_weight for item in target.positions), Decimal()) == 1
+
+
 @pytest.mark.parametrize(
     ("decision_date", "decision_cutoff_at", "input_known_at", "reason_code"),
     [

@@ -15,6 +15,7 @@ from style_rotation.runtime.suite_runtime_planner import (
     PROCESSING_RUNTIME_EXECUTOR_VERSION,
 )
 from style_rotation.runtime.suite_runtime_worker import (
+    _cancel_failed_batch_siblings,
     _latest_active_run,
     _lock_next_suite,
     _obsolete_active_runs,
@@ -155,11 +156,83 @@ def test_worker_excludes_persisted_planning_failures_before_advisory_lock() -> N
     assert selected == runnable
     assert connection.locked == [runnable]
     assert "v023_suite_runtime_planning_failure" in connection.candidate_sql
+    assert "sibling_run.status='failed'" in connection.candidate_sql
+    assert "candidate_child.research_suite_id=suite.research_suite_id" in (
+        connection.candidate_sql
+    )
+
+
+class _SiblingRunScalars:
+    def __init__(self, values: tuple[uuid.UUID, ...]) -> None:
+        self._values = values
+
+    def __iter__(self) -> Iterator[uuid.UUID]:
+        return iter(self._values)
+
+
+class _SiblingRunConnection:
+    def __init__(self, values: tuple[uuid.UUID, ...]) -> None:
+        self._values = values
+        self.sql = ""
+        self.parameters: dict[str, object] = {}
+
+    def scalars(
+        self, statement: object, parameters: dict[str, object]
+    ) -> _SiblingRunScalars:
+        self.sql = str(statement)
+        self.parameters = parameters
+        return _SiblingRunScalars(self._values)
+
+
+class _SiblingRunConnect:
+    def __init__(self, connection: _SiblingRunConnection) -> None:
+        self._connection = connection
+
+    def __enter__(self) -> _SiblingRunConnection:
+        return self._connection
+
+    def __exit__(self, *_args: object) -> None:
+        return None
+
+
+class _SiblingRunEngine:
+    def __init__(self, values: tuple[uuid.UUID, ...]) -> None:
+        self.connection = _SiblingRunConnection(values)
+
+    def connect(self) -> _SiblingRunConnect:
+        return _SiblingRunConnect(self.connection)
+
+
+class _CancelDag:
+    def __init__(self) -> None:
+        self.cancelled: list[uuid.UUID] = []
+
+    def cancel_run(self, graph_run_id: uuid.UUID) -> None:
+        self.cancelled.append(graph_run_id)
+
+
+def test_failed_suite_releases_only_live_runs_from_its_exact_batch() -> None:
+    failed_suite_id = uuid.uuid4()
+    sibling_runs = (uuid.uuid4(), uuid.uuid4())
+    engine = _SiblingRunEngine(sibling_runs)
+    dag = _CancelDag()
+
+    cancelled = _cancel_failed_batch_siblings(
+        cast(Any, engine),
+        dag=cast(Any, dag),
+        failed_suite_id=failed_suite_id,
+    )
+
+    assert cancelled == sibling_runs
+    assert dag.cancelled == list(sibling_runs)
+    assert "sibling.suite_launch_batch_id" in engine.connection.sql
+    assert "run.status IN ('planning','ready','running')" in engine.connection.sql
+    assert engine.connection.parameters == {"failed_suite": failed_suite_id}
 
 
 def test_processing_identity_is_independent_from_the_trainable_runtime_fix() -> None:
     assert PROCESSING_RUNTIME_EXECUTOR_VERSION == "v022-first-slice-runtime-24"
-    assert SUITE_RUNTIME_EXECUTOR_VERSION == "v023-sparse-factor-candidate-runtime-42"
+    assert SUITE_RUNTIME_EXECUTOR_VERSION == "v023-sparse-factor-candidate-runtime-48"
     assert (
         PROCESSING_RUNTIME_ENVIRONMENT_FINGERPRINT
         == "4e9ba5ad25cd2e06d2290dc7354bdc4197d81fd55c8b4f738226993d5a9725e8"

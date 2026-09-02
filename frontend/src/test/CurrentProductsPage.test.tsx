@@ -19,9 +19,24 @@ const item = {
   source_result_evidence_snapshot_id: evidenceId,
   configuration_snapshot_id: "00000000-0000-4000-8000-000000000024",
   configuration_fingerprint: "b".repeat(64),
-  configuration: {},
+  configuration: {
+    factor_selection: {
+      ordered_definition_ids: ["core.momentum.w252"],
+      model_feature_schema: {
+        ordered_definition_ids: ["core.momentum.w252"],
+        interactions: [],
+      },
+    },
+    signal_views: [{
+      source_definition_id: "core.momentum.w252",
+      transform_document: [
+        { transform: "cs_rank", direction: 1 },
+        { transform: "signed_view", direction: 1 },
+      ],
+    }],
+  },
   display: {
-    direct_inputs: [{ name: "12-month momentum", variant_key: "momentum_w252" }],
+    factor_selection: { definitions: [{ definition_id: "core.momentum.w252", display_name: "12-month momentum" }] },
     aggregation: {
       name: "Ridge regression ensemble",
       family_key: "ridge_regression",
@@ -52,6 +67,7 @@ const item = {
   next_product_input_available_at: null,
   next_product_runtime_execution_id: null,
   decision_count: 0,
+  current_recommendation_available: true,
   completed_decision_count: 0,
   missing_decision_count: 0,
   latest_decision_session: null,
@@ -69,6 +85,20 @@ const item = {
   allowed_lifecycle_targets: ["suspended", "retired", "invalidated"] as Array<
     "active" | "suspended" | "retired" | "invalidated"
   >,
+  method_inputs: {
+    contract_version: "product_method_inputs.v0.23.1",
+    model_features: [{ definition_id: "core.momentum.w252", display_name: "12-month momentum", kind: "base", source_definition_ids: ["core.momentum.w252"] }],
+    source_factors: [{ definition_id: "core.momentum.w252", display_name: "12-month momentum" }],
+    interactions: [],
+    signal_views: [{
+      source_definition_id: "core.momentum.w252",
+      transform_document: [
+        { transform: "cs_rank", direction: 1 },
+        { transform: "signed_view", direction: 1 },
+      ],
+    }],
+    defense_dependencies: [],
+  },
 };
 
 beforeEach(async () => {
@@ -79,39 +109,6 @@ beforeEach(async () => {
     quality: { state: "ok", codes: [] },
     items: [item],
   });
-  vi.spyOn(api, "researchProducts").mockResolvedValue({
-    context: { api_version: "v2", system_version: "0.23.0", read_only: false },
-    quality: { state: "ok", codes: [] },
-    schema: "migratory-bird.research-product-catalog.v1",
-    catalog_key: "us.xb06.final-research-products",
-    catalog_version: "1.0.0",
-    market_key: "US",
-    source_program: "XB06",
-    source_repository: "FactorMachineLearning/MomentumRversionMethod",
-    source_registry: {}, source_path_metrics: {}, source_manifest: {}, source_exit_registry: {},
-    governance: {}, shared_execution: {}, preprocessing: {}, training: {}, canonical_factors: {},
-    defense_axes: {
-      portfolio_risk: ["NONE", "P00_RSP_SPY63"],
-      position_exit: ["NONE", "STOP_ATR2", "TAKE_ATR3", "BOTH_ATR2_ATR3"],
-    },
-    products: Array.from({ length: 10 }, (_, index) => ({
-      product_key: `us.research.xb06.product_${index + 1}`,
-      candidate_id: `XB06_${index + 1}`,
-      display_name: `XB06 Research ${index + 1}`,
-      description: `Frozen research candidate ${index + 1}`,
-      candidate_type: "raw_single_factor",
-      frequency: index === 0 ? "weekly" : "monthly",
-      target: "Y_RET_RANK_H21",
-      top_k: 20,
-      primary_cost_bps: 5,
-      factor_ids: ["xs.XS003_MOM_12_7"],
-      aggregation: { kind: "direct_rank" },
-      source_strategy_id: null,
-      p00_policy: "P00_SYNC",
-      metrics: { cagr: 0.2, sharpe: 0.8, maximum_drawdown: -0.3 },
-      runtime_state: "research_ready",
-    })),
-  } as never);
   vi.spyOn(api, "currentExperiment").mockResolvedValue({
     context: { api_version: "v2", system_version: "0.22.0", read_only: true },
     quality: { state: "ok", codes: [] },
@@ -186,9 +183,11 @@ beforeEach(async () => {
       oos_eligible: false,
       recommendation_document: { target_identity: { risk_budget: "0.8", defense_budget: "0.1" } },
     },
-    latest_completed_oos_decision: null,
-    latest_attempt: null,
-    next_pipeline: { status: "running", first_root_cause_code: null },
+    successor: {
+      decision_session: "2026-07-03", decision_cutoff_at: "2026-07-03T20:00:00Z",
+      status: "running", recommendation_work_item_id: "00000000-0000-4000-8000-000000000061",
+      root_cause_code: null,
+    },
     current_pricing_coverage: {
       freshness_status: "stale",
       freshness_reason: "awaiting_current_session",
@@ -235,27 +234,12 @@ test("current Product catalog links each enrollment to its own detail", async ()
   render(<QueryClientProvider client={client}><MemoryRouter initialEntries={["/products"]}><CurrentProductsPage /></MemoryRouter></QueryClientProvider>);
   expect(await screen.findByText("Momentum Top 10")).toBeInTheDocument();
   expect(screen.getByText("Strategy families and versions")).toBeInTheDocument();
-  expect(screen.getByText("Awaiting current decision")).toBeInTheDocument();
+  expect(screen.getByText("Current decision ready")).toBeInTheDocument();
+  expect(screen.getByText("Factors / Aggregation")).toBeInTheDocument();
+  expect(screen.getByText("12-month momentum · Ridge regression ensemble · CSRank")).toBeInTheDocument();
+  expect(screen.queryByText(/Higher is stronger|Lower is stronger/)).not.toBeInTheDocument();
   expect(screen.getByText("2026-07-03")).toBeInTheDocument();
   expect(screen.getByRole("link", { name: /v1.*Active.*Observing/i })).toHaveAttribute("href", `/products/${enrollmentId}`);
-});
-
-test("all XB06 research Products and independent defenses are selectable", async () => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(<QueryClientProvider client={client}><MemoryRouter initialEntries={["/products"]}><CurrentProductsPage /></MemoryRouter></QueryClientProvider>);
-
-  expect(await screen.findByText("All ten research Products")).toBeInTheDocument();
-  expect(screen.getAllByText("Research ready")).toHaveLength(10);
-  expect(screen.getByText("XB06 Research 1")).toBeInTheDocument();
-  expect(screen.getByText("XB06 Research 10")).toBeInTheDocument();
-
-  fireEvent.change(screen.getByLabelText("Portfolio risk"), {
-    target: { value: "P00_RSP_SPY63" },
-  });
-  fireEvent.change(screen.getByLabelText("Position exit"), {
-    target: { value: "BOTH_ATR2_ATR3" },
-  });
-  expect(screen.getByText("P00_RSP_SPY63 + BOTH_ATR2_ATR3")).toBeInTheDocument();
 });
 
 test("current Product detail links back to its exact frozen experiment", async () => {
@@ -292,9 +276,11 @@ test("current Product detail links back to its exact frozen experiment", async (
   expect(screen.getByText("Research Product using free data sources")).toBeInTheDocument();
   expect(screen.getByText("free_data_research_product")).toBeInTheDocument();
   expect(screen.getByText("Daily adjusted moves above 50% remain recorded for review in the weekly closure")).toBeInTheDocument();
+  expect(api.currentResultIntervalSeries).not.toHaveBeenCalled();
 
   fireEvent.click(screen.getByRole("button", { name: "Performance" }));
-  expect(screen.getByText("Frozen backtest · interval diagnostics")).toBeInTheDocument();
+  await waitFor(() => expect(api.currentResultIntervalSeries).toHaveBeenCalledTimes(1));
+  expect(await screen.findByText("Frozen backtest · interval diagnostics")).toBeInTheDocument();
   expect(screen.getByText("Strategy NAV vs SPY")).toBeInTheDocument();
   expect(screen.getByText("18%")).toBeInTheDocument();
 
@@ -303,16 +289,26 @@ test("current Product detail links back to its exact frozen experiment", async (
   expect(screen.getByText("2")).toBeInTheDocument();
 
   fireEvent.click(screen.getByRole("button", { name: "Overview" }));
-  expect(screen.getByText("Candidate ranking and alternatives")).toBeInTheDocument();
+  expect(await screen.findByText("Recommended target holdings")).toBeInTheDocument();
+  expect(await screen.findByText("Full candidate ranking and alternatives")).toBeInTheDocument();
+  expect(screen.getAllByText("80.00%").length).toBeGreaterThan(0);
+  expect(screen.getByText("20.00%")).toBeInTheDocument();
+  expect(screen.getByText(/RESERVE/)).toBeInTheDocument();
   expect(await screen.findByText(/#1 · SPY/)).toBeInTheDocument();
+  expect(api.currentProductRecommendationRanking).toHaveBeenCalledWith(
+    enrollmentId,
+    expect.objectContaining({ recommendationFingerprint: "e".repeat(64) }),
+  );
   expect(screen.getByText("pending_successor")).toBeInTheDocument();
 
   fireEvent.click(screen.getByRole("button", { name: "Method & Assumptions" }));
-  expect(screen.getByText("12-month momentum")).toBeInTheDocument();
+  expect(screen.getAllByText(/12-month momentum/)).toHaveLength(1);
+  expect(screen.getByText(/Ridge regression ensemble · CSRank · Higher is stronger/)).toBeInTheDocument();
+  expect(screen.queryByText("Exact model inputs (ordered)")).not.toBeInTheDocument();
   expect(screen.getByRole("link", { name: /Open source evidence/ })).toHaveAttribute("href", `/experiments/results/${evidenceId}`);
 });
 
-test("current Product lifecycle uses the server sequence and requires a reason", async () => {
+test("current Product retirement physically deletes with the server sequence and a reason", async () => {
   vi.spyOn(api, "currentProduct").mockResolvedValue({
     context: { api_version: "v2", system_version: "0.22.0", read_only: true },
     quality: { state: "ok", codes: [] },
@@ -320,18 +316,17 @@ test("current Product lifecycle uses the server sequence and requires a reason",
     qualification: { status: "published" }, monitoring_policy: {}, lifecycle_events: [], monitoring_snapshots: [],
     decisions: [], latest_decision: null, data_disclosure: { product_class: "research_product" },
   });
-  const lifecycle = vi.spyOn(api, "changeCurrentProductLifecycle").mockResolvedValue({} as never);
+  const deletion = vi.spyOn(api, "deleteCurrentProduct").mockResolvedValue({} as never);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/products/${enrollmentId}`]}><Routes><Route path="/products/:enrollmentId" element={<CurrentProductsPage />} /></Routes></MemoryRouter></QueryClientProvider>);
   fireEvent.click(await screen.findByRole("button", { name: "Retire" }));
-  expect(screen.getByText(/irreversible terminal state/i)).toBeInTheDocument();
-  const confirm = screen.getByRole("button", { name: "Confirm and record event" });
+  expect(screen.getByText(/physically deleted/i)).toBeInTheDocument();
+  const confirm = screen.getByRole("button", { name: "Confirm physical deletion" });
   expect(confirm).toBeDisabled();
   fireEvent.change(screen.getByRole("textbox"), { target: { value: "Superseded by the current version" } });
   fireEvent.click(confirm);
-  await waitFor(() => expect(lifecycle).toHaveBeenCalledWith(enrollmentId, expect.objectContaining({
+  await waitFor(() => expect(deletion).toHaveBeenCalledWith(enrollmentId, expect.objectContaining({
     expectedSequence: 1,
-    target: "retired",
     reason: "Superseded by the current version",
   })));
 });
@@ -354,4 +349,44 @@ test("v0.22 Product detail explains when a due session is waiting for data", asy
   render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/products/${enrollmentId}`]}><Routes><Route path="/products/:enrollmentId" element={<CurrentProductsPage />} /></Routes></MemoryRouter></QueryClientProvider>);
   expect((await screen.findAllByText(/waiting for eligible data/i)).length).toBeGreaterThan(0);
   expect(screen.getAllByText(/waiting for a same-methodology, fully covered Dataset Gate/i).length).toBeGreaterThan(0);
+});
+
+test("bootstrap failure replaces the misleading future-session message", async () => {
+  vi.spyOn(api, "currentProduct").mockResolvedValue({
+    context: { api_version: "v2", system_version: "0.22.0", read_only: true },
+    quality: { state: "ok", codes: [] },
+    ...item,
+    qualification: { status: "published" }, monitoring_policy: {}, lifecycle_events: [],
+    monitoring_snapshots: [], decisions: [], latest_decision: null,
+    data_disclosure: { product_class: "research_product" },
+  });
+  vi.spyOn(api, "currentProductRecommendation").mockResolvedValue({
+    context: { api_version: "v2", system_version: "0.23.0", read_only: true },
+    quality: { state: "warning", codes: ["product.recommendation.unavailable"] },
+    product_enrollment_id: enrollmentId,
+    available: false,
+    recommendation_state: "unavailable",
+    executable: false,
+    current_recommendation: null,
+    successor: {
+      decision_session: "2026-06-26",
+      decision_cutoff_at: "2026-06-26T20:00:00Z",
+      status: "failed",
+      recommendation_work_item_id: "00000000-0000-4000-8000-000000000061",
+      root_cause_code: "ProgrammingError",
+      retryable: false,
+      next_attempt_at: null,
+      attempt_count: 1,
+      max_attempts: 4,
+    },
+    current_pricing_coverage: null,
+    target_members: [],
+  });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/products/${enrollmentId}`]}><Routes><Route path="/products/:enrollmentId" element={<CurrentProductsPage />} /></Routes></MemoryRouter></QueryClientProvider>);
+
+  expect(await screen.findByText(/current recommendation failed \(ProgrammingError\)/i)).toBeInTheDocument();
+  expect(screen.getByText(/is not retryable/i)).toBeInTheDocument();
+  expect(screen.getByText("2026-06-26")).toBeInTheDocument();
+  expect(screen.queryByText(/not yet reached the next frozen schedule date/i)).not.toBeInTheDocument();
 });

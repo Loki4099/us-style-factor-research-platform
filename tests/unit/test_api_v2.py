@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 
 from style_rotation.api.actor_context import TrustedLocalActorContext
 from style_rotation.api.app import create_app
-from style_rotation.api.query import _v021_nav_series
+from style_rotation.api.query import _product_method_inputs, _v021_nav_series
 from style_rotation.runtime.product_monitoring import LifecyclePublication
 from style_rotation.runtime.suite_launch_batch import SuiteLaunchBatchRequest
 from style_rotation.signal.export_jobs import SignalExportJob, ValidatedSignalExport
@@ -35,6 +35,39 @@ def test_v021_chart_series_is_bounded_while_preserving_endpoints() -> None:
     assert len(result) == 600
     assert result[0]["nav_date"] == points[0]["nav_date"]
     assert result[-1]["nav_date"] == points[-1]["nav_date"]
+
+
+def test_product_method_inputs_projects_native_model_schema_and_dependencies() -> None:
+    projected = _product_method_inputs(
+        {
+            "factor_selection": {
+                "ordered_definition_ids": ["factor.a", "context.market"],
+                "defense_dependency_definition_ids": ["context.market"],
+                "model_feature_schema": {
+                    "ordered_definition_ids": ["factor.a", "int.a.market"],
+                    "interactions": [{
+                        "output_key": "int.a.market",
+                        "operator": "multiply",
+                        "asset_definition_id": "factor.a",
+                        "context_definition_id": "context.market",
+                    }],
+                },
+            },
+            "signal_views": [{"view_key": "raw"}],
+        },
+        {"factor_selection": {"definitions": [
+            {"definition_id": "factor.a", "display_name": "Factor A"},
+            {"definition_id": "context.market", "display_name": "Market state"},
+        ]}},
+    )
+
+    assert projected["contract_version"] == "product_method_inputs.v0.23.1"
+    assert [item["display_name"] for item in projected["model_features"]] == [
+        "Factor A",
+        "Factor A × Market state",
+    ]
+    assert projected["defense_dependencies"][0]["definition_id"] == "context.market"
+    assert projected["signal_views"] == [{"view_key": "raw"}]
 
 
 class FakeArtifactReader:
@@ -805,17 +838,22 @@ class FakeArtifactReader:
         self,
         *,
         frequency: str,
-        ranking_cohort_release_id: uuid.UUID | None,
+        ranking_cohort_release_id: uuid.UUID,
+        research_suite_id: uuid.UUID | None = None,
         sort: str,
         limit: int,
         offset: int,
     ) -> dict[str, Any]:
-        release_id = ranking_cohort_release_id or uuid.UUID(int=101)
+        release_id = ranking_cohort_release_id
         return {
             "comparison_context": {
                 "ranking_cohort_release_id": release_id,
                 "ranking_cohort_artifact_id": uuid.UUID(int=102),
                 "ranking_version_number": 1,
+                "research_round_id": uuid.UUID(int=107),
+                "suite_launch_batch_id": uuid.UUID(int=108),
+                "research_suite_id": research_suite_id or uuid.UUID(int=109),
+                "publication_ordinal": 1,
                 "evaluation_cohort_version_id": uuid.UUID(int=103),
                 "evaluation_cohort_fingerprint": "c" * 64,
                 "cohort_key": f"sp500_{frequency}_v1",
@@ -856,6 +894,34 @@ class FakeArtifactReader:
                     "product_enrollment_id": None,
                 }
             ],
+        }
+
+    def v023_experiment_ranking_scope(self) -> dict[str, Any]:
+        absent = {
+            "publication_outcome": "absent",
+            "eligible_member_count": 0,
+            "reason_codes": [],
+            "member_count": 0,
+        }
+        return {
+            "research_draft_id": uuid.UUID(int=110),
+            "draft_key": "current-research__v0.23-current-runtime-1",
+            "research_round_id": uuid.UUID(int=107),
+            "research_round_ordinal": 3,
+            "weekly": {
+                **absent,
+                "publication_outcome": "published",
+                "eligible_member_count": 1,
+                "member_count": 1,
+                "suite_launch_batch_id": uuid.UUID(int=108),
+                "research_suite_id": uuid.UUID(int=109),
+                "evaluation_cohort_version_id": uuid.UUID(int=103),
+                "publication_ordinal": 1,
+                "ranking_cohort_release_id": uuid.UUID(int=101),
+                "ranking_cohort_artifact_id": uuid.UUID(int=102),
+                "release_fingerprint": "c" * 64,
+            },
+            "monthly": absent,
         }
 
     def v022_experiment_identity_detail(self, evidence_id: uuid.UUID) -> dict[str, Any]:
@@ -1159,8 +1225,15 @@ class FakeProductCommands:
 class FakeCurrentProductPromotion:
     def __init__(self) -> None:
         self.request: dict[str, Any] | None = None
+        self.call_count = 0
+
+    def existing_enrollment_for_configuration(
+        self, _result_evidence_snapshot_id: uuid.UUID
+    ) -> uuid.UUID | None:
+        return None
 
     def promote_and_enroll(self, **request: Any) -> dict[str, Any]:
+        self.call_count += 1
         self.request = request
         identifiers = [uuid.uuid4() for _ in range(14)]
         return {
@@ -1210,8 +1283,20 @@ class FakeCurrentProductLifecycle:
 
 
 class FakeCommandIdempotency:
+    def __init__(self) -> None:
+        self._responses: dict[tuple[str, uuid.UUID], tuple[str, dict[str, Any]]] = {}
+
     def execute(self, **command: Any) -> dict[str, Any]:
-        return command["operation"]()
+        identity = (command["command_name"], command["idempotency_key"])
+        request = json.dumps(command["request"], sort_keys=True, default=str)
+        existing = self._responses.get(identity)
+        if existing is not None:
+            if existing[0] != request:
+                raise RuntimeError("Idempotency key reused for a different request")
+            return existing[1]
+        response = command["operation"]()
+        self._responses[identity] = (request, response)
+        return response
 
 
 class FakeSuiteLaunchBatches:
@@ -1227,6 +1312,13 @@ class FakeSuiteLaunchBatches:
     def status(self, suite_launch_batch_id: uuid.UUID) -> dict[str, Any]:
         assert suite_launch_batch_id == self.batch_id
         return self._document(reused=True)
+
+    def list_current(
+        self, *, actor_key: str, draft_key: str, limit: int
+    ) -> dict[str, Any]:
+        assert actor_key == "local"
+        assert draft_key == "browser_test_current"
+        return {"items": [self._document(reused=True)], "total_count": 1, "limit": limit}
 
     def rerun_terminal(
         self,
@@ -1244,6 +1336,8 @@ class FakeSuiteLaunchBatches:
         assert self.request is not None
         return {
             "suite_launch_batch_id": self.batch_id,
+            "research_round_id": uuid.UUID(int=901),
+            "created_at": datetime(2026, 8, 29, tzinfo=UTC),
             "source_graph_draft_id": self.request.source_graph_draft_id,
             "source_graph_draft_revision": self.request.source_graph_draft_revision,
             "batch_fingerprint": "a" * 64,
@@ -1307,6 +1401,12 @@ def test_graph_suite_launch_batch_submits_both_frequencies_and_is_readable() -> 
     )
     assert replay.status_code == 200
     assert replay.json()["reused"] is True
+    listed = client.get(
+        "/api/v2/workspace/graph-suite-launch-batches",
+        params={"draft_key": "browser_test_current"},
+    )
+    assert listed.status_code == 200
+    assert listed.json()["items"][0]["suite_launch_batch_id"] == str(batches.batch_id)
 
     failed_batch_id = batches.batch_id
     rerun_key = uuid.uuid4()
@@ -1319,25 +1419,18 @@ def test_graph_suite_launch_batch_submits_both_frequencies_and_is_readable() -> 
     assert batches.rerun_request == (failed_batch_id, "local", rerun_key)
 
 
-def test_promotion_qualification_response_includes_predictive_evidence_ids() -> None:
-    commands = FakeProductCommands()
-    result_artifact_id = uuid.uuid4()
-    client = TestClient(
-        create_app(FakeArtifactReader(), commands=commands)  # type: ignore[arg-type]
+def test_retired_experiment_and_product_comparison_routes_are_absent() -> None:
+    client, _reader = _client()
+    result_id = uuid.uuid4()
+    retired_paths = (
+        "/api/v2/experiments/overview",
+        f"/api/v2/experiments/results/{result_id}",
+        f"/api/v2/experiments/results/{result_id}/qualification",
+        "/api/v2/rankings/products",
+        "/api/v2/compare/products",
+        f"/api/v2/experiments/results/{result_id}/decisions",
     )
-
-    response = client.get(
-        f"/api/v2/experiments/results/{result_artifact_id}/qualification"
-    )
-
-    assert response.status_code == 200
-    payload = response.json()
-    assert payload["predictive_result_artifact_ids"] == [
-        str(commands.predictive_result_artifact_id)
-    ]
-    assert payload["predictive_cell_artifact_ids"] == [
-        str(commands.predictive_cell_artifact_id)
-    ]
+    assert all(client.get(path).status_code == 404 for path in retired_paths)
 
 
 def test_v022_product_lifecycle_uses_operator_identity_and_sequence() -> None:
@@ -1399,11 +1492,11 @@ def test_health_capabilities_and_openapi_expose_only_controlled_commands() -> No
             allowed = {"get", "parameters", "post"}
         elif path == "/api/v2/workspace/drafts/{researcher_id}/{draft_key}":
             allowed = {"get", "parameters", "put"}
+        elif path == "/api/v2/current/products/{enrollment_id}":
+            allowed = {"delete", "get", "parameters"}
         elif path in {
             "/api/v2/workspace/graph-drafts",
-            "/api/v2/workspace/graph-drafts/{graph_draft_id}/clones",
             "/api/v2/workspace/graph-drafts/{graph_draft_id}/events",
-            "/api/v2/workspace/graph-drafts/{graph_draft_id}/change-previews",
             "/api/v2/workspace/graph-drafts/{graph_draft_id}/rebase-previews",
             "/api/v2/workspace/graph-drafts/{graph_draft_id}/change-previews/"
             "{impact_token}/confirm",
@@ -1446,7 +1539,11 @@ def test_v022_leaderboard_keeps_frequency_and_sort_in_one_frozen_context() -> No
 
     response = client.get(
         "/api/v2/current/experiments/leaderboard",
-        params={"frequency": "monthly", "sort": "cagr_spread"},
+        params={
+            "frequency": "monthly",
+            "sort": "cagr_spread",
+            "ranking_cohort_release_id": str(uuid.UUID(int=101)),
+        },
     )
 
     assert response.status_code == 200
@@ -1456,6 +1553,19 @@ def test_v022_leaderboard_keeps_frequency_and_sort_in_one_frozen_context() -> No
     assert payload["sort"] == "cagr_spread"
     assert payload["rows"][0]["cagr_spread"] == "0.04"
     assert payload["rows"][0]["rank"] == 1
+
+
+def test_current_experiment_ranking_scope_is_server_owned_and_frequency_specific() -> None:
+    client, _reader = _client()
+
+    response = client.get("/api/v2/current/experiments/ranking-scope")
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["research_round_ordinal"] == 3
+    assert payload["weekly"]["publication_outcome"] == "published"
+    assert payload["weekly"]["ranking_cohort_release_id"] == str(uuid.UUID(int=101))
+    assert payload["monthly"]["publication_outcome"] == "absent"
 
 
 def test_v022_experiment_detail_projects_frozen_metrics_and_product_state() -> None:
@@ -1494,27 +1604,37 @@ def test_v022_experiment_series_returns_strategy_benchmark_excess_and_drawdown()
 
 def test_v022_promote_and_enroll_is_one_evidence_scoped_command() -> None:
     promotion = FakeCurrentProductPromotion()
+    idempotency = FakeCommandIdempotency()
     client = TestClient(
         create_app(
             FakeArtifactReader(),
             v022_product_promotions=promotion,  # type: ignore[arg-type]
+            v022_command_idempotency=idempotency,  # type: ignore[arg-type]
         )
     )
     evidence_id = uuid.UUID(int=104)
+    idempotency_key = uuid.uuid4()
 
+    request = {
+        "idempotency_key": str(idempotency_key),
+        "researcher_id": "local",
+        "product_key": "weekly_k2_candidate",
+        "name": "Weekly K2 Candidate",
+        "description": "Promoted from one exact v0.22 result.",
+        "version_number": 1,
+    }
     response = client.post(
         f"/api/v2/current/experiment-results/{evidence_id}/promote-and-enroll",
-        json={
-            "idempotency_key": str(uuid.uuid4()),
-            "researcher_id": "local",
-            "product_key": "weekly_k2_candidate",
-            "name": "Weekly K2 Candidate",
-            "description": "Promoted from one exact v0.22 result.",
-            "version_number": 1,
-        },
+        json=request,
+    )
+    replay = client.post(
+        f"/api/v2/current/experiment-results/{evidence_id}/promote-and-enroll",
+        json=request,
     )
 
     assert response.status_code == 200
+    assert replay.status_code == 200
+    assert replay.json() == response.json()
     payload = response.json()
     assert payload["result_evidence_snapshot_id"] == str(evidence_id)
     assert payload["lifecycle"] == "active"
@@ -1522,6 +1642,7 @@ def test_v022_promote_and_enroll_is_one_evidence_scoped_command() -> None:
     assert payload["quality"]["codes"] == ["free_data_research_product"]
     assert promotion.request is not None
     assert promotion.request["result_evidence_snapshot_id"] == evidence_id
+    assert promotion.call_count == 1
 
 
 def test_signal_research_export_enqueues_and_exposes_persistent_status() -> None:
@@ -1775,9 +1896,9 @@ def test_workspace_compile_preview_does_not_restore_explicitly_unselected_bars()
     )
 
 
-def test_product_catalog_uses_research_candidate_contract() -> None:
+def test_legacy_product_catalog_is_not_public() -> None:
     client, _reader = _client()
-    assert client.get("/api/v2/products").json()["items"] == []
+    assert client.get("/api/v2/products").status_code == 404
     assert client.get(f"/api/v2/products/{uuid.uuid4()}").status_code == 404
 
 
@@ -1879,108 +2000,6 @@ def test_strategy_api_separates_rules_products_and_target_decisions() -> None:
         if item["key"] == "strategy"
     )
     assert strategy_domain["availability"] == "available"
-
-
-def test_experiment_api_exposes_performance_only_at_strategy_aggregation_layer() -> None:
-    client, _reader = _client()
-    overview = client.get("/api/v2/experiments/overview")
-    assert overview.status_code == 200
-    payload = overview.json()
-    assert payload["specifications"][0]["status"] == "accepted"
-    assert payload["specifications"][0]["core_metrics"]["strategy.cagr"] == 0.12
-    result_id = payload["specifications"][0]["result_artifact_id"]
-    detail = client.get(f"/api/v2/experiments/results/{result_id}")
-    assert detail.status_code == 200
-    assert detail.json()["metrics"][0]["metric_key"] == "cagr"
-    assert detail.json()["quality_checks"][0]["status"] == "passed"
-    experiment_domain = next(
-        item
-        for item in client.get("/api/v2/capabilities").json()["domains"]
-        if item["key"] == "experiment"
-    )
-    assert experiment_domain["availability"] == "available"
-
-
-def test_experiment_overview_is_server_filtered_and_paginated() -> None:
-    client, _reader = _client()
-    first = client.get(
-        "/api/v2/experiments/overview",
-        params={
-            "template_key": "full_history",
-            "frequency": "weekly",
-            "cost_bps_per_side": 5,
-            "ranking_metric": "strategy.sharpe_ratio",
-            "limit": 1,
-            "offset": 0,
-        },
-    )
-    assert first.status_code == 200
-    assert first.json()["total_specification_count"] == 1
-    assert first.json()["filtered_specification_count"] == 1
-    assert len(first.json()["specifications"]) == 1
-    second = client.get(
-        "/api/v2/experiments/overview",
-        params={"template_key": "full_history", "limit": 1, "offset": 1},
-    )
-    assert second.status_code == 200
-    assert second.json()["filtered_specification_count"] == 1
-    assert second.json()["specifications"] == []
-    excluded = client.get(
-        "/api/v2/experiments/overview",
-        params={"template_key": "trailing_3_years"},
-    )
-    assert excluded.status_code == 200
-    assert excluded.json()["filtered_specification_count"] == 0
-
-
-def test_experiment_overview_forwards_exact_research_suite_scope() -> None:
-    client, reader = _client()
-    research_suite_id = uuid.uuid4()
-
-    response = client.get(
-        "/api/v2/experiments/overview",
-        params={"research_suite_id": str(research_suite_id)},
-    )
-
-    assert response.status_code == 200
-    assert reader.experiment_research_suite_id == research_suite_id
-
-
-def test_product_ranking_is_scoped_to_one_immutable_cohort_and_one_metric() -> None:
-    client, _reader = _client()
-    response = client.get("/api/v2/rankings/products?metric=net_sharpe")
-    assert response.status_code == 200
-    payload = response.json()
-    assert payload["selected_metric"] == "net_sharpe"
-    assert payload["candidate_count"] == 2
-    assert payload["ranked_count"] == 1
-    assert payload["entries"][0]["rank"] == 1
-    assert payload["entries"][1]["rank"] is None
-    assert payload["entries"][1]["reason_code"] == "insufficient_observations"
-    invalid = client.get("/api/v2/rankings/products?metric=black_box_score")
-    assert invalid.status_code == 422
-
-
-def test_controlled_compare_and_decision_explorer_are_explicit_read_only_views() -> None:
-    client, _reader = _client()
-    left, right = uuid.uuid4(), uuid.uuid4()
-    comparison = client.get(
-        f"/api/v2/compare/products?result_artifact_id={left}&result_artifact_id={right}"
-    )
-    assert comparison.status_code == 200
-    assert comparison.json()["mode"] == "controlled"
-    assert comparison.json()["changed_dimensions"] == ["k"]
-    assert comparison.json()["entries"][0]["metrics"][0]["metric_key"] == "cagr"
-    duplicate = client.get(
-        f"/api/v2/compare/products?result_artifact_id={left}&result_artifact_id={left}"
-    )
-    assert duplicate.status_code == 422
-
-    decision = client.get(f"/api/v2/experiments/results/{left}/decisions")
-    assert decision.status_code == 200
-    payload = decision.json()
-    assert payload["positions"][0]["components"][0]["factor_key"] == "total_return"
-    assert payload["positions"][0]["components"][0]["overall_contribution"] == 0.8
 
 
 def test_committed_openapi_contract_matches_application() -> None:

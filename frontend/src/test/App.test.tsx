@@ -39,7 +39,7 @@ const graphDraftSnapshot = {
   name: "v0.22 Graph Workspace",
   status: "draft",
   revision: 1,
-  intent: { frequency: "weekly", aggregation_family_keys: [], aggregation_parameter_preset_keys: {}, strategy_keys: [], strategy_parameter_preset_keys: {}, defense_keys: [], explicit_features: [] },
+  intent: { frequency: "weekly", aggregation_family_keys: [], aggregation_parameter_preset_keys: {}, strategy_keys: [], strategy_parameter_preset_keys: {}, defense_configuration: { portfolio_defense_key: null, position_defense_key: null } },
   asset_context: { asset_context_key: "us_style_rotation_4_etf_sample_v1" },
   resolved_data_binding: { data_input_keys: ["canonical_market_bars"] },
   applied: true,
@@ -49,7 +49,7 @@ const graphDraftSnapshot = {
     derived_state_fingerprint: "c".repeat(64),
     frequency: "weekly",
     summary: { explicit_count: 0, required_count: 0, stage3_input_count: 0, v023_factor_count: 0, v023_signal_count: 0, aggregation_instance_count: 0, strategy_branch_count: 0, backtest_cell_count: 0 },
-    aggregation_inputs: [], aggregations: [], strategies: [], defenses: [],
+    aggregation_inputs: [], aggregations: [], strategies: [], defenses: [], position_defenses: [],
     stages: [0, 1, 2, 3].map((stage_no) => ({
       stage_no, explicit_count: 0, required_count: 0, families: [],
     })),
@@ -479,28 +479,24 @@ function renderRoute(path: string) {
 let workspaceDraftFixture: Record<string, unknown> | null = null;
 let productDetailFailuresRemaining = 0;
 let experimentOverviewFixture: Record<string, unknown> | null = null;
-let suiteStatusFixture: Record<string, unknown> | null = null;
 let graphSuiteListFixture: Record<string, unknown> | null = null;
 let graphSuiteStatusFixture: Record<string, unknown> | null = null;
 let graphSuiteResultsFixture: Record<string, unknown> | null = null;
 let graphSuiteLaunchBatchFixture: Record<string, unknown> | null = null;
 let workspaceOptionsFixture: Record<string, unknown> | null = null;
 let releaseControlFixture: Record<string, unknown> | null = hiddenReleaseControl;
-let requestedSuiteStatusIds: string[] = [];
 
 beforeEach(async () => {
   window.localStorage.clear();
   workspaceDraftFixture = null;
   productDetailFailuresRemaining = 0;
   experimentOverviewFixture = null;
-  suiteStatusFixture = null;
   graphSuiteListFixture = null;
   graphSuiteStatusFixture = null;
   graphSuiteResultsFixture = null;
   graphSuiteLaunchBatchFixture = null;
   workspaceOptionsFixture = null;
   releaseControlFixture = hiddenReleaseControl;
-  requestedSuiteStatusIds = [];
   await i18n.changeLanguage("zh-CN");
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = String(input);
@@ -541,20 +537,16 @@ beforeEach(async () => {
       if (workspaceDraftFixture) return new Response(JSON.stringify(workspaceDraftFixture), { status: 200, headers: { "Content-Type": "application/json" } });
       return new Response(JSON.stringify({ detail: "draft not found" }), { status: 404, headers: { "Content-Type": "application/json" } });
     }
-    if (url.endsWith("/api/v2/workspace/suites") && init?.method === "POST") {
-      return new Response(JSON.stringify({
-        context: health.context, quality: health.quality,
-        research_suite_id: "00000000-0000-0000-0000-000000000101",
-        suite_artifact_id: "00000000-0000-0000-0000-000000000102",
-        suite_key: "suite__test", suite_fingerprint: "test", predictive_cell_count: 1,
-        portfolio_cell_count: 6, queued_work_item_count: 7, reused: false,
-        suite_mode: "exploratory",
-      }), { status: 200, headers: { "Content-Type": "application/json" } });
-    }
     if (url.includes("/api/v2/workspace/graph-suites?")) {
       return new Response(JSON.stringify(graphSuiteListFixture ?? {
         context: health.context, quality: health.quality, contract_version: "v0.22.0",
         items: [], total_count: 0, limit: 50, offset: 0,
+      }), { status: 200, headers: { "Content-Type": "application/json" } });
+    }
+    if (url.includes("/api/v2/workspace/graph-suite-launch-batches?")) {
+      return new Response(JSON.stringify({
+        context: health.context, quality: health.quality, contract_version: "v0.23.0",
+        items: [], total_count: 0, limit: 20,
       }), { status: 200, headers: { "Content-Type": "application/json" } });
     }
     if (url.includes("/api/v2/workspace/graph-suite-launch-batches/")) {
@@ -570,15 +562,6 @@ beforeEach(async () => {
     }
     if (url.includes("/api/v2/workspace/graph-suites/")) {
       return new Response(JSON.stringify(graphSuiteStatusFixture), { status: 200, headers: { "Content-Type": "application/json" } });
-    }
-    if (url.includes("/api/v2/workspace/suites/")) {
-      requestedSuiteStatusIds.push(url.split("/api/v2/workspace/suites/")[1].split(/[/?]/)[0]);
-      return new Response(JSON.stringify(suiteStatusFixture ?? {
-        context: health.context, quality: health.quality,
-        research_suite_id: "00000000-0000-0000-0000-000000000101",
-        total: 7, terminal: 2, complete: false,
-        status_counts: { accepted: 2, queued: 5 }, suite_mode: "exploratory",
-      }), { status: 200, headers: { "Content-Type": "application/json" } });
     }
     if (url.endsWith("/api/v2/products")) {
       return new Response(JSON.stringify(productCatalog), { status: 200, headers: { "Content-Type": "application/json" } });
@@ -626,7 +609,7 @@ test("default workspace exposes the consolidated v0.23 Factor and Aggregation na
   };
   renderRoute("/experiments?lang=zh-CN");
 
-  expect(await screen.findByRole("heading", { name: "实验排行榜与运行历史" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "实验排行榜" })).toBeInTheDocument();
   expect(await screen.findByRole("link", { name: "因子" })).toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "信号" })).not.toBeInTheDocument();
   expect(screen.getByRole("link", { name: "聚合层" })).toBeInTheDocument();
@@ -635,7 +618,7 @@ test("default workspace exposes the consolidated v0.23 Factor and Aggregation na
   expect(screen.queryByRole("link", { name: "模型" })).not.toBeInTheDocument();
 });
 
-test("sidebar navigation preserves the active launch batch and drops unrelated page filters", async () => {
+test("sidebar navigation drops page-local experiment identities", async () => {
   releaseControlFixture = {
     ...hiddenReleaseControl,
     state: "explicit_eligible",
@@ -665,23 +648,23 @@ test("sidebar navigation preserves the active launch batch and drops unrelated p
   const experimentLink = screen.getByRole("link", { name: "实验" });
   const href = experimentLink.getAttribute("href") ?? "";
   expect(href).toContain(`/experiments?`);
-  expect(href).toContain(`launch_batch=${batchId}`);
+  expect(href).not.toContain(`launch_batch=${batchId}`);
   expect(href).toContain("frequency=monthly");
   expect(href).not.toContain("graph_suite");
   expect(href).not.toContain("sort");
 
   fireEvent.click(experimentLink);
   await waitFor(() => expect(screen.getByTestId("current-location"))
-    .toHaveTextContent(`/experiments?lang=zh-CN&frequency=monthly&contract=v0.23&launch_batch=${batchId}`));
+    .toHaveTextContent(`/experiments?lang=zh-CN&frequency=monthly&contract=v0.23`));
   fireEvent.click(screen.getByRole("link", { name: "资产" }));
   await waitFor(() => expect(screen.getByTestId("current-location"))
-    .toHaveTextContent(`/research-context?lang=zh-CN&frequency=monthly&contract=v0.23&launch_batch=${batchId}`));
+    .toHaveTextContent(`/research-context?lang=zh-CN&frequency=monthly&contract=v0.23`));
   fireEvent.click(screen.getByRole("link", { name: "实验" }));
   await waitFor(() => expect(screen.getByTestId("current-location"))
-    .toHaveTextContent(`launch_batch=${batchId}`));
+    .not.toHaveTextContent(`launch_batch=${batchId}`));
 });
 
-test("current experiment reads typed Suite results without querying the retired overview", async () => {
+test("experiment page does not fall back to raw Suite result cards", async () => {
   await i18n.changeLanguage("en");
   const suiteId = "00000000-0000-4000-8000-000000000401";
   graphSuiteStatusFixture = {
@@ -774,27 +757,16 @@ test("current experiment reads typed Suite results without querying the retired 
   renderRoute(`/experiments?graph_suite=${suiteId}&lang=en`);
 
   expect(await screen.findByRole("heading", { name: "Current strategy experiment" })).toBeInTheDocument();
-  expect(await screen.findByRole("button", { name: "Weekly" })).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "This run" }));
-  expect(await screen.findByRole("heading", { name: "Portfolio Cell results" })).toBeInTheDocument();
-  expect(screen.getByText("12%")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("tab", { name: "Element diagnostics" }));
-  expect(screen.getByRole("heading", { name: "Processing stage 1 diagnostics" })).toBeInTheDocument();
-  expect(screen.getByRole("heading", { name: "Processing stage 3 diagnostics" })).toBeInTheDocument();
-  expect(screen.getByText("50 / 52")).toBeInTheDocument();
-  expect(screen.getByText("95%")).toBeInTheDocument();
-  expect(screen.getByText(/They are non-causal/i)).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("tab", { name: "Data quality" }));
-  expect(screen.getByText("252")).toBeInTheDocument();
-  expect(screen.getByText("spy")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("tab", { name: "Evidence & lineage" }));
-  expect(screen.getByText("locked_historical_test")).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "Portfolio Cell results" })).not.toBeInTheDocument();
+  expect(vi.mocked(globalThis.fetch).mock.calls.some(([input]) => (
+    String(input).includes(`/workspace/graph-suites/${suiteId}/results`)
+  ))).toBe(false);
   expect(vi.mocked(globalThis.fetch).mock.calls.some(([input]) => (
     String(input).includes("/experiments/overview")
   ))).toBe(false);
 });
 
-test("experiment index lists persisted current Suites without querying the retired overview", async () => {
+test("experiment index delegates persisted run history to Runs", async () => {
   const suiteId = "00000000-0000-4000-8000-000000000421";
   graphSuiteListFixture = {
     context: health.context, quality: health.quality, contract_version: "v0.23.0",
@@ -812,12 +784,11 @@ test("experiment index lists persisted current Suites without querying the retir
 
   renderRoute("/experiments?lang=zh-CN");
 
-  fireEvent.click(await screen.findByRole("button", { name: "运行与历史" }));
-  expect(await screen.findByRole("heading", { name: "当前实验历史" })).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "查看结果 →" })).toHaveAttribute(
-    "href", `/experiments?graph_suite=${suiteId}`,
-  );
-  expect(screen.getByText("共 1 个实验；列表来自后端持久身份，不依赖当前浏览器。")).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "实验排行榜" })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "运行与历史" })).toHaveAttribute("href", "/runs");
+  expect(vi.mocked(globalThis.fetch).mock.calls.some(([input]) => (
+    String(input).includes("/workspace/graph-suites?")
+  ))).toBe(false);
   expect(vi.mocked(globalThis.fetch).mock.calls.some(([input]) => (
     String(input).includes("/experiments/overview")
   ))).toBe(false);
@@ -862,12 +833,12 @@ test("mobile navigation closes after selecting a current route", async () => {
     items: [],
   });
   renderRoute("/experiments?lang=en");
-  expect(await screen.findByRole("heading", { name: "Experiment leaderboard and run history" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "Experiment leaderboard" })).toBeInTheDocument();
   const open = screen.getByRole("button", { name: "Open menu" });
   fireEvent.click(open);
   expect(screen.getByRole("button", { name: "Close menu" })).toHaveAttribute("aria-expanded", "true");
   fireEvent.click(screen.getByRole("link", { name: "Products" }));
-  expect(await screen.findByRole("heading", { name: "US Research Products" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "Research candidate Products" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Open menu" })).toHaveAttribute("aria-expanded", "false");
 });
 

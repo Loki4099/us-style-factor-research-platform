@@ -174,7 +174,15 @@ def test_snapshot_and_suite_bind_exact_no_defense_execution_context() -> None:
                     "preset_keys": ["k1"],
                 },
             ),
-            ("select_defense", {"defense_key": "none"}),
+            (
+                "set_defense_configuration",
+                {
+                    "defense_configuration": {
+                        "portfolio_defense_key": "none",
+                        "position_defense_key": "NONE",
+                    }
+                },
+            ),
         )
         for event_type, event in events:
             selected = drafts.apply_event(

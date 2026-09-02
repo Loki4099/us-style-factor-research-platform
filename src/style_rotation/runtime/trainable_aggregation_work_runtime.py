@@ -18,6 +18,7 @@ from sqlalchemy import Engine, bindparam, text
 from sqlalchemy.engine import Connection, RowMapping
 
 from style_rotation.core.canonical import sha256_hexdigest
+from style_rotation.data.logical_daily_bar import load_adjusted_open_rows
 from style_rotation.factor.materialization import (
     load_verified_factor_materialization,
 )
@@ -30,6 +31,7 @@ from style_rotation.runtime.aggregation_work_runtime import (
     SignalManifestPoint,
     VerifiedSignalManifestReader,
     _AggregationWorkContext,
+    _factor_materialization_matches_feature_roles,
     _load_work_context,
     _prepare_aggregation_output,
     _publish_aggregation_output,
@@ -54,6 +56,8 @@ from style_rotation.runtime.linear_trainable_aggregation import (
     OrdinaryLeastSquaresAdapter,
     RestoredFoldCheckpoint,
     RidgeRegressionAdapter,
+    StandardizedOrdinaryLeastSquaresAdapter,
+    StandardizedRidgeRegressionAdapter,
     StrictOofResult,
     run_strict_oof_predictions,
 )
@@ -199,6 +203,9 @@ class TrainableAggregationExecutionRequest:
     training_start: date
     prediction_start: date
     prediction_end: date
+    publication_security_ids_by_date: Mapping[
+        date, frozenset[uuid.UUID]
+    ] | None = None
     candidate_mask_is_feature_complete: bool = False
     consume_source_panels: bool = False
     feature_schema_version_number: int = 1
@@ -358,6 +365,16 @@ class TrainableAggregationWorkExecutor:
             )
             for member in loaded.members
         )
+        publication_masks = tuple(
+            member.request.publication_security_ids_by_date
+            or member.request.candidate_security_ids_by_date
+            for member in loaded.members
+        )
+        if any(mask != publication_masks[0] for mask in publication_masks[1:]):
+            raise TrainableAggregationError(
+                "Trainable ensemble members disagree on their publication panel"
+            )
+        publication_security_ids_by_date = publication_masks[0]
         oof_publications: tuple[PublishedTrainablePayload, ...]
         reusable = _load_reusable_trainable_ensemble(
             self._engine,
@@ -474,6 +491,14 @@ class TrainableAggregationWorkExecutor:
                 publication_members[0].decision_cutoff_at_by_date,
             )
             del compact_result
+        calculation = _complete_trainable_publication_panel(
+            calculation,
+            security_keys_by_asset_id=context.asset_keys,
+            decision_cutoff_at_by_date=publication_members[0].decision_cutoff_at_by_date,
+            publication_security_ids_by_date=publication_security_ids_by_date,
+            prediction_start=publication_members[0].prediction_start,
+            prediction_end=publication_members[0].prediction_end,
+        )
         diagnostic_dependencies = tuple(
             DependencyInput(publication.artifact_id, "oof_prediction", ordinal)
             for ordinal, publication in enumerate(oof_publications)
@@ -936,7 +961,11 @@ def load_trainable_aggregation_work(
         if (
             cache_key is None
             or context.v023_factor_materialization_artifact_id is None
-            or context.v023_factor_definition_count != len(ordered_feature_keys)
+            or not _factor_materialization_matches_feature_roles(
+                cast(int, context.v023_factor_definition_count),
+                ordered_feature_keys,
+                context.v023_factor_selection,
+            )
         ):
             raise TrainableAggregationError(
                 "Aggregation v2 lacks its exact Factor materialization identity"
@@ -948,6 +977,17 @@ def load_trainable_aggregation_work(
         factor_panel = load_ordered_factor_panel(
             materialization,
             ordered_definition_ids=ordered_feature_keys,
+            expected_materialized_definition_ids=tuple(
+                cast(
+                    list[str],
+                    cast(Mapping[str, object], context.v023_factor_selection).get(
+                        "materialized_definition_ids",
+                        cast(Mapping[str, object], context.v023_factor_selection).get(
+                            "ordered_definition_ids", []
+                        ),
+                    ),
+                )
+            ),
         )
         feature_inputs = _v023_factor_feature_inputs(
             factor_panel=factor_panel,
@@ -978,6 +1018,7 @@ def load_trainable_aggregation_work(
             )
             for item in context.inputs
         )
+    publication_by_date = candidate_by_date
     candidate_by_date = _feature_complete_candidate_mask(
         feature_inputs=feature_inputs,
         candidate_security_ids_by_date=candidate_by_date,
@@ -1009,6 +1050,7 @@ def load_trainable_aggregation_work(
                 training_start=training_start,
                 prediction_start=cohort["evaluation_start"],
                 prediction_end=cohort["evaluation_end"],
+                publication_security_ids_by_date=publication_by_date,
                 candidate_mask_is_feature_complete=True,
                 # Single members can release source rows as the compact Matrix
                 # grows. Ensemble members run serially and share these exact
@@ -1347,12 +1389,20 @@ def _training_configuration(
     adapter: RegressionModelAdapter
     if request.family_key == "ols_cross_sectional_regression":
         expected_adapter_key = "ols_cross_sectional_regression"
-        expected_adapter_version = "numpy_lstsq_v1"
-        adapter = OrdinaryLeastSquaresAdapter()
+        if semantics.get("adapter_version") == "numpy_closed_form_standardized_v2":
+            expected_adapter_version = "numpy_closed_form_standardized_v2"
+            adapter = StandardizedOrdinaryLeastSquaresAdapter()
+        else:
+            expected_adapter_version = "numpy_lstsq_v1"
+            adapter = OrdinaryLeastSquaresAdapter()
     elif request.family_key == "ridge_cross_sectional_regression":
         expected_adapter_key = "ridge_cross_sectional_regression"
-        expected_adapter_version = "numpy_closed_form_v1"
-        adapter = RidgeRegressionAdapter()
+        if semantics.get("adapter_version") == "numpy_closed_form_standardized_v2":
+            expected_adapter_version = "numpy_closed_form_standardized_v2"
+            adapter = StandardizedRidgeRegressionAdapter()
+        else:
+            expected_adapter_version = "numpy_closed_form_v1"
+            adapter = RidgeRegressionAdapter()
     elif request.family_key == "random_forest_cross_sectional_regression":
         expected_adapter_key = "random_forest_cross_sectional_regression"
         expected_adapter_version = "sklearn_random_forest_regressor_v1"
@@ -1377,6 +1427,13 @@ def _training_configuration(
         raise TrainableAggregationError(
             "Training Preset does not match the frozen supervised implementation"
         )
+    if expected_adapter_version == "numpy_closed_form_standardized_v2" and (
+        semantics.get("preprocessing_key") != "standard_score_train_fold_v1"
+        or semantics.get("standardization_ddof") != 0
+    ):
+        raise TrainableAggregationError(
+            "Standardized Training Preset lacks its exact fold-local scaler contract"
+        )
     hyperparameters = semantics.get("hyperparameters")
     seed = semantics.get("seed")
     if not isinstance(hyperparameters, dict):
@@ -1396,6 +1453,7 @@ def _training_configuration(
     validation_groups = semantics.get("validation_groups")
     prediction_groups = semantics.get("prediction_groups")
     embargo_groups = semantics.get("embargo_groups")
+    maximum_train_groups = semantics.get("maximum_train_groups")
     integer_policy_values = (
         minimum_train_groups,
         validation_groups,
@@ -1410,6 +1468,11 @@ def _training_configuration(
         )
     ):
         raise TrainableAggregationError("Training Preset is missing its exact walk-forward policy")
+    if maximum_train_groups is not None and (
+        isinstance(maximum_train_groups, bool)
+        or not isinstance(maximum_train_groups, int)
+    ):
+        raise TrainableAggregationError("Maximum training groups must be an integer")
     assert isinstance(minimum_train_groups, int)
     assert isinstance(validation_groups, int)
     assert isinstance(prediction_groups, int)
@@ -1420,6 +1483,7 @@ def _training_configuration(
         validation_groups=validation_groups,
         prediction_groups=prediction_groups,
         embargo_groups=embargo_groups,
+        maximum_train_groups=maximum_train_groups,
     )
     return adapter, policy, normalized_hyperparameters, seed
 
@@ -1794,6 +1858,88 @@ def _oof_calculation(
         parameter_preset_key=None,
         points=tuple(points),
         calculation_fingerprint=calculation_fingerprint,
+    )
+
+
+def _complete_trainable_publication_panel(
+    calculation: AggregationCalculation,
+    *,
+    security_keys_by_asset_id: Mapping[uuid.UUID, str],
+    decision_cutoff_at_by_date: Mapping[date, datetime],
+    publication_security_ids_by_date: Mapping[date, frozenset[uuid.UUID]],
+    prediction_start: date,
+    prediction_end: date,
+) -> AggregationCalculation:
+    """Publish explicit missing rows outside the feature-complete model panel."""
+
+    existing: dict[tuple[date, uuid.UUID], AggregationOutputPoint] = {}
+    for point in calculation.points:
+        identity = (point.decision_date, point.asset_id)
+        if identity in existing:
+            raise TrainableAggregationError(
+                "Trainable calculation contains a duplicate publication identity"
+            )
+        expected = publication_security_ids_by_date.get(point.decision_date)
+        if expected is None or point.asset_id not in expected:
+            raise TrainableAggregationError(
+                "Trainable calculation contains a point outside its publication panel"
+            )
+        existing[identity] = point
+
+    points = list(calculation.points)
+    for decision_date in sorted(decision_cutoff_at_by_date):
+        if not prediction_start <= decision_date <= prediction_end:
+            continue
+        expected = publication_security_ids_by_date.get(decision_date)
+        known_at = decision_cutoff_at_by_date[decision_date]
+        if not expected:
+            raise TrainableAggregationError(
+                "Trainable publication panel is empty on an evaluation session"
+            )
+        for security_id in sorted(expected, key=str):
+            if (decision_date, security_id) in existing:
+                continue
+            security_key = security_keys_by_asset_id.get(security_id)
+            if security_key is None:
+                raise TrainableAggregationError(
+                    "Trainable publication panel cannot map its frozen Security"
+                )
+            points.append(
+                AggregationOutputPoint(
+                    asset_id=security_id,
+                    asset_key=security_key,
+                    decision_date=decision_date,
+                    signal_value=None,
+                    known_at=known_at,
+                    input_revision=calculation.calculation_fingerprint,
+                    missing_reason="trainable_feature_incomplete",
+                )
+            )
+    points.sort(key=lambda item: (item.decision_date, str(item.asset_id)))
+    expected_count = sum(
+        len(security_ids)
+        for decision_date, security_ids in publication_security_ids_by_date.items()
+        if prediction_start <= decision_date <= prediction_end
+    )
+    if len(points) != expected_count:
+        raise TrainableAggregationError(
+            "Trainable output does not cover its exact publication panel"
+        )
+    completed_fingerprint = sha256_hexdigest(
+        {
+            "calculation_contract": "trainable_complete_publication_panel_v1",
+            "source_calculation_fingerprint": calculation.calculation_fingerprint,
+            "prediction_start": prediction_start,
+            "prediction_end": prediction_end,
+            "point_count": len(points),
+            "missing_count": sum(point.signal_value is None for point in points),
+        }
+    )
+    return AggregationCalculation(
+        family_key=calculation.family_key,
+        parameter_preset_key=calculation.parameter_preset_key,
+        points=tuple(points),
+        calculation_fingerprint=completed_fingerprint,
     )
 
 
@@ -2370,27 +2516,12 @@ def _adjusted_opens(
         for row in security_rows
     }
     session_dates = tuple(cast(date, row["session_date"]) for row in session_rows)
-    market_rows = (
-        connection.execute(
-            text(
-                """
-            SELECT asset_id,session_date,open_adj
-              FROM data.daily_bar
-             WHERE dataset_publication_id=:dataset
-               AND asset_id IN :asset_ids
-               AND session_date BETWEEN :start AND :end
-             ORDER BY session_date,asset_id
-            """
-            ).bindparams(bindparam("asset_ids", expanding=True)),
-            {
-                "dataset": dataset_publication_id,
-                "asset_ids": tuple(security_by_canonical_asset),
-                "start": session_dates[0],
-                "end": session_dates[-1],
-            },
-        )
-        .mappings()
-        .all()
+    market_rows = load_adjusted_open_rows(
+        connection,
+        dataset_publication_id=dataset_publication_id,
+        asset_ids=tuple(security_by_canonical_asset),
+        coverage_start=session_dates[0],
+        coverage_end=session_dates[-1],
     )
     open_at_by_date = {
         cast(date, row["session_date"]): cast(datetime, row["open_at_utc"]) for row in session_rows

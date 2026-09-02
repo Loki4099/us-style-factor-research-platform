@@ -54,6 +54,7 @@ class RecommendationWorkClaim:
     cadence_session: date
     source_kind: RecommendationSourceKind
     attempt_number: int
+    worker_key: str
 
 
 class CurrentProductRecommendationPublicationService:
@@ -75,7 +76,11 @@ class CurrentProductRecommendationPublicationService:
             raise ValueError("Recommendation source Decision identity is inconsistent")
         policy = load_product_recommendation_policy()
         with self._engine.connect() as connection:
-            source = _load_source(connection, product_runtime_execution_id)
+            source = _load_source(
+                connection,
+                product_runtime_execution_id,
+                source_kind=source_kind,
+            )
             members, registry_artifact_id = _build_members(connection, source)
             validate_recommendation_members(members)
             decision_artifact_id = _source_decision_artifact(
@@ -97,6 +102,18 @@ class CurrentProductRecommendationPublicationService:
             "selected_risk_count": selected_risk_count,
             "ranking_source": policy.ranking.source,
             "read_time_reranking": policy.ranking.read_time_reranking,
+            "current_input": {
+                "dataset_channel": source["activation_channel_key"],
+                "dataset_channel_activation_id": str(
+                    source["dataset_channel_activation_id"]
+                ),
+                "dataset_publication_id": str(source["dataset_publication_id"]),
+                "dataset_gate_assessment_id": str(
+                    source["dataset_gate_assessment_id"]
+                ),
+                "input_snapshot_id": str(source["product_input_snapshot_id"]),
+                "input_snapshot_fingerprint": source["snapshot_fingerprint"],
+            },
             "target_identity": _target_identity(source),
         }
         semantic = {
@@ -128,6 +145,10 @@ class CurrentProductRecommendationPublicationService:
             DependencyInput(source["merge_artifact_id"], "merge_stage", 0),
             DependencyInput(registry_artifact_id, "asset_registry_release", 0),
         ]
+        if source["defense_artifact_id"] is not None:
+            dependencies.append(
+                DependencyInput(source["defense_artifact_id"], "defense_stage", 0)
+            )
         if decision_artifact_id is not None:
             dependencies.append(
                 DependencyInput(decision_artifact_id, "source_product_decision", 0)
@@ -391,25 +412,52 @@ class RecommendationWorkLedger:
         *,
         worker_key: str,
         now: datetime,
-        lease_seconds: int = 300,
+        lease_seconds: int = 3600,
+        max_attempts: int = 5,
     ) -> RecommendationWorkClaim | None:
-        if now.tzinfo is None or not worker_key.strip() or lease_seconds < 1:
+        if (
+            now.tzinfo is None
+            or not worker_key.strip()
+            or lease_seconds < 1
+            or max_attempts < 1
+        ):
             raise ValueError("Recommendation claim identity is invalid")
         with self._engine.begin() as connection:
             row = (
                 connection.execute(
                     text(
                         """
-                        SELECT * FROM product.v023_recommendation_work_item
-                         WHERE available_at<=:now AND next_attempt_at<=:now AND (
-                           status IN ('pending','failed') OR
-                           status='running' AND lease_expires_at<=:now
-                         )
+                        SELECT work.*
+                          FROM product.v023_recommendation_work_item work
+                          JOIN product.v022_product_enrollment enrollment
+                            ON enrollment.product_enrollment_id=work.product_enrollment_id
+                          LEFT JOIN LATERAL (
+                            SELECT event.to_lifecycle
+                              FROM product.v022_enrollment_lifecycle_event event
+                             WHERE event.product_enrollment_id=work.product_enrollment_id
+                               AND event.effective_at<=:now
+                             ORDER BY event.effective_at DESC,event.sequence_number DESC
+                             LIMIT 1
+                          ) lifecycle ON true
+                         WHERE coalesce(lifecycle.to_lifecycle,'active')='active'
+                           AND work.attempt_count<:max_attempts
+                           AND coalesce((
+                             SELECT attempt.root_cause_document->>'retryable'
+                               FROM product.v023_recommendation_attempt attempt
+                              WHERE attempt.recommendation_work_item_id=
+                                    work.recommendation_work_item_id
+                                AND attempt.status='failed'
+                              ORDER BY attempt.attempt_number DESC LIMIT 1
+                           ),'true')<>'false'
+                           AND work.available_at<=:now AND work.next_attempt_at<=:now AND (
+                            status IN ('pending','failed') OR
+                            status='running' AND lease_expires_at<=:now
+                          )
                          ORDER BY cadence_session,created_at
-                         LIMIT 1 FOR UPDATE SKIP LOCKED
+                         LIMIT 1 FOR UPDATE OF work SKIP LOCKED
                         """
                     ),
-                    {"now": now.astimezone(UTC)},
+                    {"now": now.astimezone(UTC), "max_attempts": max_attempts},
                 )
                 .mappings()
                 .one_or_none()
@@ -425,6 +473,21 @@ class RecommendationWorkLedger:
                 ),
             )
             lease_expires = now.astimezone(UTC) + timedelta(seconds=lease_seconds)
+            if row["status"] == "running":
+                connection.execute(
+                    text(
+                        """
+                        UPDATE product.v023_recommendation_attempt
+                           SET status='failed',completed_at=:now,
+                               root_cause_code='lease_expired',
+                               root_cause_document='{"reason":"lease_expired"}'::jsonb,
+                               updated_at=:now
+                         WHERE recommendation_work_item_id=:work
+                           AND status='running'
+                        """
+                    ),
+                    {"now": now.astimezone(UTC), "work": row["recommendation_work_item_id"]},
+                )
             connection.execute(
                 text(
                     """
@@ -467,7 +530,40 @@ class RecommendationWorkLedger:
                 row["cadence_session"],
                 cast(RecommendationSourceKind, row["source_kind"]),
                 attempt_number,
+                worker_key.strip(),
             )
+
+    def renew(
+        self,
+        claim: RecommendationWorkClaim,
+        *,
+        now: datetime,
+        lease_seconds: int = 3600,
+    ) -> None:
+        if now.tzinfo is None or lease_seconds < 1:
+            raise ValueError("Recommendation lease renewal is invalid")
+        with self._engine.begin() as connection:
+            _require_active_claim(connection, claim)
+            result = connection.execute(
+                text(
+                    """
+                    UPDATE product.v023_recommendation_work_item
+                       SET lease_expires_at=:lease,updated_at=:now
+                     WHERE recommendation_work_item_id=:work
+                       AND lease_owner=:worker AND attempt_count=:attempt
+                       AND status='running'
+                    """
+                ),
+                {
+                    "lease": now.astimezone(UTC) + timedelta(seconds=lease_seconds),
+                    "now": now.astimezone(UTC),
+                    "work": claim.recommendation_work_item_id,
+                    "worker": claim.worker_key,
+                    "attempt": claim.attempt_number,
+                },
+            )
+            if result.rowcount != 1:
+                raise ValueError("Recommendation work claim renewal lost its fence")
 
     def succeed(
         self,
@@ -568,7 +664,12 @@ class RecommendationWorkLedger:
             )
 
 
-def _load_source(connection: Connection, runtime_id: uuid.UUID) -> RowMapping:
+def _load_source(
+    connection: Connection,
+    runtime_id: uuid.UUID,
+    *,
+    source_kind: RecommendationSourceKind,
+) -> RowMapping:
     row = (
         connection.execute(
             text(
@@ -577,28 +678,110 @@ def _load_source(connection: Connection, runtime_id: uuid.UUID) -> RowMapping:
                        runtime.artifact_id AS runtime_artifact_id,
                        input.product_input_snapshot_id,input.snapshot_fingerprint,
                        input.artifact_id AS input_artifact_id,input.inputs_available_at,
+                       input.snapshot_document,input.dataset_publication_id,
+                       input.dataset_gate_assessment_id,input.input_end,
+                       input.decision_cutoff_at AS input_decision_cutoff_at,
+                       activation.dataset_channel_activation_id,
+                       activation.channel_key AS activation_channel_key,
+                       activation.dataset_publication_id AS activation_dataset_id,
+                       activation.gate_assessment_id AS activation_gate_id,
+                       activation.activated_at AS activation_activated_at,
                        input.product_enrollment_id,input.execution_version_id,
                        enrollment.artifact_id AS enrollment_artifact_id,
                        enrollment.enrollment_fingerprint,
+                       branch.defense_version_id,
+                       aggregation_version.execution_mode AS aggregation_execution_mode,
+                       context.timing_policy_version_id,
+                       context.allocation_policy_version_id,
                        session.session_date,session.decision_cutoff_at,
                        aggregation.artifact_id AS aggregation_artifact_id,
+                       aggregation.input_count AS aggregation_input_count,
                        aggregation.stage_document AS aggregation_document,
                        strategy.artifact_id AS strategy_artifact_id,
+                       strategy.input_count AS strategy_input_count,
                        strategy.stage_document AS strategy_document,
+                       defense.artifact_id AS defense_artifact_id,
+                       defense.input_count AS defense_input_count,
                        merge.artifact_id AS merge_artifact_id,
+                       merge.input_count AS merge_input_count,
                        merge.stage_document AS merge_document,
+                       (SELECT array_agg(stage_input.role ORDER BY stage_input.ordinal)
+                          FROM product.v022_product_runtime_stage_input stage_input
+                         WHERE stage_input.product_runtime_stage_id=
+                               aggregation.product_runtime_stage_id) AS aggregation_input_roles,
+                       (SELECT state.execution_version_id
+                          FROM product.v022_product_runtime_stage_input stage_input
+                          JOIN product.v022_product_ensemble_state state
+                            ON state.artifact_id=stage_input.input_artifact_id
+                         WHERE stage_input.product_runtime_stage_id=
+                               aggregation.product_runtime_stage_id
+                           AND stage_input.role='active_model_state'
+                         ORDER BY stage_input.ordinal DESC LIMIT 1)
+                         AS aggregation_model_state_execution_version_id,
+                       (SELECT array_agg(stage_input.role ORDER BY stage_input.ordinal)
+                          FROM product.v022_product_runtime_stage_input stage_input
+                         WHERE stage_input.product_runtime_stage_id=
+                               strategy.product_runtime_stage_id) AS strategy_input_roles,
+                       (SELECT array_agg(stage_input.role ORDER BY stage_input.ordinal)
+                          FROM product.v022_product_runtime_stage_input stage_input
+                         WHERE stage_input.product_runtime_stage_id=
+                               defense.product_runtime_stage_id) AS defense_input_roles,
+                       (SELECT array_agg(stage_input.role ORDER BY stage_input.ordinal)
+                          FROM product.v022_product_runtime_stage_input stage_input
+                         WHERE stage_input.product_runtime_stage_id=
+                               merge.product_runtime_stage_id) AS merge_input_roles,
                        greatest(input.inputs_available_at,runtime_artifact.published_at,
                                 aggregation_artifact.published_at,
                                 strategy_artifact.published_at,
-                                merge_artifact.published_at) AS data_known_at
+                                merge_artifact.published_at,
+                                defense_artifact.published_at) AS data_known_at
                   FROM product.v022_product_runtime_execution runtime
                   JOIN lineage.artifact runtime_artifact
                     ON runtime_artifact.artifact_id=runtime.artifact_id
                    AND runtime_artifact.status='published'
                   JOIN product.v022_product_input_snapshot input
                     ON input.product_input_snapshot_id=runtime.product_input_snapshot_id
+                  LEFT JOIN LATERAL (
+                    SELECT current_activation.dataset_channel_activation_id,
+                           current_activation.channel_key,
+                           current_activation.dataset_publication_id,
+                           current_activation.gate_assessment_id,
+                           current_activation.activated_at
+                      FROM lineage.artifact_dependency activation_dependency
+                      JOIN data.v023_dataset_channel_activation current_activation
+                        ON current_activation.activation_artifact_id=
+                           activation_dependency.depends_on_artifact_id
+                      JOIN lineage.artifact activation_artifact
+                        ON activation_artifact.artifact_id=
+                           current_activation.activation_artifact_id
+                       AND activation_artifact.status='published'
+                     WHERE activation_dependency.artifact_id=input.artifact_id
+                       AND activation_dependency.role='dataset_channel_activation'
+                       AND current_activation.dataset_publication_id=
+                           input.dataset_publication_id
+                       AND current_activation.gate_assessment_id=
+                           input.dataset_gate_assessment_id
+                     LIMIT 1
+                  ) activation ON true
                   JOIN product.v022_product_enrollment enrollment
                     ON enrollment.product_enrollment_id=input.product_enrollment_id
+                  JOIN product.v022_execution_version execution
+                    ON execution.execution_version_id=input.execution_version_id
+                  JOIN experiment.v022_research_configuration_snapshot configuration
+                    ON configuration.configuration_snapshot_id=
+                       execution.configuration_snapshot_id
+                  JOIN strategy.v022_compiled_strategy_branch branch
+                    ON branch.compiled_strategy_branch_id=
+                       configuration.compiled_strategy_branch_id
+                  JOIN workspace.compiled_aggregation_instance aggregation_instance
+                    ON aggregation_instance.compiled_aggregation_instance_id=
+                       branch.compiled_aggregation_instance_id
+                  JOIN aggregation.aggregation_version aggregation_version
+                    ON aggregation_version.aggregation_version_id=
+                       aggregation_instance.aggregation_version_id
+                  LEFT JOIN experiment.v022_configuration_execution_context_binding context
+                    ON context.configuration_snapshot_id=
+                       configuration.configuration_snapshot_id
                   JOIN product.v022_decision_schedule_session session
                     ON session.decision_session_id=runtime.decision_session_id
                   JOIN product.v022_product_runtime_stage aggregation
@@ -615,6 +798,13 @@ def _load_source(connection: Connection, runtime_id: uuid.UUID) -> RowMapping:
                   JOIN lineage.artifact strategy_artifact
                     ON strategy_artifact.artifact_id=strategy.artifact_id
                    AND strategy_artifact.status='published'
+                  LEFT JOIN product.v022_product_runtime_stage defense
+                    ON defense.product_runtime_execution_id=
+                       runtime.product_runtime_execution_id
+                   AND defense.stage_kind='defense'
+                  LEFT JOIN lineage.artifact defense_artifact
+                    ON defense_artifact.artifact_id=defense.artifact_id
+                   AND defense_artifact.status='published'
                   JOIN product.v022_product_runtime_stage merge
                     ON merge.product_runtime_execution_id=runtime.product_runtime_execution_id
                    AND merge.stage_kind='merge'
@@ -631,7 +821,98 @@ def _load_source(connection: Connection, runtime_id: uuid.UUID) -> RowMapping:
     )
     if row is None:
         raise LookupError(f"Completed Product runtime not found: {runtime_id}")
+    _validate_runtime_configuration_closure(row)
+    _validate_current_input_identity(row, source_kind=source_kind)
     return row
+
+
+def _validate_current_input_identity(
+    source: RowMapping | dict[str, Any],
+    *,
+    source_kind: RecommendationSourceKind,
+) -> None:
+    document = cast(dict[str, Any], source["snapshot_document"])
+    expected_purpose = (
+        "bootstrap_research"
+        if source_kind == "bootstrap_research"
+        else "prospective_oos"
+    )
+    if (
+        source["activation_channel_key"] != "product_consumable"
+        or source["dataset_channel_activation_id"] is None
+        or source["activation_dataset_id"] != source["dataset_publication_id"]
+        or source["activation_gate_id"] != source["dataset_gate_assessment_id"]
+        or source["input_end"] != source["session_date"]
+        or source["input_decision_cutoff_at"] != source["decision_cutoff_at"]
+        or source["activation_activated_at"] > source["data_known_at"]
+        or document.get("input_purpose") != expected_purpose
+        or document.get("dataset_channel_activation_id")
+        != str(source["dataset_channel_activation_id"])
+        or document.get("dataset_publication_id")
+        != str(source["dataset_publication_id"])
+    ):
+        raise ValueError(
+            "Recommendation must use the exact current product_consumable input snapshot"
+        )
+
+
+def _validate_runtime_configuration_closure(source: RowMapping) -> None:
+    aggregation_roles = list(source["aggregation_input_roles"] or [])
+    if (
+        len(aggregation_roles) < 2
+        or aggregation_roles[0] != "runtime_execution"
+        or int(source["aggregation_input_count"]) != len(aggregation_roles)
+    ):
+        raise ValueError("Recommendation Aggregation stage dependencies are incomplete")
+    execution_mode = str(source["aggregation_execution_mode"])
+    if execution_mode == "deterministic":
+        if any(role != "processing_manifest" for role in aggregation_roles[1:]):
+            raise ValueError(
+                "Recommendation deterministic Aggregation dependencies are invalid"
+            )
+        if source["aggregation_model_state_execution_version_id"] is not None:
+            raise ValueError(
+                "Recommendation deterministic Aggregation cannot use Model State"
+            )
+    elif execution_mode == "supervised":
+        if (
+            len(aggregation_roles) < 3
+            or aggregation_roles[-1] != "active_model_state"
+            or any(role != "processing_manifest" for role in aggregation_roles[1:-1])
+            or source["aggregation_model_state_execution_version_id"]
+            != source["execution_version_id"]
+        ):
+            raise ValueError(
+                "Recommendation supervised Aggregation lacks its exact final Model State"
+            )
+    else:
+        raise ValueError("Recommendation Aggregation execution mode is unsupported")
+    defended = source["defense_version_id"] is not None
+    if defended != (source["defense_artifact_id"] is not None):
+        raise ValueError(
+            "Recommendation runtime defense stage does not match the frozen Product configuration"
+        )
+    if defended and any(
+        source[key] is None
+        for key in ("timing_policy_version_id", "allocation_policy_version_id")
+    ):
+        raise ValueError("Recommendation runtime has an incomplete frozen Defense identity")
+    expected_strategy_roles = ["runtime_execution", "aggregation_output"]
+    if list(source["strategy_input_roles"] or []) != expected_strategy_roles:
+        raise ValueError("Recommendation Strategy stage dependencies are incomplete")
+    expected_merge_roles = ["runtime_execution", "strategy_target"]
+    if defended:
+        expected_merge_roles.append("defense_decision")
+        if list(source["defense_input_roles"] or []) != ["runtime_execution"]:
+            raise ValueError("Recommendation Defense stage dependencies are incomplete")
+    if list(source["merge_input_roles"] or []) != expected_merge_roles:
+        raise ValueError("Recommendation Merge stage dependencies do not match Defense")
+    expected_merge_count = 3 if defended else 2
+    if (
+        int(source["strategy_input_count"]) != 2
+        or int(source["merge_input_count"]) != expected_merge_count
+    ):
+        raise ValueError("Recommendation runtime stage input counts are inconsistent")
 
 
 def _build_members(
@@ -753,7 +1034,7 @@ def _build_members(
             )
         )
     contributions = merge_payload["ordered_sleeve_contributions"]
-    defense_keys = sorted(
+    defense_asset_keys = sorted(
         {
             str(item["asset_key"])
             for item in contributions
@@ -763,7 +1044,7 @@ def _build_members(
         }
         - set(scores)
     )
-    if defense_keys:
+    if defense_asset_keys:
         defense_security = {
             row["security_key"]: row["security_id"]
             for row in connection.execute(
@@ -771,10 +1052,10 @@ def _build_members(
                     "SELECT security_id,security_key FROM catalog.security "
                     "WHERE security_key IN :keys"
                 ).bindparams(bindparam("keys", expanding=True)),
-                {"keys": tuple(defense_keys)},
+                {"keys": tuple(defense_asset_keys)},
             ).mappings()
         }
-        for asset_key in defense_keys:
+        for asset_key in defense_asset_keys:
             security_id = defense_security[asset_key]
             profile = profiles.get(security_id)
             if profile is None:
@@ -901,7 +1182,10 @@ def validate_recommendation_members(
 
 
 def _require_active_claim(
-    connection: Connection, claim: RecommendationWorkClaim
+    connection: Connection,
+    claim: RecommendationWorkClaim,
+    *,
+    require_unexpired: bool = True,
 ) -> None:
     valid = connection.scalar(
         text(
@@ -914,14 +1198,20 @@ def _require_active_claim(
                      work.recommendation_work_item_id
                WHERE work.recommendation_work_item_id=:work
                  AND attempt.recommendation_attempt_id=:attempt
-                 AND work.status='running' AND attempt.status='running'
-                 AND work.attempt_count=attempt.attempt_number
+                  AND work.status='running' AND attempt.status='running'
+                  AND work.attempt_count=attempt.attempt_number
+                  AND work.attempt_count=:attempt_number
+                  AND work.lease_owner=:worker
+                  AND (:require_unexpired=false OR work.lease_expires_at>now())
             )
             """
         ),
         {
             "work": claim.recommendation_work_item_id,
             "attempt": claim.recommendation_attempt_id,
+            "attempt_number": claim.attempt_number,
+            "worker": claim.worker_key,
+            "require_unexpired": require_unexpired,
         },
     )
     if valid is not True:

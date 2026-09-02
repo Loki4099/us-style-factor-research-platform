@@ -1,0 +1,64 @@
+{
+  "schema": "v0.23.product-final-gate-r0-r5.v1",
+  "recorded_at": "2026-08-31T16:10:00+08:00",
+  "scope": "R0-R5 only",
+  "r6_authorized": false,
+  "source_fingerprint": "e47aa999dd85d5caaf14aae6d2c0ac67982142041c5e871e11f150583bfe88ea",
+  "runtime_inventory_sha256": "6b6d9eb781cfa57bb422f646d569c5faf2474cc6a8e9f160d4062a9191284f84",
+  "database": {
+    "alembic_head": "20260831_199_legacy_purge_gate",
+    "current_products": 4,
+    "legacy_product_enrollments": 0,
+    "legacy_product_versions": 0,
+    "legacy_research_drafts": 0,
+    "payload_deletion_outbox": 0,
+    "expired_product_delete_command_results_removed": 15,
+    "remaining_product_delete_command_results": 0,
+    "exact_a0_result_evidence_id": "64e1376c-4c4a-56fc-85a1-cfebd9e25835",
+    "exact_a0_result_evidence_count": 1
+  },
+  "backup": {
+    "path": ".codex_work/backups/style_rotation_r0_20260831.dump",
+    "bytes": 1670636504,
+    "sha256": "462FB2DF6F4D8E60FBFFEE8A11D151D2BB686C5948565D4200C9AFD3B17004FB",
+    "restore_clone": "style_rotation_restore_r0",
+    "pg_restore_toc_entries": 4510
+  },
+  "restore_clone_exact_a0": {
+    "input_members": 503,
+    "selectable_members": 488,
+    "ranked_members": 489,
+    "selected_members": 20,
+    "target_weight_sum": "1.00",
+    "current_heads": 1,
+    "post_delete_business_rows": 0,
+    "post_delete_payload_outbox": 0
+  },
+  "quality_gates": {
+    "backend_unit": "1484 passed",
+    "postgres_idempotency": "3 passed",
+    "monthly_ridge_integration": "1 passed",
+    "frontend": "65 passed",
+    "ruff": "passed",
+    "mypy": "passed",
+    "frontend_typecheck": "passed",
+    "frontend_lint": "passed",
+    "frontend_production_build": "passed",
+    "browser_console_errors": 0,
+    "browser_console_warnings": 0
+  },
+  "production_runtime": {
+    "mode": "maintenance_read_only",
+    "research_editing_allowed": false,
+    "product_operations_allowed": false,
+    "product_worker_started": false
+  },
+  "preexisting_data_boundary": {
+    "legacy_product_result_rows_missing_before_r0": 4,
+    "confirmed_missing_in_preclean_backup": true,
+    "result_evidence_and_lineage_artifacts_present": true,
+    "fabricated_or_recomputed": false,
+    "ui_behavior": "legacy frozen series is fetched only when Performance is opened; Product overview no longer emits speculative 404 requests",
+    "exact_a0_result_row_present": true
+  }
+}

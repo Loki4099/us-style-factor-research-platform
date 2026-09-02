@@ -124,6 +124,46 @@ class SuiteLaunchBatchService:
     def status(self, suite_launch_batch_id: uuid.UUID) -> dict[str, Any]:
         return self._document(suite_launch_batch_id, reused=True)
 
+    def list_current(
+        self, *, actor_key: str, draft_key: str, limit: int = 20
+    ) -> dict[str, Any]:
+        """List batches for one server-owned root Draft identity, newest first."""
+
+        if limit < 1 or limit > 100:
+            raise ValueError("Suite Launch Batch list limit must be between 1 and 100")
+        with self._engine.connect() as connection:
+            batch_ids = tuple(
+                connection.scalars(
+                    text(
+                        """
+                        SELECT batch.suite_launch_batch_id
+                          FROM experiment.v022_suite_launch_batch batch
+                          JOIN experiment.v022_suite_launch_batch_round batch_round
+                            ON batch_round.suite_launch_batch_id=
+                               batch.suite_launch_batch_id
+                          JOIN workspace.v022_research_round research_round
+                            ON research_round.research_round_id=
+                               batch_round.research_round_id
+                           AND research_round.status='active'
+                          JOIN workspace.v022_graph_draft root_draft
+                            ON root_draft.graph_draft_id=
+                               research_round.root_graph_draft_id
+                         WHERE batch.actor_key=:actor
+                           AND root_draft.researcher_key=:actor
+                           AND root_draft.draft_key=:draft_key
+                         ORDER BY batch.created_at DESC,batch.suite_launch_batch_id DESC
+                         LIMIT :limit
+                        """
+                    ),
+                    {"actor": actor_key, "draft_key": draft_key, "limit": limit},
+                )
+            )
+        return {
+            "items": [self._document(batch_id, reused=True) for batch_id in batch_ids],
+            "total_count": len(batch_ids),
+            "limit": limit,
+        }
+
     def rerun_terminal(
         self,
         suite_launch_batch_id: uuid.UUID,
@@ -171,24 +211,25 @@ class SuiteLaunchBatchService:
         if source["actor_key"] != actor_key:
             raise ValueError("Suite Launch Batch source owner differs from actor")
 
-        restart_key = uuid.uuid5(
+        clone_key = uuid.uuid5(
             uuid.NAMESPACE_URL,
-            f"bird:v0.23:batch-rerun:{idempotency_key}:restart",
+            f"bird:v0.23:batch-rerun:{idempotency_key}:clone",
         )
-        restarted = self._drafts.reset_current_research(
+        rerun_draft = self._drafts.clone_revision(
             cast(uuid.UUID, source["source_graph_draft_id"]),
-            expected_revision=int(source["source_graph_draft_revision"]),
-            actor_key=actor_key,
-            idempotency_key=restart_key,
-            preserve_configuration=True,
-        ).snapshot
+            source_revision=int(source["source_graph_draft_revision"]),
+            researcher_key=actor_key,
+            draft_key=f"batch-rerun-{replacement_batch_id}",
+            name=f"Batch rerun {suite_launch_batch_id}",
+            idempotency_key=clone_key,
+        )
         compile_key = uuid.uuid5(
             uuid.NAMESPACE_URL,
             f"bird:v0.23:batch-rerun:{idempotency_key}:compile",
         )
         compiled = self._drafts.compile(
-            restarted.graph_draft_id,
-            expected_revision=restarted.revision,
+            rerun_draft.graph_draft_id,
+            expected_revision=rerun_draft.revision,
             actor_key=actor_key,
             idempotency_key=compile_key,
         )
@@ -196,8 +237,8 @@ class SuiteLaunchBatchService:
             SuiteLaunchBatchRequest(
                 actor_key=actor_key,
                 idempotency_key=idempotency_key,
-                source_graph_draft_id=restarted.graph_draft_id,
-                source_graph_draft_revision=restarted.revision,
+                source_graph_draft_id=rerun_draft.graph_draft_id,
+                source_graph_draft_revision=rerun_draft.revision,
                 source_compiled_research_graph_id=compiled.compiled_research_graph_id,
                 frequencies=tuple(source["requested_frequencies"]),
                 suite_mode=cast(SuiteMode, source["suite_mode"]),
@@ -629,6 +670,14 @@ class SuiteLaunchBatchService:
                 .mappings()
                 .one_or_none()
             )
+            research_round_id = connection.scalar(
+                text(
+                    "SELECT research_round_id FROM "
+                    "experiment.v022_suite_launch_batch_round "
+                    "WHERE suite_launch_batch_id=:batch"
+                ),
+                {"batch": batch_id},
+            )
         if batch is None:
             raise LookupError(f"Suite Launch Batch not found: {batch_id}")
         child_documents: list[dict[str, Any]] = []
@@ -678,6 +727,41 @@ class SuiteLaunchBatchService:
                         if failure_event is not None
                         else runtime_failure_summary
                     ),
+                    "ranking_publication_outcome": (
+                        status.get("ranking_publication_outcome")
+                        if status is not None
+                        else None
+                    ),
+                    "ranking_eligible_member_count": (
+                        status.get("ranking_eligible_member_count", 0)
+                        if status is not None
+                        else 0
+                    ),
+                    "ranking_reason_codes": (
+                        status.get("ranking_reason_codes", [])
+                        if status is not None
+                        else []
+                    ),
+                    "ranking_publication_ordinal": (
+                        status.get("ranking_publication_ordinal")
+                        if status is not None
+                        else None
+                    ),
+                    "ranking_cohort_release_id": (
+                        status.get("ranking_cohort_release_id")
+                        if status is not None
+                        else None
+                    ),
+                    "ranking_cohort_artifact_id": (
+                        status.get("ranking_cohort_artifact_id")
+                        if status is not None
+                        else None
+                    ),
+                    "ranking_release_fingerprint": (
+                        status.get("ranking_release_fingerprint")
+                        if status is not None
+                        else None
+                    ),
                 }
             )
         current_failure = (
@@ -695,9 +779,11 @@ class SuiteLaunchBatchService:
         )
         return {
             "suite_launch_batch_id": batch_id,
+            "research_round_id": research_round_id,
             "source_graph_draft_id": batch["source_graph_draft_id"],
             "source_graph_draft_revision": batch["source_graph_draft_revision"],
             "batch_fingerprint": batch["batch_fingerprint"],
+            "created_at": batch["created_at"],
             "status": ("failed" if current_failure is not None else _batch_status(child_documents)),
             "stage": latest_event["stage"] if latest_event is not None else None,
             "failed_frequency": (
@@ -851,7 +937,7 @@ def _require_rankable_frequency_graph(
                         ON member.universe_snapshot_id=snapshot.universe_snapshot_id
                      WHERE snapshot.universe_history_id=cohort.universe_history_id
                        AND member.security_id=selected::uuid
-                  )
+                   )
                )
                AND (
                  (context.asset_context_class='etf' AND NOT EXISTS (
@@ -875,6 +961,8 @@ def _require_rankable_frequency_graph(
                       AND security.instrument_type !~* '(common stock|ADR)'
                  ))
                )
+             ORDER BY cohort.evaluation_start ASC,cohort.created_at DESC
+             LIMIT 1
             """
             ),
             {"graph": compiled_research_graph_id},
@@ -882,7 +970,7 @@ def _require_rankable_frequency_graph(
         .mappings()
         .all()
     )
-    if len(rows) != 1:
+    if not rows:
         raise ValueError("Compiled frequency Graph has no exact rankable Evaluation Cohort")
     row = rows[0]
     if (

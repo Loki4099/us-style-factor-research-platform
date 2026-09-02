@@ -1,9 +1,8 @@
 from __future__ import annotations
 
-import base64
-import binascii
 import json
 import uuid
+from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
@@ -20,6 +19,11 @@ from style_rotation.factor.library_api import (
 )
 from style_rotation.runtime.compiler_service import GraphCompilerService
 from style_rotation.runtime.dag import finalize_released_graph_run
+from style_rotation.runtime.defense_configuration import (
+    POSITION_DEFENSE_POLICIES,
+    DefenseConfiguration,
+    DraftDefenseConfiguration,
+)
 from style_rotation.runtime.defense_context import DefenseExecutionContextPublication
 from style_rotation.runtime.execution_context import ResolvedDataBindingSnapshot
 from style_rotation.runtime.graph import (
@@ -57,12 +61,6 @@ class GraphDraftIdempotencyConflict(RuntimeError):
     pass
 
 
-class CascadeConfirmationRequired(RuntimeError):
-    def __init__(self, locked_by: tuple[str, ...]) -> None:
-        self.locked_by = locked_by
-        super().__init__("Locked ancestor requires a cascade change preview")
-
-
 class ChangePreviewExpired(RuntimeError):
     pass
 
@@ -71,13 +69,6 @@ class GraphDraftCompilationBlocked(RuntimeError):
     def __init__(self, blockers: tuple[dict[str, Any], ...]) -> None:
         self.blockers = blockers
         super().__init__("Graph Draft cannot be compiled until all blockers are resolved")
-
-
-class GraphViewTokenConflict(RuntimeError):
-    def __init__(self, current_revision: int, current_view_token: str) -> None:
-        self.current_revision = current_revision
-        self.current_view_token = current_view_token
-        super().__init__("Workspace view changed while paging; reload the current query")
 
 
 class GraphWorkspaceViewIncompatible(RuntimeError):
@@ -91,6 +82,14 @@ class GraphDraftLocked(RuntimeError):
     def __init__(self, revision: int) -> None:
         self.revision = revision
         super().__init__("The current research is locked by an experiment; reset it to edit")
+
+
+class GraphResearchRoundConflict(RuntimeError):
+    """The requested mutation does not belong to the active Research Round."""
+
+    def __init__(self, code: str) -> None:
+        self.code = code
+        super().__init__(f"Research Round conflict: {code}")
 
 
 class GraphCatalogRebaseRequired(RuntimeError):
@@ -368,30 +367,6 @@ class GraphDraftCompileResult:
         }
 
 
-@dataclass(frozen=True, slots=True)
-class GraphStageFamilyPage:
-    graph_draft_id: uuid.UUID
-    revision: int
-    stage_no: Literal[0, 1, 2, 3]
-    view_token: str
-    pinned_families: tuple[dict[str, Any], ...]
-    catalog_families: tuple[dict[str, Any], ...]
-    next_cursor: str | None
-    total_catalog_family_count: int
-
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "graph_draft_id": str(self.graph_draft_id),
-            "revision": self.revision,
-            "stage_no": self.stage_no,
-            "view_token": self.view_token,
-            "pinned_families": list(self.pinned_families),
-            "catalog_families": list(self.catalog_families),
-            "next_cursor": self.next_cursor,
-            "total_catalog_family_count": self.total_catalog_family_count,
-        }
-
-
 class GraphDraftService:
     """Transactional Graph Draft state machine backed by immutable revisions."""
 
@@ -651,6 +626,12 @@ class GraphDraftService:
             self._require_owner(connection, graph_draft_id, actor_key)
             if snapshot.revision != expected_revision:
                 raise GraphDraftRevisionConflict(snapshot.revision)
+            self._require_active_research_round(
+                connection,
+                graph_draft_id,
+                snapshot.revision,
+                lock=True,
+            )
             compiled_graph_id = connection.scalar(
                 text(
                     "SELECT last_compiled_research_graph_id "
@@ -686,20 +667,16 @@ class GraphDraftService:
         expected_revision: int,
         actor_key: str,
         idempotency_key: uuid.UUID,
-        preserve_configuration: bool = False,
+        before_commit: Callable[[Connection], None] | None = None,
     ) -> GraphDraftResetResult:
         request = {
             "graph_draft_id": graph_draft_id,
             "expected_revision": expected_revision,
-            "preserve_configuration": preserve_configuration,
         }
         request_fingerprint = sha256_hexdigest(request)
-        event_type = (
-            "restart_current_research"
-            if preserve_configuration
-            else "reset_current_research"
-        )
+        event_type = "reset_current_research"
         with self._engine.begin() as connection:
+            connection.execute(text("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE"))
             current = self._get(connection, graph_draft_id, lock=True)
             replay = (
                 connection.execute(
@@ -741,19 +718,13 @@ class GraphDraftService:
             if current.revision != expected_revision:
                 raise GraphDraftRevisionConflict(current.revision)
 
-            round_row = connection.execute(
-                text(
-                    "SELECT round.research_round_id,round.ordinal,round.status "
-                    "FROM workspace.v022_graph_draft_revision_round binding "
-                    "JOIN workspace.v022_research_round round "
-                    "ON round.research_round_id=binding.research_round_id "
-                    "WHERE binding.graph_draft_id=:draft "
-                    "AND binding.revision=:revision FOR UPDATE OF round"
-                ),
-                {"draft": graph_draft_id, "revision": current.revision},
-            ).mappings().one_or_none()
-            if round_row is None or round_row["status"] != "active":
-                raise RuntimeError("Current Graph Draft revision has no active Research Round")
+            round_row = self._require_active_research_round(
+                connection,
+                graph_draft_id,
+                current.revision,
+                require_root=True,
+                lock=True,
+            )
             current_round_id = cast(uuid.UUID, round_row["research_round_id"])
 
             run_ids = connection.scalars(
@@ -804,29 +775,21 @@ class GraphDraftService:
             connection.execute(
                 text(
                     "UPDATE workspace.v022_research_round "
-                    "SET status='gc_pending',closed_at=now(),"
+                    "SET status='closed',closed_at=now(),"
                     "close_reason=:close_reason,reset_idempotency_key=:reset_key "
                     "WHERE research_round_id=:round AND status='active'"
                 ),
                 {
                     "round": current_round_id,
                     "reset_key": idempotency_key,
-                    "close_reason": (
-                        "experiment_rerun" if preserve_configuration else "user_reset"
-                    ),
+                    "close_reason": "user_reset",
                 },
             )
-            if preserve_configuration:
-                intent = current.intent
-                derived = current.derived_view
-                asset_context = current.asset_context
-                resolved_data_binding = current.resolved_data_binding
-            else:
-                resolved_context = unconfigured_workspace_context()
-                intent = self._initial_intent("weekly")
-                asset_context = resolved_context.asset_context_document
-                resolved_data_binding = resolved_context.resolved_data_binding_document
-                derived = self._derive(intent, asset_context)
+            resolved_context = unconfigured_workspace_context()
+            intent = self._initial_intent("weekly")
+            asset_context = resolved_context.asset_context_document
+            resolved_data_binding = resolved_context.resolved_data_binding_document
+            derived = self._derive(intent, asset_context)
             next_revision = current.revision + 1
             next_round_id = self._create_research_round(
                 connection,
@@ -892,6 +855,8 @@ class GraphDraftService:
                     "cancelled_graph_run_count": len(run_ids),
                 },
             )
+            if before_commit is not None:
+                before_commit(connection)
             return GraphDraftResetResult(
                 snapshot=self._get(connection, graph_draft_id, lock=False),
                 closed_research_round_id=current_round_id,
@@ -936,16 +901,13 @@ class GraphDraftService:
                 revision=source_revision,
                 lock=False,
             )
-            source_round_id = connection.scalar(
-                text(
-                    "SELECT research_round_id "
-                    "FROM workspace.v022_graph_draft_revision_round "
-                    "WHERE graph_draft_id=:draft AND revision=:revision"
-                ),
-                {"draft": source_graph_draft_id, "revision": source_revision},
+            source_round = self._require_active_research_round(
+                connection,
+                source_graph_draft_id,
+                source_revision,
+                lock=True,
             )
-            if source_round_id is None:
-                raise RuntimeError("Clone source revision has no Research Round")
+            source_round_id = cast(uuid.UUID, source_round["research_round_id"])
             existing_id = connection.scalar(
                 text(
                     "SELECT graph_draft_id FROM workspace.v022_graph_draft "
@@ -1006,7 +968,7 @@ class GraphDraftService:
                     source.asset_context,
                     source.resolved_data_binding,
                     researcher_key,
-                    research_round_id=cast(uuid.UUID, source_round_id),
+                    research_round_id=source_round_id,
                 )
                 result = self._get(connection, graph_draft_id, lock=False)
             self._insert_command_result(
@@ -1018,120 +980,6 @@ class GraphDraftService:
                 {"graph_draft_id": str(result.graph_draft_id), "revision": 1},
             )
             return result
-
-    def stage_families(
-        self,
-        graph_draft_id: uuid.UUID,
-        *,
-        stage_no: Literal[0, 1, 2, 3],
-        search: str = "",
-        selection_filter: Literal["all", "selected", "locked"] = "all",
-        availability_filter: Literal[
-            "all", "ready", "requires_ancestors", "hard_incompatible"
-        ] = "all",
-        cursor: str | None = None,
-        limit: int = 12,
-        actor_key: str | None = None,
-    ) -> GraphStageFamilyPage:
-        if not 1 <= limit <= 50:
-            raise ValueError("Family page limit must be between 1 and 50")
-        with self._engine.connect() as connection:
-            snapshot = self._get(connection, graph_draft_id, lock=False)
-            if actor_key is not None:
-                self._require_owner(connection, graph_draft_id, actor_key)
-            derived_view = snapshot.derived_view
-            if not _has_stage_presentation_contract(derived_view):
-                derived_view = self._stage_derived_view(
-                    snapshot,
-                    current_catalog_release_id=self._catalog_release_id(connection),
-                )
-        token = sha256_hexdigest(
-            {
-                "draft_revision": snapshot.revision,
-                "catalog_release_id": snapshot.catalog_release_id,
-                "data_availability_revision": sha256_hexdigest(
-                    snapshot.resolved_data_binding
-                ),
-                "derived_state_fingerprint": derived_view["derived_state_fingerprint"],
-            }
-        )
-        query = search.strip().casefold()
-        query_fingerprint = sha256_hexdigest(
-            {
-                "stage_no": stage_no,
-                "search": query,
-                "selection_filter": selection_filter,
-                "availability_filter": availability_filter,
-                "limit": limit,
-            }
-        )
-        offset = 0
-        if cursor is not None:
-            cursor_document = _decode_family_cursor(cursor)
-            if cursor_document.get("view_token") != token:
-                raise GraphViewTokenConflict(snapshot.revision, token)
-            if cursor_document.get("query_fingerprint") != query_fingerprint:
-                raise ValueError("Family page cursor belongs to another query")
-            cursor_offset = cursor_document.get("offset")
-            if not isinstance(cursor_offset, int) or cursor_offset < 0:
-                raise ValueError("Invalid Family page cursor offset")
-            offset = cursor_offset
-
-        stage = derived_view["stages"][stage_no]
-        families = tuple(cast(dict[str, Any], item) for item in stage["families"])
-        pinned = tuple(item for item in families if item["pinned"])
-        catalog = tuple(
-            item
-            for item in families
-            if not item["pinned"]
-            and _family_matches_search(item, query)
-            and _family_matches_selection(item, selection_filter)
-            and _family_matches_availability(item, availability_filter)
-        )
-        page = catalog[offset : offset + limit]
-        next_offset = offset + len(page)
-        next_cursor = (
-            _encode_family_cursor(token, query_fingerprint, next_offset)
-            if next_offset < len(catalog)
-            else None
-        )
-        return GraphStageFamilyPage(
-            graph_draft_id,
-            snapshot.revision,
-            stage_no,
-            token,
-            pinned,
-            page,
-            next_cursor,
-            len(catalog),
-        )
-
-    def _stage_derived_view(
-        self,
-        snapshot: GraphDraftSnapshot,
-        *,
-        current_catalog_release_id: uuid.UUID,
-    ) -> dict[str, Any]:
-        """Enrich legacy presentation fields without mutating frozen Draft identity."""
-
-        if snapshot.catalog_release_id != current_catalog_release_id:
-            if _has_stage_presentation_contract(snapshot.derived_view):
-                return snapshot.derived_view
-            raise GraphCatalogRebaseRequired(current_catalog_release_id)
-
-        rebuilt = self._derive(snapshot.intent, snapshot.asset_context)
-        for fingerprint_key in ("selection_fingerprint", "derived_state_fingerprint"):
-            if rebuilt.get(fingerprint_key) != snapshot.derived_view.get(fingerprint_key):
-                raise GraphWorkspaceViewIncompatible(
-                    snapshot.revision,
-                    "workspace_view_identity_mismatch",
-                )
-        if not _has_stage_presentation_contract(rebuilt):
-            raise GraphWorkspaceViewIncompatible(
-                snapshot.revision,
-                "workspace_view_contract_unavailable",
-            )
-        return rebuilt
 
     def _presentation_snapshot(
         self, connection: Connection, snapshot: GraphDraftSnapshot
@@ -1203,6 +1051,12 @@ class GraphDraftService:
             if current.revision != expected_revision:
                 raise GraphDraftRevisionConflict(current.revision)
             self._require_editable(current)
+            research_round = self._require_active_research_round(
+                connection,
+                graph_draft_id,
+                current.revision,
+                lock=True,
+            )
             self._require_current_catalog(connection, current)
             next_intent = self._mutate(current, event_type, event)
             next_context = None
@@ -1254,6 +1108,7 @@ class GraphDraftService:
                 next_asset_context,
                 next_binding,
                 actor_key,
+                research_round_id=cast(uuid.UUID, research_round["research_round_id"]),
             )
             connection.execute(
                 text(
@@ -1288,74 +1143,6 @@ class GraphDraftService:
                 applied=True,
             )
             return GraphDraftEventResult(self._get(connection, graph_draft_id, lock=False), True)
-
-    def preview_cascade_deselect(
-        self,
-        graph_draft_id: uuid.UUID,
-        *,
-        expected_revision: int,
-        actor_key: str,
-        feature_key: str,
-        stage_no: int,
-        ttl: timedelta = timedelta(minutes=15),
-    ) -> GraphChangePreview:
-        with self._engine.begin() as connection:
-            current = self._get(connection, graph_draft_id, lock=True)
-            self._require_owner(connection, graph_draft_id, actor_key)
-            if current.revision != expected_revision:
-                raise GraphDraftRevisionConflict(current.revision)
-            self._require_editable(current)
-            self._require_current_catalog(connection, current)
-            occurrence = self._occurrence(current.derived_view, feature_key, stage_no)
-            locked_by = tuple(cast(list[str], occurrence["locked_by"]))
-            if not locked_by:
-                raise ValueError("Occurrence is not locked; use a normal deselect event")
-            removals = set(locked_by) | {f"{feature_key}@{stage_no}"}
-            next_intent = deepcopy(current.intent)
-            raise ValueError(
-                "Processing-layer occurrence editing is retired; edit the Factor Selection"
-            )
-            next_derived = self._derive(next_intent, current.asset_context)
-            before = self._present_labels(current.derived_view)
-            after = self._present_labels(next_derived)
-            impact = {
-                "requested_occurrence": f"{feature_key}@{stage_no}",
-                "removed_explicit_occurrences": sorted(
-                    removals & self._explicit_labels(current.intent)
-                ),
-                "removed_derived_occurrences": sorted(before - after),
-                "remaining_blockers": next_derived["blockers"],
-            }
-            token = sha256_hexdigest(
-                {"preview_id": uuid.uuid4(), "draft": graph_draft_id, "impact": impact}
-            )
-            preview_id = uuid.uuid4()
-            expires_at = datetime.now(UTC) + ttl
-            connection.execute(
-                text(
-                    """
-                    INSERT INTO workspace.v022_graph_change_preview (
-                      graph_change_preview_id,graph_draft_id,base_revision,impact_token,
-                      request_document,next_intent_document,impact_document,created_by,expires_at
-                    ) VALUES (:id,:draft,:revision,:token,CAST(:request AS jsonb),
-                              CAST(:intent AS jsonb),CAST(:impact AS jsonb),:actor,:expires)
-                    """
-                ),
-                {
-                    "id": preview_id,
-                    "draft": graph_draft_id,
-                    "revision": current.revision,
-                    "token": token,
-                    "request": json.dumps(
-                        {"feature_key": feature_key, "stage_no": stage_no}, sort_keys=True
-                    ),
-                    "intent": json.dumps(next_intent, sort_keys=True),
-                    "impact": json.dumps(impact, sort_keys=True),
-                    "actor": actor_key,
-                    "expires": expires_at,
-                },
-            )
-            return GraphChangePreview(token, graph_draft_id, current.revision, expires_at, impact)
 
     def preview_catalog_rebase(
         self,
@@ -1482,20 +1269,24 @@ class GraphDraftService:
             if current.revision != expected_revision or not preview_revision_matches:
                 raise GraphDraftRevisionConflict(current.revision)
             self._require_editable(current)
+            research_round = self._require_active_research_round(
+                connection,
+                graph_draft_id,
+                current.revision,
+                lock=True,
+            )
             preview_request = cast(dict[str, Any], preview["request_document"])
-            change_type = preview_request.get("change_type", "cascade_deselect")
+            change_type = preview_request.get("change_type")
+            if change_type != "rebase_catalog":
+                raise ChangePreviewExpired("Only Catalog rebase previews remain supported")
             revision_catalog_release_id = current.catalog_release_id
-            event_type = "confirm_cascade_deselect"
-            if change_type == "rebase_catalog":
-                target_release_id = self._catalog_release_id(connection)
-                if str(target_release_id) != preview_request.get("target_catalog_release_id"):
-                    raise ChangePreviewExpired(
-                        "Catalog changed after the rebase preview; create a new preview"
-                    )
-                revision_catalog_release_id = target_release_id
-                event_type = "confirm_rebase_catalog"
-            else:
-                self._require_current_catalog(connection, current)
+            target_release_id = self._catalog_release_id(connection)
+            if str(target_release_id) != preview_request.get("target_catalog_release_id"):
+                raise ChangePreviewExpired(
+                    "Catalog changed after the rebase preview; create a new preview"
+                )
+            revision_catalog_release_id = target_release_id
+            event_type = "confirm_rebase_catalog"
             next_intent = cast(dict[str, Any], preview["next_intent_document"])
             derived = self._derive(next_intent, current.asset_context)
             self._reject_explicit_hard_incompatibility(derived)
@@ -1510,6 +1301,7 @@ class GraphDraftService:
                 current.asset_context,
                 current.resolved_data_binding,
                 actor_key,
+                research_round_id=cast(uuid.UUID, research_round["research_round_id"]),
             )
             connection.execute(
                 text(
@@ -1611,6 +1403,12 @@ class GraphDraftService:
             if snapshot.revision != expected_revision:
                 raise GraphDraftRevisionConflict(snapshot.revision)
             self._require_editable(snapshot)
+            self._require_active_research_round(
+                connection,
+                graph_draft_id,
+                snapshot.revision,
+                lock=True,
+            )
             self._require_current_catalog(connection, snapshot)
 
             derived = self._derive(snapshot.intent, snapshot.asset_context)
@@ -1753,8 +1551,34 @@ class GraphDraftService:
                     },
                 )
             )
-        factor_selection = CompiledFeaturePackSelection.model_validate(
+        saved_factor_selection = CompiledFeaturePackSelection.model_validate(
             raw_factor_selection
+        )
+        defense_configuration = DefenseConfiguration.model_validate(
+            snapshot.intent["defense_configuration"]
+        )
+        p00_selected = defense_configuration.portfolio_defense_key.startswith(
+            "rsp_spy63_p00"
+        )
+        factor_selection = compile_feature_pack_request(
+            FeaturePackCompileRequest(
+                asset_type=saved_factor_selection.asset_type,
+                pack_keys=saved_factor_selection.selected_pack_keys,
+                explicit_definition_ids=(
+                    saved_factor_selection.explicit_definition_ids
+                ),
+                broadcast_context=(
+                    saved_factor_selection.context_broadcast_policy is not None
+                ),
+                defense_dependency_definition_ids=(
+                    ("context.RSP_SPY_REL_LOGRET_63",) if p00_selected else ()
+                ),
+                interaction_pairs=tuple(
+                    (item.asset_definition_id, item.context_definition_id)
+                    for item in saved_factor_selection.model_feature_schema.interactions
+                ),
+                interaction_source_mode=saved_factor_selection.interaction_source_mode,
+            )
         )
         signal_views = tuple(
             CompiledSignalView.model_validate(item)
@@ -1776,7 +1600,7 @@ class GraphDraftService:
                     ).items()
                 )
             ),
-            defense_keys=tuple(snapshot.intent["defense_keys"]),
+            defense_configuration=defense_configuration,
             factor_selection=factor_selection,
             signal_views=signal_views,
         )
@@ -1920,35 +1744,33 @@ class GraphDraftService:
         elif event_type == "clear_strategy_presets":
             intent["strategy_keys"] = []
             intent["strategy_parameter_preset_keys"] = {}
-        elif event_type in {"select_defense", "deselect_defense"}:
-            defense_key = str(event["defense_key"])
+        elif event_type == "set_defense_configuration":
+            configuration = DraftDefenseConfiguration.model_validate(
+                event.get("defense_configuration", {})
+            )
             available_defenses = {
                 str(item["variant_key"])
                 for item in current.derived_view.get("defenses", [])
             }
-            if defense_key not in available_defenses:
+            available_position_defenses = set(POSITION_DEFENSE_POLICIES)
+            if (
+                configuration.portfolio_defense_key is not None
+                and configuration.portfolio_defense_key not in available_defenses
+            ):
                 raise ValueError(
-                    "defense_unavailable: Defense is absent from the Draft's "
+                    "portfolio_defense_unavailable: Defense is absent from the Draft's "
                     "pinned Catalog Release"
                 )
-            selected_defenses = intent["defense_keys"]
-            if event_type == "select_defense":
-                intent["defense_keys"] = [defense_key]
-            elif event_type == "deselect_defense":
-                intent["defense_keys"] = (
-                    ["none"]
-                    if defense_key in selected_defenses
-                    else selected_defenses
+            if (
+                configuration.position_defense_key is not None
+                and configuration.position_defense_key
+                not in available_position_defenses
+            ):
+                raise ValueError(
+                    "position_defense_unavailable: Position Defense is absent from "
+                    "the authoritative server catalog"
                 )
-        elif event_type == "select_all_compatible_defenses":
-            compatible = sorted(
-                str(item["variant_key"])
-                for item in current.derived_view.get("defenses", [])
-                if item.get("compatible") is True and item.get("variant_key") != "none"
-            )
-            intent["defense_keys"] = compatible[:1] or ["none"]
-        elif event_type == "clear_defenses":
-            intent["defense_keys"] = ["none"]
+            intent["defense_configuration"] = configuration.model_dump(mode="json")
         elif event_type == "set_frequency":
             frequency = str(event["frequency"])
             if frequency not in {"weekly", "monthly"}:
@@ -1964,6 +1786,10 @@ class GraphDraftService:
                         "explicit_definition_ids", []
                     ),
                     "broadcast_context": event.get("broadcast_context", False),
+                    "interaction_pairs": event.get("interaction_pairs", []),
+                    "interaction_source_mode": event.get(
+                        "interaction_source_mode", "append"
+                    ),
                 }
             )
             if request.asset_type != asset_type:
@@ -2055,23 +1881,31 @@ class GraphDraftService:
         )
         return self._workspace.preview(
             WorkspacePreviewIntent(
-                (),
-                tuple(intent["aggregation_family_keys"]),
-                intent["frequency"],
-                tuple((key, tuple(values)) for key, values in sorted(preset_selections.items())),
-                tuple(intent["strategy_keys"]),
-                tuple(intent["defense_keys"]),
-                tuple(
+                explicit_features=(),
+                aggregation_family_keys=tuple(intent["aggregation_family_keys"]),
+                frequency=intent["frequency"],
+                defense_configuration=DraftDefenseConfiguration.model_validate(
+                    intent["defense_configuration"]
+                ),
+                aggregation_parameter_preset_keys=tuple(
+                    (key, tuple(values))
+                    for key, values in sorted(preset_selections.items())
+                ),
+                strategy_keys=tuple(intent["strategy_keys"]),
+                strategy_parameter_preset_keys=tuple(
                     (key, tuple(values))
                     for key, values in sorted(strategy_preset_selections.items())
                 ),
-                tuple((key, tuple(values)) for key, values in sorted(target_selections.items())),
-                tuple(
+                aggregation_target_keys=tuple(
+                    (key, tuple(values))
+                    for key, values in sorted(target_selections.items())
+                ),
+                aggregation_training_preset_keys=tuple(
                     (key, tuple(values))
                     for key, values in sorted(training_selections.items())
                 ),
                 v023_factor_count=(
-                    len(factor_selection.ordered_definition_ids)
+                    len(factor_selection.model_feature_schema.ordered_definition_ids)
                     if factor_selection is not None
                     else 0
                 ),
@@ -2101,13 +1935,56 @@ class GraphDraftService:
             "frequency": frequency,
             "strategy_keys": [],
             "strategy_parameter_preset_keys": {},
-            "defense_keys": [],
+            "defense_configuration": {
+                "portfolio_defense_key": None,
+                "position_defense_key": None,
+            },
         }
 
     @staticmethod
     def _require_editable(snapshot: GraphDraftSnapshot) -> None:
         if snapshot.status != "draft":
             raise GraphDraftLocked(snapshot.revision)
+
+    @staticmethod
+    def _require_active_research_round(
+        connection: Connection,
+        graph_draft_id: uuid.UUID,
+        revision: int,
+        *,
+        require_root: bool = False,
+        lock: bool = False,
+    ) -> RowMapping:
+        sql = (
+            "SELECT round.research_round_id,round.root_graph_draft_id,"
+            "round.ordinal,round.status,draft.cloned_from_graph_draft_id "
+            "FROM workspace.v022_graph_draft_revision_round binding "
+            "JOIN workspace.v022_research_round round "
+            "ON round.research_round_id=binding.research_round_id "
+            "JOIN workspace.v022_graph_draft draft "
+            "ON draft.graph_draft_id=binding.graph_draft_id "
+            "WHERE binding.graph_draft_id=:draft AND binding.revision=:revision"
+        )
+        if lock:
+            sql += " FOR UPDATE OF round"
+        row = (
+            connection.execute(
+                text(sql),
+                {"draft": graph_draft_id, "revision": revision},
+            )
+            .mappings()
+            .one_or_none()
+        )
+        if row is None:
+            raise GraphResearchRoundConflict("revision_round_binding_missing")
+        if row["status"] != "active":
+            raise GraphResearchRoundConflict("research_round_not_active")
+        if require_root and (
+            row["root_graph_draft_id"] != graph_draft_id
+            or row["cloned_from_graph_draft_id"] is not None
+        ):
+            raise GraphResearchRoundConflict("reset_requires_round_root")
+        return row
 
     @staticmethod
     def _require_owner(
@@ -2211,7 +2088,7 @@ class GraphDraftService:
         resolved_data_binding: dict[str, Any],
         actor_key: str,
         *,
-        research_round_id: uuid.UUID | None = None,
+        research_round_id: uuid.UUID,
     ) -> None:
         connection.execute(
             text(
@@ -2242,18 +2119,6 @@ class GraphDraftService:
                 "actor": actor_key,
             },
         )
-        if research_round_id is None:
-            research_round_id = connection.scalar(
-                text(
-                    "SELECT research_round_id "
-                    "FROM workspace.v022_graph_draft_revision_round "
-                    "WHERE graph_draft_id=:draft AND revision<:revision "
-                    "ORDER BY revision DESC LIMIT 1"
-                ),
-                {"draft": graph_draft_id, "revision": revision},
-            )
-        if research_round_id is None:
-            raise RuntimeError("Graph Draft revision has no Research Round")
         connection.execute(
             text(
                 "INSERT INTO workspace.v022_graph_draft_revision_round ("
@@ -2416,17 +2281,6 @@ class GraphDraftService:
         return command_result_id
 
     @staticmethod
-    def _occurrence(derived: dict[str, Any], feature_key: str, stage_no: int) -> dict[str, Any]:
-        for stage in derived["stages"]:
-            if stage["stage_no"] != stage_no:
-                continue
-            for family in stage["families"]:
-                for variant in family["variants"]:
-                    if variant["feature_key"] == feature_key:
-                        return cast(dict[str, Any], variant)
-        raise ValueError(f"Unknown Feature occurrence: {feature_key}@{stage_no}")
-
-    @staticmethod
     def _reject_explicit_hard_incompatibility(derived: dict[str, Any]) -> None:
         for stage in derived["stages"]:
             for family in stage["families"]:
@@ -2438,11 +2292,6 @@ class GraphDraftService:
                         )
 
     @staticmethod
-    def _explicit_labels(intent: dict[str, Any]) -> set[str]:
-        del intent
-        return set()
-
-    @staticmethod
     def _present_labels(derived: dict[str, Any]) -> set[str]:
         labels: set[str] = set()
         for stage in derived["stages"]:
@@ -2451,58 +2300,6 @@ class GraphDraftService:
                     if variant["is_present"]:
                         labels.add(f"{variant['feature_key']}@{variant['stage_no']}")
         return labels
-
-
-def _family_matches_search(family: dict[str, Any], query: str) -> bool:
-    if not query:
-        return True
-    values = [family["family_key"], family["name"]]
-    for variant in family["variants"]:
-        values.extend(
-            (
-                variant["feature_key"],
-                variant["name"],
-                variant.get("research_hypothesis", ""),
-                variant.get("payload_contract_key", ""),
-            )
-        )
-    return any(query in str(value).casefold() for value in values)
-
-
-_STAGE_PRESENTATION_FIELDS = frozenset(
-    {
-        "formula_identity",
-        "semantic_role",
-        "unit",
-        "input_feature_keys",
-        "output_semantics",
-    }
-)
-
-
-def _has_stage_presentation_contract(derived_view: dict[str, Any]) -> bool:
-    stages = derived_view.get("stages")
-    if not isinstance(stages, list) or len(stages) != 4:
-        return False
-    for stage in stages:
-        if not isinstance(stage, dict):
-            return False
-        families = stage.get("families")
-        if not isinstance(families, list):
-            return False
-        for family in families:
-            if not isinstance(family, dict):
-                return False
-            variants = family.get("variants")
-            if not isinstance(variants, list):
-                return False
-            if any(
-                not isinstance(variant, dict)
-                or not _STAGE_PRESENTATION_FIELDS.issubset(variant)
-                for variant in variants
-            ):
-                return False
-    return True
 
 
 def _with_legacy_aggregation_presentation(
@@ -2537,52 +2334,6 @@ def _with_legacy_aggregation_presentation(
             preset.setdefault("selectable", True)
             preset.setdefault("reason_codes", [])
     return enriched
-
-
-def _family_matches_selection(family: dict[str, Any], selection_filter: str) -> bool:
-    if selection_filter == "all":
-        return True
-    if selection_filter == "selected":
-        return int(family["explicit_count"]) > 0
-    if selection_filter == "locked":
-        return int(family["required_count"]) > 0
-    raise ValueError(f"Unknown Family selection filter: {selection_filter}")
-
-
-def _family_matches_availability(family: dict[str, Any], availability_filter: str) -> bool:
-    if availability_filter == "all":
-        return True
-    if availability_filter not in {
-        "ready",
-        "requires_ancestors",
-        "hard_incompatible",
-    }:
-        raise ValueError(f"Unknown Family availability filter: {availability_filter}")
-    return any(variant["availability"] == availability_filter for variant in family["variants"])
-
-
-def _encode_family_cursor(view_token: str, query_fingerprint: str, offset: int) -> str:
-    payload = json.dumps(
-        {
-            "view_token": view_token,
-            "query_fingerprint": query_fingerprint,
-            "offset": offset,
-        },
-        sort_keys=True,
-        separators=(",", ":"),
-    ).encode("utf-8")
-    return base64.urlsafe_b64encode(payload).decode("ascii").rstrip("=")
-
-
-def _decode_family_cursor(cursor: str) -> dict[str, Any]:
-    try:
-        padding = "=" * (-len(cursor) % 4)
-        value = json.loads(base64.urlsafe_b64decode(cursor + padding))
-    except (binascii.Error, UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise ValueError("Invalid Family page cursor") from exc
-    if not isinstance(value, dict):
-        raise ValueError("Invalid Family page cursor")
-    return cast(dict[str, Any], value)
 
 
 def _v023_asset_type(asset_context: dict[str, Any]) -> Literal["stock", "etf"]:

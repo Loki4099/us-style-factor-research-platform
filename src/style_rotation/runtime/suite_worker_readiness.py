@@ -10,8 +10,9 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Literal, cast
 
-WorkerRuntimeState = Literal["ready", "working", "stopped", "error"]
+WorkerRuntimeState = Literal["ready", "working", "stopped", "disabled", "error"]
 _MAX_ERROR_SUMMARY_LENGTH = 1000
+PRODUCT_RUNTIME_CONTRACT_VERSION = "v0.23.product-runtime.v1"
 
 
 def _safe_error_summary(value: str | None) -> str | None:
@@ -42,12 +43,17 @@ def default_product_heartbeat_path() -> Path:
 @dataclass(frozen=True, slots=True)
 class SuiteWorkerReadiness:
     ready: bool
-    state: Literal["ready", "working", "stopped", "stale", "unavailable", "error"]
+    state: Literal[
+        "ready", "working", "stopped", "disabled", "stale", "unavailable", "error"
+    ]
     worker_key: str | None
     process_id: int | None
     heartbeat_at: datetime | None
     max_age_seconds: int
     error_summary: str | None = None
+    source_fingerprint: str | None = None
+    alembic_head: str | None = None
+    runtime_contract_version: str | None = None
 
     def to_dict(self) -> dict[str, object]:
         return {
@@ -60,14 +66,27 @@ class SuiteWorkerReadiness:
             ),
             "max_age_seconds": self.max_age_seconds,
             "error_summary": self.error_summary,
+            "source_fingerprint": self.source_fingerprint,
+            "alembic_head": self.alembic_head,
+            "runtime_contract_version": self.runtime_contract_version,
         }
 
 
 class LocalSuiteWorkerHeartbeat:
     """Atomic local heartbeat shared by the API and detached Suite worker."""
 
-    def __init__(self, path: Path | None = None) -> None:
+    def __init__(
+        self,
+        path: Path | None = None,
+        *,
+        expected_source_fingerprint: str | None = None,
+        expected_alembic_head: str | None = None,
+        expected_runtime_contract_version: str | None = None,
+    ) -> None:
         self.path = (path or default_heartbeat_path()).resolve()
+        self._expected_source_fingerprint = expected_source_fingerprint
+        self._expected_alembic_head = expected_alembic_head
+        self._expected_runtime_contract_version = expected_runtime_contract_version
 
     def write(
         self,
@@ -88,6 +107,9 @@ class LocalSuiteWorkerHeartbeat:
             "error_summary": (
                 _safe_error_summary(error_summary) if state == "error" else None
             ),
+            "source_fingerprint": self._expected_source_fingerprint,
+            "alembic_head": self._expected_alembic_head,
+            "runtime_contract_version": self._expected_runtime_contract_version,
         }
         temporary = self.path.with_name(
             f".{self.path.name}.tmp-{os.getpid()}-{uuid.uuid4().hex}"
@@ -126,6 +148,9 @@ class LocalSuiteWorkerHeartbeat:
             process_id = document.get("process_id")
             raw_state = document.get("state")
             raw_error_summary = document.get("error_summary")
+            source_fingerprint = document.get("source_fingerprint")
+            alembic_head = document.get("alembic_head")
+            runtime_contract_version = document.get("runtime_contract_version")
             heartbeat_at = datetime.fromisoformat(str(document["heartbeat_at"]))
             if heartbeat_at.tzinfo is None:
                 raise ValueError("Suite worker heartbeat must be timezone-aware")
@@ -133,13 +158,25 @@ class LocalSuiteWorkerHeartbeat:
                 raise ValueError("Suite worker heartbeat worker key is invalid")
             if isinstance(process_id, bool) or not isinstance(process_id, int):
                 raise ValueError("Suite worker heartbeat process id is invalid")
-            if raw_state not in {"ready", "working", "stopped", "error"}:
+            if raw_state not in {"ready", "working", "stopped", "disabled", "error"}:
                 raise ValueError("Suite worker heartbeat state is invalid")
             if raw_error_summary is not None and not isinstance(raw_error_summary, str):
                 raise ValueError("Suite worker heartbeat error summary is invalid")
+            expected_identity = (
+                ("source_fingerprint", self._expected_source_fingerprint, source_fingerprint),
+                ("alembic_head", self._expected_alembic_head, alembic_head),
+                (
+                    "runtime_contract_version",
+                    self._expected_runtime_contract_version,
+                    runtime_contract_version,
+                ),
+            )
+            for label, expected, observed in expected_identity:
+                if expected is not None and observed != expected:
+                    raise ValueError(f"Suite worker heartbeat {label} differs")
             state = cast(WorkerRuntimeState, raw_state)
             error_summary = _safe_error_summary(raw_error_summary)
-            if state in {"stopped", "error"}:
+            if state in {"stopped", "disabled", "error"}:
                 return SuiteWorkerReadiness(
                     False,
                     state,
@@ -148,6 +185,9 @@ class LocalSuiteWorkerHeartbeat:
                     heartbeat_at,
                     max_age_seconds,
                     error_summary if state == "error" else None,
+                    source_fingerprint if isinstance(source_fingerprint, str) else None,
+                    alembic_head if isinstance(alembic_head, str) else None,
+                    runtime_contract_version if isinstance(runtime_contract_version, str) else None,
                 )
             age = datetime.now(UTC) - heartbeat_at.astimezone(UTC)
             if age > timedelta(seconds=max_age_seconds):
@@ -158,6 +198,10 @@ class LocalSuiteWorkerHeartbeat:
                     process_id,
                     heartbeat_at,
                     max_age_seconds,
+                    None,
+                    source_fingerprint if isinstance(source_fingerprint, str) else None,
+                    alembic_head if isinstance(alembic_head, str) else None,
+                    runtime_contract_version if isinstance(runtime_contract_version, str) else None,
                 )
             return SuiteWorkerReadiness(
                 state in {"ready", "working"},
@@ -167,6 +211,9 @@ class LocalSuiteWorkerHeartbeat:
                 heartbeat_at,
                 max_age_seconds,
                 None,
+                source_fingerprint if isinstance(source_fingerprint, str) else None,
+                alembic_head if isinstance(alembic_head, str) else None,
+                runtime_contract_version if isinstance(runtime_contract_version, str) else None,
             )
         except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError):
             return SuiteWorkerReadiness(

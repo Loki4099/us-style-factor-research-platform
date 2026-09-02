@@ -22,6 +22,9 @@ def _replace(source: str, target: str) -> None:
           SELECT pg_get_functiondef(
                    'product.validate_v022_product_input_snapshot()'::regprocedure
                  ) INTO definition;
+          IF position($target${target}$target$ IN definition)>0 THEN
+            RETURN;
+          END IF;
           IF position($source${source}$source$ IN definition)=0 THEN
             RAISE EXCEPTION 'Expected Product Input activation column is absent';
           END IF;

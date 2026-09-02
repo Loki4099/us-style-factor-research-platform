@@ -48,11 +48,7 @@ export function AppRoutes() {
         <Route element={lazyRoute(<GraphWorkspaceRoute />)}>
           <Route path="research-context" element={lazyRoute(<GraphWorkspaceViewRoute view="context" />)} />
           <Route path="factors" element={lazyRoute(<FactorWorkbenchPage />)} />
-          <Route path="processing" element={<RedirectWithSearch pathname="/factors" />} />
           <Route path="signals" element={<RedirectWithSearch pathname="/aggregation" />} />
-          <Route path="processing-1" element={<RedirectWithSearch pathname="/factors" />} />
-          <Route path="processing-2" element={<RedirectWithSearch pathname="/factors" />} />
-          <Route path="processing-3" element={<RedirectWithSearch pathname="/factors" />} />
           <Route path="aggregation" element={lazyRoute(<GraphWorkspaceViewRoute view="aggregation" />)} />
           <Route path="strategy-configuration" element={lazyRoute(<GraphWorkspaceViewRoute view="strategy" />)} />
           <Route path="experiment-launch" element={lazyRoute(<GraphWorkspaceViewRoute view="launch" />)} />

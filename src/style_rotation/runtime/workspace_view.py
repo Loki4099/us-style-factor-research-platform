@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
@@ -9,6 +9,11 @@ from style_rotation.catalog.runtime import LoadedCatalogRelease, load_catalog_re
 from style_rotation.config.current_release import current_release_manifest
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.runtime.admission import StructuralEstimate, structural_admission
+from style_rotation.runtime.defense_configuration import (
+    POSITION_DEFENSE_POLICIES,
+    DraftDefenseConfiguration,
+    position_defense_policy,
+)
 from style_rotation.runtime.graph import (
     strategy_asset_context_reason_codes,
     strategy_required_instrument_types,
@@ -35,7 +40,6 @@ class WorkspacePreviewIntent:
     frequency: Literal["weekly", "monthly"]
     aggregation_parameter_preset_keys: tuple[tuple[str, tuple[str, ...]], ...] = ()
     strategy_keys: tuple[str, ...] = ("cross_section_rank_top_k_parity",)
-    defense_keys: tuple[str, ...] = ("none",)
     strategy_parameter_preset_keys: tuple[tuple[str, tuple[str, ...]], ...] = ()
     aggregation_target_keys: tuple[tuple[str, tuple[str, ...]], ...] = ()
     aggregation_training_preset_keys: tuple[tuple[str, tuple[str, ...]], ...] = ()
@@ -43,6 +47,12 @@ class WorkspacePreviewIntent:
     v023_signal_count: int = 0
     v023_selection_fingerprint: str | None = None
     v023_signal_fingerprints: tuple[str, ...] = ()
+    defense_configuration: DraftDefenseConfiguration = field(
+        default_factory=lambda: DraftDefenseConfiguration(
+            portfolio_defense_key="none",
+            position_defense_key="NONE",
+        )
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -434,7 +444,7 @@ class GraphWorkspacePreviewService:
         # here or every new defense would require another hidden allow-list.
         self._defenses = defenses
         self._strategy_keys = set(self._strategies)
-        self._defense_keys = {"none", *self._defenses}
+        self._portfolio_defense_keys = {"none", *self._defenses}
 
     @classmethod
     def from_manifest(cls, manifest: Path) -> GraphWorkspacePreviewService:
@@ -498,9 +508,16 @@ class GraphWorkspacePreviewService:
         aggregation_keys = [str(key) for key in intent.get("aggregation_family_keys", [])]
         retained_aggregations = [key for key in aggregation_keys if key in self._aggregations]
         strategy_keys = [str(key) for key in intent.get("strategy_keys", [])]
-        defense_keys = [str(key) for key in intent.get("defense_keys", [])]
+        defense_configuration = DraftDefenseConfiguration.model_validate(
+            intent.get("defense_configuration", {})
+        )
         retained_strategies = [key for key in strategy_keys if key in self._strategy_keys]
-        retained_defenses = [key for key in defense_keys if key in self._defense_keys]
+        portfolio_defense_key = defense_configuration.portfolio_defense_key
+        retained_portfolio_defense_key = (
+            portfolio_defense_key
+            if portfolio_defense_key in self._portfolio_defense_keys
+            else None
+        )
         preset_selections = {
             str(family_key): [
                 str(preset)
@@ -543,7 +560,10 @@ class GraphWorkspacePreviewService:
             {
                 "aggregation_family_keys": retained_aggregations,
                 "strategy_keys": retained_strategies,
-                "defense_keys": retained_defenses,
+                "defense_configuration": {
+                    "portfolio_defense_key": retained_portfolio_defense_key,
+                    "position_defense_key": defense_configuration.position_defense_key,
+                },
             }
         )
         if not current_factor_contract:
@@ -570,7 +590,12 @@ class GraphWorkspacePreviewService:
                 for preset_key in preset_keys
                 if str(preset_key) not in set(strategy_preset_selections.get(str(strategy_key), ()))
             ),
-            "removed_defenses": sorted(set(defense_keys) - set(retained_defenses)),
+            "removed_defenses": (
+                [portfolio_defense_key]
+                if portfolio_defense_key is not None
+                and retained_portfolio_defense_key is None
+                else []
+            ),
         }
 
     def preview(
@@ -593,14 +618,21 @@ class GraphWorkspacePreviewService:
             raise ValueError("Duplicate Aggregation Family")
         if len(set(intent.strategy_keys)) != len(intent.strategy_keys):
             raise ValueError("Duplicate Strategy")
-        if len(set(intent.defense_keys)) != len(intent.defense_keys):
-            raise ValueError("Duplicate Defense")
         unknown_strategies = set(intent.strategy_keys) - self._strategy_keys
-        unknown_defenses = set(intent.defense_keys) - self._defense_keys
         if unknown_strategies:
             raise ValueError(f"Unknown Strategy: {sorted(unknown_strategies)[0]}")
-        if unknown_defenses:
-            raise ValueError(f"Unknown Defense: {sorted(unknown_defenses)[0]}")
+        portfolio_defense_key = intent.defense_configuration.portfolio_defense_key
+        position_defense_key = intent.defense_configuration.position_defense_key
+        if (
+            portfolio_defense_key is not None
+            and portfolio_defense_key not in self._portfolio_defense_keys
+        ):
+            raise ValueError(f"Unknown Portfolio Defense: {portfolio_defense_key}")
+        if (
+            position_defense_key is not None
+            and position_defense_key not in POSITION_DEFENSE_POLICIES
+        ):
+            raise ValueError(f"Unknown Position Defense: {position_defense_key}")
         preset_selections = dict(intent.aggregation_parameter_preset_keys)
         target_selections = dict(intent.aggregation_target_keys)
         training_selections = dict(intent.aggregation_training_preset_keys)
@@ -719,12 +751,28 @@ class GraphWorkspacePreviewService:
                     "reason_codes": ["strategy_required"],
                 }
             )
-        if not intent.defense_keys:
+        if portfolio_defense_key is None:
             blockers.append(
                 {
                     "layer": "defense",
-                    "object_key": "defense_variant",
-                    "reason_codes": ["defense_selection_required"],
+                    "object_key": "portfolio_defense",
+                    "reason_codes": ["portfolio_defense_required"],
+                }
+            )
+        if position_defense_key is None:
+            blockers.append(
+                {
+                    "layer": "position_defense",
+                    "object_key": "position_defense",
+                    "reason_codes": ["position_defense_required"],
+                }
+            )
+        elif position_defense_policy(position_defense_key).runtime_status != "executable":
+            blockers.append(
+                {
+                    "layer": "position_defense",
+                    "object_key": position_defense_key,
+                    "reason_codes": ["position_exit_runtime_unavailable"],
                 }
             )
         strategy_configuration_count = 0
@@ -773,11 +821,10 @@ class GraphWorkspacePreviewService:
             strategy_configuration_count += (
                 len(selected_strategy_presets) if selected_strategy_presets else 1
             )
-        for defense_key in intent.defense_keys:
-            if defense_key == "none":
-                continue
+        if portfolio_defense_key not in {None, "none"}:
+            assert portfolio_defense_key is not None
             defense_reasons = self._defense_reason_codes(
-                self._defenses[defense_key],
+                self._defenses[portfolio_defense_key],
                 intent.frequency,
                 asset_context,
             )
@@ -785,12 +832,14 @@ class GraphWorkspacePreviewService:
                 blockers.append(
                     {
                         "layer": "defense",
-                        "object_key": defense_key,
+                        "object_key": portfolio_defense_key,
                         "reason_codes": defense_reasons,
                     }
                 )
         strategy_branches = (
-            aggregation_instances * strategy_configuration_count * len(intent.defense_keys)
+            aggregation_instances * strategy_configuration_count
+            if portfolio_defense_key is not None and position_defense_key is not None
+            else 0
         )
         projection_count = sum(stage > self._features[key].origin_stage for key, stage in present)
         active_nodes = {
@@ -811,7 +860,7 @@ class GraphWorkspacePreviewService:
                 aggregation_candidates=len(intent.aggregation_family_keys),
                 aggregation_instances=aggregation_instances,
                 strategy_candidates=len(intent.strategy_keys),
-                defense_candidates=len(intent.defense_keys),
+                defense_candidates=1 if portfolio_defense_key is not None else 0,
                 strategy_branches=strategy_branches,
                 backtest_cells=aggregation_instances + strategy_branches * 6,
                 work_items=aggregation_instances + strategy_branches * 6,
@@ -859,7 +908,7 @@ class GraphWorkspacePreviewService:
             "strategy_parameter_preset_keys": {
                 key: list(values) for key, values in intent.strategy_parameter_preset_keys
             },
-            "defense_keys": list(intent.defense_keys),
+            "defense_configuration": intent.defense_configuration.model_dump(mode="json"),
             "frequency": intent.frequency,
             **(
                 {
@@ -1055,6 +1104,7 @@ class GraphWorkspacePreviewService:
                 )
             ],
             "defenses": self._defense_options(intent, asset_context),
+            "position_defenses": self._position_defense_options(intent),
             "stages": stages,
             "blockers": blockers,
             "warnings": [],
@@ -1190,7 +1240,9 @@ class GraphWorkspacePreviewService:
                 "research_status": None,
                 "timing_policy": None,
                 "allocation_policy": None,
-                "selected": "none" in intent.defense_keys,
+                "selected": (
+                    intent.defense_configuration.portfolio_defense_key == "none"
+                ),
                 "compatible": True,
                 "reason_codes": [],
             }
@@ -1213,7 +1265,10 @@ class GraphWorkspacePreviewService:
                     "research_status": item.research_status,
                     "timing_policy": self._defense_timing_document(item),
                     "allocation_policy": self._defense_allocation_document(item),
-                    "selected": item.variant_key in intent.defense_keys,
+                    "selected": (
+                        intent.defense_configuration.portfolio_defense_key
+                        == item.variant_key
+                    ),
                     "compatible": not reasons,
                     "reason_codes": reasons,
                 }
@@ -1226,6 +1281,34 @@ class GraphWorkspacePreviewService:
                 str(value["variant_key"]),
             ),
         )
+
+    @staticmethod
+    def _position_defense_options(
+        intent: WorkspacePreviewIntent,
+    ) -> list[dict[str, Any]]:
+        selected_key = intent.defense_configuration.position_defense_key
+        return [
+            {
+                "variant_key": policy.variant_key,
+                "name": policy.name,
+                "description": policy.description,
+                "version_number": policy.version_number,
+                "version_id": policy.version_id,
+                "artifact_fingerprint": policy.artifact_fingerprint,
+                "rule": policy.rule,
+                "data_requirements": list(policy.data_requirements),
+                "supported_frequencies": list(policy.supported_frequencies),
+                "runtime_status": policy.runtime_status,
+                "selected": selected_key == policy.variant_key,
+                "selectable": True,
+                "reason_codes": (
+                    []
+                    if policy.runtime_status == "executable"
+                    else ["position_exit_runtime_unavailable"]
+                ),
+            }
+            for policy in POSITION_DEFENSE_POLICIES.values()
+        ]
 
     def _stage_view(
         self,

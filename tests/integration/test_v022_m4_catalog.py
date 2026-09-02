@@ -10,6 +10,7 @@ from style_rotation.catalog.publication import CatalogPublicationContext, publis
 from style_rotation.persistence.database import reset_database
 from style_rotation.persistence.session import create_postgres_engine
 from style_rotation.runtime.compiler_service import GraphCompilerService
+from style_rotation.runtime.defense_configuration import DefenseConfiguration
 from style_rotation.runtime.graph import AggregationSelection, DraftIntent
 from style_rotation.runtime.migration import load_migration_registry
 
@@ -52,7 +53,10 @@ def test_m4_catalog_publishes_and_compiles_every_legacy_signal_to_stage_three() 
             ),
         ),
         strategy_keys=("cross_section_rank_top_k_parity",),
-        defense_keys=("none",),
+        defense_configuration=DefenseConfiguration(
+            portfolio_defense_key="none",
+            position_defense_key="NONE",
+        ),
     )
     compiler = GraphCompilerService(engine, compiler_version="v022-compiler-m4-v1")
     draft = compiler.create_draft(

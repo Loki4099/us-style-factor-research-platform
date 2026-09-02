@@ -131,9 +131,7 @@ class OrdinaryLeastSquaresAdapter:
         solved_coefficients, _residuals, rank, singular_values = np.linalg.lstsq(
             design, target, rcond=None
         )
-        coefficients: npt.NDArray[np.float64] = np.asarray(
-            solved_coefficients, dtype=np.float64
-        )
+        coefficients: npt.NDArray[np.float64] = np.asarray(solved_coefficients, dtype=np.float64)
         return _fitted_model(
             self,
             feature_schema,
@@ -152,6 +150,39 @@ class OrdinaryLeastSquaresAdapter:
         rows: Sequence[TrainingMatrixRow],
     ) -> tuple[Decimal, ...]:
         return _predict_linear(self, model, rows)
+
+    def fit_dense(
+        self,
+        features: npt.NDArray[np.float64],
+        target: npt.NDArray[np.float64],
+        *,
+        feature_schema: FeatureSchema,
+        seed: int,
+        hyperparameters: Mapping[str, object],
+    ) -> FittedRegressionModel:
+        if hyperparameters:
+            raise TrainableAggregationError("OLS does not accept hyperparameters")
+        features, target = _validate_dense_training_data(features, target, feature_schema)
+        design = np.column_stack((np.ones(len(features), dtype=np.float64), features))
+        solved, _residuals, rank, singular_values = np.linalg.lstsq(design, target, rcond=None)
+        return _fitted_model(
+            self,
+            feature_schema,
+            np.asarray(solved, dtype=np.float64),
+            seed=seed,
+            hyperparameters={},
+            fit_diagnostics={
+                "design_rank": int(rank),
+                "singular_values": [_float_hex(value) for value in singular_values],
+            },
+        )
+
+    def predict_dense(
+        self,
+        model: FittedRegressionModel,
+        features: npt.NDArray[np.float64],
+    ) -> tuple[Decimal, ...]:
+        return _predict_linear_dense(self, model, features)
 
 
 class RidgeRegressionAdapter:
@@ -196,6 +227,209 @@ class RidgeRegressionAdapter:
         rows: Sequence[TrainingMatrixRow],
     ) -> tuple[Decimal, ...]:
         return _predict_linear(self, model, rows)
+
+    def fit_dense(
+        self,
+        features: npt.NDArray[np.float64],
+        target: npt.NDArray[np.float64],
+        *,
+        feature_schema: FeatureSchema,
+        seed: int,
+        hyperparameters: Mapping[str, object],
+    ) -> FittedRegressionModel:
+        alpha = _ridge_alpha(hyperparameters)
+        features, target = _validate_dense_training_data(features, target, feature_schema)
+        design = np.column_stack((np.ones(len(features), dtype=np.float64), features))
+        penalty = np.eye(design.shape[1], dtype=np.float64)
+        penalty[0, 0] = 0.0
+        coefficients = np.asarray(
+            np.linalg.solve(design.T @ design + alpha * penalty, design.T @ target),
+            dtype=np.float64,
+        )
+        return _fitted_model(
+            self,
+            feature_schema,
+            coefficients,
+            seed=seed,
+            hyperparameters={"alpha": _float_hex(alpha)},
+            fit_diagnostics={"solver": "closed_form_solve", "intercept_penalized": False},
+        )
+
+    def predict_dense(
+        self,
+        model: FittedRegressionModel,
+        features: npt.NDArray[np.float64],
+    ) -> tuple[Decimal, ...]:
+        return _predict_linear_dense(self, model, features)
+
+
+class StandardizedOrdinaryLeastSquaresAdapter:
+    adapter_key = "ols_cross_sectional_regression"
+    adapter_version = "numpy_closed_form_standardized_v2"
+
+    def fit(
+        self,
+        rows: Sequence[TrainingMatrixRow],
+        *,
+        feature_schema: FeatureSchema,
+        seed: int,
+        hyperparameters: Mapping[str, object],
+    ) -> FittedRegressionModel:
+        if hyperparameters:
+            raise TrainableAggregationError("OLS does not accept hyperparameters")
+        features, target, means, scales, constants = _standardized_training_data(
+            rows, feature_schema
+        )
+        design = np.column_stack((np.ones(len(features), dtype=np.float64), features))
+        solved, _residuals, rank, singular_values = np.linalg.lstsq(design, target, rcond=None)
+        return _fitted_standardized_model(
+            self,
+            feature_schema,
+            np.asarray(solved, dtype=np.float64),
+            means=means,
+            scales=scales,
+            constants=constants,
+            seed=seed,
+            hyperparameters={},
+            fit_diagnostics={
+                "design_rank": int(rank),
+                "singular_values": [_float_hex(value) for value in singular_values],
+            },
+        )
+
+    def predict(
+        self,
+        model: FittedRegressionModel,
+        rows: Sequence[TrainingMatrixRow],
+    ) -> tuple[Decimal, ...]:
+        return _predict_standardized_linear(self, model, rows)
+
+    def fit_dense(
+        self,
+        features: npt.NDArray[np.float64],
+        target: npt.NDArray[np.float64],
+        *,
+        feature_schema: FeatureSchema,
+        seed: int,
+        hyperparameters: Mapping[str, object],
+    ) -> FittedRegressionModel:
+        if hyperparameters:
+            raise TrainableAggregationError("OLS does not accept hyperparameters")
+        standardized, target, means, scales, constants = _standardized_dense_training_data(
+            features, target, feature_schema
+        )
+        design = np.column_stack((np.ones(len(standardized), dtype=np.float64), standardized))
+        solved, _residuals, rank, singular_values = np.linalg.lstsq(design, target, rcond=None)
+        return _fitted_standardized_model(
+            self,
+            feature_schema,
+            np.asarray(solved, dtype=np.float64),
+            means=means,
+            scales=scales,
+            constants=constants,
+            seed=seed,
+            hyperparameters={},
+            fit_diagnostics={
+                "design_rank": int(rank),
+                "singular_values": [_float_hex(value) for value in singular_values],
+            },
+        )
+
+    def predict_dense(
+        self,
+        model: FittedRegressionModel,
+        features: npt.NDArray[np.float64],
+    ) -> tuple[Decimal, ...]:
+        return _predict_standardized_linear_dense(self, model, features)
+
+
+class StandardizedRidgeRegressionAdapter:
+    adapter_key = "ridge_cross_sectional_regression"
+    adapter_version = "numpy_closed_form_standardized_v2"
+
+    def fit(
+        self,
+        rows: Sequence[TrainingMatrixRow],
+        *,
+        feature_schema: FeatureSchema,
+        seed: int,
+        hyperparameters: Mapping[str, object],
+    ) -> FittedRegressionModel:
+        if set(hyperparameters) != {"alpha"}:
+            raise TrainableAggregationError("Ridge requires exactly one alpha hyperparameter")
+        alpha_value = hyperparameters["alpha"]
+        if isinstance(alpha_value, bool) or not isinstance(alpha_value, int | float | Decimal):
+            raise TrainableAggregationError("Ridge alpha must be numeric")
+        alpha = float(alpha_value)
+        if not isfinite(alpha) or alpha <= 0:
+            raise TrainableAggregationError("Ridge alpha must be finite and positive")
+        features, target, means, scales, constants = _standardized_training_data(
+            rows, feature_schema
+        )
+        design = np.column_stack((np.ones(len(features), dtype=np.float64), features))
+        penalty = np.eye(design.shape[1], dtype=np.float64)
+        penalty[0, 0] = 0.0
+        coefficients = np.asarray(
+            np.linalg.solve(design.T @ design + alpha * penalty, design.T @ target),
+            dtype=np.float64,
+        )
+        return _fitted_standardized_model(
+            self,
+            feature_schema,
+            coefficients,
+            means=means,
+            scales=scales,
+            constants=constants,
+            seed=seed,
+            hyperparameters={"alpha": _float_hex(alpha)},
+            fit_diagnostics={"solver": "closed_form_solve", "intercept_penalized": False},
+        )
+
+    def predict(
+        self,
+        model: FittedRegressionModel,
+        rows: Sequence[TrainingMatrixRow],
+    ) -> tuple[Decimal, ...]:
+        return _predict_standardized_linear(self, model, rows)
+
+    def fit_dense(
+        self,
+        features: npt.NDArray[np.float64],
+        target: npt.NDArray[np.float64],
+        *,
+        feature_schema: FeatureSchema,
+        seed: int,
+        hyperparameters: Mapping[str, object],
+    ) -> FittedRegressionModel:
+        alpha = _ridge_alpha(hyperparameters)
+        standardized, target, means, scales, constants = _standardized_dense_training_data(
+            features, target, feature_schema
+        )
+        design = np.column_stack((np.ones(len(standardized), dtype=np.float64), standardized))
+        penalty = np.eye(design.shape[1], dtype=np.float64)
+        penalty[0, 0] = 0.0
+        coefficients = np.asarray(
+            np.linalg.solve(design.T @ design + alpha * penalty, design.T @ target),
+            dtype=np.float64,
+        )
+        return _fitted_standardized_model(
+            self,
+            feature_schema,
+            coefficients,
+            means=means,
+            scales=scales,
+            constants=constants,
+            seed=seed,
+            hyperparameters={"alpha": _float_hex(alpha)},
+            fit_diagnostics={"solver": "closed_form_solve", "intercept_penalized": False},
+        )
+
+    def predict_dense(
+        self,
+        model: FittedRegressionModel,
+        features: npt.NDArray[np.float64],
+    ) -> tuple[Decimal, ...]:
+        return _predict_standardized_linear_dense(self, model, features)
 
 
 def run_strict_oof_predictions(
@@ -545,6 +779,62 @@ def _rows_from_ranges(
     return tuple(result)
 
 
+def _ridge_alpha(hyperparameters: Mapping[str, object]) -> float:
+    if set(hyperparameters) != {"alpha"}:
+        raise TrainableAggregationError("Ridge requires exactly one alpha hyperparameter")
+    value = hyperparameters["alpha"]
+    if isinstance(value, bool) or not isinstance(value, int | float | Decimal):
+        raise TrainableAggregationError("Ridge alpha must be numeric")
+    alpha = float(value)
+    if not isfinite(alpha) or alpha <= 0:
+        raise TrainableAggregationError("Ridge alpha must be finite and positive")
+    return alpha
+
+
+def _validate_dense_training_data(
+    features: npt.NDArray[np.float64],
+    target: npt.NDArray[np.float64],
+    feature_schema: FeatureSchema,
+) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
+    dense_features = np.asarray(features, dtype=np.float64)
+    dense_target = np.asarray(target, dtype=np.float64)
+    if (
+        dense_features.ndim != 2
+        or dense_features.shape[1] != len(feature_schema.ordered_feature_keys)
+        or dense_target.ndim != 1
+        or len(dense_features) != len(dense_target)
+        or not len(dense_features)
+    ):
+        raise TrainableAggregationError("Dense regression input shape is invalid")
+    if not np.isfinite(dense_features).all() or not np.isfinite(dense_target).all():
+        raise TrainableAggregationError("Regression inputs must be finite")
+    return dense_features, dense_target
+
+
+def _standardized_dense_training_data(
+    features: npt.NDArray[np.float64],
+    target: npt.NDArray[np.float64],
+    feature_schema: FeatureSchema,
+) -> tuple[
+    npt.NDArray[np.float64],
+    npt.NDArray[np.float64],
+    npt.NDArray[np.float64],
+    npt.NDArray[np.float64],
+    npt.NDArray[np.bool_],
+]:
+    raw, dense_target = _validate_dense_training_data(features, target, feature_schema)
+    means = np.mean(raw, axis=0, dtype=np.float64)
+    raw_scales = np.std(raw, axis=0, ddof=0, dtype=np.float64)
+    constants = raw_scales == 0.0
+    scales = raw_scales.copy()
+    scales[constants] = 1.0
+    standardized = (raw - means) / scales
+    standardized[:, constants] = 0.0
+    if not np.isfinite(standardized).all():
+        raise TrainableAggregationError("Standardized regression inputs must be finite")
+    return standardized, dense_target, means, scales, constants
+
+
 def _design_and_target(
     rows: Sequence[TrainingMatrixRow], feature_schema: FeatureSchema
 ) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
@@ -600,20 +890,125 @@ def _fitted_model(
     )
 
 
+def _standardized_training_data(
+    rows: Sequence[TrainingMatrixRow], feature_schema: FeatureSchema
+) -> tuple[
+    npt.NDArray[np.float64],
+    npt.NDArray[np.float64],
+    npt.NDArray[np.float64],
+    npt.NDArray[np.float64],
+    npt.NDArray[np.bool_],
+]:
+    design, target = _design_and_target(rows, feature_schema)
+    raw = design[:, 1:]
+    means = np.mean(raw, axis=0, dtype=np.float64)
+    raw_scales = np.std(raw, axis=0, ddof=0, dtype=np.float64)
+    constants = raw_scales == 0.0
+    scales = raw_scales.copy()
+    scales[constants] = 1.0
+    standardized = (raw - means) / scales
+    standardized[:, constants] = 0.0
+    if not np.isfinite(standardized).all():
+        raise TrainableAggregationError("Standardized regression inputs must be finite")
+    return standardized, target, means, scales, constants
+
+
+def _fitted_standardized_model(
+    adapter: RegressionModelAdapter,
+    feature_schema: FeatureSchema,
+    coefficients: npt.NDArray[np.float64],
+    *,
+    means: npt.NDArray[np.float64],
+    scales: npt.NDArray[np.float64],
+    constants: npt.NDArray[np.bool_],
+    seed: int,
+    hyperparameters: Mapping[str, object],
+    fit_diagnostics: Mapping[str, object],
+) -> FittedRegressionModel:
+    diagnostics = {
+        **fit_diagnostics,
+        "constant_feature_ids": [
+            key
+            for key, constant in zip(feature_schema.ordered_feature_keys, constants, strict=True)
+            if constant
+        ],
+    }
+    model = _fitted_model(
+        adapter,
+        feature_schema,
+        coefficients,
+        seed=seed,
+        hyperparameters=hyperparameters,
+        fit_diagnostics=diagnostics,
+    )
+    document = dict(model.model_document)
+    document.update(
+        {
+            "preprocessing_key": "standard_score_train_fold_v1",
+            "standardization_ddof": 0,
+            "scaler_mean": [_float_hex(value) for value in means],
+            "scaler_scale": [_float_hex(value) for value in scales],
+            "scaler_constant": [bool(value) for value in constants],
+        }
+    )
+    return FittedRegressionModel(
+        adapter_key=model.adapter_key,
+        adapter_version=model.adapter_version,
+        feature_schema_fingerprint=model.feature_schema_fingerprint,
+        model_document=document,
+        model_fingerprint=sha256_hexdigest(document),
+    )
+
+
+def _predict_standardized_linear(
+    adapter: RegressionModelAdapter,
+    model: FittedRegressionModel,
+    rows: Sequence[TrainingMatrixRow],
+) -> tuple[Decimal, ...]:
+    ordered_keys = model.model_document.get("ordered_feature_keys")
+    if not isinstance(ordered_keys, list | tuple) or any(
+        len(row.feature_values) != len(ordered_keys) for row in rows
+    ):
+        raise TrainableAggregationError("Prediction row does not match the fitted Feature Schema")
+    features = np.asarray(
+        [[float(value) for value in row.feature_values] for row in rows], dtype=np.float64
+    )
+    return _predict_standardized_linear_dense(adapter, model, features)
+
+
 def _predict_linear(
     adapter: RegressionModelAdapter,
     model: FittedRegressionModel,
     rows: Sequence[TrainingMatrixRow],
+) -> tuple[Decimal, ...]:
+    ordered_keys = model.model_document.get("ordered_feature_keys")
+    if not isinstance(ordered_keys, list | tuple) or any(
+        len(row.feature_values) != len(ordered_keys) for row in rows
+    ):
+        raise TrainableAggregationError("Prediction row does not match the fitted Feature Schema")
+    features = np.asarray(
+        [[float(value) for value in row.feature_values] for row in rows], dtype=np.float64
+    )
+    return _predict_linear_dense(adapter, model, features)
+
+
+def _predict_linear_dense(
+    adapter: RegressionModelAdapter,
+    model: FittedRegressionModel,
+    features: npt.NDArray[np.float64],
 ) -> tuple[Decimal, ...]:
     if model.adapter_key != adapter.adapter_key or model.adapter_version != adapter.adapter_version:
         raise TrainableAggregationError("Fitted model adapter identity mismatch")
     ordered_keys = model.model_document.get("ordered_feature_keys")
     coefficients_document = model.model_document.get("coefficients")
     intercept_document = model.model_document.get("intercept")
+    dense = np.asarray(features, dtype=np.float64)
     if (
         not isinstance(ordered_keys, list | tuple)
         or not isinstance(coefficients_document, list)
         or not isinstance(intercept_document, str)
+        or dense.ndim != 2
+        or dense.shape[1] != len(ordered_keys)
     ):
         raise TrainableAggregationError("Fitted linear model document is malformed")
     coefficients = np.asarray(
@@ -622,18 +1017,58 @@ def _predict_linear(
     )
     if len(coefficients) != len(coefficients_document) or len(coefficients) != len(ordered_keys):
         raise TrainableAggregationError("Fitted linear model coefficients are malformed")
-    if any(len(row.feature_values) != len(coefficients) for row in rows):
-        raise TrainableAggregationError("Prediction row does not match the fitted Feature Schema")
-    feature_matrix = np.asarray(
-        [[float(value) for value in row.feature_values] for row in rows], dtype=np.float64
-    )
-    raw = float.fromhex(intercept_document) + feature_matrix @ coefficients
+    raw = float.fromhex(intercept_document) + dense @ coefficients
     if not np.isfinite(raw).all():
         raise TrainableAggregationError("Regression prediction is non-finite")
     return tuple(
         Decimal.from_float(float(value)).quantize(VALUE_QUANTUM, rounding=ROUND_HALF_EVEN)
         for value in raw
     )
+
+
+def _predict_standardized_linear_dense(
+    adapter: RegressionModelAdapter,
+    model: FittedRegressionModel,
+    features: npt.NDArray[np.float64],
+) -> tuple[Decimal, ...]:
+    document = model.model_document
+    mean_document = document.get("scaler_mean")
+    scale_document = document.get("scaler_scale")
+    constant_document = document.get("scaler_constant")
+    ordered_keys = document.get("ordered_feature_keys")
+    dense = np.asarray(features, dtype=np.float64)
+    if (
+        document.get("preprocessing_key") != "standard_score_train_fold_v1"
+        or document.get("standardization_ddof") != 0
+        or not isinstance(ordered_keys, list | tuple)
+        or not isinstance(mean_document, list)
+        or not isinstance(scale_document, list)
+        or not isinstance(constant_document, list)
+        or not len(ordered_keys)
+        == len(mean_document)
+        == len(scale_document)
+        == len(constant_document)
+        or dense.ndim != 2
+        or dense.shape[1] != len(ordered_keys)
+    ):
+        raise TrainableAggregationError("Fitted standardized model scaler is malformed")
+    means = np.asarray(
+        [float.fromhex(value) for value in mean_document if isinstance(value, str)],
+        dtype=np.float64,
+    )
+    scales = np.asarray(
+        [float.fromhex(value) for value in scale_document if isinstance(value, str)],
+        dtype=np.float64,
+    )
+    constants = np.asarray(constant_document, dtype=np.bool_)
+    if (
+        len(means) != len(mean_document)
+        or len(scales) != len(scale_document)
+        or np.any(scales <= 0)
+    ):
+        raise TrainableAggregationError("Fitted standardized model scaler is malformed")
+    transformed = np.where(constants, 0.0, (dense - means) / scales)
+    return _predict_linear_dense(adapter, model, transformed)
 
 
 def _rows_for_dates(

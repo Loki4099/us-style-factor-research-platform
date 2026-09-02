@@ -173,11 +173,15 @@ def _resolve_aggregation_catalog(
         ):
             raise ValueError("Aggregation Catalog inheritance changes Feature Taxonomy")
         pending = list(inherited.extends) + pending
+    # A later component may append a new immutable version of an existing
+    # Family.  The root catalog wins by family key; within one document keys
+    # remain unique.  This avoids editing old component files in place.
+    resolved_by_key = {family.family_key: family for family in families}
     return AggregationCatalog(
         catalog_type="v022_aggregation",
         catalog_version=catalog.catalog_version,
         feature_taxonomy=taxonomy,
-        families=families,
+        families=list(resolved_by_key.values()),
     )
 
 

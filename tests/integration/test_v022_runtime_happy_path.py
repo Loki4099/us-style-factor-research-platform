@@ -84,10 +84,10 @@ from style_rotation.runtime.frozen_sp500_environment import (
     frozen_sp500_cohort_key,
 )
 from style_rotation.runtime.payload_runtime import LocalPayloadObjectStore
+from style_rotation.runtime.product_deletion import ProductDeletionService
 from style_rotation.runtime.product_promotion import ProductPromotionService
 from style_rotation.runtime.product_runtime_pipeline import ProductStrategyContract
 from style_rotation.runtime.product_runtime_worker import (
-    _AggregationInputIdentity,
     _load_active_product_ensemble_state,
     _predict_product_ensemble,
     _RuntimeConfiguration,
@@ -340,7 +340,15 @@ def test_graph_suite_reaches_typed_portfolio_result(
                     "preset_keys": ["k2"],
                 },
             ),
-            ("select_defense", {"defense_key": "none"}),
+            (
+                "set_defense_configuration",
+                {
+                    "defense_configuration": {
+                        "portfolio_defense_key": "none",
+                        "position_defense_key": "NONE",
+                    }
+                },
+            ),
         )
         for event_type, event in base_configuration_events + configuration_events:
             selected = drafts.apply_event(
@@ -361,6 +369,10 @@ def test_graph_suite_reaches_typed_portfolio_result(
         monkeypatch.setattr(
             "style_rotation.runtime.suite_runtime_planner.RUNTIME_CATALOG_VERSION",
             22014,
+        )
+        monkeypatch.setattr(
+            "style_rotation.runtime.suite_runtime_planner.RUNTIME_CATALOG_RELEASE_KEY",
+            "bird_v022_catalog",
         )
         monkeypatch.setattr(
             "style_rotation.runtime.suite_runtime_worker.RUNTIME_CATALOG_VERSION",
@@ -394,12 +406,17 @@ def test_graph_suite_reaches_typed_portfolio_result(
             payload_directory=tmp_path / "payloads",
             worker_key="runtime-happy-path-worker",
         )
+        worker_outcomes = []
         for _ in range(10):
             outcome = worker.run_once()
+            worker_outcomes.append(outcome)
             if outcome.status == "completed":
                 break
         else:
-            raise AssertionError("v0.22 Suite worker did not complete the compiled DAG")
+            raise AssertionError(
+                "v0.22 Suite worker did not complete the compiled DAG: "
+                f"{worker_outcomes!r}"
+            )
         status = commands.status(research_suite_id)
 
         assert status["status"] == "completed"
@@ -454,7 +471,7 @@ def test_graph_suite_reaches_typed_portfolio_result(
             today = datetime.now(UTC).date()
             CalendarPublicationService(engine).publish(
                 XNYSCalendarGenerator().generate(
-                    today + timedelta(days=1), today + timedelta(days=120)
+                    today - timedelta(days=30), today + timedelta(days=120)
                 ),
                 version_number=2,
             )
@@ -490,6 +507,30 @@ def test_graph_suite_reaches_typed_portfolio_result(
                 "eligible",
                 "eligible_with_warnings",
             }
+            deleted = ProductDeletionService(engine).delete(
+                uuid.UUID(promoted["product_enrollment_id"]),
+                expected_sequence=1,
+                reason="integration fixture cleanup",
+                requested_by="runtime_happy_path",
+            )
+            assert deleted.product_key == "v022_runtime_happy_path_candidate"
+            assert deleted.deleted_business_rows > 0
+            assert deleted.deleted_artifacts > 0
+            with engine.connect() as connection:
+                assert connection.scalar(
+                    text(
+                        "SELECT count(*) FROM product.v022_product_enrollment "
+                        "WHERE product_enrollment_id=:enrollment"
+                    ),
+                    {"enrollment": uuid.UUID(promoted["product_enrollment_id"])},
+                ) == 0
+                assert connection.scalar(
+                    text(
+                        "SELECT count(*) FROM experiment.v022_result_evidence_snapshot "
+                        "WHERE result_evidence_snapshot_id=:evidence"
+                    ),
+                    {"evidence": evidence_id},
+                ) == 1
     finally:
         engine.dispose()
 
@@ -639,7 +680,15 @@ def test_candidate_catalog_runs_one_exact_supervised_aggregation(
                     "preset_keys": ["k2"],
                 },
             ),
-            ("select_defense", {"defense_key": "none"}),
+            (
+                "set_defense_configuration",
+                {
+                    "defense_configuration": {
+                        "portfolio_defense_key": "none",
+                        "position_defense_key": "NONE",
+                    }
+                },
+            ),
         )
         for event_type, event in events:
             selected = drafts.apply_event(
@@ -715,13 +764,17 @@ def test_candidate_catalog_runs_one_exact_supervised_aggregation(
             assert row["member_count"] == expected_member_count
             assert row["target_group_count"] == len(target_keys)
         assert row["ordered_feature_document"]["ordered_feature_keys"] == [
-            "return_continuation__w120"
+            "core.total_return.w120"
         ]
 
         candidate_version = 22014
         monkeypatch.setattr(
             "style_rotation.runtime.suite_runtime_planner.RUNTIME_CATALOG_VERSION",
             candidate_version,
+        )
+        monkeypatch.setattr(
+            "style_rotation.runtime.suite_runtime_planner.RUNTIME_CATALOG_RELEASE_KEY",
+            "bird_v022_catalog",
         )
         monkeypatch.setattr(
             "style_rotation.runtime.suite_runtime_worker.RUNTIME_CATALOG_VERSION",
@@ -902,27 +955,20 @@ def test_candidate_catalog_runs_one_exact_supervised_aggregation(
                 ),
             )
             configuration = _RuntimeConfiguration(
-                uuid.uuid4(),
-                uuid.uuid4(),
-                family_key,
-                None,
-                (
-                    _AggregationInputIdentity(
-                        feature_input.compiled_feature_occurrence_id,
-                        feature_input.feature_variant_key,
-                        feature_input.slot_key,
-                        0,
-                    ),
-                ),
-                None,
-                ProductStrategyContract(
+                compiled_strategy_branch_id=uuid.uuid4(),
+                catalog_release_id=uuid.uuid4(),
+                aggregation_family_key=family_key,
+                aggregation_parameter_preset_key=None,
+                aggregation_recipe=None,
+                strategy=ProductStrategyContract(
                     "cross_section_rank_top_k_parity", 2, "formal", "none", "none"
                 ),
-                None,
-                None,
-                None,
-                None,
-                "supervised",
+                defense_version_id=None,
+                timing_policy_version_id=None,
+                allocation_policy_version_id=None,
+                timing_variant_key=None,
+                execution_mode="supervised",
+                model_feature_definition_ids=(feature_input.feature_variant_key,),
             )
             calculation = _predict_product_ensemble(
                 configuration,
@@ -1012,7 +1058,15 @@ def test_v023_supervised_factor_panel_canary_completes_without_legacy_nodes(
                     "preset_keys": ["k2"],
                 },
             ),
-            ("select_defense", {"defense_key": "none"}),
+            (
+                "set_defense_configuration",
+                {
+                    "defense_configuration": {
+                        "portfolio_defense_key": "none",
+                        "position_defense_key": "NONE",
+                    }
+                },
+            ),
         )
         for event_type, event in events:
             selected = drafts.apply_event(
@@ -1069,6 +1123,10 @@ def test_v023_supervised_factor_panel_canary_completes_without_legacy_nodes(
         monkeypatch.setattr(
             "style_rotation.runtime.suite_runtime_planner.RUNTIME_CATALOG_VERSION",
             candidate_version,
+        )
+        monkeypatch.setattr(
+            "style_rotation.runtime.suite_runtime_planner.RUNTIME_CATALOG_RELEASE_KEY",
+            "bird_v022_catalog",
         )
         monkeypatch.setattr(
             "style_rotation.runtime.suite_runtime_worker.RUNTIME_CATALOG_VERSION",

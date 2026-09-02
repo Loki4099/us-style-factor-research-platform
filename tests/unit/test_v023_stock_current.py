@@ -5,7 +5,24 @@ from datetime import date
 
 import pandas as pd
 
-from style_rotation.data.refresh.stock_current import _daily_bar_insert_payload
+from style_rotation.data.refresh.stock_current import (
+    _daily_bar_insert_payload,
+    _provider_exclusion_start,
+)
+from style_rotation.runtime.current_stock_environment import (
+    _cohort_publication_version,
+)
+
+
+def test_failed_overlay_subject_is_excluded_only_after_frozen_fallback_ends() -> None:
+    assert _provider_exclusion_start(date(2026, 6, 30)) == date(2026, 7, 1)
+    assert _provider_exclusion_start(date(2023, 12, 29)) == date(2024, 1, 1)
+
+
+def test_current_environment_appends_a_cohort_successor_for_same_dataset() -> None:
+    assert _cohort_publication_version(12, None) == 12
+    assert _cohort_publication_version(12, 12) == 13
+    assert _cohort_publication_version(13, 12) == 13
 
 
 def test_daily_bar_projection_keeps_every_raw_ohlc_on_provider_split_axis() -> None:
@@ -41,4 +58,3 @@ def test_daily_bar_projection_keeps_every_raw_ohlc_on_provider_split_axis() -> N
 
     assert payload[0]["close_raw"] == 65.0
     assert payload[0]["close_adj"] == payload[0]["close_raw"] * payload[0]["factor"]
-

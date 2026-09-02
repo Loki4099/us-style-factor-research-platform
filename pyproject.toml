@@ -43,7 +43,6 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "style_rotation" = ["py.typed", "config/current_release.json"]
-"style_rotation.web" = ["static/*"]
 
 [tool.pytest.ini_options]
 addopts = "-ra --strict-config --strict-markers"

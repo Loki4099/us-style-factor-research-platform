@@ -3,25 +3,14 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router-dom";
 
-import { api, ApiClientError } from "../api/client";
+import { api } from "../api/client";
 import { ErrorState, LoadingState, QualityBadge } from "../components/QueryState";
-import { ResearchKey, researchLabel } from "../components/ResearchText";
-import { useCurrentRuntimeStatus } from "../runtime/useCurrentRuntimeStatus";
-import { currentGraphDraftId, DEFAULT_WORKSPACE_EPOCH } from "../workspace/GraphDraftContext";
+import { experimentMethodInputs } from "../methodInputs";
 
 const ratio = (value: number | null | undefined) => value == null ? "—" :
   new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 2 }).format(value);
 const decimal = (value: number | null | undefined) => value == null ? "—" :
   new Intl.NumberFormat(undefined, { maximumFractionDigits: 3 }).format(value);
-const percentageMetrics = new Set([
-  "cumulative_return", "cagr", "annualized_volatility", "maximum_drawdown",
-  "positive_daily_return_ratio", "best_daily_return", "worst_daily_return",
-  "positive_monthly_return_ratio", "best_monthly_return", "worst_monthly_return",
-  "cumulative_relative_return", "annualized_relative_wealth_growth", "cagr_spread",
-  "tracking_error", "annualized_alpha",
-]);
-type GraphSuiteResults = Awaited<ReturnType<typeof api.graphSuiteResults>>;
-type GraphSuiteResult = GraphSuiteResults["results"][number];
 type GraphSuiteRuntimeReadiness = Awaited<ReturnType<typeof api.graphSuiteRuntimeReadiness>>;
 type GraphSuiteLaunchBatch = Awaited<ReturnType<typeof api.graphSuiteLaunchBatchStatus>>;
 
@@ -247,7 +236,7 @@ function CurrentLaunchBatchExperiment({ batchId }: { batchId: string }) {
           : null}
         chinese={chinese}
       />}
-      {batch.data.status === "completed" && <CurrentLeaderboard chinese={chinese} />}
+      {batch.data.status === "completed" && <LaunchBatchResults children={batch.data.children} chinese={chinese} />}
     </>}
   </div>;
 }
@@ -278,157 +267,102 @@ function LaunchBatchChildCard({ child, chinese }: {
   </article>;
 }
 
+function RankingFinalizationEmpty({ outcome, reasonCodes, chinese }: {
+  outcome?: "published" | "not_rankable" | "absent" | "not_ready" | "conflict" | null;
+  reasonCodes?: string[];
+  chinese: boolean;
+}) {
+  return <div className="factor-empty-note"><strong>{outcome === "not_rankable"
+    ? (chinese ? "本次实验没有可排名结果" : "This experiment has no rankable results")
+    : outcome === "conflict"
+      ? (chinese ? "排行榜作用域冲突" : "Leaderboard scope conflict")
+      : outcome === "absent"
+        ? (chinese ? "该频率尚无已冻结排行榜" : "No frozen leaderboard exists for this frequency")
+        : (chinese ? "实验已结束，但排行榜尚未完成冻结" : "The experiment ended before its leaderboard was finalized")}</strong>{reasonCodes?.length ? <p>{reasonCodes.join(" · ")}</p> : null}</div>;
+}
+
+function LaunchBatchResults({ children, chinese }: {
+  children: GraphSuiteLaunchBatch["children"];
+  chinese: boolean;
+}) {
+  return <div className="launch-batch-results">{children.map((child) => child.research_suite_id
+    ? <div className="launch-batch-frequency-results" key={child.research_suite_id}>
+        <h2>{child.frequency === "weekly" ? (chinese ? "本批次周频结果" : "This batch: weekly results") : (chinese ? "本批次月频结果" : "This batch: monthly results")}</h2>
+        {child.ranking_publication_outcome === "published" && child.ranking_cohort_release_id
+          ? <CurrentLeaderboard chinese={chinese} rankingReleaseId={child.ranking_cohort_release_id} researchSuiteId={child.research_suite_id} frequency={child.frequency} returnScope={{ suite: child.research_suite_id }} />
+          : <RankingFinalizationEmpty outcome={child.ranking_publication_outcome} reasonCodes={child.ranking_reason_codes} chinese={chinese} />}
+      </div>
+    : null)}</div>;
+}
+
 function CurrentExperimentIndex() {
   const { i18n } = useTranslation();
   const chinese = i18n.resolvedLanguage === "zh-CN";
-  const [view, setView] = useState<"leaderboard" | "history">("leaderboard");
-  const runtime = useCurrentRuntimeStatus();
-  const suites = useQuery({
-    queryKey: ["current", "graph-suites"],
-    queryFn: () => api.graphSuites(),
-    refetchInterval: (query) => query.state.data?.items.some((item) => !item.complete)
-      ? 3_000
-      : false,
-  });
-  const currentDraft = useQuery({
-    queryKey: ["current", "current-graph-draft", runtime.data?.workspace_compatibility_epoch],
-    queryFn: async () => {
-      const workspaceEpoch = runtime.data?.workspace_compatibility_epoch
-        ?? DEFAULT_WORKSPACE_EPOCH;
-      const graphDraftId = currentGraphDraftId(workspaceEpoch);
-      if (!graphDraftId) return null;
-      try {
-        return await api.graphDraft(graphDraftId);
-      } catch (caught) {
-        if (caught instanceof ApiClientError && caught.status === 404) return null;
-        throw caught;
-      }
-    },
-    enabled: Boolean(runtime.data),
+  const [searchParams] = useSearchParams();
+  const requestedFrequency = searchParams.get("frequency");
+  const [frequency, setFrequency] = useState<"weekly" | "monthly">(
+    requestedFrequency === "monthly" ? "monthly" : "weekly",
+  );
+  const scope = useQuery({
+    queryKey: ["current", "experiment-ranking-scope"],
+    queryFn: api.currentExperimentRankingScope,
     retry: false,
   });
-  const currentCompile = useQuery({
-    queryKey: [
-      "current",
-      "current-graph-draft",
-      currentDraft.data?.graph_draft_id,
-      currentDraft.data?.revision,
-      "compile",
-    ],
-    queryFn: async () => {
-      const draft = currentDraft.data;
-      if (!draft) return null;
-      try {
-        return await api.currentGraphDraftCompile(draft.graph_draft_id);
-      } catch (caught) {
-        if (caught instanceof ApiClientError && caught.status === 404) return null;
-        throw caught;
-      }
-    },
-    enabled: Boolean(currentDraft.data),
-    retry: false,
-  });
+  const selected = scope.data?.[frequency];
+  const returnedRelease = searchParams.get("release");
+  const returnedSuite = searchParams.get("suite") ?? undefined;
+  const returnedScopeActive = Boolean(returnedRelease && requestedFrequency === frequency);
+  const rankingReleaseId = returnedScopeActive ? returnedRelease : selected?.ranking_cohort_release_id;
+  const researchSuiteId = returnedScopeActive ? returnedSuite : selected?.research_suite_id ?? undefined;
+
   return <div className="page experiment-page">
-    <header className="page-heading"><div><p className="eyebrow">V0.23 RANKING COHORT / PORTFOLIO CELLS</p><h1>{chinese ? "实验排行榜与运行历史" : "Experiment leaderboard and run history"}</h1><p>{chinese ? "同一频率、同一冻结环境中的每个具体实验配置单独排名；运行队列与历史记录保留在独立页签。" : "Each exact configuration ranks independently within one frozen frequency-specific environment. Runtime history remains in a separate tab."}</p></div></header>
-    <nav className="product-tabs" aria-label={chinese ? "实验页面" : "Experiment views"}>
-      <button type="button" className={view === "leaderboard" ? "active" : ""} onClick={() => setView("leaderboard")}>{chinese ? "排行榜" : "Leaderboard"}</button>
-      <button type="button" className={view === "history" ? "active" : ""} onClick={() => setView("history")}>{chinese ? "运行与历史" : "Runs & history"}</button>
-    </nav>
-    {view === "leaderboard" ? <CurrentLeaderboard chinese={chinese} /> : <>
-    <section className="catalog-section current-research-launch">
-      <div className="section-heading"><div>
-        <p className="eyebrow">CURRENT RESEARCH / COMPILE / START</p>
-        <h2>{chinese ? "启动当前研究" : "Start the current research"}</h2>
-        <p>{chinese
-          ? "编译只冻结配置，不会自动运行回测。确认当前编译身份后，再明确启动一次实验。"
-          : "Compilation freezes the configuration but does not run a backtest. Review the current compile, then explicitly start one experiment."}</p>
-      </div></div>
-      {(currentDraft.isLoading || currentCompile.isLoading) && <LoadingState />}
-      {(currentDraft.error || currentCompile.error) && <ErrorState
-        error={currentDraft.error ?? currentCompile.error!}
-        retry={() => {
-          void currentDraft.refetch();
-          void currentCompile.refetch();
-        }}
-      />}
-      {!currentDraft.isLoading && !currentDraft.error && !currentDraft.data && <div className="factor-empty-note">
-        <p>{chinese ? "还没有当前研究，请先选择资产和因子。" : "There is no current research yet. Select assets and factors first."}</p>
-        <Link className="arrow-link" to="/research-context">{chinese ? "开始研究" : "Start research"} →</Link>
-      </div>}
-      {currentDraft.data && !currentCompile.isLoading && !currentCompile.error && !currentCompile.data && <div className="factor-empty-note">
-        <p>{chinese ? "当前研究尚未编译。请在策略页顶部完成配置检查与编译。" : "The current research has not been compiled. Review and compile it at the top of the Strategy page."}</p>
-        <Link className="arrow-link" to="/strategy-configuration">{chinese ? "前往配置检查" : "Open configuration review"} →</Link>
-      </div>}
-      {currentDraft.data && currentCompile.data && <div className="graph-ready">
-        <strong>{chinese ? "当前修订已经编译，可以进入实验确认" : "The current revision is compiled and ready for experiment confirmation"}</strong>
-        <code>{currentCompile.data.graph_fingerprint}</code>
-        <Link className="arrow-link" to="/experiment-launch">{chinese ? "确认并启动实验" : "Review and start experiment"} →</Link>
-      </div>}
-    </section>
-    {suites.isLoading && <LoadingState />}
-    {suites.error && <ErrorState error={suites.error} retry={() => void suites.refetch()} />}
-    {suites.data && <section className="catalog-section">
-      <div className="section-heading"><div><p className="eyebrow">PERSISTED / NEWEST FIRST</p><h2>{chinese ? "当前实验历史" : "Current experiment history"}</h2><p>{chinese ? `共 ${suites.data.total_count} 个实验；列表来自后端持久身份，不依赖当前浏览器。` : `${suites.data.total_count} experiments from persisted backend identities, independent of this browser.`}</p></div><QualityBadge state={suites.data.quality.state} /></div>
-      {suites.data.items.length ? <div className="current-suite-history">{suites.data.items.map((suite) => <article className="current-suite-history-card" key={suite.research_suite_id}>
-        <div className="section-heading"><div><p className="eyebrow">{researchLabel(suite.status, i18n.resolvedLanguage)} · {suite.suite_mode}</p><h3>{new Intl.DateTimeFormat(chinese ? "zh-CN" : "en", { dateStyle: "medium", timeStyle: "short" }).format(new Date(suite.created_at))}</h3></div><Link className="arrow-link" to={`/experiments?graph_suite=${suite.research_suite_id}`}>{suite.complete ? (chinese ? "查看结果" : "Open results") : (chinese ? "查看进度" : "Open progress")} →</Link></div>
-        <SuiteProgress suite={suite} chinese={chinese} />
-        <div className="experiment-detail-strip">
-          <div><span>{chinese ? "策略分支" : "Branches"}</span><strong>{suite.strategy_branch_count}</strong></div>
-          <div><span>Portfolio Cells</span><strong>{suite.backtest_cell_count}</strong></div>
-          <div><span>Graph</span><strong>{suite.graph_fingerprint.slice(0, 12)}…</strong></div>
-          <div><span>Suite</span><strong>{suite.suite_fingerprint.slice(0, 12)}…</strong></div>
-        </div>
-      </article>)}</div> : <div className="factor-empty-note"><p>{chinese ? "还没有实验。请先在策略页完成配置检查、编译并创建实验。" : "No experiments yet. Review and compile a graph on the Strategy page, then create an experiment."}</p><Link className="arrow-link" to="/strategy-configuration">{chinese ? "前往策略与编译" : "Open strategy and compile"} →</Link></div>}
-    </section>}
-    </>}
+    <header className="page-heading"><div><p className="eyebrow">V0.23 RANKING COHORT / PORTFOLIO CELLS</p><h1>{chinese ? "实验排行榜" : "Experiment leaderboard"}</h1><p>{chinese ? "首页只显示当前研究轮次中由服务器冻结的排行榜；运行队列和历史统一在运行页查看。" : "The home page shows only the server-frozen leaderboard for the current research round. Runs and history live on the Runs page."}</p></div></header>
+    <nav className="product-tabs" aria-label={chinese ? "实验页面" : "Experiment views"}><span className="active">{chinese ? "当前排行榜" : "Current leaderboard"}</span><Link to="/runs">{chinese ? "运行与历史" : "Runs & history"}</Link></nav>
+    <nav className="frequency-tabs" aria-label={chinese ? "实验频率" : "Experiment frequency"}>{(["weekly", "monthly"] as const).map((item) => <button type="button" key={item} className={frequency === item ? "active" : ""} onClick={() => setFrequency(item)}>{item === "weekly" ? (chinese ? "周频" : "Weekly") : (chinese ? "月频" : "Monthly")}</button>)}</nav>
+    {scope.isLoading && <LoadingState />}
+    {scope.error && <ErrorState error={scope.error} retry={() => void scope.refetch()} />}
+    {(returnedScopeActive || selected?.publication_outcome === "published") && rankingReleaseId
+      ? <CurrentLeaderboard chinese={chinese} frequency={frequency} rankingReleaseId={rankingReleaseId} researchSuiteId={researchSuiteId} returnScope={{ round: scope.data?.research_round_id ?? undefined, batch: selected?.suite_launch_batch_id ?? undefined, suite: selected?.research_suite_id ?? undefined }} />
+      : scope.data && <><RankingFinalizationEmpty outcome={selected?.publication_outcome} reasonCodes={selected?.reason_codes} chinese={chinese} /><Link className="arrow-link" to="/runs">{chinese ? "查看运行与历史" : "Open runs and history"} →</Link></>}
   </div>;
 }
 
-function CurrentLeaderboard({ chinese }: { chinese: boolean }) {
-  const [frequency, setFrequency] = useState<"weekly" | "monthly">("weekly");
+function CurrentLeaderboard({ chinese, rankingReleaseId, frequency, researchSuiteId, returnScope }: {
+  chinese: boolean;
+  rankingReleaseId: string;
+  frequency: "weekly" | "monthly";
+  researchSuiteId?: string;
+  returnScope?: { round?: string; batch?: string; suite?: string };
+}) {
   const [sort, setSort] = useState<"sharpe_ratio" | "cagr" | "cagr_spread" | "maximum_drawdown">("sharpe_ratio");
   const leaderboard = useQuery({
-    queryKey: ["current", "experiment-leaderboard", frequency, sort],
-    queryFn: () => api.currentExperimentLeaderboard({ frequency, sort }),
+    queryKey: ["current", "experiment-leaderboard", rankingReleaseId, researchSuiteId, frequency, sort],
+    queryFn: () => api.currentExperimentLeaderboard({ rankingCohortReleaseId: rankingReleaseId, researchSuiteId, frequency, sort }),
     retry: false,
   });
-  const promotion = useMutation({
-    mutationFn: async (row: NonNullable<typeof leaderboard.data>["rows"][number]) => {
-      const display = row.display as { aggregation?: { name?: string }; strategy?: { name?: string } };
-      return api.promoteAndEnrollCurrentProduct(row.result_evidence_snapshot_id, {
-        idempotencyKey: crypto.randomUUID(),
-        productKey: `result_${row.result_evidence_snapshot_id.replaceAll("-", "").slice(0, 24)}`,
-        name: [display.aggregation?.name, display.strategy?.name].filter(Boolean).join(" · ") || `v0.23 ${row.result_evidence_snapshot_id.slice(0, 8)}`,
-        description: "Promoted from one exact frozen current leaderboard row.",
-      });
-    },
-    onSuccess: () => void leaderboard.refetch(),
-  });
-
   return <section className="catalog-section current-leaderboard">
     <div className="section-heading"><div><p className="eyebrow">STRICT COMPARISON / ONE CELL PER ROW</p><h2>{chinese ? "统一实验环境排行榜" : "Frozen-environment leaderboard"}</h2><p>{chinese ? "周频与月频永不混排；年化超额严格等于策略 CAGR 减 SPY CAGR。" : "Weekly and monthly results never mix. Annualized excess is strategy CAGR minus SPY CAGR."}</p></div><div className="experiment-filters"><label className="experiment-filter">{chinese ? "排序" : "Sort"}<select value={sort} onChange={(event) => setSort(event.target.value as typeof sort)}><option value="sharpe_ratio">Sharpe</option><option value="cagr">CAGR</option><option value="cagr_spread">{chinese ? "年化超额" : "Annualized excess"}</option><option value="maximum_drawdown">{chinese ? "最大回撤" : "Maximum drawdown"}</option></select></label></div></div>
-    <nav className="frequency-tabs" aria-label={chinese ? "实验频率" : "Experiment frequency"}>{(["weekly", "monthly"] as const).map((item) => <button type="button" key={item} className={frequency === item ? "active" : ""} onClick={() => setFrequency(item)}>{item === "weekly" ? (chinese ? "周频" : "Weekly") : (chinese ? "月频" : "Monthly")}</button>)}</nav>
     {leaderboard.isLoading && <LoadingState />}
-    {leaderboard.error && <div className="factor-empty-note"><strong>{chinese ? "该频率尚未发布统一排行榜" : "No strict leaderboard has been published for this frequency"}</strong><p>{leaderboard.error instanceof Error ? leaderboard.error.message : String(leaderboard.error)}</p></div>}
+    {leaderboard.error && <ErrorState error={leaderboard.error} retry={() => void leaderboard.refetch()} />}
     {leaderboard.data && <>
       {leaderboard.data.comparison_context && <div className="scope-strip experiment-scope-strip"><div><span>{chinese ? "评价区间" : "Evaluation"}</span><strong>{leaderboard.data.comparison_context.evaluation_start} → {leaderboard.data.comparison_context.evaluation_end}</strong></div><div><span>{chinese ? "暖机起点" : "Warm-up start"}</span><strong>{leaderboard.data.comparison_context.warmup_start}</strong></div><div><span>{chinese ? "基准" : "Benchmark"}</span><strong>SPY</strong></div><div><span>{chinese ? "成本" : "Cost"}</span><strong>{leaderboard.data.comparison_context.cost_bps_per_side} bps/side</strong></div></div>}
       <div className="experiment-table current-ranking-table">
         <div className="experiment-table-head"><span># / {chinese ? "配置" : "Configuration"}</span><span>{chinese ? "输入摘要" : "Inputs"}</span><span>CAGR</span><span>{chinese ? "年化超额" : "Excess CAGR"}</span><span>Sharpe</span><span>{chinese ? "最大回撤" : "Max drawdown"}</span><span>{chinese ? "操作" : "Actions"}</span></div>
         {(leaderboard.data.rows ?? []).map((row) => {
-          const display = row.display as { direct_inputs?: Array<{ name?: string }>; aggregation?: { name?: string }; strategy?: { name?: string }; defense?: { name?: string; none?: boolean } };
-          const resultPath = `/experiments/results/${row.result_evidence_snapshot_id}`;
+          const display = row.display as { aggregation?: { name?: string }; strategy?: { name?: string }; defense?: { name?: string; none?: boolean } };
+          const methodInputs = experimentMethodInputs(row.configuration, row.display);
+          const resultParams = new URLSearchParams({ return_frequency: frequency, return_release: rankingReleaseId });
+          if (returnScope?.round) resultParams.set("return_round", returnScope.round);
+          if (returnScope?.batch) resultParams.set("return_batch", returnScope.batch);
+          if (returnScope?.suite) resultParams.set("return_suite", returnScope.suite);
+          const resultPath = "/experiments/results/" + row.result_evidence_snapshot_id + "?" + resultParams.toString();
           return <div className="current-ranking-row" key={row.result_evidence_snapshot_id}>
-            <Link className="ranking-result-link" to={resultPath} aria-label={chinese ? `查看第 ${row.rank} 名实验的详细回测` : `Open detailed backtest for rank ${row.rank}`}>
-              <strong><b>{row.rank}</b> · {display.aggregation?.name ?? "—"}<small>{display.strategy?.name ?? "—"} · {display.defense?.none ? (chinese ? "无防御" : "No defense") : display.defense?.name ?? "—"}</small></strong>
-              <span>{chinese ? "查看指标与回撤图表" : "Open metrics and drawdown charts"} →</span>
-            </Link>
-            <span>{(display.direct_inputs ?? []).map((item) => item.name).filter(Boolean).join(" · ") || "—"}</span>
-            <code>{ratio(Number(row.cagr))}</code><code>{ratio(Number(row.cagr_spread))}</code><code>{decimal(Number(row.sharpe_ratio))}</code><code>{ratio(Number(row.maximum_drawdown))}</code>
-            <span className="ranking-actions"><Link className="secondary-button" to={resultPath}>{chinese ? "查看详细回测" : "Full backtest"}</Link>{row.product_candidate && row.execution_version_id ? <Link to={row.product_enrollment_id ? `/products/${row.product_enrollment_id}` : "/products"}>Product</Link> : <button type="button" disabled={promotion.isPending} onClick={() => { if (window.confirm(chinese ? "确认只升级这一条实验配置并开始样本外观察？" : "Promote only this result and start OOS observation?")) promotion.mutate(row); }}>{chinese ? "升级 Product" : "Promote"}</button>}</span>
+            <Link className="ranking-result-link" to={resultPath} aria-label={chinese ? "查看第 " + row.rank + " 名实验的详细回测" : "Open detailed backtest for rank " + row.rank}><strong><b>{row.rank}</b> · {display.aggregation?.name ?? "—"}<small>{display.strategy?.name ?? "—"} · {display.defense?.none ? (chinese ? "无防御" : "No defense") : display.defense?.name ?? "—"}</small></strong><span>{chinese ? "查看指标与回撤图表" : "Open metrics and drawdown charts"} →</span></Link>
+            <span>{methodInputs.map((item) => item.displayName).join(" · ") || "—"}</span><code>{ratio(Number(row.cagr))}</code><code>{ratio(Number(row.cagr_spread))}</code><code>{decimal(Number(row.sharpe_ratio))}</code><code>{ratio(Number(row.maximum_drawdown))}</code>
+            <span className="ranking-actions"><Link className="secondary-button" to={resultPath}>{chinese ? "查看详细回测" : "Full backtest"}</Link>{row.product_candidate && row.product_enrollment_id ? <Link to={"/products/" + row.product_enrollment_id}>Product</Link> : null}</span>
           </div>;
         })}
       </div>
-      {promotion.error && <ErrorState error={promotion.error} retry={() => undefined} />}
     </>}
   </section>;
 }
@@ -436,16 +370,10 @@ function CurrentLeaderboard({ chinese }: { chinese: boolean }) {
 function CurrentGraphSuiteExperiment({ suiteId }: { suiteId: string }) {
   const { i18n } = useTranslation();
   const chinese = i18n.resolvedLanguage === "zh-CN";
-  const [completedView, setCompletedView] = useState<"leaderboard" | "run">("leaderboard");
   const suite = useQuery({
     queryKey: ["current", "graph-suite", suiteId],
     queryFn: () => api.graphSuiteStatus(suiteId),
     refetchInterval: (query) => query.state.data?.complete ? false : 2_000,
-  });
-  const results = useQuery({
-    queryKey: ["current", "graph-suite", suiteId, "results"],
-    queryFn: () => api.graphSuiteResults(suiteId),
-    enabled: suite.data?.complete === true,
   });
   const runtimeReadiness = useQuery({
     queryKey: ["current", "graph-suite-runtime", "readiness"],
@@ -456,157 +384,17 @@ function CurrentGraphSuiteExperiment({ suiteId }: { suiteId: string }) {
   });
   const waitingRuntimeBlocked = suite.data?.status === "not_started"
     && (Boolean(runtimeReadiness.error) || runtimeReadiness.data?.ready === false);
-
   return <div className="page experiment-page">
-    <header className="page-heading"><div><p className="eyebrow">V0.23 GRAPH SUITE / TYPED PORTFOLIO RESULT</p><h1>{chinese ? "当前策略实验" : "Current strategy experiment"}</h1><p>{chinese ? "运行中查看真实进度；完成后进入统一排行榜，本次 Suite 详情保留为审计入口。" : "Track live progress while running. Completed results enter the frozen leaderboard, while this Suite remains available for audit."}</p></div><Link className="arrow-link" to="/experiments">{chinese ? "打开实验首页" : "Open experiment home"} →</Link></header>
-    {suite.data?.complete && <nav className="product-tabs" aria-label={chinese ? "完成实验视图" : "Completed experiment views"}>
-      <button type="button" className={completedView === "leaderboard" ? "active" : ""} onClick={() => setCompletedView("leaderboard")}>{chinese ? "统一排行榜" : "Leaderboard"}</button>
-      <button type="button" className={completedView === "run" ? "active" : ""} onClick={() => setCompletedView("run")}>{chinese ? "本次运行详情" : "This run"}</button>
-    </nav>}
-    {suite.data?.complete && completedView === "leaderboard" ? <CurrentLeaderboard chinese={chinese} /> : <>
+    <header className="page-heading"><div><p className="eyebrow">V0.23 GRAPH SUITE / IMMUTABLE RANKING</p><h1>{chinese ? "当前策略实验" : "Current strategy experiment"}</h1><p>{chinese ? "运行中查看真实进度；完成后只显示本次 Suite 的精确排行榜。" : "Track live progress while running; after completion, only this exact Suite leaderboard is shown."}</p></div><Link className="arrow-link" to="/experiments">{chinese ? "打开实验首页" : "Open experiment home"} →</Link></header>
     <section className="workspace-release-gate experiment-progress" role="status">
       {suite.isLoading && <><strong>{chinese ? "正在读取实验队列" : "Loading experiment queue"}</strong><span>{suiteId}</span></>}
       {suite.error && <ErrorState error={suite.error} retry={() => void suite.refetch()} />}
       {suite.data && !waitingRuntimeBlocked && <SuiteProgress suite={suite.data} chinese={chinese} />}
-      {suite.data?.status === "failed" && <ExperimentFailure
-        code="suite_runtime.failed"
-        summary={typeof suite.data.failure_details?.message === "string"
-          ? suite.data.failure_details.message
-          : null}
-        workKind={suite.data.failure_work_kind}
-        chinese={chinese}
-      />}
-      {suite.data && !suite.data.complete && <SuiteRuntimeStatus
-        readiness={runtimeReadiness.data ?? null}
-        loading={runtimeReadiness.isLoading}
-        queryError={runtimeReadiness.error instanceof Error
-          ? runtimeReadiness.error.message
-          : null}
-        chinese={chinese}
-      />}
+      {suite.data?.status === "failed" && <ExperimentFailure code="suite_runtime.failed" summary={typeof suite.data.failure_details?.message === "string" ? suite.data.failure_details.message : null} workKind={suite.data.failure_work_kind} chinese={chinese} />}
+      {suite.data && !suite.data.complete && <SuiteRuntimeStatus readiness={runtimeReadiness.data ?? null} loading={runtimeReadiness.isLoading} queryError={runtimeReadiness.error instanceof Error ? runtimeReadiness.error.message : null} chinese={chinese} />}
     </section>
-    {suite.data?.complete && results.isLoading && <LoadingState />}
-    {results.error && <ErrorState error={results.error} retry={() => void results.refetch()} />}
-    {results.data && <CurrentTypedResults data={results.data} chinese={chinese} />}
-    </>}
+    {suite.data?.complete && suite.data.ranking_publication_outcome === "published" && suite.data.ranking_cohort_release_id && suite.data.ranking_frequency
+      ? <CurrentLeaderboard chinese={chinese} rankingReleaseId={suite.data.ranking_cohort_release_id} researchSuiteId={suiteId} frequency={suite.data.ranking_frequency} returnScope={{ suite: suiteId }} />
+      : suite.data?.complete && <RankingFinalizationEmpty outcome={suite.data.ranking_publication_outcome} reasonCodes={suite.data.ranking_reason_codes} chinese={chinese} />}
   </div>;
 }
-
-function CurrentTypedResults({ data, chinese }: { data: GraphSuiteResults; chinese: boolean }) {
-  return <section className="catalog-section">
-    <div className="section-heading"><div><p className="eyebrow">PUBLISHED / IMMUTABLE / SUITE-SCOPED</p><h2>{chinese ? "Portfolio Cell 结果" : "Portfolio Cell results"}</h2></div><QualityBadge state={data.quality.state} /></div>
-    <div className="scope-strip experiment-scope-strip">
-      <div><span>{chinese ? "预期结果" : "Expected"}</span><strong>{data.expected_result_count}</strong></div>
-      <div><span>{chinese ? "已发布" : "Published"}</span><strong>{data.result_count}</strong></div>
-      <div><span>{chinese ? "状态" : "Status"}</span><strong>{data.status}</strong></div>
-      <div><span>{chinese ? "完整" : "Complete"}</span><strong>{data.complete ? (chinese ? "是" : "yes") : (chinese ? "否" : "no")}</strong></div>
-    </div>
-    {data.results.map((result) => <CurrentResultCard key={result.result_artifact_id} result={result} suiteId={data.research_suite_id} chinese={chinese} />)}
-  </section>;
-}
-
-function CurrentResultCard({ result, suiteId, chinese }: { result: GraphSuiteResult; suiteId: string; chinese: boolean }) {
-  const [view, setView] = useState<"overview" | "elements" | "quality" | "lineage">("overview");
-  const diagnostic = result.diagnostic;
-  const diagnosticStages = ([1, 2, 3] as const).map((stageNo) => ({
-    stageNo,
-    elements: diagnostic.elements.filter(
-      (element) => element.diagnostic_document.stage_no === stageNo,
-    ),
-  })).filter((stage) => stage.elements.length > 0);
-  const evidenceId = diagnostic.evidence.result_evidence_snapshot_id;
-  return <article className="catalog-card current-result-card">
-      <div className="section-heading"><div><p className="eyebrow">{result.outcome} / {result.quality_status}</p><h3>{result.effective_start} → {result.effective_end}</h3></div><div className="experiment-detail-actions">{evidenceId && <Link className="arrow-link" to={`/experiments/results/${evidenceId}`}>{chinese ? "查看完整回测" : "Open full backtest"} →</Link>}<a className="arrow-link" href={`/api/v2/workspace/graph-suites/${encodeURIComponent(suiteId)}/results/${encodeURIComponent(result.result_artifact_id)}/download.json`}>{chinese ? "导出冻结结果" : "Export frozen result"} ↓</a><Link className="arrow-link" to={`/artifacts/${result.result_artifact_id}`}>{chinese ? "查看血缘" : "Open lineage"} →</Link></div></div>
-      <div className="experiment-detail-strip">
-        <div><span>Research Cell</span><strong>{result.research_cell_id}</strong></div>
-        <div><span>{chinese ? "配置快照" : "Configuration"}</span><strong>{result.configuration_snapshot_id}</strong></div>
-        <div><span>Result fingerprint</span><strong>{result.result_fingerprint.slice(0, 16)}…</strong></div>
-        <div><span>Manifest</span><strong>{result.payload_manifest_id}</strong></div>
-      </div>
-      <div className="current-result-tabs" role="tablist" aria-label={chinese ? "结果视图" : "Result views"}>
-        {(["overview", "elements", "quality", "lineage"] as const).map((item) => <button
-          aria-selected={view === item}
-          className={view === item ? "active" : ""}
-          key={item}
-          onClick={() => setView(item)}
-          role="tab"
-          type="button"
-        >{{ overview: chinese ? "收益概览" : "Performance", elements: chinese ? "元素诊断" : "Element diagnostics", quality: chinese ? "数据质量" : "Data quality", lineage: chinese ? "证据与血缘" : "Evidence & lineage" }[item]}</button>)}
-      </div>
-      {view === "overview" && <div className="experiment-metrics current-diagnostic-metrics">
-        {diagnostic.metrics.map((metric) => <div key={`${metric.metric_group}:${metric.metric_key}`}>
-          <span><ResearchKey value={metric.metric_key} /> · {metric.metric_group === "absolute" ? (chinese ? "组合" : "portfolio") : (chinese ? "相对基准" : "relative")}</span>
-          <strong>{formatDiagnosticMetric(metric)}</strong>
-          <small>{chinese ? `${metric.observation_count} 个观测` : `${metric.observation_count} observations`}</small>
-        </div>)}
-        {!diagnostic.metrics.length && <p className="factor-empty-note">{chinese ? "该终态结果没有可发布的收益指标。" : "This terminal result has no publishable performance metrics."}</p>}
-      </div>}
-      {view === "elements" && <div className="current-element-diagnostics">
-        <p className="current-diagnostic-note">{chinese
-          ? "以下指标覆盖实际执行血缘中的加工层 1–3，并使用同一冻结样本与评价目标。它们只用于辅助研究，不表示因果归因；无预测方向的中间量只计算覆盖率与分布指标。"
-          : "Diagnostics cover processing stages 1–3 on the exact executed lineage and the same frozen sample and target. They are non-causal; unsigned intermediates only receive coverage and distribution metrics."}</p>
-        {diagnosticStages.map(({ stageNo, elements }) => <section className="current-diagnostic-stage" key={stageNo}>
-          <div className="section-heading"><div>
-            <p className="eyebrow">PROCESSING STAGE {stageNo}</p>
-            <h3>{chinese ? `加工层 ${stageNo} 诊断` : `Processing stage ${stageNo} diagnostics`}</h3>
-            <p>{chinese
-              ? `本层共 ${elements.length} 个已执行元素；指标使用同一冻结样本和评价目标，仅用于辅助研究。`
-              : `${elements.length} executed elements on the same frozen sample and target; diagnostic only.`}</p>
-          </div></div>
-          {elements.map((element) => {
-          const document = element.diagnostic_document;
-          return <article className="current-element-diagnostic-card" key={element.result_element_diagnostic_id}>
-            <header><div><p className="eyebrow">STAGE {document.stage_no} / {document.research_direction}</p><h4><ResearchKey value={document.feature_variant_key} /></h4></div><div className="experiment-detail-actions"><Link className="arrow-link" to={`/factors?factor=${encodeURIComponent(document.feature_variant_key)}&graph_suite=${encodeURIComponent(suiteId)}&result=${encodeURIComponent(result.result_artifact_id)}&element=${encodeURIComponent(element.result_element_diagnostic_id)}#factor-diagnostics`}>{chinese ? "在因子路径中查看" : "Open in Factor path"} →</Link><Link className="arrow-link" to={`/artifacts/${element.artifact_id}`}>{chinese ? "诊断血缘" : "Diagnostic lineage"} →</Link></div></header>
-            <div className="current-element-context">
-              <div><span>{chinese ? "评价目标" : "Evaluation target"}</span><strong><ResearchKey value={document.target_key} /></strong></div>
-              <div><span>{chinese ? "覆盖区间" : "Coverage"}</span><strong>{document.coverage_start} → {document.coverage_end}</strong></div>
-              <div><span>{chinese ? "有效 IC 期数" : "Valid IC periods"}</span><strong>{document.valid_ic_count} / {document.evaluation_period_count}</strong></div>
-              <div><span>{chinese ? "观测覆盖" : "Observed coverage"}</span><strong>{document.observed_value_count} / {document.expected_observation_count}</strong></div>
-            </div>
-            <div className="experiment-metrics current-element-metrics">{document.metrics.map((metric) => <div key={metric.metric_key}>
-              <span><ResearchKey value={metric.metric_key} /></span>
-              <strong>{formatElementMetric(metric)}</strong>
-              {metric.reason_code && <small>{metric.reason_code}</small>}
-            </div>)}</div>
-          </article>;
-        })}</section>)}
-        {!diagnostic.elements.length && <p className="factor-empty-note">{chinese
-          ? "该结果的逐元素诊断尚未发布。"
-          : "Direct-element diagnostics have not been published for this result yet."}</p>}
-      </div>}
-      {view === "quality" && <div className="current-diagnostic-grid">
-        <div><span>{chinese ? "质量结论" : "Quality status"}</span><strong>{diagnostic.quality.status}</strong></div>
-        <div><span>{chinese ? "有效会话" : "Path sessions"}</span><strong>{diagnostic.quality.path_session_count}</strong></div>
-        <div><span>{chinese ? "基准" : "Benchmark"}</span><strong>{diagnostic.execution.benchmark_asset_key ?? "—"}</strong></div>
-        <div><span>{chinese ? "单边成本" : "Cost per side"}</span><strong>{diagnostic.execution.basis_points_per_side == null ? "—" : `${diagnostic.execution.basis_points_per_side} bps`}</strong></div>
-        <div><span>{chinese ? "执行延迟" : "Execution delay"}</span><strong>{diagnostic.execution.execution_delay_sessions == null ? "—" : `${diagnostic.execution.execution_delay_sessions} session`}</strong></div>
-        <div><span>{chinese ? "输入截止" : "Input cutoff"}</span><strong>{diagnostic.execution.evaluation_input_cutoff_at ?? "—"}</strong></div>
-        {diagnostic.quality.reason_code && <div className="wide"><span>{chinese ? "原因" : "Reason"}</span><strong>{diagnostic.quality.reason_code}</strong></div>}
-      </div>}
-      {view === "lineage" && <div className="current-diagnostic-grid">
-        <div><span>Result Artifact</span><Link to={`/artifacts/${result.result_artifact_id}`}>{result.result_artifact_id}</Link></div>
-        <div><span>Manifest Artifact</span><Link to={`/artifacts/${result.payload_manifest_artifact_id}`}>{result.payload_manifest_artifact_id}</Link></div>
-        <div><span>{chinese ? "结果证据" : "Result evidence"}</span><strong>{diagnostic.evidence.publication_status}</strong></div>
-        <div><span>{chinese ? "证据类别" : "Evidence class"}</span><strong>{diagnostic.evidence.evidence_class ?? "—"}</strong></div>
-        {diagnostic.evidence.result_evidence_artifact_id && <div><span>Evidence Artifact</span><Link to={`/artifacts/${diagnostic.evidence.result_evidence_artifact_id}`}>{diagnostic.evidence.result_evidence_artifact_id}</Link></div>}
-        <div><span>Common Panel</span><strong>{diagnostic.evidence.common_evaluation_panel_id ?? "—"}</strong></div>
-        <div className="wide"><span>Evaluation Context</span><strong>{diagnostic.execution.evaluation_data_context_fingerprint ?? "—"}</strong></div>
-      </div>}
-    </article>;
-}
-
-const formatDiagnosticMetric = (metric: GraphSuiteResult["diagnostic"]["metrics"][number]) => {
-  if (metric.value_status !== "defined" || metric.value == null) return metric.reason_code ?? "—";
-  const value = Number(metric.value);
-  if (!Number.isFinite(value)) return metric.value;
-  return percentageMetrics.has(metric.metric_key) ? ratio(value) : decimal(value);
-};
-
-const elementPercentageMetrics = new Set(["coverage_ratio", "positive_ic_ratio"]);
-
-const formatElementMetric = (metric: GraphSuiteResult["diagnostic"]["elements"][number]["diagnostic_document"]["metrics"][number]) => {
-  if (metric.value == null) return metric.reason_code ?? "—";
-  const value = Number(metric.value);
-  if (!Number.isFinite(value)) return metric.value;
-  return elementPercentageMetrics.has(metric.metric_key) ? ratio(value) : decimal(value);
-};

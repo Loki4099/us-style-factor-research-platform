@@ -23,17 +23,17 @@ from style_rotation.experiment.contracts import (
     TargetAssetWeight,
     TargetDecision,
 )
+from style_rotation.experiment.evaluation_matrix import (
+    ImpactPolicy,
+    evaluate_capacity,
+    square_root_impact_bps,
+)
 from style_rotation.experiment.intervals import IntervalSeries, ResolvedInterval
 from style_rotation.experiment.performance import (
     calculate_absolute_performance,
     calculate_relative_performance,
 )
 from style_rotation.experiment.result_payload import hydrate_cell_result_row
-from style_rotation.experiment.evaluation_matrix import (
-    ImpactPolicy,
-    evaluate_capacity,
-    square_root_impact_bps,
-)
 from style_rotation.factor.diagnostics import _spearman
 from style_rotation.metrics.types import SeriesPoint
 from style_rotation.ops.worker import (

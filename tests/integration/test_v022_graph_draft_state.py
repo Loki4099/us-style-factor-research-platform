@@ -41,6 +41,7 @@ from style_rotation.runtime.draft_service import (
     GraphDraftIdempotencyConflict,
     GraphDraftRevisionConflict,
     GraphDraftService,
+    GraphResearchRoundConflict,
 )
 from style_rotation.runtime.experiment_identity import (
     CommonEvaluationPanelService,
@@ -261,7 +262,17 @@ def _configure_etf_baseline(
                 },
             )
         )
-    commands.append(("select_defense", {"defense_key": "none"}))
+    commands.append(
+        (
+            "set_defense_configuration",
+            {
+                "defense_configuration": {
+                    "portfolio_defense_key": "none",
+                    "position_defense_key": "NONE",
+                }
+            },
+        )
+    )
     configured = snapshot
     for event_type, event in commands:
         configured = service.apply_event(
@@ -308,6 +319,29 @@ def test_reset_opens_an_idempotent_blank_research_round() -> None:
             "broadcast_context": False,
         },
     ).snapshot
+
+    def reject_purge(_connection: object) -> None:
+        raise RuntimeError("injected_research_purge_failure")
+
+    with pytest.raises(RuntimeError, match="injected_research_purge_failure"):
+        service.reset_current_research(
+            draft.graph_draft_id,
+            expected_revision=selected.revision,
+            actor_key="reset_researcher",
+            idempotency_key=uuid.uuid4(),
+            before_commit=reject_purge,
+        )
+    after_failed_reset = service.get(draft.graph_draft_id)
+    assert after_failed_reset.revision == selected.revision
+    with engine.connect() as connection:
+        assert connection.scalar(
+            text(
+                "SELECT count(*) FROM workspace.v022_research_round "
+                "WHERE root_graph_draft_id=:draft AND status='active'"
+            ),
+            {"draft": draft.graph_draft_id},
+        ) == 1
+
     reset_key = uuid.uuid4()
     reset = service.reset_current_research(
         draft.graph_draft_id,
@@ -336,8 +370,11 @@ def test_reset_opens_an_idempotent_blank_research_round() -> None:
         "frequency": "weekly",
         "strategy_keys": [],
         "strategy_parameter_preset_keys": {},
-        "defense_keys": [],
-    }
+            "defense_configuration": {
+                "portfolio_defense_key": None,
+                "position_defense_key": None,
+            },
+        }
     assert reset.cancelled_graph_run_count == 0
     assert replay.snapshot.revision == reset.snapshot.revision
     assert replay.closed_research_round_id == reset.closed_research_round_id
@@ -364,7 +401,7 @@ def test_reset_opens_an_idempotent_blank_research_round() -> None:
         )
     engine.dispose()
     assert [(row["ordinal"], row["status"]) for row in rounds] == [
-        (1, "gc_pending"),
+        (1, "closed"),
         (2, "active"),
     ]
     assert rounds[0]["close_reason"] == "user_reset"
@@ -372,7 +409,7 @@ def test_reset_opens_an_idempotent_blank_research_round() -> None:
 
 
 @pytest.mark.skipif(not DATABASE_URL, reason="STYLE_ROTATION_TEST_DATABASE_URL is not set")
-def test_rerun_replaces_disposable_round_but_preserves_exact_configuration() -> None:
+def test_execution_clone_cannot_reset_its_parent_research_round() -> None:
     assert DATABASE_URL is not None
     reset_database(DATABASE_URL, "style_rotation_test", "test")
     engine = create_postgres_engine(DATABASE_URL)
@@ -405,20 +442,22 @@ def test_rerun_replaces_disposable_round_but_preserves_exact_configuration() -> 
         },
     ).snapshot
 
-    rerun = service.reset_current_research(
+    clone = service.clone_revision(
         draft.graph_draft_id,
-        expected_revision=selected.revision,
-        actor_key="rerun_researcher",
+        source_revision=selected.revision,
+        researcher_key="rerun_researcher",
+        draft_key="rerun_execution_clone",
+        name="Rerun execution clone",
         idempotency_key=uuid.uuid4(),
-        preserve_configuration=True,
     )
-
-    assert rerun.snapshot.status == "draft"
-    assert rerun.snapshot.revision == selected.revision + 1
-    assert rerun.snapshot.intent == selected.intent
-    assert rerun.snapshot.asset_context == selected.asset_context
-    assert rerun.snapshot.resolved_data_binding == selected.resolved_data_binding
-    assert rerun.snapshot.derived_view == selected.derived_view
+    assert clone.intent == selected.intent
+    with pytest.raises(GraphResearchRoundConflict, match="reset_requires_round_root"):
+        service.reset_current_research(
+            clone.graph_draft_id,
+            expected_revision=clone.revision,
+            actor_key="rerun_researcher",
+            idempotency_key=uuid.uuid4(),
+        )
     with engine.connect() as connection:
         rounds = tuple(
             connection.execute(
@@ -431,15 +470,11 @@ def test_rerun_replaces_disposable_round_but_preserves_exact_configuration() -> 
             ).mappings()
         )
     engine.dispose()
-    assert [(row["ordinal"], row["status"]) for row in rounds] == [
-        (1, "gc_pending"),
-        (2, "active"),
-    ]
-    assert rounds[0]["close_reason"] == "experiment_rerun"
+    assert [(row["ordinal"], row["status"]) for row in rounds] == [(1, "active")]
 
 
 @pytest.mark.skipif(not DATABASE_URL, reason="STYLE_ROTATION_TEST_DATABASE_URL is not set")
-def test_graph_draft_revision_idempotency_and_locked_cascade() -> None:
+def test_graph_draft_revision_idempotency_and_factor_selection() -> None:
     assert DATABASE_URL is not None
     reset_database(DATABASE_URL, "style_rotation_test", "test")
     engine = create_postgres_engine(DATABASE_URL)
@@ -502,33 +537,6 @@ def test_graph_draft_revision_idempotency_and_locked_cascade() -> None:
     ]
     assert draft.resolved_data_binding["bindings"][0]["input_key"] == ("canonical_market_bars")
 
-    first_page = client.get(
-        f"/api/v2/workspace/graph-drafts/{draft.graph_draft_id}/stages/3/families",
-        params={"limit": 1},
-    )
-    assert first_page.status_code == 200, first_page.text
-    first_page_payload = first_page.json()
-    assert first_page_payload["revision"] == 1
-    assert first_page_payload["pinned_families"] == []
-    assert len(first_page_payload["catalog_families"]) == 1
-    assert first_page_payload["next_cursor"] is not None
-    second_page = client.get(
-        f"/api/v2/workspace/graph-drafts/{draft.graph_draft_id}/stages/3/families",
-        params={"limit": 1, "cursor": first_page_payload["next_cursor"]},
-    )
-    assert second_page.status_code == 200
-    assert second_page.json()["view_token"] == first_page_payload["view_token"]
-    wrong_query = client.get(
-        f"/api/v2/workspace/graph-drafts/{draft.graph_draft_id}/stages/3/families",
-        params={
-            "limit": 1,
-            "search": "return",
-            "cursor": first_page_payload["next_cursor"],
-        },
-    )
-    assert wrong_query.status_code == 422
-    assert wrong_query.json()["code"] == "invalid_request"
-
     event_key = uuid.uuid4()
 
     def select_once() -> GraphDraftEventResult:
@@ -558,18 +566,6 @@ def test_graph_draft_revision_idempotency_and_locked_cascade() -> None:
     )
     assert configured.revision > selected.snapshot.revision
 
-    stale_page = client.get(
-        f"/api/v2/workspace/graph-drafts/{draft.graph_draft_id}/stages/3/families",
-        params={"limit": 1, "cursor": first_page_payload["next_cursor"]},
-    )
-    assert stale_page.status_code == 409
-    assert stale_page.json()["code"] == "workspace_view_token_conflict"
-    searched = client.get(
-        f"/api/v2/workspace/graph-drafts/{draft.graph_draft_id}/stages/3/families",
-        params={"search": "does-not-exist"},
-    )
-    assert searched.status_code == 200
-    assert searched.json()["catalog_families"] == []
     assert selected.snapshot.intent["factor_selection"]["ordered_definition_ids"] == [
         "core.total_return.w120"
     ]
@@ -631,35 +627,11 @@ def test_graph_draft_revision_idempotency_and_locked_cascade() -> None:
     assert current_compile is not None
     assert current_compile.compile_attempt_id == reused_compile.compile_attempt_id
 
-    clone_key = uuid.uuid4()
     clone_response = client.post(
         f"/api/v2/workspace/graph-drafts/{draft.graph_draft_id}/clones",
-        json={
-            "source_revision": configured.revision,
-            "researcher_key": "m3_researcher",
-            "draft_key": "persistent_vertical_slice_clone",
-            "name": "Persistent vertical slice clone",
-            "idempotency_key": str(clone_key),
-        },
+        json={},
     )
-    replayed_clone = client.post(
-        f"/api/v2/workspace/graph-drafts/{draft.graph_draft_id}/clones",
-        json={
-            "source_revision": configured.revision,
-            "researcher_key": "m3_researcher",
-            "draft_key": "persistent_vertical_slice_clone",
-            "name": "Persistent vertical slice clone",
-            "idempotency_key": str(clone_key),
-        },
-    )
-    assert clone_response.status_code == replayed_clone.status_code == 200
-    clone_payload = clone_response.json()
-    assert clone_payload["graph_draft_id"] == replayed_clone.json()["graph_draft_id"]
-    assert clone_payload["revision"] == 1
-    assert clone_payload["intent"] == configured.intent
-    assert clone_payload["catalog_release_id"] == str(draft.catalog_release_id)
-    assert clone_payload["cloned_from_graph_draft_id"] == str(draft.graph_draft_id)
-    assert clone_payload["cloned_from_revision"] == configured.revision
+    assert clone_response.status_code == 405
 
     with pytest.raises(GraphDraftRevisionConflict):
         service.apply_event(
@@ -697,10 +669,6 @@ def test_graph_draft_revision_idempotency_and_locked_cascade() -> None:
         draft.graph_draft_id,
         actor_key="m3_researcher",
     ) is None
-    assert service.get(uuid.UUID(clone_payload["graph_draft_id"])).intent == (
-        configured.intent
-    )
-
     no_op = service.apply_event(
         draft.graph_draft_id,
         expected_revision=cleared.revision,
@@ -1117,7 +1085,15 @@ def test_explicit_configuration_axes_compile_exact_instances_and_branches() -> N
                 "preset_keys": ["k1", "k2", "k3"],
             },
         ),
-        ("select_defense", {"defense_key": "none"}),
+        (
+            "set_defense_configuration",
+            {
+                "defense_configuration": {
+                    "portfolio_defense_key": "none",
+                    "position_defense_key": "NONE",
+                }
+            },
+        ),
     )
     snapshot = draft
     for event_type, event in commands:

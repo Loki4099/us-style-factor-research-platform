@@ -4,6 +4,11 @@ import { useTranslation } from "react-i18next";
 
 import { api } from "../api/client";
 import { EmptyState, ErrorState, LoadingState, QualityBadge } from "../components/QueryState";
+import { useCurrentRuntimeStatus } from "../runtime/useCurrentRuntimeStatus";
+import {
+  currentGraphDraftKey,
+  DEFAULT_WORKSPACE_EPOCH,
+} from "../workspace/GraphDraftContext";
 
 const statusLabel = (key: string, chinese: boolean) => {
   if (!chinese) return key;
@@ -22,9 +27,14 @@ const statusLabel = (key: string, chinese: boolean) => {
 export function RunsPage() {
   const { i18n } = useTranslation();
   const chinese = i18n.resolvedLanguage !== "en";
+  const runtime = useCurrentRuntimeStatus();
+  const draftKey = currentGraphDraftKey(
+    runtime.data?.workspace_compatibility_epoch ?? DEFAULT_WORKSPACE_EPOCH,
+  );
   const suites = useQuery({
-    queryKey: ["current", "runs", "graph-suites"],
-    queryFn: () => api.graphSuites(100, 0),
+    queryKey: ["current", "runs", "graph-suites", draftKey],
+    queryFn: () => api.graphSuites(draftKey, 100, 0),
+    enabled: Boolean(runtime.data),
     refetchInterval: (query) => query.state.data?.items.some((item) => !item.complete)
       ? 3_000
       : false,

@@ -20,6 +20,10 @@ def test_graph_preview_endpoint_returns_backend_derived_selection_state() -> Non
                 {"feature_key": "return_continuation__w120", "stage_no": 3}
             ],
             "aggregation_family_keys": ["flat_equal_weight_mean"],
+            "defense_configuration": {
+                "portfolio_defense_key": "none",
+                "position_defense_key": "NONE",
+            },
         },
     )
 
@@ -45,5 +49,7 @@ def test_graph_preview_reports_incomplete_review_as_warning() -> None:
     assert set(payload["quality"]["codes"]) == {
         "asset_context_required",
         "input_count_rejected",
+        "portfolio_defense_required",
+        "position_defense_required",
         "stage3_input_required",
     }

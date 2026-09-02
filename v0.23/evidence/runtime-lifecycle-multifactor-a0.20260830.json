@@ -1,0 +1,91 @@
+{
+  "schema_version": "v0.23.runtime_lifecycle_multifactor_a0_evidence.v1",
+  "recorded_at": "2026-08-30T11:50:08.4284121Z",
+  "plan_authority": "section_21",
+  "database": {
+    "alembic_head": "20260830_193_artifact_purge",
+    "catalog_version": "0.22.25",
+    "catalog_release_artifact_id": "6a0f96b1-b630-4845-8af4-ac8bec5b3d79",
+    "catalog_source_manifest_hash": "89d43b852189c53dd8f8df9580d74cd51b382526ef38bc04ae941334dee5faab",
+    "catalog_component_count": 567,
+    "catalog_checks_passed": true,
+    "restore_test_database": "style_rotation_restore_20260830",
+    "restore_test_passed": true,
+    "backup_container_path": "/tmp/style_rotation_pre_191_20260830.dump"
+  },
+  "runtime_reconciliation": {
+    "active_ownerless_runs": 0,
+    "active_consumerless_work": 0,
+    "expired_active_leases": 0,
+    "terminal_work_active_aggregation": 0,
+    "terminal_work_active_node": 0,
+    "completed_child_active_work": 0,
+    "healthy": true
+  },
+  "product_protection": {
+    "count_before": 4,
+    "count_after": 4,
+    "joint_product_current_recommendation_preimage_hash_before": "f0520999ea917ed8e3680f636d9080298fd96ec12ede10edc7e9330c8b8b1677",
+    "joint_product_current_recommendation_preimage_hash_after": "f0520999ea917ed8e3680f636d9080298fd96ec12ede10edc7e9330c8b8b1677",
+    "unchanged": true,
+    "browser_product_count": 4,
+    "browser_current_recommendations_visible": 4
+  },
+  "reset": {
+    "performed_through_visible_frontend": true,
+    "revision_before": 88,
+    "revision_after": 89,
+    "obsolete_round_candidate_count_after": 0,
+    "runtime_healthy_after": true
+  },
+  "a0_attempt": {
+    "terminal_status": "failed_and_stopped",
+    "launch_batch_id": "27317e8b-853f-5dbc-bdff-2dc52bf822cb",
+    "research_suite_id": "9999d14b-d06a-56d7-aa02-e230a8b8fd3b",
+    "compiled_graph_fingerprint": "1e03bcb31119f4d61e193fa7933d47aa00ef7c2de481764842d855f179400dfc",
+    "frequency": "monthly",
+    "batch_count": 1,
+    "promotion_performed": false,
+    "product_created": false,
+    "failure_stage": "aggregation",
+    "failure_code": "aggregation_implementation_not_frozen",
+    "failure_message": "Aggregation Version implementation is not supported by this executor",
+    "configuration_mismatch": {
+      "intended_ordered_model_definition_ids": [
+        "xs.XS003_MOM_12_7"
+      ],
+      "observed_review_ordered_model_definition_ids": [
+        "xs.XS003_MOM_12_7",
+        "context.RSP_SPY_REL_LOGRET_63"
+      ],
+      "intended_defense_dependency_definition_ids": [
+        "context.RSP_SPY_REL_LOGRET_63"
+      ],
+      "cause": "operator explicitly selected the P00 Context in the factor UI instead of allowing the P00 compiler to add it only as a support dependency"
+    },
+    "retry_performed": false,
+    "stop_rule_applied": "section_21_11_2_item_10"
+  },
+  "post_failure_repair": {
+    "scope": "aggregation implementation identity allowlist",
+    "legacy_implementations_preserved": true,
+    "current_implementations_added": [
+      "style_rotation.v023.aggregation.ols_cross_sectional_regression_v2",
+      "style_rotation.v023.aggregation.ridge_cross_sectional_regression_v2"
+    ],
+    "unknown_implementations_fail_closed": true,
+    "deployed_source_fingerprint": "2b83d6a450c5b4cc1aebf1d22b18ec46f0aeab6b2b423b026ede7c908a493cf2",
+    "experiment_retry_after_repair": false
+  },
+  "automated_verification": {
+    "backend_unit": "1473 passed, 1 third-party deprecation warning",
+    "targeted_aggregation_and_linear": "30 passed",
+    "ruff": "passed",
+    "mypy": "passed",
+    "frontend_tests": "65 passed",
+    "frontend_typecheck": "passed",
+    "frontend_lint": "passed",
+    "frontend_production_build": "passed",
+    "browser_console_errors": 0
+  }
+}

@@ -13,30 +13,18 @@ export type AssetDataExportPreviewResponse = components["schemas"]["AssetDataExp
 export type AssetDataExportJobResponse = components["schemas"]["AssetDataExportJobResponse"];
 export type WorkspaceOptionsResponse = components["schemas"]["WorkspaceOptionsResponse"];
 export type WorkspaceCompilePreviewResponse = components["schemas"]["WorkspaceCompilePreviewResponse"];
-export type WorkspaceDraftResponse = components["schemas"]["WorkspaceDraftResponse"];
 export type ReleaseGateResponse = components["schemas"]["ReleaseGateResponse"];
-export type WorkspaceSuiteSubmitResponse = components["schemas"]["WorkspaceSuiteSubmitResponse"];
-export type WorkspaceSuiteStatusResponse = components["schemas"]["WorkspaceSuiteStatusResponse"];
-export type WorkspaceSuiteCancelResponse = components["schemas"]["WorkspaceSuiteCancelResponse"];
 export type GraphWorkspacePreviewResponse = components["schemas"]["GraphWorkspacePreviewResponse"];
 export type GraphDraftDerivedViewResponse = components["schemas"]["GraphDraftDerivedViewResponse"];
 export type GraphDraftSnapshotResponse = components["schemas"]["GraphDraftSnapshotResponse"];
 export type GraphChangePreviewResponse = components["schemas"]["GraphChangePreviewResponse"];
 export type GraphDraftCompileResponse = components["schemas"]["GraphDraftCompileResponse"];
-export type GraphSuiteSubmitResponse = components["schemas"]["GraphSuiteSubmitResponse"];
 export type GraphSuiteLaunchBatchResponse = components["schemas"]["GraphSuiteLaunchBatchResponse"];
+export type GraphSuiteLaunchBatchListResponse = components["schemas"]["GraphSuiteLaunchBatchListResponse"];
 export type GraphSuiteStatusResponse = components["schemas"]["GraphSuiteStatusResponse"];
 export type GraphSuiteListResponse = components["schemas"]["GraphSuiteListResponse"];
 export type GraphSuiteResultsResponse = components["schemas"]["GraphSuiteResultsResponse"];
 export type GraphSuiteRuntimeReadinessResponse = components["schemas"]["GraphSuiteRuntimeReadinessResponse"];
-export type GraphStageFamilyPageResponse = components["schemas"]["GraphStageFamilyPageResponse"];
-export type PromotionQualificationResponse = components["schemas"]["PromotionQualificationResponse"];
-export type ProductPromotionResponse = components["schemas"]["ProductPromotionResponse"];
-export type ProductLifecycleChangeResponse = components["schemas"]["ProductLifecycleChangeResponse"];
-export type ProductAlertChangeResponse = components["schemas"]["ProductAlertChangeResponse"];
-export type ProductReviewResponse = components["schemas"]["ProductReviewResponse"];
-export type ProductCatalogResponse = components["schemas"]["ProductCatalogResponse"];
-export type ProductDetailResponse = components["schemas"]["ProductDetailResponse"];
 export type DataRequirementResponse = components["schemas"]["DataRequirementResponse"];
 export type DataOverviewResponse = components["schemas"]["DataOverviewResponse"];
 export type FactorOverviewResponse = components["schemas"]["FactorOverviewResponse"];
@@ -45,26 +33,20 @@ export type SignalResearchExportJobResponse = components["schemas"]["SignalResea
 export type ModelOverviewResponse = components["schemas"]["ModelOverviewResponse"];
 export type StrategyOverviewResponse = components["schemas"]["StrategyOverviewResponse"];
 export type StrategyTargetPathResponse = components["schemas"]["StrategyTargetPathResponse"];
-export type ExperimentOverviewResponse = components["schemas"]["ExperimentOverviewResponse"];
-export type ExperimentResultResponse = components["schemas"]["ExperimentResultResponse"];
-export type ProductRankingResponse = components["schemas"]["ProductRankingResponse"];
-export type ProductCompareResponse = components["schemas"]["ProductCompareResponse"];
-export type DecisionExplorerResponse = components["schemas"]["DecisionExplorerResponse"];
 export type CurrentExperimentIdentityCatalogResponse = components["schemas"]["CurrentExperimentIdentityCatalogResponse"];
 export type CurrentExperimentIdentityDetailResponse = components["schemas"]["CurrentExperimentIdentityDetailResponse"];
 export type CurrentExperimentLeaderboardResponse = components["schemas"]["CurrentExperimentLeaderboardResponse"];
+export type CurrentExperimentRankingScopeResponse = components["schemas"]["CurrentExperimentRankingScopeResponse"];
 export type CurrentExperimentSeriesResponse = components["schemas"]["CurrentExperimentSeriesResponse"];
 export type CurrentResultIntervalDiagnosticResponse = components["schemas"]["CurrentResultIntervalDiagnosticResponse"];
 export type CurrentResultIntervalSeriesResponse = components["schemas"]["CurrentResultIntervalSeriesResponse"];
-export type CurrentProductCandidateResponse = components["schemas"]["CurrentProductCandidateResponse"];
 export type CurrentProductPromotionResponse = components["schemas"]["CurrentProductPromotionResponse"];
-export type CurrentProductEnrollmentResponse = components["schemas"]["CurrentProductEnrollmentResponse"];
 export type CurrentProductIdentityCatalogResponse = components["schemas"]["CurrentProductIdentityCatalogResponse"];
 export type CurrentProductIdentityDetailResponse = components["schemas"]["CurrentProductIdentityDetailResponse"];
 export type CurrentProductLifecycleResponse = components["schemas"]["CurrentProductLifecycleResponse"];
+export type CurrentProductDeletionResponse = components["schemas"]["CurrentProductDeletionResponse"];
 export type CurrentProductRecommendationResponse = components["schemas"]["CurrentProductRecommendationResponse"];
 export type CurrentRecommendationRankingResponse = components["schemas"]["CurrentRecommendationRankingResponse"];
-export type ResearchProductCatalogResponse = components["schemas"]["ResearchProductCatalogResponse"];
 type GeneratedV023FactorLibraryPage = components["schemas"]["FactorLibraryPage"];
 export type V023FactorSummary = GeneratedV023FactorLibraryPage["items"][number] & {
   definition_kind: "asset_factor" | "market_context";
@@ -346,9 +328,9 @@ async function postJson<T>(path: string, body: unknown): Promise<T> {
   return await response.json() as T;
 }
 
-async function putJson<T>(path: string, body: unknown): Promise<T> {
+async function deleteJson<T>(path: string, body: unknown): Promise<T> {
   const response = await fetch(path, {
-    method: "PUT",
+    method: "DELETE",
     headers: { Accept: "application/json", "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
@@ -391,6 +373,25 @@ function assetCatalogPage(filters: AssetCatalogFilters = {}) {
   return getJson<AssetCatalogResponse>(`/api/v2/catalog/assets${suffix}`);
 }
 
+interface V023FactorLibraryFilters {
+  assetType: "stock" | "adr" | "etf" | "etp";
+  scope?: "asset" | "context";
+  namespace?: "core" | "qlib_alpha158_no_vwap_v0_9_7" | "xs" | "context";
+  search?: string;
+  offset?: number;
+  limit?: number;
+}
+
+function v023FactorLibraryPage(input: V023FactorLibraryFilters) {
+  const search = new URLSearchParams({ asset_type: input.assetType });
+  search.set("scope", input.scope ?? "asset");
+  if (input.namespace) search.set("namespace", input.namespace);
+  if (input.search) search.set("search", input.search);
+  search.set("offset", String(input.offset ?? 0));
+  search.set("limit", String(input.limit ?? 200));
+  return getJson<V023FactorLibraryPage>(`/api/v2/current/factor-library?${search}`);
+}
+
 export const api = {
   health: () => getJson<HealthResponse>("/api/v2/health"),
   session: authenticatedSession,
@@ -410,21 +411,20 @@ export const api = {
     }
     return { ...first, items, limit: items.length, offset: 0 };
   },
-  v023FactorLibrary: (input: {
-    assetType: "stock" | "adr" | "etf" | "etp";
-    scope?: "asset" | "context";
-    namespace?: "core" | "qlib_alpha158_no_vwap_v0_9_7" | "xs" | "context";
-    search?: string;
-    offset?: number;
-    limit?: number;
-  }) => {
-    const search = new URLSearchParams({ asset_type: input.assetType });
-    search.set("scope", input.scope ?? "asset");
-    if (input.namespace) search.set("namespace", input.namespace);
-    if (input.search) search.set("search", input.search);
-    search.set("offset", String(input.offset ?? 0));
-    search.set("limit", String(input.limit ?? 200));
-    return getJson<V023FactorLibraryPage>(`/api/v2/current/factor-library?${search}`);
+  v023FactorLibrary: v023FactorLibraryPage,
+  allV023Factors: async (input: Omit<V023FactorLibraryFilters, "offset" | "limit">) => {
+    const first = await v023FactorLibraryPage({ ...input, offset: 0, limit: 200 });
+    const items = [...first.items];
+    while (items.length < first.total_count) {
+      const page = await v023FactorLibraryPage({
+        ...input,
+        offset: items.length,
+        limit: 200,
+      });
+      if (!page.items.length) break;
+      items.push(...page.items);
+    }
+    return { ...first, items, offset: 0, limit: items.length };
   },
   v023FactorFacets: (assetType: "stock" | "adr" | "etf" | "etp") =>
     getJson<V023FactorFacets>(
@@ -495,6 +495,8 @@ export const api = {
     packKeys: string[];
     explicitDefinitionIds: string[];
     broadcastContext: boolean;
+    interactionPairs?: Array<[string, string]>;
+    interactionSourceMode?: "append" | "interaction_only";
   }) => postJson<V023CompiledFeatureSelection>(
     "/api/v2/current/feature-packs/compile-preview",
     {
@@ -502,6 +504,8 @@ export const api = {
       pack_keys: input.packKeys,
       explicit_definition_ids: input.explicitDefinitionIds,
       broadcast_context: input.broadcastContext,
+      interaction_pairs: input.interactionPairs ?? [],
+      interaction_source_mode: input.interactionSourceMode ?? "append",
     },
   ),
   assetSeries: (securityId: string) =>
@@ -558,7 +562,10 @@ export const api = {
     aggregationParameterPresetKeys?: Record<string, string[]>;
     strategyKeys?: string[];
     strategyParameterPresetKeys?: Record<string, string[]>;
-    defenseKeys?: string[];
+    defenseConfiguration?: {
+      portfolioDefenseKey: string | null;
+      positionDefenseKey: "NONE" | "STOP_ATR2" | "TAKE_ATR3" | "BOTH_ATR2_ATR3" | null;
+    };
   }) => postJson<GraphWorkspacePreviewResponse>("/api/v2/workspace/graph-preview", {
     frequency: input.frequency,
     explicit_features: input.explicitFeatures.map((item) => ({
@@ -569,7 +576,10 @@ export const api = {
     aggregation_parameter_preset_keys: input.aggregationParameterPresetKeys,
     strategy_keys: input.strategyKeys,
     strategy_parameter_preset_keys: input.strategyParameterPresetKeys,
-    defense_keys: input.defenseKeys,
+    defense_configuration: input.defenseConfiguration ? {
+      portfolio_defense_key: input.defenseConfiguration.portfolioDefenseKey,
+      position_defense_key: input.defenseConfiguration.positionDefenseKey,
+    } : undefined,
   }),
   createGraphDraft: async (input: {
     idempotencyKey: string;
@@ -605,43 +615,6 @@ export const api = {
         idempotency_key: crypto.randomUUID(),
       },
     ),
-  cloneGraphDraftRevision: async (graphDraftId: string, input: {
-    sourceRevision: number;
-    draftKey: string;
-    name: string;
-  }) => postJson<GraphDraftSnapshotResponse>(
-    `/api/v2/workspace/graph-drafts/${encodeURIComponent(graphDraftId)}/clones`,
-    {
-      source_revision: input.sourceRevision,
-      researcher_key: await authenticatedActorKey(),
-      draft_key: input.draftKey,
-      name: input.name,
-      idempotency_key: crypto.randomUUID(),
-    },
-  ),
-  graphStageFamilies: (graphDraftId: string, input: {
-    stageNo: 0 | 1 | 2 | 3;
-    search?: string;
-    selectionFilter?: "all" | "selected" | "locked";
-    availabilityFilter?: "all" | "ready" | "requires_ancestors" | "hard_incompatible";
-    cursor?: string;
-    limit?: number;
-  }) => {
-    const limit = input.limit ?? 12;
-    if (!Number.isInteger(limit) || limit < 1 || limit > 50) {
-      throw new RangeError("Graph Stage Family limit must be an integer between 1 and 50");
-    }
-    const search = new URLSearchParams();
-    if (input.search) search.set("search", input.search);
-    if (input.selectionFilter) search.set("selection_filter", input.selectionFilter);
-    if (input.availabilityFilter) search.set("availability_filter", input.availabilityFilter);
-    if (input.cursor) search.set("cursor", input.cursor);
-    search.set("limit", String(limit));
-    return getJson<GraphStageFamilyPageResponse>(
-      `/api/v2/workspace/graph-drafts/${encodeURIComponent(graphDraftId)}`
-      + `/stages/${input.stageNo}/families?${search.toString()}`,
-    );
-  },
   applyGraphDraftEvent: async (graphDraftId: string, input: {
     expectedRevision: number;
     eventType: string;
@@ -654,19 +627,6 @@ export const api = {
       idempotency_key: crypto.randomUUID(),
       event_type: input.eventType,
       event: input.event,
-    },
-  ),
-  previewGraphDraftChange: async (graphDraftId: string, input: {
-    expectedRevision: number;
-    featureKey: string;
-    stageNo: 0 | 1 | 2 | 3;
-  }) => postJson<GraphChangePreviewResponse>(
-    `/api/v2/workspace/graph-drafts/${encodeURIComponent(graphDraftId)}/change-previews`,
-    {
-      expected_revision: input.expectedRevision,
-      actor_key: await authenticatedActorKey(),
-      feature_key: input.featureKey,
-      stage_no: input.stageNo,
     },
   ),
   previewGraphCatalogRebase: async (graphDraftId: string, expectedRevision: number) =>
@@ -692,76 +652,7 @@ export const api = {
         idempotency_key: crypto.randomUUID(),
       },
     ),
-  workspaceDraft: async (draftKey = "default") => {
-    const researcherId = await authenticatedActorKey();
-    return getJson<WorkspaceDraftResponse>(
-      `/api/v2/workspace/drafts/${encodeURIComponent(researcherId)}/${encodeURIComponent(draftKey)}`,
-    );
-  },
-  saveWorkspaceDraft: (input: {
-    draftKey?: string;
-    name: string;
-    expectedRevision: number | null;
-    selection: {
-      frequency: "weekly" | "monthly";
-      assetSecurityIds: string[];
-      assetDataInputs: Record<string, string[]>;
-      factorVariantKeys: string[];
-      signalVersionKeys: string[];
-      modelPresetKeys: string[];
-      modelTargetKeys: string[];
-      strategyPresetKeys: string[];
-    };
-  }) => authenticatedActorKey().then((researcherId) => {
-    const draftKey = input.draftKey ?? "default";
-    return putJson<WorkspaceDraftResponse>(
-      `/api/v2/workspace/drafts/${encodeURIComponent(researcherId)}/${encodeURIComponent(draftKey)}`,
-      {
-        idempotency_key: crypto.randomUUID(),
-        researcher_id: researcherId,
-        draft_key: draftKey,
-        name: input.name,
-        expected_revision: input.expectedRevision,
-        selection: {
-          frequency: input.selection.frequency,
-          asset_security_ids: input.selection.assetSecurityIds,
-          asset_data_inputs: input.selection.assetDataInputs,
-          factor_variant_keys: input.selection.factorVariantKeys,
-          signal_version_keys: input.selection.signalVersionKeys,
-          model_preset_keys: input.selection.modelPresetKeys,
-          model_target_keys: input.selection.modelTargetKeys,
-          strategy_preset_keys: input.selection.strategyPresetKeys,
-        },
-      },
-    );
-  }),
   releaseGates: () => getJson<ReleaseGateResponse>("/api/v2/release-gates"),
-  submitWorkspaceSuite: async (
-    expectedRevision: number,
-    suiteMode: "formal" | "exploratory" = "exploratory",
-  ) =>
-    postJson<WorkspaceSuiteSubmitResponse>("/api/v2/workspace/suites", {
-      idempotency_key: crypto.randomUUID(),
-      researcher_id: await authenticatedActorKey(),
-      draft_key: "default",
-      expected_revision: expectedRevision,
-      suite_mode: suiteMode,
-    }),
-  workspaceSuiteStatus: (suiteId: string) =>
-    getJson<WorkspaceSuiteStatusResponse>(`/api/v2/workspace/suites/${suiteId}`),
-  submitGraphSuite: async (
-    compiledResearchGraphId: string,
-    idempotencyKey: string,
-    graphDraftId: string,
-    graphDraftRevision: number,
-  ) => postJson<GraphSuiteSubmitResponse>("/api/v2/workspace/graph-suites", {
-    actor_key: await authenticatedActorKey(),
-    idempotency_key: idempotencyKey,
-    compiled_research_graph_id: compiledResearchGraphId,
-    graph_draft_id: graphDraftId,
-    graph_draft_revision: graphDraftRevision,
-    suite_mode: "exploratory",
-  }),
   submitGraphSuiteLaunchBatch: async (input: {
     compiledResearchGraphId: string;
     idempotencyKey: string;
@@ -784,6 +675,13 @@ export const api = {
     getJson<GraphSuiteLaunchBatchResponse>(
       `/api/v2/workspace/graph-suite-launch-batches/${encodeURIComponent(batchId)}`,
     ),
+  graphSuiteLaunchBatches: (draftKey: string, limit = 20) =>
+    getJson<GraphSuiteLaunchBatchListResponse>(
+      `/api/v2/workspace/graph-suite-launch-batches?${new URLSearchParams({
+        draft_key: draftKey,
+        limit: String(limit),
+      })}`,
+    ),
   rerunGraphSuiteLaunchBatch: async (batchId: string) =>
     postJson<GraphSuiteLaunchBatchResponse>(
       `/api/v2/workspace/graph-suite-launch-batches/${encodeURIComponent(batchId)}/rerun`,
@@ -798,10 +696,10 @@ export const api = {
     getJson<GraphSuiteRuntimeReadinessResponse>(
       "/api/v2/workspace/graph-suite-runtime/readiness",
     ),
-  graphSuites: (limit = 50, offset = 0) =>
+  graphSuites: (draftKey: string, limit = 50, offset = 0) =>
     getJson<GraphSuiteListResponse>(
       `/api/v2/workspace/graph-suites?${new URLSearchParams({
-        limit: String(limit), offset: String(offset),
+        draft_key: draftKey, limit: String(limit), offset: String(offset),
       })}`,
     ),
   graphSuiteResults: (suiteId: string) =>
@@ -872,28 +770,34 @@ export const api = {
     getJson<SignalResearchExportJobResponse>(
       `/api/v2/signals/research-exports/${encodeURIComponent(exportJobId)}`,
     ),
-  cancelWorkspaceSuite: (suiteId: string) =>
-    postJson<WorkspaceSuiteCancelResponse>(`/api/v2/workspace/suites/${suiteId}/cancel`, {
-      idempotency_key: crypto.randomUUID(),
-    }),
-  products: () => getJson<ProductCatalogResponse>("/api/v2/products"),
   currentExperiments: () =>
     getJson<CurrentExperimentIdentityCatalogResponse>("/api/v2/current/experiments"),
+  currentExperimentRankingScope: () =>
+    getJson<CurrentExperimentRankingScopeResponse>(
+      "/api/v2/current/experiments/ranking-scope",
+    ),
   currentExperiment: (evidenceId: string) =>
     getJson<CurrentExperimentIdentityDetailResponse>(`/api/v2/current/experiments/${evidenceId}`),
   currentExperimentLeaderboard: (input: {
+    rankingCohortReleaseId: string;
+    researchSuiteId?: string;
     frequency: "weekly" | "monthly";
     sort: "sharpe_ratio" | "cagr" | "cagr_spread" | "maximum_drawdown";
     limit?: number;
     offset?: number;
-  }) => getJson<CurrentExperimentLeaderboardResponse>(
-    `/api/v2/current/experiments/leaderboard?${new URLSearchParams({
+  }) => {
+    const params = new URLSearchParams({
+      ranking_cohort_release_id: input.rankingCohortReleaseId,
       frequency: input.frequency,
       sort: input.sort,
       limit: String(input.limit ?? 200),
       offset: String(input.offset ?? 0),
-    })}`,
-  ),
+    });
+    if (input.researchSuiteId) params.set("research_suite_id", input.researchSuiteId);
+    return getJson<CurrentExperimentLeaderboardResponse>(
+      `/api/v2/current/experiments/leaderboard?${params}`,
+    );
+  },
   currentExperimentSeries: (evidenceId: string, maxPoints = 600) =>
     getJson<CurrentExperimentSeriesResponse>(
       `/api/v2/current/experiments/${encodeURIComponent(evidenceId)}/series?${new URLSearchParams({
@@ -931,55 +835,8 @@ export const api = {
       version_number: input.versionNumber ?? 1,
     },
   ),
-  promoteCurrentProductCandidate: async (evidenceId: string, input: {
-    idempotencyKey: string;
-    productKey: string;
-    name: string;
-    description?: string;
-    versionNumber?: number;
-  }) => postJson<CurrentProductCandidateResponse>(
-    `/api/v2/current/experiments/${encodeURIComponent(evidenceId)}/promote`,
-    {
-      idempotency_key: input.idempotencyKey,
-      researcher_id: await authenticatedActorKey(),
-      product_key: input.productKey,
-      name: input.name,
-      description: input.description ?? "",
-      version_number: input.versionNumber ?? 1,
-    },
-  ),
-  enrollCurrentProductCandidate: async (executionVersionId: string, input: {
-    idempotencyKey: string;
-    qualificationVersionId: string;
-    monitoringPolicyVersionId: string;
-    scheduleKey: string;
-    scheduleVersionNumber?: number;
-    frequency: "weekly" | "monthly";
-    sessions: Array<{ sessionDate: string; decisionCutoffAt: string }>;
-    oosAnchorCutoffAt: string;
-    activationEffectiveAt: string;
-  }) => postJson<CurrentProductEnrollmentResponse>(
-    `/api/v2/current/product-candidates/${encodeURIComponent(executionVersionId)}/enroll`,
-    {
-      idempotency_key: input.idempotencyKey,
-      researcher_id: await authenticatedActorKey(),
-      qualification_version_id: input.qualificationVersionId,
-      monitoring_policy_version_id: input.monitoringPolicyVersionId,
-      schedule_key: input.scheduleKey,
-      schedule_version_number: input.scheduleVersionNumber ?? 1,
-      frequency: input.frequency,
-      sessions: input.sessions.map((item) => ({
-        session_date: item.sessionDate,
-        decision_cutoff_at: item.decisionCutoffAt,
-      })),
-      oos_anchor_cutoff_at: input.oosAnchorCutoffAt,
-      activation_effective_at: input.activationEffectiveAt,
-    },
-  ),
   currentProducts: () =>
     getJson<CurrentProductIdentityCatalogResponse>("/api/v2/current/products"),
-  researchProducts: () =>
-    getJson<ResearchProductCatalogResponse>("/api/v2/current/research-products"),
   currentProductRuntimeReadiness: () =>
     getJson<GraphSuiteRuntimeReadinessResponse>(
       "/api/v2/current/products/runtime/readiness",
@@ -992,9 +849,12 @@ export const api = {
     ),
   currentProductRecommendationRanking: (
     enrollmentId: string,
-    input: { limit?: number; cursor?: string | null; search?: string } = {},
+    input: { recommendationFingerprint: string; limit?: number; cursor?: string | null; search?: string },
   ) => {
-    const parameters = new URLSearchParams({ limit: String(input.limit ?? 50) });
+    const parameters = new URLSearchParams({
+      limit: String(input.limit ?? 50),
+      recommendation_fingerprint: input.recommendationFingerprint,
+    });
     if (input.cursor) parameters.set("cursor", input.cursor);
     if (input.search?.trim()) parameters.set("search", input.search.trim());
     return getJson<CurrentRecommendationRankingResponse>(
@@ -1008,65 +868,34 @@ export const api = {
     target: "active" | "suspended" | "retired" | "invalidated";
     reasonCode: string;
     reason: string;
-    effectiveAt: string;
-  }) => postJson<CurrentProductLifecycleResponse>(
-    `/api/v2/current/products/${encodeURIComponent(enrollmentId)}/lifecycle`,
-    {
+  }) => {
+    const researcherId = await authenticatedActorKey();
+    const eventAt = new Date().toISOString();
+    return postJson<CurrentProductLifecycleResponse>(
+      `/api/v2/current/products/${encodeURIComponent(enrollmentId)}/lifecycle`,
+      {
       idempotency_key: input.idempotencyKey,
-      researcher_id: await authenticatedActorKey(),
+      researcher_id: researcherId,
       expected_sequence: input.expectedSequence,
       target: input.target,
       reason_code: input.reasonCode,
       reason: input.reason,
-      requested_at: new Date().toISOString(),
-      effective_at: input.effectiveAt,
-    },
-  ),
-  productDetail: (enrollmentId: string) =>
-    getJson<ProductDetailResponse>(`/api/v2/products/${enrollmentId}`),
-  changeProductLifecycle: async (enrollmentId: string, input: {
-    target: "active" | "suspended" | "retired" | "invalidated";
-    expectedRevision: number;
+      requested_at: eventAt,
+      effective_at: eventAt,
+      },
+    );
+  },
+  deleteCurrentProduct: async (enrollmentId: string, input: {
+    idempotencyKey: string;
+    expectedSequence: number;
     reason: string;
-    effectiveAt: string;
-  }) => postJson<ProductLifecycleChangeResponse>(
-    `/api/v2/products/${enrollmentId}/lifecycle`,
+  }) => deleteJson<CurrentProductDeletionResponse>(
+    `/api/v2/current/products/${encodeURIComponent(enrollmentId)}`,
     {
-      idempotency_key: crypto.randomUUID(),
-      target: input.target,
-      expected_revision: input.expectedRevision,
-      reason_code: `manual_${input.target}`,
+      idempotency_key: input.idempotencyKey,
+      researcher_id: await authenticatedActorKey(),
+      expected_sequence: input.expectedSequence,
       reason: input.reason,
-      researcher_id: await authenticatedActorKey(),
-      requested_at: new Date().toISOString(),
-      effective_at: input.effectiveAt,
-    },
-  ),
-  changeProductAlert: async (
-    alertId: string,
-    target: "acknowledged" | "resolved" | "superseded",
-  ) => postJson<ProductAlertChangeResponse>(
-    `/api/v2/products/alerts/${alertId}/status`,
-    {
-      idempotency_key: crypto.randomUUID(),
-      target,
-      researcher_id: await authenticatedActorKey(),
-      note: null,
-      occurred_at: new Date().toISOString(),
-    },
-  ),
-  recordProductReview: async (
-    enrollmentId: string,
-    input: { decision: "continue" | "suspend" | "retire" | "replace"; reason: string },
-  ) => postJson<ProductReviewResponse>(
-    `/api/v2/products/${enrollmentId}/reviews`,
-    {
-      idempotency_key: crypto.randomUUID(),
-      decision: input.decision,
-      researcher_id: await authenticatedActorKey(),
-      reason: input.reason,
-      evidence: {},
-      reviewed_at: new Date().toISOString(),
     },
   ),
   dataRequirements: () =>
@@ -1081,66 +910,6 @@ export const api = {
     getJson<StrategyOverviewResponse>("/api/v2/strategies/overview"),
   strategyTargetPath: (artifactId: string) =>
     getJson<StrategyTargetPathResponse>(`/api/v2/strategies/targets/${artifactId}`),
-  experimentOverview: (filters: {
-    researchSuiteId?: string;
-    status?: string;
-    templateKey?: string;
-    frequency?: "weekly" | "monthly";
-    costBpsPerSide?: number;
-    rankingMetric?: string;
-    limit?: number;
-    offset?: number;
-  } = {}) => {
-    const search = new URLSearchParams();
-    if (filters.researchSuiteId) search.set("research_suite_id", filters.researchSuiteId);
-    if (filters.status && filters.status !== "all") search.set("status", filters.status);
-    if (filters.templateKey) search.set("template_key", filters.templateKey);
-    if (filters.frequency) search.set("frequency", filters.frequency);
-    if (filters.costBpsPerSide !== undefined) search.set("cost_bps_per_side", String(filters.costBpsPerSide));
-    if (filters.rankingMetric) search.set("ranking_metric", filters.rankingMetric);
-    if (filters.limit !== undefined) search.set("limit", String(filters.limit));
-    if (filters.offset !== undefined) search.set("offset", String(filters.offset));
-    const suffix = search.size ? `?${search.toString()}` : "";
-    return getJson<ExperimentOverviewResponse>(`/api/v2/experiments/overview${suffix}`);
-  },
-  experimentResult: (artifactId: string) =>
-    getJson<ExperimentResultResponse>(`/api/v2/experiments/results/${artifactId}`),
-  promotionQualification: (artifactId: string) =>
-    getJson<PromotionQualificationResponse>(
-      `/api/v2/experiments/results/${artifactId}/qualification`,
-    ),
-  promoteResult: async (artifactId: string, input: {
-    name: string;
-    selectionReason: string;
-    note?: string;
-  }) => postJson<ProductPromotionResponse>(
-    `/api/v2/experiments/results/${artifactId}/promote`,
-    {
-      idempotency_key: crypto.randomUUID(),
-      name: input.name,
-      researcher_id: await authenticatedActorKey(),
-      selection_reason: input.selectionReason,
-      note: input.note || null,
-    },
-  ),
-  productRanking: (metric: string, cohortArtifactId = "") => {
-    const search = new URLSearchParams({ metric });
-    if (cohortArtifactId) search.set("cohort_artifact_id", cohortArtifactId);
-    return getJson<ProductRankingResponse>(`/api/v2/rankings/products?${search.toString()}`);
-  },
-  productCompare: (resultArtifactIds: string[]) => {
-    const search = new URLSearchParams();
-    resultArtifactIds.forEach((item) => search.append("result_artifact_id", item));
-    return getJson<ProductCompareResponse>(`/api/v2/compare/products?${search.toString()}`);
-  },
-  decisionExplorer: (resultArtifactId: string, decisionDate = "") => {
-    const search = new URLSearchParams();
-    if (decisionDate) search.set("decision_date", decisionDate);
-    const suffix = search.size ? `?${search.toString()}` : "";
-    return getJson<DecisionExplorerResponse>(
-      `/api/v2/experiments/results/${resultArtifactId}/decisions${suffix}`,
-    );
-  },
   artifacts: (statuses = ["published"]) => {
     const search = new URLSearchParams();
     statuses.forEach((status) => search.append("status", status));

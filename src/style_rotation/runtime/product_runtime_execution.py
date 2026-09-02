@@ -161,6 +161,7 @@ class ProductRuntimeExecutionService:
         product_runtime_execution_id: uuid.UUID,
         calculation: AggregationCalculation,
         processing_manifest_artifact_ids: tuple[uuid.UUID, ...],
+        execution_mode: Literal["deterministic", "supervised"],
         active_model_state_artifact_id: uuid.UUID | None = None,
     ) -> ProductRuntimeStagePublication:
         if not processing_manifest_artifact_ids:
@@ -203,6 +204,7 @@ class ProductRuntimeExecutionService:
             stage_kind="aggregation",
             payload_document=payload,
             inputs=tuple(stage_inputs),
+            aggregation_execution_mode=execution_mode,
         )
 
     def publish_targets(
@@ -300,9 +302,14 @@ class ProductRuntimeExecutionService:
         stage_kind: ProductRuntimeStageKind,
         payload_document: Mapping[str, Any],
         inputs: tuple[ProductRuntimeStageInput, ...],
+        aggregation_execution_mode: Literal["deterministic", "supervised"] | None = None,
     ) -> ProductRuntimeStagePublication:
         execution = self._execution(product_runtime_execution_id)
-        _validate_stage_inputs(stage_kind, inputs)
+        _validate_stage_inputs(
+            stage_kind,
+            inputs,
+            execution_mode=aggregation_execution_mode,
+        )
         ordered_inputs = (
             ProductRuntimeStageInput(
                 "runtime_execution", cast(uuid.UUID, execution["artifact_id"])
@@ -456,11 +463,15 @@ def _execution_source(
 def _validate_stage_inputs(
     stage_kind: ProductRuntimeStageKind,
     inputs: tuple[ProductRuntimeStageInput, ...],
+    *,
+    execution_mode: Literal["deterministic", "supervised"] | None = None,
 ) -> None:
     if len({item.artifact_id for item in inputs}) != len(inputs):
         raise ValueError("Product Runtime Stage inputs must be unique")
     expected_roles: tuple[str, ...]
     if stage_kind == "aggregation":
+        if execution_mode not in {"deterministic", "supervised"}:
+            raise ValueError("Aggregation Stage requires an exact execution mode")
         if not inputs:
             raise ValueError("Aggregation Stage requires Processing Manifest inputs")
         roles = tuple(item.role for item in inputs)
@@ -470,6 +481,10 @@ def _validate_stage_inputs(
             )
         if roles.count("active_model_state") > 1 or "active_model_state" in roles[:-1]:
             raise ValueError("Aggregation Stage Model State input topology is invalid")
+        if execution_mode == "deterministic" and "active_model_state" in roles:
+            raise ValueError("Deterministic Aggregation Stage cannot depend on Model State")
+        if execution_mode == "supervised" and roles[-1] != "active_model_state":
+            raise ValueError("Supervised Aggregation Stage requires final Model State")
         return
     if stage_kind == "strategy":
         expected_roles = ("aggregation_output",)

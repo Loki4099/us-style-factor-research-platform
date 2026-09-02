@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory = $true)]
-    [ValidateSet("api", "suite-worker", "asset-export-worker", "product-worker", "gc-worker", "processing-diagnostic-worker", "daily-refresh-worker")]
+    [ValidateSet("api", "suite-worker", "asset-export-worker", "product-worker", "processing-diagnostic-worker", "daily-refresh-worker")]
     [string]$Service,
     [double]$PollSeconds = 1.0
 )
@@ -57,12 +57,6 @@ $arguments = switch ($Service) {
         "-m", "style_rotation.cli.product_worker",
         "--worker-id", "current-product-worker-local",
         "--forever", "--poll-seconds", [string]$PollSeconds
-        )
-    }
-    "gc-worker" {
-        @(
-        "-m", "style_rotation.cli.research_round_gc_worker",
-        "--forever", "--poll-seconds", [string][Math]::Max($PollSeconds, 5.0)
         )
     }
     "processing-diagnostic-worker" {

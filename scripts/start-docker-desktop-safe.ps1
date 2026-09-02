@@ -19,8 +19,15 @@ $runtimeDirectories = @(
 )
 
 function Test-DockerEngineReady {
-    & $dockerPath info --format "{{.ServerVersion}}" *> $null
-    return $LASTEXITCODE -eq 0
+    try {
+        & $dockerPath info --format "{{.ServerVersion}}" *> $null
+        return $LASTEXITCODE -eq 0
+    } catch {
+        # A stopped Docker daemon is an expected probe result.  Windows
+        # PowerShell can otherwise promote docker.exe stderr to a terminating
+        # NativeCommandError when ErrorActionPreference is Stop.
+        return $false
+    }
 }
 
 function Assert-LocalAppDataChild {

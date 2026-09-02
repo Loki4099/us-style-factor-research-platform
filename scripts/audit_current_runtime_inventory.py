@@ -20,7 +20,6 @@ PYTHON_ENTRYPOINTS = {
     "suite-worker": "style_rotation.cli.suite_worker",
     "asset-export-worker": "style_rotation.cli.asset_data_export_worker",
     "product-worker": "style_rotation.cli.product_worker",
-    "gc-worker": "style_rotation.cli.research_round_gc_worker",
     "processing-diagnostic-worker": "style_rotation.cli.processing_diagnostic_worker",
     "daily-refresh-worker": "style_rotation.cli.daily_refresh_worker",
 }

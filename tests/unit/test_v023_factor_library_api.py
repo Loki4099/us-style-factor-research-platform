@@ -29,7 +29,8 @@ def test_factor_library_query_filters_etf_and_excludes_xs() -> None:
 def test_factor_library_exposes_context_as_a_separate_axis() -> None:
     context = factor_library_page(scope="context", limit=50)
 
-    assert context.total_count == 19
+    assert context.total_count == 20
+    assert "context.MKT_LOG_RV21" in {item.definition_id for item in context.items}
     assert {item.definition_kind for item in context.items} == {"market_context"}
     assert {item.namespace for item in context.items} == {"context"}
 
@@ -122,7 +123,7 @@ def test_v023_pack_http_contract_requires_and_exposes_context_broadcast() -> Non
     client = TestClient(create_app(cast(Any, object())))
     request = {
         "asset_type": "stock",
-        "pack_keys": ["core_technical_28", "market_context_19"],
+        "pack_keys": ["core_technical_28", "market_context_20"],
     }
 
     rejected = client.post(
@@ -138,4 +139,16 @@ def test_v023_pack_http_contract_requires_and_exposes_context_broadcast() -> Non
     assert accepted.status_code == 200
     payload = accepted.json()
     assert payload["context_broadcast_policy"]["cross_session_fill"] is False
-    assert len(payload["model_feature_schema"]["context_broadcast_definition_ids"]) == 19
+    assert len(payload["model_feature_schema"]["context_broadcast_definition_ids"]) == 20
+
+
+def test_factor_search_aliases_find_current_core_and_context_inputs() -> None:
+    assert factor_library_page(
+        asset_type="stock", search="12-7mom", limit=50
+    ).items[0].definition_id == "xs.XS003_MOM_12_7"
+    assert factor_library_page(
+        scope="context", search="RSP/SPY", limit=50
+    ).items[0].definition_id == "context.RSP_SPY_REL_LOGRET_63"
+    assert factor_library_page(
+        scope="context", search="MKT_LOG_RV21", limit=50
+    ).items[0].definition_id == "context.MKT_LOG_RV21"

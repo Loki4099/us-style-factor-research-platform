@@ -8,7 +8,6 @@ import {
   ApiClientError,
   type AssetCatalogResponse,
   type GraphDraftSnapshotResponse,
-  type GraphStageFamilyPageResponse,
   type GraphWorkspacePreviewResponse,
 } from "../api/client";
 import i18n from "../i18n";
@@ -18,8 +17,8 @@ import { GraphDraftProvider, useGraphDraft } from "../workspace/GraphDraftContex
 function QueueHarness({ prefix = "" }: { prefix?: string }) {
   const graph = useGraphDraft();
   return <div>
-    <button type="button" disabled={!graph.snapshot} onClick={() => void graph.toggleFeature("queue_first", 3, false)}>{prefix}Queue first</button>
-    <button type="button" disabled={!graph.snapshot} onClick={() => void graph.toggleFeature("queue_second", 3, false)}>{prefix}Queue second</button>
+    <button type="button" disabled={!graph.snapshot} onClick={() => void graph.toggleAggregation("queue_first", false)}>{prefix}Queue first</button>
+    <button type="button" disabled={!graph.snapshot} onClick={() => void graph.toggleAggregation("queue_second", false)}>{prefix}Queue second</button>
     <output aria-label={`${prefix}pending commands`}>{graph.pendingCommandCount}</output>
     <output aria-label={`${prefix}queue state`}>{graph.queuePaused ? "paused" : "running"}</output>
     <output aria-label={`${prefix}revision`}>{graph.snapshot?.revision ?? 0}</output>
@@ -31,9 +30,6 @@ function GraphRouteHarness() {
   return <GraphDraftProvider>
     <nav>
       <Link to="/context">Assets</Link>
-      <Link to="/processing-1">Layer 1</Link>
-      <Link to="/processing-2">Layer 2</Link>
-      <Link to="/processing-3">Layer 3</Link>
       <Link to="/aggregation">Aggregation</Link>
     </nav>
     <Outlet />
@@ -314,6 +310,38 @@ function derivedView(
         }],
       },
     }],
+    position_defenses: [
+      {
+        variant_key: "NONE",
+        name: "No position defense",
+        description: "No individual-position exit rule.",
+        version_number: 1,
+        version_id: "33333333-3333-4333-8333-333333333333",
+        artifact_fingerprint: "d".repeat(64),
+        rule: { kind: "none" },
+        data_requirements: [],
+        supported_frequencies: ["weekly", "monthly"],
+        runtime_status: "executable",
+        selected: true,
+        selectable: true,
+        reason_codes: [],
+      },
+      {
+        variant_key: "BOTH_ATR2_ATR3",
+        name: "Stop 2×ATR20 and take 3×ATR20",
+        description: "Frozen entry-ATR boundaries.",
+        version_number: 1,
+        version_id: "44444444-4444-4444-8444-444444444444",
+        artifact_fingerprint: "e".repeat(64),
+        rule: { kind: "entry_atr_exit" },
+        data_requirements: ["canonical_adjusted_ohlc", "causal_atr20_entry_snapshot"],
+        supported_frequencies: ["weekly", "monthly"],
+        runtime_status: "unavailable",
+        selected: false,
+        selectable: true,
+        reason_codes: ["position_exit_runtime_unavailable"],
+      },
+    ],
     stages: [
       emptyStage(0),
       emptyStage(1),
@@ -421,7 +449,10 @@ function snapshot(
           ? { cross_section_rank_top_k_large_cap_parity: ["k10"] }
           : {}),
       },
-      defense_keys: [selectedDefense],
+      defense_configuration: {
+        portfolio_defense_key: selectedDefense,
+        position_defense_key: "NONE",
+      },
     },
     asset_context: {
       asset_context_key: "us_style_rotation_4_etf_sample_v1",
@@ -437,77 +468,9 @@ function snapshot(
   };
 }
 
-let selectedState = false;
-
-function rawInputFamily(): GraphStageFamilyPageResponse["catalog_families"][number] {
-  return {
-    family_key: "adjusted_close",
-    name: "Total-return adjusted close",
-    pinned: false,
-    explicit_count: 0,
-    required_count: 0,
-    available_count: 1,
-    variants: [{
-      family_key: "adjusted_close",
-      feature_key: "adjusted_close",
-      name: "Total-return adjusted close",
-      stage_no: 1,
-      origin_stage: 0,
-      formula_identity: "vendor total-return adjusted close",
-      semantic_role: "adjusted_market_close",
-      unit: "price",
-      parameters: {},
-      input_feature_keys: [],
-      output_semantics: {
-        source_series_key: "us_etf_daily_market",
-        source_field: "adj_close",
-      },
-      payload_contract_key: "market_price_scalar",
-      direction: "not_applicable",
-      aggregation_readiness: "not_aggregation_ready",
-      research_hypothesis: "Adjusted close is the frozen price basis for legacy return calculations.",
-      is_explicit: false,
-      is_required: false,
-      is_present: false,
-      required_by: [],
-      availability: "ready",
-      lock_state: "unlocked",
-      locked_by: [],
-      pinned: false,
-      producer: {
-        kind: "layer_projection",
-        source_feature_key: "adjusted_close",
-        source_stage_no: 0,
-      },
-      select_effect: { ancestor_count: 1, projection_count: 1 },
-      reason_codes: [],
-    }],
-  };
-}
-
-function familyPage(stageNo: 0 | 1 | 2 | 3): GraphStageFamilyPageResponse {
-  const stage = derivedView(selectedState).stages[stageNo];
-  const catalogFamilies = stageNo === 1
-    ? [rawInputFamily(), ...stage.families.filter((family) => !family.pinned)]
-    : stage.families.filter((family) => !family.pinned);
-  return {
-    context: { api_version: "v2", system_version: "0.22.0", read_only: false },
-    quality: { state: "ok", codes: [] },
-    graph_draft_id: "11111111-1111-4111-8111-111111111111",
-    revision: selectedState ? 2 : 1,
-    stage_no: stageNo,
-    view_token: selectedState ? "d".repeat(64) : "e".repeat(64),
-    pinned_families: stage.families.filter((family) => family.pinned),
-    catalog_families: catalogFamilies,
-    next_cursor: null,
-    total_catalog_family_count: catalogFamilies.length,
-  };
-}
-
 beforeEach(async () => {
   vi.unstubAllGlobals();
   TestBroadcastChannel.channels.clear();
-  selectedState = false;
   window.localStorage.clear();
   window.sessionStorage.clear();
   vi.restoreAllMocks();
@@ -531,27 +494,23 @@ beforeEach(async () => {
   });
   vi.spyOn(api, "createGraphDraft").mockResolvedValue(snapshot(false));
   vi.spyOn(api, "applyGraphDraftEvent").mockImplementation(async () => {
-    selectedState = true;
     return snapshot(true);
   });
-  vi.spyOn(api, "graphStageFamilies").mockImplementation(
-    async (_draftId, input) => familyPage(input.stageNo),
-  );
 });
 
-test("a clean browser creates a disposable version-scoped Draft", async () => {
+test("a clean browser creates the canonical version-scoped Draft", async () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter><GraphDraftProvider><GraphWorkspacePage view={1} /></GraphDraftProvider></MemoryRouter>
+      <MemoryRouter><GraphDraftProvider><GraphWorkspacePage view="context" /></GraphDraftProvider></MemoryRouter>
     </QueryClientProvider>,
   );
 
-  expect(await screen.findByRole("heading", { level: 1, name: "加工层 1" })).toBeInTheDocument();
-  expect(api.graphDraftByKey).not.toHaveBeenCalled();
+  expect(await screen.findByRole("heading", { level: 1, name: "研究资产" })).toBeInTheDocument();
+  expect(api.graphDraftByKey).toHaveBeenCalledWith("browser_v0_23-current-runtime-1_current");
   expect(api.createGraphDraft).toHaveBeenCalledWith(expect.objectContaining({
     idempotencyKey: expect.any(String),
-    draftKey: expect.stringMatching(/^browser_v0_23-current-runtime-1_/),
+    draftKey: "browser_v0_23-current-runtime-1_current",
   }));
   expect(JSON.parse(window.localStorage.getItem("style-rotation-current-graph-draft") ?? "{}"))
     .toMatchObject({
@@ -632,11 +591,11 @@ test("an incompatible stored Draft is discarded with its transient research stat
 
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter><GraphDraftProvider><GraphWorkspacePage view={1} /></GraphDraftProvider></MemoryRouter>
+      <MemoryRouter><GraphDraftProvider><GraphWorkspacePage view="context" /></GraphDraftProvider></MemoryRouter>
     </QueryClientProvider>,
   );
 
-  expect(await screen.findByRole("heading", { level: 1, name: "加工层 1" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { level: 1, name: "研究资产" })).toBeInTheDocument();
   expect(graphDraft).not.toHaveBeenCalledWith("99999999-9999-4999-8999-999999999999");
   expect(window.sessionStorage.getItem("style-rotation-current-last-compile")).toBeNull();
   expect(window.sessionStorage.getItem("current-suite-command:obsolete")).toBeNull();
@@ -687,6 +646,7 @@ test("a clean browser restores the current compile from the server", async () =>
     createIdempotencyKey: crypto.randomUUID(),
   }));
   vi.spyOn(api, "graphDraft").mockResolvedValue(restored);
+  vi.mocked(api.graphDraftByKey).mockResolvedValue(restored);
   vi.mocked(api.currentGraphDraftCompile).mockResolvedValue(compiled);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
@@ -808,7 +768,7 @@ test("Universe Builder preserves the exact saved assets across downstream naviga
         <Routes>
           <Route element={<GraphRouteHarness />}>
             <Route path="context" element={<GraphWorkspacePage view="context" />} />
-            <Route path="processing-1" element={<GraphWorkspacePage view={1} />} />
+            <Route path="aggregation" element={<GraphWorkspacePage view="aggregation" />} />
           </Route>
         </Routes>
       </MemoryRouter>
@@ -840,8 +800,8 @@ test("Universe Builder preserves the exact saved assets across downstream naviga
   expect(await screen.findByText("已保存 2 项股票 / ADR · 版本 2")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "导出完整实验日线数据集" })).toBeEnabled();
 
-  fireEvent.click(screen.getByRole("link", { name: "Layer 1" }));
-  expect(await screen.findByRole("heading", { level: 1, name: "加工层 1" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("link", { name: "Aggregation" }));
+  expect(await screen.findByRole("heading", { level: 1, name: "聚合层" })).toBeInTheDocument();
   expect(screen.getByText("候选资产").parentElement).toHaveTextContent("2");
   expect(api.applyGraphDraftEvent).toHaveBeenCalledTimes(1);
 
@@ -1025,7 +985,7 @@ test("saved Universe exposes a top-level full export action and reuses the previ
   fireEvent.click(fullExportButton);
   const exactRequest = {
     graphDraftId: saved.graph_draft_id,
-    graphDraftRevision: 1,
+    graphDraftRevision: 2,
     exportFormat: "parquet" as const,
     exportScope: "full_experiment_dataset" as const,
     startDate: undefined,
@@ -1043,108 +1003,8 @@ test("saved Universe exposes a top-level full export action and reuses the previ
   );
 });
 
-test("final signal selection is persisted as a draft event and pinned", async () => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter><GraphDraftProvider><GraphWorkspacePage view={3} /></GraphDraftProvider></MemoryRouter>
-    </QueryClientProvider>,
-  );
-
-  expect(await screen.findByRole("heading", { name: "加工层 3" })).toBeInTheDocument();
-  fireEvent.click(await screen.findByRole("button", { name: "加入聚合输入" }));
-
-  await waitFor(() => expect(api.applyGraphDraftEvent).toHaveBeenCalledWith(
-    "11111111-1111-4111-8111-111111111111",
-    {
-      expectedRevision: 1,
-      eventType: "select_feature_occurrence",
-      event: { feature_key: "return_continuation__w120", stage_no: 3 },
-    },
-  ));
-  expect(await screen.findByText("已选择")).toBeInTheDocument();
-  expect(screen.getByRole("heading", { name: /已选择与自动需要/ })).toBeInTheDocument();
-
-  const lineageButton = screen.getByRole("button", { name: "查看血缘" });
-  lineageButton.focus();
-  fireEvent.click(lineageButton);
-  const dialog = screen.getByRole("dialog", { name: "血缘检查器" });
-  expect(dialog).toHaveTextContent(
-    "return_continuation_node__w120",
-  );
-  expect(screen.getByRole("button", { name: "关闭血缘" })).toHaveFocus();
-  fireEvent.keyDown(dialog, { key: "Escape" });
-  expect(screen.queryByRole("dialog", { name: "血缘检查器" })).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "查看血缘" })).toHaveFocus();
-
-  fireEvent.change(screen.getByRole("searchbox", { name: "搜索目录" }), {
-    target: { value: "不存在的目录" },
-  });
-  await waitFor(() => expect(api.graphStageFamilies).toHaveBeenCalledWith(
-    "11111111-1111-4111-8111-111111111111",
-    expect.objectContaining({ search: "不存在的目录", stageNo: 3 }),
-  ));
-  expect(screen.getByRole("heading", { name: /已选择与自动需要/ })).toBeInTheDocument();
-});
-
-test("Processing 1 folds raw inputs into a bilingual research definition", async () => {
-  await i18n.changeLanguage("en");
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter><GraphDraftProvider><GraphWorkspacePage view={1} /></GraphDraftProvider></MemoryRouter>
-    </QueryClientProvider>,
-  );
-
-  expect(await screen.findByText("Automatic data inputs and pass-through outputs")).toBeInTheDocument();
-  expect(screen.getByText("Adjusted close is the frozen price basis for legacy return calculations.")).toBeInTheDocument();
-  expect(screen.getByText("vendor total-return adjusted close")).toBeInTheDocument();
-  expect(screen.getByText("Published source")).toBeInTheDocument();
-  expect(screen.getByText("market_price_scalar")).toBeInTheDocument();
-});
-
-test("split processing routes share one Graph Draft provider and exact stage mapping", async () => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={["/processing-1"]}>
-        <Routes>
-          <Route element={<GraphRouteHarness />}>
-            <Route path="processing-1" element={<GraphWorkspacePage view={1} />} />
-            <Route path="processing-2" element={<GraphWorkspacePage view={2} />} />
-            <Route path="processing-3" element={<GraphWorkspacePage view={3} />} />
-            <Route path="aggregation" element={<GraphWorkspacePage view="aggregation" />} />
-          </Route>
-        </Routes>
-      </MemoryRouter>
-    </QueryClientProvider>,
-  );
-
-  expect(await screen.findByRole("heading", { level: 1, name: "加工层 1" })).toBeInTheDocument();
-  await waitFor(() => expect(api.graphStageFamilies).toHaveBeenCalledWith(
-    "11111111-1111-4111-8111-111111111111",
-    expect.objectContaining({ limit: 50, stageNo: 1 }),
-  ));
-  fireEvent.click(screen.getByRole("link", { name: "Layer 2" }));
-  expect(await screen.findByRole("heading", { level: 1, name: "加工层 2" })).toBeInTheDocument();
-  await waitFor(() => expect(api.graphStageFamilies).toHaveBeenCalledWith(
-    "11111111-1111-4111-8111-111111111111",
-    expect.objectContaining({ stageNo: 2 }),
-  ));
-  fireEvent.click(screen.getByRole("link", { name: "Layer 3" }));
-  expect(await screen.findByRole("heading", { level: 1, name: "加工层 3" })).toBeInTheDocument();
-  await waitFor(() => expect(api.graphStageFamilies).toHaveBeenCalledWith(
-    "11111111-1111-4111-8111-111111111111",
-    expect.objectContaining({ stageNo: 3 }),
-  ));
-  fireEvent.click(screen.getByRole("link", { name: "Aggregation" }));
-  expect(await screen.findByRole("heading", { level: 1, name: "聚合层" })).toBeInTheDocument();
-  expect(api.createGraphDraft).toHaveBeenCalledTimes(1);
-});
-
 test("strategy page embeds structural resource admission before compile", async () => {
   vi.mocked(api.createGraphDraft).mockResolvedValue(snapshot(true));
-  selectedState = true;
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
@@ -1163,7 +1023,6 @@ test("strategy page embeds structural resource admission before compile", async 
 
 test("the current catalog defense projection renders none and P00 verbatim", async () => {
   vi.mocked(api.createGraphDraft).mockResolvedValue(snapshot(true));
-  selectedState = true;
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const result = render(
     <QueryClientProvider client={client}>
@@ -1193,7 +1052,6 @@ test("a future catalog defense renders without a frontend allow-list change", as
     selected: false,
   });
   vi.mocked(api.createGraphDraft).mockResolvedValue(projected);
-  selectedState = true;
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const result = render(
     <QueryClientProvider client={client}>
@@ -1207,7 +1065,6 @@ test("a future catalog defense renders without a frontend allow-list change", as
 
 test("strategy families show selected presets first and persist one exact preset-set event", async () => {
   vi.mocked(api.createGraphDraft).mockResolvedValue(snapshot(true));
-  selectedState = true;
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
@@ -1240,7 +1097,6 @@ test("strategy families show selected presets first and persist one exact preset
 
 test("unavailable presets are disabled while unavailable selected presets can be removed", async () => {
   vi.mocked(api.createGraphDraft).mockResolvedValue(snapshot(true, true));
-  selectedState = true;
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
@@ -1272,7 +1128,6 @@ test("unavailable presets are disabled while unavailable selected presets can be
 
 test("strategy preset mutation disables its whole variant until the revision is confirmed", async () => {
   vi.mocked(api.createGraphDraft).mockResolvedValue(snapshot(true));
-  selectedState = true;
   let resolveMutation!: (next: GraphDraftSnapshotResponse) => void;
   vi.mocked(api.applyGraphDraftEvent).mockImplementation(() => new Promise((resolve) => {
     resolveMutation = resolve;
@@ -1301,7 +1156,6 @@ test("strategy preset mutation disables its whole variant until the revision is 
 
 test("configuration review displays the exact strategy preset identity and parameters", async () => {
   vi.mocked(api.createGraphDraft).mockResolvedValue(snapshot(true));
-  selectedState = true;
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
@@ -1323,7 +1177,7 @@ test("configuration blockers keep whole-graph compilation visibly disabled", asy
         <GraphDraftProvider>
           <Routes>
             <Route path="/strategy-configuration" element={<GraphWorkspacePage view="strategy" />} />
-            <Route path="/aggregation" element={<GraphWorkspacePage view={3} />} />
+            <Route path="/factors" element={<GraphWorkspacePage view="aggregation" />} />
           </Routes>
         </GraphDraftProvider>
       </MemoryRouter>
@@ -1336,13 +1190,12 @@ test("configuration blockers keep whole-graph compilation visibly disabled", asy
   expect(screen.getByText("stage3_input_required")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "编译整个研究图" })).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: "前往加工层 3" }));
-  expect(await screen.findByRole("heading", { level: 1, name: "加工层 3" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { level: 1, name: "聚合层" })).toBeInTheDocument();
 });
 
 test("a successful compile navigates directly to experiment confirmation", async () => {
   await i18n.changeLanguage("en");
   vi.mocked(api.createGraphDraft).mockResolvedValue(snapshot(true));
-  selectedState = true;
   vi.spyOn(api, "compileGraphDraft").mockResolvedValue({
     context: { api_version: "v2", system_version: "0.22.0", read_only: false },
     quality: { state: "ok", codes: [] },
@@ -1366,6 +1219,8 @@ test("a successful compile navigates directly to experiment confirmation", async
       quality: { state: "ok", codes: [] },
       contract_version: "v0.23.0",
       suite_launch_batch_id: "99999999-9999-4999-8999-999999999999",
+      research_round_id: "12121212-1212-4212-8212-121212121212",
+      created_at: "2026-08-29T00:00:00Z",
       source_graph_draft_id: "11111111-1111-4111-8111-111111111111",
       source_graph_draft_revision: 2,
       batch_fingerprint: "9".repeat(64),
@@ -1438,7 +1293,6 @@ test("experiment launch cannot create a Suite while the runtime is unavailable",
     heartbeat_at: null,
     max_age_seconds: 10,
   });
-  selectedState = true;
   vi.spyOn(api, "currentGraphDraftCompile").mockResolvedValue({
     context: { api_version: "v2", system_version: "0.22.0", read_only: false },
     quality: { state: "ok", codes: [] },
@@ -1478,7 +1332,6 @@ test("experiment launch cannot create a Suite while the runtime is unavailable",
 test("a partial execution-context identity never marks a compile as current", async () => {
   await i18n.changeLanguage("en");
   vi.mocked(api.createGraphDraft).mockResolvedValue(snapshot(true));
-  selectedState = true;
   vi.spyOn(api, "compileGraphDraft").mockResolvedValue({
     context: { api_version: "v2", system_version: "0.22.0", read_only: false },
     quality: { state: "ok", codes: [] },
@@ -1511,7 +1364,6 @@ test("a partial execution-context identity never marks a compile as current", as
 
 test("a paused mutation queue keeps whole-graph compilation disabled", async () => {
   vi.mocked(api.createGraphDraft).mockResolvedValue(snapshot(true));
-  selectedState = true;
   vi.mocked(api.applyGraphDraftEvent).mockRejectedValueOnce(new ApiClientError("stale revision", 409, "draft_revision_conflict"));
   vi.spyOn(api, "graphDraft").mockResolvedValue({ ...snapshot(true), revision: 3 });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -1523,7 +1375,7 @@ test("a paused mutation queue keeps whole-graph compilation disabled", async () 
 
   const compile = await screen.findByRole("button", { name: "编译整个研究图" });
   await waitFor(() => expect(compile).toBeEnabled());
-  fireEvent.click(screen.getByRole("button", { name: "使用不防御" }));
+  fireEvent.click(screen.getByRole("button", { name: "清除组合级防御" }));
   await waitFor(() => expect(compile).toBeDisabled());
   expect(await screen.findByText("stale revision")).toBeInTheDocument();
 });
@@ -1557,7 +1409,7 @@ test("revision conflict pauses remaining commands until reload", async () => {
       ...snapshot(true),
       revision: input.expectedRevision + 1,
     }));
-  vi.spyOn(api, "graphDraft").mockResolvedValue({ ...snapshot(true), revision: 5 });
+  vi.mocked(api.graphDraftByKey).mockResolvedValue({ ...snapshot(true), revision: 5 });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
@@ -1581,6 +1433,7 @@ test("a confirmed revision is broadcast and reloaded by another tab", async () =
   vi.stubGlobal("BroadcastChannel", TestBroadcastChannel);
   vi.mocked(api.applyGraphDraftEvent).mockResolvedValue({ ...snapshot(true), revision: 2 });
   vi.spyOn(api, "graphDraft").mockResolvedValue({ ...snapshot(true), revision: 2 });
+  vi.mocked(api.graphDraftByKey).mockResolvedValueOnce(snapshot(false)).mockResolvedValue({ ...snapshot(true), revision: 2 });
   const firstClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const secondClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(<>
@@ -1601,7 +1454,7 @@ test("a confirmed revision is broadcast and reloaded by another tab", async () =
   fireEvent.click(first);
 
   await waitFor(() => expect(screen.getByLabelText("Second revision")).toHaveTextContent("2"));
-  expect(api.graphDraft).toHaveBeenCalled();
+  expect(api.graphDraftByKey).toHaveBeenCalled();
 });
 
 test("aggregation presets and the no-defense reset are persisted as explicit events", async () => {
@@ -1631,13 +1484,36 @@ test("aggregation presets and the no-defense reset are persisted as explicit eve
     </QueryClientProvider>,
   );
   await screen.findByRole("heading", { name: "策略与防御" });
-  fireEvent.click(screen.getByRole("button", { name: "使用不防御" }));
+  fireEvent.click(screen.getByRole("button", { name: "清除组合级防御" }));
   await waitFor(() => expect(api.applyGraphDraftEvent).toHaveBeenCalledWith(
     "11111111-1111-4111-8111-111111111111",
     expect.objectContaining({
       expectedRevision: 2,
-      eventType: "clear_defenses",
-      event: {},
+      eventType: "set_defense_configuration",
+      event: {
+        defense_configuration: {
+          portfolio_defense_key: null,
+          position_defense_key: "NONE",
+        },
+      },
+    }),
+  ));
+
+  const positionDefenseHeading = screen.getByRole("heading", { name: "个股级防御（止盈止损）" });
+  expect(positionDefenseHeading.closest(".position-exit-policy-panel")?.parentElement).toHaveTextContent("组合级防御");
+
+  fireEvent.change(screen.getByRole("combobox", { name: "止盈止损策略" }), {
+    target: { value: "BOTH_ATR2_ATR3" },
+  });
+  await waitFor(() => expect(api.applyGraphDraftEvent).toHaveBeenCalledWith(
+    "11111111-1111-4111-8111-111111111111",
+    expect.objectContaining({
+      eventType: "set_defense_configuration",
+      event: expect.objectContaining({
+        defense_configuration: expect.objectContaining({
+          position_defense_key: "BOTH_ATR2_ATR3",
+        }),
+      }),
     }),
   ));
 });

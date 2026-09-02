@@ -42,15 +42,15 @@ def test_compiled_selection_exposes_every_ordered_feature_identity() -> None:
     selection = compile_feature_pack_request(
         FeaturePackCompileRequest(
             asset_type="stock",
-            pack_keys=("core_technical_28", "market_context_19"),
+            pack_keys=("core_technical_28", "market_context_20"),
             broadcast_context=True,
         )
     )
 
     document = _compiled_selection_document(selection.model_dump(mode="json"))
 
-    assert len(document["ordered_feature_versions"]) == 47
-    assert [item["ordinal"] for item in document["ordered_feature_versions"]] == list(range(47))
+    assert len(document["ordered_feature_versions"]) == 48
+    assert [item["ordinal"] for item in document["ordered_feature_versions"]] == list(range(48))
     assert (
         document["ordered_feature_versions"][0]["definition_id"]
         == (selection.ordered_definition_ids[0])
@@ -64,7 +64,7 @@ def test_signal_view_document_binds_exact_selected_occurrence() -> None:
     selection = compile_feature_pack_request(
         FeaturePackCompileRequest(
             asset_type="stock",
-            pack_keys=("core_technical_28", "market_context_19"),
+            pack_keys=("core_technical_28", "market_context_20"),
             broadcast_context=True,
         )
     )

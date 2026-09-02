@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import uuid
 from dataclasses import dataclass
 from decimal import Decimal, localcontext
@@ -39,6 +40,23 @@ class RankingCohortPublication:
     reused: bool
 
 
+@dataclass(frozen=True, slots=True)
+class SuiteRankingFinalization:
+    research_suite_id: uuid.UUID
+    suite_launch_batch_id: uuid.UUID
+    research_round_id: uuid.UUID
+    evaluation_cohort_version_id: uuid.UUID
+    frequency: str
+    publication_ordinal: int
+    publication_outcome: str
+    eligible_member_count: int
+    evidence_closure_fingerprint: str
+    finalization_fingerprint: str
+    reason_codes: tuple[str, ...]
+    publication: RankingCohortPublication | None
+    reused: bool
+
+
 class RankingCohortService:
     """Freeze all accepted Results from one exact Evaluation Cohort into one release."""
 
@@ -48,31 +66,249 @@ class RankingCohortService:
     def publish_for_suite(
         self, research_suite_id: uuid.UUID, *, released_by: str
     ) -> RankingCohortPublication:
+        finalization = self.finalize_for_suite(
+            research_suite_id,
+            finalized_by=released_by,
+        )
+        if finalization.publication is None:
+            raise ValueError("Suite has no eligible Result Evidence for Ranking")
+        return finalization.publication
+
+    def finalize_for_suite(
+        self, research_suite_id: uuid.UUID, *, finalized_by: str
+    ) -> SuiteRankingFinalization:
+        if not finalized_by.strip():
+            raise ValueError("Suite Ranking finalizer is required")
         with self._engine.connect() as connection:
-            identity = connection.execute(
-                text(
-                    "SELECT cohort.evaluation_cohort_version_id,"
-                    "batch_round.research_round_id "
-                    "FROM experiment.v022_research_suite_evaluation_cohort_binding cohort "
-                    "JOIN experiment.v022_suite_launch_batch_child child "
-                    "ON child.research_suite_id=cohort.research_suite_id "
-                    "JOIN experiment.v022_suite_launch_batch_round batch_round "
-                    "ON batch_round.suite_launch_batch_id=child.suite_launch_batch_id "
-                    "JOIN workspace.v022_research_round research_round "
-                    "ON research_round.research_round_id=batch_round.research_round_id "
-                    "AND research_round.status='active' "
-                    "WHERE cohort.research_suite_id=:suite"
+            identity = self._suite_identity(connection, research_suite_id)
+            eligible_evidence = self._suite_eligible_evidence(connection, research_suite_id)
+        lock_key = (
+            "v023-suite-ranking:"
+            f"{identity['research_round_id']}:{identity['frequency']}"
+        )
+        lock_connection = self._engine.connect()
+        try:
+            lock_connection.execute(
+                text("SELECT pg_advisory_lock(hashtextextended(:key,0))"),
+                {"key": lock_key},
+            )
+            lock_connection.commit()
+            existing = self._existing_finalization(lock_connection, research_suite_id)
+            if existing is not None:
+                return existing
+            lock_connection.commit()
+            evidence_fingerprint = sha256_hexdigest(
+                {"eligible_result_evidence_snapshot_ids": eligible_evidence}
+            )
+            publication = (
+                self.publish(
+                    cast(uuid.UUID, identity["evaluation_cohort_version_id"]),
+                    research_round_id=cast(uuid.UUID, identity["research_round_id"]),
+                    released_by=finalized_by,
+                )
+                if eligible_evidence
+                else None
+            )
+            outcome = "published" if publication is not None else "not_rankable"
+            reason_codes = () if publication is not None else ("no_eligible_result_evidence",)
+            semantic = {
+                "contract_version": "v0.23.0",
+                "research_suite_id": research_suite_id,
+                "suite_launch_batch_id": identity["suite_launch_batch_id"],
+                "research_round_id": identity["research_round_id"],
+                "evaluation_cohort_version_id": identity["evaluation_cohort_version_id"],
+                "frequency": identity["frequency"],
+                "publication_outcome": outcome,
+                "ranking_cohort_release_id": (
+                    publication.ranking_cohort_release_id if publication is not None else None
                 ),
-                {"suite": research_suite_id},
-            ).mappings().one_or_none()
+                "release_fingerprint": (
+                    publication.release_fingerprint if publication is not None else None
+                ),
+                "eligible_member_count": len(eligible_evidence),
+                "evidence_closure_fingerprint": evidence_fingerprint,
+                "reason_codes": reason_codes,
+            }
+            fingerprint = sha256_hexdigest(semantic)
+            with lock_connection.begin():
+                ordinal = int(
+                    lock_connection.scalar(
+                        text(
+                            "SELECT coalesce(max(publication_ordinal),0)+1 "
+                            "FROM experiment.v023_suite_ranking_finalization "
+                            "WHERE research_round_id=:round AND frequency=:frequency"
+                        ),
+                        {
+                            "round": identity["research_round_id"],
+                            "frequency": identity["frequency"],
+                        },
+                    )
+                )
+                lock_connection.execute(
+                    text(
+                        """
+                        INSERT INTO experiment.v023_suite_ranking_finalization (
+                          research_suite_id,suite_launch_batch_id,research_round_id,
+                          evaluation_cohort_version_id,frequency,publication_ordinal,
+                          publication_outcome,ranking_cohort_release_id,
+                          ranking_cohort_artifact_id,release_fingerprint,
+                          eligible_member_count,evidence_closure_fingerprint,
+                          reason_codes,finalization_fingerprint,finalized_by
+                        ) VALUES (
+                          :suite,:batch,:round,:cohort,:frequency,:ordinal,:outcome,
+                          :release,:release_artifact,:release_fingerprint,:eligible_count,
+                          :evidence_fingerprint,CAST(:reason_codes AS jsonb),:fingerprint,
+                          :finalized_by
+                        )
+                        """
+                    ),
+                    {
+                        "suite": research_suite_id,
+                        "batch": identity["suite_launch_batch_id"],
+                        "round": identity["research_round_id"],
+                        "cohort": identity["evaluation_cohort_version_id"],
+                        "frequency": identity["frequency"],
+                        "ordinal": ordinal,
+                        "outcome": outcome,
+                        "release": (
+                            publication.ranking_cohort_release_id
+                            if publication is not None
+                            else None
+                        ),
+                        "release_artifact": (
+                            publication.artifact_id if publication is not None else None
+                        ),
+                        "release_fingerprint": (
+                            publication.release_fingerprint if publication is not None else None
+                        ),
+                        "eligible_count": len(eligible_evidence),
+                        "evidence_fingerprint": evidence_fingerprint,
+                        "reason_codes": json.dumps(reason_codes),
+                        "fingerprint": fingerprint,
+                        "finalized_by": finalized_by,
+                    },
+                )
+            created = self._existing_finalization(lock_connection, research_suite_id)
+            if created is None:
+                raise RuntimeError("Suite Ranking finalization was not persisted")
+            lock_connection.commit()
+            return created
+        finally:
+            if lock_connection.in_transaction():
+                lock_connection.rollback()
+            lock_connection.execute(
+                text("SELECT pg_advisory_unlock(hashtextextended(:key,0))"),
+                {"key": lock_key},
+            )
+            lock_connection.commit()
+            lock_connection.close()
+
+    @staticmethod
+    def _suite_identity(connection: Connection, suite_id: uuid.UUID) -> RowMapping:
+        identity = (
+            connection.execute(
+                text(
+                    """
+                    SELECT child.suite_launch_batch_id,batch_round.research_round_id,
+                           cohort.evaluation_cohort_version_id,cohort.frequency
+                      FROM experiment.v022_research_suite_evaluation_cohort_binding cohort
+                      JOIN experiment.v022_suite_launch_batch_child child
+                        ON child.research_suite_id=cohort.research_suite_id
+                      JOIN experiment.v022_suite_launch_batch_round batch_round
+                        ON batch_round.suite_launch_batch_id=child.suite_launch_batch_id
+                      JOIN workspace.v022_research_round research_round
+                        ON research_round.research_round_id=batch_round.research_round_id
+                       AND research_round.status='active'
+                     WHERE cohort.research_suite_id=:suite
+                    """
+                ),
+                {"suite": suite_id},
+            )
+            .mappings()
+            .one_or_none()
+        )
         if identity is None:
             raise ValueError(
-                "Ranking requires an exact active Research Round and Evaluation Cohort"
+                "Ranking requires an exact active Research Round and Launch Batch child"
             )
-        return self.publish(
-            cast(uuid.UUID, identity["evaluation_cohort_version_id"]),
-            research_round_id=cast(uuid.UUID, identity["research_round_id"]),
-            released_by=released_by,
+        return identity
+
+    @staticmethod
+    def _suite_eligible_evidence(
+        connection: Connection, suite_id: uuid.UUID
+    ) -> tuple[uuid.UUID, ...]:
+        return tuple(
+            cast(uuid.UUID, item)
+            for item in connection.scalars(
+                text(
+                    """
+                    SELECT DISTINCT evidence.result_evidence_snapshot_id
+                      FROM experiment.v022_research_suite_graph_run_binding suite_run
+                      JOIN workspace.v022_graph_work_consumer consumer
+                        ON consumer.graph_run_id=suite_run.graph_run_id
+                      JOIN experiment.v022_portfolio_cell_runtime_result result
+                        ON result.graph_work_item_id=consumer.graph_work_item_id
+                      JOIN experiment.v022_result_evidence_snapshot evidence
+                        ON evidence.result_artifact_id=result.artifact_id
+                     WHERE suite_run.research_suite_id=:suite
+                       AND evidence.quality_document->>'state'='passed'
+                       AND evidence.quality_document->>'outcome'='accepted'
+                     ORDER BY evidence.result_evidence_snapshot_id
+                    """
+                ),
+                {"suite": suite_id},
+            )
+        )
+
+    @staticmethod
+    def _existing_finalization(
+        connection: Connection, suite_id: uuid.UUID
+    ) -> SuiteRankingFinalization | None:
+        row = (
+            connection.execute(
+                text(
+                    "SELECT finalization.*,release.version_number,release.member_count "
+                    "FROM experiment.v023_suite_ranking_finalization finalization "
+                    "LEFT JOIN experiment.v022_ranking_cohort_release release "
+                    "ON release.ranking_cohort_release_id="
+                    "finalization.ranking_cohort_release_id "
+                    "WHERE finalization.research_suite_id=:suite"
+                ),
+                {"suite": suite_id},
+            )
+            .mappings()
+            .one_or_none()
+        )
+        if row is None:
+            return None
+        publication = (
+            RankingCohortPublication(
+                row["ranking_cohort_release_id"],
+                row["ranking_cohort_artifact_id"],
+                row["evaluation_cohort_version_id"],
+                row["frequency"],
+                row["version_number"],
+                row["member_count"],
+                row["release_fingerprint"],
+                True,
+            )
+            if row["publication_outcome"] == "published"
+            else None
+        )
+        return SuiteRankingFinalization(
+            row["research_suite_id"],
+            row["suite_launch_batch_id"],
+            row["research_round_id"],
+            row["evaluation_cohort_version_id"],
+            row["frequency"],
+            row["publication_ordinal"],
+            row["publication_outcome"],
+            row["eligible_member_count"],
+            row["evidence_closure_fingerprint"],
+            row["finalization_fingerprint"],
+            tuple(row["reason_codes"]),
+            publication,
+            True,
         )
 
     def publish(

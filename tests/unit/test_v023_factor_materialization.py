@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from dataclasses import replace
 from datetime import date
+from inspect import getsource
 from pathlib import Path
 from uuid import UUID
 
@@ -12,7 +13,11 @@ from sqlalchemy import create_engine
 from style_rotation.factor.construction_index import construction_index
 from style_rotation.factor.context_input_adapter import ContextInputBatch
 from style_rotation.factor.feature_packs import compile_feature_pack_selection
-from style_rotation.factor.graph_materialization import _combine_axis_materializations
+from style_rotation.factor.graph_materialization import (
+    _combine_axis_materializations,
+    materialize_graph_factor_selection,
+    resolve_context_bindings,
+)
 from style_rotation.factor.market_input_adapter import MarketInputBatch
 from style_rotation.factor.materialization import (
     ContextMaterializationBindings,
@@ -293,6 +298,22 @@ def test_materializer_supports_context_axis_with_explicit_bindings(tmp_path) -> 
     assert set(payload["asset_id"]) == {"__context__"}
     manifest = first.manifest_path.read_text(encoding="utf-8")
     assert '"source_asset_count":287' in manifest
+
+
+def test_graph_composite_uses_the_canonical_factor_cache_root() -> None:
+    source = getsource(materialize_graph_factor_selection)
+
+    assert "cache_root=cache_root," in source
+    assert "v023_factor_panel_composite" not in source
+
+
+def test_context_market_binding_uses_the_activated_dataset_only() -> None:
+    source = getsource(resolve_context_bindings)
+
+    assert 'dataset_key="us_etf_daily_market_exact20"' in source
+    assert "bar.dataset_publication_id=:context_dataset" in source
+    assert "ORDER BY (bar.dataset_publication_id=:preferred)" not in source
+    assert "count(*) DESC" not in source
 
 
 def test_axis_composite_broadcasts_context_without_cross_session_fill(tmp_path) -> None:

@@ -1,6 +1,10 @@
 services:
   postgres:
     image: postgres:16-alpine
+    # PostgreSQL parallel queries use the container's POSIX shared-memory
+    # mount. Docker's 64 MiB default is too small for the governed full-universe
+    # Recommendation path; this is an upper bound, not eager RAM allocation.
+    shm_size: "1gb"
     environment:
       POSTGRES_DB: style_rotation
       POSTGRES_USER: style_rotation
@@ -17,6 +21,7 @@ services:
 
   postgres-test:
     image: postgres:16-alpine
+    shm_size: "1gb"
     # Alembic deliberately keeps the full head-to-base downgrade atomic. The
     # v0.22 migration chain touches enough relations to exceed PostgreSQL's
     # small default lock table during that integration test.

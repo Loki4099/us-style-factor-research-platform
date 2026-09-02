@@ -66,6 +66,7 @@ def test_product_aggregation_stage_publishes_ordered_exact_dependencies(
             ProductRuntimeStageInput("processing_manifest", item)
             for item in manifest_ids
         ),
+        aggregation_execution_mode="deterministic",
     )
 
     assert publication.stage_kind == "aggregation"
@@ -86,3 +87,23 @@ def test_none_defense_has_no_stage_and_merge_cannot_depend_on_defense_only() -> 
             (ProductRuntimeStageInput("defense_decision", uuid.uuid4()),),
         )
     runtime._validate_stage_inputs("defense", ())
+
+
+def test_product_aggregation_stage_is_mode_aware_before_database_publication() -> None:
+    manifest = ProductRuntimeStageInput("processing_manifest", uuid.uuid4())
+    state = ProductRuntimeStageInput("active_model_state", uuid.uuid4())
+
+    runtime._validate_stage_inputs(
+        "aggregation", (manifest,), execution_mode="deterministic"
+    )
+    runtime._validate_stage_inputs(
+        "aggregation", (manifest, state), execution_mode="supervised"
+    )
+    with pytest.raises(ValueError, match="cannot depend on Model State"):
+        runtime._validate_stage_inputs(
+            "aggregation", (manifest, state), execution_mode="deterministic"
+        )
+    with pytest.raises(ValueError, match="requires final Model State"):
+        runtime._validate_stage_inputs(
+            "aggregation", (manifest,), execution_mode="supervised"
+        )

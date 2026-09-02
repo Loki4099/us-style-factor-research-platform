@@ -66,7 +66,7 @@ def test_compiled_feature_selection_is_explicit_and_idempotent() -> None:
     library, packs = publish_factor_library_and_packs(engine)
     request = FeaturePackCompileRequest(
         asset_type="stock",
-        pack_keys=("core_technical_28", "market_context_19"),
+        pack_keys=("core_technical_28", "market_context_20"),
         broadcast_context=True,
     )
 
@@ -109,7 +109,7 @@ def test_compiled_signal_view_depends_on_exact_feature_selection() -> None:
     library, _packs = publish_factor_library_and_packs(engine)
     selection_request = FeaturePackCompileRequest(
         asset_type="stock",
-        pack_keys=("core_technical_28", "market_context_19"),
+        pack_keys=("core_technical_28", "market_context_20"),
         broadcast_context=True,
     )
     selection = publish_compiled_feature_selection(engine, selection_request)

@@ -106,6 +106,17 @@ def compile_aggregation_v2(
     if request.asset_type != selection.asset_type:
         raise ValueError("Aggregation and Feature Selection asset types must match")
     schema = selection.model_feature_schema
+    model_definition_ids = schema.ordered_definition_ids
+    model_definition_set = set(model_definition_ids)
+    model_occurrences = tuple(
+        occurrence
+        for definition_id, occurrence in zip(
+            selection.ordered_definition_ids,
+            selection.ordered_stage3_occurrences,
+            strict=True,
+        )
+        if definition_id in model_definition_set
+    )
     if schema.preprocessing_scope != "train_fold_only":
         raise ValueError("Aggregation v2 preprocessing must remain inside each train fold")
     canonical = {
@@ -116,8 +127,8 @@ def compile_aggregation_v2(
         "target_key": request.target_key,
         "training_preset_key": request.training_preset_key,
         "feature_selection_fingerprint": selection.selection_fingerprint,
-        "ordered_definition_ids": selection.ordered_definition_ids,
-        "ordered_stage3_occurrences": selection.ordered_stage3_occurrences,
+        "ordered_definition_ids": model_definition_ids,
+        "ordered_stage3_occurrences": model_occurrences,
         "model_feature_schema": schema.model_dump(mode="json"),
         "preprocessing_scope": "train_fold_only",
     }
@@ -128,8 +139,8 @@ def compile_aggregation_v2(
         target_key=request.target_key,
         training_preset_key=request.training_preset_key,
         feature_selection_fingerprint=selection.selection_fingerprint,
-        ordered_definition_ids=selection.ordered_definition_ids,
-        ordered_stage3_occurrences=selection.ordered_stage3_occurrences,
+        ordered_definition_ids=model_definition_ids,
+        ordered_stage3_occurrences=model_occurrences,
         model_feature_schema=schema,
         aggregation_fingerprint=sha256_hexdigest(canonical),
     )

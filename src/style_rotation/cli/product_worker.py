@@ -10,8 +10,12 @@ from dataclasses import asdict
 from datetime import UTC, datetime
 from threading import Event, Thread
 
+from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
+
 from style_rotation.config.settings import get_settings
 from style_rotation.persistence.session import create_postgres_engine
+from style_rotation.runtime.database_failure import classify_database_failure
 from style_rotation.runtime.product_decision_worker import (
     ProductDecisionWorker,
     ProductDecisionWorkerOutcome,
@@ -21,7 +25,9 @@ from style_rotation.runtime.product_recommendation_worker import (
     ProductRecommendationWorker,
     ProductRecommendationWorkerOutcome,
 )
+from style_rotation.runtime.source_identity import current_python_source_fingerprint
 from style_rotation.runtime.suite_worker_readiness import (
+    PRODUCT_RUNTIME_CONTRACT_VERSION,
     LocalSuiteWorkerHeartbeat,
     default_product_heartbeat_path,
 )
@@ -69,7 +75,21 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--poll-seconds", type=float, default=1.0)
     parser.add_argument("--input-refresh-limit", type=int, default=50)
     parser.add_argument("--input-actor-key")
+    parser.add_argument("--database-retry-max-seconds", type=float, default=30.0)
     return parser
+
+
+def _next_database_retry_delay(current: float, maximum: float) -> float:
+    if current <= 0 or maximum <= 0:
+        raise ValueError("database retry delays must be positive")
+    return min(maximum, current * 2)
+
+
+def _is_retryable_database_error(error: DBAPIError) -> bool:
+    """Retry only connectivity/capacity failures, never SQL or contract defects."""
+
+    failure = classify_database_failure(error)
+    return bool(failure is not None and failure.retryable and not failure.halt_worker)
 
 
 def _run_cycle(
@@ -103,6 +123,8 @@ def main(argv: list[str] | None = None) -> int:
         raise ValueError("poll-seconds must be positive")
     if args.input_refresh_limit < 1 or args.input_refresh_limit > 500:
         raise ValueError("input-refresh-limit must be between 1 and 500")
+    if args.database_retry_max_seconds <= 0:
+        raise ValueError("database-retry-max-seconds must be positive")
     settings = get_settings()
     engine = create_postgres_engine(settings.database_url)
     worker = ProductDecisionWorker(
@@ -117,32 +139,74 @@ def main(argv: list[str] | None = None) -> int:
         worker_key=f"{args.worker_id}:recommendation",
     )
     input_actor_key = args.input_actor_key or f"{args.worker_id}:input-refresh"
-    heartbeat = LocalSuiteWorkerHeartbeat(default_product_heartbeat_path())
+    with engine.connect() as identity_connection:
+        alembic_head = str(
+            identity_connection.scalar(text("SELECT version_num FROM alembic_version"))
+        )
+    heartbeat = LocalSuiteWorkerHeartbeat(
+        default_product_heartbeat_path(),
+        expected_source_fingerprint=current_python_source_fingerprint(),
+        expected_alembic_head=alembic_head,
+        expected_runtime_contract_version=PRODUCT_RUNTIME_CONTRACT_VERSION,
+    )
     outcomes: list[dict[str, object]] = []
     stopped_cleanly = False
     try:
         heartbeat.write(worker_key=args.worker_id, state="ready")
         if args.forever:
+            database_retry_delay = min(args.poll_seconds, args.database_retry_max_seconds)
             with suppress(KeyboardInterrupt):
                 while True:
-                    prepared_count, outcome, queued_count, recommendation_outcome = (
-                        _with_heartbeat(
-                            lambda: (
-                                *_run_cycle(
-                                    worker,
-                                    inputs,
-                                    observed_at=datetime.now(UTC),
-                                    actor_key=input_actor_key,
-                                    refresh_limit=args.input_refresh_limit,
+                    try:
+                        prepared_count, outcome, queued_count, recommendation_outcome = (
+                            _with_heartbeat(
+                                lambda: (
+                                    *_run_cycle(
+                                        worker,
+                                        inputs,
+                                        observed_at=datetime.now(UTC),
+                                        actor_key=input_actor_key,
+                                        refresh_limit=args.input_refresh_limit,
+                                    ),
+                                    *_run_recommendation_cycle(
+                                        recommendations,
+                                        observed_at=datetime.now(UTC),
+                                    ),
                                 ),
-                                *_run_recommendation_cycle(
-                                    recommendations,
-                                    observed_at=datetime.now(UTC),
-                                ),
-                            ),
-                            heartbeat,
-                            worker_key=args.worker_id,
+                                heartbeat,
+                                worker_key=args.worker_id,
+                            )
                         )
+                    except DBAPIError as error:
+                        if not _is_retryable_database_error(error):
+                            raise
+                        engine.dispose()
+                        summary = f"{type(error).__name__}: {error}"
+                        heartbeat.write(
+                            worker_key=args.worker_id,
+                            state="error",
+                            error_summary=(
+                                "database_temporarily_unavailable; retrying in "
+                                f"{database_retry_delay:.1f}s; {summary}"
+                            ),
+                        )
+                        print(
+                            json.dumps(
+                                {
+                                    "status": "database_temporarily_unavailable",
+                                    "retry_seconds": database_retry_delay,
+                                    "error": summary,
+                                }
+                            ),
+                            flush=True,
+                        )
+                        time.sleep(database_retry_delay)
+                        database_retry_delay = _next_database_retry_delay(
+                            database_retry_delay, args.database_retry_max_seconds
+                        )
+                        continue
+                    database_retry_delay = min(
+                        args.poll_seconds, args.database_retry_max_seconds
                     )
                     heartbeat.write(worker_key=args.worker_id, state="ready")
                     if prepared_count:

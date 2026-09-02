@@ -62,6 +62,58 @@ _OBJECT_URI = re.compile(
     r"payload-object://sha256/([0-9a-f]{64})\.([a-z0-9][a-z0-9._-]{0,19})"
 )
 
+_SUPPORTED_AGGREGATION_IMPLEMENTATIONS: dict[str, frozenset[str]] = {
+    "single_signal_identity": frozenset(
+        {"style_rotation.runtime.aggregation.single_signal_identity_v1"}
+    ),
+    "flat_equal_weight_mean": frozenset(
+        {"style_rotation.runtime.aggregation.flat_equal_weight_mean_v1"}
+    ),
+    "directional_weighted_vote": frozenset(
+        {"style_rotation.runtime.aggregation.directional_weighted_vote_v1"}
+    ),
+    "hierarchical_weighted_mean": frozenset(
+        {
+            "style_rotation.runtime.aggregation.hierarchical_weighted_mean_v1",
+            "style_rotation.runtime.aggregation.hierarchical_weighted_mean_v2",
+        }
+    ),
+    "ols_cross_sectional_regression": frozenset(
+        {
+            "style_rotation.runtime.aggregation.ols_cross_sectional_regression_v1",
+            "style_rotation.v023.aggregation.ols_cross_sectional_regression_v2",
+        }
+    ),
+    "ridge_cross_sectional_regression": frozenset(
+        {
+            "style_rotation.runtime.aggregation.ridge_cross_sectional_regression_v1",
+            "style_rotation.v023.aggregation.ridge_cross_sectional_regression_v2",
+        }
+    ),
+    "random_forest_cross_sectional_regression": frozenset(
+        {
+            "style_rotation.runtime.aggregation.random_forest_cross_sectional_regression_v1"
+        }
+    ),
+    "lightgbm_cross_sectional_regression": frozenset(
+        {"style_rotation.runtime.aggregation.lightgbm_cross_sectional_regression_v1"}
+    ),
+    "xgboost_cross_sectional_regression": frozenset(
+        {"style_rotation.runtime.aggregation.xgboost_cross_sectional_regression_v1"}
+    ),
+}
+
+
+def _aggregation_implementation_supported(
+    family_key: str, implementation_key: str
+) -> bool:
+    normalized = implementation_key.replace(
+        "style_rotation.v022.", "style_rotation.runtime.", 1
+    )
+    return normalized in _SUPPORTED_AGGREGATION_IMPLEMENTATIONS.get(
+        family_key, frozenset()
+    )
+
 
 @dataclass(frozen=True, slots=True)
 class SignalManifestPoint:
@@ -203,6 +255,7 @@ class _AggregationWorkContext:
     v023_factor_materialization_artifact_id: uuid.UUID | None
     v023_factor_materialization_cache_key: str | None
     v023_factor_definition_count: int | None
+    v023_factor_selection: Mapping[str, object] | None
     v023_aggregation_v2_members: tuple[_AggregationV2RuntimeMember, ...]
 
 
@@ -1618,6 +1671,7 @@ def _load_work_context(
                        graph_run.requested_range,
                        graph_run.environment_fingerprint AS graph_environment_fingerprint,
                        graph.catalog_release_id AS graph_catalog_release_id,
+                       graph.normalized_graph,
                         plan.research_suite_id,plan.catalog_release_id,
                         plan.compiled_execution_data_context_id,
                        plan.v023_signal_materialization_artifact_id,
@@ -1939,6 +1993,12 @@ def _load_work_context(
             "aggregation_resolved_parameters_drift",
             "Aggregation Run parameters differ from the exact compiled axis",
         )
+    normalized_graph = row["normalized_graph"]
+    factor_selection = (
+        normalized_graph.get("factor_selection")
+        if isinstance(normalized_graph, Mapping)
+        else None
+    )
     return _AggregationWorkContext(
         graph_run_id=graph_run_id,
         graph_work_item_id=claim.graph_work_item_id,
@@ -2001,6 +2061,11 @@ def _load_work_context(
         ],
         v023_factor_materialization_cache_key=row["v023_factor_cache_key"],
         v023_factor_definition_count=row["v023_factor_definition_count"],
+        v023_factor_selection=(
+            cast(Mapping[str, object], factor_selection)
+            if isinstance(factor_selection, Mapping)
+            else None
+        ),
         v023_aggregation_v2_members=v023_aggregation_v2_members,
     )
 
@@ -2207,40 +2272,8 @@ def _validate_work_context_row(
             "aggregation_deterministic_axes_invalid",
             "Deterministic Aggregation cannot bind supervised axes",
         )
-    expected_implementation = {
-        "single_signal_identity": "style_rotation.runtime.aggregation.single_signal_identity_v1",
-        "flat_equal_weight_mean": "style_rotation.runtime.aggregation.flat_equal_weight_mean_v1",
-        "directional_weighted_vote": (
-            "style_rotation.runtime.aggregation.directional_weighted_vote_v1"
-        ),
-        "ols_cross_sectional_regression": (
-            "style_rotation.runtime.aggregation.ols_cross_sectional_regression_v1"
-        ),
-        "ridge_cross_sectional_regression": (
-            "style_rotation.runtime.aggregation.ridge_cross_sectional_regression_v1"
-        ),
-        "random_forest_cross_sectional_regression": (
-            "style_rotation.runtime.aggregation.random_forest_cross_sectional_regression_v1"
-        ),
-        "lightgbm_cross_sectional_regression": (
-            "style_rotation.runtime.aggregation.lightgbm_cross_sectional_regression_v1"
-        ),
-        "xgboost_cross_sectional_regression": (
-            "style_rotation.runtime.aggregation.xgboost_cross_sectional_regression_v1"
-        ),
-    }.get(row["family_key"])
-    normalized_implementation = str(row["implementation_key"]).replace(
-        "style_rotation.v022.", "style_rotation.runtime.", 1
-    )
-    implementation_valid = (
-        normalized_implementation == expected_implementation
-        if expected_implementation is not None
-        else row["family_key"] == "hierarchical_weighted_mean"
-        and normalized_implementation
-        in {
-            "style_rotation.runtime.aggregation.hierarchical_weighted_mean_v1",
-            "style_rotation.runtime.aggregation.hierarchical_weighted_mean_v2",
-        }
+    implementation_valid = _aggregation_implementation_supported(
+        str(row["family_key"]), str(row["implementation_key"])
     )
     if not implementation_valid:
         raise V022RuntimeContractError(
@@ -2573,14 +2606,51 @@ def _load_v023_aggregation_v2_members(
                 document=document,
             )
         )
-    if row["v023_factor_definition_count"] != len(
-        cast(tuple[str, ...], expected_definitions)
+    if not _factor_materialization_matches_feature_roles(
+        cast(int, row["v023_factor_definition_count"]),
+        cast(tuple[str, ...], expected_definitions),
+        cast(Mapping[str, object], row["normalized_graph"]).get("factor_selection")
+        if isinstance(row["normalized_graph"], Mapping)
+        else None,
     ):
         raise V022RuntimeContractError(
             "v023_aggregation_v2_factor_count_invalid",
             "Factor materialization count differs from Aggregation v2 inputs",
         )
     return tuple(result)
+
+
+def _factor_materialization_matches_feature_roles(
+    materialized_definition_count: int,
+    ordered_model_definition_ids: tuple[str, ...],
+    selection: object,
+) -> bool:
+    """Validate model/support/materialized roles from the compiled contract."""
+
+    if not isinstance(selection, Mapping):
+        return False
+    model_schema = selection.get("model_feature_schema")
+    if not isinstance(model_schema, Mapping):
+        return False
+    compiled_model = model_schema.get("ordered_definition_ids")
+    materialized = selection.get(
+        "materialized_definition_ids", selection.get("ordered_definition_ids")
+    )
+    support = selection.get("defense_dependency_definition_ids", [])
+    if not all(isinstance(value, list) for value in (compiled_model, materialized, support)):
+        return False
+    assert isinstance(compiled_model, list)
+    assert isinstance(materialized, list)
+    assert isinstance(support, list)
+    return not (
+        not ordered_model_definition_ids
+        or tuple(compiled_model) != ordered_model_definition_ids
+        or not materialized
+        or len(materialized) != len(set(materialized))
+        or materialized_definition_count != len(materialized)
+        or any(item not in materialized for item in ordered_model_definition_ids)
+        or any(item not in materialized for item in support)
+    )
 
 
 def _expected_occurrence_manifest(

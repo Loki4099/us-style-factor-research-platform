@@ -11,13 +11,15 @@ def validate_exact20_runtime_binding(
 ) -> None:
     """Fail closed whenever the exact20 Dataset participates in execution.
 
-    Registry catalog versions describe selectable identities, not the freshness
-    of a daily Dataset.  Guarding only catalog 0.23.4 allowed successor data to
-    bypass the ETF isolation contract.
+    Registry catalog versions describe selectable identities, not the domain of
+    a daily Dataset.  The guard therefore keys off the exact20 Dataset itself;
+    a registry release may legitimately contain both stock and ETF contexts.
     """
 
     is_exact20 = dataset_key == "us_etf_daily_market_exact20"
-    if not is_exact20 and registry_catalog_version != "0.23.4":
+    if not is_exact20 and not (
+        registry_catalog_version == "0.23.4" and asset_context_class == "etf"
+    ):
         return
     if asset_context_class != "etf":
         raise ValueError("exact20_runtime_requires_etf_asset_context")

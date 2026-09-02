@@ -13,10 +13,11 @@ from typing import Any, cast
 from uuid import UUID
 
 import pandas as pd
-from sqlalchemy import Engine, bindparam, text
+from sqlalchemy import Engine, text
 from sqlalchemy.exc import SQLAlchemyError
 
 from style_rotation.core.canonical import sha256_hexdigest
+from style_rotation.data.logical_daily_bar import LogicalDailyBarReader
 from style_rotation.experiment.diagnostics.contracts import (
     load_processing_diagnostic_policy,
 )
@@ -45,11 +46,24 @@ from style_rotation.factor.reference_input_adapter import (
 
 
 @dataclass(frozen=True, slots=True)
+class ContextDatasetActivation:
+    dataset_key: str
+    purpose: str
+    channel_key: str
+    activation_id: UUID
+    activation_artifact_id: UUID
+    dataset_publication_id: UUID
+    gate_assessment_id: UUID
+    gate_artifact_id: UUID
+
+
+@dataclass(frozen=True, slots=True)
 class ContextMaterializationBindings:
     calendar_artifact_id: UUID
     evaluation_cohort_version_id: UUID
     market_bindings: tuple[ContextMarketBinding, ...]
     rate_bindings: tuple[ContextRateBinding, ...]
+    dataset_activations: tuple[ContextDatasetActivation, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -140,12 +154,9 @@ class FactorMaterializationService:
         self._context_input_loader = context_input_loader
         self._node_bundle_root = node_bundle_root
 
-    def materialize(
-        self, request: FactorMaterializationRequest
-    ) -> FactorMaterializationResult:
+    def materialize(self, request: FactorMaterializationRequest) -> FactorMaterializationResult:
         definitions_by_id = {
-            item.definition_id: item
-            for item in build_factor_library_manifest().definitions
+            item.definition_id: item for item in build_factor_library_manifest().definitions
         }
         unknown = sorted(set(request.definition_ids) - set(definitions_by_id))
         if unknown:
@@ -158,14 +169,12 @@ class FactorMaterializationService:
         probe_nodes = {
             fingerprint: expression
             for selection in request.probe_node_selections
-            for fingerprint, expression in construction_entries[
-                selection.definition_id
-            ].resolve_nodes(selection.node_fingerprints).items()
+            for fingerprint, expression in construction_entries[selection.definition_id]
+            .resolve_nodes(selection.node_fingerprints)
+            .items()
         }
         terminal_node_fingerprints = tuple(
-            construction_entries[
-                definition.definition_id
-            ].graph.stored_terminal_fingerprint
+            construction_entries[definition.definition_id].graph.stored_terminal_fingerprint
             for definition in definitions
         )
         copied_terminals = set(probe_nodes).intersection(terminal_node_fingerprints)
@@ -197,9 +206,7 @@ class FactorMaterializationService:
             "asset_ids": tuple(sorted(str(value) for value in request.asset_ids)),
             "asset_type": request.asset_type,
             "definition_ids": request.definition_ids,
-            "expression_fingerprints": tuple(
-                item.expression_fingerprint for item in definitions
-            ),
+            "expression_fingerprints": tuple(item.expression_fingerprint for item in definitions),
             "evaluation_start": request.evaluation_start.isoformat(),
             "evaluation_end": request.evaluation_end.isoformat(),
             "reference_market_bindings": tuple(
@@ -225,9 +232,7 @@ class FactorMaterializationService:
         if probe_nodes:
             assert self._node_bundle_root is not None
             bundle_request = ProcessingNodeBundleRequest(
-                construction_snapshot_fingerprint=(
-                    self._published_construction_fingerprint()
-                ),
+                construction_snapshot_fingerprint=(self._published_construction_fingerprint()),
                 base_factor_materialization_fingerprint=cache_key,
                 dataset_publication_id=request.dataset_publication_id,
                 asset_set_fingerprint=sha256_hexdigest(
@@ -250,9 +255,7 @@ class FactorMaterializationService:
             )
             manifests = tuple(
                 dict.fromkeys(
-                    manifest
-                    for node in probe_nodes
-                    for manifest in coverage.get(node, ())
+                    manifest for node in probe_nodes for manifest in coverage.get(node, ())
                 )
             )
             existing_bundles = tuple(load_processing_node_bundle(path) for path in manifests)
@@ -265,9 +268,7 @@ class FactorMaterializationService:
                     node_bundles=existing_bundles,
                 )
 
-        required_history = max(
-            item.history.required_history_sessions for item in definitions
-        )
+        required_history = max(item.history.required_history_sessions for item in definitions)
         if request.context_bindings is not None:
             input_start = self._calendar_input_start(
                 request.context_bindings.calendar_artifact_id,
@@ -327,9 +328,7 @@ class FactorMaterializationService:
         )
         evaluated = ExpressionRuntime(runtime_inputs).evaluate_definitions(
             () if cached is not None else definitions,
-            selected_probe_nodes={
-                node: probe_nodes[node] for node in missing_probe_nodes
-            },
+            selected_probe_nodes={node: probe_nodes[node] for node in missing_probe_nodes},
         )
         node_bundles = existing_bundles
         if missing_probe_nodes:
@@ -433,32 +432,12 @@ class FactorMaterializationService:
         evaluation_start: date,
         required_history: int,
     ) -> date:
-        statement = text(
-            """
-            SELECT min(session_date) FROM (
-                SELECT DISTINCT session_date
-                  FROM data.daily_bar
-                 WHERE dataset_publication_id=:dataset
-                   AND asset_id IN :asset_ids
-                   AND session_date<=:evaluation_start
-                 ORDER BY session_date DESC
-                 LIMIT :session_count
-            ) history
-            """
-        ).bindparams(bindparam("asset_ids", expanding=True))
-        with self._engine.connect() as connection:
-            value = connection.scalar(
-                statement,
-                {
-                    "dataset": dataset_publication_id,
-                    "asset_ids": asset_ids,
-                    "evaluation_start": evaluation_start,
-                    "session_count": required_history + 1,
-                },
-            )
-        if not isinstance(value, date):
-            raise ValueError("Dataset has no sessions at or before evaluation_start")
-        return value
+        return LogicalDailyBarReader(self._engine).history_start(
+            dataset_publication_id=dataset_publication_id,
+            asset_ids=asset_ids,
+            evaluation_start=evaluation_start,
+            required_history=required_history,
+        )
 
     def _calendar_input_start(
         self, calendar_artifact_id: UUID, evaluation_start: date, required_history: int
@@ -510,6 +489,19 @@ def _context_binding_document(
     return {
         "calendar_artifact_id": str(bindings.calendar_artifact_id),
         "evaluation_cohort_version_id": str(bindings.evaluation_cohort_version_id),
+        "dataset_activations": tuple(
+            {
+                "dataset_key": item.dataset_key,
+                "purpose": item.purpose,
+                "channel_key": item.channel_key,
+                "activation_id": str(item.activation_id),
+                "activation_artifact_id": str(item.activation_artifact_id),
+                "dataset_publication_id": str(item.dataset_publication_id),
+                "gate_assessment_id": str(item.gate_assessment_id),
+                "gate_artifact_id": str(item.gate_artifact_id),
+            }
+            for item in bindings.dataset_activations
+        ),
         "market_bindings": tuple(
             {
                 "input_key": item.input_key,

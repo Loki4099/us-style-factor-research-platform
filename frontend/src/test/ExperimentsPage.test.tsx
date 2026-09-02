@@ -12,9 +12,19 @@ beforeEach(async () => {
   window.localStorage.clear();
   window.sessionStorage.clear();
   await i18n.changeLanguage("en");
+  vi.spyOn(api, "currentExperimentRankingScope").mockResolvedValue({
+    context: { api_version: "v2", system_version: "0.23.0", read_only: true },
+    quality: { state: "ok", codes: [] },
+    research_draft_id: null,
+    draft_key: null,
+    research_round_id: null,
+    research_round_ordinal: null,
+    weekly: { publication_outcome: "absent", eligible_member_count: 0, member_count: 0 },
+    monthly: { publication_outcome: "absent", eligible_member_count: 0, member_count: 0 },
+  });
 });
 
-test("experiment history exposes the exact current compile launch action", async () => {
+test("experiment home defaults to the server-owned leaderboard and links to run history", async () => {
   window.localStorage.setItem("style-rotation-current-graph-draft", JSON.stringify({
     workspaceEpoch: "v0.23-current-runtime-1",
     graphDraftId: "11111111-1111-4111-8111-111111111111",
@@ -30,7 +40,7 @@ test("experiment history exposes the exact current compile launch action", async
     workspace_compatibility_epoch: "v0.23-current-runtime-1",
     reason_codes: [],
   });
-  vi.spyOn(api, "graphDraft").mockResolvedValue({
+  vi.spyOn(api, "graphDraftByKey").mockResolvedValue({
     graph_draft_id: "11111111-1111-4111-8111-111111111111",
     revision: 7,
   } as never);
@@ -48,6 +58,12 @@ test("experiment history exposes the exact current compile launch action", async
     limit: 50,
     offset: 0,
   });
+  vi.spyOn(api, "graphSuiteLaunchBatches").mockResolvedValue({
+    context: { api_version: "v2", system_version: "0.23.0", read_only: false },
+    quality: { state: "ok", codes: [] },
+    contract_version: "v0.23.0",
+    items: [], total_count: 0, limit: 20,
+  });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
   render(
@@ -58,15 +74,32 @@ test("experiment history exposes the exact current compile launch action", async
     </QueryClientProvider>,
   );
 
-  fireEvent.click(await screen.findByRole("button", { name: "Runs & history" }));
-  const launch = await screen.findByRole("link", {
-    name: /Review and start experiment/,
-  });
-  expect(launch).toHaveAttribute("href", "/experiment-launch");
-  expect(screen.getByText("a".repeat(64))).toBeInTheDocument();
+  expect(await screen.findByText("No frozen leaderboard exists for this frequency")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Runs & history" })).toHaveAttribute("href", "/runs");
+  expect(screen.queryByRole("link", { name: /Review and start experiment/ })).not.toBeInTheDocument();
 });
 
 test("leaderboard renders one exact cell per row and switches frequency", async () => {
+  const releaseId = "00000000-0000-4000-8000-000000000002";
+  const monthlyReleaseId = "00000000-0000-4000-8000-000000000012";
+  vi.mocked(api.currentExperimentRankingScope).mockResolvedValue({
+    context: { api_version: "v2", system_version: "0.23.0", read_only: true },
+    quality: { state: "ok", codes: [] },
+    research_draft_id: "00000000-0000-4000-8000-000000000020",
+    draft_key: "current-research",
+    research_round_id: "00000000-0000-4000-8000-000000000021",
+    research_round_ordinal: 1,
+    weekly: {
+      publication_outcome: "published", eligible_member_count: 1, member_count: 1,
+      publication_ordinal: 1, ranking_cohort_release_id: releaseId,
+      research_suite_id: "00000000-0000-4000-8000-000000000022",
+    },
+    monthly: {
+      publication_outcome: "published", eligible_member_count: 1, member_count: 1,
+      publication_ordinal: 1, ranking_cohort_release_id: monthlyReleaseId,
+      research_suite_id: "00000000-0000-4000-8000-000000000023",
+    },
+  });
   const leaderboard = vi.spyOn(api, "currentExperimentLeaderboard").mockImplementation(async ({ frequency }) => ({
     context: { api_version: "v2", system_version: "0.22.0", read_only: true },
     quality: { state: "ok", codes: [] },
@@ -86,6 +119,12 @@ test("leaderboard renders one exact cell per row and switches frequency", async 
       ranking_cohort_release_id: "00000000-0000-4000-8000-000000000002",
       ranking_cohort_artifact_id: "00000000-0000-4000-8000-000000000003",
       ranking_version_number: 1,
+      research_round_id: "00000000-0000-4000-8000-000000000021",
+      suite_launch_batch_id: "00000000-0000-4000-8000-000000000024",
+      research_suite_id: frequency === "weekly"
+        ? "00000000-0000-4000-8000-000000000022"
+        : "00000000-0000-4000-8000-000000000023",
+      publication_ordinal: 1,
       member_count: 1,
     },
     sort: "sharpe_ratio",
@@ -98,9 +137,14 @@ test("leaderboard renders one exact cell per row and switches frequency", async 
       result_artifact_id: "00000000-0000-4000-8000-000000000005",
       configuration_snapshot_id: "00000000-0000-4000-8000-000000000006",
       configuration_fingerprint: "b".repeat(64),
-      configuration: {},
+      configuration: {
+        factor_selection: {
+          ordered_definition_ids: ["xs.XS003_MOM_12_7"],
+          model_feature_schema: { ordered_definition_ids: ["xs.XS003_MOM_12_7"], interactions: [] },
+        },
+      },
       display: {
-        direct_inputs: [{ name: "12-month momentum" }],
+        factor_selection: { definitions: [{ definition_id: "xs.XS003_MOM_12_7", display_name: "12-month momentum" }] },
         aggregation: { name: "Equal-weight mean" },
         strategy: { name: "Top 10" },
         defense: { name: "No defense", none: true },
@@ -118,18 +162,24 @@ test("leaderboard renders one exact cell per row and switches frequency", async 
   }));
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
+  vi.spyOn(api, "runtimeStatus").mockRejectedValue(new Error("not needed"));
+  vi.spyOn(api, "graphSuites").mockResolvedValue({
+    context: { api_version: "v2", system_version: "0.23.0", read_only: false },
+    quality: { state: "ok", codes: [] }, contract_version: "v0.23.0",
+    items: [], total_count: 0, limit: 50, offset: 0,
+  });
   render(<QueryClientProvider client={client}><MemoryRouter initialEntries={["/experiments"]}><ExperimentsPage /></MemoryRouter></QueryClientProvider>);
 
   expect(await screen.findByText("12-month momentum")).toBeInTheDocument();
   expect(screen.queryByTestId("identity-panel")).not.toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "Open detailed backtest for rank 1" })).toHaveAttribute("href", "/experiments/results/00000000-0000-4000-8000-000000000004");
-  expect(screen.getByRole("link", { name: "Full backtest" })).toHaveAttribute("href", "/experiments/results/00000000-0000-4000-8000-000000000004");
+  expect(screen.getByRole("link", { name: "Open detailed backtest for rank 1" }).getAttribute("href")).toContain("return_release=");
+  expect(screen.getByRole("link", { name: "Full backtest" }).getAttribute("href")).toContain("return_frequency=weekly");
   expect(screen.getByRole("link", { name: "Product" })).toHaveAttribute("href", "/products/00000000-0000-4000-8000-000000000009");
   fireEvent.click(screen.getByRole("button", { name: "Monthly" }));
-  await waitFor(() => expect(leaderboard).toHaveBeenLastCalledWith({ frequency: "monthly", sort: "sharpe_ratio" }));
+  await waitFor(() => expect(leaderboard).toHaveBeenLastCalledWith(expect.objectContaining({ rankingCohortReleaseId: monthlyReleaseId, frequency: "monthly", sort: "sharpe_ratio" })));
 });
 
-test("a completed Suite opens the leaderboard with frequency controls and keeps run details secondary", async () => {
+test("a completed Suite without ranking finalization never falls back to raw result cards", async () => {
   const suiteId = "22222222-2222-4222-8222-222222222222";
   vi.spyOn(api, "graphSuiteStatus").mockResolvedValue({
     context: { api_version: "v2", system_version: "0.22.0", read_only: false },
@@ -144,58 +194,17 @@ test("a completed Suite opens the leaderboard with frequency controls and keeps 
     status_counts: { completed: 10 },
     suite_mode: "exploratory",
   });
-  vi.spyOn(api, "graphSuiteResults").mockResolvedValue({
-    context: { api_version: "v2", system_version: "0.22.0", read_only: false },
-    quality: { state: "ok", codes: [] },
-    contract_version: "v0.23.0",
-    research_suite_id: suiteId,
-    compiled_research_graph_id: "33333333-3333-4333-8333-333333333333",
-    status: "completed",
-    complete: true,
-    expected_result_count: 2,
-    result_count: 0,
-    results: [],
-  });
-  const leaderboard = vi.spyOn(api, "currentExperimentLeaderboard").mockImplementation(async ({ frequency }) => ({
-    context: { api_version: "v2", system_version: "0.22.0", read_only: true },
-    quality: { state: "ok", codes: [] },
-    available_frequencies: ["weekly", "monthly"],
-    comparison_context: {
-      evaluation_cohort_version_id: "00000000-0000-4000-8000-000000000001",
-      evaluation_cohort_fingerprint: "a".repeat(64),
-      cohort_key: `${frequency}_sp500_v1`,
-      frequency,
-      warmup_start: "2002-01-02",
-      evaluation_start: "2007-01-03",
-      evaluation_end: "2026-06-30",
-      benchmark_key: "spy" as const,
-      cost_bps_per_side: "0.0005",
-      execution_delay_sessions: 1,
-      price_semantics: "historical_constituent_pit__retrospective_price_snapshot",
-      ranking_cohort_release_id: "00000000-0000-4000-8000-000000000002",
-      ranking_cohort_artifact_id: "00000000-0000-4000-8000-000000000003",
-      ranking_version_number: 1,
-      member_count: 0,
-    },
-    sort: "sharpe_ratio",
-    total: 0,
-    limit: 200,
-    offset: 0,
-    rows: [],
-  }));
+  const rawResults = vi.spyOn(api, "graphSuiteResults");
+  const leaderboard = vi.spyOn(api, "currentExperimentLeaderboard");
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
   render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/experiments?graph_suite=${suiteId}`]}><ExperimentsPage /></MemoryRouter></QueryClientProvider>);
 
-  expect(await screen.findByRole("button", { name: "Weekly" })).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Monthly" })).toBeInTheDocument();
+  expect(await screen.findByText("The experiment ended before its leaderboard was finalized")).toBeInTheDocument();
   expect(screen.queryByTestId("identity-panel")).not.toBeInTheDocument();
-  expect(screen.queryByText("Portfolio Cell results")).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Monthly" }));
-  await waitFor(() => expect(leaderboard).toHaveBeenLastCalledWith({ frequency: "monthly", sort: "sharpe_ratio" }));
-  fireEvent.click(screen.getByRole("button", { name: "This run" }));
-  expect(await screen.findByText("Portfolio Cell results")).toBeInTheDocument();
   expect(screen.getByText("10 / 10")).toBeInTheDocument();
+  expect(leaderboard).not.toHaveBeenCalled();
+  expect(rawResults).not.toHaveBeenCalled();
 });
 
 test("a controlled launch batch shows independent weekly and monthly progress", async () => {
@@ -205,6 +214,8 @@ test("a controlled launch batch shows independent weekly and monthly progress", 
     quality: { state: "ok", codes: [] },
     contract_version: "v0.23.0",
     suite_launch_batch_id: batchId,
+    research_round_id: "12121212-1212-4212-8212-121212121212",
+    created_at: "2026-08-29T00:00:00Z",
     source_graph_draft_id: "22222222-2222-4222-8222-222222222222",
     source_graph_draft_revision: 8,
     batch_fingerprint: "a".repeat(64),
@@ -278,6 +289,8 @@ test("a failed launch batch shows its public stage and reason without a green ba
     quality: { state: "error", codes: ["suite_runtime_work_failed"] },
     contract_version: "v0.23.0",
     suite_launch_batch_id: batchId,
+    research_round_id: "12121212-1212-4212-8212-121212121212",
+    created_at: "2026-08-29T00:00:00Z",
     source_graph_draft_id: "22222222-2222-4222-8222-222222222222",
     source_graph_draft_revision: 8,
     batch_fingerprint: "a".repeat(64),
@@ -306,6 +319,8 @@ test("a failed launch batch shows its public stage and reason without a green ba
     quality: { state: "ok", codes: [] },
     contract_version: "v0.23.0",
     suite_launch_batch_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    research_round_id: "12121212-1212-4212-8212-121212121212",
+    created_at: "2026-08-29T00:00:00Z",
     source_graph_draft_id: "22222222-2222-4222-8222-222222222222",
     source_graph_draft_revision: 9,
     batch_fingerprint: "b".repeat(64),

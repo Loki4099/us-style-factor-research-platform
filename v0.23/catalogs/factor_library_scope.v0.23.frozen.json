@@ -10,8 +10,8 @@
     "qlib_alpha158_no_vwap": 157,
     "actually_tested_market_xs": 11,
     "asset_factor_definitions": 196,
-    "market_context_definitions": 19,
-    "active_definitions": 215,
+    "market_context_definitions": 20,
+    "active_definitions": 216,
     "generic_stage3_signal_operator_templates_not_counted_as_factors": 5,
     "internal_intermediates_not_counted_as_factors": 3
   },
@@ -91,6 +91,7 @@
       "SPY_RET_21",
       "SPY_RET_126",
       "SPY_LOG_RV_21",
+      "MKT_LOG_RV21",
       "SPY_LOG_RV_126",
       "SPY_LOG_RV_RATIO_21_126",
       "SPY_SMA50_200_GAP",

@@ -43,6 +43,9 @@ class ProductInputSnapshotPublication:
     inputs_available_at: datetime
     member_count: int
     reused: bool
+    input_purpose: Literal["prospective_oos", "bootstrap_research"] = (
+        "prospective_oos"
+    )
 
 
 class ProductInputSnapshotService:
@@ -238,6 +241,7 @@ class ProductInputSnapshotService:
             source["inputs_available_at"],
             len(members),
             publication.reused,
+            spec.input_purpose,
         )
 
 
@@ -433,6 +437,22 @@ def _load_members(connection: Connection, source: RowMapping) -> tuple[RowMappin
                        COALESCE(coverage.observed_session_count,0)
                          AS observed_session_count,
                        EXISTS (
+                         SELECT 1
+                           FROM data.daily_bar direct
+                          WHERE direct.dataset_publication_id=:dataset
+                            AND direct.asset_id=security.legacy_asset_id
+                            AND direct.session_date=:input_end
+                         UNION ALL
+                         SELECT 1
+                           FROM data.v023_dataset_overlay_binding binding
+                           JOIN data.daily_bar base
+                             ON base.dataset_publication_id=
+                                binding.base_dataset_publication_id
+                            AND base.asset_id=security.legacy_asset_id
+                            AND base.session_date=:input_end
+                          WHERE binding.overlay_dataset_publication_id=:dataset
+                       ) AS has_current_bar,
+                       EXISTS (
                          SELECT 1 FROM data.v022_dataset_gate_uniform_exclusion exclusion
                           WHERE exclusion.dataset_gate_assessment_id=:gate
                             AND exclusion.security_id=member.security_id
@@ -461,18 +481,12 @@ def _load_members(connection: Connection, source: RowMapping) -> tuple[RowMappin
                         UNION ALL
                         SELECT base.session_date
                           FROM data.v023_dataset_overlay_binding binding
-                          JOIN data.daily_bar base
+                         JOIN data.daily_bar base
                             ON base.dataset_publication_id=
                                binding.base_dataset_publication_id
                            AND base.asset_id=security.legacy_asset_id
                            AND base.session_date BETWEEN :input_start AND :input_end
                          WHERE binding.overlay_dataset_publication_id=:dataset
-                           AND NOT EXISTS (
-                             SELECT 1 FROM data.daily_bar replacement
-                              WHERE replacement.dataset_publication_id=:dataset
-                                AND replacement.asset_id=base.asset_id
-                                AND replacement.session_date=base.session_date
-                           )
                       ) observed
                   ) coverage ON true
                  WHERE security.legacy_asset_id IS NOT NULL
@@ -498,8 +512,9 @@ def _member_document(
     observed = int(item["observed_session_count"])
     excluded = bool(item["is_uniformly_excluded"])
     terminal = bool(item["is_terminal"])
+    has_current_bar = bool(item.get("has_current_bar", True))
     ready = observed >= required_history_sessions
-    selectable = ready and not excluded and not terminal
+    selectable = ready and has_current_bar and not excluded and not terminal
     reasons: list[str] = []
     if not ready:
         reasons.append(f"warmup_{required_history_sessions}_incomplete")
@@ -507,6 +522,8 @@ def _member_document(
         reasons.append("uniform_provider_exclusion")
     if terminal:
         reasons.append("confirmed_terminal_event")
+    if not has_current_bar:
+        reasons.append("current_session_bar_missing")
     return {
         "ordinal": int(item["ordinal"]),
         "universe_snapshot_id": str(item["universe_snapshot_id"]),
@@ -518,6 +535,7 @@ def _member_document(
         "is_uniformly_excluded": excluded,
         "is_terminal": terminal,
         "is_warmup_ready": ready,
+        "has_current_bar": has_current_bar,
         "is_selectable": selectable,
         "reason_codes": reasons,
     }

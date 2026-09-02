@@ -31,7 +31,6 @@ def test_current_runtime_inventory_covers_all_live_entrypoints(tmp_path: Path) -
         "suite-worker",
         "asset-export-worker",
         "product-worker",
-        "gc-worker",
         "processing-diagnostic-worker",
         "daily-refresh-worker",
     }

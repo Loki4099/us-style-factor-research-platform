@@ -129,6 +129,29 @@ def publish_factor_materialization_manifest(
         )
         assert cohort_artifact_id is not None
         dependencies.append(DependencyInput(cohort_artifact_id, "evaluation_cohort", 0))
+        activations = context.get("dataset_activations", ())
+        if not isinstance(activations, list | tuple):
+            raise ValueError("Materialization Context activations are malformed")
+        for ordinal, activation in enumerate(activations):
+            if not isinstance(activation, dict):
+                raise ValueError("Materialization Context activation is malformed")
+            publication_id = uuid.UUID(str(activation["dataset_publication_id"]))
+            if publication_id not in dataset_artifacts:
+                raise ValueError("Context activation Dataset is absent from materialization")
+            dependencies.append(
+                DependencyInput(
+                    uuid.UUID(str(activation["activation_artifact_id"])),
+                    "dataset_channel_activation",
+                    ordinal,
+                )
+            )
+            dependencies.append(
+                DependencyInput(
+                    uuid.UUID(str(activation["gate_artifact_id"])),
+                    "dataset_gate",
+                    ordinal,
+                )
+            )
     semantic = {
         key: document[key]
         for key in (
@@ -238,9 +261,7 @@ def publish_compiled_signal_view(
     if request.asset_type != selection.asset_type:
         raise ValueError("Signal View and Feature Selection asset types must match")
     if request.definition_id not in selection.ordered_definition_ids:
-        raise ValueError(
-            "Signal View source definition is absent from the Feature Selection"
-        )
+        raise ValueError("Signal View source definition is absent from the Feature Selection")
     signal_view = compile_signal_view(request)
     document = _compiled_signal_view_document(signal_view, selection)
     with engine.connect() as connection:
@@ -327,9 +348,7 @@ def _compiled_signal_view_document(
     signal_view: CompiledSignalView,
     selection: CompiledFeaturePackSelection,
 ) -> dict[str, Any]:
-    source_ordinal = selection.ordered_definition_ids.index(
-        signal_view.source_definition_id
-    )
+    source_ordinal = selection.ordered_definition_ids.index(signal_view.source_definition_id)
     return {
         "schema_version": "v0.23.compiled_signal_view.v1",
         "signal_view": signal_view.model_dump(mode="json"),
@@ -338,8 +357,6 @@ def _compiled_signal_view_document(
             "ordinal": source_ordinal,
             "definition_id": signal_view.source_definition_id,
             "expression_fingerprint": signal_view.source_expression_fingerprint,
-            "stage3_occurrence": selection.ordered_stage3_occurrences[
-                source_ordinal
-            ],
+            "stage3_occurrence": selection.ordered_stage3_occurrences[source_ordinal],
         },
     }

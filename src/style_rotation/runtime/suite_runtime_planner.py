@@ -63,6 +63,7 @@ class SuiteRuntimePlanRequest:
     materialization_range: dict[str, object] | None = None
     source_executor_version: str | None = None
     source_environment_fingerprint: str | None = None
+    execution_attempt_identity: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -860,6 +861,16 @@ def build_suite_runtime_preflight(
                     branch.defense.compiled_defense_execution_context_id
                 ),
                 "defense_context_fingerprint": branch.defense.defense_context_fingerprint,
+                "v023_factor_materialization_artifact_id": (
+                    str(facts.v023_factor_materialization.artifact_id)
+                    if facts.v023_factor_materialization is not None
+                    else None
+                ),
+                "v023_factor_materialization_cache_key": (
+                    facts.v023_factor_materialization.cache_key
+                    if facts.v023_factor_materialization is not None
+                    else None
+                ),
                 "source_strategy_execution_fingerprint": strategy.execution_fingerprint,
                 "output_payload_contract_version_id": str(
                     facts.payload_pins.defense_decision_payload_contract_version_id
@@ -978,6 +989,7 @@ def build_suite_runtime_preflight(
             "compiled_graph_fingerprint": facts.graph_fingerprint,
             "requested_range": request.requested_range,
             "environment_fingerprint": request.environment_fingerprint,
+            "execution_attempt_identity": request.execution_attempt_identity,
             "evaluation_cohort_version_id": (
                 str(facts.evaluation_cohort_version_id)
                 if facts.evaluation_cohort_version_id is not None
@@ -1022,6 +1034,7 @@ def build_suite_runtime_preflight(
             "contract_version": CONTRACT_VERSION,
             "suite_fingerprint": facts.suite_fingerprint,
             "run_fingerprint": run_fingerprint,
+            "execution_attempt_identity": request.execution_attempt_identity,
             "catalog_release_id": facts.catalog_release_id,
             "execution_data_context_fingerprint": facts.execution_data_context_fingerprint,
             "effective_range": facts.effective_range,
@@ -1283,7 +1296,9 @@ def _load_v023_factor_materialization(
             "v023_compiled_feature_selection_invalid",
             "Compiled Graph v0.23 Feature selection is malformed",
         )
-    definition_ids = selection["ordered_definition_ids"]
+    definition_ids = selection.get(
+        "materialized_definition_ids", selection["ordered_definition_ids"]
+    )
     materialization_range = request.materialization_range or request.requested_range
     requested_start, evaluation_end = _strict_range(
         materialization_range,
@@ -1297,16 +1312,21 @@ def _load_v023_factor_materialization(
             SELECT binding.factor_materialization_artifact_id,binding.cache_key,
                    binding.definition_count,binding.effective_start,
                    artifact.artifact_type,artifact.artifact_key,artifact.status
-              FROM workspace.v023_graph_factor_materialization_binding binding
+              FROM experiment.v023_suite_materialization_binding suite_binding
+              JOIN workspace.v023_graph_factor_materialization_binding binding
+                ON binding.graph_factor_materialization_binding_id=
+                   suite_binding.graph_factor_materialization_binding_id
               JOIN lineage.artifact artifact
                 ON artifact.artifact_id=binding.factor_materialization_artifact_id
-             WHERE binding.compiled_research_graph_id=:graph
-               AND binding.requested_start=:requested_start
-               AND binding.evaluation_end=:evaluation_end
+             WHERE suite_binding.research_suite_id=:suite
+               AND suite_binding.compiled_research_graph_id=:graph
+               AND suite_binding.requested_start=:requested_start
+               AND suite_binding.evaluation_end=:evaluation_end
             """
             ),
             {
                 "graph": header["compiled_research_graph_id"],
+                "suite": request.research_suite_id,
                 "requested_start": requested_start,
                 "evaluation_end": evaluation_end,
             },
@@ -1316,8 +1336,8 @@ def _load_v023_factor_materialization(
     )
     if len(rows) != 1:
         _fail(
-            "v023_factor_materialization_not_unique",
-            "Suite requires exactly one Factor materialization for its Graph and range",
+            "v023_suite_materialization_pin_invalid",
+            "Suite requires exactly one pinned Factor materialization",
             match_count=len(rows),
         )
     row = rows[0]
@@ -1372,19 +1392,29 @@ def _load_v023_signal_materialization(
                    signal_artifact.version_number AS signal_artifact_version,
                    signal_artifact.status AS signal_artifact_status,
                    factor_artifact.status AS factor_artifact_status
-              FROM workspace.v023_graph_signal_materialization_binding binding
+              FROM experiment.v023_suite_materialization_binding suite_binding
+              JOIN workspace.v023_graph_signal_materialization_binding binding
+                ON binding.graph_signal_materialization_binding_id=
+                   suite_binding.graph_signal_materialization_binding_id
+              JOIN workspace.v023_graph_factor_materialization_binding factor_binding
+                ON factor_binding.graph_factor_materialization_binding_id=
+                   suite_binding.graph_factor_materialization_binding_id
+               AND factor_binding.factor_materialization_artifact_id=
+                   binding.factor_materialization_artifact_id
               JOIN lineage.artifact signal_artifact
                 ON signal_artifact.artifact_id=binding.signal_materialization_artifact_id
               JOIN lineage.artifact factor_artifact
                 ON factor_artifact.artifact_id=binding.factor_materialization_artifact_id
-             WHERE binding.compiled_research_graph_id=:graph
-               AND binding.requested_start=:requested_start
-               AND binding.evaluation_end=:evaluation_end
+             WHERE suite_binding.research_suite_id=:suite
+               AND suite_binding.compiled_research_graph_id=:graph
+               AND suite_binding.requested_start=:requested_start
+               AND suite_binding.evaluation_end=:evaluation_end
                AND signal_artifact.version_number=2
             """
             ),
             {
                 "graph": header["compiled_research_graph_id"],
+                "suite": request.research_suite_id,
                 "requested_start": requested_start,
                 "evaluation_end": evaluation_end,
             },
@@ -1394,8 +1424,8 @@ def _load_v023_signal_materialization(
     )
     if len(rows) != 1:
         _fail(
-            "v023_signal_materialization_not_unique",
-            "Suite requires exactly one current Signal materialization for its Graph and range",
+            "v023_suite_signal_materialization_pin_invalid",
+            "Suite requires exactly one pinned Signal materialization",
             match_count=len(rows),
         )
     row = rows[0]
@@ -2876,6 +2906,7 @@ def _new_work(
             ),
             "executor_version": request.executor_version,
             "environment_fingerprint": request.environment_fingerprint,
+            "execution_attempt_identity": request.execution_attempt_identity,
         }
     )
     return RuntimeWorkBlueprint(

@@ -23,7 +23,7 @@ from style_rotation.runtime.suite_runtime_commands import (
 )
 
 
-def test_source_materialization_computes_outside_retention_lock_and_rechecks_inside(
+def test_source_materialization_computes_outside_retention_lock_and_pins_inside(
     monkeypatch: Any,
 ) -> None:
     service = SuiteRuntimeCommandService.__new__(SuiteRuntimeCommandService)
@@ -50,7 +50,10 @@ def test_source_materialization_computes_outside_retention_lock_and_rechecks_ins
         uuid.uuid4(), uuid.uuid4(), uuid.uuid4(), uuid.uuid4(), "ready", False
     )
 
-    def publish(_suite_id: uuid.UUID, _command: object) -> SuiteRuntimeSubmission:
+    def publish(
+        _suite_id: uuid.UUID, _command: object, *, source_pins: object
+    ) -> SuiteRuntimeSubmission:
+        assert source_pins is None
         observations.append(("publish", lock_held))
         return expected
 
@@ -75,7 +78,6 @@ def test_source_materialization_computes_outside_retention_lock_and_rechecks_ins
     assert observations == [
         ("materialize", False),
         ("lock_enter", True),
-        ("materialize", True),
         ("publish", True),
         ("lock_exit", True),
     ]
@@ -177,7 +179,8 @@ def test_default_evaluation_cohort_requires_exact_rankable_frequency_match() -> 
     assert "gate_artifact.status='published'" in connection.sql
     assert "registry_gate.depends_on_artifact_id IS NOT NULL" in connection.sql
     assert "registry_runtime" not in connection.sql
-    assert "ORDER BY" not in connection.sql
+    assert "ORDER BY cohort.evaluation_start ASC" in connection.sql
+    assert "LIMIT 1" in connection.sql
 
 
 class _SequencedConnection:
@@ -320,11 +323,11 @@ def test_public_submit_graph_uses_server_owned_runtime_identity(monkeypatch: Any
         "start": "2018-01-01",
         "end": "2025-12-31",
     }
-    assert command.executor_version == "v023-sparse-factor-candidate-runtime-42"
+    assert command.executor_version == "v023-sparse-factor-candidate-runtime-48"
     assert command.environment_fingerprint == sha256_hexdigest(
         {
             "contract_version": "v0.22.0",
-            "runtime": "v023-sparse-factor-candidate-runtime-42",
+            "runtime": "v023-sparse-factor-candidate-runtime-48",
         }
     )
     assert _public_status("ready", {"strategy_target": 1}) == "targeting"

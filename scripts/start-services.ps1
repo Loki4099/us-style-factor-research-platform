@@ -3,8 +3,7 @@ param(
     [int]$HealthTimeoutSeconds = 180,
     [switch]$SkipFrontendBuild,
     [switch]$DisableProductWorker,
-    [switch]$EnableResearchGC,
-    [switch]$DisableResearchGC
+    [switch]$SkipDockerPreflight
 )
 
 $ErrorActionPreference = "Stop"
@@ -20,10 +19,18 @@ $powershell = (Get-Command powershell.exe -ErrorAction Stop).Source
 
 if ($PollSeconds -le 0) { throw "PollSeconds must be positive" }
 if ($HealthTimeoutSeconds -lt 10) { throw "HealthTimeoutSeconds must be at least 10" }
-if ($EnableResearchGC -and $DisableResearchGC) {
-    throw "EnableResearchGC and DisableResearchGC cannot be used together"
+
+if (-not $SkipDockerPreflight) {
+    $dockerReadyTimeoutSeconds = [Math]::Min(180, $HealthTimeoutSeconds)
+    & (Join-Path $PSScriptRoot "start-docker-desktop-safe.ps1") `
+        -ReadyTimeoutSeconds $dockerReadyTimeoutSeconds
+    if ($LASTEXITCODE -ne 0) { throw "Docker Desktop preflight failed" }
 }
-$researchGCEnabled = -not $DisableResearchGC
+
+# The rendered Compose files and already-created containers can drift. Verify
+# both before migrations or workers are allowed to touch the current database.
+& (Join-Path $PSScriptRoot "assert-postgres-container-contract.ps1")
+if ($LASTEXITCODE -ne 0) { throw "PostgreSQL container contract preflight failed" }
 
 $pythonCandidates = @(
     @(
@@ -170,7 +177,7 @@ if (-not $records.ContainsKey("api") -and $stateAttestationMatches) {
     } catch { }
 }
 
-if (-not $researchGCEnabled -and $records.ContainsKey("gc-worker")) {
+if ($records.ContainsKey("gc-worker")) {
     $gcRecord = $records["gc-worker"]
     if (Test-RecordedProcess $gcRecord) {
         Stop-Process -Id ([int]$gcRecord.pid) -Force
@@ -185,7 +192,6 @@ $requiredServices = @(
     "processing-diagnostic-worker",
     "daily-refresh-worker"
 )
-if ($researchGCEnabled) { $requiredServices += "gc-worker" }
 if (-not $DisableProductWorker) { $requiredServices += "product-worker" }
 
 # Fail immediately when another application owns the API port.  Without this
@@ -209,6 +215,19 @@ if (-not $records.ContainsKey("api")) {
             "application or container before starting Candidate services."
         )
     }
+}
+
+if ($DisableProductWorker -and $records.ContainsKey("product-worker")) {
+    $productRecord = $records["product-worker"]
+    if (Test-RecordedProcess $productRecord) {
+        Stop-Process -Id ([int]$productRecord.pid) -Force
+    }
+    $records.Remove("product-worker")
+}
+
+if ($DisableProductWorker) {
+    & $python -c "from style_rotation.runtime.suite_worker_readiness import LocalSuiteWorkerHeartbeat, default_product_heartbeat_path; LocalSuiteWorkerHeartbeat(default_product_heartbeat_path()).write(worker_key='current-product-worker-local', state='disabled')"
+    if ($LASTEXITCODE -ne 0) { throw "Unable to publish disabled Product Worker readiness" }
 }
 
 foreach ($name in $requiredServices) {

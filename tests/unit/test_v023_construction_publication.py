@@ -10,6 +10,6 @@ def test_construction_snapshot_document_is_complete_and_stable() -> None:
     second = construction_snapshot_document(index)
 
     assert first == second
-    assert first["definition_count"] == 215
-    assert len(first["graphs"]) == 215  # type: ignore[arg-type]
+    assert first["definition_count"] == 216
+    assert len(first["graphs"]) == 216  # type: ignore[arg-type]
     assert first["construction_index_fingerprint"] == index.index_fingerprint

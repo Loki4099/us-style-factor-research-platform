@@ -159,6 +159,27 @@ def test_product_input_member_uses_frozen_required_history_contract() -> None:
     assert ready["is_warmup_ready"] is True
 
 
+def test_product_input_member_requires_the_exact_decision_session_bar() -> None:
+    document = _member_document(
+        {
+            "ordinal": 0,
+            "universe_snapshot_id": uuid.uuid4(),
+            "security_id": uuid.uuid4(),
+            "legacy_asset_id": uuid.uuid4(),
+            "security_key": "missing_current",
+            "observed_session_count": 504,
+            "is_uniformly_excluded": False,
+            "is_terminal": False,
+            "has_current_bar": False,
+        }  # type: ignore[arg-type]
+    )
+
+    assert document["is_warmup_ready"] is True
+    assert document["has_current_bar"] is False
+    assert document["is_selectable"] is False
+    assert document["reason_codes"] == ["current_session_bar_missing"]
+
+
 def _source() -> dict[str, Any]:
     cutoff = datetime(2026, 8, 21, 20, 0, tzinfo=UTC)
     available = datetime(2026, 8, 21, 20, 5, tzinfo=UTC)

@@ -43,14 +43,17 @@ def test_native_calculation_context_trigger_uses_catalog_raw_features() -> None:
 
 
 def test_every_native_factor_graph_can_bind_catalog_raw_features() -> None:
-    source = (
-        PROJECT_ROOT
-        / "migrations/versions/20260827_168_current_graph_intent.py"
+    migration = (
+        PROJECT_ROOT / "migrations/versions/20260827_168_current_graph_intent.py"
+    ).read_text(encoding="utf-8")
+    runtime = (
+        PROJECT_ROOT / "src/style_rotation/runtime/product_runtime_worker.py"
     ).read_text(encoding="utf-8")
 
-    assert 'down_revision = "20260827_167_v023_factor_calc"' in source
-    assert "pg_get_functiondef" in source
-    assert '"v023_feature_selection", "factor_selection"' in source
+    assert 'down_revision = "20260827_167_v023_factor_calc"' in migration
+    assert "pg_get_functiondef" in migration
+    assert 'normalized_graph.get("factor_selection")' in runtime
+    assert 'normalized_graph.get("v023_feature_selection")' not in runtime
 
 
 def test_native_runtime_planner_allows_published_factor_route_without_occurrences() -> None:

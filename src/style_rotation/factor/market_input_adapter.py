@@ -7,7 +7,9 @@ from uuid import UUID
 
 import numpy as np
 import pandas as pd
-from sqlalchemy import Engine, bindparam, text
+from sqlalchemy import Engine
+
+from style_rotation.data.logical_daily_bar import LogicalDailyBarReader
 
 REQUIRED_DAILY_BAR_COLUMNS: Final = frozenset(
     {
@@ -134,33 +136,10 @@ def load_market_input_batch(
     coverage_start: str,
     coverage_end: str,
 ) -> MarketInputBatch:
-    if not asset_ids:
-        raise ValueError("asset_ids must not be empty")
-    statement = text(
-        """
-        SELECT bar.asset_id,bar.session_date,bar.open_raw,bar.high_raw,bar.low_raw,
-               bar.close_raw,bar.close_adj,bar.adjustment_factor,bar.volume_raw,
-               COALESCE(action.split_ratio,0) AS split_ratio
-          FROM data.daily_bar bar
-          LEFT JOIN data.corporate_action action
-            ON action.dataset_publication_id=bar.dataset_publication_id
-           AND action.asset_id=bar.asset_id
-           AND action.effective_date=bar.session_date
-         WHERE bar.dataset_publication_id=:dataset
-           AND bar.asset_id IN :asset_ids
-           AND bar.session_date BETWEEN :coverage_start AND :coverage_end
-         ORDER BY bar.asset_id,bar.session_date
-        """
-    ).bindparams(bindparam("asset_ids", expanding=True))
-    with engine.connect() as connection:
-        bars = pd.read_sql_query(
-            statement,
-            connection,
-            params={
-                "dataset": dataset_publication_id,
-                "asset_ids": asset_ids,
-                "coverage_start": coverage_start,
-                "coverage_end": coverage_end,
-            },
-        )
+    bars = LogicalDailyBarReader(engine).market_input_frame(
+        dataset_publication_id=dataset_publication_id,
+        asset_ids=asset_ids,
+        coverage_start=coverage_start,
+        coverage_end=coverage_end,
+    )
     return MarketInputBatch.from_daily_bars(bars)

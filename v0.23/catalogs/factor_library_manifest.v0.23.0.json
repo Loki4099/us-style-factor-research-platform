@@ -1,11 +1,11 @@
 {
   "catalog_version": "0.23.0",
   "count_attestation": {
-    "active_definitions": 215,
+    "active_definitions": 216,
     "actually_tested_market_xs": 11,
     "asset_factor_definitions": 196,
     "core_technical": 28,
-    "market_context_definitions": 19,
+    "market_context_definitions": 20,
     "qlib_alpha158_no_vwap": 157
   },
   "definitions": [
@@ -24950,6 +24950,114 @@
       },
       "score_transform": null,
       "source_formula": "Std(LogReturn(SPY,1),126,ddof=1)",
+      "source_identity": "MomentumReversionMethod market context and defense research reports",
+      "stage": 2,
+      "status": {
+        "computability_status": "materializable",
+        "definition_status": "active",
+        "deployment_status": "research_only",
+        "research_status": "research_only"
+      },
+      "stored_terminal": "raw",
+      "value_equivalence": "none"
+    },
+    {
+      "applicable_asset_types": [
+        "global_context"
+      ],
+      "definition_id": "context.MKT_LOG_RV21",
+      "direction": "neutral",
+      "display_name": "MKT_LOG_RV21",
+      "entity_axis": "reference_series",
+      "evidence_source": [
+        "MomentumReversionMethod market context and defense research reports"
+      ],
+      "expression_fingerprint": "67708279dcbc46c537b17ded4d318c3da00ca9b7d2f4eac0b273d1a1146a7642",
+      "family_key": "market_volatility",
+      "history": {
+        "available_on_2007_01_01": true,
+        "earliest_materializable_date": "2005-02-01",
+        "history_basis": "formal v0.23 market dataset coverage_start=2004-12-31; XNYS calendar version 71662bd1-3204-46ee-a5d5-f603ad0c09b0",
+        "insufficient_history_policy": "shift_common_effective_start",
+        "required_calendar_history": null,
+        "required_history_sessions": 21
+      },
+      "known_at": "session_close",
+      "namespace": "context",
+      "numeric_contract": "nullable_float64",
+      "raw_expression": {
+        "args": [
+          {
+            "args": [
+              {
+                "args": [
+                  {
+                    "args": [],
+                    "axis": "scalar",
+                    "dtype": "float64",
+                    "op": "Constant",
+                    "params": {
+                      "value": 252.0
+                    },
+                    "unit": "dimensionless"
+                  }
+                ],
+                "axis": "reference_series",
+                "dtype": "float64",
+                "op": "Sqrt",
+                "params": {},
+                "unit": "dimensionless"
+              },
+              {
+                "args": [
+                  {
+                    "args": [
+                      {
+                        "args": [],
+                        "axis": "reference_series",
+                        "dtype": "float64",
+                        "op": "Field",
+                        "params": {
+                          "field_key": "SPY.close_adj"
+                        },
+                        "unit": "price"
+                      }
+                    ],
+                    "axis": "reference_series",
+                    "dtype": "float64",
+                    "op": "LogReturn",
+                    "params": {
+                      "sessions": 1
+                    },
+                    "unit": "log_return"
+                  }
+                ],
+                "axis": "reference_series",
+                "dtype": "float64",
+                "op": "TsStd",
+                "params": {
+                  "ddof": 1,
+                  "min_periods": 21,
+                  "window": 21
+                },
+                "unit": "dimensionless"
+              }
+            ],
+            "axis": "reference_series",
+            "dtype": "float64",
+            "op": "Mul",
+            "params": {},
+            "unit": "dimensionless"
+          }
+        ],
+        "axis": "reference_series",
+        "dtype": "float64",
+        "op": "Log",
+        "params": {},
+        "unit": "dimensionless"
+      },
+      "score_transform": null,
+      "source_formula": "log(sqrt(252)*Std(LogReturn(SPY,1),21,ddof=1))",
       "source_identity": "MomentumReversionMethod market context and defense research reports",
       "stage": 2,
       "status": {

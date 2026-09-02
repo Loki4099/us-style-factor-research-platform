@@ -1135,141 +1135,6 @@
         "title": "CapabilitiesResponse",
         "type": "object"
       },
-      "CommandIdempotencyRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "idempotency_key": {
-            "format": "uuid",
-            "title": "Idempotency Key",
-            "type": "string"
-          }
-        },
-        "required": [
-          "idempotency_key"
-        ],
-        "title": "CommandIdempotencyRequest",
-        "type": "object"
-      },
-      "ComparisonCohortItem": {
-        "additionalProperties": false,
-        "properties": {
-          "artifact_id": {
-            "format": "uuid",
-            "title": "Artifact Id",
-            "type": "string"
-          },
-          "as_of_date": {
-            "format": "date",
-            "title": "As Of Date",
-            "type": "string"
-          },
-          "benchmark_key": {
-            "title": "Benchmark Key",
-            "type": "string"
-          },
-          "cohort_key": {
-            "title": "Cohort Key",
-            "type": "string"
-          },
-          "common_data_ready_date": {
-            "format": "date",
-            "title": "Common Data Ready Date",
-            "type": "string"
-          },
-          "common_metric_end": {
-            "format": "date",
-            "title": "Common Metric End",
-            "type": "string"
-          },
-          "common_metric_start": {
-            "format": "date",
-            "title": "Common Metric Start",
-            "type": "string"
-          },
-          "common_simulation_start": {
-            "format": "date",
-            "title": "Common Simulation Start",
-            "type": "string"
-          },
-          "context_fingerprint": {
-            "title": "Context Fingerprint",
-            "type": "string"
-          },
-          "cost_bps_per_side": {
-            "title": "Cost Bps Per Side",
-            "type": "number"
-          },
-          "currency": {
-            "const": "USD",
-            "title": "Currency",
-            "type": "string"
-          },
-          "description": {
-            "title": "Description",
-            "type": "string"
-          },
-          "frequency": {
-            "enum": [
-              "weekly",
-              "monthly"
-            ],
-            "title": "Frequency",
-            "type": "string"
-          },
-          "initialization_policy": {
-            "title": "Initialization Policy",
-            "type": "string"
-          },
-          "member_count": {
-            "title": "Member Count",
-            "type": "integer"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "required_warmup_observations": {
-            "title": "Required Warmup Observations",
-            "type": "integer"
-          },
-          "target_k": {
-            "title": "Target K",
-            "type": "integer"
-          },
-          "template_key": {
-            "title": "Template Key",
-            "type": "string"
-          },
-          "version_number": {
-            "title": "Version Number",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "artifact_id",
-          "cohort_key",
-          "version_number",
-          "name",
-          "description",
-          "context_fingerprint",
-          "template_key",
-          "initialization_policy",
-          "target_k",
-          "frequency",
-          "as_of_date",
-          "common_data_ready_date",
-          "common_simulation_start",
-          "common_metric_start",
-          "common_metric_end",
-          "currency",
-          "member_count",
-          "benchmark_key",
-          "cost_bps_per_side",
-          "required_warmup_observations"
-        ],
-        "title": "ComparisonCohortItem",
-        "type": "object"
-      },
       "CompiledFeaturePackSelection": {
         "additionalProperties": false,
         "description": "Compiler expansion that keeps every selected definition visible in lineage.",
@@ -1294,11 +1159,36 @@
               }
             ]
           },
+          "defense_dependency_definition_ids": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Defense Dependency Definition Ids",
+            "type": "array"
+          },
           "explicit_definition_ids": {
             "items": {
               "type": "string"
             },
             "title": "Explicit Definition Ids",
+            "type": "array"
+          },
+          "interaction_source_mode": {
+            "default": "append",
+            "enum": [
+              "append",
+              "interaction_only"
+            ],
+            "title": "Interaction Source Mode",
+            "type": "string"
+          },
+          "materialized_definition_ids": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Materialized Definition Ids",
             "type": "array"
           },
           "model_feature_schema": {
@@ -1715,27 +1605,6 @@
         "title": "CrossSectionalZScoreStep",
         "type": "object"
       },
-      "CurrentDecisionSessionInput": {
-        "additionalProperties": false,
-        "properties": {
-          "decision_cutoff_at": {
-            "format": "date-time",
-            "title": "Decision Cutoff At",
-            "type": "string"
-          },
-          "session_date": {
-            "format": "date",
-            "title": "Session Date",
-            "type": "string"
-          }
-        },
-        "required": [
-          "session_date",
-          "decision_cutoff_at"
-        ],
-        "title": "CurrentDecisionSessionInput",
-        "type": "object"
-      },
       "CurrentExperimentComparisonContext": {
         "additionalProperties": false,
         "properties": {
@@ -2125,6 +1994,204 @@
         "title": "CurrentExperimentLeaderboardResponse",
         "type": "object"
       },
+      "CurrentExperimentRankingScopeEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "eligible_member_count": {
+            "minimum": 0.0,
+            "title": "Eligible Member Count",
+            "type": "integer"
+          },
+          "evaluation_cohort_version_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evaluation Cohort Version Id"
+          },
+          "member_count": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Member Count",
+            "type": "integer"
+          },
+          "publication_ordinal": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Publication Ordinal"
+          },
+          "publication_outcome": {
+            "enum": [
+              "absent",
+              "published",
+              "not_rankable",
+              "not_ready",
+              "conflict"
+            ],
+            "title": "Publication Outcome",
+            "type": "string"
+          },
+          "ranking_cohort_artifact_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ranking Cohort Artifact Id"
+          },
+          "ranking_cohort_release_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ranking Cohort Release Id"
+          },
+          "reason_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reason Codes",
+            "type": "array"
+          },
+          "release_fingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Release Fingerprint"
+          },
+          "research_suite_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Research Suite Id"
+          },
+          "suite_launch_batch_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suite Launch Batch Id"
+          }
+        },
+        "required": [
+          "publication_outcome",
+          "eligible_member_count"
+        ],
+        "title": "CurrentExperimentRankingScopeEntry",
+        "type": "object"
+      },
+      "CurrentExperimentRankingScopeResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "context": {
+            "$ref": "#/components/schemas/ApiContext"
+          },
+          "draft_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Draft Key"
+          },
+          "monthly": {
+            "$ref": "#/components/schemas/CurrentExperimentRankingScopeEntry"
+          },
+          "quality": {
+            "$ref": "#/components/schemas/QualitySummary"
+          },
+          "research_draft_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Research Draft Id"
+          },
+          "research_round_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Research Round Id"
+          },
+          "research_round_ordinal": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Research Round Ordinal"
+          },
+          "weekly": {
+            "$ref": "#/components/schemas/CurrentExperimentRankingScopeEntry"
+          }
+        },
+        "required": [
+          "context",
+          "quality",
+          "research_draft_id",
+          "draft_key",
+          "research_round_id",
+          "weekly",
+          "monthly"
+        ],
+        "title": "CurrentExperimentRankingScopeResponse",
+        "type": "object"
+      },
       "CurrentExperimentSeriesPoint": {
         "additionalProperties": false,
         "properties": {
@@ -2273,6 +2340,11 @@
             "title": "Price Semantics",
             "type": "string"
           },
+          "publication_ordinal": {
+            "minimum": 1.0,
+            "title": "Publication Ordinal",
+            "type": "integer"
+          },
           "ranking_cohort_artifact_id": {
             "format": "uuid",
             "title": "Ranking Cohort Artifact Id",
@@ -2287,6 +2359,21 @@
             "minimum": 1.0,
             "title": "Ranking Version Number",
             "type": "integer"
+          },
+          "research_round_id": {
+            "format": "uuid",
+            "title": "Research Round Id",
+            "type": "string"
+          },
+          "research_suite_id": {
+            "format": "uuid",
+            "title": "Research Suite Id",
+            "type": "string"
+          },
+          "suite_launch_batch_id": {
+            "format": "uuid",
+            "title": "Suite Launch Batch Id",
+            "type": "string"
           },
           "warmup_start": {
             "format": "date",
@@ -2306,6 +2393,10 @@
           "cost_bps_per_side",
           "execution_delay_sessions",
           "price_semantics",
+          "research_round_id",
+          "suite_launch_batch_id",
+          "research_suite_id",
+          "publication_ordinal",
           "ranking_cohort_release_id",
           "ranking_cohort_artifact_id",
           "ranking_version_number",
@@ -2480,128 +2571,23 @@
         "title": "CurrentProductCandidateRequest",
         "type": "object"
       },
-      "CurrentProductCandidateResponse": {
+      "CurrentProductDeletionRequest": {
         "additionalProperties": false,
         "properties": {
-          "context": {
-            "$ref": "#/components/schemas/ApiContext"
-          },
-          "execution_version_artifact_id": {
-            "format": "uuid",
-            "title": "Execution Version Artifact Id",
-            "type": "string"
-          },
-          "execution_version_id": {
-            "format": "uuid",
-            "title": "Execution Version Id",
-            "type": "string"
-          },
-          "lifecycle": {
-            "const": "candidate",
-            "title": "Lifecycle",
-            "type": "string"
-          },
-          "monitoring_policy_version_artifact_id": {
-            "format": "uuid",
-            "title": "Monitoring Policy Version Artifact Id",
-            "type": "string"
-          },
-          "monitoring_policy_version_id": {
-            "format": "uuid",
-            "title": "Monitoring Policy Version Id",
-            "type": "string"
-          },
-          "product_definition_artifact_id": {
-            "format": "uuid",
-            "title": "Product Definition Artifact Id",
-            "type": "string"
-          },
-          "product_definition_id": {
-            "format": "uuid",
-            "title": "Product Definition Id",
-            "type": "string"
-          },
-          "qualification_version_artifact_id": {
-            "format": "uuid",
-            "title": "Qualification Version Artifact Id",
-            "type": "string"
-          },
-          "qualification_version_id": {
-            "format": "uuid",
-            "title": "Qualification Version Id",
-            "type": "string"
-          },
-          "quality": {
-            "$ref": "#/components/schemas/QualitySummary"
-          },
-          "result_evidence_snapshot_id": {
-            "format": "uuid",
-            "title": "Result Evidence Snapshot Id",
-            "type": "string"
-          },
-          "reused": {
-            "title": "Reused",
-            "type": "boolean"
-          },
-          "version_number": {
+          "expected_sequence": {
             "minimum": 1.0,
-            "title": "Version Number",
+            "title": "Expected Sequence",
             "type": "integer"
-          }
-        },
-        "required": [
-          "context",
-          "quality",
-          "result_evidence_snapshot_id",
-          "product_definition_id",
-          "product_definition_artifact_id",
-          "execution_version_id",
-          "execution_version_artifact_id",
-          "qualification_version_id",
-          "qualification_version_artifact_id",
-          "monitoring_policy_version_id",
-          "monitoring_policy_version_artifact_id",
-          "version_number",
-          "lifecycle",
-          "reused"
-        ],
-        "title": "CurrentProductCandidateResponse",
-        "type": "object"
-      },
-      "CurrentProductEnrollmentRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "activation_effective_at": {
-            "format": "date-time",
-            "title": "Activation Effective At",
-            "type": "string"
-          },
-          "frequency": {
-            "enum": [
-              "weekly",
-              "monthly"
-            ],
-            "title": "Frequency",
-            "type": "string"
           },
           "idempotency_key": {
             "format": "uuid",
             "title": "Idempotency Key",
             "type": "string"
           },
-          "monitoring_policy_version_id": {
-            "format": "uuid",
-            "title": "Monitoring Policy Version Id",
-            "type": "string"
-          },
-          "oos_anchor_cutoff_at": {
-            "format": "date-time",
-            "title": "Oos Anchor Cutoff At",
-            "type": "string"
-          },
-          "qualification_version_id": {
-            "format": "uuid",
-            "title": "Qualification Version Id",
+          "reason": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Reason",
             "type": "string"
           },
           "researcher_id": {
@@ -2609,97 +2595,61 @@
             "minLength": 1,
             "title": "Researcher Id",
             "type": "string"
-          },
-          "schedule_key": {
-            "pattern": "^[a-z][a-z0-9_]{0,119}$",
-            "title": "Schedule Key",
-            "type": "string"
-          },
-          "schedule_version_number": {
-            "default": 1,
-            "minimum": 1.0,
-            "title": "Schedule Version Number",
-            "type": "integer"
-          },
-          "sessions": {
-            "items": {
-              "$ref": "#/components/schemas/CurrentDecisionSessionInput"
-            },
-            "minItems": 1,
-            "title": "Sessions",
-            "type": "array"
           }
         },
         "required": [
           "idempotency_key",
           "researcher_id",
-          "qualification_version_id",
-          "monitoring_policy_version_id",
-          "schedule_key",
-          "frequency",
-          "sessions",
-          "oos_anchor_cutoff_at",
-          "activation_effective_at"
+          "expected_sequence",
+          "reason"
         ],
-        "title": "CurrentProductEnrollmentRequest",
+        "title": "CurrentProductDeletionRequest",
         "type": "object"
       },
-      "CurrentProductEnrollmentResponse": {
+      "CurrentProductDeletionResponse": {
         "additionalProperties": false,
         "properties": {
           "context": {
             "$ref": "#/components/schemas/ApiContext"
           },
-          "decision_schedule_artifact_id": {
-            "format": "uuid",
-            "title": "Decision Schedule Artifact Id",
-            "type": "string"
+          "deleted_artifacts": {
+            "minimum": 1.0,
+            "title": "Deleted Artifacts",
+            "type": "integer"
           },
-          "decision_schedule_version_id": {
-            "format": "uuid",
-            "title": "Decision Schedule Version Id",
-            "type": "string"
+          "deleted_business_rows": {
+            "minimum": 1.0,
+            "title": "Deleted Business Rows",
+            "type": "integer"
           },
-          "enrollment_artifact_id": {
-            "format": "uuid",
-            "title": "Enrollment Artifact Id",
-            "type": "string"
-          },
-          "first_eligible_decision_session_id": {
-            "format": "uuid",
-            "title": "First Eligible Decision Session Id",
-            "type": "string"
-          },
-          "lifecycle": {
-            "const": "active",
-            "title": "Lifecycle",
-            "type": "string"
+          "execution_version_number": {
+            "minimum": 1.0,
+            "title": "Execution Version Number",
+            "type": "integer"
           },
           "product_enrollment_id": {
             "format": "uuid",
             "title": "Product Enrollment Id",
             "type": "string"
           },
+          "product_key": {
+            "title": "Product Key",
+            "type": "string"
+          },
           "quality": {
             "$ref": "#/components/schemas/QualitySummary"
-          },
-          "reused": {
-            "title": "Reused",
-            "type": "boolean"
           }
         },
         "required": [
           "context",
           "quality",
           "product_enrollment_id",
-          "enrollment_artifact_id",
-          "decision_schedule_version_id",
-          "decision_schedule_artifact_id",
-          "first_eligible_decision_session_id",
-          "lifecycle",
-          "reused"
+          "product_key",
+          "execution_version_number",
+          "deleted_business_rows",
+          "deleted_artifacts"
         ],
-        "title": "CurrentProductEnrollmentResponse",
+        "title": "CurrentProductDeletionResponse",
         "type": "object"
       },
       "CurrentProductIdentityCatalogResponse": {
@@ -2805,29 +2755,9 @@
             ],
             "title": "Current Pricing"
           },
-          "current_pricing_coverage": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Current Pricing Coverage"
-          },
-          "current_recommendation": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Current Recommendation"
+          "current_recommendation_available": {
+            "title": "Current Recommendation Available",
+            "type": "boolean"
           },
           "data_disclosure": {
             "additionalProperties": true,
@@ -2899,30 +2829,6 @@
             "title": "Health",
             "type": "string"
           },
-          "latest_attempt": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Latest Attempt"
-          },
-          "latest_completed_oos_decision": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Latest Completed Oos Decision"
-          },
           "latest_decision": {
             "anyOf": [
               {
@@ -2974,6 +2880,11 @@
             "title": "Lifecycle Events",
             "type": "array"
           },
+          "method_inputs": {
+            "additionalProperties": true,
+            "title": "Method Inputs",
+            "type": "object"
+          },
           "missing_decision_count": {
             "minimum": 0.0,
             "title": "Missing Decision Count",
@@ -3024,18 +2935,6 @@
               }
             ],
             "title": "Next Pending Decision Session"
-          },
-          "next_pipeline": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Next Pipeline"
           },
           "next_product_input_available_at": {
             "anyOf": [
@@ -3170,6 +3069,7 @@
           "next_product_input_available_at",
           "next_product_runtime_execution_id",
           "decision_count",
+          "current_recommendation_available",
           "completed_decision_count",
           "missing_decision_count",
           "latest_decision_session",
@@ -3190,7 +3090,8 @@
           "monitoring_snapshots",
           "decisions",
           "latest_decision",
-          "data_disclosure"
+          "data_disclosure",
+          "method_inputs"
         ],
         "title": "CurrentProductIdentityDetailResponse",
         "type": "object"
@@ -3232,6 +3133,10 @@
             "format": "uuid",
             "title": "Configuration Snapshot Id",
             "type": "string"
+          },
+          "current_recommendation_available": {
+            "title": "Current Recommendation Available",
+            "type": "boolean"
           },
           "decision_count": {
             "minimum": 0.0,
@@ -3479,6 +3384,7 @@
           "next_product_input_available_at",
           "next_product_runtime_execution_id",
           "decision_count",
+          "current_recommendation_available",
           "completed_decision_count",
           "missing_decision_count",
           "latest_decision_session",
@@ -3744,6 +3650,14 @@
             ],
             "title": "Product Ensemble State Id"
           },
+          "purged_prior_product_enrollment_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Purged Prior Product Enrollment Ids",
+            "type": "array"
+          },
           "qualification_version_artifact_id": {
             "format": "uuid",
             "title": "Qualification Version Artifact Id",
@@ -3846,42 +3760,6 @@
             "title": "Executable",
             "type": "boolean"
           },
-          "latest_attempt": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Latest Attempt"
-          },
-          "latest_completed_oos_decision": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Latest Completed Oos Decision"
-          },
-          "next_pipeline": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Next Pipeline"
-          },
           "product_dataset_key": {
             "anyOf": [
               {
@@ -3912,6 +3790,9 @@
             "title": "Recommendation State",
             "type": "string"
           },
+          "successor": {
+            "$ref": "#/components/schemas/CurrentRecommendationSuccessor"
+          },
           "target_members": {
             "items": {
               "$ref": "#/components/schemas/CurrentRecommendationMemberItem"
@@ -3928,9 +3809,7 @@
           "recommendation_state",
           "executable",
           "current_recommendation",
-          "latest_completed_oos_decision",
-          "latest_attempt",
-          "next_pipeline",
+          "successor",
           "current_pricing_coverage",
           "target_members"
         ],
@@ -4155,6 +4034,127 @@
         "title": "CurrentRecommendationRankingResponse",
         "type": "object"
       },
+      "CurrentRecommendationSuccessor": {
+        "additionalProperties": false,
+        "properties": {
+          "attempt_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attempt Count"
+          },
+          "decision_cutoff_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision Cutoff At"
+          },
+          "decision_session": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision Session"
+          },
+          "max_attempts": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Attempts"
+          },
+          "next_attempt_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Attempt At"
+          },
+          "recommendation_work_item_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recommendation Work Item Id"
+          },
+          "retryable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retryable"
+          },
+          "root_cause_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Root Cause Code"
+          },
+          "status": {
+            "enum": [
+              "inactive",
+              "scheduled",
+              "waiting_for_input",
+              "input_prepared",
+              "runtime_published",
+              "schedule_complete",
+              "pending",
+              "running",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "decision_session",
+          "decision_cutoff_at",
+          "status",
+          "recommendation_work_item_id",
+          "root_cause_code"
+        ],
+        "title": "CurrentRecommendationSuccessor",
+        "type": "object"
+      },
       "CurrentResearchDraftIntent": {
         "additionalProperties": false,
         "properties": {
@@ -4195,12 +4195,8 @@
             "title": "Aggregation Training Preset Keys",
             "type": "object"
           },
-          "defense_keys": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Defense Keys",
-            "type": "array"
+          "defense_configuration": {
+            "$ref": "#/components/schemas/DefenseConfigurationSelection"
           },
           "factor_selection": {
             "anyOf": [
@@ -4246,7 +4242,8 @@
           }
         },
         "required": [
-          "frequency"
+          "frequency",
+          "defense_configuration"
         ],
         "title": "CurrentResearchDraftIntent",
         "type": "object"
@@ -5060,83 +5057,10 @@
         "title": "DatasetPublicationItem",
         "type": "object"
       },
-      "DecisionComponentTraceItem": {
+      "DefenseConfigurationSelection": {
         "additionalProperties": false,
         "properties": {
-          "component_weight": {
-            "title": "Component Weight",
-            "type": "number"
-          },
-          "data_bundle_artifact_id": {
-            "format": "uuid",
-            "title": "Data Bundle Artifact Id",
-            "type": "string"
-          },
-          "dimension_key": {
-            "title": "Dimension Key",
-            "type": "string"
-          },
-          "dimension_transform": {
-            "title": "Dimension Transform",
-            "type": "string"
-          },
-          "dimension_weight": {
-            "title": "Dimension Weight",
-            "type": "number"
-          },
-          "factor_dataset_artifact_id": {
-            "format": "uuid",
-            "title": "Factor Dataset Artifact Id",
-            "type": "string"
-          },
-          "factor_key": {
-            "title": "Factor Key",
-            "type": "string"
-          },
-          "factor_value": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Factor Value"
-          },
-          "factor_variant_key": {
-            "title": "Factor Variant Key",
-            "type": "string"
-          },
-          "input_transform": {
-            "title": "Input Transform",
-            "type": "string"
-          },
-          "overall_contribution": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Overall Contribution"
-          },
-          "signal_dataset_artifact_id": {
-            "format": "uuid",
-            "title": "Signal Dataset Artifact Id",
-            "type": "string"
-          },
-          "signal_key": {
-            "title": "Signal Key",
-            "type": "string"
-          },
-          "signal_score": {
-            "title": "Signal Score",
-            "type": "number"
-          },
-          "signal_state": {
+          "portfolio_defense_key": {
             "anyOf": [
               {
                 "type": "string"
@@ -5145,209 +5069,27 @@
                 "type": "null"
               }
             ],
-            "title": "Signal State"
+            "title": "Portfolio Defense Key"
           },
-          "signal_version_artifact_id": {
-            "format": "uuid",
-            "title": "Signal Version Artifact Id",
-            "type": "string"
-          },
-          "transformed_signal_score": {
-            "title": "Transformed Signal Score",
-            "type": "number"
-          },
-          "weighted_component_input": {
-            "title": "Weighted Component Input",
-            "type": "number"
-          }
-        },
-        "required": [
-          "dimension_key",
-          "dimension_weight",
-          "dimension_transform",
-          "signal_key",
-          "signal_version_artifact_id",
-          "signal_dataset_artifact_id",
-          "signal_score",
-          "signal_state",
-          "input_transform",
-          "component_weight",
-          "transformed_signal_score",
-          "weighted_component_input",
-          "overall_contribution",
-          "factor_key",
-          "factor_variant_key",
-          "factor_dataset_artifact_id",
-          "factor_value",
-          "data_bundle_artifact_id"
-        ],
-        "title": "DecisionComponentTraceItem",
-        "type": "object"
-      },
-      "DecisionExplorerResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "actual_holding_count": {
-            "title": "Actual Holding Count",
-            "type": "integer"
-          },
-          "available_dates": {
-            "items": {
-              "format": "date",
-              "type": "string"
-            },
-            "title": "Available Dates",
-            "type": "array"
-          },
-          "context": {
-            "$ref": "#/components/schemas/ApiContext"
-          },
-          "data_bundle_artifact_id": {
-            "format": "uuid",
-            "title": "Data Bundle Artifact Id",
-            "type": "string"
-          },
-          "eligibility_artifact_id": {
-            "format": "uuid",
-            "title": "Eligibility Artifact Id",
-            "type": "string"
-          },
-          "model_dataset_artifact_id": {
-            "format": "uuid",
-            "title": "Model Dataset Artifact Id",
-            "type": "string"
-          },
-          "model_method_key": {
-            "title": "Model Method Key",
-            "type": "string"
-          },
-          "model_specification_artifact_id": {
-            "format": "uuid",
-            "title": "Model Specification Artifact Id",
-            "type": "string"
-          },
-          "positions": {
-            "items": {
-              "$ref": "#/components/schemas/DecisionPositionTraceItem"
-            },
-            "title": "Positions",
-            "type": "array"
-          },
-          "quality": {
-            "$ref": "#/components/schemas/QualitySummary"
-          },
-          "reserve_target_weight": {
-            "title": "Reserve Target Weight",
-            "type": "number"
-          },
-          "result_artifact_id": {
-            "format": "uuid",
-            "title": "Result Artifact Id",
-            "type": "string"
-          },
-          "selected_date": {
-            "format": "date",
-            "title": "Selected Date",
-            "type": "string"
-          },
-          "target_k": {
-            "title": "Target K",
-            "type": "integer"
-          },
-          "target_path_artifact_id": {
-            "format": "uuid",
-            "title": "Target Path Artifact Id",
-            "type": "string"
-          },
-          "universe_artifact_id": {
-            "format": "uuid",
-            "title": "Universe Artifact Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "context",
-          "quality",
-          "result_artifact_id",
-          "target_path_artifact_id",
-          "model_dataset_artifact_id",
-          "model_specification_artifact_id",
-          "universe_artifact_id",
-          "data_bundle_artifact_id",
-          "eligibility_artifact_id",
-          "model_method_key",
-          "available_dates",
-          "selected_date",
-          "target_k",
-          "actual_holding_count",
-          "reserve_target_weight",
-          "positions"
-        ],
-        "title": "DecisionExplorerResponse",
-        "type": "object"
-      },
-      "DecisionPositionTraceItem": {
-        "additionalProperties": false,
-        "properties": {
-          "asset_key": {
-            "title": "Asset Key",
-            "type": "string"
-          },
-          "components": {
-            "items": {
-              "$ref": "#/components/schemas/DecisionComponentTraceItem"
-            },
-            "title": "Components",
-            "type": "array"
-          },
-          "decision_reason": {
-            "title": "Decision Reason",
-            "type": "string"
-          },
-          "model_rank": {
-            "title": "Model Rank",
-            "type": "number"
-          },
-          "model_score": {
-            "title": "Model Score",
-            "type": "number"
-          },
-          "selected": {
-            "title": "Selected",
-            "type": "boolean"
-          },
-          "symbol": {
-            "title": "Symbol",
-            "type": "string"
-          },
-          "target_weight": {
-            "title": "Target Weight",
-            "type": "number"
-          },
-          "trend_state": {
+          "position_defense_key": {
             "anyOf": [
               {
+                "enum": [
+                  "NONE",
+                  "STOP_ATR2",
+                  "TAKE_ATR3",
+                  "BOTH_ATR2_ATR3"
+                ],
                 "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Trend State"
+            "title": "Position Defense Key"
           }
         },
-        "required": [
-          "asset_key",
-          "symbol",
-          "selected",
-          "model_score",
-          "model_rank",
-          "trend_state",
-          "target_weight",
-          "decision_reason",
-          "components"
-        ],
-        "title": "DecisionPositionTraceItem",
+        "title": "DefenseConfigurationSelection",
         "type": "object"
       },
       "DefinitionStatus": {
@@ -5644,758 +5386,6 @@
           "items"
         ],
         "title": "EligibilitySnapshotItem",
-        "type": "object"
-      },
-      "ExperimentArtifactLinkItem": {
-        "additionalProperties": false,
-        "properties": {
-          "artifact_id": {
-            "format": "uuid",
-            "title": "Artifact Id",
-            "type": "string"
-          },
-          "artifact_key": {
-            "title": "Artifact Key",
-            "type": "string"
-          },
-          "artifact_type": {
-            "title": "Artifact Type",
-            "type": "string"
-          },
-          "role": {
-            "title": "Role",
-            "type": "string"
-          }
-        },
-        "required": [
-          "artifact_id",
-          "role",
-          "artifact_type",
-          "artifact_key"
-        ],
-        "title": "ExperimentArtifactLinkItem",
-        "type": "object"
-      },
-      "ExperimentMetricItem": {
-        "additionalProperties": false,
-        "properties": {
-          "metric_key": {
-            "title": "Metric Key",
-            "type": "string"
-          },
-          "metric_scope": {
-            "enum": [
-              "absolute",
-              "relative",
-              "predictive"
-            ],
-            "title": "Metric Scope",
-            "type": "string"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "observation_count": {
-            "title": "Observation Count",
-            "type": "integer"
-          },
-          "reason_code": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reason Code"
-          },
-          "series_role": {
-            "enum": [
-              "strategy",
-              "benchmark",
-              "relative",
-              "predictive"
-            ],
-            "title": "Series Role",
-            "type": "string"
-          },
-          "unit": {
-            "title": "Unit",
-            "type": "string"
-          },
-          "value": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Value"
-          },
-          "value_status": {
-            "title": "Value Status",
-            "type": "string"
-          }
-        },
-        "required": [
-          "series_role",
-          "metric_scope",
-          "metric_key",
-          "name",
-          "unit",
-          "value",
-          "value_status",
-          "reason_code",
-          "observation_count"
-        ],
-        "title": "ExperimentMetricItem",
-        "type": "object"
-      },
-      "ExperimentNavPoint": {
-        "additionalProperties": false,
-        "properties": {
-          "benchmark_wealth": {
-            "title": "Benchmark Wealth",
-            "type": "number"
-          },
-          "drawdown": {
-            "title": "Drawdown",
-            "type": "number"
-          },
-          "excess_wealth": {
-            "title": "Excess Wealth",
-            "type": "number"
-          },
-          "nav_date": {
-            "format": "date",
-            "title": "Nav Date",
-            "type": "string"
-          },
-          "strategy_wealth": {
-            "title": "Strategy Wealth",
-            "type": "number"
-          }
-        },
-        "required": [
-          "nav_date",
-          "strategy_wealth",
-          "benchmark_wealth",
-          "excess_wealth",
-          "drawdown"
-        ],
-        "title": "ExperimentNavPoint",
-        "type": "object"
-      },
-      "ExperimentOverviewResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "accepted_count": {
-            "title": "Accepted Count",
-            "type": "integer"
-          },
-          "context": {
-            "$ref": "#/components/schemas/ApiContext"
-          },
-          "failed_count": {
-            "title": "Failed Count",
-            "type": "integer"
-          },
-          "filtered_specification_count": {
-            "title": "Filtered Specification Count",
-            "type": "integer"
-          },
-          "limit": {
-            "title": "Limit",
-            "type": "integer"
-          },
-          "offset": {
-            "title": "Offset",
-            "type": "integer"
-          },
-          "pending_count": {
-            "title": "Pending Count",
-            "type": "integer"
-          },
-          "quality": {
-            "$ref": "#/components/schemas/QualitySummary"
-          },
-          "running_count": {
-            "title": "Running Count",
-            "type": "integer"
-          },
-          "specifications": {
-            "items": {
-              "$ref": "#/components/schemas/ExperimentSpecificationItem"
-            },
-            "title": "Specifications",
-            "type": "array"
-          },
-          "suites": {
-            "items": {
-              "$ref": "#/components/schemas/ExperimentSuiteItem"
-            },
-            "title": "Suites",
-            "type": "array"
-          },
-          "total_specification_count": {
-            "title": "Total Specification Count",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "context",
-          "quality",
-          "suites",
-          "specifications",
-          "total_specification_count",
-          "filtered_specification_count",
-          "accepted_count",
-          "failed_count",
-          "running_count",
-          "pending_count",
-          "limit",
-          "offset"
-        ],
-        "title": "ExperimentOverviewResponse",
-        "type": "object"
-      },
-      "ExperimentQualityCheckItem": {
-        "additionalProperties": false,
-        "properties": {
-          "check_key": {
-            "title": "Check Key",
-            "type": "string"
-          },
-          "message": {
-            "title": "Message",
-            "type": "string"
-          },
-          "scope_key": {
-            "title": "Scope Key",
-            "type": "string"
-          },
-          "severity": {
-            "title": "Severity",
-            "type": "string"
-          },
-          "status": {
-            "title": "Status",
-            "type": "string"
-          }
-        },
-        "required": [
-          "check_key",
-          "scope_key",
-          "status",
-          "severity",
-          "message"
-        ],
-        "title": "ExperimentQualityCheckItem",
-        "type": "object"
-      },
-      "ExperimentResultResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "artifacts": {
-            "items": {
-              "$ref": "#/components/schemas/ExperimentArtifactLinkItem"
-            },
-            "title": "Artifacts",
-            "type": "array"
-          },
-          "completed_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Completed At"
-          },
-          "context": {
-            "$ref": "#/components/schemas/ApiContext"
-          },
-          "events": {
-            "items": {
-              "$ref": "#/components/schemas/ExperimentRunEventItem"
-            },
-            "title": "Events",
-            "type": "array"
-          },
-          "interval_result_artifact_id": {
-            "format": "uuid",
-            "title": "Interval Result Artifact Id",
-            "type": "string"
-          },
-          "metric_value_count": {
-            "title": "Metric Value Count",
-            "type": "integer"
-          },
-          "metrics": {
-            "items": {
-              "$ref": "#/components/schemas/ExperimentMetricItem"
-            },
-            "title": "Metrics",
-            "type": "array"
-          },
-          "nav_series": {
-            "items": {
-              "$ref": "#/components/schemas/ExperimentNavPoint"
-            },
-            "title": "Nav Series",
-            "type": "array"
-          },
-          "normalization_nav_date": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Normalization Nav Date"
-          },
-          "observation_count": {
-            "title": "Observation Count",
-            "type": "integer"
-          },
-          "promotion_eligible": {
-            "title": "Promotion Eligible",
-            "type": "boolean"
-          },
-          "promotion_reason_codes": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Promotion Reason Codes",
-            "type": "array"
-          },
-          "qualification_bundle_artifact_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Qualification Bundle Artifact Id"
-          },
-          "quality": {
-            "$ref": "#/components/schemas/QualitySummary"
-          },
-          "quality_checks": {
-            "items": {
-              "$ref": "#/components/schemas/ExperimentQualityCheckItem"
-            },
-            "title": "Quality Checks",
-            "type": "array"
-          },
-          "requested_end": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Requested End"
-          },
-          "requested_start": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Requested Start"
-          },
-          "resolved_end": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Resolved End"
-          },
-          "resolved_start": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Resolved Start"
-          },
-          "result_artifact_id": {
-            "format": "uuid",
-            "title": "Result Artifact Id",
-            "type": "string"
-          },
-          "run_attempt_id": {
-            "format": "uuid",
-            "title": "Run Attempt Id",
-            "type": "string"
-          },
-          "run_status": {
-            "title": "Run Status",
-            "type": "string"
-          },
-          "specification": {
-            "$ref": "#/components/schemas/ExperimentSpecificationItem"
-          },
-          "started_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Started At"
-          }
-        },
-        "required": [
-          "context",
-          "quality",
-          "result_artifact_id",
-          "specification",
-          "interval_result_artifact_id",
-          "requested_start",
-          "requested_end",
-          "resolved_start",
-          "resolved_end",
-          "normalization_nav_date",
-          "observation_count",
-          "metric_value_count",
-          "run_attempt_id",
-          "run_status",
-          "started_at",
-          "completed_at",
-          "metrics",
-          "events",
-          "quality_checks",
-          "artifacts",
-          "nav_series",
-          "promotion_eligible",
-          "promotion_reason_codes",
-          "qualification_bundle_artifact_id"
-        ],
-        "title": "ExperimentResultResponse",
-        "type": "object"
-      },
-      "ExperimentRunEventItem": {
-        "additionalProperties": false,
-        "properties": {
-          "event_type": {
-            "title": "Event Type",
-            "type": "string"
-          },
-          "message": {
-            "title": "Message",
-            "type": "string"
-          },
-          "occurred_at": {
-            "format": "date-time",
-            "title": "Occurred At",
-            "type": "string"
-          },
-          "sequence_number": {
-            "title": "Sequence Number",
-            "type": "integer"
-          },
-          "severity": {
-            "title": "Severity",
-            "type": "string"
-          }
-        },
-        "required": [
-          "sequence_number",
-          "event_type",
-          "severity",
-          "message",
-          "occurred_at"
-        ],
-        "title": "ExperimentRunEventItem",
-        "type": "object"
-      },
-      "ExperimentSpecificationItem": {
-        "additionalProperties": false,
-        "properties": {
-          "artifact_id": {
-            "format": "uuid",
-            "title": "Artifact Id",
-            "type": "string"
-          },
-          "as_of_date": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "As Of Date"
-          },
-          "attempt_number": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Attempt Number"
-          },
-          "availability_status": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Availability Status"
-          },
-          "benchmark_category": {
-            "title": "Benchmark Category",
-            "type": "string"
-          },
-          "benchmark_key": {
-            "title": "Benchmark Key",
-            "type": "string"
-          },
-          "cell_key": {
-            "title": "Cell Key",
-            "type": "string"
-          },
-          "core_metrics": {
-            "additionalProperties": {
-              "anyOf": [
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "title": "Core Metrics",
-            "type": "object"
-          },
-          "cost_bps_per_side": {
-            "title": "Cost Bps Per Side",
-            "type": "number"
-          },
-          "error_summary": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Error Summary"
-          },
-          "frequency": {
-            "enum": [
-              "weekly",
-              "monthly"
-            ],
-            "title": "Frequency",
-            "type": "string"
-          },
-          "initialization_policy": {
-            "title": "Initialization Policy",
-            "type": "string"
-          },
-          "model_specification_key": {
-            "title": "Model Specification Key",
-            "type": "string"
-          },
-          "ordinal": {
-            "title": "Ordinal",
-            "type": "integer"
-          },
-          "product_key": {
-            "title": "Product Key",
-            "type": "string"
-          },
-          "quality_status": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Quality Status"
-          },
-          "result_artifact_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Result Artifact Id"
-          },
-          "simulation_end": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Simulation End"
-          },
-          "status": {
-            "enum": [
-              "accepted",
-              "failed",
-              "running",
-              "pending"
-            ],
-            "title": "Status",
-            "type": "string"
-          },
-          "suite_artifact_id": {
-            "format": "uuid",
-            "title": "Suite Artifact Id",
-            "type": "string"
-          },
-          "suite_mode": {
-            "default": "legacy",
-            "enum": [
-              "formal",
-              "exploratory",
-              "legacy"
-            ],
-            "title": "Suite Mode",
-            "type": "string"
-          },
-          "template_key": {
-            "title": "Template Key",
-            "type": "string"
-          },
-          "variant_key": {
-            "title": "Variant Key",
-            "type": "string"
-          }
-        },
-        "required": [
-          "artifact_id",
-          "result_artifact_id",
-          "suite_artifact_id",
-          "cell_key",
-          "ordinal",
-          "product_key",
-          "model_specification_key",
-          "variant_key",
-          "frequency",
-          "benchmark_key",
-          "benchmark_category",
-          "cost_bps_per_side",
-          "template_key",
-          "initialization_policy",
-          "as_of_date",
-          "simulation_end",
-          "status",
-          "availability_status",
-          "quality_status",
-          "attempt_number",
-          "error_summary",
-          "core_metrics"
-        ],
-        "title": "ExperimentSpecificationItem",
-        "type": "object"
-      },
-      "ExperimentSuiteItem": {
-        "additionalProperties": false,
-        "properties": {
-          "artifact_id": {
-            "format": "uuid",
-            "title": "Artifact Id",
-            "type": "string"
-          },
-          "description": {
-            "title": "Description",
-            "type": "string"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "research_suite_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Research Suite Id"
-          },
-          "specification_count": {
-            "title": "Specification Count",
-            "type": "integer"
-          },
-          "suite_key": {
-            "title": "Suite Key",
-            "type": "string"
-          },
-          "version_number": {
-            "title": "Version Number",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "artifact_id",
-          "suite_key",
-          "version_number",
-          "name",
-          "description",
-          "specification_count"
-        ],
-        "title": "ExperimentSuiteItem",
         "type": "object"
       },
       "ExpressionNode": {
@@ -7623,6 +6613,14 @@
             "title": "Broadcast Context",
             "type": "boolean"
           },
+          "defense_dependency_definition_ids": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Defense Dependency Definition Ids",
+            "type": "array"
+          },
           "explicit_definition_ids": {
             "default": [],
             "items": {
@@ -7630,6 +6628,33 @@
             },
             "title": "Explicit Definition Ids",
             "type": "array"
+          },
+          "interaction_pairs": {
+            "default": [],
+            "items": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "type": "array"
+            },
+            "title": "Interaction Pairs",
+            "type": "array"
+          },
+          "interaction_source_mode": {
+            "default": "append",
+            "enum": [
+              "append",
+              "interaction_only"
+            ],
+            "title": "Interaction Source Mode",
+            "type": "string"
           },
           "pack_keys": {
             "default": [],
@@ -8154,42 +7179,6 @@
         "title": "GraphChangeConfirmRequest",
         "type": "object"
       },
-      "GraphChangePreviewRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "actor_key": {
-            "title": "Actor Key",
-            "type": "string"
-          },
-          "expected_revision": {
-            "minimum": 1.0,
-            "title": "Expected Revision",
-            "type": "integer"
-          },
-          "feature_key": {
-            "title": "Feature Key",
-            "type": "string"
-          },
-          "stage_no": {
-            "enum": [
-              0,
-              1,
-              2,
-              3
-            ],
-            "title": "Stage No",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "expected_revision",
-          "actor_key",
-          "feature_key",
-          "stage_no"
-        ],
-        "title": "GraphChangePreviewRequest",
-        "type": "object"
-      },
       "GraphChangePreviewResponse": {
         "additionalProperties": false,
         "properties": {
@@ -8577,42 +7566,6 @@
         "title": "GraphDefenseTimingPolicyOption",
         "type": "object"
       },
-      "GraphDraftCloneRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "draft_key": {
-            "title": "Draft Key",
-            "type": "string"
-          },
-          "idempotency_key": {
-            "format": "uuid",
-            "title": "Idempotency Key",
-            "type": "string"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "researcher_key": {
-            "title": "Researcher Key",
-            "type": "string"
-          },
-          "source_revision": {
-            "minimum": 1.0,
-            "title": "Source Revision",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "source_revision",
-          "researcher_key",
-          "draft_key",
-          "name",
-          "idempotency_key"
-        ],
-        "title": "GraphDraftCloneRequest",
-        "type": "object"
-      },
       "GraphDraftCompileRequest": {
         "additionalProperties": false,
         "properties": {
@@ -8922,6 +7875,13 @@
             "title": "Frequency",
             "type": "string"
           },
+          "position_defenses": {
+            "items": {
+              "$ref": "#/components/schemas/GraphPositionDefenseOption"
+            },
+            "title": "Position Defenses",
+            "type": "array"
+          },
           "resources": {
             "$ref": "#/components/schemas/GraphResourceAdmission"
           },
@@ -8964,6 +7924,7 @@
           "aggregations",
           "strategies",
           "defenses",
+          "position_defenses",
           "stages",
           "blockers",
           "warnings",
@@ -8996,10 +7957,7 @@
               "clear_strategy_presets",
               "select_strategy",
               "deselect_strategy",
-              "select_defense",
-              "deselect_defense",
-              "select_all_compatible_defenses",
-              "clear_defenses",
+              "set_defense_configuration",
               "set_frequency",
               "set_asset_selection",
               "set_factor_selection",
@@ -9076,10 +8034,7 @@
             "type": "string"
           },
           "ordinary_experiment_cleanup_state": {
-            "enum": [
-              "gc_pending",
-              "gc_complete"
-            ],
+            "const": "physically_deleted",
             "title": "Ordinary Experiment Cleanup State",
             "type": "string"
           }
@@ -9513,6 +8468,103 @@
         "title": "GraphFeatureSelection",
         "type": "object"
       },
+      "GraphPositionDefenseOption": {
+        "additionalProperties": false,
+        "properties": {
+          "artifact_fingerprint": {
+            "title": "Artifact Fingerprint",
+            "type": "string"
+          },
+          "data_requirements": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Data Requirements",
+            "type": "array"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "reason_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reason Codes",
+            "type": "array"
+          },
+          "rule": {
+            "additionalProperties": true,
+            "title": "Rule",
+            "type": "object"
+          },
+          "runtime_status": {
+            "enum": [
+              "executable",
+              "unavailable"
+            ],
+            "title": "Runtime Status",
+            "type": "string"
+          },
+          "selectable": {
+            "title": "Selectable",
+            "type": "boolean"
+          },
+          "selected": {
+            "title": "Selected",
+            "type": "boolean"
+          },
+          "supported_frequencies": {
+            "items": {
+              "enum": [
+                "weekly",
+                "monthly"
+              ],
+              "type": "string"
+            },
+            "title": "Supported Frequencies",
+            "type": "array"
+          },
+          "variant_key": {
+            "enum": [
+              "NONE",
+              "STOP_ATR2",
+              "TAKE_ATR3",
+              "BOTH_ATR2_ATR3"
+            ],
+            "title": "Variant Key",
+            "type": "string"
+          },
+          "version_id": {
+            "title": "Version Id",
+            "type": "string"
+          },
+          "version_number": {
+            "title": "Version Number",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "variant_key",
+          "name",
+          "description",
+          "version_number",
+          "version_id",
+          "artifact_fingerprint",
+          "rule",
+          "data_requirements",
+          "supported_frequencies",
+          "runtime_status",
+          "selected",
+          "selectable"
+        ],
+        "title": "GraphPositionDefenseOption",
+        "type": "object"
+      },
       "GraphResourceAdmission": {
         "additionalProperties": false,
         "properties": {
@@ -9637,83 +8689,6 @@
           "projection_count"
         ],
         "title": "GraphSelectEffect",
-        "type": "object"
-      },
-      "GraphStageFamilyPageResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "catalog_families": {
-            "items": {
-              "$ref": "#/components/schemas/GraphFeatureFamily"
-            },
-            "title": "Catalog Families",
-            "type": "array"
-          },
-          "context": {
-            "$ref": "#/components/schemas/ApiContext"
-          },
-          "graph_draft_id": {
-            "format": "uuid",
-            "title": "Graph Draft Id",
-            "type": "string"
-          },
-          "next_cursor": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Next Cursor"
-          },
-          "pinned_families": {
-            "items": {
-              "$ref": "#/components/schemas/GraphFeatureFamily"
-            },
-            "title": "Pinned Families",
-            "type": "array"
-          },
-          "quality": {
-            "$ref": "#/components/schemas/QualitySummary"
-          },
-          "revision": {
-            "title": "Revision",
-            "type": "integer"
-          },
-          "stage_no": {
-            "enum": [
-              0,
-              1,
-              2,
-              3
-            ],
-            "title": "Stage No",
-            "type": "integer"
-          },
-          "total_catalog_family_count": {
-            "title": "Total Catalog Family Count",
-            "type": "integer"
-          },
-          "view_token": {
-            "title": "View Token",
-            "type": "string"
-          }
-        },
-        "required": [
-          "context",
-          "quality",
-          "graph_draft_id",
-          "revision",
-          "stage_no",
-          "view_token",
-          "pinned_families",
-          "catalog_families",
-          "next_cursor",
-          "total_catalog_family_count"
-        ],
-        "title": "GraphStageFamilyPageResponse",
         "type": "object"
       },
       "GraphStrategyOption": {
@@ -10337,6 +9312,88 @@
             ],
             "title": "Graph Draft Revision"
           },
+          "ranking_cohort_artifact_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ranking Cohort Artifact Id"
+          },
+          "ranking_cohort_release_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ranking Cohort Release Id"
+          },
+          "ranking_eligible_member_count": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ranking Eligible Member Count"
+          },
+          "ranking_publication_ordinal": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ranking Publication Ordinal"
+          },
+          "ranking_publication_outcome": {
+            "anyOf": [
+              {
+                "enum": [
+                  "published",
+                  "not_rankable",
+                  "not_ready"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ranking Publication Outcome"
+          },
+          "ranking_reason_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Ranking Reason Codes",
+            "type": "array"
+          },
+          "ranking_release_fingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ranking Release Fingerprint"
+          },
           "research_suite_id": {
             "anyOf": [
               {
@@ -10411,6 +9468,61 @@
           "complete"
         ],
         "title": "GraphSuiteLaunchBatchChild",
+        "type": "object"
+      },
+      "GraphSuiteLaunchBatchListResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "context": {
+            "$ref": "#/components/schemas/ApiContext"
+          },
+          "contract_version": {
+            "const": "v0.23.0",
+            "default": "v0.23.0",
+            "title": "Contract Version",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/GraphSuiteLaunchBatchResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "quality": {
+            "$ref": "#/components/schemas/QualitySummary"
+          },
+          "runtime_component_contract_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Runtime Component Contract Version"
+          },
+          "total_count": {
+            "minimum": 0.0,
+            "title": "Total Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "context",
+          "quality",
+          "items",
+          "total_count",
+          "limit"
+        ],
+        "title": "GraphSuiteLaunchBatchListResponse",
         "type": "object"
       },
       "GraphSuiteLaunchBatchRequest": {
@@ -10515,6 +9627,11 @@
             "title": "Contract Version",
             "type": "string"
           },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
           "failed_frequency": {
             "anyOf": [
               {
@@ -10554,6 +9671,11 @@
           },
           "quality": {
             "$ref": "#/components/schemas/QualitySummary"
+          },
+          "research_round_id": {
+            "format": "uuid",
+            "title": "Research Round Id",
+            "type": "string"
           },
           "reused": {
             "title": "Reused",
@@ -10620,9 +9742,11 @@
           "context",
           "quality",
           "suite_launch_batch_id",
+          "research_round_id",
           "source_graph_draft_id",
           "source_graph_draft_revision",
           "batch_fingerprint",
+          "created_at",
           "status",
           "children",
           "reused"
@@ -11122,6 +10246,7 @@
               "ready",
               "working",
               "stopped",
+              "disabled",
               "stale",
               "unavailable",
               "error"
@@ -11201,6 +10326,103 @@
           "quality": {
             "$ref": "#/components/schemas/QualitySummary"
           },
+          "ranking_cohort_artifact_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ranking Cohort Artifact Id"
+          },
+          "ranking_cohort_release_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ranking Cohort Release Id"
+          },
+          "ranking_eligible_member_count": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ranking Eligible Member Count"
+          },
+          "ranking_frequency": {
+            "anyOf": [
+              {
+                "enum": [
+                  "weekly",
+                  "monthly"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ranking Frequency"
+          },
+          "ranking_publication_ordinal": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ranking Publication Ordinal"
+          },
+          "ranking_publication_outcome": {
+            "anyOf": [
+              {
+                "enum": [
+                  "published",
+                  "not_rankable",
+                  "not_ready"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ranking Publication Outcome"
+          },
+          "ranking_reason_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Ranking Reason Codes",
+            "type": "array"
+          },
+          "ranking_release_fingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ranking Release Fingerprint"
+          },
           "research_suite_id": {
             "format": "uuid",
             "title": "Research Suite Id",
@@ -11267,151 +10489,6 @@
           "status_counts"
         ],
         "title": "GraphSuiteStatusResponse",
-        "type": "object"
-      },
-      "GraphSuiteSubmitRequest": {
-        "additionalProperties": false,
-        "description": "Submit one immutable current Compiled Graph; never reinterpret a Draft.",
-        "properties": {
-          "actor_key": {
-            "title": "Actor Key",
-            "type": "string"
-          },
-          "compiled_research_graph_id": {
-            "format": "uuid",
-            "title": "Compiled Research Graph Id",
-            "type": "string"
-          },
-          "graph_draft_id": {
-            "format": "uuid",
-            "title": "Graph Draft Id",
-            "type": "string"
-          },
-          "graph_draft_revision": {
-            "minimum": 1.0,
-            "title": "Graph Draft Revision",
-            "type": "integer"
-          },
-          "idempotency_key": {
-            "format": "uuid",
-            "title": "Idempotency Key",
-            "type": "string"
-          },
-          "suite_mode": {
-            "const": "exploratory",
-            "default": "exploratory",
-            "title": "Suite Mode",
-            "type": "string"
-          }
-        },
-        "required": [
-          "compiled_research_graph_id",
-          "graph_draft_id",
-          "graph_draft_revision",
-          "actor_key",
-          "idempotency_key"
-        ],
-        "title": "GraphSuiteSubmitRequest",
-        "type": "object"
-      },
-      "GraphSuiteSubmitResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "backtest_cell_count": {
-            "minimum": 1.0,
-            "title": "Backtest Cell Count",
-            "type": "integer"
-          },
-          "compiled_research_graph_id": {
-            "format": "uuid",
-            "title": "Compiled Research Graph Id",
-            "type": "string"
-          },
-          "context": {
-            "$ref": "#/components/schemas/ApiContext"
-          },
-          "contract_version": {
-            "const": "v0.23.0",
-            "default": "v0.23.0",
-            "title": "Contract Version",
-            "type": "string"
-          },
-          "graph_fingerprint": {
-            "title": "Graph Fingerprint",
-            "type": "string"
-          },
-          "quality": {
-            "$ref": "#/components/schemas/QualitySummary"
-          },
-          "research_suite_id": {
-            "format": "uuid",
-            "title": "Research Suite Id",
-            "type": "string"
-          },
-          "reused": {
-            "title": "Reused",
-            "type": "boolean"
-          },
-          "runtime_component_contract_version": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Runtime Component Contract Version"
-          },
-          "status": {
-            "enum": [
-              "not_started",
-              "materializing",
-              "targeting",
-              "merging",
-              "evaluating",
-              "completed",
-              "failed",
-              "cancelled"
-            ],
-            "title": "Status",
-            "type": "string"
-          },
-          "strategy_branch_count": {
-            "minimum": 1.0,
-            "title": "Strategy Branch Count",
-            "type": "integer"
-          },
-          "suite_artifact_id": {
-            "format": "uuid",
-            "title": "Suite Artifact Id",
-            "type": "string"
-          },
-          "suite_fingerprint": {
-            "title": "Suite Fingerprint",
-            "type": "string"
-          },
-          "suite_mode": {
-            "const": "exploratory",
-            "default": "exploratory",
-            "title": "Suite Mode",
-            "type": "string"
-          }
-        },
-        "required": [
-          "context",
-          "quality",
-          "research_suite_id",
-          "suite_artifact_id",
-          "compiled_research_graph_id",
-          "graph_fingerprint",
-          "suite_fingerprint",
-          "strategy_branch_count",
-          "backtest_cell_count",
-          "status",
-          "reused"
-        ],
-        "title": "GraphSuiteSubmitResponse",
         "type": "object"
       },
       "GraphSuiteSummary": {
@@ -11575,12 +10652,8 @@
             "title": "Aggregation Parameter Preset Keys",
             "type": "object"
           },
-          "defense_keys": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Defense Keys",
-            "type": "array"
+          "defense_configuration": {
+            "$ref": "#/components/schemas/DefenseConfigurationSelection"
           },
           "explicit_features": {
             "items": {
@@ -11668,6 +10741,13 @@
             "title": "Frequency",
             "type": "string"
           },
+          "position_defenses": {
+            "items": {
+              "$ref": "#/components/schemas/GraphPositionDefenseOption"
+            },
+            "title": "Position Defenses",
+            "type": "array"
+          },
           "quality": {
             "$ref": "#/components/schemas/QualitySummary"
           },
@@ -11713,6 +10793,7 @@
           "aggregations",
           "strategies",
           "defenses",
+          "position_defenses",
           "stages",
           "blockers",
           "warnings",
@@ -12213,6 +11294,45 @@
         "title": "ModelDimensionItem",
         "type": "object"
       },
+      "ModelInteractionSpec": {
+        "additionalProperties": false,
+        "properties": {
+          "asset_definition_id": {
+            "minLength": 1,
+            "title": "Asset Definition Id",
+            "type": "string"
+          },
+          "context_definition_id": {
+            "minLength": 1,
+            "title": "Context Definition Id",
+            "type": "string"
+          },
+          "interaction_fingerprint": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Interaction Fingerprint",
+            "type": "string"
+          },
+          "operator": {
+            "const": "multiply",
+            "default": "multiply",
+            "title": "Operator",
+            "type": "string"
+          },
+          "output_key": {
+            "minLength": 1,
+            "title": "Output Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "asset_definition_id",
+          "context_definition_id",
+          "output_key",
+          "interaction_fingerprint"
+        ],
+        "title": "ModelInteractionSpec",
+        "type": "object"
+      },
       "ModelOverviewResponse": {
         "additionalProperties": false,
         "properties": {
@@ -12697,6 +11817,14 @@
             "title": "Context Broadcast Definition Ids",
             "type": "array"
           },
+          "interactions": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ModelInteractionSpec"
+            },
+            "title": "Interactions",
+            "type": "array"
+          },
           "maximum_inputs": {
             "const": 256,
             "default": 256,
@@ -12734,1766 +11862,6 @@
           "schema_fingerprint"
         ],
         "title": "OrderedModelFeatureSchema",
-        "type": "object"
-      },
-      "ProductAlertChangeRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "idempotency_key": {
-            "format": "uuid",
-            "title": "Idempotency Key",
-            "type": "string"
-          },
-          "note": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Note"
-          },
-          "occurred_at": {
-            "format": "date-time",
-            "title": "Occurred At",
-            "type": "string"
-          },
-          "researcher_id": {
-            "maxLength": 120,
-            "minLength": 1,
-            "title": "Researcher Id",
-            "type": "string"
-          },
-          "target": {
-            "enum": [
-              "acknowledged",
-              "resolved",
-              "superseded"
-            ],
-            "title": "Target",
-            "type": "string"
-          }
-        },
-        "required": [
-          "idempotency_key",
-          "target",
-          "researcher_id",
-          "occurred_at"
-        ],
-        "title": "ProductAlertChangeRequest",
-        "type": "object"
-      },
-      "ProductAlertChangeResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "alert_id": {
-            "format": "uuid",
-            "title": "Alert Id",
-            "type": "string"
-          },
-          "context": {
-            "$ref": "#/components/schemas/ApiContext"
-          },
-          "from_status": {
-            "title": "From Status",
-            "type": "string"
-          },
-          "occurred_at": {
-            "format": "date-time",
-            "title": "Occurred At",
-            "type": "string"
-          },
-          "quality": {
-            "$ref": "#/components/schemas/QualitySummary"
-          },
-          "sequence_number": {
-            "title": "Sequence Number",
-            "type": "integer"
-          },
-          "to_status": {
-            "title": "To Status",
-            "type": "string"
-          }
-        },
-        "required": [
-          "context",
-          "quality",
-          "alert_id",
-          "from_status",
-          "to_status",
-          "sequence_number",
-          "occurred_at"
-        ],
-        "title": "ProductAlertChangeResponse",
-        "type": "object"
-      },
-      "ProductAlertItem": {
-        "additionalProperties": false,
-        "properties": {
-          "alert_id": {
-            "format": "uuid",
-            "title": "Alert Id",
-            "type": "string"
-          },
-          "alert_key": {
-            "title": "Alert Key",
-            "type": "string"
-          },
-          "alert_type": {
-            "title": "Alert Type",
-            "type": "string"
-          },
-          "evidence": {
-            "additionalProperties": true,
-            "title": "Evidence",
-            "type": "object"
-          },
-          "opened_at": {
-            "format": "date-time",
-            "title": "Opened At",
-            "type": "string"
-          },
-          "severity": {
-            "title": "Severity",
-            "type": "string"
-          },
-          "status": {
-            "title": "Status",
-            "type": "string"
-          }
-        },
-        "required": [
-          "alert_id",
-          "alert_key",
-          "alert_type",
-          "severity",
-          "opened_at",
-          "status",
-          "evidence"
-        ],
-        "title": "ProductAlertItem",
-        "type": "object"
-      },
-      "ProductBacktestMetricItem": {
-        "additionalProperties": false,
-        "properties": {
-          "metric_key": {
-            "title": "Metric Key",
-            "type": "string"
-          },
-          "metric_scope": {
-            "title": "Metric Scope",
-            "type": "string"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "observation_count": {
-            "title": "Observation Count",
-            "type": "integer"
-          },
-          "reason_code": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reason Code"
-          },
-          "series_role": {
-            "title": "Series Role",
-            "type": "string"
-          },
-          "unit": {
-            "title": "Unit",
-            "type": "string"
-          },
-          "value": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Value"
-          },
-          "value_status": {
-            "title": "Value Status",
-            "type": "string"
-          }
-        },
-        "required": [
-          "series_role",
-          "metric_scope",
-          "metric_key",
-          "name",
-          "unit",
-          "value",
-          "value_status",
-          "reason_code",
-          "observation_count"
-        ],
-        "title": "ProductBacktestMetricItem",
-        "type": "object"
-      },
-      "ProductBacktestNavPoint": {
-        "additionalProperties": false,
-        "properties": {
-          "benchmark_wealth": {
-            "title": "Benchmark Wealth",
-            "type": "number"
-          },
-          "drawdown": {
-            "title": "Drawdown",
-            "type": "number"
-          },
-          "excess_wealth": {
-            "title": "Excess Wealth",
-            "type": "number"
-          },
-          "nav_date": {
-            "format": "date",
-            "title": "Nav Date",
-            "type": "string"
-          },
-          "strategy_wealth": {
-            "title": "Strategy Wealth",
-            "type": "number"
-          }
-        },
-        "required": [
-          "nav_date",
-          "strategy_wealth",
-          "benchmark_wealth",
-          "excess_wealth",
-          "drawdown"
-        ],
-        "title": "ProductBacktestNavPoint",
-        "type": "object"
-      },
-      "ProductCandidateItem": {
-        "additionalProperties": false,
-        "properties": {
-          "activated_at": {
-            "format": "date-time",
-            "title": "Activated At",
-            "type": "string"
-          },
-          "asset_context_key": {
-            "title": "Asset Context Key",
-            "type": "string"
-          },
-          "enrollment_id": {
-            "format": "uuid",
-            "title": "Enrollment Id",
-            "type": "string"
-          },
-          "health": {
-            "title": "Health",
-            "type": "string"
-          },
-          "latest_as_of_session": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Latest As Of Session"
-          },
-          "latest_metrics": {
-            "additionalProperties": true,
-            "title": "Latest Metrics",
-            "type": "object"
-          },
-          "lifecycle": {
-            "title": "Lifecycle",
-            "type": "string"
-          },
-          "model_preset_key": {
-            "title": "Model Preset Key",
-            "type": "string"
-          },
-          "monitoring_start_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Monitoring Start At"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "open_alert_count": {
-            "title": "Open Alert Count",
-            "type": "integer"
-          },
-          "primary_nav": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Primary Nav"
-          },
-          "product_artifact_id": {
-            "format": "uuid",
-            "title": "Product Artifact Id",
-            "type": "string"
-          },
-          "product_key": {
-            "title": "Product Key",
-            "type": "string"
-          },
-          "qualification_artifact_id": {
-            "format": "uuid",
-            "title": "Qualification Artifact Id",
-            "type": "string"
-          },
-          "revision": {
-            "title": "Revision",
-            "type": "integer"
-          },
-          "strategy_family_key": {
-            "title": "Strategy Family Key",
-            "type": "string"
-          },
-          "strategy_preset_key": {
-            "title": "Strategy Preset Key",
-            "type": "string"
-          },
-          "stress_nav": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Stress Nav"
-          },
-          "updated_at": {
-            "format": "date-time",
-            "title": "Updated At",
-            "type": "string"
-          },
-          "version_number": {
-            "title": "Version Number",
-            "type": "integer"
-          },
-          "warning_codes": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Warning Codes",
-            "type": "array"
-          }
-        },
-        "required": [
-          "enrollment_id",
-          "product_artifact_id",
-          "qualification_artifact_id",
-          "product_key",
-          "version_number",
-          "name",
-          "model_preset_key",
-          "strategy_family_key",
-          "strategy_preset_key",
-          "asset_context_key",
-          "lifecycle",
-          "health",
-          "revision",
-          "activated_at",
-          "monitoring_start_at",
-          "updated_at",
-          "latest_as_of_session",
-          "primary_nav",
-          "stress_nav",
-          "latest_metrics",
-          "open_alert_count"
-        ],
-        "title": "ProductCandidateItem",
-        "type": "object"
-      },
-      "ProductCatalogResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "context": {
-            "$ref": "#/components/schemas/ApiContext"
-          },
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/ProductCandidateItem"
-            },
-            "title": "Items",
-            "type": "array"
-          },
-          "quality": {
-            "$ref": "#/components/schemas/QualitySummary"
-          }
-        },
-        "required": [
-          "context",
-          "quality",
-          "items"
-        ],
-        "title": "ProductCatalogResponse",
-        "type": "object"
-      },
-      "ProductCompareEntry": {
-        "additionalProperties": false,
-        "properties": {
-          "availability_status": {
-            "title": "Availability Status",
-            "type": "string"
-          },
-          "cost_bps_per_side": {
-            "title": "Cost Bps Per Side",
-            "type": "number"
-          },
-          "frequency": {
-            "enum": [
-              "weekly",
-              "monthly"
-            ],
-            "title": "Frequency",
-            "type": "string"
-          },
-          "initialization_policy": {
-            "title": "Initialization Policy",
-            "type": "string"
-          },
-          "metrics": {
-            "items": {
-              "$ref": "#/components/schemas/ExperimentMetricItem"
-            },
-            "title": "Metrics",
-            "type": "array"
-          },
-          "model_specification_key": {
-            "title": "Model Specification Key",
-            "type": "string"
-          },
-          "product_key": {
-            "title": "Product Key",
-            "type": "string"
-          },
-          "quality_status": {
-            "title": "Quality Status",
-            "type": "string"
-          },
-          "resolved_end": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Resolved End"
-          },
-          "resolved_start": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Resolved Start"
-          },
-          "result_artifact_id": {
-            "format": "uuid",
-            "title": "Result Artifact Id",
-            "type": "string"
-          },
-          "strategy_template_key": {
-            "title": "Strategy Template Key",
-            "type": "string"
-          },
-          "target_k": {
-            "title": "Target K",
-            "type": "integer"
-          },
-          "template_key": {
-            "title": "Template Key",
-            "type": "string"
-          },
-          "variant_key": {
-            "title": "Variant Key",
-            "type": "string"
-          }
-        },
-        "required": [
-          "result_artifact_id",
-          "product_key",
-          "model_specification_key",
-          "strategy_template_key",
-          "variant_key",
-          "target_k",
-          "frequency",
-          "cost_bps_per_side",
-          "template_key",
-          "initialization_policy",
-          "availability_status",
-          "quality_status",
-          "resolved_start",
-          "resolved_end",
-          "metrics"
-        ],
-        "title": "ProductCompareEntry",
-        "type": "object"
-      },
-      "ProductCompareResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "blocking_context_fields": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Blocking Context Fields",
-            "type": "array"
-          },
-          "changed_dimensions": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Changed Dimensions",
-            "type": "array"
-          },
-          "context": {
-            "$ref": "#/components/schemas/ApiContext"
-          },
-          "entries": {
-            "items": {
-              "$ref": "#/components/schemas/ProductCompareEntry"
-            },
-            "title": "Entries",
-            "type": "array"
-          },
-          "mode": {
-            "enum": [
-              "controlled",
-              "side_by_side",
-              "identical"
-            ],
-            "title": "Mode",
-            "type": "string"
-          },
-          "quality": {
-            "$ref": "#/components/schemas/QualitySummary"
-          }
-        },
-        "required": [
-          "context",
-          "quality",
-          "mode",
-          "changed_dimensions",
-          "blocking_context_fields",
-          "entries"
-        ],
-        "title": "ProductCompareResponse",
-        "type": "object"
-      },
-      "ProductDetailResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "alerts": {
-            "items": {
-              "$ref": "#/components/schemas/ProductAlertItem"
-            },
-            "title": "Alerts",
-            "type": "array"
-          },
-          "candidate": {
-            "$ref": "#/components/schemas/ProductCandidateItem"
-          },
-          "context": {
-            "$ref": "#/components/schemas/ApiContext"
-          },
-          "events": {
-            "items": {
-              "$ref": "#/components/schemas/ProductEventItem"
-            },
-            "title": "Events",
-            "type": "array"
-          },
-          "note": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Note"
-          },
-          "oos_window": {
-            "$ref": "#/components/schemas/ProductOosWindow"
-          },
-          "qualification_backtest": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ProductQualificationBacktest"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "qualification_gate_results": {
-            "additionalProperties": true,
-            "title": "Qualification Gate Results",
-            "type": "object"
-          },
-          "quality": {
-            "$ref": "#/components/schemas/QualitySummary"
-          },
-          "research_chain": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ProductResearchChain"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "reviews": {
-            "items": {
-              "$ref": "#/components/schemas/ProductReviewItem"
-            },
-            "title": "Reviews",
-            "type": "array"
-          },
-          "selection_reason": {
-            "title": "Selection Reason",
-            "type": "string"
-          },
-          "snapshots": {
-            "items": {
-              "$ref": "#/components/schemas/ProductSnapshotItem"
-            },
-            "title": "Snapshots",
-            "type": "array"
-          }
-        },
-        "required": [
-          "context",
-          "quality",
-          "candidate",
-          "qualification_gate_results",
-          "selection_reason",
-          "note",
-          "events",
-          "alerts",
-          "snapshots",
-          "oos_window",
-          "reviews"
-        ],
-        "title": "ProductDetailResponse",
-        "type": "object"
-      },
-      "ProductEventItem": {
-        "additionalProperties": false,
-        "properties": {
-          "effective_at": {
-            "format": "date-time",
-            "title": "Effective At",
-            "type": "string"
-          },
-          "from_lifecycle": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "From Lifecycle"
-          },
-          "reason": {
-            "title": "Reason",
-            "type": "string"
-          },
-          "reason_code": {
-            "title": "Reason Code",
-            "type": "string"
-          },
-          "requested_at": {
-            "format": "date-time",
-            "title": "Requested At",
-            "type": "string"
-          },
-          "researcher_id": {
-            "title": "Researcher Id",
-            "type": "string"
-          },
-          "sequence_number": {
-            "title": "Sequence Number",
-            "type": "integer"
-          },
-          "to_lifecycle": {
-            "title": "To Lifecycle",
-            "type": "string"
-          }
-        },
-        "required": [
-          "sequence_number",
-          "from_lifecycle",
-          "to_lifecycle",
-          "reason_code",
-          "reason",
-          "researcher_id",
-          "requested_at",
-          "effective_at"
-        ],
-        "title": "ProductEventItem",
-        "type": "object"
-      },
-      "ProductLifecycleChangeRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "effective_at": {
-            "format": "date-time",
-            "title": "Effective At",
-            "type": "string"
-          },
-          "expected_revision": {
-            "minimum": 1.0,
-            "title": "Expected Revision",
-            "type": "integer"
-          },
-          "idempotency_key": {
-            "format": "uuid",
-            "title": "Idempotency Key",
-            "type": "string"
-          },
-          "reason": {
-            "minLength": 1,
-            "title": "Reason",
-            "type": "string"
-          },
-          "reason_code": {
-            "maxLength": 100,
-            "minLength": 1,
-            "title": "Reason Code",
-            "type": "string"
-          },
-          "requested_at": {
-            "format": "date-time",
-            "title": "Requested At",
-            "type": "string"
-          },
-          "researcher_id": {
-            "maxLength": 120,
-            "minLength": 1,
-            "title": "Researcher Id",
-            "type": "string"
-          },
-          "target": {
-            "enum": [
-              "active",
-              "suspended",
-              "retired",
-              "invalidated"
-            ],
-            "title": "Target",
-            "type": "string"
-          }
-        },
-        "required": [
-          "idempotency_key",
-          "target",
-          "expected_revision",
-          "reason_code",
-          "reason",
-          "researcher_id",
-          "requested_at",
-          "effective_at"
-        ],
-        "title": "ProductLifecycleChangeRequest",
-        "type": "object"
-      },
-      "ProductLifecycleChangeResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "applied": {
-            "title": "Applied",
-            "type": "boolean"
-          },
-          "context": {
-            "$ref": "#/components/schemas/ApiContext"
-          },
-          "effective_at": {
-            "format": "date-time",
-            "title": "Effective At",
-            "type": "string"
-          },
-          "enrollment_id": {
-            "format": "uuid",
-            "title": "Enrollment Id",
-            "type": "string"
-          },
-          "event_sequence": {
-            "title": "Event Sequence",
-            "type": "integer"
-          },
-          "from_lifecycle": {
-            "title": "From Lifecycle",
-            "type": "string"
-          },
-          "quality": {
-            "$ref": "#/components/schemas/QualitySummary"
-          },
-          "revision": {
-            "title": "Revision",
-            "type": "integer"
-          },
-          "to_lifecycle": {
-            "title": "To Lifecycle",
-            "type": "string"
-          }
-        },
-        "required": [
-          "context",
-          "quality",
-          "enrollment_id",
-          "from_lifecycle",
-          "to_lifecycle",
-          "revision",
-          "event_sequence",
-          "effective_at",
-          "applied"
-        ],
-        "title": "ProductLifecycleChangeResponse",
-        "type": "object"
-      },
-      "ProductOosWindow": {
-        "additionalProperties": false,
-        "properties": {
-          "activation_session": {
-            "format": "date",
-            "title": "Activation Session",
-            "type": "string"
-          },
-          "frozen_anchor_session": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Frozen Anchor Session"
-          },
-          "latest_published_data_known_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Latest Published Data Known At"
-          },
-          "latest_published_data_session": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Latest Published Data Session"
-          },
-          "latest_snapshot_session": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Latest Snapshot Session"
-          },
-          "post_freeze_session_count": {
-            "title": "Post Freeze Session Count",
-            "type": "integer"
-          },
-          "prospective_oos_session_count": {
-            "title": "Prospective Oos Session Count",
-            "type": "integer"
-          },
-          "reason_codes": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Reason Codes",
-            "type": "array"
-          },
-          "status": {
-            "enum": [
-              "awaiting_frozen_anchor",
-              "awaiting_post_freeze_data",
-              "awaiting_first_snapshot",
-              "observing"
-            ],
-            "title": "Status",
-            "type": "string"
-          }
-        },
-        "required": [
-          "frozen_anchor_session",
-          "activation_session",
-          "latest_published_data_session",
-          "latest_published_data_known_at",
-          "latest_snapshot_session",
-          "post_freeze_session_count",
-          "prospective_oos_session_count",
-          "status"
-        ],
-        "title": "ProductOosWindow",
-        "type": "object"
-      },
-      "ProductPromotionRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "idempotency_key": {
-            "format": "uuid",
-            "title": "Idempotency Key",
-            "type": "string"
-          },
-          "name": {
-            "maxLength": 240,
-            "minLength": 1,
-            "title": "Name",
-            "type": "string"
-          },
-          "note": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Note"
-          },
-          "researcher_id": {
-            "maxLength": 120,
-            "minLength": 1,
-            "title": "Researcher Id",
-            "type": "string"
-          },
-          "selection_reason": {
-            "minLength": 1,
-            "title": "Selection Reason",
-            "type": "string"
-          }
-        },
-        "required": [
-          "idempotency_key",
-          "name",
-          "researcher_id",
-          "selection_reason"
-        ],
-        "title": "ProductPromotionRequest",
-        "type": "object"
-      },
-      "ProductPromotionResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "context": {
-            "$ref": "#/components/schemas/ApiContext"
-          },
-          "lifecycle": {
-            "title": "Lifecycle",
-            "type": "string"
-          },
-          "product_enrollment_id": {
-            "format": "uuid",
-            "title": "Product Enrollment Id",
-            "type": "string"
-          },
-          "product_version_artifact_id": {
-            "format": "uuid",
-            "title": "Product Version Artifact Id",
-            "type": "string"
-          },
-          "qualification_bundle_artifact_id": {
-            "format": "uuid",
-            "title": "Qualification Bundle Artifact Id",
-            "type": "string"
-          },
-          "quality": {
-            "$ref": "#/components/schemas/QualitySummary"
-          },
-          "revision": {
-            "title": "Revision",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "context",
-          "quality",
-          "product_enrollment_id",
-          "product_version_artifact_id",
-          "qualification_bundle_artifact_id",
-          "lifecycle",
-          "revision"
-        ],
-        "title": "ProductPromotionResponse",
-        "type": "object"
-      },
-      "ProductQualificationBacktest": {
-        "additionalProperties": false,
-        "properties": {
-          "metrics": {
-            "items": {
-              "$ref": "#/components/schemas/ProductBacktestMetricItem"
-            },
-            "title": "Metrics",
-            "type": "array"
-          },
-          "nav_series": {
-            "items": {
-              "$ref": "#/components/schemas/ProductBacktestNavPoint"
-            },
-            "title": "Nav Series",
-            "type": "array"
-          },
-          "observation_count": {
-            "title": "Observation Count",
-            "type": "integer"
-          },
-          "quality_checks": {
-            "items": {
-              "additionalProperties": true,
-              "type": "object"
-            },
-            "title": "Quality Checks",
-            "type": "array"
-          },
-          "resolved_end": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Resolved End"
-          },
-          "resolved_start": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Resolved Start"
-          },
-          "result_artifact_id": {
-            "format": "uuid",
-            "title": "Result Artifact Id",
-            "type": "string"
-          },
-          "run_status": {
-            "title": "Run Status",
-            "type": "string"
-          },
-          "specification": {
-            "additionalProperties": true,
-            "title": "Specification",
-            "type": "object"
-          }
-        },
-        "required": [
-          "result_artifact_id",
-          "specification",
-          "resolved_start",
-          "resolved_end",
-          "observation_count",
-          "run_status",
-          "metrics",
-          "nav_series",
-          "quality_checks"
-        ],
-        "title": "ProductQualificationBacktest",
-        "type": "object"
-      },
-      "ProductRankingEntry": {
-        "additionalProperties": false,
-        "properties": {
-          "core_metrics": {
-            "additionalProperties": {
-              "anyOf": [
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "title": "Core Metrics",
-            "type": "object"
-          },
-          "frequency": {
-            "enum": [
-              "weekly",
-              "monthly"
-            ],
-            "title": "Frequency",
-            "type": "string"
-          },
-          "metric_value": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Metric Value"
-          },
-          "model_specification_key": {
-            "title": "Model Specification Key",
-            "type": "string"
-          },
-          "observation_count": {
-            "title": "Observation Count",
-            "type": "integer"
-          },
-          "product_artifact_id": {
-            "format": "uuid",
-            "title": "Product Artifact Id",
-            "type": "string"
-          },
-          "product_key": {
-            "title": "Product Key",
-            "type": "string"
-          },
-          "rank": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Rank"
-          },
-          "reason_code": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reason Code"
-          },
-          "result_artifact_id": {
-            "format": "uuid",
-            "title": "Result Artifact Id",
-            "type": "string"
-          },
-          "target_k": {
-            "title": "Target K",
-            "type": "integer"
-          },
-          "value_status": {
-            "title": "Value Status",
-            "type": "string"
-          },
-          "variant_key": {
-            "title": "Variant Key",
-            "type": "string"
-          }
-        },
-        "required": [
-          "rank",
-          "result_artifact_id",
-          "product_artifact_id",
-          "product_key",
-          "model_specification_key",
-          "variant_key",
-          "target_k",
-          "frequency",
-          "metric_value",
-          "value_status",
-          "reason_code",
-          "observation_count",
-          "core_metrics"
-        ],
-        "title": "ProductRankingEntry",
-        "type": "object"
-      },
-      "ProductRankingResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "active_cohort_artifact_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Active Cohort Artifact Id"
-          },
-          "candidate_count": {
-            "title": "Candidate Count",
-            "type": "integer"
-          },
-          "cohorts": {
-            "items": {
-              "$ref": "#/components/schemas/ComparisonCohortItem"
-            },
-            "title": "Cohorts",
-            "type": "array"
-          },
-          "context": {
-            "$ref": "#/components/schemas/ApiContext"
-          },
-          "entries": {
-            "items": {
-              "$ref": "#/components/schemas/ProductRankingEntry"
-            },
-            "title": "Entries",
-            "type": "array"
-          },
-          "quality": {
-            "$ref": "#/components/schemas/QualitySummary"
-          },
-          "ranked_count": {
-            "title": "Ranked Count",
-            "type": "integer"
-          },
-          "ranking_direction": {
-            "enum": [
-              "higher_is_better",
-              "lower_is_better"
-            ],
-            "title": "Ranking Direction",
-            "type": "string"
-          },
-          "selected_metric": {
-            "title": "Selected Metric",
-            "type": "string"
-          }
-        },
-        "required": [
-          "context",
-          "quality",
-          "cohorts",
-          "active_cohort_artifact_id",
-          "selected_metric",
-          "ranking_direction",
-          "candidate_count",
-          "ranked_count",
-          "entries"
-        ],
-        "title": "ProductRankingResponse",
-        "type": "object"
-      },
-      "ProductResearchAssetItem": {
-        "additionalProperties": false,
-        "properties": {
-          "asset_key": {
-            "title": "Asset Key",
-            "type": "string"
-          },
-          "category_key": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Category Key"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "security_id": {
-            "format": "uuid",
-            "title": "Security Id",
-            "type": "string"
-          },
-          "symbol": {
-            "title": "Symbol",
-            "type": "string"
-          }
-        },
-        "required": [
-          "security_id",
-          "asset_key",
-          "symbol",
-          "name"
-        ],
-        "title": "ProductResearchAssetItem",
-        "type": "object"
-      },
-      "ProductResearchChain": {
-        "additionalProperties": false,
-        "properties": {
-          "assets": {
-            "items": {
-              "$ref": "#/components/schemas/ProductResearchAssetItem"
-            },
-            "title": "Assets",
-            "type": "array"
-          },
-          "factor_variant_keys": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Factor Variant Keys",
-            "type": "array"
-          },
-          "frequency": {
-            "title": "Frequency",
-            "type": "string"
-          },
-          "model_preset_keys": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Model Preset Keys",
-            "type": "array"
-          },
-          "model_target_keys": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Model Target Keys",
-            "type": "array"
-          },
-          "qualification_result_artifact_ids": {
-            "items": {
-              "format": "uuid",
-              "type": "string"
-            },
-            "title": "Qualification Result Artifact Ids",
-            "type": "array"
-          },
-          "selected_branch_key": {
-            "title": "Selected Branch Key",
-            "type": "string"
-          },
-          "selected_result_artifact_id": {
-            "format": "uuid",
-            "title": "Selected Result Artifact Id",
-            "type": "string"
-          },
-          "signal_version_keys": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Signal Version Keys",
-            "type": "array"
-          },
-          "source_suite_artifact_id": {
-            "format": "uuid",
-            "title": "Source Suite Artifact Id",
-            "type": "string"
-          },
-          "strategy_preset_keys": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Strategy Preset Keys",
-            "type": "array"
-          }
-        },
-        "required": [
-          "source_suite_artifact_id",
-          "selected_result_artifact_id",
-          "selected_branch_key",
-          "frequency",
-          "assets",
-          "factor_variant_keys",
-          "signal_version_keys",
-          "model_preset_keys",
-          "model_target_keys",
-          "strategy_preset_keys",
-          "qualification_result_artifact_ids"
-        ],
-        "title": "ProductResearchChain",
-        "type": "object"
-      },
-      "ProductReviewItem": {
-        "additionalProperties": false,
-        "properties": {
-          "decision": {
-            "title": "Decision",
-            "type": "string"
-          },
-          "evidence": {
-            "additionalProperties": true,
-            "title": "Evidence",
-            "type": "object"
-          },
-          "product_review_id": {
-            "format": "uuid",
-            "title": "Product Review Id",
-            "type": "string"
-          },
-          "reason": {
-            "title": "Reason",
-            "type": "string"
-          },
-          "researcher_id": {
-            "title": "Researcher Id",
-            "type": "string"
-          },
-          "reviewed_at": {
-            "format": "date-time",
-            "title": "Reviewed At",
-            "type": "string"
-          }
-        },
-        "required": [
-          "product_review_id",
-          "reviewed_at",
-          "researcher_id",
-          "decision",
-          "reason",
-          "evidence"
-        ],
-        "title": "ProductReviewItem",
-        "type": "object"
-      },
-      "ProductReviewRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "decision": {
-            "enum": [
-              "continue",
-              "suspend",
-              "retire",
-              "replace"
-            ],
-            "title": "Decision",
-            "type": "string"
-          },
-          "evidence": {
-            "additionalProperties": true,
-            "title": "Evidence",
-            "type": "object"
-          },
-          "idempotency_key": {
-            "format": "uuid",
-            "title": "Idempotency Key",
-            "type": "string"
-          },
-          "reason": {
-            "minLength": 1,
-            "title": "Reason",
-            "type": "string"
-          },
-          "researcher_id": {
-            "maxLength": 120,
-            "minLength": 1,
-            "title": "Researcher Id",
-            "type": "string"
-          },
-          "reviewed_at": {
-            "format": "date-time",
-            "title": "Reviewed At",
-            "type": "string"
-          }
-        },
-        "required": [
-          "idempotency_key",
-          "decision",
-          "researcher_id",
-          "reason",
-          "reviewed_at"
-        ],
-        "title": "ProductReviewRequest",
-        "type": "object"
-      },
-      "ProductReviewResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "context": {
-            "$ref": "#/components/schemas/ApiContext"
-          },
-          "decision": {
-            "title": "Decision",
-            "type": "string"
-          },
-          "product_enrollment_id": {
-            "format": "uuid",
-            "title": "Product Enrollment Id",
-            "type": "string"
-          },
-          "product_review_id": {
-            "format": "uuid",
-            "title": "Product Review Id",
-            "type": "string"
-          },
-          "quality": {
-            "$ref": "#/components/schemas/QualitySummary"
-          },
-          "reviewed_at": {
-            "format": "date-time",
-            "title": "Reviewed At",
-            "type": "string"
-          }
-        },
-        "required": [
-          "context",
-          "quality",
-          "product_review_id",
-          "product_enrollment_id",
-          "decision",
-          "reviewed_at"
-        ],
-        "title": "ProductReviewResponse",
-        "type": "object"
-      },
-      "ProductSnapshotItem": {
-        "additionalProperties": false,
-        "properties": {
-          "artifact_id": {
-            "format": "uuid",
-            "title": "Artifact Id",
-            "type": "string"
-          },
-          "as_of_session": {
-            "format": "date",
-            "title": "As Of Session",
-            "type": "string"
-          },
-          "decision_count": {
-            "title": "Decision Count",
-            "type": "integer"
-          },
-          "health": {
-            "title": "Health",
-            "type": "string"
-          },
-          "health_components": {
-            "additionalProperties": true,
-            "title": "Health Components",
-            "type": "object"
-          },
-          "known_at": {
-            "format": "date-time",
-            "title": "Known At",
-            "type": "string"
-          },
-          "metrics": {
-            "additionalProperties": true,
-            "title": "Metrics",
-            "type": "object"
-          },
-          "primary_nav": {
-            "title": "Primary Nav",
-            "type": "number"
-          },
-          "session_count": {
-            "title": "Session Count",
-            "type": "integer"
-          },
-          "stress_nav": {
-            "title": "Stress Nav",
-            "type": "number"
-          }
-        },
-        "required": [
-          "artifact_id",
-          "as_of_session",
-          "known_at",
-          "health",
-          "session_count",
-          "decision_count",
-          "primary_nav",
-          "stress_nav",
-          "metrics",
-          "health_components"
-        ],
-        "title": "ProductSnapshotItem",
-        "type": "object"
-      },
-      "PromotionQualificationResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "cell_artifact_ids": {
-            "items": {
-              "format": "uuid",
-              "type": "string"
-            },
-            "title": "Cell Artifact Ids",
-            "type": "array"
-          },
-          "comparison_context_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Comparison Context Id"
-          },
-          "compiled_strategy_version_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Compiled Strategy Version Id"
-          },
-          "context": {
-            "$ref": "#/components/schemas/ApiContext"
-          },
-          "eligible": {
-            "title": "Eligible",
-            "type": "boolean"
-          },
-          "predictive_cell_artifact_ids": {
-            "items": {
-              "format": "uuid",
-              "type": "string"
-            },
-            "title": "Predictive Cell Artifact Ids",
-            "type": "array"
-          },
-          "predictive_result_artifact_ids": {
-            "items": {
-              "format": "uuid",
-              "type": "string"
-            },
-            "title": "Predictive Result Artifact Ids",
-            "type": "array"
-          },
-          "qualification_bundle_artifact_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Qualification Bundle Artifact Id"
-          },
-          "quality": {
-            "$ref": "#/components/schemas/QualitySummary"
-          },
-          "reason_codes": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Reason Codes",
-            "type": "array"
-          },
-          "result_artifact_ids": {
-            "items": {
-              "format": "uuid",
-              "type": "string"
-            },
-            "title": "Result Artifact Ids",
-            "type": "array"
-          },
-          "selection_context": {
-            "additionalProperties": true,
-            "title": "Selection Context",
-            "type": "object"
-          },
-          "source_suite_artifact_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Source Suite Artifact Id"
-          },
-          "warning_codes": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Warning Codes",
-            "type": "array"
-          }
-        },
-        "required": [
-          "context",
-          "quality",
-          "eligible",
-          "reason_codes",
-          "compiled_strategy_version_id",
-          "source_suite_artifact_id",
-          "comparison_context_id",
-          "qualification_bundle_artifact_id"
-        ],
-        "title": "PromotionQualificationResponse",
         "type": "object"
       },
       "QualitySummary": {
@@ -14556,134 +11924,6 @@
           "reason_codes"
         ],
         "title": "ReleaseGateResponse",
-        "type": "object"
-      },
-      "ResearchProductCatalogResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "canonical_factors": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "title": "Canonical Factors",
-            "type": "object"
-          },
-          "catalog_key": {
-            "title": "Catalog Key",
-            "type": "string"
-          },
-          "catalog_version": {
-            "title": "Catalog Version",
-            "type": "string"
-          },
-          "context": {
-            "$ref": "#/components/schemas/ApiContext"
-          },
-          "defense_axes": {
-            "additionalProperties": true,
-            "title": "Defense Axes",
-            "type": "object"
-          },
-          "governance": {
-            "additionalProperties": true,
-            "title": "Governance",
-            "type": "object"
-          },
-          "market_key": {
-            "const": "US",
-            "title": "Market Key",
-            "type": "string"
-          },
-          "preprocessing": {
-            "additionalProperties": true,
-            "title": "Preprocessing",
-            "type": "object"
-          },
-          "products": {
-            "items": {
-              "additionalProperties": true,
-              "type": "object"
-            },
-            "title": "Products",
-            "type": "array"
-          },
-          "quality": {
-            "$ref": "#/components/schemas/QualitySummary"
-          },
-          "schema": {
-            "title": "Schema",
-            "type": "string"
-          },
-          "shared_execution": {
-            "additionalProperties": true,
-            "title": "Shared Execution",
-            "type": "object"
-          },
-          "source_exit_registry": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "title": "Source Exit Registry",
-            "type": "object"
-          },
-          "source_manifest": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "title": "Source Manifest",
-            "type": "object"
-          },
-          "source_path_metrics": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "title": "Source Path Metrics",
-            "type": "object"
-          },
-          "source_program": {
-            "const": "XB06",
-            "title": "Source Program",
-            "type": "string"
-          },
-          "source_registry": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "title": "Source Registry",
-            "type": "object"
-          },
-          "source_repository": {
-            "title": "Source Repository",
-            "type": "string"
-          },
-          "training": {
-            "additionalProperties": true,
-            "title": "Training",
-            "type": "object"
-          }
-        },
-        "required": [
-          "context",
-          "quality",
-          "schema",
-          "catalog_key",
-          "catalog_version",
-          "market_key",
-          "source_program",
-          "source_repository",
-          "source_registry",
-          "source_path_metrics",
-          "source_manifest",
-          "source_exit_registry",
-          "governance",
-          "shared_execution",
-          "preprocessing",
-          "training",
-          "canonical_factors",
-          "defense_axes",
-          "products"
-        ],
-        "title": "ResearchProductCatalogResponse",
         "type": "object"
       },
       "SessionContextResponse": {
@@ -16596,197 +13836,6 @@
         "title": "WorkspaceCompileRequest",
         "type": "object"
       },
-      "WorkspaceDraftResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "context": {
-            "$ref": "#/components/schemas/ApiContext"
-          },
-          "draft_key": {
-            "title": "Draft Key",
-            "type": "string"
-          },
-          "last_compiled_artifact_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Last Compiled Artifact Id"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "quality": {
-            "$ref": "#/components/schemas/QualitySummary"
-          },
-          "research_draft_id": {
-            "format": "uuid",
-            "title": "Research Draft Id",
-            "type": "string"
-          },
-          "researcher_id": {
-            "title": "Researcher Id",
-            "type": "string"
-          },
-          "revision": {
-            "title": "Revision",
-            "type": "integer"
-          },
-          "selection": {
-            "$ref": "#/components/schemas/WorkspaceDraftSelection"
-          }
-        },
-        "required": [
-          "context",
-          "quality",
-          "research_draft_id",
-          "researcher_id",
-          "draft_key",
-          "name",
-          "revision",
-          "selection",
-          "last_compiled_artifact_id"
-        ],
-        "title": "WorkspaceDraftResponse",
-        "type": "object"
-      },
-      "WorkspaceDraftSaveRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "draft_key": {
-            "maxLength": 180,
-            "minLength": 1,
-            "title": "Draft Key",
-            "type": "string"
-          },
-          "expected_revision": {
-            "anyOf": [
-              {
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Expected Revision"
-          },
-          "idempotency_key": {
-            "format": "uuid",
-            "title": "Idempotency Key",
-            "type": "string"
-          },
-          "name": {
-            "maxLength": 240,
-            "minLength": 1,
-            "title": "Name",
-            "type": "string"
-          },
-          "researcher_id": {
-            "maxLength": 120,
-            "minLength": 1,
-            "title": "Researcher Id",
-            "type": "string"
-          },
-          "selection": {
-            "$ref": "#/components/schemas/WorkspaceDraftSelection"
-          }
-        },
-        "required": [
-          "idempotency_key",
-          "researcher_id",
-          "draft_key",
-          "name",
-          "selection"
-        ],
-        "title": "WorkspaceDraftSaveRequest",
-        "type": "object"
-      },
-      "WorkspaceDraftSelection": {
-        "additionalProperties": false,
-        "properties": {
-          "asset_data_inputs": {
-            "additionalProperties": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            },
-            "propertyNames": {
-              "format": "uuid"
-            },
-            "title": "Asset Data Inputs",
-            "type": "object"
-          },
-          "asset_security_ids": {
-            "items": {
-              "format": "uuid",
-              "type": "string"
-            },
-            "title": "Asset Security Ids",
-            "type": "array"
-          },
-          "factor_variant_keys": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Factor Variant Keys",
-            "type": "array"
-          },
-          "frequency": {
-            "enum": [
-              "weekly",
-              "monthly"
-            ],
-            "title": "Frequency",
-            "type": "string"
-          },
-          "model_preset_keys": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Model Preset Keys",
-            "type": "array"
-          },
-          "model_target_keys": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Model Target Keys",
-            "type": "array"
-          },
-          "signal_version_keys": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Signal Version Keys",
-            "type": "array"
-          },
-          "strategy_preset_keys": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Strategy Preset Keys",
-            "type": "array"
-          }
-        },
-        "required": [
-          "frequency",
-          "asset_security_ids",
-          "factor_variant_keys",
-          "signal_version_keys",
-          "model_preset_keys",
-          "strategy_preset_keys"
-        ],
-        "title": "WorkspaceDraftSelection",
-        "type": "object"
-      },
       "WorkspaceFactorFamilyOption": {
         "additionalProperties": false,
         "properties": {
@@ -17488,197 +14537,6 @@
         ],
         "title": "WorkspaceStrategyPresetOption",
         "type": "object"
-      },
-      "WorkspaceSuiteCancelResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "affected_work_items": {
-            "title": "Affected Work Items",
-            "type": "integer"
-          },
-          "context": {
-            "$ref": "#/components/schemas/ApiContext"
-          },
-          "quality": {
-            "$ref": "#/components/schemas/QualitySummary"
-          },
-          "research_suite_id": {
-            "format": "uuid",
-            "title": "Research Suite Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "context",
-          "quality",
-          "research_suite_id",
-          "affected_work_items"
-        ],
-        "title": "WorkspaceSuiteCancelResponse",
-        "type": "object"
-      },
-      "WorkspaceSuiteStatusResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "complete": {
-            "title": "Complete",
-            "type": "boolean"
-          },
-          "context": {
-            "$ref": "#/components/schemas/ApiContext"
-          },
-          "quality": {
-            "$ref": "#/components/schemas/QualitySummary"
-          },
-          "research_suite_id": {
-            "format": "uuid",
-            "title": "Research Suite Id",
-            "type": "string"
-          },
-          "status_counts": {
-            "additionalProperties": {
-              "type": "integer"
-            },
-            "title": "Status Counts",
-            "type": "object"
-          },
-          "suite_mode": {
-            "default": "formal",
-            "enum": [
-              "formal",
-              "exploratory"
-            ],
-            "title": "Suite Mode",
-            "type": "string"
-          },
-          "terminal": {
-            "title": "Terminal",
-            "type": "integer"
-          },
-          "total": {
-            "title": "Total",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "context",
-          "quality",
-          "research_suite_id",
-          "total",
-          "terminal",
-          "complete",
-          "status_counts"
-        ],
-        "title": "WorkspaceSuiteStatusResponse",
-        "type": "object"
-      },
-      "WorkspaceSuiteSubmitRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "draft_key": {
-            "title": "Draft Key",
-            "type": "string"
-          },
-          "expected_revision": {
-            "minimum": 1.0,
-            "title": "Expected Revision",
-            "type": "integer"
-          },
-          "idempotency_key": {
-            "format": "uuid",
-            "title": "Idempotency Key",
-            "type": "string"
-          },
-          "researcher_id": {
-            "title": "Researcher Id",
-            "type": "string"
-          },
-          "suite_mode": {
-            "default": "exploratory",
-            "enum": [
-              "formal",
-              "exploratory"
-            ],
-            "title": "Suite Mode",
-            "type": "string"
-          }
-        },
-        "required": [
-          "idempotency_key",
-          "researcher_id",
-          "draft_key",
-          "expected_revision"
-        ],
-        "title": "WorkspaceSuiteSubmitRequest",
-        "type": "object"
-      },
-      "WorkspaceSuiteSubmitResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "context": {
-            "$ref": "#/components/schemas/ApiContext"
-          },
-          "portfolio_cell_count": {
-            "title": "Portfolio Cell Count",
-            "type": "integer"
-          },
-          "predictive_cell_count": {
-            "title": "Predictive Cell Count",
-            "type": "integer"
-          },
-          "quality": {
-            "$ref": "#/components/schemas/QualitySummary"
-          },
-          "queued_work_item_count": {
-            "title": "Queued Work Item Count",
-            "type": "integer"
-          },
-          "research_suite_id": {
-            "format": "uuid",
-            "title": "Research Suite Id",
-            "type": "string"
-          },
-          "reused": {
-            "title": "Reused",
-            "type": "boolean"
-          },
-          "suite_artifact_id": {
-            "format": "uuid",
-            "title": "Suite Artifact Id",
-            "type": "string"
-          },
-          "suite_fingerprint": {
-            "title": "Suite Fingerprint",
-            "type": "string"
-          },
-          "suite_key": {
-            "title": "Suite Key",
-            "type": "string"
-          },
-          "suite_mode": {
-            "default": "formal",
-            "enum": [
-              "formal",
-              "exploratory"
-            ],
-            "title": "Suite Mode",
-            "type": "string"
-          }
-        },
-        "required": [
-          "context",
-          "quality",
-          "research_suite_id",
-          "suite_artifact_id",
-          "suite_key",
-          "suite_fingerprint",
-          "predictive_cell_count",
-          "portfolio_cell_count",
-          "queued_work_item_count",
-          "reused"
-        ],
-        "title": "WorkspaceSuiteSubmitResponse",
-        "type": "object"
       }
     }
   },
@@ -18304,73 +15162,6 @@
         ]
       }
     },
-    "/api/v2/compare/products": {
-      "get": {
-        "operationId": "product_compare_api_v2_compare_products_get",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "result_artifact_id",
-            "required": true,
-            "schema": {
-              "items": {
-                "format": "uuid",
-                "type": "string"
-              },
-              "maxItems": 6,
-              "minItems": 2,
-              "title": "Result Artifact Id",
-              "type": "array"
-            }
-          },
-          {
-            "in": "header",
-            "name": "if-none-match",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "If-None-Match"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProductCompareResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "304": {
-            "description": "Not modified"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Product Compare",
-        "tags": [
-          "experiment"
-        ]
-      }
-    },
     "/api/v2/current/asset-data-exports": {
       "post": {
         "operationId": "create_asset_data_export_api_v2_current_asset_data_exports_post",
@@ -18793,21 +15584,17 @@
         "parameters": [
           {
             "in": "query",
-            "name": "frequency",
-            "required": false,
+            "name": "ranking_cohort_release_id",
+            "required": true,
             "schema": {
-              "default": "weekly",
-              "enum": [
-                "weekly",
-                "monthly"
-              ],
-              "title": "Frequency",
+              "format": "uuid",
+              "title": "Ranking Cohort Release Id",
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "ranking_cohort_release_id",
+            "name": "research_suite_id",
             "required": false,
             "schema": {
               "anyOf": [
@@ -18819,7 +15606,21 @@
                   "type": "null"
                 }
               ],
-              "title": "Ranking Cohort Release Id"
+              "title": "Research Suite Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "frequency",
+            "required": false,
+            "schema": {
+              "default": "weekly",
+              "enum": [
+                "weekly",
+                "monthly"
+              ],
+              "title": "Frequency",
+              "type": "string"
             }
           },
           {
@@ -18885,6 +15686,28 @@
           }
         },
         "summary": "Current Experiment Leaderboard",
+        "tags": [
+          "experiment",
+          "current"
+        ]
+      }
+    },
+    "/api/v2/current/experiments/ranking-scope": {
+      "get": {
+        "operationId": "current_experiment_ranking_scope_api_v2_current_experiments_ranking_scope_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrentExperimentRankingScopeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Current Experiment Ranking Scope",
         "tags": [
           "experiment",
           "current"
@@ -19046,61 +15869,6 @@
         "summary": "Current Result Interval Series",
         "tags": [
           "experiment",
-          "current"
-        ]
-      }
-    },
-    "/api/v2/current/experiments/{evidence_id}/promote": {
-      "post": {
-        "operationId": "promote_current_product_candidate_api_v2_current_experiments__evidence_id__promote_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "evidence_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Evidence Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CurrentProductCandidateRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CurrentProductCandidateResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Promote Current Product Candidate",
-        "tags": [
-          "experiment",
-          "product",
           "current"
         ]
       }
@@ -19786,60 +16554,6 @@
         ]
       }
     },
-    "/api/v2/current/product-candidates/{execution_version_id}/enroll": {
-      "post": {
-        "operationId": "enroll_current_product_candidate_api_v2_current_product_candidates__execution_version_id__enroll_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "execution_version_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Execution Version Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CurrentProductEnrollmentRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CurrentProductEnrollmentResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Enroll Current Product Candidate",
-        "tags": [
-          "product",
-          "current"
-        ]
-      }
-    },
     "/api/v2/current/products": {
       "get": {
         "operationId": "current_product_identities_api_v2_current_products_get",
@@ -19885,6 +16599,58 @@
       }
     },
     "/api/v2/current/products/{enrollment_id}": {
+      "delete": {
+        "operationId": "delete_current_product_api_v2_current_products__enrollment_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "enrollment_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Enrollment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CurrentProductDeletionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrentProductDeletionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Current Product",
+        "tags": [
+          "product",
+          "current"
+        ]
+      },
       "get": {
         "operationId": "current_product_identity_api_v2_current_products__enrollment_id__get",
         "parameters": [
@@ -20042,6 +16808,17 @@
           },
           {
             "in": "query",
+            "name": "recommendation_fingerprint",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 64,
+              "title": "Recommendation Fingerprint",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "limit",
             "required": false,
             "schema": {
@@ -20129,6 +16906,17 @@
               "title": "Enrollment Id",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "recommendation_fingerprint",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 64,
+              "title": "Recommendation Fingerprint",
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -20166,6 +16954,17 @@
               "title": "Enrollment Id",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "recommendation_fingerprint",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 64,
+              "title": "Recommendation Fingerprint",
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -20187,29 +16986,6 @@
         "tags": [
           "product",
           "current"
-        ]
-      }
-    },
-    "/api/v2/current/research-products": {
-      "get": {
-        "operationId": "current_research_products_api_v2_current_research_products_get",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ResearchProductCatalogResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "summary": "Current Research Products",
-        "tags": [
-          "product",
-          "current",
-          "research"
         ]
       }
     },
@@ -20303,431 +17079,6 @@
         "summary": "Data Overview",
         "tags": [
           "data"
-        ]
-      }
-    },
-    "/api/v2/experiments/overview": {
-      "get": {
-        "operationId": "experiment_overview_api_v2_experiments_overview_get",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "research_suite_id",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "format": "uuid",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Research Suite Id"
-            }
-          },
-          {
-            "in": "query",
-            "name": "status",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "enum": [
-                    "accepted",
-                    "failed",
-                    "running",
-                    "pending"
-                  ],
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Status"
-            }
-          },
-          {
-            "in": "query",
-            "name": "template_key",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 80,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Template Key"
-            }
-          },
-          {
-            "in": "query",
-            "name": "frequency",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "enum": [
-                    "weekly",
-                    "monthly"
-                  ],
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Frequency"
-            }
-          },
-          {
-            "in": "query",
-            "name": "cost_bps_per_side",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maximum": 1000,
-                  "minimum": 0,
-                  "type": "number"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Cost Bps Per Side"
-            }
-          },
-          {
-            "in": "query",
-            "name": "ranking_metric",
-            "required": false,
-            "schema": {
-              "default": "strategy.sharpe_ratio",
-              "enum": [
-                "strategy.sharpe_ratio",
-                "strategy.cagr",
-                "strategy.maximum_drawdown",
-                "relative.annualized_relative_wealth_growth",
-                "predictive.mean_rank_ic"
-              ],
-              "title": "Ranking Metric",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "limit",
-            "required": false,
-            "schema": {
-              "default": 50,
-              "maximum": 200,
-              "minimum": 1,
-              "title": "Limit",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "offset",
-            "required": false,
-            "schema": {
-              "default": 0,
-              "minimum": 0,
-              "title": "Offset",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "header",
-            "name": "if-none-match",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "If-None-Match"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ExperimentOverviewResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "304": {
-            "description": "Not modified"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Experiment Overview",
-        "tags": [
-          "experiment"
-        ]
-      }
-    },
-    "/api/v2/experiments/results/{artifact_id}": {
-      "get": {
-        "operationId": "experiment_result_api_v2_experiments_results__artifact_id__get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "artifact_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Artifact Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "if-none-match",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "If-None-Match"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ExperimentResultResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "304": {
-            "description": "Not modified"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Experiment Result",
-        "tags": [
-          "experiment"
-        ]
-      }
-    },
-    "/api/v2/experiments/results/{artifact_id}/decisions": {
-      "get": {
-        "operationId": "decision_explorer_api_v2_experiments_results__artifact_id__decisions_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "artifact_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Artifact Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "decision_date",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "format": "date",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Decision Date"
-            }
-          },
-          {
-            "in": "header",
-            "name": "if-none-match",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "If-None-Match"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DecisionExplorerResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "304": {
-            "description": "Not modified"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Decision Explorer",
-        "tags": [
-          "experiment"
-        ]
-      }
-    },
-    "/api/v2/experiments/results/{artifact_id}/promote": {
-      "post": {
-        "operationId": "promote_experiment_result_api_v2_experiments_results__artifact_id__promote_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "artifact_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Artifact Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ProductPromotionRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProductPromotionResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Promote Experiment Result",
-        "tags": [
-          "experiment",
-          "product"
-        ]
-      }
-    },
-    "/api/v2/experiments/results/{artifact_id}/qualification": {
-      "get": {
-        "operationId": "promotion_qualification_api_v2_experiments_results__artifact_id__qualification_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "artifact_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Artifact Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PromotionQualificationResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Promotion Qualification",
-        "tags": [
-          "experiment",
-          "product"
         ]
       }
     },
@@ -20908,315 +17259,6 @@
         "summary": "Model Overview",
         "tags": [
           "model"
-        ]
-      }
-    },
-    "/api/v2/products": {
-      "get": {
-        "operationId": "products_api_v2_products_get",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProductCatalogResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "summary": "Products",
-        "tags": [
-          "product"
-        ]
-      }
-    },
-    "/api/v2/products/alerts/{alert_id}/status": {
-      "post": {
-        "operationId": "change_product_alert_api_v2_products_alerts__alert_id__status_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "alert_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Alert Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ProductAlertChangeRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProductAlertChangeResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Change Product Alert",
-        "tags": [
-          "product"
-        ]
-      }
-    },
-    "/api/v2/products/{enrollment_id}": {
-      "get": {
-        "operationId": "product_detail_api_v2_products__enrollment_id__get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "enrollment_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Enrollment Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProductDetailResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Product Detail",
-        "tags": [
-          "product"
-        ]
-      }
-    },
-    "/api/v2/products/{enrollment_id}/lifecycle": {
-      "post": {
-        "operationId": "change_product_lifecycle_api_v2_products__enrollment_id__lifecycle_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "enrollment_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Enrollment Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ProductLifecycleChangeRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProductLifecycleChangeResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Change Product Lifecycle",
-        "tags": [
-          "product"
-        ]
-      }
-    },
-    "/api/v2/products/{enrollment_id}/reviews": {
-      "post": {
-        "operationId": "record_product_review_api_v2_products__enrollment_id__reviews_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "enrollment_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Enrollment Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ProductReviewRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProductReviewResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Record Product Review",
-        "tags": [
-          "product"
-        ]
-      }
-    },
-    "/api/v2/rankings/products": {
-      "get": {
-        "operationId": "product_ranking_api_v2_rankings_products_get",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "cohort_artifact_id",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "format": "uuid",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Cohort Artifact Id"
-            }
-          },
-          {
-            "in": "query",
-            "name": "metric",
-            "required": false,
-            "schema": {
-              "default": "net_sharpe",
-              "enum": [
-                "net_sharpe",
-                "net_cagr",
-                "relative_wealth_growth",
-                "maximum_drawdown",
-                "calmar"
-              ],
-              "title": "Metric",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "if-none-match",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "If-None-Match"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProductRankingResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "304": {
-            "description": "Not modified"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Product Ranking",
-        "tags": [
-          "experiment"
         ]
       }
     },
@@ -21664,116 +17706,6 @@
         ]
       }
     },
-    "/api/v2/workspace/drafts/{researcher_id}/{draft_key}": {
-      "get": {
-        "operationId": "workspace_draft_api_v2_workspace_drafts__researcher_id___draft_key__get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "researcher_id",
-            "required": true,
-            "schema": {
-              "title": "Researcher Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "draft_key",
-            "required": true,
-            "schema": {
-              "title": "Draft Key",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkspaceDraftResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Workspace Draft",
-        "tags": [
-          "workspace"
-        ]
-      },
-      "put": {
-        "operationId": "save_workspace_draft_api_v2_workspace_drafts__researcher_id___draft_key__put",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "researcher_id",
-            "required": true,
-            "schema": {
-              "title": "Researcher Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "draft_key",
-            "required": true,
-            "schema": {
-              "title": "Draft Key",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/WorkspaceDraftSaveRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkspaceDraftResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Save Workspace Draft",
-        "tags": [
-          "workspace"
-        ]
-      }
-    },
     "/api/v2/workspace/graph-drafts": {
       "post": {
         "operationId": "create_graph_draft_api_v2_workspace_graph_drafts_post",
@@ -21900,59 +17832,6 @@
         ]
       }
     },
-    "/api/v2/workspace/graph-drafts/{graph_draft_id}/change-previews": {
-      "post": {
-        "operationId": "preview_graph_draft_change_api_v2_workspace_graph_drafts__graph_draft_id__change_previews_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "graph_draft_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Graph Draft Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/GraphChangePreviewRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GraphChangePreviewResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Preview Graph Draft Change",
-        "tags": [
-          "workspace-current"
-        ]
-      }
-    },
     "/api/v2/workspace/graph-drafts/{graph_draft_id}/change-previews/{impact_token}/confirm": {
       "post": {
         "operationId": "confirm_graph_draft_change_api_v2_workspace_graph_drafts__graph_draft_id__change_previews__impact_token__confirm_post",
@@ -22010,59 +17889,6 @@
           }
         },
         "summary": "Confirm Graph Draft Change",
-        "tags": [
-          "workspace-current"
-        ]
-      }
-    },
-    "/api/v2/workspace/graph-drafts/{graph_draft_id}/clones": {
-      "post": {
-        "operationId": "clone_graph_draft_revision_api_v2_workspace_graph_drafts__graph_draft_id__clones_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "graph_draft_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Graph Draft Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/GraphDraftCloneRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GraphDraftSnapshotResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Clone Graph Draft Revision",
         "tags": [
           "workspace-current"
         ]
@@ -22323,131 +18149,6 @@
         ]
       }
     },
-    "/api/v2/workspace/graph-drafts/{graph_draft_id}/stages/{stage_no}/families": {
-      "get": {
-        "operationId": "graph_draft_stage_families_api_v2_workspace_graph_drafts__graph_draft_id__stages__stage_no__families_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "graph_draft_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Graph Draft Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "stage_no",
-            "required": true,
-            "schema": {
-              "maximum": 3,
-              "minimum": 0,
-              "title": "Stage No",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "search",
-            "required": false,
-            "schema": {
-              "default": "",
-              "maxLength": 240,
-              "title": "Search",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "selection_filter",
-            "required": false,
-            "schema": {
-              "default": "all",
-              "enum": [
-                "all",
-                "selected",
-                "locked"
-              ],
-              "title": "Selection Filter",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "availability_filter",
-            "required": false,
-            "schema": {
-              "default": "all",
-              "enum": [
-                "all",
-                "ready",
-                "requires_ancestors",
-                "hard_incompatible"
-              ],
-              "title": "Availability Filter",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "cursor",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 800,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Cursor"
-            }
-          },
-          {
-            "in": "query",
-            "name": "limit",
-            "required": false,
-            "schema": {
-              "default": 12,
-              "maximum": 50,
-              "minimum": 1,
-              "title": "Limit",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GraphStageFamilyPageResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Graph Draft Stage Families",
-        "tags": [
-          "workspace-current"
-        ]
-      }
-    },
     "/api/v2/workspace/graph-preview": {
       "post": {
         "operationId": "graph_workspace_preview_api_v2_workspace_graph_preview_post",
@@ -22490,6 +18191,61 @@
       }
     },
     "/api/v2/workspace/graph-suite-launch-batches": {
+      "get": {
+        "operationId": "list_graph_suite_launch_batches_api_v2_workspace_graph_suite_launch_batches_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "draft_key",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "minLength": 1,
+              "title": "Draft Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphSuiteLaunchBatchListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Graph Suite Launch Batches",
+        "tags": [
+          "workspace-current",
+          "experiment-current"
+        ]
+      },
       "post": {
         "operationId": "submit_graph_suite_launch_batch_api_v2_workspace_graph_suite_launch_batches_post",
         "requestBody": {
@@ -22657,6 +18413,16 @@
         "parameters": [
           {
             "in": "query",
+            "name": "draft_key",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "title": "Draft Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "limit",
             "required": false,
             "schema": {
@@ -22702,46 +18468,6 @@
           }
         },
         "summary": "Graph Suite List",
-        "tags": [
-          "workspace-current",
-          "experiment-current"
-        ]
-      },
-      "post": {
-        "operationId": "submit_graph_suite_api_v2_workspace_graph_suites_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/GraphSuiteSubmitRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GraphSuiteSubmitResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Submit Graph Suite",
         "tags": [
           "workspace-current",
           "experiment-current"
@@ -23045,143 +18771,6 @@
           }
         },
         "summary": "Workspace Options",
-        "tags": [
-          "workspace"
-        ]
-      }
-    },
-    "/api/v2/workspace/suites": {
-      "post": {
-        "operationId": "submit_workspace_suite_api_v2_workspace_suites_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/WorkspaceSuiteSubmitRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkspaceSuiteSubmitResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Submit Workspace Suite",
-        "tags": [
-          "workspace"
-        ]
-      }
-    },
-    "/api/v2/workspace/suites/{research_suite_id}": {
-      "get": {
-        "operationId": "workspace_suite_status_api_v2_workspace_suites__research_suite_id__get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "research_suite_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Research Suite Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkspaceSuiteStatusResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Workspace Suite Status",
-        "tags": [
-          "workspace"
-        ]
-      }
-    },
-    "/api/v2/workspace/suites/{research_suite_id}/cancel": {
-      "post": {
-        "operationId": "cancel_workspace_suite_api_v2_workspace_suites__research_suite_id__cancel_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "research_suite_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Research Suite Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CommandIdempotencyRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkspaceSuiteCancelResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Cancel Workspace Suite",
         "tags": [
           "workspace"
         ]

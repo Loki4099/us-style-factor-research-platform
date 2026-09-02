@@ -365,10 +365,24 @@ def build_cross_section_topk_decision(
         remaining -= group_slots
         offset = boundary
 
-    slot_residual = Decimal(target_k) - sum(allocations.values(), Decimal(0))
-    if allocations and abs(slot_residual) <= Decimal("1e-18"):
-        allocations[min(allocations)] += slot_residual
-    if sum(allocations.values(), Decimal(0)) != Decimal(target_k):
+    # A boundary tie produces repeating Decimal slot shares.  Adding the tiny
+    # residual to an existing share can round straight back to the old value,
+    # so derive the final canonical allocation from the rounded prefix instead.
+    # This mirrors the exact-conservation rule used for the published weights
+    # below and makes the check independent of dict insertion order.
+    canonical_allocation_keys = tuple(sorted(allocations))
+    if canonical_allocation_keys:
+        residual_key = canonical_allocation_keys[-1]
+        canonical_prefix_slots = sum(
+            (allocations[key] for key in canonical_allocation_keys[:-1]), Decimal(0)
+        )
+        allocations[residual_key] = Decimal(target_k) - canonical_prefix_slots
+    if (
+        sum(
+            (allocations[key] for key in canonical_allocation_keys), Decimal(0)
+        )
+        != Decimal(target_k)
+    ):
         return _failed_decision(
             "allocation_did_not_fill_k_slots",
             eligible,

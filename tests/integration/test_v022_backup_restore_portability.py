@@ -20,6 +20,8 @@ def test_streamed_backup_restores_with_restricted_search_path(tmp_path: Path) ->
     assert DATABASE_URL is not None
     engine = create_postgres_engine(DATABASE_URL)
     service = BackupService(engine, DATABASE_URL)
+    source_revision = database_status(DATABASE_URL).current_revision
+    assert source_revision is not None
 
     backup = service.create(
         tmp_path / "portable.dump",
@@ -37,7 +39,5 @@ def test_streamed_backup_restores_with_restricted_search_path(tmp_path: Path) ->
 
     assert backup.byte_count > 5
     assert restored.status == "restore_tested"
-    assert observed_revisions == ["20260821_142_asset_export"]
-    assert database_status(DATABASE_URL).current_revision == (
-        "20260821_142_asset_export"
-    )
+    assert observed_revisions == [source_revision]
+    assert database_status(DATABASE_URL).current_revision == source_revision

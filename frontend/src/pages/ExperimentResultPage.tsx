@@ -1,10 +1,11 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 
 import { api } from "../api/client";
 import { ErrorState, LoadingState, QualityBadge } from "../components/QueryState";
+import { experimentMethodInputs } from "../methodInputs";
 
 const percent = (value: string | null | undefined) => value == null ? "—" :
   new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 2 }).format(Number(value));
@@ -13,8 +14,17 @@ const number = (value: string | null | undefined) => value == null ? "—" :
 
 export function ExperimentResultPage() {
   const { evidenceId = "" } = useParams();
+  const [searchParams] = useSearchParams();
   const { i18n } = useTranslation();
   const chinese = i18n.resolvedLanguage !== "en";
+  const [promotionCommandKey] = useState(() => crypto.randomUUID());
+  const [promotionSubmitted, setPromotionSubmitted] = useState(false);
+  const returnParams = new URLSearchParams();
+  for (const key of ["return_round", "return_frequency", "return_release", "return_batch", "return_suite"]) {
+    const value = searchParams.get(key);
+    if (value) returnParams.set(key.replace("return_", ""), value);
+  }
+  const leaderboardPath = returnParams.size ? `/experiments?${returnParams}` : "/experiments";
   const detail = useQuery({
     queryKey: ["current", "experiment-result", evidenceId],
     queryFn: () => api.currentExperiment(evidenceId),
@@ -46,13 +56,14 @@ export function ExperimentResultPage() {
         display.strategy?.parameter_preset?.name,
       ].filter(Boolean).join(" · ") || `v0.23 ${evidenceId.slice(0, 8)}`;
       return api.promoteAndEnrollCurrentProduct(evidenceId, {
-        idempotencyKey: crypto.randomUUID(),
-        productKey: `result_${evidenceId.replaceAll("-", "").slice(0, 24)}`,
+        idempotencyKey: promotionCommandKey,
+        productKey: `configuration_${detail.data.configuration_fingerprint.slice(0, 24)}`,
         name,
         description: "Promoted from one exact frozen current Result Evidence.",
       });
     },
     onSuccess: () => void detail.refetch(),
+    onError: () => void detail.refetch(),
   });
 
   if (detail.isLoading || intervalDiagnostic.isLoading || intervalSeries.isLoading) return <LoadingState />;
@@ -62,8 +73,8 @@ export function ExperimentResultPage() {
   if (!detail.data || !intervalDiagnostic.data || !intervalSeries.data) return null;
 
   const data = detail.data;
+  const methodInputs = experimentMethodInputs(data.configuration, data.display);
   const display = data.display as {
-    direct_inputs?: Array<{ name?: string; variant_key?: string; parameters?: Record<string, unknown> }>;
     aggregation?: {
       name?: string;
       family_key?: string;
@@ -100,7 +111,7 @@ export function ExperimentResultPage() {
       <p className="eyebrow">V0.23 / IMMUTABLE PORTFOLIO CELL RESULT</p>
       <h1>{chinese ? "实验结果详情" : "Experiment result detail"}</h1>
       <p>{chinese ? "该页面只投影已发布的配置、指标、路径、质量和血缘，不会重新运行回测。" : "This page projects published configuration, metrics, paths, quality and lineage without rerunning the backtest."}</p>
-    </div><Link className="arrow-link" to="/experiments">← {chinese ? "返回排行榜" : "Back to leaderboard"}</Link></header>
+    </div><Link className="arrow-link" to={leaderboardPath}>← {chinese ? "返回排行榜" : "Back to leaderboard"}</Link></header>
 
     <section className="catalog-section">
       <div className="section-heading"><div><p className="eyebrow">FROZEN COMPARISON CONTEXT</p><h2>{comparison?.cohort_key ?? (chinese ? "旧动态区间结果" : "Legacy dynamic-range result")}</h2></div><QualityBadge state={data.quality_status === "passed" ? "ok" : "warning"} /></div>
@@ -155,7 +166,7 @@ export function ExperimentResultPage() {
     <section className="catalog-section">
       <div className="section-heading"><div><p className="eyebrow">FROZEN CONFIGURATION</p><h2>{chinese ? "本实验使用的配置" : "Configuration used by this experiment"}</h2></div></div>
       <div className="result-configuration-grid">
-        <article><span>{chinese ? "进入聚合的因子 / 信号" : "Inputs entering aggregation"}</span><ul>{(display.direct_inputs ?? []).map((item) => <li key={item.variant_key}><strong>{item.name ?? item.variant_key}</strong><code>{item.variant_key}</code></li>)}</ul></article>
+        <article><span>{chinese ? "模型实际输入" : "Actual model inputs"}</span><ul>{methodInputs.map((item) => <li key={item.definitionId}><strong>{item.displayName}</strong><code>{item.definitionId}</code></li>)}</ul></article>
         <article><span>{chinese ? "聚合器 / 模型" : "Aggregator / model"}</span><strong>{display.aggregation?.name ?? "—"}</strong><code>{display.aggregation?.family_key}</code>{display.aggregation?.trainable_ensemble && <div className="ensemble-summary"><p>{chinese ? `${display.aggregation.trainable_ensemble.member_count ?? 0} 个内部模型成员；Target 间等权、同 Target 超参数间等权` : `${display.aggregation.trainable_ensemble.member_count ?? 0} internal model members; equal across Targets and within-Target presets`}</p>{display.aggregation.trainable_ensemble.target_groups?.map((group) => <div key={group.target_key}><strong>{group.target_name ?? group.target_key}</strong><small>{group.members?.map((member) => member.training_preset_name ?? member.training_preset_key).join(" · ")}</small></div>)}</div>}</article>
         <article><span>{chinese ? "策略" : "Strategy"}</span><strong>{display.strategy?.name ?? "—"}</strong><p>{display.strategy?.parameter_preset?.name}</p><code>{display.strategy?.variant_key}</code></article>
         <article><span>{chinese ? "防御" : "Defense"}</span><strong>{display.defense?.none ? (chinese ? "无防御" : "No defense") : display.defense?.name ?? "—"}</strong><code>{display.defense?.variant_key}</code></article>
@@ -164,11 +175,15 @@ export function ExperimentResultPage() {
 
     <section className="catalog-section experiment-promotion-card">
       <div><p className="eyebrow">PRODUCT CANDIDATE / OOS OBSERVATION</p><h2>{productEnrollmentId ? (chinese ? "已升级并开始样本外观察" : "Promoted and observing OOS") : (chinese ? "升级当前配置" : "Promote this configuration")}</h2><p>{chinese ? "只升级当前这一条 Result Evidence；后复权研究数据警告会保留，正式决策映射回实际市场价格。" : "Only this Result Evidence is promoted. The adjusted-price research warning remains and formal decisions map back to market prices."}</p></div>
-      {promote.error && <ErrorState error={promote.error} retry={() => promote.mutate()} />}
+      {promote.error && <ErrorState error={promote.error} />}
       {productEnrollmentId
         ? <Link className="arrow-link" to={`/products/${productEnrollmentId}`}>{chinese ? "打开 Product" : "Open Product"} →</Link>
-        : <button type="button" disabled={!canPromote || promote.isPending} onClick={() => {
-          if (window.confirm(chinese ? "确认只将当前实验配置升级为 Product，并立即开始样本外观察？" : "Promote only this experiment configuration and start OOS observation?")) promote.mutate();
+        : <button type="button" disabled={!canPromote || promote.isPending || promotionSubmitted} onClick={() => {
+          if (promotionSubmitted) return;
+          if (window.confirm(chinese ? "确认只将当前实验配置升级为 Product，并立即开始样本外观察？" : "Promote only this experiment configuration and start OOS observation?")) {
+            setPromotionSubmitted(true);
+            promote.mutate();
+          }
         }}>{promote.isPending ? (chinese ? "正在升级…" : "Promoting…") : (chinese ? "升级 Product" : "Promote Product")}</button>}
       {!canPromote && !productEnrollmentId && <p className="scope-note">{chinese ? "仅统一 Cohort 中 accepted / passed 的结果可以升级。" : "Only accepted, passed results in a strict Cohort may be promoted."}</p>}
     </section>

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, expect, test, vi } from "vitest";
 
@@ -15,6 +15,10 @@ beforeEach(async () => {
 });
 
 test("result detail displays the exact configuration, metrics, and published paths", async () => {
+  const promote = vi.spyOn(api, "promoteAndEnrollCurrentProduct").mockRejectedValue(
+    new Error("final acceptance stopped"),
+  );
+  vi.spyOn(window, "confirm").mockReturnValue(true);
   vi.spyOn(api, "currentExperiment").mockResolvedValue({
     context: { api_version: "v2", system_version: "0.22.0", read_only: true },
     quality: { state: "ok", codes: [] },
@@ -24,9 +28,15 @@ test("result detail displays the exact configuration, metrics, and published pat
     evidence_class: "backtest",
     configuration_snapshot_id: "00000000-0000-4000-8000-000000000013",
     configuration_fingerprint: "a".repeat(64),
-    configuration: { frequency: "weekly" },
+    configuration: {
+      frequency: "weekly",
+      factor_selection: {
+        ordered_definition_ids: ["xs.XS003_MOM_12_7"],
+        model_feature_schema: { ordered_definition_ids: ["xs.XS003_MOM_12_7"], interactions: [] },
+      },
+    },
     display: {
-      direct_inputs: [{ name: "12-month momentum", variant_key: "momentum_w252" }],
+      factor_selection: { definitions: [{ definition_id: "xs.XS003_MOM_12_7", display_name: "12-month momentum" }] },
       aggregation: {
         name: "Ridge regression ensemble",
         family_key: "ridge_regression",
@@ -192,5 +202,12 @@ test("result detail displays the exact configuration, metrics, and published pat
   expect(screen.getByText("Strategy NAV vs SPY")).toBeInTheDocument();
   expect(screen.getByText("18%")).toBeInTheDocument();
   expect(screen.getByText("8%")).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Promote Product" })).toBeEnabled();
+  const promoteButton = screen.getByRole("button", { name: "Promote Product" });
+  expect(promoteButton).toBeEnabled();
+  fireEvent.click(promoteButton);
+  fireEvent.click(promoteButton);
+  await waitFor(() => expect(promote).toHaveBeenCalledTimes(1));
+  expect(promoteButton).toBeDisabled();
+  expect(await screen.findByText("final acceptance stopped")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
 });

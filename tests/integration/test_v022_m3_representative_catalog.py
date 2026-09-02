@@ -14,6 +14,7 @@ from style_rotation.catalog.publication import (
 from style_rotation.persistence.database import reset_database
 from style_rotation.persistence.session import create_postgres_engine
 from style_rotation.runtime.compiler_service import GraphCompilerService
+from style_rotation.runtime.defense_configuration import DefenseConfiguration
 from style_rotation.runtime.graph import AggregationSelection, DraftIntent
 
 pytestmark = pytest.mark.integration
@@ -102,7 +103,10 @@ def test_representative_catalog_publishes_multi_output_identity_and_compiles() -
             ),
         ),
         strategy_keys=("cross_section_rank_top_k_parity",),
-        defense_keys=("none",),
+        defense_configuration=DefenseConfiguration(
+            portfolio_defense_key="none",
+            position_defense_key="NONE",
+        ),
     )
     service = GraphCompilerService(engine, compiler_version="v022-compiler-m3-v1")
     draft = service.create_draft(

@@ -24,6 +24,11 @@ from style_rotation.experiment.contracts import (
     AccountingMarketBar,
     AccountingReserveInterval,
 )
+from style_rotation.factor.materialization import (
+    FactorMaterializationResult,
+    load_factor_materialization_columns,
+    load_verified_factor_materialization,
+)
 from style_rotation.lineage.service import ArtifactService, DependencyInput
 from style_rotation.runtime.aggregation_work_runtime import (
     SignalManifestPoint,
@@ -774,11 +779,23 @@ class TypedSuiteWorkExecutor:
                 else None
             )
             p00_scores = (
-                load_p00_weekly_scores(
+                load_p00_weekly_scores_from_materialization(
                     self._engine,
-                    compiled_defense_execution_context_id=cast(
-                        uuid.UUID,
-                        context.values["compiled_defense_execution_context_id"],
+                    materialization=_verified_p00_materialization(
+                        self._engine,
+                        cache_root=(
+                            self._object_root
+                            / "artifacts"
+                            / "v023_factor_materialization"
+                        ),
+                        artifact_id=cast(
+                            uuid.UUID,
+                            context.values["v023_factor_materialization_artifact_id"],
+                        ),
+                        cache_key=cast(
+                            str,
+                            context.values["v023_factor_materialization_cache_key"],
+                        ),
                     ),
                     evaluation_end=cast(date, context.values["effective_end"]),
                 )
@@ -1399,6 +1416,155 @@ def load_p00_weekly_scores_from_dataset(
             ).mappings()
         )
     return _p00_weekly_scores_from_rows(rows)
+
+
+def _verified_p00_materialization(
+    engine: Engine,
+    *,
+    cache_root: Path,
+    artifact_id: uuid.UUID,
+    cache_key: str,
+) -> FactorMaterializationResult:
+    if not isinstance(artifact_id, uuid.UUID) or len(cache_key) != 64:
+        raise V022RuntimeContractError(
+            "p00_context_materialization_unpinned",
+            "P00 requires its exact canonical Context materialization pin",
+        )
+    with engine.connect() as connection:
+        pinned = connection.execute(
+            text(
+                "SELECT 1 FROM lineage.artifact WHERE artifact_id=:artifact "
+                "AND artifact_type='v023_factor_materialization' "
+                "AND artifact_key=:cache_key AND status='published'"
+            ),
+            {"artifact": artifact_id, "cache_key": cache_key},
+        ).scalar_one_or_none()
+    if pinned is None:
+        raise V022RuntimeContractError(
+            "p00_context_materialization_invalid",
+            "P00 canonical Context Artifact is absent, unpublished, or mismatched",
+        )
+    return load_verified_factor_materialization(cache_root=cache_root, cache_key=cache_key)
+
+
+def load_p00_weekly_scores_from_materialization(
+    engine: Engine,
+    *,
+    materialization: FactorMaterializationResult,
+    evaluation_end: date,
+    terminal_execution_date: date | None = None,
+) -> tuple[P00WeeklyScore, ...]:
+    """Consume the canonical raw RSP/SPY Context column without recomputation."""
+
+    definition_id = "context.RSP_SPY_REL_LOGRET_63"
+    values = load_factor_materialization_columns(
+        materialization, columns=(definition_id,)
+    )[definition_id]
+    frame = values.rename("raw_context_value").reset_index()
+    frame["session_date"] = frame["session_date"].dt.date
+    frame = frame[frame["session_date"] <= evaluation_end]
+    observed: dict[date, Decimal] = {}
+    for session, group in frame.groupby("session_date", sort=True):
+        unique = tuple(
+            dict.fromkeys(float(item) for item in group["raw_context_value"].dropna())
+        )
+        if len(unique) > 1:
+            raise V022RuntimeDataError(
+                "p00_context_broadcast_mismatch",
+                "P00 canonical Context differs across the broadcast asset panel",
+                details={"session_date": cast(date, session).isoformat()},
+            )
+        if unique:
+            observed[cast(date, session)] = Decimal(str(unique[0]))
+    manifest = json.loads(materialization.manifest_path.read_text(encoding="utf-8"))
+    bindings = manifest.get("context_bindings")
+    if not isinstance(bindings, dict) or not bindings.get("calendar_artifact_id"):
+        raise V022RuntimeContractError(
+            "p00_context_calendar_unpinned",
+            "P00 canonical Context has no frozen Calendar binding",
+        )
+    with engine.connect() as connection:
+        close_rows = tuple(
+            connection.execute(
+                text(
+                    "SELECT session.session_date,session.close_at_utc "
+                    "FROM catalog.calendar_session session "
+                    "JOIN catalog.calendar_version version ON "
+                    "version.calendar_version_id=session.calendar_version_id "
+                    "WHERE version.artifact_id=:calendar "
+                    "AND session.session_date<=coalesce(("
+                    "SELECT min(next_session.session_date) "
+                    "FROM catalog.calendar_session next_session "
+                    "JOIN catalog.calendar_version next_version ON "
+                    "next_version.calendar_version_id=next_session.calendar_version_id "
+                    "WHERE next_version.artifact_id=:calendar "
+                    "AND next_session.session_date>:evaluation_end"
+                    "),:evaluation_end) "
+                    "ORDER BY session.session_date"
+                ),
+                {
+                    "calendar": uuid.UUID(str(bindings["calendar_artifact_id"])),
+                    "evaluation_end": evaluation_end,
+                },
+            ).mappings()
+        )
+    sessions = tuple(cast(date, row["session_date"]) for row in close_rows)
+    if len(sessions) < 2:
+        raise V022RuntimeDataError(
+            "p00_context_history_insufficient",
+            "P00 canonical Context has no completed weekly path",
+        )
+    next_session = {session: sessions[index + 1] for index, session in enumerate(sessions[:-1])}
+    close_at = {
+        cast(date, row["session_date"]): cast(datetime, row["close_at_utc"])
+        for row in close_rows
+    }
+    scores: list[P00WeeklyScore] = []
+    for index, session in enumerate(sessions[:-1]):
+        if session not in observed:
+            continue
+        if session.isocalendar()[:2] == sessions[index + 1].isocalendar()[:2]:
+            continue
+        known_at = close_at[session]
+        if known_at.utcoffset() is None:
+            raise V022RuntimeDataError(
+                "p00_calendar_cutoff_naive",
+                "P00 Calendar close timestamp must be timezone-aware",
+            )
+        scores.append(
+            P00WeeklyScore(
+                session,
+                next_session[session],
+                known_at.astimezone(UTC),
+                -observed[session],
+            )
+        )
+    if (
+        evaluation_end in observed
+        and terminal_execution_date is not None
+        and terminal_execution_date > evaluation_end
+        and not any(item.signal_date == evaluation_end for item in scores)
+    ):
+        terminal_known_at = close_at.get(evaluation_end)
+        if terminal_known_at is None or terminal_known_at.utcoffset() is None:
+            raise V022RuntimeDataError(
+                "p00_calendar_cutoff_naive",
+                "P00 terminal Calendar close timestamp must be timezone-aware",
+            )
+        scores.append(
+            P00WeeklyScore(
+                evaluation_end,
+                terminal_execution_date,
+                terminal_known_at.astimezone(UTC),
+                -observed[evaluation_end],
+            )
+        )
+    if not scores:
+        raise V022RuntimeDataError(
+            "p00_context_weekly_scores_empty",
+            "P00 canonical Context has no post-warm-up weekly score",
+        )
+    return tuple(scores)
 
 
 def _p00_weekly_scores_from_rows(
@@ -2398,8 +2564,13 @@ def _load_defense_context(
                    timing.artifact_id AS timing_artifact_id,
                    allocation.artifact_id AS allocation_artifact_id,
                    defense_context.artifact_id AS defense_context_artifact_id,
-                   timing_variant.variant_key AS timing_variant_key
+                   timing_variant.variant_key AS timing_variant_key,
+                   plan.v023_factor_materialization_artifact_id,
+                   factor_materialization.artifact_key AS
+                     v023_factor_materialization_cache_key
               FROM defense.v022_defense_decision_work_spec spec
+              JOIN experiment.v022_suite_runtime_plan plan
+                ON plan.suite_runtime_plan_id=spec.suite_runtime_plan_id
               JOIN strategy.v022_strategy_target_path strategy_output
                 ON strategy_output.graph_work_item_id=spec.source_strategy_work_item_id
               JOIN defense.defense_version package
@@ -2415,6 +2586,12 @@ def _load_defense_context(
               JOIN defense.v022_compiled_defense_execution_context defense_context
                 ON defense_context.compiled_defense_execution_context_id=
                    spec.compiled_defense_execution_context_id
+              LEFT JOIN lineage.artifact factor_materialization
+                ON factor_materialization.artifact_id=
+                   plan.v023_factor_materialization_artifact_id
+               AND factor_materialization.artifact_type=
+                   'v023_factor_materialization'
+               AND factor_materialization.status='published'
              WHERE spec.graph_work_item_id=:work
             """
             ),
@@ -2441,18 +2618,31 @@ def _load_defense_context(
                 "end"
             ]
         ),
+        "v023_factor_materialization_artifact_id": row[
+            "v023_factor_materialization_artifact_id"
+        ],
+        "v023_factor_materialization_cache_key": row[
+            "v023_factor_materialization_cache_key"
+        ],
     }
+    dependency_rows = (
+        (row["strategy_artifact_id"], "strategy_target"),
+        (row["package_artifact_id"], "defense_package"),
+        (row["timing_artifact_id"], "timing_policy"),
+        (row["allocation_artifact_id"], "allocation_policy"),
+        (row["defense_context_artifact_id"], "defense_execution_context"),
+    )
+    if row["timing_variant_key"] == "rsp_spy63_p00_exposure" and (
+        not isinstance(row["v023_factor_materialization_artifact_id"], uuid.UUID)
+        or not isinstance(row["v023_factor_materialization_cache_key"], str)
+    ):
+        raise V022RuntimeContractError(
+            "p00_context_materialization_unpinned",
+            "P00 requires its exact canonical Context materialization pin",
+        )
     dependencies = tuple(
         DependencyInput(cast(uuid.UUID, artifact_id), role, ordinal)
-        for ordinal, (artifact_id, role) in enumerate(
-            (
-                (row["strategy_artifact_id"], "strategy_target"),
-                (row["package_artifact_id"], "defense_package"),
-                (row["timing_artifact_id"], "timing_policy"),
-                (row["allocation_artifact_id"], "allocation_policy"),
-                (row["defense_context_artifact_id"], "defense_execution_context"),
-            )
-        )
+        for ordinal, (artifact_id, role) in enumerate(dependency_rows)
     )
     return values, dependencies, row
 

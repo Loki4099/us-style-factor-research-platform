@@ -6,6 +6,7 @@ import threading
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
 
 import pytest
 from sqlalchemy import text
@@ -163,3 +164,46 @@ def test_interrupted_command_response_can_be_audited_and_repaired_without_rerun(
         response={"ignored": True},
     )
     assert repeated == repaired
+
+
+@pytest.mark.skipif(
+    not os.getenv("STYLE_ROTATION_TEST_DATABASE_URL"),
+    reason="STYLE_ROTATION_TEST_DATABASE_URL is not set",
+)
+def test_completed_product_delete_ledger_expires_but_pending_audit_survives() -> None:
+    engine = create_postgres_engine(os.environ["STYLE_ROTATION_TEST_DATABASE_URL"])
+    service = CommandIdempotencyService(engine)
+    completed_key = uuid.uuid4()
+    pending_key = uuid.uuid4()
+    with engine.begin() as connection:
+        connection.execute(
+            text("""
+                INSERT INTO ops.command_result (
+                    command_name, idempotency_key, request_fingerprint, response, created_at
+                ) VALUES
+                    ('delete_current_product', :completed_key, :fingerprint,
+                     CAST(:response AS jsonb), now() - interval '20 minutes'),
+                    ('delete_current_product', :pending_key, :fingerprint,
+                     NULL, now() - interval '20 minutes')
+            """),
+            {
+                "completed_key": completed_key,
+                "pending_key": pending_key,
+                "fingerprint": hashlib.sha256(uuid.uuid4().bytes).hexdigest(),
+                "response": '{"deleted": true}',
+            },
+        )
+
+    assert service.prune_expired_product_deletion_results(
+        replay_window=timedelta(minutes=15)
+    ) == 1
+    with engine.connect() as connection:
+        surviving = connection.execute(
+            text("""
+                SELECT idempotency_key, response
+                FROM ops.command_result
+                WHERE idempotency_key IN (:completed_key, :pending_key)
+            """),
+            {"completed_key": completed_key, "pending_key": pending_key},
+        ).mappings().all()
+    assert surviving == [{"idempotency_key": pending_key, "response": None}]

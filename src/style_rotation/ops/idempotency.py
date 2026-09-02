@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import uuid
 from collections.abc import Callable
+from datetime import timedelta
 from typing import Any
 
 from sqlalchemy import Engine, text
@@ -26,6 +27,11 @@ class CommandIdempotencyService:
         request: dict[str, Any],
         operation: Callable[[], dict[str, Any]],
     ) -> dict[str, Any]:
+        # Completed Product-deletion responses are useful only for a short
+        # network-replay window.  Prune them opportunistically before every
+        # command so deleted Product/Execution identities do not become a
+        # second, permanent history store.  Pending rows are never pruned.
+        self.prune_expired_product_deletion_results()
         fingerprint = sha256_hexdigest(request)
         lock_key = f"command:{command_name}:{idempotency_key}"
         with self._engine.connect() as connection:
@@ -98,6 +104,27 @@ class CommandIdempotencyService:
                     text("SELECT pg_advisory_unlock(hashtextextended(:key, 0))"),
                     {"key": lock_key},
                 )
+
+    def prune_expired_product_deletion_results(
+        self, *, replay_window: timedelta = timedelta(minutes=15)
+    ) -> int:
+        """Physically remove completed deletion responses after replay expiry."""
+
+        replay_seconds = int(replay_window.total_seconds())
+        if replay_seconds < 60:
+            raise ValueError("Product deletion replay window must be at least 60 seconds")
+        with self._engine.begin() as connection:
+            result = connection.execute(
+                text("""
+                    DELETE FROM ops.command_result
+                    WHERE command_name = 'delete_current_product'
+                      AND response IS NOT NULL
+                      AND created_at < CURRENT_TIMESTAMP
+                          - make_interval(secs => :replay_seconds)
+                """),
+                {"replay_seconds": replay_seconds},
+            )
+            return max(int(result.rowcount or 0), 0)
 
     def pending_audit(self, *, limit: int = 100) -> tuple[dict[str, Any], ...]:
         """List commands whose business operation may have committed without a response."""

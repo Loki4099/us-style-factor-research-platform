@@ -76,6 +76,9 @@ class FeaturePackCompileRequest(StrictModel):
     pack_keys: tuple[str, ...] = ()
     explicit_definition_ids: tuple[str, ...] = ()
     broadcast_context: bool = False
+    defense_dependency_definition_ids: tuple[str, ...] = ()
+    interaction_pairs: tuple[tuple[str, str], ...] = ()
+    interaction_source_mode: Literal["append", "interaction_only"] = "append"
 
 
 class FactorLibraryFacets(StrictModel):
@@ -286,6 +289,9 @@ def compile_feature_pack_request(
         asset_type=request.asset_type,
         explicit_definition_ids=request.explicit_definition_ids,
         broadcast_context=request.broadcast_context,
+        defense_dependency_definition_ids=request.defense_dependency_definition_ids,
+        interaction_pairs=request.interaction_pairs,
+        interaction_source_mode=request.interaction_source_mode,
     )
 
 
@@ -386,8 +392,22 @@ def _definition_matches_query(item: FactorDefinition, query: str) -> bool:
         *taxonomy.caveats_zh,
         *taxonomy.caveats_en,
         *(node.op for node in _walk_expression(item.raw_expression)),
+        *_SEARCH_ALIASES.get(item.definition_id, ()),
     )
     return any(query in str(value).casefold() for value in searchable)
+
+
+_SEARCH_ALIASES: dict[str, tuple[str, ...]] = {
+    "xs.XS003_MOM_12_7": ("12-7mom", "12-7 mom", "mom12_7", "mom12-7"),
+    "context.RSP_SPY_REL_LOGRET_63": (
+        "rsp/spy", "esp/spy", "rsp spy", "rsp-spy", "mkt_breadth_rsp63",
+    ),
+    "context.MKT_LOG_RV21": (
+        "mkt log rv21",
+        "market log volatility 21",
+        "spy log realized volatility",
+    ),
+}
 
 
 def operator_catalog() -> OperatorCatalog:

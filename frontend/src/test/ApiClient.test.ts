@@ -34,35 +34,17 @@ test("mutation actor claims come from the trusted session and are cached", async
     eventType: "select_feature_occurrence",
     event: { feature_key: "feature-1", stage_no: 3 },
   });
-  await api.submitWorkspaceSuite(1);
-  await api.submitGraphSuite(
-    "44444444-4444-4444-8444-444444444444",
-    "99999999-9999-4999-8999-999999999999",
-    "33333333-3333-4333-8333-333333333333",
-    7,
-  );
-  await api.graphSuites(25, 50);
+  await api.graphSuites("browser_v0_23-current-runtime-1_current", 25, 50);
   await api.graphSuiteResults("44444444-4444-4444-8444-444444444444");
 
   expect(requests.filter(({ url }) => url.endsWith("/api/v2/session"))).toHaveLength(1);
   expect(requests.find(({ url }) => url.endsWith("/events"))?.body?.actor_key)
     .toBe("trusted-researcher");
-  expect(requests.find(({ url }) => url.endsWith("/workspace/suites"))?.body?.researcher_id)
-    .toBe("trusted-researcher");
-  expect(requests.find(({ url }) => url.endsWith("/workspace/graph-suites"))?.body)
-    .toMatchObject({
-      actor_key: "trusted-researcher",
-      compiled_research_graph_id: "44444444-4444-4444-8444-444444444444",
-      graph_draft_id: "33333333-3333-4333-8333-333333333333",
-      graph_draft_revision: 7,
-      idempotency_key: "99999999-9999-4999-8999-999999999999",
-      suite_mode: "exploratory",
-    });
   expect(requests.some(({ url }) => url.endsWith(
     "/workspace/graph-suites/44444444-4444-4444-8444-444444444444/results",
   ))).toBe(true);
   expect(requests.some(({ url }) => url.endsWith(
-    "/workspace/graph-suites?limit=25&offset=50",
+    "/workspace/graph-suites?draft_key=browser_v0_23-current-runtime-1_current&limit=25&offset=50",
   ))).toBe(true);
 });
 
@@ -104,7 +86,10 @@ test("graph preview serializes strategy parameter preset selections exactly", as
     aggregationParameterPresetKeys: { flat_equal_weight_mean: ["signal_equal_v1"] },
     strategyKeys: ["cross_section_rank_top_k_parity"],
     strategyParameterPresetKeys: { cross_section_rank_top_k_parity: ["k1", "k2"] },
-    defenseKeys: ["none"],
+    defenseConfiguration: {
+      portfolioDefenseKey: "none",
+      positionDefenseKey: "NONE",
+    },
   });
 
   expect(body).toEqual({
@@ -114,23 +99,11 @@ test("graph preview serializes strategy parameter preset selections exactly", as
     aggregation_parameter_preset_keys: { flat_equal_weight_mean: ["signal_equal_v1"] },
     strategy_keys: ["cross_section_rank_top_k_parity"],
     strategy_parameter_preset_keys: { cross_section_rank_top_k_parity: ["k1", "k2"] },
-    defense_keys: ["none"],
+    defense_configuration: {
+      portfolio_defense_key: "none",
+      position_defense_key: "NONE",
+    },
   });
-});
-
-test("graph stage pagination rejects values outside the backend contract", async () => {
-  const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({}), {
-    status: 200,
-    headers: { "Content-Type": "application/json" },
-  }));
-
-  await api.graphStageFamilies("draft-1", { stageNo: 1, limit: 50 });
-  expect(fetch).toHaveBeenCalledWith(
-    "/api/v2/workspace/graph-drafts/draft-1/stages/1/families?limit=50",
-    expect.any(Object),
-  );
-  expect(() => api.graphStageFamilies("draft-1", { stageNo: 1, limit: 51 }))
-    .toThrow("between 1 and 50");
 });
 
 test("graph Draft recovery uses the stable server key endpoint", async () => {
@@ -171,7 +144,7 @@ test("v0.23 Factor selection preview preserves ordered Packs and context policy"
 
   await api.v023CompileFeatureSelection({
     assetType: "etf",
-    packKeys: ["core_technical_28", "market_context_19"],
+    packKeys: ["core_technical_28", "market_context_20"],
     explicitDefinitionIds: ["qlib.alpha158.ROC5"],
     broadcastContext: true,
   });
@@ -182,8 +155,10 @@ test("v0.23 Factor selection preview preserves ordered Packs and context policy"
   );
   expect(body).toEqual({
     asset_type: "etf",
-    pack_keys: ["core_technical_28", "market_context_19"],
+    pack_keys: ["core_technical_28", "market_context_20"],
     explicit_definition_ids: ["qlib.alpha158.ROC5"],
     broadcast_context: true,
+    interaction_pairs: [],
+    interaction_source_mode: "append",
   });
 });

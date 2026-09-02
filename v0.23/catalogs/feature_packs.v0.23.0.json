@@ -851,12 +851,13 @@
         "etp"
       ],
       "description": "UI/compiler macro that expands to ordered definitions with complete lineage.",
-      "name": "Market Context 19",
+      "name": "Market Context",
       "ordered_definition_ids": [
         "context.SPY_RET_21",
         "context.SPY_LOG_RV_21",
         "context.SPY_RET_126",
         "context.SPY_LOG_RV_126",
+        "context.MKT_LOG_RV21",
         "context.SPY_LOG_RV_RATIO_21_126",
         "context.SPY_SMA50_200_GAP",
         "context.SPY_DD252_SEVERITY",
@@ -873,8 +874,8 @@
         "context.MKT_XS_DISP21",
         "context.MKT_AVG_CORR63"
       ],
-      "pack_fingerprint": "4a3e82717baac12597d7a74b272e97e055d4399ccedf1793f44d99e5a3cc3635",
-      "pack_key": "market_context_19"
+      "pack_fingerprint": "07e2a37e58393f5bacdc742e6101a6e9761a7533a5ab82c8959db04505a4a4ec",
+      "pack_key": "market_context_20"
     }
   ],
   "schema_version": "v0.23.feature_pack_catalog.v1"

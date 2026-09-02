@@ -9,8 +9,10 @@ from typing import Literal
 from sqlalchemy import Engine, text
 from sqlalchemy.engine import Connection
 
+from style_rotation.config.current_release import current_release_manifest
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.lineage.service import ArtifactService
+from style_rotation.runtime.database_failure import classify_database_failure
 from style_rotation.runtime.payload_runtime import LocalPayloadObjectStore
 from style_rotation.runtime.product_monitoring import OOSMonitoringService
 from style_rotation.runtime.product_runtime import ProductDecisionService
@@ -131,7 +133,7 @@ class ProductDecisionWorker:
                 due.decision_session_id,
                 publication.product_decision_id,
                 None,
-                runtime.processing.graph_run_id,
+                None,
             )
         except V022RuntimeDataError as error:
             publication = self._decisions.publish(
@@ -159,6 +161,8 @@ class ProductDecisionWorker:
                 reason=error.reason_code,
             )
         except Exception as error:
+            if classify_database_failure(error) is not None:
+                raise
             return ProductDecisionWorkerOutcome(
                 "failed",
                 due.product_enrollment_id,
@@ -241,6 +245,7 @@ def _next_due_decision(
                 ON input_snapshot_artifact.artifact_id=input_snapshot.artifact_id
                AND input_snapshot_artifact.status='published'
              WHERE session.ordinal>=first_session.ordinal
+               AND enrollment.created_at>=:active_instance_started_at
                AND session.decision_cutoff_at<=:observed_at
                AND coalesce(lifecycle.to_lifecycle,'active')='active'
                AND NOT EXISTS (
@@ -269,7 +274,12 @@ def _next_due_decision(
              LIMIT 1
             """
         ),
-        {"observed_at": observed_at},
+        {
+            "observed_at": observed_at,
+            "active_instance_started_at": (
+                current_release_manifest().active_instance_started_at
+            ),
+        },
     ).mappings().one_or_none()
     if row is None:
         return None

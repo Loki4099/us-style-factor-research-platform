@@ -8,15 +8,15 @@
   "active_instance_started_at": "2026-08-27T10:00:00Z",
   "database_baseline_identity": "alembic-20260828-176-input-overlay-count",
   "runtime_catalog": {
-    "catalog_version": "0.22.21",
-    "manifest_path": "v0.23/catalogs/current/releases/catalog_release.current-v0.23.0.json",
-    "manifest_sha256": "4ee7b3ab031537b5d499b8a69e14279a15ea39467aad1fc179a26212f3a39aa2"
+    "catalog_version": "0.22.25",
+    "manifest_path": "v0.23/catalogs/current/releases/catalog_release.current-v0.23.1.json",
+    "manifest_sha256": "bed84cbf03199d4fc68ed52975590233393ce4c33a21f2fe8c9ce8ad9da071ef"
   },
   "factor_library": {
     "catalog_version": "0.23.0",
     "manifest_path": "v0.23/catalogs/factor_library_manifest.v0.23.0.json",
-    "manifest_sha256": "c2927b9268d6bc53198754ce42eb287bf52b8d2d749d491563b9df61b99818e6",
-    "active_definition_count": 215
+    "manifest_sha256": "65fbd0422cb233f502b89735b3fa406615b75a69db45e1f5a5b36ff7095280f0",
+    "active_definition_count": 216
   },
   "research_policy": {
     "warmup_start": "2004-12-31",

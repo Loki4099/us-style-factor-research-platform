@@ -302,6 +302,7 @@ def _identity(connection: Connection, spec: EvaluationCohortSpec) -> RowMapping:
                       FROM catalog.v022_universe_change_batch batch
                      WHERE batch.universe_membership_ledger_id=
                            ledger.universe_membership_ledger_id
+                       AND batch.effective_session<=:evaluation_end
                        AND batch.evidence_status<>'confirmed') AS
                      unresolved_membership_count,
                    dataset.artifact_id AS dataset_artifact_id,
@@ -340,7 +341,24 @@ def _identity(connection: Connection, spec: EvaluationCohortSpec) -> RowMapping:
               JOIN data.dataset_publication benchmark
                 ON benchmark.dataset_publication_id=:benchmark_dataset
                AND benchmark.value_kind='daily_bar'
-               AND benchmark.calendar_version_id=:calendar
+               AND NOT EXISTS (
+                 (SELECT session_date FROM catalog.calendar_session
+                   WHERE calendar_version_id=:calendar
+                     AND session_date BETWEEN :warmup AND :evaluation_end)
+                 EXCEPT
+                 (SELECT session_date FROM catalog.calendar_session
+                   WHERE calendar_version_id=benchmark.calendar_version_id
+                     AND session_date BETWEEN :warmup AND :evaluation_end)
+               )
+               AND NOT EXISTS (
+                 (SELECT session_date FROM catalog.calendar_session
+                   WHERE calendar_version_id=benchmark.calendar_version_id
+                     AND session_date BETWEEN :warmup AND :evaluation_end)
+                 EXCEPT
+                 (SELECT session_date FROM catalog.calendar_session
+                   WHERE calendar_version_id=:calendar
+                     AND session_date BETWEEN :warmup AND :evaluation_end)
+               )
               JOIN lineage.artifact benchmark_artifact
                 ON benchmark_artifact.artifact_id=benchmark.artifact_id
               JOIN catalog.asset benchmark_asset
@@ -535,10 +553,19 @@ def _bars(
     rows = connection.execute(
         text(
             """
-            SELECT security.security_id,bar.session_date
+            WITH dataset_source AS (
+                SELECT CAST(:dataset AS uuid) AS dataset_publication_id
+                UNION
+                SELECT binding.base_dataset_publication_id
+                  FROM data.v023_dataset_overlay_binding binding
+                 WHERE binding.overlay_dataset_publication_id=:dataset
+            )
+            SELECT DISTINCT security.security_id,bar.session_date
               FROM catalog.security security
               JOIN data.daily_bar bar ON bar.asset_id=security.legacy_asset_id
-             WHERE bar.dataset_publication_id=:dataset
+              JOIN dataset_source source
+                ON source.dataset_publication_id=bar.dataset_publication_id
+             WHERE 1=1
                AND security.security_id IN :security_ids
                AND bar.volume_raw>0
                AND LEAST(
@@ -565,6 +592,13 @@ def _unavailable(document: object) -> frozenset[uuid.UUID]:
         # v0.23 logical-revision Quality uses the common finding vocabulary;
         # legacy reports called the same projection ``issues``.
         issues = document["findings"]
+    if (
+        issues is None
+        and document.get("contract_version") == "v0.23.stock_current_quality.v1"
+    ):
+        # Per-Security provider failures are frozen in the exact Dataset Gate's
+        # uniform exclusions and applied by the Cohort Runtime Contract.
+        issues = []
     if not isinstance(issues, list):
         raise ValueError("Security market quality report issues are missing")
     result: set[uuid.UUID] = set()

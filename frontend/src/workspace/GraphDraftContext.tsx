@@ -17,7 +17,6 @@ import {
   type GraphDraftDerivedViewResponse,
   type GraphDraftSnapshotResponse,
   type GraphSuiteLaunchBatchResponse,
-  type GraphSuiteSubmitResponse,
 } from "../api/client";
 import { CURRENT_RUNTIME_STATUS_QUERY_KEY } from "../runtime/useCurrentRuntimeStatus";
 
@@ -27,7 +26,7 @@ const REVISION_CHANNEL = "style-rotation-current-graph-revisions";
 export const DEFAULT_WORKSPACE_EPOCH = "v0.23-current-runtime-1";
 
 export type GraphDerivedView = GraphDraftDerivedViewResponse;
-type StageNo = 0 | 1 | 2 | 3;
+export type PositionDefenseKey = "NONE" | "STOP_ATR2" | "TAKE_ATR3" | "BOTH_ATR2_ATR3";
 
 interface StoredIdentity {
   workspaceEpoch: string;
@@ -40,7 +39,6 @@ interface GraphDraftContextValue {
   derived: GraphDerivedView | undefined;
   pendingImpact: GraphChangePreviewResponse | null;
   lastCompile: GraphDraftCompileResponse | null;
-  lastSuite: GraphSuiteSubmitResponse | null;
   lastLaunchBatch: GraphSuiteLaunchBatchResponse | null;
   loading: boolean;
   busy: boolean;
@@ -49,12 +47,6 @@ interface GraphDraftContextValue {
   queuePaused: boolean;
   locked: boolean;
   error: string | null;
-  toggleFeature: (featureKey: string, stageNo: StageNo, selected: boolean) => Promise<void>;
-  selectFeatureBatch: (
-    occurrences: Array<{ featureKey: string; stageNo: StageNo }>,
-  ) => Promise<void>;
-  selectAllStage: (stageNo: StageNo) => Promise<void>;
-  clearStage: (stageNo: StageNo) => Promise<void>;
   toggleAggregation: (familyKey: string, selected: boolean) => Promise<void>;
   setAggregationPresets: (familyKey: string, presetKeys: string[]) => Promise<void>;
   setAggregationTargets: (familyKey: string, targetKeys: string[]) => Promise<void>;
@@ -62,9 +54,8 @@ interface GraphDraftContextValue {
   setStrategyPresets: (strategyKey: string, presetKeys: string[]) => Promise<void>;
   selectAllStrategies: () => Promise<void>;
   clearStrategies: () => Promise<void>;
-  toggleDefense: (defenseKey: string, selected: boolean) => Promise<void>;
-  selectAllDefenses: () => Promise<void>;
-  clearDefenses: () => Promise<void>;
+  setPortfolioDefense: (defenseKey: string | null) => Promise<void>;
+  setPositionDefense: (policy: PositionDefenseKey | null) => Promise<void>;
   setFrequency: (frequency: "weekly" | "monthly") => Promise<void>;
   setAssetSelection: (securityIds: string[]) => Promise<boolean>;
   setFactorSelection: (input: {
@@ -72,6 +63,8 @@ interface GraphDraftContextValue {
     packKeys: string[];
     explicitDefinitionIds: string[];
     broadcastContext: boolean;
+    interactionPairs: Array<[string, string]>;
+    interactionSourceMode: "append" | "interaction_only";
   }) => Promise<boolean>;
   clearFactorSelection: () => Promise<boolean>;
   setSignalViews: (signalViews: Array<{
@@ -79,12 +72,10 @@ interface GraphDraftContextValue {
     transforms: Array<Record<string, unknown>>;
   }>) => Promise<boolean>;
   clearSignalViews: () => Promise<boolean>;
-  cloneRevision: () => Promise<void>;
   previewCatalogRebase: () => Promise<void>;
   confirmImpact: () => Promise<void>;
   cancelImpact: () => void;
   compile: () => Promise<GraphDraftCompileResponse | undefined>;
-  submitSuite: () => Promise<GraphSuiteSubmitResponse | undefined>;
   submitLaunchBatch: (
     frequencies: Array<"weekly" | "monthly">,
   ) => Promise<GraphSuiteLaunchBatchResponse | undefined>;
@@ -127,7 +118,6 @@ export function GraphDraftProvider({
       return null;
     }
   });
-  const [lastSuite, setLastSuite] = useState<GraphSuiteSubmitResponse | null>(null);
   const [lastLaunchBatch, setLastLaunchBatch] =
     useState<GraphSuiteLaunchBatchResponse | null>(null);
   const [pendingCommandCount, setPendingCommandCount] = useState(0);
@@ -162,7 +152,6 @@ export function GraphDraftProvider({
       if (!currentCompile) window.sessionStorage.removeItem(COMPILE_STORAGE_KEY);
       return currentCompile;
     });
-    setLastSuite(null);
     setLastLaunchBatch(null);
     revisionChannel.current?.postMessage({
       sourceId: sourceId.current,
@@ -276,20 +265,6 @@ export function GraphDraftProvider({
             pausedQueue.current = true;
             setQueuePaused(true);
             setError(caught.message);
-          } else if (
-            caught instanceof ApiClientError
-            && caught.code === "cascade_confirmation_required"
-            && command.eventType === "deselect_feature_occurrence"
-          ) {
-            const featureKey = String(command.event.feature_key);
-            const stageNo = Number(command.event.stage_no) as StageNo;
-            setPendingImpact(await api.previewGraphDraftChange(snapshot.graph_draft_id, {
-              expectedRevision: snapshot.revision,
-              featureKey,
-              stageNo,
-            }));
-            pausedQueue.current = true;
-            setQueuePaused(true);
           } else {
             setError(caught instanceof Error ? caught.message : String(caught));
           }
@@ -400,7 +375,6 @@ export function GraphDraftProvider({
     derived: query.data?.derived_view,
     pendingImpact,
     lastCompile,
-    lastSuite,
     lastLaunchBatch,
     loading: query.isLoading,
     busy,
@@ -409,29 +383,6 @@ export function GraphDraftProvider({
     queuePaused,
     locked: query.data?.status !== "draft",
     error: error ?? (query.error instanceof Error ? query.error.message : null),
-    toggleFeature: (featureKey, stageNo, selected) => enqueueEvent(
-      selected ? "deselect_feature_occurrence" : "select_feature_occurrence",
-      { feature_key: featureKey, stage_no: stageNo },
-      [`${featureKey}@${stageNo}`],
-    ),
-    selectFeatureBatch: (occurrences) => enqueueEvent(
-      "batch_select_feature_occurrences",
-      {
-        occurrences: occurrences.map((item) => ({
-          feature_key: item.featureKey,
-          stage_no: item.stageNo,
-        })),
-      },
-      occurrences.map((item) => `${item.featureKey}@${item.stageNo}`),
-    ),
-    selectAllStage: (stageNo) => enqueueEvent(
-      "select_all_legal_feature_occurrences",
-      { stage_no: stageNo },
-    ),
-    clearStage: (stageNo) => enqueueEvent(
-      "clear_stage_feature_occurrences",
-      { stage_no: stageNo },
-    ),
     toggleAggregation: (familyKey, selected) => enqueueEvent(
         selected ? "deselect_aggregation_family" : "select_aggregation_family",
         { family_key: familyKey },
@@ -458,13 +409,28 @@ export function GraphDraftProvider({
       {},
     ),
     clearStrategies: () => enqueueEvent("clear_strategy_presets", {}),
-    toggleDefense: (defenseKey, selected) => enqueueEvent(
-      selected ? "deselect_defense" : "select_defense",
-      { defense_key: defenseKey },
-      [`defense:${defenseKey}`],
+    setPortfolioDefense: (defenseKey) => enqueueEvent(
+      "set_defense_configuration",
+      {
+        defense_configuration: {
+          portfolio_defense_key: defenseKey,
+          position_defense_key:
+            current()?.intent.defense_configuration.position_defense_key ?? null,
+        },
+      },
+      ["defense-configuration"],
     ),
-    selectAllDefenses: () => enqueueEvent("select_all_compatible_defenses", {}),
-    clearDefenses: () => enqueueEvent("clear_defenses", {}),
+    setPositionDefense: (policy) => enqueueEvent(
+      "set_defense_configuration",
+      {
+        defense_configuration: {
+          portfolio_defense_key:
+            current()?.intent.defense_configuration.portfolio_defense_key ?? null,
+          position_defense_key: policy,
+        },
+      },
+      ["defense-configuration"],
+    ),
     setFrequency: async (frequency) => {
       const snapshot = current();
       if (!snapshot || snapshot.intent.frequency === frequency) return;
@@ -492,6 +458,8 @@ export function GraphDraftProvider({
           pack_keys: input.packKeys,
           explicit_definition_ids: input.explicitDefinitionIds,
           broadcast_context: input.broadcastContext,
+          interaction_pairs: input.interactionPairs,
+          interaction_source_mode: input.interactionSourceMode,
         });
         saved = true;
       });
@@ -532,23 +500,6 @@ export function GraphDraftProvider({
       });
       return saved;
     },
-    cloneRevision: () => runExclusive(async () => {
-      const snapshot = current();
-      if (!snapshot) return;
-      const clone = await api.cloneGraphDraftRevision(snapshot.graph_draft_id, {
-        sourceRevision: snapshot.revision,
-        draftKey: `browser_clone_${crypto.randomUUID()}`,
-        name: `${snapshot.name} / revision ${snapshot.revision} clone`,
-      });
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify({
-        workspaceEpoch,
-        graphDraftId: clone.graph_draft_id,
-        createIdempotencyKey: crypto.randomUUID(),
-      }));
-      storeSnapshot(clone);
-      setPendingImpact(null);
-      setLastCompile(null);
-    }),
     previewCatalogRebase: () => runExclusive(async () => {
       const snapshot = current();
       if (!snapshot) return;
@@ -605,47 +556,6 @@ export function GraphDraftProvider({
         exclusiveChange.current = false;
       }
     },
-    submitSuite: async () => {
-      const snapshot = current();
-      const compiled = lastCompile;
-      if (
-        !snapshot
-        || !compiled
-        || compiled.graph_draft_id !== snapshot.graph_draft_id
-        || compiled.graph_draft_revision !== snapshot.revision
-      ) {
-        setError("Compile the current Graph Draft before creating an experiment");
-        return undefined;
-      }
-      if (exclusiveChange.current || processingQueue.current || commandQueue.current.length) {
-        setError("Wait for pending Workspace commands before creating an experiment");
-        return undefined;
-      }
-      exclusiveChange.current = true;
-      setBusy(true);
-      setError(null);
-      try {
-        const storageKey = `current-suite-command:${compiled.compiled_research_graph_id}`;
-        const idempotencyKey = window.sessionStorage.getItem(storageKey) ?? crypto.randomUUID();
-        window.sessionStorage.setItem(storageKey, idempotencyKey);
-        const submitted = await api.submitGraphSuite(
-          compiled.compiled_research_graph_id,
-          idempotencyKey,
-          snapshot.graph_draft_id,
-          snapshot.revision,
-        );
-        setLastSuite(submitted);
-        await reloadAfterConflict();
-        return submitted;
-      } catch (caught) {
-        invalidateReleaseAdmission(caught);
-        setError(caught instanceof Error ? caught.message : String(caught));
-        return undefined;
-      } finally {
-        setBusy(false);
-        exclusiveChange.current = false;
-      }
-    },
     submitLaunchBatch: async (frequencies) => {
       const snapshot = current();
       const compiled = lastCompile;
@@ -682,6 +592,7 @@ export function GraphDraftProvider({
           graphDraftRevision: snapshot.revision,
           frequencies,
         });
+        window.sessionStorage.removeItem(storageKey);
         setLastLaunchBatch(submitted);
         await reloadAfterConflict();
         return submitted;
@@ -707,7 +618,6 @@ export function GraphDraftProvider({
         storeSnapshot(next);
         setPendingImpact(null);
         setLastCompile(null);
-        setLastSuite(null);
         setLastLaunchBatch(null);
         await queryClient.invalidateQueries({ queryKey: ["current"] });
         reset = true;
@@ -717,7 +627,7 @@ export function GraphDraftProvider({
     reload: () => run(queuePaused ? resumeQueue : reloadAfterConflict),
   // Functions intentionally close over the current query-cache helpers.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [query.data, query.error, query.isLoading, pendingImpact, lastCompile, lastSuite, lastLaunchBatch, busy, error, pendingCommandCount, pendingOccurrences, queuePaused]);
+  }), [query.data, query.error, query.isLoading, pendingImpact, lastCompile, lastLaunchBatch, busy, error, pendingCommandCount, pendingOccurrences, queuePaused]);
 
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
@@ -728,45 +638,42 @@ export function useGraphDraft() {
   return value;
 }
 
-export function currentGraphDraftId(workspaceEpoch: string): string | null {
-  return readIdentity(workspaceEpoch).graphDraftId ?? null;
-}
-
 async function restoreOrCreate(workspaceEpoch: string): Promise<GraphDraftSnapshotResponse> {
-  const stored = readIdentity(workspaceEpoch);
-  if (stored.graphDraftId) {
-    try {
-      return await api.graphDraft(stored.graphDraftId);
-    } catch (caught) {
-      if (!(caught instanceof ApiClientError) || caught.status !== 404) throw caught;
-      clearDisposableResearchStorage();
-    }
+  // Local storage may cache only disposable UI state; it never selects the server Draft.
+  readIdentity(workspaceEpoch);
+  const draftKey = currentGraphDraftKey(workspaceEpoch);
+  try {
+    const snapshot = await api.graphDraftByKey(draftKey);
+    writeIdentity(snapshot.graph_draft_id, crypto.randomUUID(), workspaceEpoch);
+    return snapshot;
+  } catch (caught) {
+    if (!(caught instanceof ApiClientError) || caught.status !== 404) throw caught;
   }
-  return createFreshDraft(workspaceEpoch);
+  return createFreshDraft(workspaceEpoch, draftKey);
 }
 
-async function createFreshDraft(workspaceEpoch: string): Promise<GraphDraftSnapshotResponse> {
-  let lastError: unknown;
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    const createIdempotencyKey = crypto.randomUUID();
-    const draftKey = `browser_${safeEpoch(workspaceEpoch)}_${crypto.randomUUID()}`;
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify({
-      workspaceEpoch,
-      createIdempotencyKey,
-    } satisfies StoredIdentity));
-    try {
-      const snapshot = await api.createGraphDraft({
-        idempotencyKey: createIdempotencyKey,
-        draftKey,
-      });
-      writeIdentity(snapshot.graph_draft_id, createIdempotencyKey, workspaceEpoch);
-      return snapshot;
-    } catch (caught) {
-      lastError = caught;
-      if (!(caught instanceof ApiClientError) || caught.status !== 409) throw caught;
-    }
+async function createFreshDraft(
+  workspaceEpoch: string,
+  draftKey = currentGraphDraftKey(workspaceEpoch),
+): Promise<GraphDraftSnapshotResponse> {
+  const createIdempotencyKey = crypto.randomUUID();
+  try {
+    const snapshot = await api.createGraphDraft({
+      idempotencyKey: createIdempotencyKey,
+      draftKey,
+    });
+    writeIdentity(snapshot.graph_draft_id, createIdempotencyKey, workspaceEpoch);
+    return snapshot;
+  } catch (caught) {
+    if (!(caught instanceof ApiClientError) || caught.status !== 409) throw caught;
+    const snapshot = await api.graphDraftByKey(draftKey);
+    writeIdentity(snapshot.graph_draft_id, createIdempotencyKey, workspaceEpoch);
+    return snapshot;
   }
-  throw lastError;
+}
+
+export function currentGraphDraftKey(workspaceEpoch: string): string {
+  return `browser_${safeEpoch(workspaceEpoch)}_current`;
 }
 
 function writeIdentity(

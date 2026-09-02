@@ -211,7 +211,10 @@ class _GraphSuites:
             ],
         }
 
-    def list_suites(self, *, limit: int, offset: int) -> dict[str, Any]:
+    def list_suites(
+        self, *, draft_key: str, limit: int, offset: int
+    ) -> dict[str, Any]:
+        assert draft_key == "browser_v0_23-current-runtime-1_current"
         assert limit == 25
         assert offset == 0
         return {
@@ -326,57 +329,6 @@ def _selection() -> dict[str, object]:
     }
 
 
-def _save_request() -> dict[str, object]:
-    return {
-        "idempotency_key": str(uuid.uuid4()),
-        "researcher_id": "local",
-        "draft_key": "default",
-        "name": "Frozen v0.21 draft",
-        "expected_revision": None,
-        "selection": _selection(),
-    }
-
-
-def test_api_guard_blocks_new_write_but_preserves_exact_idempotency_replay() -> None:
-    admission = _Admission("default")
-    commands = _Commands(replay=False)
-    client = TestClient(
-        create_app(
-            _Reader(),
-            commands=commands,  # type: ignore[arg-type]
-            mutation_admission=admission,  # type: ignore[arg-type]
-        )
-    )
-    blocked = client.put(
-        "/api/v2/workspace/drafts/local/default", json=_save_request()
-    )
-    assert blocked.status_code == 409
-    assert blocked.json()["code"] == "mutation_admission_blocked"
-    assert blocked.json()["details"] == {
-        "scope": "v021_research",
-            "runtime_mode": "default",
-        "reason_code": "v021_research_creation_retired",
-    }
-    assert commands.save_calls == 0
-
-    replay_admission = _Admission("default")
-    replay_commands = _Commands(replay=True)
-    replay_client = TestClient(
-        create_app(
-            _Reader(),
-            commands=replay_commands,  # type: ignore[arg-type]
-            mutation_admission=replay_admission,  # type: ignore[arg-type]
-        )
-    )
-    replay = replay_client.put(
-        "/api/v2/workspace/drafts/local/default", json=_save_request()
-    )
-    assert replay.status_code == 200
-    assert replay.json()["revision"] == 1
-    assert replay_admission.calls == []
-    assert replay_commands.save_calls == 0
-
-
 def test_graph_suite_results_not_ready_is_a_structured_conflict() -> None:
     suites = _PendingGraphSuites(replay=False)
     client = TestClient(create_app(_Reader(), graph_suites=suites))  # type: ignore[arg-type]
@@ -429,7 +381,7 @@ def test_asset_selection_rejection_is_a_structured_unprocessable_response() -> N
     }
 
 
-def test_graph_suite_uses_v022_admission_and_replays_before_current_release_gate() -> None:
+def test_standalone_graph_suite_submission_is_retired_but_reads_remain_available() -> None:
     admission = _Admission("explicit_eligible")
     suites = _GraphSuites(replay=False)
     drafts = _GraphDrafts(replay=False)
@@ -453,11 +405,10 @@ def test_graph_suite_uses_v022_admission_and_replays_before_current_release_gate
         "suite_mode": "exploratory",
     }
     submitted = client.post("/api/v2/workspace/graph-suites", json=request)
-    assert submitted.status_code == 200
-    assert submitted.json()["compiled_research_graph_id"] == str(suites.graph_id)
-    assert admission.calls == ["current_research"]
-    assert suites.submit_calls == 1
-    assert drafts.lock_calls == 1
+    assert submitted.status_code == 405
+    assert admission.calls == []
+    assert suites.submit_calls == 0
+    assert drafts.lock_calls == 0
     status = client.get(f"/api/v2/workspace/graph-suites/{suites.suite_id}")
     assert status.status_code == 200
     assert status.json()["research_suite_id"] == str(suites.suite_id)
@@ -482,7 +433,14 @@ def test_graph_suite_uses_v022_admission_and_replays_before_current_release_gate
         f"{uuid.uuid4()}/download.json"
     )
     assert missing_export.status_code == 404
-    history = client.get("/api/v2/workspace/graph-suites?limit=25&offset=0")
+    history = client.get(
+        "/api/v2/workspace/graph-suites",
+        params={
+            "draft_key": "browser_v0_23-current-runtime-1_current",
+            "limit": 25,
+            "offset": 0,
+        },
+    )
     assert history.status_code == 200
     assert history.json()["total_count"] == 1
     assert history.json()["items"][0]["research_suite_id"] == str(suites.suite_id)
@@ -507,11 +465,10 @@ def test_graph_suite_uses_v022_admission_and_replays_before_current_release_gate
         )
     )
     replayed = replay_client.post("/api/v2/workspace/graph-suites", json=replay_request)
-    assert replayed.status_code == 200
-    assert replayed.json()["reused"] is True
+    assert replayed.status_code == 405
     assert maintenance.calls == []
     assert replay_suites.submit_calls == 0
-    assert replay_drafts.lock_calls == 1
+    assert replay_drafts.lock_calls == 0
 
 
 def test_graph_compile_exact_replay_precedes_maintenance_admission() -> None:
@@ -613,11 +570,11 @@ def test_failed_suite_submission_does_not_lock_the_current_research() -> None:
         },
     )
 
-    assert response.status_code == 500
+    assert response.status_code == 405
     assert drafts.lock_calls == 0
 
 
-def test_graph_suite_runtime_is_fail_closed_and_never_falls_back_to_v021() -> None:
+def test_standalone_graph_suite_submission_has_no_runtime_fallback() -> None:
     admission = _Admission("explicit_eligible")
     client = TestClient(
         create_app(_Reader(), mutation_admission=admission)  # type: ignore[arg-type]
@@ -633,8 +590,7 @@ def test_graph_suite_runtime_is_fail_closed_and_never_falls_back_to_v021() -> No
             "suite_mode": "exploratory",
         },
     )
-    assert response.status_code == 503
-    assert "runtime is not enabled" in response.json()["message"]
+    assert response.status_code == 405
     assert admission.calls == []
     status = client.get(f"/api/v2/workspace/graph-suites/{uuid.uuid4()}")
     assert status.status_code == 503
@@ -651,12 +607,10 @@ def test_maintenance_blocks_persistent_graph_preview_but_allows_pure_preview() -
         )
     )
     blocked = client.post(
-        f"/api/v2/workspace/graph-drafts/{uuid.uuid4()}/change-previews",
+        f"/api/v2/workspace/graph-drafts/{uuid.uuid4()}/rebase-previews",
         json={
             "expected_revision": 1,
             "actor_key": "local",
-            "feature_key": "return_continuation__w120",
-            "stage_no": 3,
         },
     )
     assert blocked.status_code == 423

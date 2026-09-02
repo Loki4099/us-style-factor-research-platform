@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import inspect
 import uuid
 from pathlib import Path
 from typing import Any, cast
@@ -55,12 +56,14 @@ class _RerunEngine:
 class _RerunDrafts:
     def __init__(self, graph_draft_id: uuid.UUID) -> None:
         self.graph_draft_id = graph_draft_id
-        self.restart_request: dict[str, object] | None = None
+        self.clone_request: dict[str, object] | None = None
 
-    def reset_current_research(self, graph_draft_id: uuid.UUID, **request: object) -> Any:
-        self.restart_request = {"graph_draft_id": graph_draft_id, **request}
-        snapshot = type("Snapshot", (), {"graph_draft_id": graph_draft_id, "revision": 9})()
-        return type("Reset", (), {"snapshot": snapshot})()
+    def clone_revision(self, graph_draft_id: uuid.UUID, **request: object) -> Any:
+        self.clone_request = {"graph_draft_id": graph_draft_id, **request}
+        self.graph_draft_id = uuid.UUID("44444444-4444-4444-8444-444444444444")
+        return type(
+            "Snapshot", (), {"graph_draft_id": self.graph_draft_id, "revision": 1}
+        )()
 
     def compile(self, graph_draft_id: uuid.UUID, **_request: object) -> Any:
         assert graph_draft_id == self.graph_draft_id
@@ -71,7 +74,7 @@ class _RerunDrafts:
         )()
 
 
-def test_terminal_batch_rerun_replaces_old_round_and_uses_a_fresh_batch(
+def test_terminal_batch_rerun_clones_exact_revision_without_resetting_round(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     source_draft_id = uuid.UUID("22222222-2222-4222-8222-222222222222")
@@ -112,12 +115,12 @@ def test_terminal_batch_rerun_replaces_old_round_and_uses_a_fresh_batch(
     )
 
     assert result == {"status": "submitted"}
-    assert drafts.restart_request is not None
-    assert drafts.restart_request["expected_revision"] == 8
-    assert drafts.restart_request["preserve_configuration"] is True
+    assert drafts.clone_request is not None
+    assert drafts.clone_request["source_revision"] == 8
     assert len(submitted) == 1
     request = cast(SuiteLaunchBatchRequest, submitted[0])
-    assert request.source_graph_draft_revision == 9
+    assert request.source_graph_draft_id == drafts.graph_draft_id
+    assert request.source_graph_draft_revision == 1
     assert request.frequencies == ("weekly", "monthly")
 
 
@@ -126,6 +129,13 @@ def test_launch_batch_normalizes_frequency_order_and_rejects_empty() -> None:
     assert _normalize_frequencies(("weekly", "weekly")) == ("weekly",)
     with pytest.raises(ValueError):
         _normalize_frequencies(())
+
+
+def test_current_batch_history_is_scoped_to_the_active_exact_round() -> None:
+    source = inspect.getsource(SuiteLaunchBatchService.list_current)
+
+    assert "research_round.status='active'" in source
+    assert "root_draft.draft_key=:draft_key" in source
 
 
 def test_launch_batch_status_preserves_partial_and_terminal_states() -> None:

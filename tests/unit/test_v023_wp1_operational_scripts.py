@@ -53,3 +53,25 @@ def test_current_runner_and_stopper_do_not_depend_on_legacy_release_overrides() 
     assert "v0.22" not in stopper
     assert '$suiteWorkerKey = "current-suite-worker-local"' in runner
     assert "|suite=" not in runner
+
+
+def test_postgres_shared_memory_contract_is_explicit_and_precedes_migrations() -> None:
+    compose = (PROJECT_ROOT / "compose.yaml").read_text(encoding="utf-8")
+    green = (PROJECT_ROOT / "compose.green.yaml").read_text(encoding="utf-8")
+    launcher = (PROJECT_ROOT / "scripts/start-services.ps1").read_text(
+        encoding="utf-8"
+    )
+    preflight = (
+        PROJECT_ROOT / "scripts/assert-postgres-container-contract.ps1"
+    ).read_text(encoding="utf-8")
+
+    assert compose.count('shm_size: "1gb"') == 2
+    assert green.count('shm_size: "1gb"') == 1
+    assert launcher.index("assert-postgres-container-contract.ps1") < launcher.index(
+        "-m alembic upgrade head"
+    )
+    assert "1073741824" in preflight
+    assert "HostConfig.ShmSize" in preflight
+    assert "--force-recreate --wait" in preflight
+    assert "down -v" not in preflight
+    assert "docker volume rm" not in preflight

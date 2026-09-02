@@ -9,16 +9,18 @@ import uuid
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 import pandas as pd
 from sqlalchemy import Engine, text
 
 from style_rotation.core.canonical import sha256_hexdigest
+from style_rotation.data.consumer.resolver import DatasetConsumerResolver
 from style_rotation.factor.context_input_adapter import ContextMarketBinding, ContextRateBinding
 from style_rotation.factor.feature_packs import CompiledFeaturePackSelection
 from style_rotation.factor.library_catalog import build_factor_library_manifest
 from style_rotation.factor.materialization import (
+    ContextDatasetActivation,
     ContextMaterializationBindings,
     FactorMaterializationRequest,
     FactorMaterializationResult,
@@ -43,6 +45,9 @@ class GraphFactorMaterialization:
     context_artifact_id: uuid.UUID | None
     signal_result: SignalViewMaterializationResult | None
     signal_artifact_id: uuid.UUID | None
+    factor_binding_id: uuid.UUID | None = None
+    signal_binding_id: uuid.UUID | None = None
+    context_source_fingerprint: str | None = None
 
 
 def materialize_graph_factor_selection(
@@ -99,10 +104,29 @@ def materialize_graph_factor_selection(
     result = asset_result
     if context_ids:
         if evaluation_cohort_version_id is None:
-            raise ValueError(
-                "v023_context_evaluation_cohort_required: Context materialization "
-                "requires the Suite Evaluation Cohort"
-            )
+            if product_input_snapshot_id is None:
+                raise ValueError(
+                    "v023_context_evaluation_cohort_required: Context materialization "
+                    "requires the Suite Evaluation Cohort"
+                )
+            with engine.connect() as connection:
+                evaluation_cohort_version_id = connection.scalar(
+                    text(
+                        "SELECT evidence.evaluation_cohort_version_id "
+                        "FROM product.v022_product_input_snapshot snapshot "
+                        "JOIN product.v022_product_enrollment enrollment ON "
+                        "enrollment.product_enrollment_id=snapshot.product_enrollment_id "
+                        "JOIN product.v022_execution_version execution ON "
+                        "execution.execution_version_id=enrollment.execution_version_id "
+                        "JOIN experiment.v022_result_evidence_snapshot evidence ON "
+                        "evidence.result_evidence_snapshot_id="
+                        "execution.promotion_result_evidence_snapshot_id "
+                        "WHERE snapshot.product_input_snapshot_id=:snapshot"
+                    ),
+                    {"snapshot": product_input_snapshot_id},
+                )
+            if evaluation_cohort_version_id is None:
+                raise ValueError("v023_product_context_cohort_missing")
         bindings = resolve_context_bindings(
             engine,
             dataset_publication_id=dataset_publication_id,
@@ -110,6 +134,7 @@ def materialize_graph_factor_selection(
             definition_ids=context_ids,
             evaluation_start=evaluation_start,
             evaluation_end=evaluation_end,
+            consumer_purpose=("product" if product_input_snapshot_id is not None else "research"),
         )
         context_result = service.materialize(
             FactorMaterializationRequest(
@@ -127,14 +152,14 @@ def materialize_graph_factor_selection(
         )
         context_artifact_id = context_publication.artifact_id
         result = _combine_axis_materializations(
-            cache_root=cache_root.parent / "v023_factor_panel_composite",
+            cache_root=cache_root,
             selection=selection,
             asset_result=asset_result,
             context_result=context_result,
             asset_ids=asset_ids,
         )
     publication = publish_factor_materialization_manifest(engine, result.manifest_path)
-    _bind_graph_factor_materialization(
+    factor_binding_id = _bind_graph_factor_materialization(
         engine,
         compiled_research_graph_id=compiled_research_graph_id,
         factor_materialization_artifact_id=publication.artifact_id,
@@ -142,6 +167,7 @@ def materialize_graph_factor_selection(
     )
     signal_result: SignalViewMaterializationResult | None = None
     signal_artifact_id: uuid.UUID | None = None
+    signal_binding_id: uuid.UUID | None = None
     if signal_views:
         signal_result = SignalViewMaterializationService(
             cache_root=cache_root.parent / "v023_signal_view_materialization"
@@ -159,6 +185,11 @@ def materialize_graph_factor_selection(
             factor_materialization_artifact_id=publication.artifact_id,
             result=signal_result,
         )
+        signal_binding_id = uuid.uuid5(
+            uuid.NAMESPACE_URL,
+            "bird:v0.23:graph-signal-materialization:"
+            f"{compiled_research_graph_id}:{signal_result.cache_key}",
+        )
     return GraphFactorMaterialization(
         compiled_research_graph_id=compiled_research_graph_id,
         selection_fingerprint=selection.selection_fingerprint,
@@ -168,6 +199,11 @@ def materialize_graph_factor_selection(
         context_artifact_id=context_artifact_id,
         signal_result=signal_result,
         signal_artifact_id=signal_artifact_id,
+        factor_binding_id=factor_binding_id,
+        signal_binding_id=signal_binding_id,
+        context_source_fingerprint=(
+            sha256_hexdigest(_context_source_document(bindings)) if context_ids else None
+        ),
     )
 
 
@@ -179,6 +215,7 @@ def resolve_context_bindings(
     definition_ids: tuple[str, ...],
     evaluation_start: date,
     evaluation_end: date,
+    consumer_purpose: Literal["research", "product"] = "research",
 ) -> ContextMaterializationBindings:
     definitions = {item.definition_id: item for item in build_factor_library_manifest().definitions}
     field_keys = {
@@ -193,6 +230,17 @@ def resolve_context_bindings(
         if not key.startswith("FRED.") and not key.startswith("eligible_universe.")
     )
     rate_keys = sorted(key for key in field_keys if key.startswith("FRED."))
+    market_activation = None
+    if market_keys:
+        market_activation = DatasetConsumerResolver(engine).resolve(
+            dataset_key="us_etf_daily_market_exact20",
+            purpose=consumer_purpose,
+        )
+        if (
+            market_activation.coverage_start > evaluation_start
+            or market_activation.coverage_end < evaluation_end
+        ):
+            raise ValueError("v023_context_market_activation_coverage_insufficient")
     with engine.connect() as connection:
         calendar_artifact_id = connection.execute(
             text(
@@ -231,43 +279,40 @@ def resolve_context_bindings(
                 if semantic_field == "volume_provider_split_normalized"
                 else semantic_field
             )
-            row = (
+            assert market_activation is not None
+            rows = tuple(
                 connection.execute(
                     text(
-                        f"SELECT bar.dataset_publication_id,bar.asset_id FROM data.daily_bar bar "
-                        "JOIN data.dataset_publication publication ON "
-                        "publication.dataset_publication_id=bar.dataset_publication_id "
-                        "JOIN lineage.artifact artifact ON "
-                        "artifact.artifact_id=publication.artifact_id "
+                        f"SELECT DISTINCT bar.dataset_publication_id,bar.asset_id "
+                        "FROM data.daily_bar bar "
                         "JOIN catalog.security security ON security.legacy_asset_id=bar.asset_id "
-                        "WHERE EXISTS (SELECT 1 FROM catalog.security_profile profile "
+                        "WHERE bar.dataset_publication_id=:context_dataset "
+                        "AND EXISTS (SELECT 1 FROM catalog.security_profile profile "
                         "WHERE profile.security_id=security.security_id AND "
                         "upper(profile.symbol) IN (:symbol,:caret_symbol)) "
                         f"AND bar.{source_field} IS NOT NULL "
                         "AND bar.session_date BETWEEN :start AND :end "
-                        "AND artifact.status='published' GROUP BY "
-                        "bar.dataset_publication_id,bar.asset_id "
-                        "ORDER BY (bar.dataset_publication_id=:preferred) DESC,"
-                        "count(*) DESC LIMIT 1"
+                        "ORDER BY bar.asset_id"
                     ),
                     {
+                        "context_dataset": market_activation.dataset_publication_id,
                         "symbol": symbol.upper(),
                         "caret_symbol": f"^{symbol.upper()}",
                         "start": evaluation_start,
                         "end": evaluation_end,
-                        "preferred": dataset_publication_id,
                     },
-                )
-                .mappings()
-                .one_or_none()
+                ).mappings()
             )
-            if row is None:
+            if not rows:
                 raise ValueError(f"v023_context_market_binding_missing:{input_key}")
+            asset_ids = {cast(uuid.UUID, item["asset_id"]) for item in rows}
+            if len(asset_ids) != 1:
+                raise ValueError(f"v023_context_market_binding_not_unique:{input_key}")
             market_bindings.append(
                 ContextMarketBinding(
                     input_key=input_key,
-                    dataset_publication_id=cast(uuid.UUID, row["dataset_publication_id"]),
-                    asset_id=cast(uuid.UUID, row["asset_id"]),
+                    dataset_publication_id=market_activation.dataset_publication_id,
+                    asset_id=next(iter(asset_ids)),
                     source_field=source_field,
                 )
             )
@@ -282,14 +327,17 @@ def resolve_context_bindings(
                         "publication.dataset_publication_id=observation.dataset_publication_id "
                         "JOIN lineage.artifact artifact ON "
                         "artifact.artifact_id=publication.artifact_id "
-                        "WHERE upper(observation.series_key)=:series AND "
+                        "WHERE publication.dataset_key=:dataset_key AND "
+                        "upper(observation.series_key)=:series AND "
                         "observation.observation_date BETWEEN :start AND :end "
                         "AND artifact.status='published' GROUP BY "
-                        "observation.dataset_publication_id "
-                        "ORDER BY count(*) DESC LIMIT 1"
+                        "observation.dataset_publication_id,publication.version_number "
+                        "ORDER BY publication.version_number DESC,"
+                        "observation.dataset_publication_id DESC LIMIT 1"
                     ),
                     {
                         "series": series_key.upper(),
+                        "dataset_key": f"{series_key.lower()}_canonical",
                         "start": evaluation_start,
                         "end": evaluation_end,
                     },
@@ -311,7 +359,60 @@ def resolve_context_bindings(
         evaluation_cohort_version_id=evaluation_cohort_version_id,
         market_bindings=tuple(market_bindings),
         rate_bindings=tuple(rate_bindings),
+        dataset_activations=(
+            (
+                ContextDatasetActivation(
+                    dataset_key=market_activation.dataset_key,
+                    purpose=market_activation.purpose,
+                    channel_key=market_activation.channel_key,
+                    activation_id=market_activation.activation_id,
+                    activation_artifact_id=market_activation.activation_artifact_id,
+                    dataset_publication_id=market_activation.dataset_publication_id,
+                    gate_assessment_id=market_activation.gate_assessment_id,
+                    gate_artifact_id=market_activation.gate_artifact_id,
+                ),
+            )
+            if market_activation is not None
+            else ()
+        ),
     )
+
+
+def _context_source_document(bindings: ContextMaterializationBindings) -> dict[str, object]:
+    return {
+        "calendar_artifact_id": str(bindings.calendar_artifact_id),
+        "evaluation_cohort_version_id": str(bindings.evaluation_cohort_version_id),
+        "dataset_activations": tuple(
+            {
+                "dataset_key": item.dataset_key,
+                "purpose": item.purpose,
+                "channel_key": item.channel_key,
+                "activation_id": str(item.activation_id),
+                "activation_artifact_id": str(item.activation_artifact_id),
+                "dataset_publication_id": str(item.dataset_publication_id),
+                "gate_assessment_id": str(item.gate_assessment_id),
+                "gate_artifact_id": str(item.gate_artifact_id),
+            }
+            for item in bindings.dataset_activations
+        ),
+        "market_bindings": tuple(
+            {
+                "input_key": item.input_key,
+                "dataset_publication_id": str(item.dataset_publication_id),
+                "asset_id": str(item.asset_id),
+                "source_field": item.source_field,
+            }
+            for item in bindings.market_bindings
+        ),
+        "rate_bindings": tuple(
+            {
+                "input_key": item.input_key,
+                "dataset_publication_id": str(item.dataset_publication_id),
+                "series_key": item.series_key,
+            }
+            for item in bindings.rate_bindings
+        ),
+    }
 
 
 def _combine_axis_materializations(
@@ -332,9 +433,14 @@ def _combine_axis_materializations(
         "dataset_publication_id": asset_manifest["dataset_publication_id"],
         "asset_ids": tuple(sorted(str(value) for value in asset_ids)),
         "asset_type": selection.asset_type,
-        "definition_ids": selection.ordered_definition_ids,
+        "definition_ids": (
+            selection.materialized_definition_ids or selection.ordered_definition_ids
+        ),
         "expression_fingerprints": tuple(
             definitions[key].expression_fingerprint for key in selection.ordered_definition_ids
+        )
+        + tuple(
+            item.interaction_fingerprint for item in selection.model_feature_schema.interactions
         ),
         "evaluation_start": asset_manifest["evaluation_start"],
         "evaluation_end": evaluation_end.isoformat(),
@@ -362,7 +468,14 @@ def _combine_axis_materializations(
     if context_frame.index.has_duplicates:
         raise ValueError("v023_context_materialization_duplicate_sessions")
     combined = asset_frame.join(context_frame, on="session_date", how="left")
-    combined = combined.loc[:, list(selection.ordered_definition_ids)]
+    for interaction in selection.model_feature_schema.interactions:
+        combined[interaction.output_key] = (
+            combined[interaction.asset_definition_id] * combined[interaction.context_definition_id]
+        )
+    materialized_definition_ids = (
+        selection.materialized_definition_ids or selection.ordered_definition_ids
+    )
+    combined = combined.loc[:, list(materialized_definition_ids)]
     if combined.empty:
         raise ValueError("v023_composite_factor_materialization_empty")
     cache_root.mkdir(parents=True, exist_ok=True)
@@ -392,7 +505,7 @@ def _combine_axis_materializations(
             "row_count": len(combined),
             "asset_count": len(set(combined.index.get_level_values("asset_id"))),
             "source_asset_count": len(asset_ids),
-            "definition_count": len(selection.ordered_definition_ids),
+            "definition_count": len(materialized_definition_ids),
             "partitions": partitions,
             "evaluation_stats": None,
         }
@@ -478,7 +591,7 @@ def _bind_graph_factor_materialization(
     compiled_research_graph_id: uuid.UUID,
     factor_materialization_artifact_id: uuid.UUID,
     result: FactorMaterializationResult,
-) -> None:
+) -> uuid.UUID:
     manifest = json.loads(result.manifest_path.read_text(encoding="utf-8"))
     requested_start = date.fromisoformat(str(manifest["evaluation_start"]))
     binding_id = uuid.uuid5(
@@ -532,6 +645,7 @@ def _bind_graph_factor_materialization(
         )
         if dict(bound) != expected:
             raise ValueError("Graph Factor materialization binding identity collision")
+    return binding_id
 
 
 def _load_graph_materialization_input(

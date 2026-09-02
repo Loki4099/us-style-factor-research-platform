@@ -13,6 +13,8 @@ from style_rotation.runtime.linear_trainable_aggregation import (
     OrdinaryLeastSquaresAdapter,
     RestoredFoldCheckpoint,
     RidgeRegressionAdapter,
+    StandardizedOrdinaryLeastSquaresAdapter,
+    StandardizedRidgeRegressionAdapter,
     run_strict_oof_predictions,
 )
 from style_rotation.runtime.trainable_aggregation import (
@@ -60,6 +62,92 @@ def test_ridge_shrinks_coefficients_without_penalizing_intercept() -> None:
     ridge_coefficient = float.fromhex(ridge.model_document["coefficients"][0])
     assert abs(ridge_coefficient) < abs(ols_coefficient)
     assert float.fromhex(ridge.model_document["intercept"]) == 10.0
+
+
+@pytest.mark.parametrize(
+    ("adapter", "hyperparameters"),
+    [
+        (StandardizedOrdinaryLeastSquaresAdapter(), {}),
+        (StandardizedRidgeRegressionAdapter(), {"alpha": Decimal("1")}),
+    ],
+)
+def test_standardized_v2_freezes_fold_local_scaler_and_constant_columns(
+    adapter: StandardizedOrdinaryLeastSquaresAdapter
+    | StandardizedRidgeRegressionAdapter,
+    hyperparameters: dict[str, object],
+) -> None:
+    schema = FeatureSchema(("x", "constant"), version_number=2)
+    training = tuple(
+        _row(index, Decimal(index), Decimal("7"), Decimal(2 * index + 1))
+        for index in range(1, 7)
+    )
+
+    model = adapter.fit(
+        training,
+        feature_schema=schema,
+        seed=0,
+        hyperparameters=hyperparameters,
+    )
+    scaler_before = (
+        model.model_document["scaler_mean"],
+        model.model_document["scaler_scale"],
+    )
+    extreme = (_row(20, Decimal("1000000"), Decimal("7"), Decimal("0")),)
+    prediction = adapter.predict(model, extreme)
+
+    assert model.adapter_version == "numpy_closed_form_standardized_v2"
+    assert model.model_document["preprocessing_key"] == "standard_score_train_fold_v1"
+    assert model.model_document["standardization_ddof"] == 0
+    assert model.model_document["scaler_constant"] == [False, True]
+    assert model.model_document["fit_diagnostics"]["constant_feature_ids"] == ["constant"]
+    assert scaler_before == (
+        model.model_document["scaler_mean"],
+        model.model_document["scaler_scale"],
+    )
+    assert len(prediction) == 1
+
+
+@pytest.mark.parametrize("feature_count", [2, 33, 196])
+def test_standardized_ridge_v2_consumes_the_exact_ordered_feature_width(
+    feature_count: int,
+) -> None:
+    feature_keys = tuple(f"feature_{index:03d}" for index in range(feature_count))
+    schema = FeatureSchema(feature_keys, version_number=2)
+    start = date(2020, 1, 1)
+    rows = tuple(
+        TrainingMatrixRow(
+            security_id=uuid.UUID(int=row_index + 1),
+            security_key=f"s{row_index + 1}",
+            decision_date=start + timedelta(days=row_index),
+            decision_cutoff_at=datetime.combine(
+                start + timedelta(days=row_index), time(21), tzinfo=UTC
+            ),
+            feature_values=tuple(
+                Decimal(((row_index + 1) * (column_index + 3)) % 17)
+                for column_index in range(feature_count)
+            ),
+            target_value=Decimal((row_index * 7) % 19),
+            target_known_at=datetime.combine(
+                start + timedelta(days=row_index), time(22), tzinfo=UTC
+            ),
+            target_entry_date=start + timedelta(days=row_index),
+            target_exit_date=start + timedelta(days=row_index + 1),
+        )
+        for row_index in range(32)
+    )
+
+    model = StandardizedRidgeRegressionAdapter().fit(
+        rows,
+        feature_schema=schema,
+        seed=0,
+        hyperparameters={"alpha": Decimal("1")},
+    )
+
+    assert model.feature_schema_fingerprint == schema.fingerprint
+    assert model.model_document["ordered_feature_keys"] == feature_keys
+    assert len(model.model_document["coefficients"]) == feature_count
+    assert len(model.model_document["scaler_mean"]) == feature_count
+    assert len(model.model_document["scaler_scale"]) == feature_count
 
 
 def test_strict_oof_fits_only_train_rows_and_rank_centers_each_prediction_date() -> None:

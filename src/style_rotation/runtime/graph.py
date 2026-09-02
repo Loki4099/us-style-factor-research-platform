@@ -11,6 +11,11 @@ from pydantic import Field, SerializerFunctionWrapHandler, model_serializer, mod
 from style_rotation.catalog.runtime_contracts import Key, SemVer, StrictModel
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.factor.feature_packs import CompiledFeaturePackSelection
+from style_rotation.runtime.defense_configuration import (
+    DefenseConfiguration,
+    position_defense_policy,
+    require_executable_defense_configuration,
+)
 from style_rotation.runtime.trainable_ensemble import (
     TrainableEnsembleMemberSpec,
     compile_trainable_ensemble_spec,
@@ -129,7 +134,7 @@ class CurrentResearchDraftIntent(StrictModel):
     aggregations: tuple[AggregationSelection, ...] = Field(min_length=1)
     strategy_keys: tuple[Key, ...] = Field(min_length=1)
     strategy_parameter_preset_keys: tuple[tuple[Key, tuple[Key, ...]], ...] = ()
-    defense_keys: tuple[Key | Literal["none"], ...] = ("none",)
+    defense_configuration: DefenseConfiguration
     factor_selection: CompiledFeaturePackSelection
     signal_views: tuple[CompiledSignalView, ...] = ()
 
@@ -143,7 +148,6 @@ class CurrentResearchDraftIntent(StrictModel):
         )
         for strategy_key, preset_keys in self.strategy_parameter_preset_keys:
             _unique(f"strategy parameter preset for {strategy_key}", preset_keys)
-        _unique("defense", self.defense_keys)
         if not self.factor_selection.ordered_definition_ids:
             raise ValueError("Current Factor Selection cannot be empty")
         if len(self.factor_selection.ordered_definition_ids) != len(
@@ -175,7 +179,7 @@ class DraftIntent(StrictModel):
     aggregations: tuple[AggregationSelection, ...] = Field(min_length=1)
     strategy_keys: tuple[Key, ...] = Field(min_length=1)
     strategy_parameter_preset_keys: tuple[tuple[Key, tuple[Key, ...]], ...] = ()
-    defense_keys: tuple[Key | Literal["none"], ...] = ("none",)
+    defense_configuration: DefenseConfiguration
     v023_feature_selection: CompiledFeaturePackSelection | None = None
     v023_signal_views: tuple[CompiledSignalView, ...] = ()
 
@@ -353,6 +357,9 @@ class StrategyBranch:
     defense_timing_policy_version_fingerprint: str | None = None
     defense_allocation_policy_version_id: str | None = None
     defense_allocation_policy_version_fingerprint: str | None = None
+    position_defense_key: str = "NONE"
+    position_defense_version_id: str = ""
+    position_defense_artifact_fingerprint: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -372,6 +379,8 @@ def compile_intent(
     asset_context_snapshot: AssetContextSnapshot | None = None,
 ) -> CompilationResult:
     """Pure v0.22 compiler; every external input is frozen in ``intent`` or ``catalog``."""
+
+    require_executable_defense_configuration(intent.defense_configuration)
 
     if (
         asset_context_snapshot is not None
@@ -493,7 +502,7 @@ def compile_intent(
     for selection in sorted(intent.aggregations, key=lambda item: item.family_key):
         specification = _required(catalog.aggregations, selection.family_key, "aggregation")
         v023_input_count = (
-            len(factor_selection.ordered_definition_ids)
+            len(factor_selection.model_feature_schema.ordered_definition_ids)
             if factor_selection is not None and specification.execution_mode == "supervised"
             else len(signal_views)
         )
@@ -558,7 +567,7 @@ def compile_intent(
                     {
                         "version_number": 2,
                         "ordered_feature_keys": list(
-                            factor_selection.ordered_definition_ids
+                            factor_selection.model_feature_schema.ordered_definition_ids
                         ),
                         "missing_policy": "complete_case_fail_closed",
                         "known_at_policy": (
@@ -662,87 +671,91 @@ def compile_intent(
                             "rejects the frozen Asset Context: "
                             + ",".join(context_reasons)
                         )
-                for defense_selection in sorted(intent.defense_keys):
-                    defense_key = None if defense_selection == "none" else defense_selection
-                    defense = (
-                        None
-                        if defense_key is None
-                        else _required(catalog.defense_versions, defense_key, "defense")
-                    )
-                    defense_version = (
-                        defense.version_id if isinstance(defense, DefenseSpec) else defense
-                    )
-                    if isinstance(defense, DefenseSpec):
-                        if intent.frequency not in defense.supported_frequencies:
-                            raise ValueError(
-                                f"Defense {defense_key} does not support frequency "
-                                f"{intent.frequency}"
-                            )
-                        if asset_context_snapshot is None:
-                            raise ValueError(
-                                "asset_context_required: composed Defense requires "
-                                "a frozen Asset Context snapshot"
-                            )
-                        if not _defense_supports_asset_context(
-                            defense, asset_context_snapshot
-                        ):
-                            raise ValueError(
-                                f"Defense {defense_key} rejects the exact frozen "
-                                "Asset Context"
-                            )
-                    branch_key = "__".join(
-                        value
-                        for value in (
-                            instance.instance_key,
-                            strategy_key,
-                            preset.preset_key if preset is not None else None,
-                            defense_key or "none",
-                        )
-                        if value
-                    )
-                    if len(branch_key) > 500:
+                defense_selection = intent.defense_configuration.portfolio_defense_key
+                defense_key = None if defense_selection == "none" else defense_selection
+                defense = (
+                    None
+                    if defense_key is None
+                    else _required(catalog.defense_versions, defense_key, "defense")
+                )
+                defense_version = (
+                    defense.version_id if isinstance(defense, DefenseSpec) else defense
+                )
+                if isinstance(defense, DefenseSpec):
+                    if intent.frequency not in defense.supported_frequencies:
                         raise ValueError(
-                            "Strategy Branch key exceeds the physical identity contract"
+                            f"Defense {defense_key} does not support frequency "
+                            f"{intent.frequency}"
                         )
-                    branches.append(
-                        StrategyBranch(
-                            branch_key,
-                            instance.instance_key,
-                            strategy_key,
-                            strategy.version_id,
-                            preset.preset_key if preset is not None else None,
-                            preset.version_id if preset is not None else None,
-                            preset.parameter_fingerprint if preset is not None else None,
-                            preset.resolved_parameters if preset is not None else None,
-                            defense_key,
-                            defense_version,
-                            (
-                                defense.version_fingerprint
-                                if isinstance(defense, DefenseSpec)
-                                else None
-                            ),
-                            (
-                                defense.timing_policy_version_id
-                                if isinstance(defense, DefenseSpec)
-                                else None
-                            ),
-                            (
-                                defense.timing_policy_version_fingerprint
-                                if isinstance(defense, DefenseSpec)
-                                else None
-                            ),
-                            (
-                                defense.allocation_policy_version_id
-                                if isinstance(defense, DefenseSpec)
-                                else None
-                            ),
-                            (
-                                defense.allocation_policy_version_fingerprint
-                                if isinstance(defense, DefenseSpec)
-                                else None
-                            ),
+                    if asset_context_snapshot is None:
+                        raise ValueError(
+                            "asset_context_required: composed Defense requires "
+                            "a frozen Asset Context snapshot"
                         )
+                    if not _defense_supports_asset_context(defense, asset_context_snapshot):
+                        raise ValueError(
+                            f"Defense {defense_key} rejects the exact frozen Asset Context"
+                        )
+                position_policy = position_defense_policy(
+                    intent.defense_configuration.position_defense_key
+                )
+                branch_key = "__".join(
+                    value
+                    for value in (
+                        instance.instance_key,
+                        strategy_key,
+                        preset.preset_key if preset is not None else None,
+                        defense_key or "none",
+                        f"position_{position_policy.variant_key.lower()}",
                     )
+                    if value
+                )
+                if len(branch_key) > 500:
+                    raise ValueError(
+                        "Strategy Branch key exceeds the physical identity contract"
+                    )
+                branches.append(
+                    StrategyBranch(
+                        branch_key,
+                        instance.instance_key,
+                        strategy_key,
+                        strategy.version_id,
+                        preset.preset_key if preset is not None else None,
+                        preset.version_id if preset is not None else None,
+                        preset.parameter_fingerprint if preset is not None else None,
+                        preset.resolved_parameters if preset is not None else None,
+                        defense_key,
+                        defense_version,
+                        (
+                            defense.version_fingerprint
+                            if isinstance(defense, DefenseSpec)
+                            else None
+                        ),
+                        (
+                            defense.timing_policy_version_id
+                            if isinstance(defense, DefenseSpec)
+                            else None
+                        ),
+                        (
+                            defense.timing_policy_version_fingerprint
+                            if isinstance(defense, DefenseSpec)
+                            else None
+                        ),
+                        (
+                            defense.allocation_policy_version_id
+                            if isinstance(defense, DefenseSpec)
+                            else None
+                        ),
+                        (
+                            defense.allocation_policy_version_fingerprint
+                            if isinstance(defense, DefenseSpec)
+                            else None
+                        ),
+                        position_policy.variant_key,
+                        position_policy.version_id,
+                        position_policy.artifact_fingerprint,
+                    )
+                )
 
     normalized = _normalized_graph(
         intent, occurrences.values(), nodes.values(), instances, branches
@@ -801,6 +814,7 @@ def _normalized_graph(
         "asset_context_fingerprint": intent.asset_context_fingerprint,
         "resolved_data_binding_fingerprint": intent.resolved_data_binding_fingerprint,
         "frequency": intent.frequency,
+        "defense_configuration": intent.defense_configuration.model_dump(mode="json"),
         **(
             {"factor_selection": intent.factor_selection.model_dump(mode="json")}
             if isinstance(intent, CurrentResearchDraftIntent)
@@ -1008,6 +1022,20 @@ def strategy_branch_identity_document(branch: StrategyBranch) -> dict[str, objec
         {
             "defense_key": branch.defense_key,
             "defense_version_id": branch.defense_version_id,
+            "defense_configuration": {
+                "portfolio_defense": {
+                    "variant_key": branch.defense_key or "none",
+                    "version_id": branch.defense_version_id,
+                    "artifact_fingerprint": branch.defense_version_fingerprint,
+                },
+                "position_defense": {
+                    "variant_key": branch.position_defense_key,
+                    "version_id": branch.position_defense_version_id,
+                    "artifact_fingerprint": (
+                        branch.position_defense_artifact_fingerprint
+                    ),
+                },
+            },
         }
     )
     if branch.defense_version_fingerprint is not None:

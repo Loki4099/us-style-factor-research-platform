@@ -3,11 +3,11 @@ from __future__ import annotations
 import json
 import uuid
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 from typing import Any, Literal, cast
 
-from sqlalchemy import Engine, text
+from sqlalchemy import Engine, bindparam, text
 from sqlalchemy.engine import Connection, RowMapping
 
 from style_rotation.config.current_release import current_release_manifest
@@ -35,7 +35,7 @@ BACK_ADJUSTED_RESEARCH_SEMANTICS: dict[str, object] = {
     "product_warning_required": True,
 }
 RESEARCH_DATA_BUNDLE_KEY = "us_style_daily_research_bundle"
-SUITE_RUNTIME_EXECUTOR_VERSION = "v023-sparse-factor-candidate-runtime-42"
+SUITE_RUNTIME_EXECUTOR_VERSION = "v023-sparse-factor-candidate-runtime-48"
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,6 +59,20 @@ class SuiteRuntimeSubmission:
     plan_artifact_id: uuid.UUID
     status: str
     reused: bool
+
+
+@dataclass(frozen=True, slots=True)
+class SuiteMaterializationPins:
+    compiled_research_graph_id: uuid.UUID
+    requested_start: date
+    evaluation_end: date
+    factor_binding_id: uuid.UUID
+    factor_artifact_id: uuid.UUID
+    factor_cache_key: str
+    signal_binding_id: uuid.UUID | None = None
+    signal_artifact_id: uuid.UUID | None = None
+    signal_cache_key: str | None = None
+    context_source_fingerprint: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -108,7 +122,8 @@ class SuiteRuntimeCommandService:
         engine: Engine,
         *,
         materialize_sources: Callable[
-            [uuid.UUID, dict[str, object], str, str, str, uuid.UUID | None], None
+            [uuid.UUID, dict[str, object], str, str, str, uuid.UUID | None],
+            SuiteMaterializationPins | None,
         ]
         | None = None,
         execute_runtime: Callable[[uuid.UUID], None] | None = None,
@@ -122,9 +137,7 @@ class SuiteRuntimeCommandService:
         self._materialize_sources = materialize_sources
         self._execute_runtime = execute_runtime
         self._source_environment_fingerprint = source_environment_fingerprint
-        self._active_instance_started_at = (
-            current_release_manifest().active_instance_started_at
-        )
+        self._active_instance_started_at = current_release_manifest().active_instance_started_at
 
     def submit_command(self, command: SuiteRuntimeSubmitCommand) -> SuiteRuntimeSubmission:
         if not command.requested_by.strip():
@@ -151,11 +164,11 @@ class SuiteRuntimeCommandService:
                     bound_by=command.requested_by,
                 )
         # Long Processing runs must never hold the global retention/GC lock.
-        # Once materialization is complete, replay it inside the short lock: the
-        # exact-warm path only verifies/rebinds published Manifests and therefore
-        # closes the GC/reuse race without enclosing computation.
+        # The short lock only verifies and pins the exact immutable result; it
+        # must not replay a publisher with side effects.
+        source_pins = None
         if self._materialize_sources is not None:
-            self._materialize_sources(
+            source_pins = self._materialize_sources(
                 command.compiled_research_graph_id,
                 command.materialization_range or command.requested_range,
                 command.executor_version,
@@ -164,21 +177,16 @@ class SuiteRuntimeCommandService:
                 command.evaluation_cohort_version_id,
             )
         with v022_retention_guard(self._engine):
-            if self._materialize_sources is not None:
-                self._materialize_sources(
-                    command.compiled_research_graph_id,
-                    command.materialization_range or command.requested_range,
-                    command.executor_version,
-                    command.environment_fingerprint,
-                    command.requested_by,
-                    command.evaluation_cohort_version_id,
-                )
-            return self._process_published_suite_locked(research_suite_id, command)
+            return self._process_published_suite_locked(
+                research_suite_id, command, source_pins=source_pins
+            )
 
     def _process_published_suite_locked(
         self,
         research_suite_id: uuid.UUID,
         command: SuiteRuntimeSubmitCommand,
+        *,
+        source_pins: SuiteMaterializationPins | None,
     ) -> SuiteRuntimeSubmission:
         request = SuiteRuntimePlanRequest(
             research_suite_id=research_suite_id,
@@ -210,6 +218,14 @@ class SuiteRuntimeCommandService:
                 ),
                 {"suite": research_suite_id},
             ).one()
+            if source_pins is not None:
+                _bind_suite_materialization(
+                    connection,
+                    research_suite_id=research_suite_id,
+                    requested_by=command.requested_by,
+                    evaluation_cohort_version_id=command.evaluation_cohort_version_id,
+                    pins=source_pins,
+                )
             _publish_evaluation_contexts(
                 connection,
                 artifacts=self._artifacts,
@@ -217,6 +233,15 @@ class SuiteRuntimeCommandService:
             )
             facts = load_verified_facts(connection, request)
             preflight = build_suite_runtime_preflight(request, facts)
+            if _has_terminal_work_collision(connection, preflight.work):
+                # Preserve terminal Work as immutable failure evidence. A new
+                # Suite is the explicit attempt identity for this rerun only;
+                # runnable and completed semantic work keep their normal reuse.
+                request = replace(
+                    request,
+                    execution_attempt_identity=str(research_suite_id),
+                )
+                preflight = build_suite_runtime_preflight(request, facts)
             existing = _existing_plan(connection, preflight.plan_fingerprint)
             if existing is not None:
                 submission = SuiteRuntimeSubmission(
@@ -481,6 +506,17 @@ class SuiteRuntimeCommandService:
                 .one_or_none()
             )
             materialization = None
+            ranking_finalization = (
+                connection.execute(
+                    text(
+                        "SELECT * FROM experiment.v023_suite_ranking_finalization "
+                        "WHERE research_suite_id=:suite"
+                    ),
+                    {"suite": research_suite_id},
+                )
+                .mappings()
+                .one_or_none()
+            )
             if row is not None and row["run_status"] is None:
                 materialization = (
                     connection.execute(
@@ -544,13 +580,14 @@ class SuiteRuntimeCommandService:
             terminal = int(row["terminal"])
             status_counts = dict(row["status_counts"])
             status = _public_status(row["run_status"], row["active_kinds"])
+        runtime_complete = has_run and total > 0 and terminal == total
         return {
             "research_suite_id": row["research_suite_id"],
             "compiled_research_graph_id": row["compiled_research_graph_id"],
             "status": status,
             "total": total,
             "terminal": terminal,
-            "complete": has_run and total > 0 and terminal == total,
+            "complete": runtime_complete,
             "status_counts": status_counts,
             "suite_mode": row["suite_mode"],
             "failure_details": (
@@ -558,8 +595,44 @@ class SuiteRuntimeCommandService:
                 if planning_failed
                 else row["runtime_failure_details"]
             ),
-            "failure_work_kind": (
-                None if planning_failed else row["runtime_failure_work_kind"]
+            "failure_work_kind": (None if planning_failed else row["runtime_failure_work_kind"]),
+            "ranking_frequency": (
+                ranking_finalization["frequency"] if ranking_finalization is not None else None
+            ),
+            "ranking_publication_outcome": (
+                ranking_finalization["publication_outcome"]
+                if ranking_finalization is not None
+                else ("not_ready" if runtime_complete else None)
+            ),
+            "ranking_eligible_member_count": (
+                ranking_finalization["eligible_member_count"]
+                if ranking_finalization is not None
+                else 0
+            ),
+            "ranking_reason_codes": (
+                list(ranking_finalization["reason_codes"])
+                if ranking_finalization is not None
+                else (["suite_ranking_finalization_pending"] if runtime_complete else [])
+            ),
+            "ranking_publication_ordinal": (
+                ranking_finalization["publication_ordinal"]
+                if ranking_finalization is not None
+                else None
+            ),
+            "ranking_cohort_release_id": (
+                ranking_finalization["ranking_cohort_release_id"]
+                if ranking_finalization is not None
+                else None
+            ),
+            "ranking_cohort_artifact_id": (
+                ranking_finalization["ranking_cohort_artifact_id"]
+                if ranking_finalization is not None
+                else None
+            ),
+            "ranking_release_fingerprint": (
+                ranking_finalization["release_fingerprint"]
+                if ranking_finalization is not None
+                else None
             ),
         }
 
@@ -671,7 +744,9 @@ class SuiteRuntimeCommandService:
             "results": results,
         }
 
-    def list_suites(self, *, limit: int, offset: int) -> dict[str, Any]:
+    def list_suites(self, *, draft_key: str, limit: int, offset: int) -> dict[str, Any]:
+        if not draft_key.strip():
+            raise ValueError("Suite history requires one exact Graph Draft key")
         if limit < 1 or limit > 100 or offset < 0:
             raise ValueError("Suite history pagination is outside the supported range")
         with self._engine.connect() as connection:
@@ -691,10 +766,16 @@ class SuiteRuntimeCommandService:
                       JOIN workspace.v022_research_round research_round
                         ON research_round.research_round_id=batch_round.research_round_id
                        AND research_round.status='active'
+                      JOIN workspace.v022_graph_draft root_draft
+                        ON root_draft.graph_draft_id=research_round.root_graph_draft_id
                      WHERE suite.created_at>=:active_instance_started_at
+                       AND root_draft.draft_key=:draft_key
                     """
                 ),
-                {"active_instance_started_at": self._active_instance_started_at},
+                {
+                    "active_instance_started_at": self._active_instance_started_at,
+                    "draft_key": draft_key,
+                },
             )
             rows = (
                 connection.execute(
@@ -770,6 +851,8 @@ class SuiteRuntimeCommandService:
                       JOIN workspace.v022_research_round research_round
                         ON research_round.research_round_id=batch_round.research_round_id
                        AND research_round.status='active'
+                      JOIN workspace.v022_graph_draft root_draft
+                        ON root_draft.graph_draft_id=research_round.root_graph_draft_id
                       LEFT JOIN LATERAL (
                          SELECT graph_run.status,graph_run.graph_run_id,graph_run.created_at
                           FROM experiment.v022_research_suite_graph_run_binding binding
@@ -787,6 +870,7 @@ class SuiteRuntimeCommandService:
                           LIMIT 1
                        ) planning_failure ON true
                      WHERE suite.created_at>=:active_instance_started_at
+                       AND root_draft.draft_key=:draft_key
                      ORDER BY suite.created_at DESC,suite.research_suite_id DESC
                      LIMIT :limit OFFSET :offset
                     """
@@ -795,6 +879,7 @@ class SuiteRuntimeCommandService:
                         "limit": limit,
                         "offset": offset,
                         "active_instance_started_at": self._active_instance_started_at,
+                        "draft_key": draft_key,
                     },
                 )
                 .mappings()
@@ -860,8 +945,12 @@ class GraphSuiteCommandsAdapter:
     def results(self, research_suite_id: uuid.UUID) -> dict[str, Any]:
         return self._service.results(research_suite_id)
 
-    def list_suites(self, *, limit: int, offset: int) -> dict[str, Any]:
-        return self._service.list_suites(limit=limit, offset=offset)
+    def list_suites(self, *, draft_key: str, limit: int, offset: int) -> dict[str, Any]:
+        return self._service.list_suites(
+            draft_key=draft_key,
+            limit=limit,
+            offset=offset,
+        )
 
 
 class GraphSuiteResultsNotReady(RuntimeError):
@@ -1136,7 +1225,8 @@ def _default_evaluation_cohort(
                  )
                )
                AND (
-                 registry.catalog_version<>'0.23.4' OR (
+                 registry.catalog_version<>'0.23.4'
+                 OR context.asset_context_class<>'etf' OR (
                    context.asset_context_class='etf'
                    AND risk_dataset.dataset_key='us_etf_daily_market_exact20'
                    AND cohort.cohort_key=CASE graph.frequency
@@ -1156,7 +1246,7 @@ def _default_evaluation_cohort(
                         ON member.universe_snapshot_id=snapshot.universe_snapshot_id
                      WHERE snapshot.universe_history_id=cohort.universe_history_id
                        AND member.security_id=selected::uuid
-                  )
+                   )
                )
                AND (
                  (context.asset_context_class='etf' AND NOT EXISTS (
@@ -1180,6 +1270,8 @@ def _default_evaluation_cohort(
                       AND security.instrument_type !~* '(common stock|ADR)'
                  ))
                )
+             ORDER BY cohort.evaluation_start ASC,cohort.created_at DESC
+             LIMIT 1
             """
             ),
             {"graph": compiled_research_graph_id},
@@ -1187,10 +1279,9 @@ def _default_evaluation_cohort(
         .mappings()
         .all()
     )
-    if len(rows) != 1:
+    if not rows:
         raise ValueError(
-            "Compiled Graph requires exactly one published rankable Evaluation Cohort "
-            f"for its frequency; found {len(rows)}"
+            "Compiled Graph requires a published rankable Evaluation Cohort for its frequency"
         )
     return rows[0]
 
@@ -1304,7 +1395,8 @@ def _bind_evaluation_cohort(
                  )
                )
                AND (
-                 registry.catalog_version<>'0.23.4' OR (
+                 registry.catalog_version<>'0.23.4'
+                 OR context.asset_context_class<>'etf' OR (
                    context.asset_context_class='etf'
                    AND risk_dataset.dataset_key='us_etf_daily_market_exact20'
                    AND cohort.cohort_key=CASE graph.frequency
@@ -1324,7 +1416,7 @@ def _bind_evaluation_cohort(
                         ON member.universe_snapshot_id=snapshot.universe_snapshot_id
                      WHERE snapshot.universe_history_id=cohort.universe_history_id
                        AND member.security_id=selected::uuid
-                  )
+                   )
                )
                AND (
                  (context.asset_context_class='etf' AND NOT EXISTS (
@@ -1830,6 +1922,158 @@ def _publish_evaluation_context(
     return _EvaluationContextPublication(context_id, publication.artifact_id)
 
 
+def _bind_suite_materialization(
+    connection: Connection,
+    *,
+    research_suite_id: uuid.UUID,
+    requested_by: str,
+    evaluation_cohort_version_id: uuid.UUID | None,
+    pins: SuiteMaterializationPins,
+) -> uuid.UUID:
+    factor = (
+        connection.execute(
+            text(
+                """
+            SELECT binding.compiled_research_graph_id,binding.requested_start,
+                   binding.evaluation_end,binding.factor_materialization_artifact_id,
+                   binding.cache_key,artifact.status
+              FROM workspace.v023_graph_factor_materialization_binding binding
+              JOIN lineage.artifact artifact
+                ON artifact.artifact_id=binding.factor_materialization_artifact_id
+             WHERE binding.graph_factor_materialization_binding_id=:binding
+            """
+            ),
+            {"binding": pins.factor_binding_id},
+        )
+        .mappings()
+        .one_or_none()
+    )
+    if factor is None or dict(factor) != {
+        "compiled_research_graph_id": pins.compiled_research_graph_id,
+        "requested_start": pins.requested_start,
+        "evaluation_end": pins.evaluation_end,
+        "factor_materialization_artifact_id": pins.factor_artifact_id,
+        "cache_key": pins.factor_cache_key,
+        "status": "published",
+    }:
+        raise ValueError("v023_suite_factor_materialization_pin_invalid")
+    if (pins.signal_binding_id is None) != (pins.signal_artifact_id is None) or (
+        pins.signal_binding_id is None
+    ) != (pins.signal_cache_key is None):
+        raise ValueError("v023_suite_signal_materialization_pin_incomplete")
+    if pins.signal_binding_id is not None:
+        signal = (
+            connection.execute(
+                text(
+                    """
+                SELECT binding.compiled_research_graph_id,binding.requested_start,
+                       binding.evaluation_end,binding.signal_materialization_artifact_id,
+                       binding.factor_materialization_artifact_id,binding.cache_key,
+                       artifact.status
+                  FROM workspace.v023_graph_signal_materialization_binding binding
+                  JOIN lineage.artifact artifact
+                    ON artifact.artifact_id=binding.signal_materialization_artifact_id
+                 WHERE binding.graph_signal_materialization_binding_id=:binding
+                """
+                ),
+                {"binding": pins.signal_binding_id},
+            )
+            .mappings()
+            .one_or_none()
+        )
+        if signal is None or dict(signal) != {
+            "compiled_research_graph_id": pins.compiled_research_graph_id,
+            "requested_start": pins.requested_start,
+            "evaluation_end": pins.evaluation_end,
+            "signal_materialization_artifact_id": pins.signal_artifact_id,
+            "factor_materialization_artifact_id": pins.factor_artifact_id,
+            "cache_key": pins.signal_cache_key,
+            "status": "published",
+        }:
+            raise ValueError("v023_suite_signal_materialization_pin_invalid")
+    pin_id = uuid.uuid5(uuid.NAMESPACE_URL, f"bird:v0.23:suite-materialization:{research_suite_id}")
+    expected = {
+        "suite_materialization_binding_id": pin_id,
+        "compiled_research_graph_id": pins.compiled_research_graph_id,
+        "evaluation_cohort_version_id": evaluation_cohort_version_id,
+        "requested_start": pins.requested_start,
+        "evaluation_end": pins.evaluation_end,
+        "graph_factor_materialization_binding_id": pins.factor_binding_id,
+        "graph_signal_materialization_binding_id": pins.signal_binding_id,
+        "context_source_fingerprint": pins.context_source_fingerprint,
+        "created_by": requested_by,
+    }
+    connection.execute(
+        text(
+            """
+            INSERT INTO experiment.v023_suite_materialization_binding (
+              suite_materialization_binding_id,research_suite_id,
+              compiled_research_graph_id,evaluation_cohort_version_id,
+              requested_start,evaluation_end,
+              graph_factor_materialization_binding_id,
+              graph_signal_materialization_binding_id,
+              context_source_fingerprint,created_by
+            ) VALUES (
+              :id,:suite,:graph,:cohort,:start,:end,:factor,:signal,:context,:actor
+            ) ON CONFLICT (research_suite_id) DO NOTHING
+            """
+        ),
+        {
+            "id": pin_id,
+            "suite": research_suite_id,
+            "graph": pins.compiled_research_graph_id,
+            "cohort": evaluation_cohort_version_id,
+            "start": pins.requested_start,
+            "end": pins.evaluation_end,
+            "factor": pins.factor_binding_id,
+            "signal": pins.signal_binding_id,
+            "context": pins.context_source_fingerprint,
+            "actor": requested_by,
+        },
+    )
+    bound = (
+        connection.execute(
+            text(
+                """
+            SELECT suite_materialization_binding_id,compiled_research_graph_id,
+                   evaluation_cohort_version_id,requested_start,evaluation_end,
+                   graph_factor_materialization_binding_id,
+                   graph_signal_materialization_binding_id,
+                   context_source_fingerprint,created_by
+              FROM experiment.v023_suite_materialization_binding
+             WHERE research_suite_id=:suite
+            """
+            ),
+            {"suite": research_suite_id},
+        )
+        .mappings()
+        .one()
+    )
+    if dict(bound) != expected:
+        raise ValueError("v023_suite_materialization_replay_drift")
+    return pin_id
+
+
+def _has_terminal_work_collision(
+    connection: Connection,
+    work: tuple[RuntimeWorkBlueprint, ...],
+) -> bool:
+    fingerprints = tuple(sorted({item.execution_fingerprint for item in work}))
+    if not fingerprints:
+        return False
+    statement = text(
+        """
+        SELECT EXISTS (
+          SELECT 1
+            FROM workspace.v022_graph_work_item
+           WHERE execution_fingerprint IN :fingerprints
+             AND status NOT IN ('queued','running','completed','reused')
+        )
+        """
+    ).bindparams(bindparam("fingerprints", expanding=True))
+    return bool(connection.scalar(statement, {"fingerprints": fingerprints}))
+
+
 def _existing_plan(connection: Connection, plan_fingerprint: str) -> RowMapping | None:
     return (
         connection.execute(
@@ -1996,6 +2240,7 @@ def _write_runtime_plan(
         "catalog_release_id": str(facts.catalog_release_id),
         "compiled_execution_data_context_id": str(facts.compiled_execution_data_context_id),
         "requested_range": request.requested_range,
+        "execution_attempt_identity": request.execution_attempt_identity,
         "effective_range": facts.effective_range,
         "evaluation_cohort_version_id": (
             str(facts.evaluation_cohort_version_id)
@@ -2313,22 +2558,13 @@ def _write_aggregation_runs(
                 f"bird:v0.22:aggregation-run:{blueprint.execution_fingerprint}",
             )
             ordered_inputs: list[tuple[str, int, Any]] = []
-            if (
-                facts.v023_signal_materialization is None
-                and not aggregation.v023_members
-            ):
-                for compiled_input in sorted(
-                    aggregation.inputs, key=lambda item: item.ordinal
-                ):
-                    occurrence = occurrences[
-                        compiled_input.compiled_feature_occurrence_id
-                    ]
+            if facts.v023_signal_materialization is None and not aggregation.v023_members:
+                for compiled_input in sorted(aggregation.inputs, key=lambda item: item.ordinal):
+                    occurrence = occurrences[compiled_input.compiled_feature_occurrence_id]
                     while occurrence.production_kind == "layer_projection":
                         assert occurrence.source_occurrence_id is not None
                         occurrence = occurrences[occurrence.source_occurrence_id]
-                    materialization = materializations[
-                        occurrence.compiled_feature_occurrence_id
-                    ]
+                    materialization = materializations[occurrence.compiled_feature_occurrence_id]
                     ordered_inputs.append(
                         (compiled_input.slot_key, compiled_input.ordinal, materialization)
                     )
@@ -2357,9 +2593,7 @@ def _write_aggregation_runs(
                 )
             if aggregation.v023_members:
                 if facts.v023_factor_materialization is None:
-                    raise ValueError(
-                        "Aggregation v2 lacks its pinned Factor materialization"
-                    )
+                    raise ValueError("Aggregation v2 lacks its pinned Factor materialization")
                 dependency_items.append(
                     DependencyInput(
                         facts.v023_factor_materialization.artifact_id,
@@ -2447,14 +2681,12 @@ def _write_aggregation_runs(
                 ),
                 "v023_factor_materialization_artifact_id": (
                     str(facts.v023_factor_materialization.artifact_id)
-                    if aggregation.v023_members
-                    and facts.v023_factor_materialization is not None
+                    if aggregation.v023_members and facts.v023_factor_materialization is not None
                     else None
                 ),
                 "v023_factor_materialization_cache_key": (
                     facts.v023_factor_materialization.cache_key
-                    if aggregation.v023_members
-                    and facts.v023_factor_materialization is not None
+                    if aggregation.v023_members and facts.v023_factor_materialization is not None
                     else None
                 ),
                 "v023_aggregation_v2_members": [
@@ -2508,7 +2740,7 @@ def _write_aggregation_runs(
                         ) VALUES (
                           :id,:artifact,:version,:preset,:target,:training,:ensemble,
                           :fingerprint,
-                          CAST(:parameters AS jsonb),:executor,:environment,'running',now()
+                          CAST(:parameters AS jsonb),:executor,:environment,'queued',NULL
                         )
                         """
                     ),

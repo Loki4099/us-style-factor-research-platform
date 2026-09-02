@@ -5,7 +5,7 @@ import json
 import uuid
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
 
@@ -54,6 +54,9 @@ from style_rotation.data.yahoo_ingestion import (
     YahooIngestionPlanSpec,
 )
 from style_rotation.lineage.service import ArtifactService, DependencyInput
+from style_rotation.runtime.current_stock_environment import (
+    publish_current_stock_environment,
+)
 from style_rotation.runtime.product_input_refresh import ProductInputRefreshService
 
 _DATASET_KEY = "us_sp500_historical_daily_free_research_v1"
@@ -64,6 +67,12 @@ _SCHEMA_FINGERPRINT = sha256_hexdigest(
 _CLEANING_FINGERPRINT = sha256_hexdigest(
     {"key": "daily_market_total_return_ohlc", "version": "v0.23.2"}
 )
+
+
+def _provider_exclusion_start(baseline_coverage_end: date) -> date:
+    """Exclude a failed overlay subject only after frozen fallback data ends."""
+
+    return max(_OVERLAY_START, baseline_coverage_end + timedelta(days=1))
 
 
 @dataclass(frozen=True, slots=True)
@@ -179,6 +188,12 @@ class StockCurrentRefreshRuntime:
                 target_session=target_session,
                 evidence_artifact=raw_artifact,
                 failed=failed,
+            )
+            publish_current_stock_environment(
+                self._engine,
+                dataset_publication_id=dataset_id,
+                dataset_gate_assessment_id=gate.dataset_gate_assessment_id,
+                created_by=self._worker,
             )
             manifest = publish_dataset_revision(
                 object_root=self._root / "revision_objects",
@@ -890,6 +905,7 @@ class StockCurrentRefreshRuntime:
                 },
             ).mappings().one_or_none()
             if existing is not None:
+                self._refresh_daily_bar_statistics()
                 return (
                     cast(uuid.UUID, existing["dataset_publication_id"]),
                     cast(uuid.UUID, existing["artifact_id"]),
@@ -1052,7 +1068,21 @@ class StockCurrentRefreshRuntime:
             reason="publish compact current stock Dataset overlay",
             draft_writer=writer,
         )
+        self._refresh_daily_bar_statistics()
         return dataset_id, artifact.artifact_id
+
+    def _refresh_daily_bar_statistics(self) -> None:
+        """Make a newly appended Dataset visible to the planner before activation."""
+
+        with self._engine.connect().execution_options(
+            isolation_level="AUTOCOMMIT"
+        ) as connection:
+            connection.execute(
+                text(
+                    "ANALYZE data.daily_bar "
+                    "(dataset_publication_id,asset_id,session_date)"
+                )
+            )
 
     def _publish_gate(
         self,
@@ -1118,6 +1148,7 @@ class StockCurrentRefreshRuntime:
             )
             for security_id in failed
         )
+        exclusion_start = _provider_exclusion_start(baseline["coverage_end"])
         return DatasetGateAssessmentService(self._engine).publish(
             DatasetGateAssessmentSpec(
                 dataset_publication_id=dataset_id,
@@ -1133,12 +1164,13 @@ class StockCurrentRefreshRuntime:
                 uniform_exclusions=tuple(
                     DatasetGateUniformExclusion(
                         security_id,
-                        _OVERLAY_START,
+                        exclusion_start,
                         target_session,
                         "current_provider_unavailable",
                         evidence_artifact,
                     )
                     for security_id in failed
+                    if exclusion_start <= target_session
                 ),
                 created_by=self._worker,
             )

@@ -16,7 +16,7 @@ def test_formal_environment_without_vix_and_long_rates_reports_exact_four_blocke
         }
     )
 
-    assert coverage.runnable_definition_count == 15
+    assert coverage.runnable_definition_count == 16
     assert coverage.blocked_definition_count == 4
     assert not coverage.complete
     blocked = {
@@ -49,4 +49,4 @@ def test_context_coverage_closes_only_when_all_frozen_inputs_exist() -> None:
     )
 
     assert coverage.complete
-    assert coverage.runnable_definition_count == 19
+    assert coverage.runnable_definition_count == 20

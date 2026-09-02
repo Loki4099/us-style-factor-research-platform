@@ -25,12 +25,12 @@ def test_wp0_manifest_has_frozen_counts_and_no_disallowed_cards() -> None:
     manifest = build_factor_library_manifest()
     counts = Counter(item.namespace for item in manifest.definitions)
 
-    assert len(manifest.definitions) == 215
+    assert len(manifest.definitions) == 216
     assert counts == {
         "core": 28,
         "qlib_alpha158_no_vwap_v0_9_7": 157,
         "xs": 11,
-        "context": 19,
+        "context": 20,
     }
     assert not any("VWAP" in item.definition_id for item in manifest.definitions)
     assert not any("LABEL" in item.definition_id for item in manifest.definitions)

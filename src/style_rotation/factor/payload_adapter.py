@@ -14,6 +14,7 @@ def load_ordered_factor_panel(
     materialization: FactorMaterializationResult,
     *,
     ordered_definition_ids: Sequence[str],
+    expected_materialized_definition_ids: Sequence[str] | None = None,
 ) -> pd.DataFrame:
     """Load one verified materialization as an ordered float64 asset/date panel."""
 
@@ -21,8 +22,15 @@ def load_ordered_factor_panel(
     if not ordered or len(ordered) != len(set(ordered)):
         raise ValueError("ordered Factor payload definitions must be nonempty and unique")
     manifest = json.loads(materialization.manifest_path.read_text(encoding="utf-8"))
-    if tuple(manifest.get("definition_ids", ())) != ordered:
-        raise ValueError("Factor payload definition order differs from the compiled selection")
+    materialized = tuple(manifest.get("definition_ids", ()))
+    if expected_materialized_definition_ids is not None and materialized != tuple(
+        expected_materialized_definition_ids
+    ):
+        raise ValueError(
+            "Factor payload definitions differ from the exact compiled materialization closure"
+        )
+    if any(key not in materialized for key in ordered):
+        raise ValueError("Factor payload lacks a compiled model feature")
     partitions = manifest.get("partitions")
     if not isinstance(partitions, list) or not partitions:
         raise ValueError("Factor payload Manifest has no partitions")
@@ -36,8 +44,9 @@ def load_ordered_factor_panel(
         frame = pd.read_parquet(
             materialization.cache_directory / partition["relative_path"]
         )
-        if tuple(frame.columns) != expected_columns:
-            raise ValueError("Factor payload columns differ from the compiled selection")
+        if any(column not in frame.columns for column in expected_columns):
+            raise ValueError("Factor payload columns omit a compiled model feature")
+        frame = frame.loc[:, list(expected_columns)]
         if len(frame) != partition.get("row_count"):
             raise ValueError("Factor payload partition row count differs from its Manifest")
         frames.append(frame)

@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 from datetime import UTC, date, datetime
+from unittest.mock import MagicMock
 
 import pytest
 
+import style_rotation.cli.daily_refresh_worker as daily_refresh_worker
 from style_rotation.data.refresh.contracts import load_daily_refresh_policy
 from style_rotation.data.refresh.planning import (
     RefreshScopeSnapshot,
@@ -15,6 +17,22 @@ from style_rotation.data.refresh.planning import (
 )
 
 _HASH = "1" * 64
+
+
+def test_scheduler_treats_weekend_after_latest_session_as_idle(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        daily_refresh_worker,
+        "_latest_completed",
+        lambda _engine, _dataset_key: date(2026, 8, 28),
+    )
+
+    assert daily_refresh_worker._due_session(
+        MagicMock(),
+        datetime(2026, 8, 29, 12, tzinfo=UTC),
+        "us_etf_daily_market_exact20",
+    ) is None
 
 
 def _scope() -> RefreshScopeSnapshot:

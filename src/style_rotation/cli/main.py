@@ -13,7 +13,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import NoReturn
 
-from sqlalchemy import Engine, text
+from sqlalchemy import text
 
 from style_rotation import __version__
 from style_rotation.aggregation.contracts import (
@@ -128,13 +128,10 @@ from style_rotation.model.publication import ModelDatasetPublicationService
 from style_rotation.model.service import publish_model_catalog
 from style_rotation.ops.backup import BackupService
 from style_rotation.ops.idempotency import CommandIdempotencyService
-from style_rotation.ops.maintenance import prune_latest_non_product_suites
-from style_rotation.ops.execution_runtime import build_execution_worker
 from style_rotation.ops.worker import WorkerOutcome, run_persistent_worker
 from style_rotation.persistence.database import database_status, reset_database, upgrade_database
 from style_rotation.persistence.session import create_postgres_engine
 from style_rotation.product.monitoring_service import MonitoringScheduler
-from style_rotation.product.monitoring_runtime import build_monitoring_worker
 from style_rotation.runtime.object_backup import StrongObjectBackupService
 from style_rotation.runtime.operations_probes import OperationsSLOProbeService
 from style_rotation.runtime.operations_slo import OperationsReadinessService
@@ -561,82 +558,6 @@ def _print_worker_outcome(outcome: WorkerOutcome) -> None:
         ),
         flush=True,
     )
-
-
-def _run_experiment_retention(engine: Engine) -> None:
-    try:
-        deleted = prune_latest_non_product_suites(engine)
-        if deleted:
-            LOGGER.info("Pruned %s superseded experiment Suite(s)", deleted)
-    except Exception:
-        LOGGER.exception("Deferred experiment retention pass failed")
-
-
-def _experiment_run_worker(
-    worker_id: str, max_items: int, forever: bool = False, poll_seconds: float = 1.0
-) -> int:
-    if max_items < 1:
-        raise ValueError("max-items must be positive")
-    engine = create_postgres_engine(get_settings().database_url)
-    worker = build_execution_worker(engine, worker_id=worker_id)
-    if forever:
-        with suppress(KeyboardInterrupt):
-            run_persistent_worker(
-                worker.run_once,
-                poll_seconds=poll_seconds,
-                on_outcome=_print_worker_outcome,
-                on_idle_maintenance=lambda: _run_experiment_retention(engine),
-            )
-        return 0
-    outcomes = []
-    for _ in range(max_items):
-        outcome = worker.run_once()
-        outcomes.append(outcome)
-        if outcome.status == "idle":
-            break
-    _run_experiment_retention(engine)
-    print(
-        json.dumps(
-            [
-                {
-                    "work_item_id": str(item.work_item_id),
-                    "status": item.status,
-                    "result_artifact_id": (
-                        str(item.result_artifact_id) if item.result_artifact_id else None
-                    ),
-                }
-                for item in outcomes
-            ],
-            indent=2,
-        )
-    )
-    return 0
-
-
-def _product_run_monitoring_worker(
-    worker_id: str, max_items: int, forever: bool = False, poll_seconds: float = 1.0
-) -> int:
-    if max_items < 1:
-        raise ValueError("max-items must be positive")
-    worker = build_monitoring_worker(
-        create_postgres_engine(get_settings().database_url), worker_id=worker_id
-    )
-    if forever:
-        with suppress(KeyboardInterrupt):
-            run_persistent_worker(
-                worker.run_once,
-                poll_seconds=poll_seconds,
-                on_outcome=_print_worker_outcome,
-            )
-        return 0
-    completed = 0
-    for _ in range(max_items):
-        outcome = worker.run_once()
-        if outcome.status == "idle":
-            break
-        completed += int(outcome.status == "completed")
-    print(json.dumps({"processed": completed, "worker_id": worker_id}, indent=2))
-    return 0
 
 
 def _signal_run_research_export_worker(
@@ -3071,36 +2992,6 @@ def build_parser() -> argparse.ArgumentParser:
     )
     experiment_subparsers = experiment_parser.add_subparsers(
         dest="experiment_command", required=True
-    )
-    execution_worker_parser = experiment_subparsers.add_parser(
-        "run-execution-worker",
-        help="Claim and execute Predictive/Portfolio Cells from the persistent queue",
-    )
-    execution_worker_parser.add_argument("--worker-id", default="current-execution-worker")
-    execution_worker_parser.add_argument("--max-items", type=int, default=1)
-    execution_worker_parser.add_argument(
-        "--forever", action="store_true", help="Poll continuously and recover queued work"
-    )
-    execution_worker_parser.add_argument("--poll-seconds", type=float, default=1.0)
-    execution_worker_parser.set_defaults(
-        handler=lambda args: _experiment_run_worker(
-            args.worker_id, args.max_items, args.forever, args.poll_seconds
-        )
-    )
-    monitoring_worker_parser = experiment_subparsers.add_parser(
-        "run-monitoring-worker",
-        help="Execute post-activation Product monitoring jobs over newer Data Bundles",
-    )
-    monitoring_worker_parser.add_argument("--worker-id", default="current-monitoring-worker")
-    monitoring_worker_parser.add_argument("--max-items", type=int, default=1)
-    monitoring_worker_parser.add_argument(
-        "--forever", action="store_true", help="Poll continuously and recover monitoring work"
-    )
-    monitoring_worker_parser.add_argument("--poll-seconds", type=float, default=1.0)
-    monitoring_worker_parser.set_defaults(
-        handler=lambda args: _product_run_monitoring_worker(
-            args.worker_id, args.max_items, args.forever, args.poll_seconds
-        )
     )
     v021_export_parser = experiment_subparsers.add_parser(
         "run-signal-export-worker",

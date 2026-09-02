@@ -3,8 +3,8 @@ from __future__ import annotations
 import base64
 import json
 import uuid
-from collections.abc import Sequence
-from datetime import date
+from collections.abc import Mapping, Sequence
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, cast
 
@@ -354,6 +354,10 @@ _Current_PRODUCT_IDENTITY_SQL = """
              ELSE 'runtime_published'
            END AS decision_pipeline_state,
            COALESCE(decision_stats.decision_count,0) AS decision_count,
+           EXISTS (
+             SELECT 1 FROM product.v023_current_recommendation_head head
+              WHERE head.product_enrollment_id=enrollment.product_enrollment_id
+           ) AS current_recommendation_available,
            COALESCE(decision_stats.completed_decision_count,0)
              AS completed_decision_count,
            COALESCE(decision_stats.missing_decision_count,0) AS missing_decision_count,
@@ -678,6 +682,9 @@ def _v022_product_item(row: RowMapping) -> dict[str, Any]:
             "next_product_runtime_execution_id"
         ],
         "decision_count": int(row["decision_count"]),
+        "current_recommendation_available": bool(
+            row["current_recommendation_available"]
+        ),
         "completed_decision_count": int(row["completed_decision_count"]),
         "missing_decision_count": int(row["missing_decision_count"]),
         "latest_decision_session": row["latest_decision_session"],
@@ -692,6 +699,106 @@ def _v022_product_item(row: RowMapping) -> dict[str, Any]:
         "warning_codes": list(row["warning_codes"] or []),
         "baseline_dataset_key": row["baseline_dataset_key"],
     }
+
+
+def _product_method_inputs(
+    configuration: Mapping[str, Any], display: Mapping[str, Any]
+) -> dict[str, Any]:
+    """Project the frozen Product input contract without consulting a live Draft."""
+
+    selection = configuration.get("factor_selection")
+    display_selection = display.get("factor_selection")
+    if isinstance(selection, Mapping):
+        source_rows = (
+            display_selection.get("definitions", [])
+            if isinstance(display_selection, Mapping)
+            else []
+        )
+        sources = {
+            str(item["definition_id"]): dict(item)
+            for item in source_rows
+            if isinstance(item, Mapping) and item.get("definition_id")
+        }
+        ordered_source_ids = selection.get("ordered_definition_ids", [])
+        source_factors = [
+            sources.get(
+                str(definition_id),
+                {
+                    "definition_id": str(definition_id),
+                    "display_name": str(definition_id),
+                },
+            )
+            for definition_id in ordered_source_ids
+            if isinstance(definition_id, str)
+        ]
+        schema = selection.get("model_feature_schema")
+        schema = schema if isinstance(schema, Mapping) else {}
+        interactions = [
+            dict(item)
+            for item in schema.get("interactions", [])
+            if isinstance(item, Mapping)
+        ]
+        interaction_by_output = {
+            str(item["output_key"]): item
+            for item in interactions
+            if item.get("output_key")
+        }
+        model_features: list[dict[str, Any]] = []
+        for definition_id in schema.get("ordered_definition_ids", []):
+            if not isinstance(definition_id, str):
+                continue
+            interaction = interaction_by_output.get(definition_id)
+            if interaction is not None:
+                asset_id = str(interaction.get("asset_definition_id", ""))
+                context_id = str(interaction.get("context_definition_id", ""))
+                asset_name = sources.get(asset_id, {}).get("display_name", asset_id)
+                context_name = sources.get(context_id, {}).get(
+                    "display_name", context_id
+                )
+                model_features.append(
+                    {
+                        "definition_id": definition_id,
+                        "display_name": f"{asset_name} × {context_name}",
+                        "kind": "interaction",
+                        "operator": interaction.get("operator", "multiply"),
+                        "source_definition_ids": [asset_id, context_id],
+                    }
+                )
+            else:
+                source = sources.get(definition_id, {})
+                model_features.append(
+                    {
+                        "definition_id": definition_id,
+                        "display_name": source.get("display_name", definition_id),
+                        "kind": "base",
+                        "source_definition_ids": [definition_id],
+                    }
+                )
+        defense_ids = selection.get("defense_dependency_definition_ids", [])
+        defense_dependencies = [
+            sources.get(
+                str(definition_id),
+                {
+                    "definition_id": str(definition_id),
+                    "display_name": str(definition_id),
+                },
+            )
+            for definition_id in defense_ids
+            if isinstance(definition_id, str)
+        ]
+        signal_views = configuration.get("signal_views", [])
+        return {
+            "contract_version": "product_method_inputs.v0.23.1",
+            "model_features": model_features,
+            "source_factors": source_factors,
+            "interactions": interactions,
+            "signal_views": signal_views if isinstance(signal_views, list) else [],
+            "defense_dependencies": defense_dependencies,
+        }
+
+    raise ValueError(
+        "Current Product configuration requires canonical factor_selection"
+    )
 
 
 def _v022_allowed_lifecycle_targets(lifecycle: str) -> list[str]:
@@ -790,8 +897,9 @@ def _recommendation_state(
     lifecycle: str,
     has_recommendation: bool,
     recommendation_session: date | None,
-    latest_work_session: date | None,
-    latest_work_status: str | None,
+    successor_session: date | None,
+    successor_status: str,
+    successor_root_cause_code: str | None,
 ) -> tuple[str, bool, bool]:
     if lifecycle in {"retired", "invalidated"}:
         return "unavailable", False, False
@@ -800,57 +908,42 @@ def _recommendation_state(
     if lifecycle == "suspended":
         return "suspended_non_executable", True, False
     has_successor = (
-        latest_work_session is not None
+        successor_session is not None
         and recommendation_session is not None
-        and latest_work_session > recommendation_session
+        and successor_session > recommendation_session
     )
-    if has_successor and latest_work_status == "failed":
+    if has_successor and successor_root_cause_code is not None:
         return "carried_forward_degraded", True, True
-    if has_successor and latest_work_status in {"pending", "running"}:
+    if has_successor and successor_status != "schedule_complete":
         return "pending_successor", True, True
     return "current", True, True
 
 
 def _current_recommendation_projection(
-    connection: Connection, enrollment_id: uuid.UUID
+    connection: Connection,
+    enrollment_id: uuid.UUID,
+    *,
+    active_instance_started_at: datetime,
 ) -> dict[str, Any]:
-    lifecycle = connection.scalar(
-        text(
-            """
-            SELECT COALESCE((
-              SELECT event.to_lifecycle
-                FROM product.v022_enrollment_lifecycle_event event
-               WHERE event.product_enrollment_id=enrollment.product_enrollment_id
-                 AND event.effective_at<=now()
-               ORDER BY event.effective_at DESC,event.sequence_number DESC LIMIT 1
-            ),'active')
-              FROM product.v022_product_enrollment enrollment
-             WHERE enrollment.product_enrollment_id=:enrollment
-            """
-        ),
-        {"enrollment": enrollment_id},
+    identity = (
+        connection.execute(
+            text(
+                _Current_PRODUCT_IDENTITY_SQL
+                + " AND enrollment.created_at>=:active_instance_started_at"
+                + " AND enrollment.product_enrollment_id=:enrollment"
+            ),
+            {
+                "enrollment": enrollment_id,
+                "active_instance_started_at": active_instance_started_at,
+            },
+        )
+        .mappings()
+        .one_or_none()
     )
-    if lifecycle is None:
+    if identity is None:
         raise LookupError(f"Current Product Enrollment not found: {enrollment_id}")
-
-    product_dataset_key = connection.scalar(
-        text(
-            """
-            SELECT dataset.dataset_key
-              FROM product.v022_product_enrollment enrollment
-              JOIN product.v022_product_data_disclosure disclosure
-                ON disclosure.execution_version_id=enrollment.execution_version_id
-              JOIN data.v022_dataset_gate_assessment gate_assessment
-                ON gate_assessment.dataset_gate_assessment_id=
-                   disclosure.dataset_gate_assessment_id
-              JOIN data.dataset_publication dataset
-                ON dataset.dataset_publication_id=
-                   gate_assessment.dataset_publication_id
-             WHERE enrollment.product_enrollment_id=:enrollment
-            """
-        ),
-        {"enrollment": enrollment_id},
-    )
+    lifecycle = str(identity["lifecycle"])
+    product_dataset_key = identity["baseline_dataset_key"]
 
     recommendation = (
         connection.execute(
@@ -883,30 +976,6 @@ def _current_recommendation_projection(
         .mappings()
         .one_or_none()
     )
-    completed_oos = (
-        connection.execute(
-            text(
-                """
-                SELECT decision.product_decision_id,decision.artifact_id,
-                       decision.decision_status,decision.evidence_class,
-                       decision.oos_eligible,decision.decision_fingerprint,
-                       decision.decision_document,decision.quality_document,
-                       decision.reason_codes,session.session_date,
-                       session.decision_cutoff_at,session.ordinal
-                  FROM product.v022_product_decision decision
-                  JOIN product.v022_decision_schedule_session session
-                    ON session.decision_session_id=decision.decision_session_id
-                 WHERE decision.product_enrollment_id=:enrollment
-                   AND decision.decision_status='completed'
-                   AND decision.oos_eligible
-                 ORDER BY session.ordinal DESC LIMIT 1
-                """
-            ),
-            {"enrollment": enrollment_id},
-        )
-        .mappings()
-        .one_or_none()
-    )
     work = (
         connection.execute(
             text(
@@ -914,9 +983,18 @@ def _current_recommendation_projection(
                 SELECT work.*,attempt.recommendation_attempt_id,
                        attempt.attempt_number,attempt.status AS attempt_status,
                        attempt.worker_key,attempt.started_at,attempt.completed_at,
-                       attempt.root_cause_code,attempt.root_cause_document
-                  FROM product.v023_recommendation_work_item work
-                  LEFT JOIN LATERAL (
+                       attempt.root_cause_code AS attempt_root_cause_code,
+                       attempt.root_cause_document AS attempt_root_cause_document,
+                       work_session.decision_cutoff_at AS work_decision_cutoff_at
+                   FROM product.v023_recommendation_work_item work
+                   JOIN product.v022_product_enrollment work_enrollment
+                     ON work_enrollment.product_enrollment_id=
+                        work.product_enrollment_id
+                   JOIN product.v022_decision_schedule_session work_session
+                     ON work_session.decision_schedule_version_id=
+                        work_enrollment.decision_schedule_version_id
+                    AND work_session.session_date=work.cadence_session
+                   LEFT JOIN LATERAL (
                     SELECT candidate.*
                       FROM product.v023_recommendation_attempt candidate
                      WHERE candidate.recommendation_work_item_id=
@@ -1032,14 +1110,60 @@ def _current_recommendation_projection(
     recommendation_session = (
         recommendation["decision_session"] if recommendation is not None else None
     )
-    work_session = work["cadence_session"] if work is not None else None
-    work_status = work["status"] if work is not None else None
+    successor_session = identity["next_pending_decision_session"]
+    successor_cutoff_at = identity["next_pending_decision_cutoff_at"]
+    successor_status = str(identity["decision_pipeline_state"])
+    successor_root_cause_code = None
+    successor_work_id = None
+    successor_retryable = None
+    successor_next_attempt_at = None
+    successor_attempt_count = None
+    successor_max_attempts = None
+    bootstrap_work = (
+        recommendation is None
+        and work is not None
+        and work["source_kind"] == "bootstrap_research"
+    )
+    if bootstrap_work and work is not None:
+        successor_session = work["cadence_session"]
+        successor_cutoff_at = work["work_decision_cutoff_at"]
+    if work is not None and (
+        work["cadence_session"] == successor_session or bootstrap_work
+    ):
+        successor_work_id = work["recommendation_work_item_id"]
+        successor_next_attempt_at = work["next_attempt_at"]
+        successor_attempt_count = int(work["attempt_count"])
+        successor_max_attempts = int(work["max_attempts"])
+        if work["status"] in {"pending", "running", "failed"}:
+            successor_status = str(work["status"])
+        if work["status"] == "failed":
+            successor_root_cause_code = str(
+                work["attempt_root_cause_code"] or work["first_root_cause_code"]
+            )
+            root_cause = dict(
+                work["attempt_root_cause_document"]
+                or work["first_root_cause_document"]
+                or {}
+            )
+            successor_retryable = bool(root_cause.get("retryable", False))
+    successor = {
+        "decision_session": successor_session,
+        "decision_cutoff_at": successor_cutoff_at,
+        "status": successor_status,
+        "recommendation_work_item_id": successor_work_id,
+        "root_cause_code": successor_root_cause_code,
+        "retryable": successor_retryable,
+        "next_attempt_at": successor_next_attempt_at,
+        "attempt_count": successor_attempt_count,
+        "max_attempts": successor_max_attempts,
+    }
     state, available, executable = _recommendation_state(
-        lifecycle=str(lifecycle),
+        lifecycle=lifecycle,
         has_recommendation=recommendation is not None,
         recommendation_session=recommendation_session,
-        latest_work_session=work_session,
-        latest_work_status=work_status,
+        successor_session=successor_session,
+        successor_status=successor_status,
+        successor_root_cause_code=successor_root_cause_code,
     )
     current_recommendation = None
     if recommendation is not None:
@@ -1047,49 +1171,6 @@ def _current_recommendation_projection(
         current_recommendation["recommendation_document"] = dict(
             recommendation["recommendation_document"]
         )
-    latest_completed = None
-    if completed_oos is not None:
-        latest_completed = dict(completed_oos)
-        latest_completed["decision_document"] = dict(
-            completed_oos["decision_document"]
-        )
-        latest_completed["quality_document"] = dict(completed_oos["quality_document"])
-        latest_completed["reason_codes"] = list(completed_oos["reason_codes"] or [])
-    latest_attempt = None
-    next_pipeline = None
-    if work is not None:
-        next_pipeline = {
-            "recommendation_work_item_id": work["recommendation_work_item_id"],
-            "cadence_session": work["cadence_session"],
-            "source_kind": work["source_kind"],
-            "status": work["status"],
-            "available_at": work["available_at"],
-            "next_attempt_at": work["next_attempt_at"],
-            "attempt_count": int(work["attempt_count"]),
-            "first_root_cause_code": work["first_root_cause_code"],
-            "first_root_cause_document": (
-                dict(work["first_root_cause_document"])
-                if work["first_root_cause_document"] is not None
-                else None
-            ),
-            "succeeded_recommendation_id": work["succeeded_recommendation_id"],
-        }
-        if work["recommendation_attempt_id"] is not None:
-            latest_attempt = {
-                "recommendation_attempt_id": work["recommendation_attempt_id"],
-                "recommendation_work_item_id": work["recommendation_work_item_id"],
-                "attempt_number": int(work["attempt_number"]),
-                "status": work["attempt_status"],
-                "worker_key": work["worker_key"],
-                "started_at": work["started_at"],
-                "completed_at": work["completed_at"],
-                "root_cause_code": work["root_cause_code"],
-                "root_cause_document": (
-                    dict(work["root_cause_document"])
-                    if work["root_cause_document"] is not None
-                    else None
-                ),
-            }
     return {
         "product_enrollment_id": enrollment_id,
         "product_dataset_key": product_dataset_key,
@@ -1097,9 +1178,7 @@ def _current_recommendation_projection(
         "recommendation_state": state,
         "executable": executable,
         "current_recommendation": current_recommendation,
-        "latest_completed_oos_decision": latest_completed,
-        "latest_attempt": latest_attempt,
-        "next_pipeline": next_pipeline,
+        "successor": successor,
         "current_pricing_coverage": pricing_projection,
         "target_members": target_members,
     }
@@ -1995,11 +2074,176 @@ class ArtifactQueryService:
             )
         return {"items": [_v022_experiment_item(row) for row in rows]}
 
+    def v023_experiment_ranking_scope(self) -> dict[str, Any]:
+        absent = {
+            "publication_outcome": "absent",
+            "eligible_member_count": 0,
+            "reason_codes": [],
+            "suite_launch_batch_id": None,
+            "research_suite_id": None,
+            "evaluation_cohort_version_id": None,
+            "publication_ordinal": None,
+            "ranking_cohort_release_id": None,
+            "ranking_cohort_artifact_id": None,
+            "release_fingerprint": None,
+            "member_count": 0,
+        }
+        with self._engine.connect() as connection:
+            connection.execute(text("SET TRANSACTION READ ONLY"))
+            rounds = list(
+                connection.execute(
+                    text(
+                        """
+                        SELECT round.research_round_id,round.ordinal,
+                               draft.graph_draft_id,draft.draft_key
+                          FROM workspace.v022_research_round round
+                          JOIN workspace.v022_graph_draft draft
+                            ON draft.graph_draft_id=round.root_graph_draft_id
+                         WHERE round.status='active'
+                         ORDER BY round.ordinal DESC,round.research_round_id
+                        """
+                    )
+                ).mappings()
+            )
+            if not rounds:
+                return {
+                    "research_draft_id": None,
+                    "draft_key": None,
+                    "research_round_id": None,
+                    "research_round_ordinal": None,
+                    "weekly": dict(absent),
+                    "monthly": dict(absent),
+                }
+            if len(rounds) != 1:
+                conflict = {
+                    **absent,
+                    "publication_outcome": "conflict",
+                    "reason_codes": ["multiple_active_research_rounds"],
+                }
+                return {
+                    "research_draft_id": None,
+                    "draft_key": None,
+                    "research_round_id": None,
+                    "research_round_ordinal": None,
+                    "weekly": dict(conflict),
+                    "monthly": dict(conflict),
+                }
+            active_round = rounds[0]
+            result: dict[str, Any] = {
+                "research_draft_id": active_round["graph_draft_id"],
+                "draft_key": active_round["draft_key"],
+                "research_round_id": active_round["research_round_id"],
+                "research_round_ordinal": active_round["ordinal"],
+            }
+            for frequency in ("weekly", "monthly"):
+                row = (
+                    connection.execute(
+                        text(
+                            """
+                            SELECT finalization.*,release.member_count,
+                                   release_artifact.status AS release_artifact_status
+                              FROM experiment.v023_suite_ranking_finalization finalization
+                              LEFT JOIN experiment.v022_ranking_cohort_release release
+                                ON release.ranking_cohort_release_id=
+                                   finalization.ranking_cohort_release_id
+                              LEFT JOIN lineage.artifact release_artifact
+                               ON release_artifact.artifact_id=
+                                  finalization.ranking_cohort_artifact_id
+                             WHERE finalization.research_round_id=:round
+                               AND finalization.frequency=:frequency
+                             ORDER BY finalization.publication_ordinal DESC
+                             LIMIT 1
+                            """
+                        ),
+                        {
+                            "round": active_round["research_round_id"],
+                            "frequency": frequency,
+                        },
+                    )
+                    .mappings()
+                    .one_or_none()
+                )
+                if row is None:
+                    pending = (
+                        connection.execute(
+                            text(
+                                """
+                                SELECT child.suite_launch_batch_id,
+                                       child.research_suite_id,
+                                       cohort.evaluation_cohort_version_id
+                                  FROM experiment.v022_suite_launch_batch_child child
+                                  JOIN experiment.v022_suite_launch_batch_round batch_round
+                                    USING (suite_launch_batch_id)
+                               JOIN experiment.v022_research_suite_evaluation_cohort_binding
+                                    cohort
+                                    ON cohort.research_suite_id=child.research_suite_id
+                                 WHERE batch_round.research_round_id=:round
+                                   AND cohort.frequency=:frequency
+                                 ORDER BY child.updated_at DESC,
+                                          child.research_suite_id DESC
+                                 LIMIT 1
+                                """
+                            ),
+                            {
+                                "round": active_round["research_round_id"],
+                                "frequency": frequency,
+                            },
+                        )
+                        .mappings()
+                        .one_or_none()
+                    )
+                    result[frequency] = (
+                        dict(absent)
+                        if pending is None
+                        else {
+                            **absent,
+                            "publication_outcome": "not_ready",
+                            "reason_codes": ["suite_ranking_finalization_pending"],
+                            "suite_launch_batch_id": pending["suite_launch_batch_id"],
+                            "research_suite_id": pending["research_suite_id"],
+                            "evaluation_cohort_version_id": pending[
+                                "evaluation_cohort_version_id"
+                            ],
+                        }
+                    )
+                    continue
+                if (
+                    row["publication_outcome"] == "published"
+                    and row["release_artifact_status"] != "published"
+                ):
+                    result[frequency] = {
+                        **absent,
+                        "publication_outcome": "conflict",
+                        "reason_codes": ["ranking_release_not_published"],
+                        "suite_launch_batch_id": row["suite_launch_batch_id"],
+                        "research_suite_id": row["research_suite_id"],
+                        "evaluation_cohort_version_id": row[
+                            "evaluation_cohort_version_id"
+                        ],
+                        "publication_ordinal": row["publication_ordinal"],
+                    }
+                    continue
+                result[frequency] = {
+                    "publication_outcome": row["publication_outcome"],
+                    "eligible_member_count": row["eligible_member_count"],
+                    "reason_codes": list(row["reason_codes"]),
+                    "suite_launch_batch_id": row["suite_launch_batch_id"],
+                    "research_suite_id": row["research_suite_id"],
+                    "evaluation_cohort_version_id": row["evaluation_cohort_version_id"],
+                    "publication_ordinal": row["publication_ordinal"],
+                    "ranking_cohort_release_id": row["ranking_cohort_release_id"],
+                    "ranking_cohort_artifact_id": row["ranking_cohort_artifact_id"],
+                    "release_fingerprint": row["release_fingerprint"],
+                    "member_count": row["member_count"] or 0,
+                }
+        return result
+
     def v022_experiment_leaderboard(
         self,
         *,
         frequency: str,
-        ranking_cohort_release_id: uuid.UUID | None,
+        ranking_cohort_release_id: uuid.UUID,
+        research_suite_id: uuid.UUID | None = None,
         sort: str,
         limit: int,
         offset: int,
@@ -2022,7 +2266,10 @@ class ArtifactQueryService:
                     text(
                         """
                         SELECT DISTINCT release.frequency
-                          FROM experiment.v022_ranking_cohort_release release
+                          FROM experiment.v023_suite_ranking_finalization finalization
+                          JOIN experiment.v022_ranking_cohort_release release
+                            ON release.ranking_cohort_release_id=
+                               finalization.ranking_cohort_release_id
                           JOIN lineage.artifact artifact
                             ON artifact.artifact_id=release.artifact_id
                           JOIN experiment.v022_ranking_cohort_release_round round_binding
@@ -2033,6 +2280,7 @@ class ArtifactQueryService:
                                round_binding.research_round_id
                            AND research_round.status='active'
                          WHERE artifact.status='published'
+                           AND finalization.publication_outcome='published'
                          ORDER BY release.frequency DESC
                         """
                     )
@@ -2051,7 +2299,11 @@ class ArtifactQueryService:
                                cohort.warmup_start,cohort.evaluation_start,
                                cohort.evaluation_end,cohort.benchmark_key,
                                cohort.cost_bps_per_side,cohort.execution_delay_sessions,
-                               cohort.price_semantics
+                               cohort.price_semantics,
+                               finalization.research_round_id,
+                               finalization.suite_launch_batch_id,
+                               finalization.research_suite_id,
+                               finalization.publication_ordinal
                           FROM experiment.v022_ranking_cohort_release release
                           JOIN lineage.artifact release_artifact
                             ON release_artifact.artifact_id=release.artifact_id
@@ -2066,14 +2318,21 @@ class ArtifactQueryService:
                             ON research_round.research_round_id=
                                round_binding.research_round_id
                            AND research_round.status='active'
+                          JOIN experiment.v023_suite_ranking_finalization finalization
+                            ON finalization.ranking_cohort_release_id=
+                               release.ranking_cohort_release_id
+                           AND finalization.publication_outcome='published'
                          WHERE release.frequency=:frequency
-                           AND (CAST(:release_id AS uuid) IS NULL OR
-                                release.ranking_cohort_release_id=:release_id)
-                         ORDER BY release.created_at DESC,release.version_number DESC
-                         LIMIT 1
+                           AND release.ranking_cohort_release_id=:release_id
+                           AND (:suite_id IS NULL OR
+                                finalization.research_suite_id=:suite_id)
                         """
                     ),
-                    {"frequency": frequency, "release_id": ranking_cohort_release_id},
+                    {
+                        "frequency": frequency,
+                        "release_id": ranking_cohort_release_id,
+                        "suite_id": research_suite_id,
+                    },
                 )
                 .mappings()
                 .one_or_none()
@@ -2082,6 +2341,23 @@ class ArtifactQueryService:
                 raise LookupError(
                     f"Published v0.22 {frequency} Ranking Cohort Release not found"
                 )
+            suite_filter = ""
+            if research_suite_id is not None:
+                suite_filter = """
+                  AND EXISTS (
+                    SELECT 1
+                      FROM experiment.v022_result_evidence_snapshot suite_evidence
+                      JOIN experiment.v022_portfolio_cell_runtime_result suite_result
+                        ON suite_result.artifact_id=suite_evidence.result_artifact_id
+                      JOIN workspace.v022_graph_work_consumer suite_consumer
+                        ON suite_consumer.graph_work_item_id=suite_result.graph_work_item_id
+                      JOIN experiment.v022_research_suite_graph_run_binding suite_run
+                        ON suite_run.graph_run_id=suite_consumer.graph_run_id
+                     WHERE suite_evidence.result_evidence_snapshot_id=
+                           member.result_evidence_snapshot_id
+                       AND suite_run.research_suite_id=:suite_id
+                  )
+                """
             rows = (
                 connection.execute(
                     text(
@@ -2108,18 +2384,22 @@ class ArtifactQueryService:
                                    qualification.execution_version_id,
                                    enrollment.product_enrollment_id
                               FROM product.v022_qualification_version qualification
+                              JOIN product.v022_execution_version execution
+                                ON execution.execution_version_id=
+                                   qualification.execution_version_id
                               JOIN lineage.artifact artifact
                                 ON artifact.artifact_id=qualification.artifact_id
                                AND artifact.status='published'
                               LEFT JOIN product.v022_product_enrollment enrollment
                                 ON enrollment.execution_version_id=
                                    qualification.execution_version_id
-                             WHERE qualification.result_evidence_snapshot_id=
-                                   member.result_evidence_snapshot_id
+                             WHERE execution.configuration_snapshot_id=
+                                   member.configuration_snapshot_id
                              ORDER BY qualification.version_number DESC
                              LIMIT 1
                           ) promotion ON true
                          WHERE member.ranking_cohort_release_id=:release
+                        {suite_filter}
                          ORDER BY {metric_column} DESC,
                                   member.result_evidence_snapshot_id
                          LIMIT :limit OFFSET :offset
@@ -2127,12 +2407,29 @@ class ArtifactQueryService:
                     ),
                     {
                         "release": release["ranking_cohort_release_id"],
+                        "suite_id": research_suite_id,
                         "limit": limit,
                         "offset": offset,
                     },
                 )
                 .mappings()
                 .all()
+            )
+            total = int(
+                connection.scalar(
+                    text(
+                        f"""
+                        SELECT count(*)
+                          FROM experiment.v022_ranking_cohort_member member
+                         WHERE member.ranking_cohort_release_id=:release
+                        {suite_filter}
+                        """
+                    ),
+                    {
+                        "release": release["ranking_cohort_release_id"],
+                        "suite_id": research_suite_id,
+                    },
+                )
             )
         result_rows = []
         for index, row in enumerate(rows, start=offset + 1):
@@ -2167,7 +2464,7 @@ class ArtifactQueryService:
             "comparison_context": comparison_context,
             "available_frequencies": available_frequencies,
             "sort": sort,
-            "total": release["member_count"],
+            "total": total,
             "limit": limit,
             "offset": offset,
             "rows": result_rows,
@@ -2220,6 +2517,9 @@ class ArtifactQueryService:
                                    policy.monitoring_policy_version_id,
                                    enrollment.product_enrollment_id
                               FROM product.v022_qualification_version qualification
+                              JOIN product.v022_execution_version execution
+                                ON execution.execution_version_id=
+                                   qualification.execution_version_id
                               JOIN lineage.artifact qualification_artifact
                                 ON qualification_artifact.artifact_id=qualification.artifact_id
                                AND qualification_artifact.status='published'
@@ -2233,8 +2533,8 @@ class ArtifactQueryService:
                               LEFT JOIN product.v022_product_enrollment enrollment
                                 ON enrollment.execution_version_id=
                                    qualification.execution_version_id
-                             WHERE qualification.result_evidence_snapshot_id=
-                                   evidence.result_evidence_snapshot_id
+                             WHERE execution.configuration_snapshot_id=
+                                   evidence.configuration_snapshot_id
                              ORDER BY qualification.version_number DESC
                              LIMIT 1
                           ) promotion ON true
@@ -2620,11 +2920,12 @@ class ArtifactQueryService:
                 .mappings()
                 .one_or_none()
             )
-            recommendation_projection = _current_recommendation_projection(
-                connection, enrollment_id
-            )
+        item = _v022_product_item(row)
         return {
-            **_v022_product_item(row),
+            **item,
+            "method_inputs": _product_method_inputs(
+                item["configuration"], item["display"]
+            ),
             "qualification": dict(row["qualification_document"]),
             "monitoring_policy": dict(row["monitoring_policy_document"]),
             "data_disclosure": dict(row["disclosure_document"] or {}),
@@ -2649,17 +2950,6 @@ class ArtifactQueryService:
                 if active_ensemble_state_row is not None
                 else None
             ),
-            "current_recommendation": recommendation_projection[
-                "current_recommendation"
-            ],
-            "latest_completed_oos_decision": recommendation_projection[
-                "latest_completed_oos_decision"
-            ],
-            "latest_attempt": recommendation_projection["latest_attempt"],
-            "next_pipeline": recommendation_projection["next_pipeline"],
-            "current_pricing_coverage": recommendation_projection[
-                "current_pricing_coverage"
-            ],
         }
 
     def current_product_recommendation(
@@ -2667,7 +2957,11 @@ class ArtifactQueryService:
     ) -> dict[str, Any]:
         with self._engine.connect() as connection:
             connection.execute(text("SET TRANSACTION READ ONLY"))
-            projection = _current_recommendation_projection(connection, enrollment_id)
+            projection = _current_recommendation_projection(
+                connection,
+                enrollment_id,
+                active_instance_started_at=self._active_instance_started_at,
+            )
         return projection
 
     def current_product_recommendation_ranking(
@@ -2676,6 +2970,7 @@ class ArtifactQueryService:
         *,
         limit: int,
         cursor: str | None,
+        recommendation_fingerprint: str,
         search: str | None = None,
     ) -> dict[str, Any]:
         if limit < 1 or limit > 100:
@@ -2699,10 +2994,16 @@ class ArtifactQueryService:
                         SELECT head.product_recommendation_id,
                                head.recommendation_fingerprint
                           FROM product.v023_current_recommendation_head head
+                          JOIN product.v022_product_enrollment enrollment
+                            ON enrollment.product_enrollment_id=head.product_enrollment_id
                          WHERE head.product_enrollment_id=:enrollment
+                           AND enrollment.created_at>=:active_instance_started_at
                         """
                     ),
-                    {"enrollment": enrollment_id},
+                    {
+                        "enrollment": enrollment_id,
+                        "active_instance_started_at": self._active_instance_started_at,
+                    },
                 )
                 .mappings()
                 .one_or_none()
@@ -2750,8 +3051,10 @@ class ArtifactQueryService:
                         **search_parameters,
                     },
                 )
-                if valid_cursor is not True:
-                    raise ValueError("Recommendation ranking cursor member is invalid")
+            if head["recommendation_fingerprint"] != recommendation_fingerprint:
+                raise ValueError("Recommendation ranking identity is stale")
+            if cursor is not None and valid_cursor is not True:
+                raise ValueError("Recommendation ranking cursor member is invalid")
             total = int(
                 connection.scalar(
                     text(
@@ -2829,7 +3132,7 @@ class ArtifactQueryService:
         }
 
     def current_product_recommendation_export(
-        self, enrollment_id: uuid.UUID
+        self, enrollment_id: uuid.UUID, *, recommendation_fingerprint: str
     ) -> dict[str, Any]:
         with self._engine.connect() as connection:
             connection.execute(text("SET TRANSACTION READ ONLY"))
@@ -2844,11 +3147,17 @@ class ArtifactQueryService:
                           FROM product.v023_current_recommendation_head head
                           JOIN product.v023_product_recommendation recommendation
                             ON recommendation.product_recommendation_id=
-                               head.product_recommendation_id
+                                head.product_recommendation_id
+                          JOIN product.v022_product_enrollment enrollment
+                            ON enrollment.product_enrollment_id=head.product_enrollment_id
                          WHERE head.product_enrollment_id=:enrollment
+                           AND enrollment.created_at>=:active_instance_started_at
                         """
                     ),
-                    {"enrollment": enrollment_id},
+                    {
+                        "enrollment": enrollment_id,
+                        "active_instance_started_at": self._active_instance_started_at,
+                    },
                 )
                 .mappings()
                 .one_or_none()
@@ -2857,6 +3166,8 @@ class ArtifactQueryService:
                 raise LookupError(
                     f"Current Product Recommendation not found: {enrollment_id}"
                 )
+            if head["recommendation_fingerprint"] != recommendation_fingerprint:
+                raise ValueError("Recommendation ranking export identity is stale")
             rows = tuple(
                 connection.execute(
                     text(

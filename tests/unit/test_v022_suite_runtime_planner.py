@@ -45,6 +45,8 @@ def test_v023_signal_pin_selects_exact_current_artifact_version() -> None:
     )[0]
     assert "signal_artifact.version_number=2" in signal_loader
     assert "signal_artifact_version\"] != 2" in signal_loader
+    assert "experiment.v023_suite_materialization_binding" in signal_loader
+    assert "suite_binding.research_suite_id=:suite" in signal_loader
     assert "ORDER BY binding.created_at DESC" not in signal_loader
     assert "LIMIT 1" not in signal_loader
 
@@ -55,8 +57,8 @@ HASH_D = "d" * 64
 
 
 def test_runtime_catalog_version_uses_persisted_semantic_identity() -> None:
-    assert semantic_version_number("0.22.21") == RUNTIME_CATALOG_VERSION
-    assert RUNTIME_CATALOG_VERSION == 22022
+    assert semantic_version_number("0.22.25") == RUNTIME_CATALOG_VERSION
+    assert RUNTIME_CATALOG_VERSION == 22026
     assert RUNTIME_CATALOG_RELEASE_KEY == "migratory_bird_current_catalog"
 
 
@@ -271,6 +273,33 @@ def test_preflight_builds_real_source_to_portfolio_dag_without_writes() -> None:
     )
     assert result.typed_work_count == 4
     assert result.graph_consumer_count == 6
+
+
+def test_explicit_execution_attempt_rekeys_new_work_but_not_pinned_source() -> None:
+    facts = _facts()
+    base = build_suite_runtime_preflight(_request(), facts)
+    retry = build_suite_runtime_preflight(
+        replace(_request(), execution_attempt_identity="retry-suite"),
+        facts,
+    )
+
+    base_by_kind = {item.occurrence_kind: item for item in base.work}
+    retry_by_kind = {item.occurrence_kind: item for item in retry.work}
+    assert retry_by_kind["node"].execution_fingerprint == (
+        base_by_kind["node"].execution_fingerprint
+    )
+    for kind in (
+        "aggregation",
+        "strategy_target",
+        "defense_decision",
+        "sleeve_merge",
+        "portfolio_cell",
+    ):
+        assert retry_by_kind[kind].execution_fingerprint != (
+            base_by_kind[kind].execution_fingerprint
+        )
+    assert retry.run_fingerprint != base.run_fingerprint
+    assert retry.plan_fingerprint != base.plan_fingerprint
 
 
 def test_supervised_aggregation_work_pins_exact_target_and_training_axes() -> None:

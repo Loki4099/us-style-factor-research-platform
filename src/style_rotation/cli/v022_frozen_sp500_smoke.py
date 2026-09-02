@@ -220,21 +220,21 @@ def _configure(
             "set_strategy_parameter_presets",
             {"strategy_key": _STOCK_STRATEGY, "preset_keys": ["k10"]},
         )
-    if draft.intent["defense_keys"] != [_SMOKE_DEFENSE]:
-        for defense_key in tuple(draft.intent["defense_keys"]):
-            draft = _event(
-                drafts,
-                draft,
-                actor,
-                "deselect_defense",
-                {"defense_key": defense_key},
-            )
+    if draft.intent["defense_configuration"] != {
+        "portfolio_defense_key": _SMOKE_DEFENSE,
+        "position_defense_key": "NONE",
+    }:
         draft = _event(
             drafts,
             draft,
             actor,
-            "select_defense",
-            {"defense_key": _SMOKE_DEFENSE},
+            "set_defense_configuration",
+            {
+                "defense_configuration": {
+                    "portfolio_defense_key": _SMOKE_DEFENSE,
+                    "position_defense_key": "NONE",
+                }
+            },
         )
     return draft
 

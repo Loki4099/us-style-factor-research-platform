@@ -107,6 +107,33 @@ class CurrentExperimentIdentityCatalogResponse(ApiModel):
     items: list[CurrentExperimentIdentityItem]
 
 
+class CurrentExperimentRankingScopeEntry(ApiModel):
+    publication_outcome: Literal[
+        "absent", "published", "not_rankable", "not_ready", "conflict"
+    ]
+    eligible_member_count: int = Field(ge=0)
+    reason_codes: list[str] = Field(default_factory=list)
+    suite_launch_batch_id: UUID | None = None
+    research_suite_id: UUID | None = None
+    evaluation_cohort_version_id: UUID | None = None
+    publication_ordinal: int | None = Field(default=None, ge=1)
+    ranking_cohort_release_id: UUID | None = None
+    ranking_cohort_artifact_id: UUID | None = None
+    release_fingerprint: str | None = None
+    member_count: int = Field(default=0, ge=0)
+
+
+class CurrentExperimentRankingScopeResponse(ApiModel):
+    context: ApiContext
+    quality: QualitySummary
+    research_draft_id: UUID | None
+    draft_key: str | None
+    research_round_id: UUID | None
+    research_round_ordinal: int | None = Field(default=None, ge=1)
+    weekly: CurrentExperimentRankingScopeEntry
+    monthly: CurrentExperimentRankingScopeEntry
+
+
 class CurrentExperimentComparisonContext(ApiModel):
     evaluation_cohort_version_id: UUID
     evaluation_cohort_fingerprint: str
@@ -122,6 +149,10 @@ class CurrentExperimentComparisonContext(ApiModel):
 
 
 class CurrentLeaderboardContext(CurrentExperimentComparisonContext):
+    research_round_id: UUID
+    suite_launch_batch_id: UUID
+    research_suite_id: UUID
+    publication_ordinal: int = Field(ge=1)
     ranking_cohort_release_id: UUID
     ranking_cohort_artifact_id: UUID
     ranking_version_number: int = Field(ge=1)
@@ -306,6 +337,7 @@ class CurrentProductPromotionResponse(ApiModel):
         default=None,
         pattern=r"^[0-9a-f]{64}$",
     )
+    purged_prior_product_enrollment_ids: list[UUID] = Field(default_factory=list)
     version_number: int = Field(ge=1)
     lifecycle: Literal["active"]
     reused: bool
@@ -365,6 +397,23 @@ class CurrentProductLifecycleResponse(ApiModel):
     reused: bool
 
 
+class CurrentProductDeletionRequest(ApiModel):
+    idempotency_key: UUID
+    researcher_id: str = Field(min_length=1, max_length=120)
+    expected_sequence: int = Field(ge=1)
+    reason: str = Field(min_length=1, max_length=2000)
+
+
+class CurrentProductDeletionResponse(ApiModel):
+    context: ApiContext
+    quality: QualitySummary
+    product_enrollment_id: UUID
+    product_key: str
+    execution_version_number: int = Field(ge=1)
+    deleted_business_rows: int = Field(ge=1)
+    deleted_artifacts: int = Field(ge=1)
+
+
 class CurrentProductIdentityItem(ApiModel):
     product_enrollment_id: UUID
     enrollment_artifact_id: UUID
@@ -396,6 +445,7 @@ class CurrentProductIdentityItem(ApiModel):
     next_product_input_available_at: datetime | None
     next_product_runtime_execution_id: UUID | None
     decision_count: int = Field(ge=0)
+    current_recommendation_available: bool
     completed_decision_count: int = Field(ge=0)
     missing_decision_count: int = Field(ge=0)
     latest_decision_session: date | None
@@ -415,28 +465,6 @@ class CurrentProductIdentityCatalogResponse(ApiModel):
     items: list[CurrentProductIdentityItem]
 
 
-class ResearchProductCatalogResponse(ApiModel):
-    context: ApiContext
-    quality: QualitySummary
-    schema_: str = Field(alias="schema")
-    catalog_key: str
-    catalog_version: str
-    market_key: Literal["US"]
-    source_program: Literal["XB06"]
-    source_repository: str
-    source_registry: dict[str, str]
-    source_path_metrics: dict[str, str]
-    source_manifest: dict[str, str]
-    source_exit_registry: dict[str, str]
-    governance: dict[str, Any]
-    shared_execution: dict[str, Any]
-    preprocessing: dict[str, Any]
-    training: dict[str, Any]
-    canonical_factors: dict[str, str]
-    defense_axes: dict[str, Any]
-    products: list[dict[str, Any]]
-
-
 class CurrentProductIdentityDetailResponse(CurrentProductIdentityItem):
     context: ApiContext
     quality: QualitySummary
@@ -452,12 +480,8 @@ class CurrentProductIdentityDetailResponse(CurrentProductIdentityItem):
     latest_decision: dict[str, Any] | None
     current_pricing: dict[str, Any] | None = None
     data_disclosure: dict[str, Any]
+    method_inputs: dict[str, Any]
     active_ensemble_state: dict[str, Any] | None = None
-    current_recommendation: dict[str, Any] | None = None
-    latest_completed_oos_decision: dict[str, Any] | None = None
-    latest_attempt: dict[str, Any] | None = None
-    next_pipeline: dict[str, Any] | None = None
-    current_pricing_coverage: dict[str, Any] | None = None
 
 
 class CurrentRecommendationMemberItem(ApiModel):
@@ -479,6 +503,28 @@ class CurrentRecommendationMemberItem(ApiModel):
     target_weight: str
 
 
+class CurrentRecommendationSuccessor(ApiModel):
+    decision_session: date | None
+    decision_cutoff_at: datetime | None
+    status: Literal[
+        "inactive",
+        "scheduled",
+        "waiting_for_input",
+        "input_prepared",
+        "runtime_published",
+        "schedule_complete",
+        "pending",
+        "running",
+        "failed",
+    ]
+    recommendation_work_item_id: UUID | None
+    root_cause_code: str | None
+    retryable: bool | None = None
+    next_attempt_at: datetime | None = None
+    attempt_count: int | None = None
+    max_attempts: int | None = None
+
+
 class CurrentProductRecommendationResponse(ApiModel):
     context: ApiContext
     quality: QualitySummary
@@ -494,9 +540,7 @@ class CurrentProductRecommendationResponse(ApiModel):
     ]
     executable: bool
     current_recommendation: dict[str, Any] | None
-    latest_completed_oos_decision: dict[str, Any] | None
-    latest_attempt: dict[str, Any] | None
-    next_pipeline: dict[str, Any] | None
+    successor: CurrentRecommendationSuccessor
     current_pricing_coverage: dict[str, Any] | None
     target_members: list[CurrentRecommendationMemberItem]
 
@@ -821,6 +865,13 @@ class GraphFeatureSelection(ApiModel):
     stage_no: Literal[0, 1, 2, 3]
 
 
+class DefenseConfigurationSelection(ApiModel):
+    portfolio_defense_key: str | None = None
+    position_defense_key: Literal[
+        "NONE", "STOP_ATR2", "TAKE_ATR3", "BOTH_ATR2_ATR3"
+    ] | None = None
+
+
 class GraphWorkspacePreviewRequest(ApiModel):
     frequency: Literal["weekly", "monthly"] = "weekly"
     explicit_features: list[GraphFeatureSelection] = Field(default_factory=list)
@@ -832,7 +883,9 @@ class GraphWorkspacePreviewRequest(ApiModel):
     strategy_parameter_preset_keys: dict[str, list[str]] = Field(
         default_factory=lambda: {"cross_section_rank_top_k_parity": ["k2"]}
     )
-    defense_keys: list[str] = Field(default_factory=lambda: ["none"])
+    defense_configuration: DefenseConfigurationSelection = Field(
+        default_factory=DefenseConfigurationSelection
+    )
 
 
 class GraphCatalogRelease(ApiModel):
@@ -1075,6 +1128,22 @@ class GraphDefenseOption(ApiModel):
     reason_codes: list[str] = Field(default_factory=list)
 
 
+class GraphPositionDefenseOption(ApiModel):
+    variant_key: Literal["NONE", "STOP_ATR2", "TAKE_ATR3", "BOTH_ATR2_ATR3"]
+    name: str
+    description: str
+    version_number: int
+    version_id: str
+    artifact_fingerprint: str
+    rule: dict[str, Any]
+    data_requirements: list[str]
+    supported_frequencies: list[Literal["weekly", "monthly"]]
+    runtime_status: Literal["executable", "unavailable"]
+    selected: bool
+    selectable: bool
+    reason_codes: list[str] = Field(default_factory=list)
+
+
 class GraphWorkspaceBlocker(ApiModel):
     layer: str
     object_key: str
@@ -1092,6 +1161,7 @@ class GraphDraftDerivedViewResponse(ApiModel):
     aggregations: list[GraphAggregationOption]
     strategies: list[GraphStrategyOption]
     defenses: list[GraphDefenseOption]
+    position_defenses: list[GraphPositionDefenseOption]
     stages: list[GraphWorkspaceStage]
     blockers: list[GraphWorkspaceBlocker]
     warnings: list[str]
@@ -1103,19 +1173,6 @@ class GraphWorkspacePreviewResponse(GraphDraftDerivedViewResponse):
     quality: QualitySummary
 
 
-class GraphStageFamilyPageResponse(ApiModel):
-    context: ApiContext
-    quality: QualitySummary
-    graph_draft_id: UUID
-    revision: int
-    stage_no: Literal[0, 1, 2, 3]
-    view_token: str
-    pinned_families: list[GraphFeatureFamily]
-    catalog_families: list[GraphFeatureFamily]
-    next_cursor: str | None
-    total_catalog_family_count: int
-
-
 class GraphDraftCreateRequest(ApiModel):
     researcher_key: str
     draft_key: str
@@ -1124,14 +1181,6 @@ class GraphDraftCreateRequest(ApiModel):
     frequency: Literal["weekly", "monthly"] = "weekly"
     asset_context_key: str | None = None
     data_input_keys: list[str] = Field(default_factory=list)
-
-
-class GraphDraftCloneRequest(ApiModel):
-    source_revision: int = Field(ge=1)
-    researcher_key: str
-    draft_key: str
-    name: str
-    idempotency_key: UUID
 
 
 class GraphDraftEventRequest(ApiModel):
@@ -1149,10 +1198,7 @@ class GraphDraftEventRequest(ApiModel):
         "clear_strategy_presets",
         "select_strategy",
         "deselect_strategy",
-        "select_defense",
-        "deselect_defense",
-        "select_all_compatible_defenses",
-        "clear_defenses",
+        "set_defense_configuration",
         "set_frequency",
         "set_asset_selection",
         "set_factor_selection",
@@ -1247,7 +1293,7 @@ class GraphDraftResetSummaryResponse(ApiModel):
     closed_research_round_id: UUID
     opened_research_round_id: UUID
     cancelled_graph_run_count: int = Field(ge=0)
-    ordinary_experiment_cleanup_state: Literal["gc_pending", "gc_complete"]
+    ordinary_experiment_cleanup_state: Literal["physically_deleted"]
 
 
 class CurrentResearchDraftIntent(ApiModel):
@@ -1260,7 +1306,7 @@ class CurrentResearchDraftIntent(ApiModel):
     aggregation_training_preset_keys: dict[str, list[str]] = Field(default_factory=dict)
     strategy_keys: list[str] = Field(default_factory=list)
     strategy_parameter_preset_keys: dict[str, list[str]] = Field(default_factory=dict)
-    defense_keys: list[str] = Field(default_factory=list)
+    defense_configuration: DefenseConfigurationSelection
 
 
 class GraphDraftSnapshotResponse(ApiModel):
@@ -1280,13 +1326,6 @@ class GraphDraftSnapshotResponse(ApiModel):
     cloned_from_revision: int | None = None
     applied: bool | None = None
     reset_summary: GraphDraftResetSummaryResponse | None = None
-
-
-class GraphChangePreviewRequest(ApiModel):
-    expected_revision: int = Field(ge=1)
-    actor_key: str
-    feature_key: str
-    stage_no: Literal[0, 1, 2, 3]
 
 
 class GraphCatalogRebasePreviewRequest(ApiModel):
@@ -1430,43 +1469,6 @@ class GraphDraftCompileResponse(ApiModel):
         return self
 
 
-class GraphSuiteSubmitRequest(ApiModel):
-    """Submit one immutable current Compiled Graph; never reinterpret a Draft."""
-
-    compiled_research_graph_id: UUID
-    graph_draft_id: UUID
-    graph_draft_revision: int = Field(ge=1)
-    actor_key: str
-    idempotency_key: UUID
-    suite_mode: Literal["exploratory"] = "exploratory"
-
-
-class GraphSuiteSubmitResponse(ApiModel):
-    context: ApiContext
-    quality: QualitySummary
-    contract_version: Literal["v0.23.0"] = "v0.23.0"
-    runtime_component_contract_version: str | None = None
-    research_suite_id: UUID
-    suite_artifact_id: UUID
-    compiled_research_graph_id: UUID
-    graph_fingerprint: str
-    suite_fingerprint: str
-    strategy_branch_count: int = Field(ge=1)
-    backtest_cell_count: int = Field(ge=1)
-    status: Literal[
-        "not_started",
-        "materializing",
-        "targeting",
-        "merging",
-        "evaluating",
-        "completed",
-        "failed",
-        "cancelled",
-    ]
-    reused: bool
-    suite_mode: Literal["exploratory"] = "exploratory"
-
-
 def _default_graph_suite_launch_frequencies() -> list[
     Literal["weekly", "monthly"]
 ]:
@@ -1519,6 +1521,13 @@ class GraphSuiteLaunchBatchChild(ApiModel):
     ] | None = None
     failure_code: str | None = None
     failure_summary: str | None = None
+    ranking_publication_outcome: Literal["published", "not_rankable", "not_ready"] | None = None
+    ranking_eligible_member_count: int | None = Field(default=None, ge=0)
+    ranking_reason_codes: list[str] = Field(default_factory=list)
+    ranking_publication_ordinal: int | None = Field(default=None, ge=1)
+    ranking_cohort_release_id: UUID | None = None
+    ranking_cohort_artifact_id: UUID | None = None
+    ranking_release_fingerprint: str | None = None
 
 
 class GraphSuiteLaunchBatchResponse(ApiModel):
@@ -1527,9 +1536,11 @@ class GraphSuiteLaunchBatchResponse(ApiModel):
     contract_version: Literal["v0.23.0"] = "v0.23.0"
     runtime_component_contract_version: str | None = None
     suite_launch_batch_id: UUID
+    research_round_id: UUID
     source_graph_draft_id: UUID
     source_graph_draft_revision: int = Field(ge=1)
     batch_fingerprint: str
+    created_at: datetime
     status: Literal[
         "planning", "submitted", "running", "completed", "failed", "cancelled"
     ]
@@ -1541,6 +1552,16 @@ class GraphSuiteLaunchBatchResponse(ApiModel):
     failure_summary: str | None = None
     children: list[GraphSuiteLaunchBatchChild] = Field(min_length=1, max_length=2)
     reused: bool
+
+
+class GraphSuiteLaunchBatchListResponse(ApiModel):
+    context: ApiContext
+    quality: QualitySummary
+    contract_version: Literal["v0.23.0"] = "v0.23.0"
+    runtime_component_contract_version: str | None = None
+    items: list[GraphSuiteLaunchBatchResponse]
+    total_count: int = Field(ge=0)
+    limit: int = Field(ge=1, le=100)
 
 
 class GraphSuiteStatusResponse(ApiModel):
@@ -1567,6 +1588,14 @@ class GraphSuiteStatusResponse(ApiModel):
     failure_details: dict[str, Any] | None = None
     failure_work_kind: str | None = None
     suite_mode: Literal["exploratory"] = "exploratory"
+    ranking_frequency: Literal["weekly", "monthly"] | None = None
+    ranking_publication_outcome: Literal["published", "not_rankable", "not_ready"] | None = None
+    ranking_eligible_member_count: int | None = Field(default=None, ge=0)
+    ranking_reason_codes: list[str] = Field(default_factory=list)
+    ranking_publication_ordinal: int | None = Field(default=None, ge=1)
+    ranking_cohort_release_id: UUID | None = None
+    ranking_cohort_artifact_id: UUID | None = None
+    ranking_release_fingerprint: str | None = None
 
 
 class GraphSuiteRuntimeReadinessResponse(ApiModel):
@@ -1575,7 +1604,9 @@ class GraphSuiteRuntimeReadinessResponse(ApiModel):
     contract_version: Literal["v0.23.0"] = "v0.23.0"
     runtime_component_contract_version: str | None = None
     ready: bool
-    state: Literal["ready", "working", "stopped", "stale", "unavailable", "error"]
+    state: Literal[
+        "ready", "working", "stopped", "disabled", "stale", "unavailable", "error"
+    ]
     worker_key: str | None
     process_id: int | None
     heartbeat_at: datetime | None
@@ -1786,96 +1817,12 @@ class WorkspaceCompilePreviewResponse(ApiModel):
     blockers: list[WorkspaceCompileBlocker]
 
 
-class WorkspaceDraftSelection(ApiModel):
-    frequency: Literal["weekly", "monthly"]
-    asset_security_ids: list[UUID]
-    asset_data_inputs: dict[UUID, list[str]] = Field(default_factory=dict)
-    factor_variant_keys: list[str]
-    signal_version_keys: list[str]
-    model_preset_keys: list[str]
-    model_target_keys: list[str] = Field(
-        default_factory=lambda: ["cross_sectional_relative_return__h5"]
-    )
-    strategy_preset_keys: list[str]
-
-    @model_validator(mode="before")
-    @classmethod
-    def migrate_legacy_asset_inputs(cls, value: Any) -> Any:
-        return _with_legacy_asset_input_defaults(value)
-
-    @model_validator(mode="after")
-    def validate_asset_inputs(self) -> WorkspaceDraftSelection:
-        _validate_asset_input_mapping(self.asset_security_ids, self.asset_data_inputs)
-        return self
-
-
-class WorkspaceDraftSaveRequest(ApiModel):
-    idempotency_key: UUID
-    researcher_id: str = Field(min_length=1, max_length=120)
-    draft_key: str = Field(min_length=1, max_length=180)
-    name: str = Field(min_length=1, max_length=240)
-    expected_revision: int | None = Field(default=None, ge=0)
-    selection: WorkspaceDraftSelection
-
-
-class WorkspaceDraftResponse(ApiModel):
-    context: ApiContext
-    quality: QualitySummary
-    research_draft_id: UUID
-    researcher_id: str
-    draft_key: str
-    name: str
-    revision: int
-    selection: WorkspaceDraftSelection
-    last_compiled_artifact_id: UUID | None
-
-
 class ReleaseGateResponse(ApiModel):
     context: ApiContext
     quality: QualitySummary
     formal_enabled: bool
     product_enabled: bool
     reason_codes: list[str]
-
-
-class WorkspaceSuiteSubmitRequest(ApiModel):
-    idempotency_key: UUID
-    researcher_id: str
-    draft_key: str
-    expected_revision: int = Field(ge=1)
-    suite_mode: Literal["formal", "exploratory"] = "exploratory"
-
-
-class WorkspaceSuiteSubmitResponse(ApiModel):
-    context: ApiContext
-    quality: QualitySummary
-    research_suite_id: UUID
-    suite_artifact_id: UUID
-    suite_key: str
-    suite_fingerprint: str
-    predictive_cell_count: int
-    portfolio_cell_count: int
-    queued_work_item_count: int
-    reused: bool
-    suite_mode: Literal["formal", "exploratory"] = "formal"
-
-
-class WorkspaceSuiteStatusResponse(ApiModel):
-    context: ApiContext
-    quality: QualitySummary
-    research_suite_id: UUID
-    total: int
-    terminal: int
-    complete: bool
-    status_counts: dict[str, int]
-    suite_mode: Literal["formal", "exploratory"] = "formal"
-
-
-class WorkspaceSuiteCancelResponse(ApiModel):
-    context: ApiContext
-    quality: QualitySummary
-    research_suite_id: UUID
-    affected_work_items: int
 
 
 class SignalResearchExportRequest(ApiModel):

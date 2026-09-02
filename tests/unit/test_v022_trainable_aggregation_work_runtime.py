@@ -3,13 +3,19 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
+from inspect import getsource
 from pathlib import Path
 
 import pandas as pd
 import pytest
 
 import style_rotation.runtime.trainable_aggregation_work_runtime as work_runtime
-from style_rotation.runtime.aggregation_work_runtime import SignalManifestPoint
+from style_rotation.runtime.aggregation_work_runtime import (
+    AggregationCalculation,
+    AggregationOutputPoint,
+    SignalManifestPoint,
+    _factor_materialization_matches_feature_roles,
+)
 from style_rotation.runtime.payload_runtime import LocalPayloadObjectStore
 from style_rotation.runtime.trainable_aggregation import (
     AdjustedOpenPoint,
@@ -27,6 +33,78 @@ from style_rotation.runtime.trainable_aggregation_work_runtime import (
     _v023_factor_feature_inputs,
     execute_trainable_aggregation,
 )
+
+
+def test_supervised_factor_materialization_allows_non_model_defense_dependencies() -> None:
+    model_inputs = ("xs.XS003_MOM_12_7",)
+    selection = {
+        "ordered_definition_ids": [*model_inputs, "context.RSP_SPY_REL_LOGRET_63"],
+        "materialized_definition_ids": [
+            *model_inputs,
+            "context.RSP_SPY_REL_LOGRET_63",
+        ],
+        "defense_dependency_definition_ids": ["context.RSP_SPY_REL_LOGRET_63"],
+        "model_feature_schema": {"ordered_definition_ids": list(model_inputs)},
+    }
+
+    assert _factor_materialization_matches_feature_roles(2, model_inputs, selection)
+    assert not _factor_materialization_matches_feature_roles(1, model_inputs, selection)
+    assert not _factor_materialization_matches_feature_roles(
+        2, ("xs.WRONG",), selection
+    )
+    assert not _factor_materialization_matches_feature_roles(2, (), selection)
+
+
+def test_adjusted_open_target_resolves_only_the_bound_overlay_history() -> None:
+    source = getsource(work_runtime._adjusted_opens)
+
+    assert "load_adjusted_open_rows" in source
+    assert "FROM data.daily_bar" not in source
+    assert "v023_dataset_overlay_binding" not in source
+
+
+def test_trainable_publication_completes_feature_incomplete_cohort_rows() -> None:
+    decision_date = date(2024, 1, 5)
+    cutoff = datetime(2024, 1, 5, 21, tzinfo=UTC)
+    predicted_id = uuid.uuid4()
+    missing_id = uuid.uuid4()
+    source = AggregationCalculation(
+        family_key="ridge_cross_sectional_regression",
+        parameter_preset_key=None,
+        points=(
+            AggregationOutputPoint(
+                asset_id=predicted_id,
+                asset_key="predicted",
+                decision_date=decision_date,
+                signal_value=Decimal("0.5"),
+                known_at=cutoff,
+                input_revision="a" * 64,
+                missing_reason=None,
+            ),
+        ),
+        calculation_fingerprint="b" * 64,
+    )
+
+    completed = work_runtime._complete_trainable_publication_panel(
+        source,
+        security_keys_by_asset_id={
+            predicted_id: "predicted",
+            missing_id: "feature_incomplete",
+        },
+        decision_cutoff_at_by_date={decision_date: cutoff},
+        publication_security_ids_by_date={
+            decision_date: frozenset((predicted_id, missing_id))
+        },
+        prediction_start=decision_date,
+        prediction_end=decision_date,
+    )
+
+    assert len(completed.points) == 2
+    missing = next(point for point in completed.points if point.asset_id == missing_id)
+    assert missing.signal_value is None
+    assert missing.missing_reason == "trainable_feature_incomplete"
+    assert missing.known_at == cutoff
+    assert completed.calculation_fingerprint != source.calculation_fingerprint
 
 
 def test_v023_factor_panel_projects_security_identity_and_preserves_order() -> None:

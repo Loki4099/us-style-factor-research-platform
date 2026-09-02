@@ -7,6 +7,7 @@ from dataclasses import asdict
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
+from exchange_calendars.errors import NoSessionsError  # type: ignore[import-untyped]
 from sqlalchemy import Engine, text
 
 from style_rotation.config.settings import get_settings
@@ -39,7 +40,12 @@ def _latest_completed(engine: Engine, dataset_key: str) -> date | None:
 def _due_session(engine: Engine, now: datetime, dataset_key: str) -> date | None:
     last = _latest_completed(engine, dataset_key)
     start = (last + timedelta(days=1)) if last else now.date() - timedelta(days=10)
-    calendar = XNYSCalendarGenerator().generate(start, now.date())
+    try:
+        calendar = XNYSCalendarGenerator().generate(start, now.date())
+    except NoSessionsError:
+        # A weekend or exchange holiday after the latest completed session is
+        # an ordinary idle poll, not a worker-fatal calendar failure.
+        return None
     due = due_target_sessions(
         (item.session_date for item in calendar.sessions),
         last_completed_session=last,

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import partial
 from typing import Any, Literal, cast
 
@@ -90,6 +90,31 @@ class _AggregationV2MemberPublication:
     member_ordinal: int
     compiled: CompiledAggregationV2
     publication: PublicationResult
+
+
+def _published_artifact_result(
+    connection: Connection, artifact_id: uuid.UUID
+) -> PublicationResult:
+    row = connection.execute(
+        text(
+            "SELECT artifact.semantic_fingerprint,artifact.content_hash,"
+            "manifest.manifest_hash,artifact.status "
+            "FROM lineage.artifact artifact "
+            "JOIN lineage.lineage_manifest manifest "
+            "ON manifest.root_artifact_id=artifact.artifact_id "
+            "WHERE artifact.artifact_id=:artifact"
+        ),
+        {"artifact": artifact_id},
+    ).mappings().one()
+    if row["status"] != "published":
+        raise ValueError("Existing Feature Schema Artifact is not published")
+    return PublicationResult(
+        artifact_id=artifact_id,
+        semantic_fingerprint=row["semantic_fingerprint"],
+        content_hash=row["content_hash"],
+        manifest_hash=row["manifest_hash"],
+        reused=True,
+    )
 
 
 class GraphCompilerService:
@@ -258,15 +283,13 @@ class GraphCompilerService:
             intent = DraftIntent.model_validate(row["intent_document"])
             catalog = load_graph_catalog(connection, row["catalog_release_id"])
             available_defenses = {"none", *catalog.defense_versions}
-            unavailable_defenses = sorted(
-                defense_key
-                for defense_key in intent.defense_keys
-                if defense_key not in available_defenses
+            portfolio_defense_key = (
+                intent.defense_configuration.portfolio_defense_key
             )
-            if unavailable_defenses:
+            if portfolio_defense_key not in available_defenses:
                 context_preflight_error = ValueError(
                     "defense_unavailable: Defense is absent from the Draft's pinned "
-                    f"Catalog Release; remove {unavailable_defenses[0]} before compiling"
+                    f"Catalog Release; remove {portfolio_defense_key} before compiling"
                 )
             requires_asset_context = _requires_asset_context_snapshot(intent, catalog)
             requires_execution_context = bool(
@@ -279,10 +302,11 @@ class GraphCompilerService:
                     ),
                     {"release": row["catalog_release_id"]},
                 )
-            ) or any(
-                defense_key != "none"
-                and isinstance(catalog.defense_versions.get(defense_key), DefenseSpec)
-                for defense_key in intent.defense_keys
+            ) or (
+                portfolio_defense_key != "none"
+                and isinstance(
+                    catalog.defense_versions.get(portfolio_defense_key), DefenseSpec
+                )
             )
             execution_context_requested = (
                 asset_context_snapshot is not None
@@ -336,6 +360,17 @@ class GraphCompilerService:
                 asset_context_snapshot=(
                     asset_context_snapshot if requires_asset_context else None
                 ),
+            )
+            if release_artifact_id is None:
+                raise AssertionError("Compiled Graph requires a published Catalog Release")
+            scoped_graph = {
+                **compiled.normalized_graph,
+                "catalog_release_artifact_id": str(release_artifact_id),
+            }
+            compiled = replace(
+                compiled,
+                normalized_graph=scoped_graph,
+                graph_fingerprint=sha256_hexdigest(scoped_graph),
             )
         except ValueError as error:
             request_fingerprint = sha256_hexdigest(
@@ -394,6 +429,14 @@ class GraphCompilerService:
                 pack_keys=selection.selected_pack_keys,
                 explicit_definition_ids=selection.explicit_definition_ids,
                 broadcast_context=selection.context_broadcast_policy is not None,
+                defense_dependency_definition_ids=(
+                    selection.defense_dependency_definition_ids
+                ),
+                interaction_pairs=tuple(
+                    (item.asset_definition_id, item.context_definition_id)
+                    for item in selection.model_feature_schema.interactions
+                ),
+                interaction_source_mode=selection.interaction_source_mode,
             )
             reproduced_selection = compile_feature_pack_request(selection_request)
             if reproduced_selection.selection_fingerprint != selection.selection_fingerprint:
@@ -521,19 +564,35 @@ class GraphCompilerService:
                 continue
             if instance.feature_schema_fingerprint is None:
                 raise AssertionError("Supervised Feature Schema identity is incomplete")
-            schema_publication = service.publish(
-                artifact_type="v022_feature_schema_version",
-                artifact_key=instance.feature_schema_fingerprint,
-                version_number=cast(
-                    int, instance.feature_schema_document["version_number"]
-                ),
-                semantic_payload=instance.feature_schema_document,
-                content_payload=instance.feature_schema_document,
-                dependencies=(
-                    DependencyInput(cast(uuid.UUID, release_artifact_id), "catalog_release", 0),
-                ),
-                reason="publish immutable supervised Aggregation Feature Schema",
-            )
+            with self._engine.connect() as connection:
+                existing_schema_artifact_id = connection.scalar(
+                    text(
+                        "SELECT artifact_id FROM aggregation.v022_feature_schema_version "
+                        "WHERE feature_schema_fingerprint=:fingerprint"
+                    ),
+                    {"fingerprint": instance.feature_schema_fingerprint},
+                )
+                schema_publication = (
+                    _published_artifact_result(connection, existing_schema_artifact_id)
+                    if existing_schema_artifact_id is not None
+                    else None
+                )
+            if schema_publication is None:
+                schema_publication = service.publish(
+                    artifact_type="v022_feature_schema_version",
+                    artifact_key=instance.feature_schema_fingerprint,
+                    version_number=cast(
+                        int, instance.feature_schema_document["version_number"]
+                    ),
+                    semantic_payload=instance.feature_schema_document,
+                    content_payload=instance.feature_schema_document,
+                    dependencies=(
+                        DependencyInput(
+                            cast(uuid.UUID, release_artifact_id), "catalog_release", 0
+                        ),
+                    ),
+                    reason="publish immutable supervised Aggregation Feature Schema",
+                )
             feature_schema_publications[instance.instance_key] = schema_publication
         for instance in compiled.aggregation_instances:
             if instance.ensemble_spec_document is None:
@@ -1305,8 +1364,9 @@ class GraphCompilerService:
                     INSERT INTO strategy.v022_compiled_strategy_branch (
                       compiled_strategy_branch_id,compiled_research_graph_id,
                       compiled_aggregation_instance_id,strategy_version_id,defense_version_id,
-                      branch_key,branch_fingerprint
-                    ) VALUES (:id,:graph,:aggregation,:strategy,:defense,:key,:fingerprint)
+                      position_defense_version_id,branch_key,branch_fingerprint
+                    ) VALUES (:id,:graph,:aggregation,:strategy,:defense,
+                              :position_defense,:key,:fingerprint)
                     """
                 ),
                 {
@@ -1317,6 +1377,7 @@ class GraphCompilerService:
                     "defense": (
                         uuid.UUID(branch.defense_version_id) if branch.defense_version_id else None
                     ),
+                    "position_defense": uuid.UUID(branch.position_defense_version_id),
                     "key": branch.branch_key,
                     "fingerprint": branch_fingerprint,
                 },
@@ -2046,10 +2107,10 @@ def _requires_asset_context_snapshot(
         and bool(catalog.strategy_versions[strategy_key].parameter_presets)
         for strategy_key in intent.strategy_keys
     )
-    defense_requires_context = any(
-        defense_key != "none"
-        and isinstance(catalog.defense_versions.get(defense_key), DefenseSpec)
-        for defense_key in intent.defense_keys
+    portfolio_defense_key = intent.defense_configuration.portfolio_defense_key
+    defense_requires_context = (
+        portfolio_defense_key != "none"
+        and isinstance(catalog.defense_versions.get(portfolio_defense_key), DefenseSpec)
     )
     return strategy_requires_context or defense_requires_context
 

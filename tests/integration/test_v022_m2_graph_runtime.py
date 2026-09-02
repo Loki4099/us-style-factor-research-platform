@@ -24,6 +24,7 @@ from style_rotation.persistence.database import (
 from style_rotation.persistence.session import create_postgres_engine
 from style_rotation.runtime.compiler_service import GraphCompilerService
 from style_rotation.runtime.dag import ClaimedGraphWork, GraphDagService, WorkPlan
+from style_rotation.runtime.defense_configuration import DefenseConfiguration
 from style_rotation.runtime.graph import (
     AggregationSelection,
     DraftIntent,
@@ -212,7 +213,10 @@ def test_draft_compile_rejection_is_audited_and_raw_is_not_silently_aggregated()
         explicit_features=(FeatureSelection(feature_key="adjusted_close", visible_stage=3),),
         aggregations=(AggregationSelection(family_key="single_signal_identity"),),
         strategy_keys=("cross_section_rank_top_k_parity",),
-        defense_keys=("none",),
+        defense_configuration=DefenseConfiguration(
+            portfolio_defense_key="none",
+            position_defense_key="NONE",
+        ),
     )
     draft = service.create_draft(
         catalog_release_id=release.catalog_release_id,

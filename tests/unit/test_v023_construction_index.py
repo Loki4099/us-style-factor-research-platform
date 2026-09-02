@@ -8,7 +8,7 @@ from style_rotation.factor.construction_index import build_construction_index
 def test_construction_index_covers_every_definition_and_ast() -> None:
     index = build_construction_index()
 
-    assert len(index.entries) == 215
+    assert len(index.entries) == 216
     assert len(index.index_fingerprint) == 64
     assert all(
         len(entry.expressions_by_node) == len(entry.graph.nodes)

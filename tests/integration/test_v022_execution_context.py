@@ -550,7 +550,15 @@ def _prepare_graph_draft(
                 "preset_keys": ["k1"],
             },
         ),
-        ("select_defense", {"defense_key": "none"}),
+        (
+            "set_defense_configuration",
+            {
+                "defense_configuration": {
+                    "portfolio_defense_key": "none",
+                    "position_defense_key": "NONE",
+                }
+            },
+        ),
     )
     for event_type, event in events:
         selected = service.apply_event(

@@ -14,7 +14,7 @@ vi.mock("../workspace/GraphDraftContext", () => ({
 
 const selection = {
   asset_type: "etf",
-  selected_pack_keys: ["core_technical_28", "market_context_19"],
+  selected_pack_keys: ["core_technical_28", "market_context_20"],
   explicit_definition_ids: [],
   ordered_definition_ids: ["context.SPY_RET_21", "core.total_return.w20"],
   selection_fingerprint: "a".repeat(64),
@@ -80,8 +80,8 @@ describe("FactorWorkbenchPage", () => {
         ordered_definition_ids: ["core.total_return.w20"],
         pack_fingerprint: "d".repeat(64),
       }, {
-        pack_key: "market_context_19",
-        name: "Market Context 19",
+        pack_key: "market_context_20",
+        name: "Market Context",
         description: "Context",
         applicable_asset_types: ["etf"],
         ordered_definition_ids: ["context.SPY_RET_21"],
@@ -94,7 +94,7 @@ describe("FactorWorkbenchPage", () => {
       family_counts: { total_return: 1 },
       primary_dimension_counts: { trend_momentum: 1 },
       subdimension_counts: { trend_momentum: 1 },
-      pack_counts: { core_technical_28: 1, market_context_19: 1 },
+      pack_counts: { core_technical_28: 1, market_context_20: 1 },
       operator_count: 53,
     });
     vi.spyOn(api, "v023FactorClosurePreview").mockResolvedValue({
@@ -124,7 +124,7 @@ describe("FactorWorkbenchPage", () => {
 
     expect(await screen.findByRole("checkbox", { name: /Core technical 28/ }))
       .toBeChecked();
-    expect(screen.getByRole("checkbox", { name: /Market Context 19/ }))
+    expect(screen.getByRole("checkbox", { name: /Market Context/ }))
       .toBeChecked();
     expect(screen.getByText("2 个已选")).toBeInTheDocument();
   });

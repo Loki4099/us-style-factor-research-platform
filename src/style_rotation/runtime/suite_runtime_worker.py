@@ -5,7 +5,7 @@ import traceback
 import uuid
 from contextlib import suppress
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import date
 from pathlib import Path
 from typing import Literal, cast
 
@@ -43,6 +43,7 @@ from style_rotation.runtime.suite_element_diagnostics import SuiteElementDiagnos
 from style_rotation.runtime.suite_result_evidence import SuiteResultEvidenceService
 from style_rotation.runtime.suite_runtime_commands import (
     SUITE_RUNTIME_EXECUTOR_VERSION,
+    SuiteMaterializationPins,
     SuiteRuntimeCommandService,
 )
 from style_rotation.runtime.suite_runtime_planner import (
@@ -90,6 +91,7 @@ class SuiteRuntimeWorker:
 
         def processing_environment_fingerprint() -> str:
             return processing_runtime_environment_fingerprint(object_root)
+
         self._dag = GraphDagService(engine)
         self._telemetry = LocalRuntimeTelemetry()
         self._aggregation = AggregationWorkExecutor(
@@ -114,6 +116,7 @@ class SuiteRuntimeWorker:
         self._ranking = RankingCohortService(engine)
         self._element_diagnostics = SuiteElementDiagnosticService(engine, object_root=object_root)
         self._processing_diagnostics = ProcessingDiagnosticJobService(engine)
+
         def materialize_sources(
             compiled_research_graph_id: uuid.UUID,
             requested_range: dict[str, object],
@@ -121,7 +124,7 @@ class SuiteRuntimeWorker:
             _environment_fingerprint: str,
             requested_by: str,
             evaluation_cohort_version_id: uuid.UUID | None,
-        ) -> None:
+        ) -> SuiteMaterializationPins | None:
             with self._telemetry.span(
                 RuntimeTelemetryIdentity(
                     worker_key=self._worker_key,
@@ -137,19 +140,13 @@ class SuiteRuntimeWorker:
                     engine,
                     cache_root=(object_root / "artifacts" / "v023_factor_materialization"),
                     compiled_research_graph_id=compiled_research_graph_id,
-                    evaluation_start=date.fromisoformat(
-                        cast(str, requested_range["start"])
-                    ),
-                    evaluation_end=date.fromisoformat(
-                        cast(str, requested_range["end"])
-                    ),
+                    evaluation_start=date.fromisoformat(cast(str, requested_range["start"])),
+                    evaluation_end=date.fromisoformat(cast(str, requested_range["end"])),
                     evaluation_cohort_version_id=evaluation_cohort_version_id,
                 )
                 v023_aggregation_v2_routed = (
                     v023_materialized is not None
-                    and _graph_uses_v023_aggregation_v2(
-                        engine, compiled_research_graph_id
-                    )
+                    and _graph_uses_v023_aggregation_v2(engine, compiled_research_graph_id)
                 )
                 legacy_materialized = None
                 v023_raw_payloads = None
@@ -162,34 +159,20 @@ class SuiteRuntimeWorker:
                         engine,
                         object_store=object_store,
                         compiled_execution_data_context_id=(
-                            _compiled_execution_context_id(
-                                engine, compiled_research_graph_id
-                            )
+                            _compiled_execution_context_id(engine, compiled_research_graph_id)
                         ),
-                        requested_start=date.fromisoformat(
-                            cast(str, requested_range["start"])
-                        ),
-                        requested_end=date.fromisoformat(
-                            cast(str, requested_range["end"])
-                        ),
+                        requested_start=date.fromisoformat(cast(str, requested_range["start"])),
+                        requested_end=date.fromisoformat(cast(str, requested_range["end"])),
                     )
-                if (
-                    v023_materialized is None
-                    or (
-                        v023_materialized.signal_result is None
-                        and not v023_aggregation_v2_routed
-                    )
+                if v023_materialized is None or (
+                    v023_materialized.signal_result is None and not v023_aggregation_v2_routed
                 ):
                     legacy_materialized = materialize_representative_processing(
                         engine,
                         object_store=object_store,
                         compiled_research_graph_id=compiled_research_graph_id,
-                        requested_start=date.fromisoformat(
-                            cast(str, requested_range["start"])
-                        ),
-                        requested_end=date.fromisoformat(
-                            cast(str, requested_range["end"])
-                        ),
+                        requested_start=date.fromisoformat(cast(str, requested_range["start"])),
+                        requested_end=date.fromisoformat(cast(str, requested_range["end"])),
                         requested_by=requested_by,
                         executor_version=PROCESSING_RUNTIME_EXECUTOR_VERSION,
                         environment_fingerprint=processing_environment_fingerprint(),
@@ -204,9 +187,7 @@ class SuiteRuntimeWorker:
                         for item in legacy_materialized.stage3_outputs.values()
                     )
                     if legacy_materialized is not None
-                    else tuple(
-                        item.payload_manifest_id for item in v023_raw_payloads.outputs
-                    )
+                    else tuple(item.payload_manifest_id for item in v023_raw_payloads.outputs)
                     if v023_raw_payloads is not None
                     else ()
                 )
@@ -263,6 +244,26 @@ class SuiteRuntimeWorker:
                     ),
                     **_payload_manifest_metrics(engine, manifests),
                 )
+                if v023_materialized is None:
+                    return None
+                if v023_materialized.factor_binding_id is None:
+                    raise ValueError("v023_factor_materialization_binding_missing")
+                return SuiteMaterializationPins(
+                    compiled_research_graph_id=compiled_research_graph_id,
+                    requested_start=date.fromisoformat(cast(str, requested_range["start"])),
+                    evaluation_end=date.fromisoformat(cast(str, requested_range["end"])),
+                    factor_binding_id=v023_materialized.factor_binding_id,
+                    factor_artifact_id=v023_materialized.asset_artifact_id,
+                    factor_cache_key=v023_materialized.asset_result.cache_key,
+                    signal_binding_id=v023_materialized.signal_binding_id,
+                    signal_artifact_id=v023_materialized.signal_artifact_id,
+                    signal_cache_key=(
+                        v023_materialized.signal_result.cache_key
+                        if v023_materialized.signal_result is not None
+                        else None
+                    ),
+                    context_source_fingerprint=(v023_materialized.context_source_fingerprint),
+                )
 
         self._commands = SuiteRuntimeCommandService(
             engine,
@@ -290,6 +291,11 @@ class SuiteRuntimeWorker:
                             research_suite_id=suite_id,
                             worker_key=self._worker_key,
                             error=error,
+                        )
+                        _cancel_failed_batch_siblings(
+                            self._engine,
+                            dag=self._dag,
+                            failed_suite_id=suite_id,
                         )
                         return SuiteRuntimeWorkerOutcome("failed", suite_id)
                 claim = self._dag.claim(run_id, worker_key=self._worker_key)
@@ -338,9 +344,7 @@ class SuiteRuntimeWorker:
                                 publication_manifest_id = (
                                     aggregation_publication.payload_manifest_id
                                 )
-                                reused_publication = (
-                                    aggregation_publication.reused_publication
-                                )
+                                reused_publication = aggregation_publication.reused_publication
                                 span.record(execution_mode=execution_mode)
                             elif claim.work_kind in {
                                 "strategy_target",
@@ -381,14 +385,6 @@ class SuiteRuntimeWorker:
                         error=error,
                         contract_details=contract_details,
                     )
-                    if claim.work_kind == "aggregation":
-                        _fail_bound_aggregation_run(
-                            self._engine,
-                            graph_run_id=run_id,
-                            graph_work_item_id=claim.graph_work_item_id,
-                            error=error,
-                            details=runtime_details,
-                        )
                     self._dag.finish(
                         claim,
                         worker_key=self._worker_key,
@@ -398,6 +394,11 @@ class SuiteRuntimeWorker:
                             "message": str(error),
                             "details": runtime_details,
                         },
+                    )
+                    _cancel_failed_batch_siblings(
+                        self._engine,
+                        dag=self._dag,
+                        failed_suite_id=suite_id,
                     )
                     return SuiteRuntimeWorkerOutcome(
                         "failed", suite_id, run_id, claim.graph_work_item_id
@@ -432,13 +433,16 @@ class SuiteRuntimeWorker:
             span.record(publication_count=len(evidence.publications))
         # Interval diagnostics are immutable derived evidence. A sidecar failure
         # cannot rewrite or invalidate the already accepted Result Evidence.
-        with suppress(Exception), self._telemetry.span(
-            RuntimeTelemetryIdentity(
-                worker_key=self._worker_key,
-                stage="result_interval_diagnostics",
-                research_suite_id=suite_id,
-            )
-        ) as span:
+        with (
+            suppress(Exception),
+            self._telemetry.span(
+                RuntimeTelemetryIdentity(
+                    worker_key=self._worker_key,
+                    stage="result_interval_diagnostics",
+                    research_suite_id=suite_id,
+                )
+            ) as span,
+        ):
             publications = tuple(
                 self._interval_diagnostics.publish(item.result_evidence_snapshot_id)
                 for item in evidence.publications
@@ -450,17 +454,27 @@ class SuiteRuntimeWorker:
                 stage="ranking_publication",
                 research_suite_id=suite_id,
             )
-        ):
-            self._ranking.publish_for_suite(suite_id, released_by=self._worker_key)
+        ) as span:
+            finalization = self._ranking.finalize_for_suite(
+                suite_id,
+                finalized_by=self._worker_key,
+            )
+            span.record(
+                ranking_publication_outcome=finalization.publication_outcome,
+                ranking_eligible_member_count=finalization.eligible_member_count,
+            )
         # Node diagnostics are a non-blocking sidecar.  Enqueue failures never
         # mutate an already accepted experiment Result.
-        with suppress(Exception), self._telemetry.span(
-            RuntimeTelemetryIdentity(
-                worker_key=self._worker_key,
-                stage="processing_diagnostic_enqueue",
-                research_suite_id=suite_id,
-            )
-        ) as span:
+        with (
+            suppress(Exception),
+            self._telemetry.span(
+                RuntimeTelemetryIdentity(
+                    worker_key=self._worker_key,
+                    stage="processing_diagnostic_enqueue",
+                    research_suite_id=suite_id,
+                )
+            ) as span,
+        ):
             jobs = self._processing_diagnostics.enqueue_automatic_for_suite(suite_id)
             span.record(processing_diagnostic_job_count=len(jobs))
         # Legacy element diagnostics traverse Processing Node manifests. v0.23
@@ -469,50 +483,17 @@ class SuiteRuntimeWorker:
         if not _suite_uses_v023_materialization(self._engine, suite_id):
             # Element diagnostics are auxiliary research evidence. A provider gap
             # in their forward-return panel must not invalidate an accepted result.
-            with suppress(ForwardReturnCalculationError), self._telemetry.span(
-                RuntimeTelemetryIdentity(
-                    worker_key=self._worker_key,
-                    stage="element_diagnostics",
-                    research_suite_id=suite_id,
-                )
+            with (
+                suppress(ForwardReturnCalculationError),
+                self._telemetry.span(
+                    RuntimeTelemetryIdentity(
+                        worker_key=self._worker_key,
+                        stage="element_diagnostics",
+                        research_suite_id=suite_id,
+                    )
+                ),
             ):
                 self._element_diagnostics.publish(suite_id)
-
-
-def _fail_bound_aggregation_run(
-    engine: Engine,
-    *,
-    graph_run_id: uuid.UUID,
-    graph_work_item_id: uuid.UUID,
-    error: Exception,
-    details: dict[str, object],
-) -> None:
-    failure = {
-        "error_type": type(error).__name__,
-        "message": str(error),
-        "details": details,
-    }
-    with engine.begin() as connection:
-        connection.execute(
-            text(
-                """
-                UPDATE aggregation.aggregation_run run
-                   SET status='failed',completed_at=:completed_at,
-                       failure_details=CAST(:details AS jsonb)
-                  FROM aggregation.graph_run_aggregation_binding binding
-                 WHERE binding.graph_run_id=:graph_run
-                   AND binding.graph_work_item_id=:work_item
-                   AND binding.aggregation_run_id=run.aggregation_run_id
-                   AND run.status='running'
-                """
-            ),
-            {
-                "graph_run": graph_run_id,
-                "work_item": graph_work_item_id,
-                "completed_at": datetime.now(UTC),
-                "details": json.dumps(failure, sort_keys=True),
-            },
-        )
 
 
 def _record_suite_planning_failure(
@@ -615,9 +596,7 @@ def _runtime_failure_evidence(
         "contract_details": contract_details,
         "python_stack": stack[-32000:],
         "database_wait_snapshot": wait_snapshot,
-        "last_successful_checkpoint": contract_details.get(
-            "last_successful_checkpoint"
-        ),
+        "last_successful_checkpoint": contract_details.get("last_successful_checkpoint"),
         "partition": contract_details.get("partition"),
         "fold": contract_details.get("fold"),
         "resource_snapshot": {"rss_bytes": process_rss_bytes()},
@@ -631,18 +610,22 @@ def _payload_manifest_metrics(
     if not payload_manifest_ids:
         return {"output_rows": 0, "output_bytes": 0, "output_partitions": 0}
     with engine.connect() as connection:
-        row = connection.execute(
-            text(
-                """
+        row = (
+            connection.execute(
+                text(
+                    """
                 SELECT coalesce(sum(row_or_item_count),0) AS output_rows,
                        coalesce(sum(byte_size),0) AS output_bytes,
                        coalesce(sum(partition_count),0) AS output_partitions
                   FROM data.payload_manifest
                 WHERE payload_manifest_id IN :manifests
                 """
-            ).bindparams(bindparam("manifests", expanding=True)),
-            {"manifests": payload_manifest_ids},
-        ).mappings().one()
+                ).bindparams(bindparam("manifests", expanding=True)),
+                {"manifests": payload_manifest_ids},
+            )
+            .mappings()
+            .one()
+        )
     return {
         "output_rows": int(row["output_rows"]),
         "output_bytes": int(row["output_bytes"]),
@@ -746,6 +729,30 @@ def _lock_next_suite(
                          AND retry_run.created_at > failure.failed_at
                     )
                )
+               AND NOT EXISTS (
+                 SELECT 1
+                   FROM experiment.v022_suite_launch_batch_child candidate_child
+                   JOIN experiment.v022_suite_launch_batch_child sibling_child
+                     ON sibling_child.suite_launch_batch_id=
+                        candidate_child.suite_launch_batch_id
+                    AND sibling_child.research_suite_id<>
+                        candidate_child.research_suite_id
+                   LEFT JOIN experiment.v023_suite_runtime_planning_failure
+                             sibling_planning_failure
+                     ON sibling_planning_failure.research_suite_id=
+                        sibling_child.research_suite_id
+                   LEFT JOIN experiment.v022_research_suite_graph_run_binding
+                             sibling_binding
+                     ON sibling_binding.research_suite_id=
+                        sibling_child.research_suite_id
+                   LEFT JOIN workspace.v022_graph_run sibling_run
+                     ON sibling_run.graph_run_id=sibling_binding.graph_run_id
+                  WHERE candidate_child.research_suite_id=suite.research_suite_id
+                    AND (
+                      sibling_planning_failure.research_suite_id IS NOT NULL
+                      OR sibling_run.status='failed'
+                    )
+               )
             """
             + allowed_clause
             + """
@@ -766,11 +773,8 @@ def _lock_next_suite(
                            WHERE evidence.result_artifact_id=result.artifact_id
                         ) OR NOT EXISTS (
                           SELECT 1
-                            FROM experiment.v022_result_evidence_snapshot evidence
-                            JOIN experiment.v022_ranking_cohort_member member
-                              ON member.result_evidence_snapshot_id=
-                                 evidence.result_evidence_snapshot_id
-                           WHERE evidence.result_artifact_id=result.artifact_id
+                            FROM experiment.v023_suite_ranking_finalization finalization
+                           WHERE finalization.research_suite_id=suite.research_suite_id
                         ) OR NOT EXISTS (
                           SELECT 1
                             FROM experiment.v022_result_evidence_snapshot evidence
@@ -802,11 +806,7 @@ def _lock_next_suite(
         {
             "runtime_catalog_version": RUNTIME_CATALOG_VERSION,
             "runtime_executor_version": SUITE_RUNTIME_EXECUTOR_VERSION,
-            **(
-                {"allowed_suite_ids": allowed_suite_ids}
-                if allowed_suite_ids is not None
-                else {}
-            ),
+            **({"allowed_suite_ids": allowed_suite_ids} if allowed_suite_ids is not None else {}),
         },
     ).all()
     for suite_id in candidates:
@@ -817,6 +817,49 @@ def _lock_next_suite(
         if locked is True:
             return cast(uuid.UUID, suite_id)
     return None
+
+
+def _cancel_failed_batch_siblings(
+    engine: Engine,
+    *,
+    dag: GraphDagService,
+    failed_suite_id: uuid.UUID,
+) -> tuple[uuid.UUID, ...]:
+    """Release only live sibling Runs in the failed Suite's exact launch batch.
+
+    ``GraphDagService.cancel_run`` preserves shared Work: it releases this Run's
+    consumer bindings and requests Work cancellation only when no other live
+    consumer remains.
+    """
+
+    with engine.connect() as connection:
+        sibling_run_ids = tuple(
+            cast(uuid.UUID, run_id)
+            for run_id in connection.scalars(
+                text(
+                    """
+                    SELECT DISTINCT ON (sibling.research_suite_id)
+                           run.graph_run_id
+                      FROM experiment.v022_suite_launch_batch_child failed
+                      JOIN experiment.v022_suite_launch_batch_child sibling
+                        ON sibling.suite_launch_batch_id=
+                           failed.suite_launch_batch_id
+                       AND sibling.research_suite_id<>failed.research_suite_id
+                      JOIN experiment.v022_research_suite_graph_run_binding binding
+                        ON binding.research_suite_id=sibling.research_suite_id
+                      JOIN workspace.v022_graph_run run
+                        ON run.graph_run_id=binding.graph_run_id
+                     WHERE failed.research_suite_id=:failed_suite
+                       AND run.status IN ('planning','ready','running')
+                     ORDER BY sibling.research_suite_id,binding.binding_ordinal DESC
+                    """
+                ),
+                {"failed_suite": failed_suite_id},
+            )
+        )
+    for run_id in sibling_run_ids:
+        dag.cancel_run(run_id)
+    return sibling_run_ids
 
 
 def _latest_active_run(connection: Connection, research_suite_id: uuid.UUID) -> uuid.UUID | None:
@@ -847,11 +890,8 @@ def _latest_active_run(connection: Connection, research_suite_id: uuid.UUID) -> 
                              WHERE evidence.result_artifact_id=result.artifact_id
                           ) OR NOT EXISTS (
                             SELECT 1
-                              FROM experiment.v022_result_evidence_snapshot evidence
-                              JOIN experiment.v022_ranking_cohort_member member
-                                ON member.result_evidence_snapshot_id=
-                                   evidence.result_evidence_snapshot_id
-                             WHERE evidence.result_artifact_id=result.artifact_id
+                              FROM experiment.v023_suite_ranking_finalization finalization
+                             WHERE finalization.research_suite_id=:suite
                           ) OR NOT EXISTS (
                             SELECT 1
                               FROM experiment.v022_result_evidence_snapshot evidence
@@ -882,9 +922,7 @@ def _latest_active_run(connection: Connection, research_suite_id: uuid.UUID) -> 
     )
 
 
-def _graph_uses_v023_aggregation_v2(
-    engine: Engine, compiled_research_graph_id: uuid.UUID
-) -> bool:
+def _graph_uses_v023_aggregation_v2(engine: Engine, compiled_research_graph_id: uuid.UUID) -> bool:
     with engine.connect() as connection:
         count = connection.scalar(
             text(
@@ -916,9 +954,7 @@ def _compiled_execution_context_id(
     return context_id
 
 
-def _suite_uses_v023_materialization(
-    engine: Engine, research_suite_id: uuid.UUID
-) -> bool:
+def _suite_uses_v023_materialization(engine: Engine, research_suite_id: uuid.UUID) -> bool:
     with engine.connect() as connection:
         count = connection.scalar(
             text(

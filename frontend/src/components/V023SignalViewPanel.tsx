@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import type { SavedV023FeatureSelection } from "./V023FactorSelectionPanel";
+import type { SavedV023FeatureSelection } from "./V023SelectionTypes";
 
 export interface SavedV023SignalView {
   signal_view_id: string;

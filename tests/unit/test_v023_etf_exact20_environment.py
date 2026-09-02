@@ -20,6 +20,7 @@ def test_actual_compile_and_submit_paths_wire_exact20_fail_closed_guard() -> Non
     )
     assert "validate_exact20_runtime_binding(" in execution_source
     assert "registry.catalog_version<>'0.23.4'" in submit_source
+    assert "OR context.asset_context_class<>'etf'" in submit_source
     assert "risk_dataset.dataset_key='us_etf_daily_market_exact20'" in submit_source
     assert "cohort.cohort_key=CASE graph.frequency" in submit_source
 
@@ -44,3 +45,22 @@ def test_actual_exact20_runtime_guard_rejects_wrong_domain_bindings(
             frequency=frequency,
             cohort_key=cohort,
         )
+
+
+def test_stock_dataset_is_not_misclassified_by_mixed_registry_release() -> None:
+    validate_exact20_runtime_binding(
+        registry_catalog_version="0.23.4",
+        asset_context_class="large_cap",
+        dataset_key="us_sp500_historical_daily_free_research",
+        frequency="monthly",
+        cohort_key="sp500_monthly_evaluation_cohort",
+    )
+
+
+def test_execution_context_accepts_inherited_overlay_coverage() -> None:
+    execution_source = Path("src/style_rotation/runtime/execution_context.py").read_text(
+        encoding="utf-8"
+    )
+    assert "WITH resolved_coverage AS" in execution_source
+    assert "binding.overlay_dataset_publication_id" in execution_source
+    assert "binding.base_dataset_publication_id" in execution_source

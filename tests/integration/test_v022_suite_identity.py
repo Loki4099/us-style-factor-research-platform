@@ -21,21 +21,29 @@ from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.data.calendar import CalendarPublicationService, XNYSCalendarGenerator
 from style_rotation.data.publication import CanonicalDataPublicationService
 from style_rotation.data.service import SnapshotInput, SourceSnapshotService, publish_data_contracts
+from style_rotation.factor.feature_packs import compile_feature_pack_selection
 from style_rotation.persistence.database import reset_database
 from style_rotation.persistence.session import create_postgres_engine
 from style_rotation.runtime.compiler_service import CompileOutcome, GraphCompilerService
+from style_rotation.runtime.defense_configuration import DefenseConfiguration
 from style_rotation.runtime.execution_context import ResolvedDataBindingSnapshot
 from style_rotation.runtime.graph import (
     AggregationSelection,
     AssetContextSnapshot,
-    DraftIntent,
+    CurrentResearchDraftIntent,
 )
 from style_rotation.runtime.suite_identity import GraphSuiteIdentityService
+from style_rotation.signal.views import (
+    CrossSectionalRankStep,
+    SignalViewCompileRequest,
+    compile_signal_view,
+)
 from style_rotation.workspace.context import (
     CANONICAL_MARKET_INPUT,
     ActiveV022WorkspaceIdentity,
     GraphWorkspaceContextResolver,
 )
+from style_rotation.workspace.publication import publish_factor_library_and_packs
 
 pytestmark = pytest.mark.integration
 DATABASE_URL = os.getenv("STYLE_ROTATION_TEST_DATABASE_URL")
@@ -52,11 +60,6 @@ CONTEXT = CatalogPublicationContext(
     reviewer_actor="local_researcher",
     trusted_local_authorization_bootstrap=True,
 )
-DIRECT_INPUTS = (
-    "return_continuation__w120",
-    "price_cross_above_ma__s1_l200",
-    "low_illiquidity_quality__w20",
-)
 FIXTURE_ASSET_CONTEXT_KEY = "us_style_rotation_4_etf_sample_v1"
 
 
@@ -71,6 +74,7 @@ def test_compiled_graph_suite_identity_is_complete_idempotent_and_append_only(
         asset_context, data_binding = _publish_execution_context(engine, monkeypatch)
         release = publish_catalog_release(engine, MANIFEST, context=CONTEXT)
         assert release.component_count == 487
+        publish_factor_library_and_packs(engine)
 
         first_graph = _compile_graph(
             engine,
@@ -283,14 +287,9 @@ def test_compiled_graph_suite_identity_is_complete_idempotent_and_append_only(
             ]
             assert strategy_preset["preset_key"] == "k2"
             assert strategy_preset["resolved_parameters"]["target_k"] == 2
-            semantic_inputs = row["semantic_identity_document"]["direct_inputs"]
-            assert tuple(item["ordinal"] for item in semantic_inputs) == tuple(
-                range(len(DIRECT_INPUTS))
-            )
-            assert tuple(item["variant_key"] for item in semantic_inputs) == DIRECT_INPUTS
-        assert tuple(tuple(row.values()) for row in snapshot_inputs) == tuple(
-            tuple(row.values()) for row in compiled_inputs
-        )
+            assert row["semantic_identity_document"]["direct_inputs"] == []
+        assert snapshot_inputs == ()
+        assert compiled_inputs == ()
         assert counts_after_replay == (
             1,
             len(compiled_branches),
@@ -350,7 +349,11 @@ def _compile_graph(
     resolved_data_binding: ResolvedDataBindingSnapshot,
     strategy_parameter_preset_key: str,
 ) -> CompileOutcome:
-    intent = DraftIntent(
+    factor_selection = compile_feature_pack_selection(
+        ("core_technical_28",),
+        asset_type="etf",
+    )
+    intent = CurrentResearchDraftIntent(
         catalog_release_fingerprint=catalog_release_fingerprint,
         asset_context_fingerprint=sha256_hexdigest(
             asset_context.model_dump(mode="json")
@@ -359,7 +362,6 @@ def _compile_graph(
             resolved_data_binding.model_dump(mode="json")
         ),
         frequency="weekly",
-        aggregation_inputs=DIRECT_INPUTS,
         aggregations=(
             AggregationSelection(
                 family_key="flat_equal_weight_mean",
@@ -380,7 +382,24 @@ def _compile_graph(
                 (strategy_parameter_preset_key,),
             ),
         ),
-        defense_keys=("none",),
+        defense_configuration=DefenseConfiguration(
+            portfolio_defense_key="none",
+            position_defense_key="NONE",
+        ),
+        factor_selection=factor_selection,
+        signal_views=tuple(
+            compile_signal_view(
+                SignalViewCompileRequest(
+                    definition_id=definition_id,
+                    asset_type="etf",
+                    asset_context_fingerprint=sha256_hexdigest(
+                        asset_context.model_dump(mode="json")
+                    ),
+                    transforms=(CrossSectionalRankStep(direction=1),),
+                )
+            )
+            for definition_id in factor_selection.ordered_definition_ids[:3]
+        ),
     )
     compiler = GraphCompilerService(engine, compiler_version="v022-suite-identity-test-v1")
     draft = compiler.create_draft(

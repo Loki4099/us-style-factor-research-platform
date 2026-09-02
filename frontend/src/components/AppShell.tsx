@@ -40,20 +40,15 @@ const neutralNavigation = [
 ] as const;
 
 function buildNavigationSearch(
-  locationSearch: string,
+  _locationSearch: string,
   language: SupportedLanguage,
   frequency: "weekly" | "monthly",
 ) {
-  const current = new URLSearchParams(locationSearch);
   const params = new URLSearchParams({
     lang: language,
     frequency,
     contract: "v0.23",
   });
-  const launchBatchId = current.get("launch_batch");
-  const graphSuiteId = current.get("graph_suite");
-  if (launchBatchId) params.set("launch_batch", launchBatchId);
-  else if (graphSuiteId) params.set("graph_suite", graphSuiteId);
   return `?${params.toString()}`;
 }
 

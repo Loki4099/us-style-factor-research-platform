@@ -21,7 +21,6 @@ from style_rotation.ops.idempotency import CommandIdempotencyService
 from style_rotation.ops.maintenance import suite_generation_guard
 from style_rotation.product.alert_service import ProductAlertService
 from style_rotation.product.lifecycle_service import ProductLifecycleService
-from style_rotation.product.promotion import ProductPromotionService
 from style_rotation.product.review_service import ProductReviewService, ReviewDecision
 from style_rotation.workspace.contracts import CompiledResearchSpec
 from style_rotation.workspace.drafts import ResearchDraftService
@@ -49,7 +48,6 @@ class ApplicationCommandService:
         )
         self._suites = ResearchSuiteSubmissionService(engine, gate_provider=resolved_gate_provider)
         self._experiment_history = ExperimentHistoryService(engine)
-        self._promotion = ProductPromotionService(engine, gate_provider=resolved_gate_provider)
         self._lifecycle = ProductLifecycleService(engine)
         self._alerts = ProductAlertService(engine)
         self._reviews = ProductReviewService(engine)
@@ -160,26 +158,6 @@ class ApplicationCommandService:
     def cancel_suite(self, research_suite_id: uuid.UUID) -> dict[str, Any]:
         cancelled = self._suites.cancel(research_suite_id)
         return {"research_suite_id": str(research_suite_id), "affected_work_items": cancelled}
-
-    def evaluate_promotion(self, result_artifact_id: uuid.UUID) -> dict[str, Any]:
-        return self._promotion.evaluate(result_artifact_id).to_dict()
-
-    def promote_result(
-        self,
-        result_artifact_id: uuid.UUID,
-        *,
-        name: str,
-        researcher_id: str,
-        selection_reason: str,
-        note: str | None,
-    ) -> dict[str, Any]:
-        return self._promotion.promote(
-            result_artifact_id,
-            name=name,
-            researcher_id=researcher_id,
-            selection_reason=selection_reason,
-            note=note,
-        ).to_dict()
 
     def change_product_lifecycle(
         self,

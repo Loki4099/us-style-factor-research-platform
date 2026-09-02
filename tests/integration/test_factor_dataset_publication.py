@@ -1134,64 +1134,6 @@ def test_factor_engine_publishes_all_catalog_variants_atomically_and_reuses_them
         connection.rollback()
     assert cohort_counts == (1, 1, 1)
 
-    experiment_client = TestClient(create_app(ArtifactQueryService(engine)))
-    experiment_overview = experiment_client.get("/api/v2/experiments/overview")
-    assert experiment_overview.status_code == 200, experiment_overview.text
-    experiment_payload = experiment_overview.json()
-    assert len(experiment_payload["suites"]) == 3
-    assert len(experiment_payload["specifications"]) == 4
-    assert sum(item["status"] == "accepted" for item in experiment_payload["specifications"]) == 3
-    assert sum(item["status"] == "failed" for item in experiment_payload["specifications"]) == 1
-    eligible_cell = next(
-        item
-        for item in experiment_payload["specifications"]
-        if item["availability_status"] == "eligible"
-    )
-    assert eligible_cell["core_metrics"]["strategy.cagr"] is not None
-    assert eligible_cell["core_metrics"]["benchmark.cagr"] is not None
-    experiment_detail = experiment_client.get(
-        f"/api/v2/experiments/results/{eligible_cell['result_artifact_id']}"
-    )
-    assert experiment_detail.status_code == 200, experiment_detail.text
-    detail_payload = experiment_detail.json()
-    assert detail_payload["run_status"] == "completed"
-    assert len(detail_payload["metrics"]) == 36
-    assert len(detail_payload["quality_checks"]) == 3
-    assert detail_payload["events"][0]["sequence_number"] == 1
-    assert any(item["role"] == "input" for item in detail_payload["artifacts"])
-    assert any(item["role"] == "output" for item in detail_payload["artifacts"])
-    product_ranking = experiment_client.get("/api/v2/rankings/products?metric=net_sharpe")
-    assert product_ranking.status_code == 200, product_ranking.text
-    ranking_payload = product_ranking.json()
-    assert ranking_payload["active_cohort_artifact_id"] == str(comparison_cohort.artifact_id)
-    assert ranking_payload["candidate_count"] == 1
-    assert ranking_payload["ranked_count"] == 1
-    assert ranking_payload["entries"][0]["rank"] == 1
-    assert ranking_payload["entries"][0]["metric_value"] is not None
-    assert ranking_payload["cohorts"][0]["required_warmup_observations"] == 253
-    accepted_ids = list(
-        dict.fromkeys(
-            item["result_artifact_id"]
-            for item in experiment_payload["specifications"]
-            if item["result_artifact_id"] is not None
-        )
-    )
-    comparison = experiment_client.get(
-        "/api/v2/compare/products",
-        params=[("result_artifact_id", item) for item in accepted_ids[:2]],
-    )
-    assert comparison.status_code == 200, comparison.text
-    assert comparison.json()["mode"] == "controlled"
-    assert comparison.json()["changed_dimensions"] == ["interval"]
-    decision = experiment_client.get(
-        f"/api/v2/experiments/results/{eligible_cell['result_artifact_id']}/decisions"
-    )
-    assert decision.status_code == 200, decision.text
-    decision_payload = decision.json()
-    assert len(decision_payload["positions"]) == 4
-    assert sum(len(item["components"]) for item in decision_payload["positions"]) == 16
-    assert decision_payload["positions"][0]["components"][0]["factor_key"] == "total_return"
-
     evaluation_spec = build_signal_evaluation_engine_spec(
         "a" * 40,
         PROJECT_ROOT / "requirements.lock",

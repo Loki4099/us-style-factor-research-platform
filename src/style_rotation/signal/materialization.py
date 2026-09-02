@@ -74,9 +74,7 @@ class SignalViewMaterializationService:
             "factor_materialization_cache_key": factor_materialization.cache_key,
             "ordered_definition_ids": ordered_definition_ids,
             "signal_view_ids": signal_ids,
-            "signal_fingerprints": tuple(
-                item.signal_fingerprint for item in signal_views
-            ),
+            "signal_fingerprints": tuple(item.signal_fingerprint for item in signal_views),
             "effective_start": factor_materialization.effective_start.isoformat(),
             "requested_start": requested_start.isoformat(),
             "evaluation_end": factor_materialization.evaluation_end.isoformat(),
@@ -235,18 +233,22 @@ def publish_graph_signal_materialization(
                 "count": result.signal_count,
             },
         )
-        bound = connection.execute(
-            text(
-                """
+        bound = (
+            connection.execute(
+                text(
+                    """
             SELECT signal_materialization_artifact_id,
                    factor_materialization_artifact_id,requested_start,
                    effective_start,evaluation_end,signal_count
               FROM workspace.v023_graph_signal_materialization_binding
              WHERE compiled_research_graph_id=:graph AND cache_key=:cache
             """
-            ),
-            {"graph": compiled_research_graph_id, "cache": result.cache_key},
-        ).mappings().one()
+                ),
+                {"graph": compiled_research_graph_id, "cache": result.cache_key},
+            )
+            .mappings()
+            .one()
+        )
         if dict(bound) != {
             "signal_materialization_artifact_id": publication.artifact_id,
             "factor_materialization_artifact_id": factor_materialization_artifact_id,
@@ -300,9 +302,7 @@ def load_verified_signal_panel(*, cache_root: Path, cache_key: str) -> pd.DataFr
     expected_columns = ("session_date", "asset_id", *signal_ids)
     frames: list[pd.DataFrame] = []
     for partition in partitions:
-        if not isinstance(partition, dict) or not isinstance(
-            partition.get("relative_path"), str
-        ):
+        if not isinstance(partition, dict) or not isinstance(partition.get("relative_path"), str):
             raise ValueError("Signal View partition identity is malformed")
         frame = pd.read_parquet(target / partition["relative_path"])
         if tuple(frame.columns) != expected_columns:
@@ -318,12 +318,8 @@ def load_verified_signal_panel(*, cache_root: Path, cache_key: str) -> pd.DataFr
     if panel.duplicated(["session_date", "asset_id"]).any():
         raise ValueError("Signal View payload contains duplicate Asset/session rows")
     for signal_id in signal_ids:
-        panel[signal_id] = pd.to_numeric(panel[signal_id], errors="coerce").astype(
-            "float64"
-        )
-    return panel.sort_values(["session_date", "asset_id"], kind="stable").reset_index(
-        drop=True
-    )
+        panel[signal_id] = pd.to_numeric(panel[signal_id], errors="coerce").astype("float64")
+    return panel.sort_values(["session_date", "asset_id"], kind="stable").reset_index(drop=True)
 
 
 def _read_verified_manifest(target: Path, cache_key: str) -> dict[str, object] | None:

@@ -550,13 +550,22 @@ def test_all_market_context_expressions_execute_without_asset_broadcast() -> Non
 
     result = ExpressionRuntime(inputs).evaluate_definitions(definitions)
 
-    assert len(result.outputs) == 19
+    assert len(result.outputs) == 20
     assert all(len(values) == 320 for values in result.outputs.values())
     assert all(np.isfinite(values.iloc[-1]) for values in result.outputs.values())
     assert all(
         set(values.index.get_level_values(0)) == {"REF"}
         or set(values.index.get_level_values(0)) == {"__context__"}
         for values in result.outputs.values()
+    )
+    expected_log_rv = np.log(
+        np.sqrt(252.0) * result.outputs["context.SPY_LOG_RV_21"]
+    )
+    np.testing.assert_allclose(
+        result.outputs["context.MKT_LOG_RV21"].dropna().to_numpy(),
+        expected_log_rv.dropna().to_numpy(),
+        rtol=0.0,
+        atol=1e-12,
     )
 
 

@@ -37,7 +37,7 @@ class DatabaseFoundationUnitTests(unittest.TestCase):
     def test_clean_database_migration_has_one_v022_m1_head(self) -> None:
         self.assertEqual(
             head_revisions(LOCAL_TEST_URL),
-            ("20260828_176_input_overlay_count",),
+            ("20260831_199_legacy_purge_gate",),
         )
 
     def test_all_revision_ids_fit_alembic_version_column(self) -> None:

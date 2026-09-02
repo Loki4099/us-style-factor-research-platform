@@ -1234,6 +1234,22 @@ def _context_definitions() -> list[FactorDefinition]:
     rv21 = _node("TsStd", ret, window=21, min_periods=21, ddof=1, axis="reference_series")
     rv126 = _node("TsStd", ret, window=126, min_periods=126, ddof=1, axis="reference_series")
     add(
+        "MKT_LOG_RV21",
+        "market_volatility",
+        _node(
+            "Log",
+            _node(
+                "Mul",
+                _node("Sqrt", _constant(252.0), axis="reference_series"),
+                rv21,
+                axis="reference_series",
+            ),
+            axis="reference_series",
+        ),
+        "log(sqrt(252)*Std(LogReturn(SPY,1),21,ddof=1))",
+        21,
+    )
+    add(
         "SPY_LOG_RV_RATIO_21_126",
         "market_volatility",
         _node("SafeDiv", rv21, rv126, zero="missing", axis="reference_series"),
@@ -1536,8 +1552,8 @@ def build_factor_library_manifest() -> FactorLibraryManifest:
             qlib_alpha158_no_vwap=157,
             actually_tested_market_xs=11,
             asset_factor_definitions=196,
-            market_context_definitions=19,
-            active_definitions=215,
+            market_context_definitions=20,
+            active_definitions=216,
         ),
     )
 
@@ -1551,11 +1567,11 @@ def lint_factor_library_manifest(
         "status": "passed",
         "checks": {
             "unique_definition_ids": len({item.definition_id for item in document.definitions})
-            == 215,
-            "active_count": len(document.definitions) == 215,
+            == 216,
+            "active_count": len(document.definitions) == 216,
             "asset_factor_count": sum(item.namespace != "context" for item in document.definitions)
             == 196,
-            "context_count": namespace_counts["context"] == 19,
+            "context_count": namespace_counts["context"] == 20,
             "qlib_vwap_absent": not any(
                 "VWAP" in item.definition_id for item in document.definitions
             ),

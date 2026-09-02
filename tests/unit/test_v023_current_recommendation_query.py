@@ -1,15 +1,25 @@
 from __future__ import annotations
 
+import inspect
 import uuid
 from datetime import date
 
 import pytest
 
 from style_rotation.api.query import (
+    _current_recommendation_projection,
     _decode_recommendation_cursor,
     _encode_recommendation_cursor,
     _recommendation_state,
 )
+
+
+def test_bootstrap_work_is_projected_before_the_future_oos_session() -> None:
+    source = inspect.getsource(_current_recommendation_projection)
+
+    assert 'work["source_kind"] == "bootstrap_research"' in source
+    assert 'successor_session = work["cadence_session"]' in source
+    assert 'successor_cutoff_at = work["work_decision_cutoff_at"]' in source
 
 
 def test_recommendation_cursor_round_trips_exact_snapshot_identity() -> None:
@@ -43,8 +53,9 @@ def test_pending_successor_preserves_last_known_good_recommendation() -> None:
         lifecycle="active",
         has_recommendation=True,
         recommendation_session=date(2026, 8, 21),
-        latest_work_session=date(2026, 8, 28),
-        latest_work_status="running",
+        successor_session=date(2026, 8, 28),
+        successor_status="running",
+        successor_root_cause_code=None,
     ) == ("pending_successor", True, True)
 
 
@@ -53,8 +64,9 @@ def test_failed_successor_preserves_last_known_good_as_degraded() -> None:
         lifecycle="active",
         has_recommendation=True,
         recommendation_session=date(2026, 8, 21),
-        latest_work_session=date(2026, 8, 28),
-        latest_work_status="failed",
+        successor_session=date(2026, 8, 28),
+        successor_status="failed",
+        successor_root_cause_code="runtime_failed",
     ) == ("carried_forward_degraded", True, True)
 
 
@@ -63,8 +75,9 @@ def test_suspended_product_keeps_visible_non_executable_recommendation() -> None
         lifecycle="suspended",
         has_recommendation=True,
         recommendation_session=date(2026, 8, 21),
-        latest_work_session=None,
-        latest_work_status=None,
+        successor_session=None,
+        successor_status="inactive",
+        successor_root_cause_code=None,
     ) == ("suspended_non_executable", True, False)
 
 
@@ -74,6 +87,7 @@ def test_terminal_product_does_not_expose_current_recommendation(lifecycle: str)
         lifecycle=lifecycle,
         has_recommendation=True,
         recommendation_session=date(2026, 8, 21),
-        latest_work_session=None,
-        latest_work_status=None,
+        successor_session=None,
+        successor_status="inactive",
+        successor_root_cause_code=None,
     ) == ("unavailable", False, False)

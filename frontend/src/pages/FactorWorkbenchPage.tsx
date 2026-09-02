@@ -7,18 +7,34 @@ import {
   type V023ExpressionNode,
   type V023FactorSummary,
 } from "../api/client";
+import { factorSearchAliases } from "../factorSearchAliases";
 import { useGraphDraft } from "../workspace/GraphDraftContext";
 
 type AssetType = "stock" | "etf";
-type Namespace = "all" | "core" | "qlib_alpha158_no_vwap_v0_9_7" | "xs";
+type SourceFamily = "all" | "core" | "qlib_alpha158_no_vwap_v0_9_7";
 
 interface SavedSelection {
   asset_type: AssetType;
   selected_pack_keys: string[];
   explicit_definition_ids: string[];
   ordered_definition_ids: string[];
+  interaction_source_mode?: "append" | "interaction_only";
+  model_feature_schema?: {
+    interactions?: Array<{
+      asset_definition_id: string;
+      context_definition_id: string;
+    }>;
+  };
   selection_fingerprint: string;
   context_broadcast_policy?: unknown;
+}
+
+function belongsToSourceFamily(item: V023FactorSummary, sourceFamily: SourceFamily) {
+  if (sourceFamily === "all") return true;
+  if (sourceFamily === "qlib_alpha158_no_vwap_v0_9_7") {
+    return item.namespace === sourceFamily;
+  }
+  return item.namespace !== "qlib_alpha158_no_vwap_v0_9_7";
 }
 
 export function FactorWorkbenchPage() {
@@ -32,7 +48,7 @@ function FactorWorkbenchPageContent() {
   const searchParams = new URLSearchParams(window.location.search);
   const assetType = assetTypeFromContext(graph.snapshot?.asset_context);
   const saved = savedSelection(graph.snapshot?.intent);
-  const [namespace, setNamespace] = useState<Namespace>("core");
+  const [sourceFamily, setSourceFamily] = useState<SourceFamily>("core");
   const [primaryDimension, setPrimaryDimension] = useState("all");
   const [subdimension, setSubdimension] = useState("all");
   const [family, setFamily] = useState("all");
@@ -61,13 +77,13 @@ function FactorWorkbenchPageContent() {
 
   const library = useQuery({
     queryKey: ["v023", "factor-workbench", "asset", assetType],
-    queryFn: () => api.v023FactorLibrary({ assetType: assetType!, scope: "asset", limit: 200 }),
+    queryFn: () => api.allV023Factors({ assetType: assetType!, scope: "asset" }),
     enabled: Boolean(assetType),
     retry: false,
   });
   const contexts = useQuery({
     queryKey: ["v023", "factor-workbench", "context"],
-    queryFn: () => api.v023FactorLibrary({ assetType: assetType!, scope: "context", limit: 50 }),
+    queryFn: () => api.allV023Factors({ assetType: assetType!, scope: "context" }),
     enabled: Boolean(assetType),
     retry: false,
   });
@@ -116,32 +132,49 @@ function FactorWorkbenchPageContent() {
       .filter((pack) => packKeys.includes(pack.pack_key))
       .flatMap((pack) => pack.ordered_definition_ids),
   ), [packKeys, packs.data?.packs]);
+  const definitions = useMemo(
+    () => [...(library.data?.items ?? []), ...(contexts.data?.items ?? [])],
+    [contexts.data?.items, library.data?.items],
+  );
+  const selectedAssetIds = useMemo(
+    () => explicitIds.filter((definitionId) => !definitionId.startsWith("context.")),
+    [explicitIds],
+  );
+  const selectedContextIds = useMemo(
+    () => explicitIds.filter((definitionId) => definitionId.startsWith("context.")),
+    [explicitIds],
+  );
+  const selectedPackHasContext = useMemo(() => (packs.data?.packs ?? [])
+    .filter((pack) => packKeys.includes(pack.pack_key))
+    .some((pack) => pack.ordered_definition_ids.some((definitionId) => definitionId.startsWith("context."))),
+  [packKeys, packs.data?.packs]);
+  const broadcastContext = selectedContextIds.length > 0 || selectedPackHasContext;
   const closure = useQuery({
     queryKey: ["v023", "factor-closure", assetType, packKeys, explicitIds],
     queryFn: () => api.v023FactorClosurePreview({
       assetType: assetType!,
       packKeys,
-      explicitAssetDefinitionIds: explicitIds,
-      contextDefinitionIds: [],
-      broadcastContext: packKeys.includes("market_context_19"),
+      explicitAssetDefinitionIds: selectedAssetIds,
+      contextDefinitionIds: selectedContextIds,
+      broadcastContext,
     }),
     enabled: Boolean(assetType && (packKeys.length || explicitIds.length)),
     retry: false,
   });
-  const families = useMemo(() => [...new Set((library.data?.items ?? [])
-    .filter((item) => namespace === "all" || item.namespace === namespace)
-    .map((item) => item.family_key))].sort(), [library.data?.items, namespace]);
-  const primaryDimensions = useMemo(() => [...new Map((library.data?.items ?? [])
-    .filter((item) => namespace === "all" || item.namespace === namespace)
+  const families = useMemo(() => [...new Set(definitions
+    .filter((item) => belongsToSourceFamily(item, sourceFamily))
+    .map((item) => item.family_key))].sort(), [definitions, sourceFamily]);
+  const primaryDimensions = useMemo(() => [...new Map(definitions
+    .filter((item) => belongsToSourceFamily(item, sourceFamily))
     .map((item) => [item.taxonomy.primary_dimension_key, chinese ? item.taxonomy.primary_dimension_zh : item.taxonomy.primary_dimension_en])).entries()]
-    .sort((left, right) => left[1].localeCompare(right[1])), [chinese, library.data?.items, namespace]);
-  const subdimensions = useMemo(() => [...new Map((library.data?.items ?? [])
-    .filter((item) => (namespace === "all" || item.namespace === namespace)
+    .sort((left, right) => left[1].localeCompare(right[1])), [chinese, definitions, sourceFamily]);
+  const subdimensions = useMemo(() => [...new Map(definitions
+    .filter((item) => belongsToSourceFamily(item, sourceFamily)
       && (primaryDimension === "all" || item.taxonomy.primary_dimension_key === primaryDimension))
     .map((item) => [item.taxonomy.subdimension_key, chinese ? item.taxonomy.subdimension_zh : item.taxonomy.subdimension_en])).entries()]
-    .sort((left, right) => left[1].localeCompare(right[1])), [chinese, library.data?.items, namespace, primaryDimension]);
-  const visible = useMemo(() => (library.data?.items ?? []).filter((item) => {
-    if (namespace !== "all" && item.namespace !== namespace) return false;
+    .sort((left, right) => left[1].localeCompare(right[1])), [chinese, definitions, primaryDimension, sourceFamily]);
+  const visible = useMemo(() => definitions.filter((item) => {
+    if (!belongsToSourceFamily(item, sourceFamily)) return false;
     if (primaryDimension !== "all" && item.taxonomy.primary_dimension_key !== primaryDimension) return false;
     if (subdimension !== "all" && item.taxonomy.subdimension_key !== subdimension) return false;
     if (family !== "all" && item.family_key !== family) return false;
@@ -150,9 +183,10 @@ function FactorWorkbenchPageContent() {
       item.taxonomy.primary_dimension_zh, item.taxonomy.primary_dimension_en,
       item.taxonomy.subdimension_zh, item.taxonomy.subdimension_en,
       item.taxonomy.research_summary_zh, item.taxonomy.research_summary_en,
+      ...factorSearchAliases(item.definition_id),
       ...item.taxonomy.caveats_zh, ...item.taxonomy.caveats_en]
       .some((value) => value.toLocaleLowerCase().includes(needle));
-  }), [family, library.data?.items, namespace, primaryDimension, search, subdimension]);
+  }), [definitions, family, primaryDimension, search, sourceFamily, subdimension]);
   const disabled = graph.locked || graph.busy || busy || !assetType;
   const closureUnavailable = Boolean(packKeys.length || explicitIds.length) && (
     closure.isFetching || closure.isError || !closure.data
@@ -176,7 +210,14 @@ function FactorWorkbenchPageContent() {
         assetType,
         packKeys,
         explicitDefinitionIds: explicitIds,
-        broadcastContext: packKeys.includes("market_context_19"),
+        broadcastContext,
+        interactionPairs: (saved?.model_feature_schema?.interactions ?? []).map(
+          (interaction) => [
+            interaction.asset_definition_id,
+            interaction.context_definition_id,
+          ] as [string, string],
+        ),
+        interactionSourceMode: saved?.interaction_source_mode ?? "append",
       });
       setMessage(savedOk
         ? (chinese ? "因子选择已经保存。" : "Factor selection saved.")
@@ -214,7 +255,11 @@ function FactorWorkbenchPageContent() {
       <p>{chinese
         ? "按真实构造查看、比较并选择终端因子；算子和共享中间量用于解释，不作为可选资产。"
         : "Inspect and select terminal Factors through their real construction. Operators and shared intermediates remain explanatory."}</p>
-    </div><div className="factor-workbench-status"><span>{assetType === "etf" ? "ETF / ETP" : "股票 / ADR"}</span><strong>{saved?.ordered_definition_ids.length ?? 0}</strong><code>{saved?.selection_fingerprint.slice(0, 12) ?? "not-saved"}</code></div></header>
+    </div><div className="factor-workbench-status">
+      <span>{chinese ? "已选模型输入" : "Selected model inputs"}</span>
+      <strong>{saved?.ordered_definition_ids.length ?? 0}</strong>
+      <code>{assetType === "etf" ? "ETF / ETP" : (chinese ? "股票 / ADR" : "Stock / ADR")}</code>
+    </div></header>
 
     <section className="factor-context-strip">
       <span>{chinese ? "资产因子" : "Asset Factors"}<strong>{library.data?.total_count ?? "—"}</strong></span>
@@ -227,7 +272,7 @@ function FactorWorkbenchPageContent() {
     <section className="factor-pack-browser"><header><div><p className="eyebrow">FEATURE PACKS</p><h2>{chinese ? "研究包" : "Research Packs"}</h2></div><span>{packKeys.length} {chinese ? "个已选" : "selected"}</span></header><div>
       {(packs.data?.packs ?? []).map((pack) => {
         const selected = packKeys.includes(pack.pack_key);
-        const contextPack = pack.pack_key === "market_context_19";
+        const contextPack = pack.ordered_definition_ids.some((definitionId) => definitionId.startsWith("context."));
         return <label className={`${selected ? "selected" : ""}${contextPack ? " context" : ""}`} key={pack.pack_key}>
           <input type="checkbox" checked={selected} disabled={disabled} onChange={() => {
             setPackKeys((current) => selected
@@ -242,15 +287,15 @@ function FactorWorkbenchPageContent() {
 
     <div className="factor-workbench-layout">
       <aside className="factor-facets"><h2>{chinese ? "筛选目录" : "Filter catalog"}</h2>
-        <label><span>{chinese ? "来源集合" : "Source collection"}</span><select value={namespace} onChange={(event) => { setNamespace(event.target.value as Namespace); setPrimaryDimension("all"); setSubdimension("all"); setFamily("all"); }}><option value="all">All</option><option value="core">Core 28</option><option value="qlib_alpha158_no_vwap_v0_9_7">Alpha157</option>{assetType === "stock" ? <option value="xs">XS 11</option> : null}</select></label>
+        <label><span>{chinese ? "顶层因子族" : "Top-level family"}</span><select value={sourceFamily} onChange={(event) => { setSourceFamily(event.target.value as SourceFamily); setPrimaryDimension("all"); setSubdimension("all"); setFamily("all"); }}><option value="all">All</option><option value="core">Core</option><option value="qlib_alpha158_no_vwap_v0_9_7">Qlib Alpha158（157 {chinese ? "项，无 VWAP0" : "available, no VWAP0"}）</option></select></label>
         <label><span>{chinese ? "研究主维度" : "Research dimension"}</span><select value={primaryDimension} onChange={(event) => { setPrimaryDimension(event.target.value); setSubdimension("all"); }}><option value="all">All</option>{primaryDimensions.map(([key, label]) => <option value={key} key={key}>{label}</option>)}</select></label>
         <label><span>{chinese ? "研究子维度" : "Subdimension"}</span><select value={subdimension} onChange={(event) => setSubdimension(event.target.value)}><option value="all">All</option>{subdimensions.map(([key, label]) => <option value={key} key={key}>{label}</option>)}</select></label>
         <label><span>{chinese ? "因子家族" : "Family"}</span><select value={family} onChange={(event) => setFamily(event.target.value)}><option value="all">All</option>{families.map((key) => <option key={key}>{key}</option>)}</select></label>
         <label><span>{chinese ? "搜索" : "Search"}</span><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={chinese ? "名称、ID、家族" : "Name, ID or family"} /></label>
-        <div className="factor-context-browser"><h3>Market Context · 19</h3><p>{chinese ? "保持独立全局轴，只能通过 Market Context Pack 显式广播到资产面板；这里用于逐项学习构造。" : "Kept on a separate global axis and broadcast to the asset panel only through the explicit Market Context Pack."}</p>{(contexts.data?.items ?? []).map((item) => <button type="button" onClick={() => setDetailId(item.definition_id)} key={item.definition_id}>{item.display_name}</button>)}</div>
+        <div className="factor-context-browser"><h3>Market Context · {contexts.data?.total_count ?? "—"}</h3><p>{chinese ? "Context 保持独立全局轴，但现在可以逐项选择、保存并显式广播到资产面板。" : "Context stays on its global axis and can now be selected, saved, and explicitly broadcast one definition at a time."}</p></div>
       </aside>
 
-      <section className="factor-catalog-table"><header><div><p className="eyebrow">ASSET FACTORS</p><h2>{chinese ? "可选终端因子" : "Selectable terminal Factors"}</h2></div><span>{visible.length} / {library.data?.total_count ?? 0}</span></header>
+      <section className="factor-catalog-table"><header><div><p className="eyebrow">CORE + QLIB FACTORS</p><h2>{chinese ? "可选终端因子" : "Selectable terminal Factors"}</h2></div><span>{visible.length} / {(library.data?.total_count ?? 0) + (contexts.data?.total_count ?? 0)}</span></header>
         {library.isLoading ? <p role="status">{chinese ? "正在载入目录…" : "Loading catalog…"}</p> : null}
         {library.error ? <p role="alert">{String(library.error)}</p> : null}
         <div className="factor-table" role="table"><div className="factor-table-head" role="row"><span /><span>{chinese ? "因子" : "Factor"}</span><span>{chinese ? "研究分类 / 家族" : "Research class / family"}</span><span>{chinese ? "暖机" : "History"}</span><span>{chinese ? "状态" : "Status"}</span><span /></div>
@@ -276,7 +321,7 @@ function FactorWorkbenchPageContent() {
 
 function FactorRow({ item, explicit, fromPack, disabled, chinese, onToggle, onInspect }: { item: V023FactorSummary; explicit: boolean; fromPack: boolean; disabled: boolean; chinese: boolean; onToggle: () => void; onInspect: () => void }) {
   const taxonomy = item.taxonomy;
-  return <div className={`factor-table-row${explicit || fromPack ? " selected" : ""}`} role="row"><input aria-label={item.display_name} type="checkbox" checked={explicit} disabled={disabled || fromPack} onChange={onToggle} /><span><strong>{item.display_name}</strong><code>{item.definition_id}</code></span><span><strong>{chinese ? taxonomy.primary_dimension_zh : taxonomy.primary_dimension_en}</strong><small>{chinese ? taxonomy.subdimension_zh : taxonomy.subdimension_en} · {item.family_key}</small></span><span>{item.required_history_sessions}</span><span>{fromPack ? (chinese ? "由 Pack 纳入" : "Included by Pack") : explicit ? (chinese ? "手工选择" : "Explicit") : item.research_status}</span><button type="button" onClick={onInspect}>{chinese ? "查看构造" : "Inspect"}</button></div>;
+  return <div className={`factor-table-row${explicit || fromPack ? " selected" : ""}`} role="row"><input aria-label={item.display_name} type="checkbox" checked={explicit} disabled={disabled || fromPack} onChange={onToggle} /><span><strong>{item.display_name}</strong><code>{item.definition_id}</code></span><span><strong>{chinese ? taxonomy.primary_dimension_zh : taxonomy.primary_dimension_en}</strong><small>{chinese ? taxonomy.subdimension_zh : taxonomy.subdimension_en} · {item.family_key} · {item.namespace}</small></span><span>{item.required_history_sessions}</span><span>{fromPack ? (chinese ? "由 Pack 纳入" : "Included by Pack") : explicit ? (chinese ? "手工选择" : "Explicit") : item.research_status}</span><button type="button" onClick={onInspect}>{chinese ? "查看构造" : "Inspect"}</button></div>;
 }
 
 function FactorDetailDrawer({ loading, detail, construction, error, chinese, linkedDiagnostics, linkedDiagnosticsError, processingDiagnostics, processingDiagnosticsError, refreshProcessingDiagnostics, linkedResultId, linkedElementId, onClose }: { loading: boolean; detail: Awaited<ReturnType<typeof api.v023FactorDetail>> | undefined; construction: Awaited<ReturnType<typeof api.v023FactorConstruction>> | undefined; error: Error | null; chinese: boolean; linkedDiagnostics: Awaited<ReturnType<typeof api.graphSuiteResults>> | undefined; linkedDiagnosticsError: Error | null; processingDiagnostics: Awaited<ReturnType<typeof api.v023ProcessingDiagnostics>> | undefined; processingDiagnosticsError: Error | null; refreshProcessingDiagnostics: () => Promise<unknown>; linkedResultId: string | null; linkedElementId: string | null; onClose: () => void }) {

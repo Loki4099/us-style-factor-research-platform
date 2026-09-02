@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import inspect
 import uuid
 from contextlib import nullcontext
 from dataclasses import replace
@@ -27,6 +28,7 @@ from style_rotation.runtime.suite_typed_work_runtime import (
     PortfolioMarketInputRequest,
     PortfolioMarketInputs,
     RepresentativePortfolioMarketInputLoader,
+    _load_defense_context,
     _opening_asset_ids_by_decision,
     _restrict_cohort_selectability_to_graph,
     build_defense_payload,
@@ -57,6 +59,14 @@ SESSIONS = (
     date(2025, 1, 6),
     date(2025, 1, 7),
 )
+
+
+def test_p00_defense_context_loads_the_plan_factor_materialization_pin() -> None:
+    source = inspect.getsource(_load_defense_context)
+
+    assert "plan.v023_factor_materialization_artifact_id" in source
+    assert "v023_factor_materialization_cache_key" in source
+    assert "p00_context_materialization_unpinned" in source
 
 
 def test_cohort_selectability_is_projected_onto_frozen_graph_assets() -> None:

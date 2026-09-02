@@ -17,7 +17,7 @@ def test_every_factor_has_deterministic_readable_formula_and_taxonomy() -> None:
     documents = tuple(formula_display_document(item) for item in manifest.definitions)
     taxonomies = tuple(research_taxonomy(item) for item in manifest.definitions)
 
-    assert len(documents) == len(taxonomies) == 215
+    assert len(documents) == len(taxonomies) == 216
     assert all(item.formula_plain.strip() for item in documents)
     assert all(item.raw_formula_plain.strip() for item in documents)
     assert all(item.formula_steps for item in documents)

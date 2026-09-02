@@ -20,6 +20,7 @@ from sqlalchemy import Engine, bindparam, text
 from sqlalchemy.engine import Connection, RowMapping
 
 from style_rotation.core.canonical import sha256_hexdigest
+from style_rotation.data.logical_daily_bar import LogicalDailyBarReader
 from style_rotation.lineage.service import ArtifactService, DependencyInput
 from style_rotation.runtime.aggregation_work_runtime import (
     AggregationOutputPoint,
@@ -5395,29 +5396,18 @@ def _load_market_rows(
     requested_end: date,
 ) -> tuple[RowMapping, ...]:
     legacy_ids = [item[0] for item in context.assets.values()]
-    with engine.connect() as connection:
-        rows = (
-            connection.execute(
-                text(
-                    """
-                SELECT asset_id,session_date,close_adj,close_raw,volume_raw
-                  FROM data.v023_resolved_daily_bar
-                 WHERE dataset_publication_id=:dataset
-                   AND asset_id IN :asset_ids
-                   AND session_date BETWEEN :start AND :end
-                 ORDER BY session_date,asset_id
-                """
-                ).bindparams(bindparam("asset_ids", expanding=True)),
-                {
-                    "dataset": context.dataset_publication_id,
-                    "asset_ids": legacy_ids,
-                    "start": requested_start,
-                    "end": requested_end,
-                },
-            )
-            .mappings()
-            .all()
+    rows = tuple(
+        sorted(
+            LogicalDailyBarReader(engine).iter_market_rows(
+                dataset_publication_id=context.dataset_publication_id,
+                asset_ids=tuple(legacy_ids),
+                coverage_start=requested_start,
+                coverage_end=requested_end,
+                source_fields=frozenset({"close_adj", "close_raw", "volume_raw"}),
+            ),
+            key=lambda row: (row["session_date"], row["asset_id"]),
         )
+    )
     if (
         not rows
         or {row["asset_id"] for row in rows} != set(legacy_ids)
@@ -5450,41 +5440,23 @@ def _iter_market_rows(
     legacy_ids = [item[0] for item in context.assets.values()]
     observed_assets: set[uuid.UUID] = set()
     observed = 0
-    selected_fields = ",".join(sorted(source_fields))
-    statement = text(
-        f"""
-        SELECT asset_id,session_date,{selected_fields}
-          FROM data.v023_resolved_daily_bar
-         WHERE dataset_publication_id=:dataset
-           AND asset_id IN :asset_ids
-           AND session_date BETWEEN :start AND :end
-         ORDER BY asset_id,session_date
-        """
-    ).bindparams(bindparam("asset_ids", expanding=True))
-    with engine.connect() as connection:
-        rows = (
-            connection.execution_options(stream_results=True)
-            .execute(
-                statement,
-                {
-                    "dataset": context.dataset_publication_id,
-                    "asset_ids": legacy_ids,
-                    "start": requested_start,
-                    "end": requested_end,
-                },
+    rows = LogicalDailyBarReader(engine).iter_market_rows(
+        dataset_publication_id=context.dataset_publication_id,
+        asset_ids=tuple(legacy_ids),
+        coverage_start=requested_start,
+        coverage_end=requested_end,
+        source_fields=source_fields,
+        batch_rows=batch_rows,
+    )
+    for row in rows:
+        observed += 1
+        observed_assets.add(row["asset_id"])
+        if row["session_date"] not in context.session_closes:
+            raise V022RuntimeDataError(
+                "representative_market_rows_incomplete",
+                "A streamed market row falls outside the frozen Calendar",
             )
-            .mappings()
-            .yield_per(batch_rows)
-        )
-        for row in rows:
-            observed += 1
-            observed_assets.add(row["asset_id"])
-            if row["session_date"] not in context.session_closes:
-                raise V022RuntimeDataError(
-                    "representative_market_rows_incomplete",
-                    "A streamed market row falls outside the frozen Calendar",
-                )
-            yield row
+        yield row
     if observed == 0 or not observed_assets.issubset(set(legacy_ids)):
         raise V022RuntimeDataError(
             "representative_market_rows_incomplete",

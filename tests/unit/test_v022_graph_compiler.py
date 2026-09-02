@@ -13,6 +13,10 @@ from style_rotation.runtime.aggregation_runtime import (
     single_signal_identity,
 )
 from style_rotation.runtime.dag import execution_fingerprint
+from style_rotation.runtime.defense_configuration import (
+    DefenseConfiguration,
+    position_defense_policy,
+)
 from style_rotation.runtime.graph import (
     AggregationFeatureTaxonomyEntrySpec,
     AggregationFeatureTaxonomySpec,
@@ -117,7 +121,10 @@ def _intent(**changes: object) -> DraftIntent:
         ),
         "aggregations": (AggregationSelection(family_key="identity"),),
         "strategy_keys": ("topk",),
-        "defense_keys": ("none",),
+        "defense_configuration": DefenseConfiguration(
+            portfolio_defense_key="none",
+            position_defense_key="NONE",
+        ),
     }
     payload.update(changes)
     return DraftIntent.model_validate(payload)
@@ -180,7 +187,21 @@ def test_three_processing_nodes_expand_to_a_stable_human_defined_graph() -> None
         "strategy_version_id",
         "defense_key",
         "defense_version_id",
+        "defense_configuration",
     }
+
+
+def test_non_none_position_defense_cannot_bypass_shared_compiler_guard() -> None:
+    with pytest.raises(ValueError, match="position_exit_runtime_unavailable"):
+        compile_intent(
+            _intent(
+                defense_configuration=DefenseConfiguration(
+                    portfolio_defense_key="none",
+                    position_defense_key="STOP_ATR2",
+                )
+            ),
+            _catalog(),
+        )
 
 
 def test_v023_factor_selection_is_part_of_compiled_graph_identity() -> None:
@@ -238,7 +259,10 @@ def test_current_research_intent_has_one_factor_and_signal_json_shape() -> None:
         frequency="daily",
         aggregations=(AggregationSelection(family_key="identity"),),
         strategy_keys=("topk",),
-        defense_keys=("none",),
+        defense_configuration=DefenseConfiguration(
+            portfolio_defense_key="none",
+            position_defense_key="NONE",
+        ),
         factor_selection=selection,
         signal_views=(signal_view,),
     )
@@ -256,7 +280,7 @@ def test_current_research_intent_has_one_factor_and_signal_json_shape() -> None:
     assert compiled.occurrences == ()
 
 
-def test_legacy_defense_normalized_graph_fingerprint_is_frozen() -> None:
+def test_unified_defense_normalized_graph_fingerprint_is_frozen() -> None:
     def fixed_uuid(ordinal: int) -> str:
         return f"00000000-0000-4000-8000-{ordinal:012d}"
 
@@ -282,23 +306,39 @@ def test_legacy_defense_normalized_graph_fingerprint_is_frozen() -> None:
         ),
         aggregations=(AggregationSelection(family_key="identity"),),
         strategy_keys=("topk",),
-        defense_keys=("fixed20",),
+        defense_configuration=DefenseConfiguration(
+            portfolio_defense_key="fixed20",
+            position_defense_key="NONE",
+        ),
     )
 
     result = compile_intent(intent, catalog)
 
+    none_policy = position_defense_policy("NONE")
     assert result.normalized_graph["branches"] == [
         {
-            "branch_key": "identity__topk__fixed20",
+            "branch_key": "identity__topk__fixed20__position_none",
             "aggregation_instance_key": "identity",
             "strategy_key": "topk",
             "strategy_version_id": fixed_uuid(3),
             "defense_key": "fixed20",
             "defense_version_id": fixed_uuid(4),
+            "defense_configuration": {
+                "portfolio_defense": {
+                    "variant_key": "fixed20",
+                    "version_id": fixed_uuid(4),
+                    "artifact_fingerprint": None,
+                },
+                "position_defense": {
+                    "variant_key": "NONE",
+                    "version_id": none_policy.version_id,
+                    "artifact_fingerprint": none_policy.artifact_fingerprint,
+                },
+            },
         }
     ]
     assert result.graph_fingerprint == (
-        "c6420ed24379115376b4562f3f4fcdf103853b8ca411a298e5984207300ce885"
+        "b1d1470c026812d5fc72c46ead521f0f985eb197279bbe5bec292e6958ed3139"
     )
 
 
@@ -688,7 +728,10 @@ def test_composed_defense_freezes_policy_identity_and_exact_asset_context() -> N
     result = compile_intent(
         _intent(
             asset_context_fingerprint=context_fingerprint,
-            defense_keys=("ma200",),
+            defense_configuration=DefenseConfiguration(
+                portfolio_defense_key="ma200",
+                position_defense_key="NONE",
+            ),
         ),
         catalog,
         asset_context_snapshot=context,
@@ -711,7 +754,10 @@ def test_composed_defense_freezes_policy_identity_and_exact_asset_context() -> N
                 asset_context_fingerprint=sha256_hexdigest(
                     unsupported_context.model_dump(mode="json")
                 ),
-                defense_keys=("ma200",),
+                defense_configuration=DefenseConfiguration(
+                    portfolio_defense_key="ma200",
+                    position_defense_key="NONE",
+                ),
             ),
             catalog,
             asset_context_snapshot=unsupported_context,
@@ -721,7 +767,10 @@ def test_composed_defense_freezes_policy_identity_and_exact_asset_context() -> N
             _intent(
                 asset_context_fingerprint=context_fingerprint,
                 frequency="weekly",
-                defense_keys=("ma200",),
+                defense_configuration=DefenseConfiguration(
+                    portfolio_defense_key="ma200",
+                    position_defense_key="NONE",
+                ),
             ),
             catalog,
             asset_context_snapshot=context,
@@ -768,7 +817,10 @@ def test_composed_p00_keeps_candidate_registry_independent_for_explicit_stocks()
     result = compile_intent(
         _intent(
             asset_context_fingerprint=fingerprint,
-            defense_keys=("p00",),
+            defense_configuration=DefenseConfiguration(
+                portfolio_defense_key="p00",
+                position_defense_key="NONE",
+            ),
         ),
         catalog,
         asset_context_snapshot=context,

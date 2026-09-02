@@ -1,26 +1,38 @@
 from __future__ import annotations
 
+import logging
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from threading import Event, Thread
 from typing import Literal, cast
 
 from sqlalchemy import Engine, text
 from sqlalchemy.engine import Connection, RowMapping
 
+from style_rotation.config.current_release import current_release_manifest
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.product.current_recommendation import (
     CurrentProductRecommendationPublicationService,
     RecommendationWorkClaim,
     RecommendationWorkLedger,
 )
+from style_rotation.runtime.database_failure import (
+    bounded_exception_message,
+    classify_database_failure,
+)
 from style_rotation.runtime.payload_runtime import LocalPayloadObjectStore
 from style_rotation.runtime.product_input_refresh import ProductInputRefreshService
 from style_rotation.runtime.product_runtime_worker import ProductRuntimeWorker
 from style_rotation.runtime.suite_runtime_worker import MODEL_MIGRATION_REGISTRY
 
-_RUNTIME_VERSION = "v023-product-recommendation-runtime-2"
+_RUNTIME_VERSION = "v023-product-recommendation-runtime-3"
+_LEASE_SECONDS = 3600
+_LEASE_REFRESH_SECONDS = 30.0
+_MAX_RECOMMENDATION_ATTEMPTS = 5
+_MAX_RETRY_SECONDS = 3600
+_LOGGER = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,6 +58,55 @@ class _BootstrapContext:
     dataset_channel_activation_artifact_id: uuid.UUID | None
     product_input_snapshot_id: uuid.UUID | None
     product_runtime_execution_id: uuid.UUID | None
+
+
+class _RecommendationLeaseKeeper:
+    """Continuously preserve one fenced Recommendation claim during long reads."""
+
+    def __init__(
+        self,
+        ledger: RecommendationWorkLedger,
+        claim: RecommendationWorkClaim,
+    ) -> None:
+        self._ledger = ledger
+        self._claim = claim
+        self._stop = Event()
+        self._errors: list[Exception] = []
+        self._thread = Thread(
+            target=self._refresh,
+            name=f"recommendation-lease-{claim.recommendation_attempt_id}",
+            daemon=True,
+        )
+
+    def __enter__(self) -> _RecommendationLeaseKeeper:
+        self._renew()
+        self._thread.start()
+        return self
+
+    def __exit__(self, exc_type: object, exc: object, traceback: object) -> None:
+        self._stop.set()
+        self._thread.join()
+        if exc_type is None:
+            self.require_owned()
+
+    def _renew(self) -> None:
+        self._ledger.renew(
+            self._claim,
+            now=datetime.now(UTC),
+            lease_seconds=_LEASE_SECONDS,
+        )
+
+    def _refresh(self) -> None:
+        while not self._stop.wait(_LEASE_REFRESH_SECONDS):
+            try:
+                self._renew()
+            except Exception as error:  # pragma: no cover - database failure path
+                self._errors.append(error)
+                return
+
+    def require_owned(self) -> None:
+        if self._errors:
+            raise RuntimeError("Recommendation work lease was lost") from self._errors[0]
 
 
 class ProductRecommendationWorker:
@@ -98,25 +159,34 @@ class ProductRecommendationWorker:
         known_at = observed_at or datetime.now(UTC)
         if known_at.tzinfo is None:
             raise ValueError("Recommendation worker time must be timezone-aware")
-        claim = self._ledger.claim(worker_key=self._worker_key, now=known_at)
+        claim = self._ledger.claim(
+            worker_key=self._worker_key,
+            now=known_at,
+            max_attempts=_MAX_RECOMMENDATION_ATTEMPTS,
+        )
         if claim is None:
             return ProductRecommendationWorkerOutcome("idle")
         try:
-            runtime_id, decision_id = self._resolve_runtime(claim, known_at=known_at)
-            publication = self._publications.publish_from_runtime(
-                product_runtime_execution_id=runtime_id,
-                source_kind=claim.source_kind,
-                source_product_decision_id=decision_id,
-            )
-            self._publications.activate(
-                publication,
-                effective_at=known_at,
-                activation_reason=f"{claim.source_kind}_work_succeeded",
-            )
+            with _RecommendationLeaseKeeper(self._ledger, claim) as lease:
+                runtime_id, decision_id = self._resolve_runtime(claim, known_at=known_at)
+                lease.require_owned()
+                publication = self._publications.publish_from_runtime(
+                    product_runtime_execution_id=runtime_id,
+                    source_kind=claim.source_kind,
+                    source_product_decision_id=decision_id,
+                )
+                lease.require_owned()
+                completed_at = datetime.now(UTC)
+                self._publications.activate(
+                    publication,
+                    effective_at=completed_at,
+                    activation_reason=f"{claim.source_kind}_work_succeeded",
+                )
+                lease.require_owned()
             self._ledger.succeed(
                 claim,
                 recommendation_id=publication.product_recommendation_id,
-                completed_at=known_at,
+                completed_at=completed_at,
             )
             return ProductRecommendationWorkerOutcome(
                 "completed",
@@ -126,18 +196,52 @@ class ProductRecommendationWorker:
                 claim.source_kind,
             )
         except Exception as error:
-            code = f"{type(error).__name__}"
-            self._ledger.fail(
-                claim,
-                root_cause_code=code,
-                root_cause_document={
-                    "message": str(error),
-                    "source_kind": claim.source_kind,
-                    "cadence_session": claim.cadence_session.isoformat(),
-                },
-                failed_at=known_at,
-                retry_at=known_at + timedelta(hours=1),
+            failure = classify_database_failure(error)
+            code = failure.code if failure is not None else f"{type(error).__name__}"
+            retryable = failure.retryable if failure is not None else False
+            failed_at = datetime.now(UTC)
+            retry_delay = min(
+                _MAX_RETRY_SECONDS,
+                30 * (2 ** max(0, claim.attempt_number - 1)),
             )
+            retry_at = (
+                failed_at
+                if failure is not None and failure.halt_worker and retryable
+                else failed_at + timedelta(seconds=retry_delay)
+            )
+            _LOGGER.exception(
+                "Recommendation work failed",
+                extra={
+                    "recommendation_work_item_id": str(
+                        claim.recommendation_work_item_id
+                    ),
+                    "recommendation_attempt_id": str(claim.recommendation_attempt_id),
+                    "root_cause_code": code,
+                },
+            )
+            try:
+                self._ledger.fail(
+                    claim,
+                    root_cause_code=code,
+                    root_cause_document={
+                        "message": bounded_exception_message(error),
+                        "sqlstate": failure.sqlstate if failure is not None else None,
+                        "retryable": retryable,
+                        "max_attempts": _MAX_RECOMMENDATION_ATTEMPTS,
+                        "attempt_number": claim.attempt_number,
+                        "source_kind": claim.source_kind,
+                        "cadence_session": claim.cadence_session.isoformat(),
+                    },
+                    failed_at=failed_at,
+                    retry_at=retry_at,
+                )
+            except ValueError:
+                code = "recommendation_claim_fence_lost"
+            if failure is not None:
+                # Let the process-level worker apply the shared database policy.
+                # Capacity failures are persisted above, then fail closed instead
+                # of being hidden by a superficially green heartbeat.
+                raise
             return ProductRecommendationWorkerOutcome(
                 "failed",
                 claim.product_enrollment_id,
@@ -200,7 +304,7 @@ class ProductRecommendationWorker:
             return row["product_runtime_execution_id"], row["product_decision_id"]
 
         with self._engine.connect() as connection:
-            context = _bootstrap_context(connection, claim)
+            context = _bootstrap_context(connection, claim, known_at=known_at)
         input_id = context.product_input_snapshot_id
         if input_id is None:
             snapshot = self._inputs.prepare(
@@ -261,6 +365,7 @@ def _completed_oos_candidates(
                  ORDER BY event.effective_at DESC,event.sequence_number DESC LIMIT 1
               ) lifecycle ON true
              WHERE decision.decision_status='completed' AND decision.oos_eligible
+               AND enrollment.created_at>=:active_instance_started_at
                AND coalesce(lifecycle.to_lifecycle,'active')='active'
                AND NOT EXISTS (
                  SELECT 1 FROM product.v023_product_recommendation recommendation
@@ -268,7 +373,12 @@ def _completed_oos_candidates(
                )
             """
         ),
-        {"observed_at": observed_at},
+        {
+            "observed_at": observed_at,
+            "active_instance_started_at": (
+                current_release_manifest().active_instance_started_at
+            ),
+        },
     ).mappings()
     return [
         (
@@ -300,7 +410,7 @@ def _bootstrap_candidates(
                   FROM product.v022_decision_schedule_session session
                  WHERE session.decision_schedule_version_id=
                        enrollment.decision_schedule_version_id
-                   AND session.ordinal<=first_session.ordinal
+                    AND session.ordinal<first_session.ordinal
                    AND session.decision_cutoff_at<=:observed_at
                  ORDER BY session.ordinal DESC LIMIT 1
               ) prior ON true
@@ -370,6 +480,7 @@ def _bootstrap_candidates(
                  ORDER BY event.effective_at DESC,event.sequence_number DESC LIMIT 1
               ) lifecycle ON true
              WHERE coalesce(lifecycle.to_lifecycle,'active')='active'
+               AND enrollment.created_at>=:active_instance_started_at
                AND NOT EXISTS (
                  SELECT 1 FROM product.v023_product_recommendation recommendation
                   WHERE recommendation.product_enrollment_id=
@@ -382,7 +493,12 @@ def _bootstrap_candidates(
                )
             """
         ),
-        {"observed_at": observed_at},
+        {
+            "observed_at": observed_at,
+            "active_instance_started_at": (
+                current_release_manifest().active_instance_started_at
+            ),
+        },
     ).mappings()
     return [
         (
@@ -396,8 +512,13 @@ def _bootstrap_candidates(
 
 
 def _bootstrap_context(
-    connection: Connection, claim: RecommendationWorkClaim
+    connection: Connection,
+    claim: RecommendationWorkClaim,
+    *,
+    known_at: datetime,
 ) -> _BootstrapContext:
+    if known_at.tzinfo is None:
+        raise ValueError("Recommendation bootstrap context time must be timezone-aware")
     row: RowMapping = (
         connection.execute(
             text(
@@ -467,6 +588,7 @@ def _bootstrap_context(
                       JOIN catalog.calendar_version calendar
                         ON calendar.calendar_version_id=candidate.calendar_version_id
                      WHERE current_activation.channel_key='product_consumable'
+                       AND current_activation.activated_at<=:known_at
                        AND current_activation.dataset_key=baseline_dataset.dataset_key
                        AND candidate.product_eligibility<>'ineligible'
                        AND candidate.blocker_count=0
@@ -486,6 +608,7 @@ def _bootstrap_context(
                   LEFT JOIN product.v022_product_input_snapshot input
                     ON input.product_enrollment_id=enrollment.product_enrollment_id
                    AND input.decision_session_id=session.decision_session_id
+                   AND input.snapshot_document->>'input_purpose'='bootstrap_research'
                   LEFT JOIN lineage.artifact input_artifact
                     ON input_artifact.artifact_id=input.artifact_id
                    AND input_artifact.status='published'
@@ -525,6 +648,7 @@ def _bootstrap_context(
             {
                 "enrollment": claim.product_enrollment_id,
                 "session": claim.cadence_session,
+                "known_at": known_at.astimezone(UTC),
             },
         )
         .mappings()

@@ -29,6 +29,7 @@ class OrderedModelFeatureSchema(StrictModel):
     ordered_definition_ids: tuple[str, ...] = Field(min_length=1)
     preprocessing_scope: Literal["train_fold_only"] = "train_fold_only"
     context_broadcast_definition_ids: tuple[str, ...] = ()
+    interactions: tuple[ModelInteractionSpec, ...] = ()
     maximum_inputs: Literal[256] = 256
     schema_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
 
@@ -43,12 +44,23 @@ class OrderedModelFeatureSchema(StrictModel):
         ]
         if duplicates:
             raise ValueError(f"duplicate model feature definitions: {duplicates}")
+        interaction_contexts = {
+            item.context_definition_id for item in self.interactions
+        }
         unknown_context = set(self.context_broadcast_definition_ids).difference(
-            self.ordered_definition_ids
+            set(self.ordered_definition_ids) | interaction_contexts
         )
         if unknown_context:
             raise ValueError("Context broadcast definitions must be ordered model inputs")
         return self
+
+
+class ModelInteractionSpec(StrictModel):
+    operator: Literal["multiply"] = "multiply"
+    asset_definition_id: str = Field(min_length=1)
+    context_definition_id: str = Field(min_length=1)
+    output_key: str = Field(min_length=1)
+    interaction_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
 
 
 class CompiledFeaturePackSelection(StrictModel):
@@ -59,6 +71,11 @@ class CompiledFeaturePackSelection(StrictModel):
     explicit_definition_ids: tuple[str, ...]
     ordered_definition_ids: tuple[str, ...]
     ordered_stage3_occurrences: tuple[str, ...]
+    defense_dependency_definition_ids: tuple[str, ...] = ()
+    # Default keeps already-saved pre-interaction Draft payloads readable. New
+    # compilations always freeze the complete physical materialization closure.
+    materialized_definition_ids: tuple[str, ...] = ()
+    interaction_source_mode: Literal["append", "interaction_only"] = "append"
     context_broadcast_policy: ContextBroadcastPolicy | None = None
     model_feature_schema: OrderedModelFeatureSchema
     selection_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
@@ -105,7 +122,7 @@ def build_feature_packs() -> tuple[FeaturePack, ...]:
         _pack("xs_market_11", "Cross-sectional market 11", xs, ("stock", "adr")),
         _pack("etf_research_185", "ETF research 185", core + alpha, ("etf", "etp")),
         _pack("stock_research_196", "Stock research 196", core + alpha + xs, ("stock", "adr")),
-        _pack("market_context_19", "Market Context 19", context, common_assets),
+        _pack("market_context_20", "Market Context", context, common_assets),
     )
 
 
@@ -149,6 +166,8 @@ def build_ordered_model_feature_schema(
     definition_ids: tuple[str, ...],
     *,
     broadcast_context: bool = False,
+    interactions: tuple[ModelInteractionSpec, ...] = (),
+    interaction_source_mode: Literal["append", "interaction_only"] = "append",
 ) -> OrderedModelFeatureSchema:
     manifest = build_factor_library_manifest()
     definitions = {item.definition_id: item for item in manifest.definitions}
@@ -160,17 +179,38 @@ def build_ordered_model_feature_schema(
         raise ValueError(
             "Context definitions require an explicit BroadcastContextToAssetPanel adapter"
         )
+    interaction_sources = {
+        key
+        for item in interactions
+        for key in (item.asset_definition_id, item.context_definition_id)
+    }
+    if not interaction_sources.issubset(definition_ids):
+        raise ValueError("Interaction sources must belong to the selected Factor closure")
+    for item in interactions:
+        if definitions[item.asset_definition_id].namespace == "context":
+            raise ValueError("Interaction asset source must be an Asset Factor")
+        if definitions[item.context_definition_id].namespace != "context":
+            raise ValueError("Interaction context source must be Market Context")
+    direct_ids = (
+        definition_ids
+        if interaction_source_mode == "append"
+        else tuple(key for key in definition_ids if key not in interaction_sources)
+    )
+    ordered_feature_keys = direct_ids + tuple(item.output_key for item in interactions)
     canonical = {
         "schema_version": "model_feature_numeric_float64_v1",
-        "ordered_definition_ids": definition_ids,
+        "ordered_definition_ids": ordered_feature_keys,
         "preprocessing_scope": "train_fold_only",
         "maximum_inputs": MAXIMUM_V023_MODEL_FEATURES,
+        "interaction_source_mode": interaction_source_mode,
+        "interactions": tuple(item.model_dump(mode="json") for item in interactions),
     }
     if contexts:
         canonical["context_broadcast_definition_ids"] = tuple(contexts)
     return OrderedModelFeatureSchema(
-        ordered_definition_ids=definition_ids,
+        ordered_definition_ids=ordered_feature_keys,
         context_broadcast_definition_ids=tuple(contexts),
+        interactions=interactions,
         schema_fingerprint=sha256_hexdigest(canonical),
     )
 
@@ -181,14 +221,40 @@ def compile_feature_pack_selection(
     asset_type: AssetType,
     explicit_definition_ids: tuple[str, ...] = (),
     broadcast_context: bool = False,
+    defense_dependency_definition_ids: tuple[str, ...] = (),
+    interaction_pairs: tuple[tuple[str, str], ...] = (),
+    interaction_source_mode: Literal["append", "interaction_only"] = "append",
 ) -> CompiledFeaturePackSelection:
-    ordered = expand_feature_packs(
+    model_ordered = expand_feature_packs(
         pack_keys,
         asset_type=asset_type,
         explicit_definition_ids=explicit_definition_ids,
     )
+    definitions = {
+        item.definition_id: item for item in build_factor_library_manifest().definitions
+    }
+    unknown_dependencies = sorted(
+        set(defense_dependency_definition_ids).difference(definitions)
+    )
+    if unknown_dependencies:
+        raise ValueError(f"unknown defense dependency definitions: {unknown_dependencies}")
+    non_context_dependencies = sorted(
+        key
+        for key in defense_dependency_definition_ids
+        if definitions[key].namespace != "context"
+    )
+    if non_context_dependencies:
+        raise ValueError("Defense dependencies must be canonical Context definitions")
+    defense_dependencies = tuple(dict.fromkeys(defense_dependency_definition_ids))
+    ordered = tuple(dict.fromkeys(model_ordered + defense_dependencies))
+    interactions = tuple(_interaction(asset, context) for asset, context in interaction_pairs)
+    if len({item.output_key for item in interactions}) != len(interactions):
+        raise ValueError("Duplicate model interaction pairs are not allowed")
     schema = build_ordered_model_feature_schema(
-        ordered, broadcast_context=broadcast_context
+        model_ordered,
+        broadcast_context=broadcast_context,
+        interactions=interactions,
+        interaction_source_mode=interaction_source_mode,
     )
     context_ids = schema.context_broadcast_definition_ids
     policy = (
@@ -197,20 +263,28 @@ def compile_feature_pack_selection(
         else None
     )
     context_set = set(context_ids)
+    defense_only = set(defense_dependencies).difference(model_ordered)
     occurrences = tuple(
         (
-            f"{definition_id}@BroadcastContextToAssetPanel@3"
+            f"{definition_id}@DefenseDependency@3"
+            if definition_id in defense_only
+            else f"{definition_id}@BroadcastContextToAssetPanel@3"
             if definition_id in context_set
             else f"{definition_id}@3"
         )
         for definition_id in ordered
     )
+    materialized = ordered + tuple(item.output_key for item in interactions)
     canonical = {
         "asset_type": asset_type,
         "selected_pack_keys": pack_keys,
         "explicit_definition_ids": explicit_definition_ids,
         "ordered_definition_ids": ordered,
         "ordered_stage3_occurrences": occurrences,
+        "defense_dependency_definition_ids": defense_dependencies,
+        "materialized_definition_ids": materialized,
+        "interaction_source_mode": interaction_source_mode,
+        "interactions": tuple(item.model_dump(mode="json") for item in interactions),
         "model_feature_schema_fingerprint": schema.schema_fingerprint,
         "context_broadcast_policy": (
             policy.model_dump(mode="json") if policy is not None else None
@@ -222,9 +296,28 @@ def compile_feature_pack_selection(
         explicit_definition_ids=explicit_definition_ids,
         ordered_definition_ids=ordered,
         ordered_stage3_occurrences=occurrences,
+        defense_dependency_definition_ids=defense_dependencies,
+        materialized_definition_ids=materialized,
+        interaction_source_mode=interaction_source_mode,
         context_broadcast_policy=policy,
         model_feature_schema=schema,
         selection_fingerprint=sha256_hexdigest(canonical),
+    )
+
+
+def _interaction(asset_definition_id: str, context_definition_id: str) -> ModelInteractionSpec:
+    semantic = {
+        "operator": "multiply",
+        "asset_definition_id": asset_definition_id,
+        "context_definition_id": context_definition_id,
+    }
+    output_key = f"interaction.mul({asset_definition_id},{context_definition_id})"
+    return ModelInteractionSpec(
+        operator="multiply",
+        asset_definition_id=asset_definition_id,
+        context_definition_id=context_definition_id,
+        output_key=output_key,
+        interaction_fingerprint=sha256_hexdigest(semantic),
     )
 
 

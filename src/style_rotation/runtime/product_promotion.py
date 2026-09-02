@@ -29,6 +29,77 @@ class ProductPromotionService:
         self._enrollments = ProductEnrollmentCommandService(engine)
         self._ensemble_states = ProductEnsembleStateService(engine)
 
+    def version_number_for_evidence(
+        self,
+        *,
+        product_key: str,
+        result_evidence_snapshot_id: uuid.UUID,
+    ) -> int:
+        """Reuse an Evidence-bound version or allocate its immutable successor."""
+
+        with self._engine.connect() as connection:
+            existing = connection.execute(
+                text(
+                    """
+                    SELECT execution.version_number
+                      FROM product.v022_product_definition definition
+                      JOIN product.v022_execution_version execution
+                        ON execution.product_definition_id=definition.product_definition_id
+                     WHERE definition.product_key=:product_key
+                       AND execution.promotion_result_evidence_snapshot_id=:evidence
+                    """
+                ),
+                {
+                    "product_key": product_key,
+                    "evidence": result_evidence_snapshot_id,
+                },
+            ).scalar_one_or_none()
+            if existing is not None:
+                return int(existing)
+            latest = connection.execute(
+                text(
+                    """
+                    SELECT max(execution.version_number)
+                      FROM product.v022_product_definition definition
+                      JOIN product.v022_execution_version execution
+                        ON execution.product_definition_id=definition.product_definition_id
+                     WHERE definition.product_key=:product_key
+                    """
+                ),
+                {"product_key": product_key},
+            ).scalar_one_or_none()
+        return int(latest or 0) + 1
+
+    def existing_enrollment_for_configuration(
+        self, result_evidence_snapshot_id: uuid.UUID
+    ) -> uuid.UUID | None:
+        """Return the Product already bound to the exact frozen configuration."""
+
+        with self._engine.connect() as connection:
+            enrollment_id = connection.scalar(
+                text(
+                    """
+                    SELECT enrollment.product_enrollment_id
+                      FROM experiment.v022_result_evidence_snapshot evidence
+                      JOIN product.v022_execution_version execution
+                        ON execution.configuration_snapshot_id=
+                           evidence.configuration_snapshot_id
+                      JOIN lineage.artifact execution_artifact
+                        ON execution_artifact.artifact_id=execution.artifact_id
+                       AND execution_artifact.status='published'
+                      JOIN product.v022_product_enrollment enrollment
+                        ON enrollment.execution_version_id=
+                           execution.execution_version_id
+                     WHERE evidence.result_evidence_snapshot_id=:evidence
+                     ORDER BY enrollment.created_at DESC,
+                              enrollment.product_enrollment_id DESC
+                     LIMIT 1
+                    """
+                ),
+                {"evidence": result_evidence_snapshot_id},
+            )
+        return cast(uuid.UUID | None, enrollment_id)
+
     def promote_and_enroll(
         self,
         *,
@@ -41,7 +112,7 @@ class ProductPromotionService:
         version_number: int,
     ) -> dict[str, Any]:
         with v022_retention_guard(self._engine):
-            return self._promote_and_enroll_locked(
+            result = self._promote_and_enroll_locked(
                 result_evidence_snapshot_id=result_evidence_snapshot_id,
                 actor_key=actor_key,
                 idempotency_key=idempotency_key,
@@ -50,6 +121,12 @@ class ProductPromotionService:
                 description=description,
                 version_number=version_number,
             )
+        # A newly promoted version is not a proven replacement until its first
+        # current-data Recommendation and Current Head exist.  Keep every prior
+        # working version intact during bootstrap; lifecycle cleanup is a
+        # separate, explicitly inspected operation after successful cutover.
+        result["purged_prior_product_enrollment_ids"] = []
+        return result
 
     def _promote_and_enroll_locked(
         self,

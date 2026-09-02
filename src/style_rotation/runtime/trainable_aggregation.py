@@ -213,6 +213,7 @@ class WalkForwardPolicy:
     validation_groups: int
     prediction_groups: int
     embargo_groups: int = 0
+    maximum_train_groups: int | None = None
     version_number: int = 1
 
     def __post_init__(self) -> None:
@@ -224,24 +225,30 @@ class WalkForwardPolicy:
             raise ValueError("Validation and prediction group counts must be positive")
         if self.embargo_groups < 0:
             raise ValueError("Embargo group count cannot be negative")
+        if (
+            self.maximum_train_groups is not None
+            and self.maximum_train_groups < self.minimum_train_groups
+        ):
+            raise ValueError("Maximum training groups cannot be below the minimum")
         if self.version_number < 1:
             raise ValueError("Fold policy version must be positive")
 
     @property
     def fingerprint(self) -> str:
-        return sha256_hexdigest(
-            {
-                "policy_key": self.policy_key,
-                "version_number": self.version_number,
-                "mode": "expanding_walk_forward",
-                "minimum_train_groups": self.minimum_train_groups,
-                "validation_groups": self.validation_groups,
-                "prediction_groups": self.prediction_groups,
-                "embargo_groups": self.embargo_groups,
-                "purge_policy": "target_known_at_before_next_phase_cutoff",
-                "random_split": False,
-            }
-        )
+        document = {
+            "policy_key": self.policy_key,
+            "version_number": self.version_number,
+            "mode": "expanding_walk_forward",
+            "minimum_train_groups": self.minimum_train_groups,
+            "validation_groups": self.validation_groups,
+            "prediction_groups": self.prediction_groups,
+            "embargo_groups": self.embargo_groups,
+            "purge_policy": "target_known_at_before_next_phase_cutoff",
+            "random_split": False,
+        }
+        if self.maximum_train_groups is not None:
+            document["maximum_train_groups"] = self.maximum_train_groups
+        return sha256_hexdigest(document)
 
 
 @dataclass(frozen=True, slots=True)
@@ -597,6 +604,8 @@ def build_expanding_walk_forward_folds(
             for day in mature_dates[: -policy.validation_groups]
             if maximum_target_known_at_by_date[day] <= validation_cutoff
         )
+        if policy.maximum_train_groups is not None:
+            train = train[-policy.maximum_train_groups :]
         if len(train) < policy.minimum_train_groups:
             raise TrainableAggregationError(
                 "Walk-forward fold does not meet minimum mature training groups"

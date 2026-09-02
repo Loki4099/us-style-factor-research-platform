@@ -10,11 +10,11 @@ from pathlib import Path
 from typing import Annotated, Any, Literal, Protocol, cast
 
 from fastapi import FastAPI, Header, HTTPException, Query, Request, Response
-from fastapi import Path as ApiPath
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
+from sqlalchemy import text
 
 from style_rotation import __version__
 from style_rotation.api.actor_context import (
@@ -25,7 +25,7 @@ from style_rotation.api.actor_context import (
     require_actor_claim,
     require_actor_role,
 )
-from style_rotation.api.commands import ApplicationCommandService
+from style_rotation.api.current_commands import CurrentApplicationCommandService
 from style_rotation.api.query import ArtifactQueryService
 from style_rotation.api.schemas import (
     ApiContext,
@@ -39,15 +39,14 @@ from style_rotation.api.schemas import (
     AssetDataExportPreviewResponse,
     AssetSeriesResponse,
     CapabilitiesResponse,
-    CommandIdempotencyRequest,
     CurrentExperimentIdentityCatalogResponse,
     CurrentExperimentIdentityDetailResponse,
     CurrentExperimentLeaderboardResponse,
+    CurrentExperimentRankingScopeResponse,
     CurrentExperimentSeriesResponse,
     CurrentProductCandidateRequest,
-    CurrentProductCandidateResponse,
-    CurrentProductEnrollmentRequest,
-    CurrentProductEnrollmentResponse,
+    CurrentProductDeletionRequest,
+    CurrentProductDeletionResponse,
     CurrentProductIdentityCatalogResponse,
     CurrentProductIdentityDetailResponse,
     CurrentProductLifecycleRequest,
@@ -61,18 +60,13 @@ from style_rotation.api.schemas import (
     DataOverviewResponse,
     DataRequirementResponse,
     DatasetPublicationItem,
-    DecisionExplorerResponse,
     DependencySummary,
     DomainCapability,
-    ExperimentOverviewResponse,
-    ExperimentResultResponse,
     FactorDatasetDiagnosticItem,
     FactorOverviewResponse,
     GraphCatalogRebasePreviewRequest,
     GraphChangeConfirmRequest,
-    GraphChangePreviewRequest,
     GraphChangePreviewResponse,
-    GraphDraftCloneRequest,
     GraphDraftCompileRequest,
     GraphDraftCompileResponse,
     GraphDraftCreateRequest,
@@ -80,7 +74,7 @@ from style_rotation.api.schemas import (
     GraphDraftResetRequest,
     GraphDraftResetSummaryResponse,
     GraphDraftSnapshotResponse,
-    GraphStageFamilyPageResponse,
+    GraphSuiteLaunchBatchListResponse,
     GraphSuiteLaunchBatchRequest,
     GraphSuiteLaunchBatchRerunRequest,
     GraphSuiteLaunchBatchResponse,
@@ -88,31 +82,15 @@ from style_rotation.api.schemas import (
     GraphSuiteResultsResponse,
     GraphSuiteRuntimeReadinessResponse,
     GraphSuiteStatusResponse,
-    GraphSuiteSubmitRequest,
-    GraphSuiteSubmitResponse,
     GraphWorkspacePreviewRequest,
     GraphWorkspacePreviewResponse,
     HealthResponse,
     LineageManifestResponse,
     ModelDiagnosticItem,
     ModelOverviewResponse,
-    ProductAlertChangeRequest,
-    ProductAlertChangeResponse,
-    ProductCatalogResponse,
-    ProductCompareResponse,
-    ProductDetailResponse,
-    ProductLifecycleChangeRequest,
-    ProductLifecycleChangeResponse,
-    ProductPromotionRequest,
-    ProductPromotionResponse,
-    ProductRankingResponse,
-    ProductReviewRequest,
-    ProductReviewResponse,
-    PromotionQualificationResponse,
     QualityState,
     QualitySummary,
     ReleaseGateResponse,
-    ResearchProductCatalogResponse,
     SessionContextResponse,
     SignalDiagnosticItem,
     SignalOverviewResponse,
@@ -126,13 +104,7 @@ from style_rotation.api.schemas import (
     V023ProcessingDiagnosticResponse,
     WorkspaceCompilePreviewResponse,
     WorkspaceCompileRequest,
-    WorkspaceDraftResponse,
-    WorkspaceDraftSaveRequest,
     WorkspaceOptionsResponse,
-    WorkspaceSuiteCancelResponse,
-    WorkspaceSuiteStatusResponse,
-    WorkspaceSuiteSubmitRequest,
-    WorkspaceSuiteSubmitResponse,
 )
 from style_rotation.architecture import DOMAIN_BOUNDARIES
 from style_rotation.config.current_release import current_release_manifest
@@ -176,13 +148,12 @@ from style_rotation.factor.library_contracts import OperatorSpec
 from style_rotation.ops.idempotency import CommandIdempotencyService, IdempotencyConflict
 from style_rotation.persistence.session import create_postgres_engine
 from style_rotation.product.lifecycle_service import ProductRevisionConflict
-from style_rotation.product.research_catalog import research_product_catalog_payload
 from style_rotation.runtime.current_state import (
     ConfiguredCurrentRuntimeState,
     CurrentRuntimeState,
 )
+from style_rotation.runtime.defense_configuration import DraftDefenseConfiguration
 from style_rotation.runtime.draft_service import (
-    CascadeConfirmationRequired,
     ChangePreviewExpired,
     GraphCatalogRebaseRequired,
     GraphDraftCompilationBlocked,
@@ -191,7 +162,7 @@ from style_rotation.runtime.draft_service import (
     GraphDraftRevisionConflict,
     GraphDraftService,
     GraphDraftSnapshot,
-    GraphViewTokenConflict,
+    GraphResearchRoundConflict,
     GraphWorkspaceViewIncompatible,
 )
 from style_rotation.runtime.mutation_admission import (
@@ -200,8 +171,11 @@ from style_rotation.runtime.mutation_admission import (
     MutationScope,
 )
 from style_rotation.runtime.product_candidate import ProductCandidateService
+from style_rotation.runtime.product_deletion import (
+    ProductDeletionConflict,
+    ProductDeletionService,
+)
 from style_rotation.runtime.product_enrollment_command import (
-    ProductEnrollmentCommand,
     ProductEnrollmentCommandService,
 )
 from style_rotation.runtime.product_monitoring import (
@@ -209,7 +183,9 @@ from style_rotation.runtime.product_monitoring import (
     LifecycleSequenceConflict,
 )
 from style_rotation.runtime.product_promotion import ProductPromotionService
-from style_rotation.runtime.product_runtime import DecisionSessionInput
+from style_rotation.runtime.research_data_purge import ResearchDataPurgeService
+from style_rotation.runtime.runtime_reconciler import RuntimeReconciler
+from style_rotation.runtime.source_identity import current_python_source_fingerprint
 from style_rotation.runtime.suite_launch_batch import (
     SuiteLaunchBatchRequest,
     SuiteLaunchBatchService,
@@ -221,6 +197,7 @@ from style_rotation.runtime.suite_runtime_commands import (
     SuiteRuntimeCommandService,
 )
 from style_rotation.runtime.suite_worker_readiness import (
+    PRODUCT_RUNTIME_CONTRACT_VERSION,
     LocalSuiteWorkerHeartbeat,
     default_product_heartbeat_path,
 )
@@ -330,6 +307,7 @@ class ArtifactReader(Protocol):
     ) -> dict[str, Any]: ...
     def experiment_result(self, artifact_id: uuid.UUID) -> dict[str, Any]: ...
     def v022_experiment_identity_catalog(self) -> dict[str, Any]: ...
+    def v023_experiment_ranking_scope(self) -> dict[str, Any]: ...
     def v022_experiment_identity_detail(self, evidence_id: uuid.UUID) -> dict[str, Any]: ...
     def v022_experiment_result_series(
         self, evidence_id: uuid.UUID, *, max_points: int
@@ -344,7 +322,8 @@ class ArtifactReader(Protocol):
         self,
         *,
         frequency: str,
-        ranking_cohort_release_id: uuid.UUID | None,
+        ranking_cohort_release_id: uuid.UUID,
+        research_suite_id: uuid.UUID | None,
         sort: str,
         limit: int,
         offset: int,
@@ -360,11 +339,15 @@ class ArtifactReader(Protocol):
         *,
         limit: int,
         cursor: str | None,
+        recommendation_fingerprint: str,
         search: str | None = None,
     ) -> dict[str, Any]: ...
 
     def current_product_recommendation_export(
-        self, enrollment_id: uuid.UUID
+        self,
+        enrollment_id: uuid.UUID,
+        *,
+        recommendation_fingerprint: str,
     ) -> dict[str, Any]: ...
     def product_ranking(
         self, *, cohort_artifact_id: uuid.UUID | None, metric_key: str
@@ -573,13 +556,19 @@ class GraphSuiteCommands(Protocol):
 
     def results(self, research_suite_id: uuid.UUID) -> dict[str, Any]: ...
 
-    def list_suites(self, *, limit: int, offset: int) -> dict[str, Any]: ...
+    def list_suites(
+        self, *, draft_key: str, limit: int, offset: int
+    ) -> dict[str, Any]: ...
 
 
 class GraphSuiteLaunchBatches(Protocol):
     def submit(self, request: SuiteLaunchBatchRequest) -> dict[str, Any]: ...
 
     def status(self, suite_launch_batch_id: uuid.UUID) -> dict[str, Any]: ...
+
+    def list_current(
+        self, *, actor_key: str, draft_key: str, limit: int
+    ) -> dict[str, Any]: ...
 
     def rerun_terminal(
         self,
@@ -605,7 +594,7 @@ def create_app(
     reader: ArtifactReader | None = None,
     *,
     static_directory: Path | None = None,
-    commands: ApplicationCommandService | None = None,
+    commands: CurrentApplicationCommandService | None = None,
     signal_export_jobs: SignalResearchExportJobService | None = None,
     asset_data_exports: AssetDataExportService | None = None,
     graph_workspace: GraphWorkspacePreviewService | None = None,
@@ -616,6 +605,7 @@ def create_app(
     v022_product_enrollments: ProductEnrollmentCommandService | None = None,
     v022_product_promotions: ProductPromotionService | None = None,
     v022_product_lifecycle: EnrollmentLifecycleService | None = None,
+    v023_product_deletions: ProductDeletionService | None = None,
     v022_command_idempotency: CommandIdempotencyService | None = None,
     mutation_admission: MutationAdmissionService | None = None,
     current_runtime_state: CurrentRuntimeState | None = None,
@@ -623,13 +613,15 @@ def create_app(
     suite_worker_heartbeat: LocalSuiteWorkerHeartbeat | None = None,
     product_worker_heartbeat: LocalSuiteWorkerHeartbeat | None = None,
     processing_diagnostic_jobs: ProcessingDiagnosticJobService | None = None,
+    research_data_purge: ResearchDataPurgeService | None = None,
+    runtime_reconciler: RuntimeReconciler | None = None,
 ) -> FastAPI:
     application_engine = None
     if reader is None:
         application_engine = create_postgres_engine(get_settings().database_url)
         reader = ArtifactQueryService(application_engine)
     if commands is None and application_engine is not None:
-        commands = ApplicationCommandService(application_engine)
+        commands = CurrentApplicationCommandService(application_engine)
     if processing_diagnostic_jobs is None and application_engine is not None:
         processing_diagnostic_jobs = ProcessingDiagnosticJobService(application_engine)
     if signal_export_jobs is None and application_engine is not None:
@@ -642,6 +634,10 @@ def create_app(
         graph_workspace = representative_workspace_service()
     if graph_drafts is None and application_engine is not None:
         graph_drafts = GraphDraftService(application_engine, graph_workspace)
+    if research_data_purge is None and application_engine is not None:
+        research_data_purge = ResearchDataPurgeService(application_engine)
+    if runtime_reconciler is None and application_engine is not None:
+        runtime_reconciler = RuntimeReconciler(application_engine)
     enforce_suite_worker_readiness = graph_suites is None and application_engine is not None
     if graph_suites is None and application_engine is not None:
         graph_suites = _production_graph_suite_commands(
@@ -660,8 +656,25 @@ def create_app(
             graph_suites=graph_suites,
         )
     runtime_heartbeat = suite_worker_heartbeat or LocalSuiteWorkerHeartbeat()
-    product_runtime_heartbeat = product_worker_heartbeat or LocalSuiteWorkerHeartbeat(
-        default_product_heartbeat_path()
+    if product_worker_heartbeat is not None:
+        product_runtime_heartbeat = product_worker_heartbeat
+    elif application_engine is not None:
+        with application_engine.connect() as identity_connection:
+            product_alembic_head = str(
+                identity_connection.scalar(text("SELECT version_num FROM alembic_version"))
+            )
+        product_runtime_heartbeat = LocalSuiteWorkerHeartbeat(
+            default_product_heartbeat_path(),
+            expected_source_fingerprint=current_python_source_fingerprint(),
+            expected_alembic_head=product_alembic_head,
+            expected_runtime_contract_version=PRODUCT_RUNTIME_CONTRACT_VERSION,
+        )
+    else:
+        product_runtime_heartbeat = LocalSuiteWorkerHeartbeat(
+            default_product_heartbeat_path()
+        )
+    enforce_product_worker_readiness = (
+        v022_product_promotions is None and application_engine is not None
     )
     if v022_product_candidates is None and application_engine is not None:
         v022_product_candidates = ProductCandidateService(application_engine)
@@ -671,6 +684,11 @@ def create_app(
         v022_product_promotions = ProductPromotionService(application_engine)
     if v022_product_lifecycle is None and application_engine is not None:
         v022_product_lifecycle = EnrollmentLifecycleService(application_engine)
+    if v023_product_deletions is None and application_engine is not None:
+        v023_product_deletions = ProductDeletionService(
+            application_engine,
+            payload_directory=get_settings().v022_payload_directory,
+        )
     if v022_command_idempotency is None and application_engine is not None:
         v022_command_idempotency = CommandIdempotencyService(application_engine)
     if current_runtime_state is None:
@@ -869,6 +887,15 @@ def create_app(
             ).model_dump(),
         )
 
+    @app.exception_handler(ProductDeletionConflict)
+    async def product_deletion_conflict(
+        _request: Request, error: ProductDeletionConflict
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=409,
+            content=ApiError(code="product_deletion_conflict", message=str(error)).model_dump(),
+        )
+
     @app.exception_handler(GraphDraftRevisionConflict)
     async def graph_draft_revision_conflict(
         _request: Request, error: GraphDraftRevisionConflict
@@ -895,6 +922,18 @@ def create_app(
             ).model_dump(),
         )
 
+    @app.exception_handler(GraphResearchRoundConflict)
+    async def graph_research_round_conflict(
+        _request: Request, error: GraphResearchRoundConflict
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=409,
+            content=ApiError(
+                code=error.code,
+                message=str(error),
+            ).model_dump(),
+        )
+
     @app.exception_handler(GraphCatalogRebaseRequired)
     async def graph_catalog_rebase_required(
         _request: Request, error: GraphCatalogRebaseRequired
@@ -905,22 +944,6 @@ def create_app(
                 code="catalog_rebase_required",
                 message=str(error),
                 details={"current_catalog_release_id": str(error.current_catalog_release_id)},
-            ).model_dump(),
-        )
-
-    @app.exception_handler(GraphViewTokenConflict)
-    async def graph_view_token_conflict(
-        _request: Request, error: GraphViewTokenConflict
-    ) -> JSONResponse:
-        return JSONResponse(
-            status_code=409,
-            content=ApiError(
-                code="workspace_view_token_conflict",
-                message=str(error),
-                details={
-                    "current_revision": error.current_revision,
-                    "current_view_token": error.current_view_token,
-                },
             ).model_dump(),
         )
 
@@ -976,19 +999,6 @@ def create_app(
                     "total": error.total,
                     "terminal": error.terminal,
                 },
-            ).model_dump(),
-        )
-
-    @app.exception_handler(CascadeConfirmationRequired)
-    async def cascade_confirmation_required(
-        _request: Request, error: CascadeConfirmationRequired
-    ) -> JSONResponse:
-        return JSONResponse(
-            status_code=409,
-            content=ApiError(
-                code="cascade_confirmation_required",
-                message=str(error),
-                details={"locked_by": list(error.locked_by)},
             ).model_dump(),
         )
 
@@ -1089,108 +1099,14 @@ def create_app(
                 "model_overview",
                 "strategy_overview",
                 "strategy_target_path",
-                "experiment_overview",
-                "experiment_result",
-                "product_ranking",
-                "product_compare",
-                "decision_explorer",
+                "current_experiments",
+                "current_experiment_results",
+                "current_products",
                 "artifacts",
                 "lineage",
             ],
             interface_states=list(INTERFACE_STATES),
             languages=["zh-CN", "en"],
-        )
-
-    @app.get(
-        "/api/v2/experiments/overview",
-        response_model=ExperimentOverviewResponse,
-        responses={304: {"description": "Not modified"}},
-        tags=["experiment"],
-    )
-    def experiment_overview(
-        response: Response,
-        research_suite_id: Annotated[uuid.UUID | None, Query()] = None,
-        status: Annotated[
-            Literal["accepted", "failed", "running", "pending"] | None, Query()
-        ] = None,
-        template_key: Annotated[str | None, Query(max_length=80)] = None,
-        frequency: Annotated[Literal["weekly", "monthly"] | None, Query()] = None,
-        cost_bps_per_side: Annotated[float | None, Query(ge=0, le=1000)] = None,
-        ranking_metric: Annotated[
-            Literal[
-                "strategy.sharpe_ratio",
-                "strategy.cagr",
-                "strategy.maximum_drawdown",
-                "relative.annualized_relative_wealth_growth",
-                "predictive.mean_rank_ic",
-            ],
-            Query(),
-        ] = "strategy.sharpe_ratio",
-        limit: Annotated[int, Query(ge=1, le=200)] = 50,
-        offset: Annotated[int, Query(ge=0)] = 0,
-        if_none_match: Annotated[str | None, Header()] = None,
-    ) -> ExperimentOverviewResponse | Response:
-        result = reader.experiment_overview(
-            research_suite_id=research_suite_id,
-            status=status,
-            template_key=template_key,
-            frequency=frequency,
-            cost_bps_per_side=cost_bps_per_side,
-            ranking_metric=ranking_metric,
-            limit=limit,
-            offset=offset,
-        )
-        codes: list[str] = []
-        if any(item["status"] == "failed" for item in result["specifications"]):
-            codes.append("experiment.failed_cells")
-        if any(item["availability_status"] == "excluded" for item in result["specifications"]):
-            codes.append("experiment.excluded_cells")
-        payload = ExperimentOverviewResponse.model_validate(
-            {
-                "context": _context(),
-                "quality": QualitySummary(state="warning" if codes else "ok", codes=codes),
-                **result,
-            }
-        )
-        cached = _etag_response(payload, response, if_none_match)
-        return cached or payload
-
-    @app.get(
-        "/api/v2/experiments/results/{artifact_id}",
-        response_model=ExperimentResultResponse,
-        responses={304: {"description": "Not modified"}},
-        tags=["experiment"],
-    )
-    def experiment_result(
-        artifact_id: uuid.UUID,
-        response: Response,
-        if_none_match: Annotated[str | None, Header()] = None,
-    ) -> ExperimentResultResponse | Response:
-        payload = ExperimentResultResponse.model_validate(
-            {
-                "context": _context(),
-                "quality": QualitySummary(state="ok"),
-                **reader.experiment_result(artifact_id),
-            }
-        )
-        cached = _etag_response(payload, response, if_none_match)
-        return cached or payload
-
-    @app.get(
-        "/api/v2/experiments/results/{artifact_id}/qualification",
-        response_model=PromotionQualificationResponse,
-        tags=["experiment", "product"],
-    )
-    def promotion_qualification(
-        artifact_id: uuid.UUID,
-    ) -> PromotionQualificationResponse:
-        if commands is None:
-            raise HTTPException(status_code=503, detail="Product commands unavailable")
-        result = commands.evaluate_promotion(artifact_id)
-        return PromotionQualificationResponse(
-            context=_context(),
-            quality=QualitySummary(state="ok" if result["eligible"] else "warning"),
-            **result,
         )
 
     @app.get(
@@ -1206,13 +1122,26 @@ def create_app(
         )
 
     @app.get(
+        "/api/v2/current/experiments/ranking-scope",
+        response_model=CurrentExperimentRankingScopeResponse,
+        tags=["experiment", "current"],
+    )
+    def current_experiment_ranking_scope() -> CurrentExperimentRankingScopeResponse:
+        return CurrentExperimentRankingScopeResponse(
+            context=_context(),
+            quality=QualitySummary(state="ok"),
+            **reader.v023_experiment_ranking_scope(),
+        )
+
+    @app.get(
         "/api/v2/current/experiments/leaderboard",
         response_model=CurrentExperimentLeaderboardResponse,
         tags=["experiment", "current"],
     )
     def current_experiment_leaderboard(
+        ranking_cohort_release_id: Annotated[uuid.UUID, Query()],
+        research_suite_id: Annotated[uuid.UUID | None, Query()] = None,
         frequency: Annotated[Literal["weekly", "monthly"], Query()] = "weekly",
-        ranking_cohort_release_id: uuid.UUID | None = None,
         sort: Annotated[
             Literal["sharpe_ratio", "cagr", "cagr_spread", "maximum_drawdown"],
             Query(),
@@ -1226,6 +1155,7 @@ def create_app(
             **reader.v022_experiment_leaderboard(
                 frequency=frequency,
                 ranking_cohort_release_id=ranking_cohort_release_id,
+                research_suite_id=research_suite_id,
                 sort=sort,
                 limit=limit,
                 offset=offset,
@@ -1304,36 +1234,6 @@ def create_app(
         )
 
     @app.post(
-        "/api/v2/current/experiments/{evidence_id}/promote",
-        response_model=CurrentProductCandidateResponse,
-        tags=["experiment", "product", "current"],
-    )
-    def promote_current_product_candidate(
-        evidence_id: uuid.UUID,
-        request: CurrentProductCandidateRequest,
-    ) -> CurrentProductCandidateResponse:
-        if v022_product_candidates is None:
-            raise HTTPException(status_code=503, detail="Current Product candidates unavailable")
-        actor_key = authenticated_actor(request.researcher_id)
-        require_mutation("current_research")
-        return CurrentProductCandidateResponse(
-            context=_context(),
-            quality=QualitySummary(
-                state="warning",
-                codes=["product.candidate_not_enrolled"],
-            ),
-            **v022_product_candidates.promote(
-                result_evidence_snapshot_id=evidence_id,
-                actor_key=actor_key,
-                idempotency_key=request.idempotency_key,
-                product_key=request.product_key,
-                name=request.name,
-                description=request.description,
-                version_number=request.version_number,
-            ),
-        )
-
-    @app.post(
         "/api/v2/current/experiment-results/{evidence_id}/promote-and-enroll",
         response_model=CurrentProductPromotionResponse,
         tags=["experiment", "product", "current"],
@@ -1342,18 +1242,54 @@ def create_app(
         evidence_id: uuid.UUID,
         request: CurrentProductCandidateRequest,
     ) -> CurrentProductPromotionResponse:
-        if v022_product_promotions is None:
+        if v022_product_promotions is None or v022_command_idempotency is None:
             raise HTTPException(status_code=503, detail="Current Product promotion unavailable")
         actor_key = authenticated_actor(request.researcher_id)
         require_mutation("current_research")
-        publication = v022_product_promotions.promote_and_enroll(
-            result_evidence_snapshot_id=evidence_id,
-            actor_key=actor_key,
+
+        def operation() -> dict[str, Any]:
+            if enforce_product_worker_readiness:
+                readiness = product_runtime_heartbeat.read()
+                if not readiness.ready:
+                    raise HTTPException(
+                        status_code=503,
+                        detail=(
+                            "Current Product Worker is not ready "
+                            f"(product_worker.{readiness.state})"
+                        ),
+                    )
+            existing_enrollment_id = (
+                v022_product_promotions.existing_enrollment_for_configuration(evidence_id)
+            )
+            if existing_enrollment_id is not None:
+                raise HTTPException(
+                    status_code=409,
+                    detail={
+                        "code": "product_configuration_already_enrolled",
+                        "product_enrollment_id": str(existing_enrollment_id),
+                    },
+                )
+            return v022_product_promotions.promote_and_enroll(
+                result_evidence_snapshot_id=evidence_id,
+                actor_key=actor_key,
+                idempotency_key=request.idempotency_key,
+                product_key=request.product_key,
+                name=request.name,
+                description=request.description,
+                version_number=request.version_number,
+            )
+
+        publication = v022_command_idempotency.execute(
+            command_name="promote_and_enroll_current_product",
             idempotency_key=request.idempotency_key,
-            product_key=request.product_key,
-            name=request.name,
-            description=request.description,
-            version_number=request.version_number,
+            request={
+                "result_evidence_snapshot_id": str(evidence_id),
+                "actor_key": actor_key,
+                **request.model_dump(
+                    mode="json", exclude={"idempotency_key", "researcher_id"}
+                ),
+            },
+            operation=operation,
         )
         return CurrentProductPromotionResponse(
             context=_context(),
@@ -1367,158 +1303,6 @@ def create_app(
             ),
             **publication,
         )
-
-    @app.post(
-        "/api/v2/current/product-candidates/{execution_version_id}/enroll",
-        response_model=CurrentProductEnrollmentResponse,
-        tags=["product", "current"],
-    )
-    def enroll_current_product_candidate(
-        execution_version_id: uuid.UUID,
-        request: CurrentProductEnrollmentRequest,
-    ) -> CurrentProductEnrollmentResponse:
-        if v022_product_enrollments is None:
-            raise HTTPException(status_code=503, detail="Current Product enrollment unavailable")
-        actor_key = authenticated_actor(request.researcher_id)
-        require_mutation("current_research")
-        return CurrentProductEnrollmentResponse(
-            context=_context(),
-            quality=QualitySummary(
-                state="warning",
-                codes=["product.market_price_mapping_required"],
-            ),
-            **v022_product_enrollments.enroll(
-                command=ProductEnrollmentCommand(
-                    execution_version_id=execution_version_id,
-                    qualification_version_id=request.qualification_version_id,
-                    monitoring_policy_version_id=request.monitoring_policy_version_id,
-                    schedule_key=request.schedule_key,
-                    schedule_version_number=request.schedule_version_number,
-                    frequency=request.frequency,
-                    sessions=tuple(
-                        DecisionSessionInput(item.session_date, item.decision_cutoff_at)
-                        for item in request.sessions
-                    ),
-                    oos_anchor_cutoff_at=request.oos_anchor_cutoff_at,
-                    activation_effective_at=request.activation_effective_at,
-                ),
-                actor_key=actor_key,
-                idempotency_key=request.idempotency_key,
-            ),
-        )
-
-    @app.post(
-        "/api/v2/experiments/results/{artifact_id}/promote",
-        response_model=ProductPromotionResponse,
-        tags=["experiment", "product"],
-    )
-    def promote_experiment_result(
-        artifact_id: uuid.UUID,
-        request: ProductPromotionRequest,
-    ) -> ProductPromotionResponse:
-        if commands is None:
-            raise HTTPException(status_code=503, detail="Product commands unavailable")
-        actor_key = authenticated_actor(request.researcher_id)
-        return ProductPromotionResponse(
-            context=_context(),
-            quality=QualitySummary(state="ok"),
-            **commands.idempotent(
-                command_name="promote_experiment_result",
-                idempotency_key=request.idempotency_key,
-                request={"artifact_id": str(artifact_id), **request.model_dump(mode="json")},
-                operation=lambda: admitted_operation(
-                    "v021_research",
-                    lambda: commands.promote_result(
-                        artifact_id,
-                        name=request.name,
-                        researcher_id=actor_key,
-                        selection_reason=request.selection_reason,
-                        note=request.note,
-                    ),
-                ),
-            ),
-        )
-
-    @app.get(
-        "/api/v2/rankings/products",
-        response_model=ProductRankingResponse,
-        responses={304: {"description": "Not modified"}},
-        tags=["experiment"],
-    )
-    def product_ranking(
-        response: Response,
-        cohort_artifact_id: Annotated[uuid.UUID | None, Query()] = None,
-        metric: Annotated[
-            Literal[
-                "net_sharpe",
-                "net_cagr",
-                "relative_wealth_growth",
-                "maximum_drawdown",
-                "calmar",
-            ],
-            Query(),
-        ] = "net_sharpe",
-        if_none_match: Annotated[str | None, Header()] = None,
-    ) -> ProductRankingResponse | Response:
-        result = reader.product_ranking(cohort_artifact_id=cohort_artifact_id, metric_key=metric)
-        payload = ProductRankingResponse.model_validate(
-            {
-                "context": _context(),
-                "quality": QualitySummary(state="ok"),
-                **result,
-            }
-        )
-        cached = _etag_response(payload, response, if_none_match)
-        return cached or payload
-
-    @app.get(
-        "/api/v2/compare/products",
-        response_model=ProductCompareResponse,
-        responses={304: {"description": "Not modified"}},
-        tags=["experiment"],
-    )
-    def product_compare(
-        response: Response,
-        result_artifact_id: Annotated[list[uuid.UUID], Query(min_length=2, max_length=6)],
-        if_none_match: Annotated[str | None, Header()] = None,
-    ) -> ProductCompareResponse | Response:
-        if len(set(result_artifact_id)) != len(result_artifact_id):
-            raise HTTPException(status_code=422, detail="Product Compare results must be distinct")
-        result = reader.product_compare(result_artifact_ids=tuple(result_artifact_id))
-        codes = [] if result["mode"] == "controlled" else [f"compare.{result['mode']}"]
-        payload = ProductCompareResponse.model_validate(
-            {
-                "context": _context(),
-                "quality": QualitySummary(state="ok" if not codes else "warning", codes=codes),
-                **result,
-            }
-        )
-        cached = _etag_response(payload, response, if_none_match)
-        return cached or payload
-
-    @app.get(
-        "/api/v2/experiments/results/{artifact_id}/decisions",
-        response_model=DecisionExplorerResponse,
-        responses={304: {"description": "Not modified"}},
-        tags=["experiment"],
-    )
-    def decision_explorer(
-        artifact_id: uuid.UUID,
-        response: Response,
-        decision_date: Annotated[date | None, Query()] = None,
-        if_none_match: Annotated[str | None, Header()] = None,
-    ) -> DecisionExplorerResponse | Response:
-        payload = DecisionExplorerResponse.model_validate(
-            {
-                "context": _context(),
-                "quality": QualitySummary(state="ok"),
-                **reader.decision_explorer(
-                    result_artifact_id=artifact_id, decision_date=decision_date
-                ),
-            }
-        )
-        cached = _etag_response(payload, response, if_none_match)
-        return cached or payload
 
     @app.get(
         "/api/v2/strategies/overview",
@@ -1952,12 +1736,14 @@ def create_app(
                 ),
                 aggregation_family_keys=tuple(request.aggregation_family_keys),
                 frequency=request.frequency,
+                defense_configuration=DraftDefenseConfiguration.model_validate(
+                    request.defense_configuration.model_dump(mode="json")
+                ),
                 aggregation_parameter_preset_keys=tuple(
                     (key, tuple(values))
                     for key, values in sorted(request.aggregation_parameter_preset_keys.items())
                 ),
                 strategy_keys=tuple(request.strategy_keys),
-                defense_keys=tuple(request.defense_keys),
                 strategy_parameter_preset_keys=tuple(
                     (key, tuple(values))
                     for key, values in sorted(
@@ -2405,66 +2191,6 @@ def create_app(
         )
 
     @app.post(
-        "/api/v2/workspace/graph-drafts/{graph_draft_id}/clones",
-        response_model=GraphDraftSnapshotResponse,
-        tags=["workspace-current"],
-    )
-    def clone_graph_draft_revision(
-        graph_draft_id: uuid.UUID, request: GraphDraftCloneRequest
-    ) -> GraphDraftSnapshotResponse:
-        if graph_drafts is None:
-            raise HTTPException(status_code=503, detail="Graph Draft commands unavailable")
-        actor_key = authenticated_actor(request.researcher_key)
-        require_mutation("current_research")
-        return graph_draft_response(
-            graph_drafts.clone_revision(
-                graph_draft_id,
-                source_revision=request.source_revision,
-                researcher_key=actor_key,
-                draft_key=request.draft_key,
-                name=request.name,
-                idempotency_key=request.idempotency_key,
-            )
-        )
-
-    @app.get(
-        "/api/v2/workspace/graph-drafts/{graph_draft_id}/stages/{stage_no}/families",
-        response_model=GraphStageFamilyPageResponse,
-        tags=["workspace-current"],
-    )
-    def graph_draft_stage_families(
-        graph_draft_id: uuid.UUID,
-        stage_no: Annotated[int, ApiPath(ge=0, le=3)],
-        search: str = Query(default="", max_length=240),
-        selection_filter: Literal["all", "selected", "locked"] = "all",
-        availability_filter: Literal[
-            "all", "ready", "requires_ancestors", "hard_incompatible"
-        ] = "all",
-        cursor: str | None = Query(default=None, max_length=800),
-        limit: int = Query(default=12, ge=1, le=50),
-    ) -> GraphStageFamilyPageResponse:
-        if graph_drafts is None:
-            raise HTTPException(status_code=503, detail="Graph Draft commands unavailable")
-        actor_key = (
-            require_actor_role(actor_context, required_role="researcher")
-            if actor_context is not None
-            else None
-        )
-        page = graph_drafts.stage_families(
-            graph_draft_id,
-            stage_no=cast(Literal[0, 1, 2, 3], stage_no),
-            search=search,
-            selection_filter=selection_filter,
-            availability_filter=availability_filter,
-            cursor=cursor,
-            limit=limit,
-            actor_key=actor_key,
-        )
-        return GraphStageFamilyPageResponse(
-            context=_context(), quality=QualitySummary(state="ok"), **page.to_dict()
-        )
-
-    @app.post(
         "/api/v2/workspace/graph-drafts/{graph_draft_id}/events",
         response_model=GraphDraftSnapshotResponse,
         tags=["workspace-current"],
@@ -2498,43 +2224,64 @@ def create_app(
             raise HTTPException(status_code=503, detail="Graph Draft commands unavailable")
         actor_key = authenticated_actor(request.actor_key)
         require_mutation("current_research")
+        # The maintenance barrier is intentionally before the logical Round
+        # switch.  A failed reconciliation or scoped purge preflight leaves the
+        # existing Current Research untouched and produces an observable error.
+        if runtime_reconciler is not None:
+            try:
+                runtime_reconciler.reconcile_and_verify()
+            except RuntimeError as error:
+                raise HTTPException(
+                    status_code=503,
+                    detail={
+                        "code": "runtime_reconciliation_incomplete",
+                        "message": str(error),
+                    },
+                ) from error
+        purge_inspection = None
+        if research_data_purge is not None:
+            purge_inspection = research_data_purge.inspect()
+            if purge_inspection.blockers:
+                raise HTTPException(
+                    status_code=409,
+                    detail={
+                        "code": "research_reset_maintenance_blocked",
+                        "blockers": list(purge_inspection.blockers),
+                    },
+                )
+        purge_after_switch_inspection = None
+
+        def purge_before_commit(connection: Any) -> None:
+            nonlocal purge_after_switch_inspection
+            if research_data_purge is None:
+                return
+            purge_after_switch_inspection = research_data_purge.inspect(
+                connection=connection
+            )
+            if purge_after_switch_inspection.blockers:
+                raise RuntimeError("research_reset_post_switch_purge_blocked")
+            research_data_purge.execute(
+                purge_after_switch_inspection,
+                connection=connection,
+            )
+
         result = graph_drafts.reset_current_research(
             graph_draft_id,
             expected_revision=request.expected_revision,
             actor_key=actor_key,
             idempotency_key=request.idempotency_key,
+            before_commit=purge_before_commit,
         )
+        if research_data_purge is not None and purge_after_switch_inspection is not None:
+            research_data_purge.verify(purge_after_switch_inspection)
         return graph_draft_response(
             result.snapshot,
             reset_summary={
                 "closed_research_round_id": result.closed_research_round_id,
                 "opened_research_round_id": result.opened_research_round_id,
                 "cancelled_graph_run_count": result.cancelled_graph_run_count,
-                "ordinary_experiment_cleanup_state": "gc_pending",
+                "ordinary_experiment_cleanup_state": "physically_deleted",
             },
-        )
-
-    @app.post(
-        "/api/v2/workspace/graph-drafts/{graph_draft_id}/change-previews",
-        response_model=GraphChangePreviewResponse,
-        tags=["workspace-current"],
-    )
-    def preview_graph_draft_change(
-        graph_draft_id: uuid.UUID, request: GraphChangePreviewRequest
-    ) -> GraphChangePreviewResponse:
-        if graph_drafts is None:
-            raise HTTPException(status_code=503, detail="Graph Draft commands unavailable")
-        actor_key = authenticated_actor(request.actor_key)
-        require_mutation("current_research")
-        preview = graph_drafts.preview_cascade_deselect(
-            graph_draft_id,
-            expected_revision=request.expected_revision,
-            actor_key=actor_key,
-            feature_key=request.feature_key,
-            stage_no=request.stage_no,
-        )
-        return GraphChangePreviewResponse(
-            context=_context(), quality=QualitySummary(state="warning"), **preview.to_dict()
         )
 
     @app.post(
@@ -2658,6 +2405,45 @@ def create_app(
         )
 
     @app.get(
+        "/api/v2/workspace/graph-suite-launch-batches",
+        response_model=GraphSuiteLaunchBatchListResponse,
+        tags=["workspace-current", "experiment-current"],
+    )
+    def list_graph_suite_launch_batches(
+        draft_key: Annotated[str, Query(min_length=1, max_length=200)],
+        limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    ) -> GraphSuiteLaunchBatchListResponse:
+        if graph_suite_batches is None or actor_context is None:
+            raise HTTPException(
+                status_code=503,
+                detail="Current dual-frequency Suite launch is not enabled",
+            )
+        actor_key = require_actor_role(actor_context, required_role="researcher")
+        result = graph_suite_batches.list_current(
+            actor_key=actor_key, draft_key=draft_key, limit=limit
+        )
+        result["items"] = [
+            {
+                "context": _context(),
+                "quality": QualitySummary(
+                    state="error" if item["status"] == "failed" else "ok",
+                    codes=(
+                        [item.get("failure_code") or "suite_runtime.failed"]
+                        if item["status"] == "failed"
+                        else []
+                    ),
+                ),
+                **_current_contract_payload(item),
+            }
+            for item in result["items"]
+        ]
+        return GraphSuiteLaunchBatchListResponse(
+            context=_context(),
+            quality=QualitySummary(state="ok"),
+            **_current_contract_payload(result),
+        )
+
+    @app.get(
         "/api/v2/workspace/graph-suite-launch-batches/{suite_launch_batch_id}",
         response_model=GraphSuiteLaunchBatchResponse,
         tags=["workspace-current", "experiment-current"],
@@ -2721,75 +2507,13 @@ def create_app(
             **_current_contract_payload(submitted),
         )
 
-    @app.post(
-        "/api/v2/workspace/graph-suites",
-        response_model=GraphSuiteSubmitResponse,
-        tags=["workspace-current", "experiment-current"],
-    )
-    def submit_graph_suite(request: GraphSuiteSubmitRequest) -> GraphSuiteSubmitResponse:
-        actor_key = authenticated_actor(request.actor_key)
-        if graph_suites is None:
-            raise HTTPException(
-                status_code=503,
-                detail="Current Strategy/Defense/Portfolio Suite runtime is not enabled",
-            )
-        replayed = graph_suites.replay(
-            actor_key=actor_key,
-            idempotency_key=request.idempotency_key,
-            compiled_research_graph_id=request.compiled_research_graph_id,
-            suite_mode=request.suite_mode,
-        )
-        if replayed is not None:
-            if graph_drafts is None:
-                raise HTTPException(status_code=503, detail="Graph Draft commands unavailable")
-            graph_drafts.lock_for_experiment(
-                request.graph_draft_id,
-                expected_revision=request.graph_draft_revision,
-                actor_key=actor_key,
-                compiled_research_graph_id=request.compiled_research_graph_id,
-            )
-            return GraphSuiteSubmitResponse(
-                context=_context(),
-                quality=QualitySummary(state="ok"),
-                **_current_contract_payload(replayed),
-            )
-        if enforce_suite_worker_readiness:
-            readiness = runtime_heartbeat.read()
-            if not readiness.ready:
-                raise HTTPException(
-                    status_code=503,
-                    detail=(
-                        "Current backtest runtime is not ready "
-                        f"(suite_worker.{readiness.state})"
-                    ),
-                )
-        require_mutation("current_research")
-        if graph_drafts is None:
-            raise HTTPException(status_code=503, detail="Graph Draft commands unavailable")
-        submitted = graph_suites.submit(
-            actor_key=actor_key,
-            idempotency_key=request.idempotency_key,
-            compiled_research_graph_id=request.compiled_research_graph_id,
-            suite_mode=request.suite_mode,
-        )
-        graph_drafts.lock_for_experiment(
-            request.graph_draft_id,
-            expected_revision=request.graph_draft_revision,
-            actor_key=actor_key,
-            compiled_research_graph_id=request.compiled_research_graph_id,
-        )
-        return GraphSuiteSubmitResponse(
-            context=_context(),
-            quality=QualitySummary(state="ok"),
-            **_current_contract_payload(submitted),
-        )
-
     @app.get(
         "/api/v2/workspace/graph-suites",
         response_model=GraphSuiteListResponse,
         tags=["workspace-current", "experiment-current"],
     )
     def graph_suite_list(
+        draft_key: Annotated[str, Query(min_length=1)],
         limit: Annotated[int, Query(ge=1, le=100)] = 50,
         offset: Annotated[int, Query(ge=0)] = 0,
     ) -> GraphSuiteListResponse:
@@ -2800,7 +2524,13 @@ def create_app(
             )
         return GraphSuiteListResponse(
             context=_context(), quality=QualitySummary(state="ok"),
-            **_current_contract_payload(graph_suites.list_suites(limit=limit, offset=offset)),
+            **_current_contract_payload(
+                graph_suites.list_suites(
+                    draft_key=draft_key,
+                    limit=limit,
+                    offset=offset,
+                )
+            ),
         )
 
     @app.get(
@@ -2928,125 +2658,6 @@ def create_app(
         )
 
     @app.get(
-        "/api/v2/workspace/drafts/{researcher_id}/{draft_key}",
-        response_model=WorkspaceDraftResponse,
-        tags=["workspace"],
-    )
-    def workspace_draft(researcher_id: str, draft_key: str) -> WorkspaceDraftResponse:
-        if commands is None:
-            raise HTTPException(status_code=503, detail="Workspace commands unavailable")
-        return WorkspaceDraftResponse(
-            context=_context(),
-            quality=QualitySummary(state="ok"),
-            **commands.get_workspace_draft(researcher_id=researcher_id, draft_key=draft_key),
-        )
-
-    @app.put(
-        "/api/v2/workspace/drafts/{researcher_id}/{draft_key}",
-        response_model=WorkspaceDraftResponse,
-        tags=["workspace"],
-    )
-    def save_workspace_draft(
-        researcher_id: str, draft_key: str, request: WorkspaceDraftSaveRequest
-    ) -> WorkspaceDraftResponse:
-        if researcher_id != request.researcher_id or draft_key != request.draft_key:
-            raise HTTPException(status_code=422, detail="Draft path and body identity differ")
-        if commands is None:
-            raise HTTPException(status_code=503, detail="Workspace commands unavailable")
-        actor_key = authenticated_actor(researcher_id)
-        return WorkspaceDraftResponse(
-            context=_context(),
-            quality=QualitySummary(state="ok"),
-            **commands.idempotent(
-                command_name="save_workspace_draft",
-                idempotency_key=request.idempotency_key,
-                request=request.model_dump(mode="json"),
-                operation=lambda: admitted_operation(
-                    "v021_research",
-                    lambda: commands.save_workspace_draft(
-                        researcher_id=actor_key,
-                        draft_key=draft_key,
-                        name=request.name,
-                        selection=request.selection.model_dump(mode="json"),
-                        expected_revision=request.expected_revision,
-                    ),
-                ),
-            ),
-        )
-
-    @app.post(
-        "/api/v2/workspace/suites",
-        response_model=WorkspaceSuiteSubmitResponse,
-        tags=["workspace"],
-    )
-    def submit_workspace_suite(
-        request: WorkspaceSuiteSubmitRequest,
-    ) -> WorkspaceSuiteSubmitResponse:
-        if commands is None:
-            raise HTTPException(status_code=503, detail="Workspace commands unavailable")
-        actor_key = authenticated_actor(request.researcher_id)
-        payload = WorkspaceSuiteSubmitResponse(
-            context=_context(),
-            quality=QualitySummary(state="ok"),
-            **commands.idempotent(
-                command_name="submit_workspace_suite",
-                idempotency_key=request.idempotency_key,
-                request=request.model_dump(mode="json"),
-                operation=lambda: admitted_operation(
-                    "v021_research",
-                    lambda: commands.submit_workspace_draft(
-                        researcher_id=actor_key,
-                        draft_key=request.draft_key,
-                        expected_revision=request.expected_revision,
-                        suite_mode=request.suite_mode,
-                    ),
-                ),
-            ),
-        )
-        return payload
-
-    @app.get(
-        "/api/v2/workspace/suites/{research_suite_id}",
-        response_model=WorkspaceSuiteStatusResponse,
-        tags=["workspace"],
-    )
-    def workspace_suite_status(
-        research_suite_id: uuid.UUID,
-    ) -> WorkspaceSuiteStatusResponse:
-        if commands is None:
-            raise HTTPException(status_code=503, detail="Workspace commands unavailable")
-        return WorkspaceSuiteStatusResponse(
-            context=_context(),
-            quality=QualitySummary(state="ok"),
-            **commands.suite_status(research_suite_id),
-        )
-
-    @app.post(
-        "/api/v2/workspace/suites/{research_suite_id}/cancel",
-        response_model=WorkspaceSuiteCancelResponse,
-        tags=["workspace"],
-    )
-    def cancel_workspace_suite(
-        research_suite_id: uuid.UUID,
-        request: CommandIdempotencyRequest,
-    ) -> WorkspaceSuiteCancelResponse:
-        if commands is None:
-            raise HTTPException(status_code=503, detail="Workspace commands unavailable")
-        return WorkspaceSuiteCancelResponse(
-            context=_context(),
-            quality=QualitySummary(state="warning"),
-            **commands.idempotent(
-                command_name="cancel_workspace_suite",
-                idempotency_key=request.idempotency_key,
-                request={"research_suite_id": str(research_suite_id)},
-                operation=lambda: admitted_operation(
-                    "suite_cancellation",
-                    lambda: commands.cancel_suite(research_suite_id),
-                ),
-            ),
-        )
-
-    @app.get(
         "/api/v2/release-gates",
         response_model=ReleaseGateResponse,
         tags=["system"],
@@ -3061,30 +2672,6 @@ def create_app(
             formal_enabled=bool(gate_payload["formal_enabled"]),
             product_enabled=bool(gate_payload["product_enabled"]),
             reason_codes=[str(item) for item in cast(list[object], gate_payload["reason_codes"])],
-        )
-
-    @app.get(
-        "/api/v2/products",
-        response_model=ProductCatalogResponse,
-        tags=["product"],
-    )
-    def products() -> ProductCatalogResponse:
-        return ProductCatalogResponse(
-            context=_context(),
-            quality=QualitySummary(state="ok"),
-            **reader.product_catalog(),
-        )
-
-    @app.get(
-        "/api/v2/products/{enrollment_id}",
-        response_model=ProductDetailResponse,
-        tags=["product"],
-    )
-    def product_detail(enrollment_id: uuid.UUID) -> ProductDetailResponse:
-        return ProductDetailResponse(
-            context=_context(),
-            quality=QualitySummary(state="ok"),
-            **reader.product_detail(enrollment_id),
         )
 
     @app.get(
@@ -3119,18 +2706,6 @@ def create_app(
             heartbeat_at=readiness.heartbeat_at,
             max_age_seconds=readiness.max_age_seconds,
             error_summary=readiness.error_summary,
-        )
-
-    @app.get(
-        "/api/v2/current/research-products",
-        response_model=ResearchProductCatalogResponse,
-        tags=["product", "current", "research"],
-    )
-    def current_research_products() -> ResearchProductCatalogResponse:
-        return ResearchProductCatalogResponse(
-            context=_context(),
-            quality=QualitySummary(state="ok"),
-            **research_product_catalog_payload(),
         )
 
     @app.get(
@@ -3176,6 +2751,7 @@ def create_app(
     )
     def current_product_recommendation_ranking(
         enrollment_id: uuid.UUID,
+        recommendation_fingerprint: Annotated[str, Query(min_length=64, max_length=64)],
         limit: Annotated[int, Query(ge=1, le=100)] = 50,
         cursor: Annotated[str | None, Query(max_length=1000)] = None,
         search: Annotated[str | None, Query(max_length=160)] = None,
@@ -3187,6 +2763,7 @@ def create_app(
                 enrollment_id,
                 limit=limit,
                 cursor=cursor,
+                recommendation_fingerprint=recommendation_fingerprint,
                 search=search,
             ),
         )
@@ -3198,8 +2775,11 @@ def create_app(
     )
     def current_product_recommendation_ranking_csv(
         enrollment_id: uuid.UUID,
+        recommendation_fingerprint: Annotated[str, Query(min_length=64, max_length=64)],
     ) -> Response:
-        payload = reader.current_product_recommendation_export(enrollment_id)
+        payload = reader.current_product_recommendation_export(
+            enrollment_id, recommendation_fingerprint=recommendation_fingerprint
+        )
         output = io.StringIO()
         fields = [
             "member_role",
@@ -3235,8 +2815,11 @@ def create_app(
     )
     def current_product_recommendation_ranking_json(
         enrollment_id: uuid.UUID,
+        recommendation_fingerprint: Annotated[str, Query(min_length=64, max_length=64)],
     ) -> Response:
-        payload = reader.current_product_recommendation_export(enrollment_id)
+        payload = reader.current_product_recommendation_export(
+            enrollment_id, recommendation_fingerprint=recommendation_fingerprint
+        )
         filename = f"recommendation-{payload['product_recommendation_id']}.json"
         return Response(
             content=json.dumps(payload, ensure_ascii=False, indent=2, default=str),
@@ -3261,6 +2844,7 @@ def create_app(
 
         def operation() -> dict[str, Any]:
             require_mutation("product_operations")
+            event_at = datetime.now(UTC)
             publication = v022_product_lifecycle.publish(
                 product_enrollment_id=enrollment_id,
                 expected_sequence=request.expected_sequence,
@@ -3268,8 +2852,8 @@ def create_app(
                 reason_code=request.reason_code,
                 reason=request.reason,
                 requested_by=actor_key,
-                requested_at=request.requested_at,
-                effective_at=request.effective_at,
+                requested_at=event_at,
+                effective_at=event_at,
             )
             return {
                 "product_enrollment_id": enrollment_id,
@@ -3298,103 +2882,55 @@ def create_app(
             **payload,
         )
 
-    @app.post(
-        "/api/v2/products/{enrollment_id}/lifecycle",
-        response_model=ProductLifecycleChangeResponse,
-        tags=["product"],
+    @app.delete(
+        "/api/v2/current/products/{enrollment_id}",
+        response_model=CurrentProductDeletionResponse,
+        tags=["product", "current"],
     )
-    def change_product_lifecycle(
+    def delete_current_product(
         enrollment_id: uuid.UUID,
-        request: ProductLifecycleChangeRequest,
-    ) -> ProductLifecycleChangeResponse:
-        if commands is None:
-            raise HTTPException(status_code=503, detail="Product commands unavailable")
-        actor_key = authenticated_actor(request.researcher_id)
-        return ProductLifecycleChangeResponse(
-            context=_context(),
-            quality=QualitySummary(state="ok"),
-            **commands.idempotent(
-                command_name="change_product_lifecycle",
-                idempotency_key=request.idempotency_key,
-                request={"enrollment_id": str(enrollment_id), **request.model_dump(mode="json")},
-                operation=lambda: admitted_operation(
-                    "product_operations",
-                    lambda: commands.change_product_lifecycle(
-                        enrollment_id,
-                        target=request.target,
-                        expected_revision=request.expected_revision,
-                        reason_code=request.reason_code,
-                        reason=request.reason,
-                        researcher_id=actor_key,
-                        requested_at=request.requested_at,
-                        effective_at=request.effective_at,
-                    ),
-                ),
-            ),
+        request: CurrentProductDeletionRequest,
+    ) -> CurrentProductDeletionResponse:
+        if v023_product_deletions is None or v022_command_idempotency is None:
+            raise HTTPException(status_code=503, detail="Current Product deletion unavailable")
+        actor_key = require_actor_claim(
+            actor_context, request.researcher_id, required_role="operator"
         )
 
-    @app.post(
-        "/api/v2/products/alerts/{alert_id}/status",
-        response_model=ProductAlertChangeResponse,
-        tags=["product"],
-    )
-    def change_product_alert(
-        alert_id: uuid.UUID,
-        request: ProductAlertChangeRequest,
-    ) -> ProductAlertChangeResponse:
-        if commands is None:
-            raise HTTPException(status_code=503, detail="Product commands unavailable")
-        actor_key = authenticated_actor(request.researcher_id)
-        return ProductAlertChangeResponse(
-            context=_context(),
-            quality=QualitySummary(state="ok"),
-            **commands.idempotent(
-                command_name="change_product_alert",
-                idempotency_key=request.idempotency_key,
-                request={"alert_id": str(alert_id), **request.model_dump(mode="json")},
-                operation=lambda: admitted_operation(
-                    "product_operations",
-                    lambda: commands.change_product_alert(
-                        alert_id,
-                        target=request.target,
-                        researcher_id=actor_key,
-                        note=request.note,
-                        occurred_at=request.occurred_at,
-                    ),
-                ),
-            ),
-        )
+        def operation() -> dict[str, Any]:
+            require_mutation("product_operations")
+            inspection = v023_product_deletions.inspect(
+                enrollment_id,
+                expected_sequence=request.expected_sequence,
+            )
+            deletion = v023_product_deletions.execute(
+                inspection,
+                reason=request.reason,
+                requested_by=actor_key,
+            )
+            v023_product_deletions.verify(inspection)
+            return {
+                "product_enrollment_id": deletion.product_enrollment_id,
+                "product_key": deletion.product_key,
+                "execution_version_number": deletion.execution_version_number,
+                "deleted_business_rows": deletion.deleted_business_rows,
+                "deleted_artifacts": deletion.deleted_artifacts,
+            }
 
-    @app.post(
-        "/api/v2/products/{enrollment_id}/reviews",
-        response_model=ProductReviewResponse,
-        tags=["product"],
-    )
-    def record_product_review(
-        enrollment_id: uuid.UUID, request: ProductReviewRequest
-    ) -> ProductReviewResponse:
-        if commands is None:
-            raise HTTPException(status_code=503, detail="Product commands unavailable")
-        actor_key = authenticated_actor(request.researcher_id)
-        return ProductReviewResponse(
+        payload = v022_command_idempotency.execute(
+            command_name="delete_current_product",
+            idempotency_key=request.idempotency_key,
+            request={
+                "product_enrollment_id": str(enrollment_id),
+                "actor_key": actor_key,
+                **request.model_dump(mode="json", exclude={"idempotency_key", "researcher_id"}),
+            },
+            operation=operation,
+        )
+        return CurrentProductDeletionResponse(
             context=_context(),
             quality=QualitySummary(state="ok"),
-            **commands.idempotent(
-                command_name="record_product_review",
-                idempotency_key=request.idempotency_key,
-                request={"enrollment_id": str(enrollment_id), **request.model_dump(mode="json")},
-                operation=lambda: admitted_operation(
-                    "product_operations",
-                    lambda: commands.record_product_review(
-                        enrollment_id,
-                        decision=request.decision,
-                        researcher_id=actor_key,
-                        reason=request.reason,
-                        evidence=request.evidence,
-                        reviewed_at=request.reviewed_at,
-                    ),
-                ),
-            ),
+            **payload,
         )
 
     @app.get("/api/v2/factors/datasets/{artifact_id}/download.csv", tags=["factor"])
