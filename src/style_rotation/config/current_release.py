@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from style_rotation.config.contract_release import (
+    ContractKind,
     ContractReleaseManifest,
     load_contract_release,
 )
@@ -134,6 +135,25 @@ def validate_current_release_repository(project_root: Path) -> ContractReleaseMa
     ):
         raise ValueError("Current Release pointer and contract release identity differ")
     return release
+
+
+@lru_cache(maxsize=1)
+def current_contract_release() -> ContractReleaseManifest:
+    """Return the byte-verified contract release used by this checkout."""
+
+    project_root = Path(__file__).resolve().parents[3]
+    return validate_current_release_repository(project_root)
+
+
+def current_contract_component_sha256(kind: ContractKind) -> str:
+    """Resolve one component hash without conflating it with the release hash."""
+
+    matches = tuple(
+        item.sha256 for item in current_contract_release().components if item.kind == kind
+    )
+    if len(matches) != 1:  # pragma: no cover - the release model already guards this
+        raise ValueError(f"Current Release does not contain exactly one {kind} component")
+    return matches[0]
 
 
 def require_current_worker(worker_key: str) -> None:

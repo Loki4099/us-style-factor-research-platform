@@ -59,7 +59,11 @@ class FakeAssetPoolBoundary:
         role: str,
         data_root: Path,
         enforce_eligibility: bool = True,
+        start: date | None = None,
+        end: date | None = None,
+        columns: tuple[str, ...] | None = None,
     ) -> pd.DataFrame:
+        del start, end, columns
         self.load_calls.append((pool.asset_pool_revision_id, role, data_root, enforce_eligibility))
         common = {
             "session_date": pd.to_datetime(
@@ -81,7 +85,11 @@ class FakeAssetPoolBoundary:
         pool: ResolvedAssetPool,
         *,
         data_root: Path,
+        start: date | None = None,
+        end: date | None = None,
+        columns: tuple[str, ...] | None = None,
     ) -> AssetPoolValuationViews:
+        del start, end, columns
         frame = self.load_dataset(
             pool,
             role="valuation_market",

@@ -14,7 +14,10 @@ import numpy as np
 import pandas as pd
 from sqlalchemy import Engine, func, select, text
 
-from style_rotation.config.current_release import validate_current_release_repository
+from style_rotation.config.current_release import (
+    current_contract_component_sha256,
+    validate_current_release_repository,
+)
 from style_rotation.data.asset_pool import AssetPoolProfile, AssetPoolService, ResolvedAssetPool
 from style_rotation.persistence.database import database_status_from_engine
 from style_rotation.persistence.v024_schema import V024_METADATA, v024_table_names
@@ -23,13 +26,15 @@ _HEAD = V024_METADATA.tables["data.asset_pool_head"]
 _REVISION = V024_METADATA.tables["data.dataset_revision"]
 _REVISION_INPUT = V024_METADATA.tables["data.dataset_revision_input"]
 _DEFINITION = V024_METADATA.tables["data.dataset_definition"]
+_CONTRACT_ATTESTATION = V024_METADATA.tables["data.dataset_contract_attestation"]
 _SOURCE = V024_METADATA.tables["data.source_snapshot"]
 _QUALIFIED_IMPORT = V024_METADATA.tables["data.qualified_import_snapshot"]
 _MEMBERSHIP_REVISION = V024_METADATA.tables["data.membership_revision"]
 _MEMBERSHIP_INTERVAL = V024_METADATA.tables["data.universe_membership_interval"]
 _ARTIFACT_DEPENDENCY = V024_METADATA.tables["lineage.artifact_dependency"]
 
-_EXPECTED_DATABASE_REVISION = "20260903_001_v024_baseline"
+_EXPECTED_DATABASE_REVISION = "20260904_002_wp41_reader"
+_DATA_CONTRACT_SHA256 = current_contract_component_sha256("data_contracts")
 _EXPECTED_SCHEMAS = ("catalog", "data", "lineage", "ops")
 _BASE_BINDINGS = {
     "benchmark_market": ("daily_ohlcv_market_bar", "market_daily_bar"),
@@ -449,9 +454,19 @@ def _validate_revision_database_lineage(
                 select(
                     _REVISION,
                     _DEFINITION.c.data_category,
-                    _DEFINITION.c.contract_release_sha256,
+                    _DEFINITION.c.definition_fingerprint,
+                    _CONTRACT_ATTESTATION.c.dataset_definition_fingerprint,
+                    _CONTRACT_ATTESTATION.c.data_contract_sha256,
                 )
                 .join(_DEFINITION, _DEFINITION.c.dataset_key == _REVISION.c.dataset_key)
+                .join(
+                    _CONTRACT_ATTESTATION,
+                    (_CONTRACT_ATTESTATION.c.dataset_key == _DEFINITION.c.dataset_key)
+                    & (
+                        _CONTRACT_ATTESTATION.c.data_contract_sha256
+                        == _DATA_CONTRACT_SHA256
+                    ),
+                )
                 .where(_REVISION.c.dataset_revision_id == binding.dataset_revision_id)
             )
             .mappings()
@@ -495,9 +510,10 @@ def _validate_revision_database_lineage(
         "binding revision fingerprint differs",
     )
     _require(
-        revision["contract_release_sha256"]
-        == "fb6f5640e2a5ae362b30b5a2ce090123645f14ed57a95db9c0255e0fc3aee5e3",
-        "Dataset definition is not bound to the frozen v0.24 contract release",
+        revision["data_contract_sha256"] == _DATA_CONTRACT_SHA256
+        and revision["definition_fingerprint"]
+        == revision["dataset_definition_fingerprint"],
+        "Dataset definition lacks current component-level contract conformance",
     )
     return dict(revision), dict(sorted(counts.items()))
 

@@ -28,6 +28,7 @@ _ARTIFACT = V024_METADATA.tables["lineage.artifact"]
 _IMPORT = V024_METADATA.tables["data.qualified_import_snapshot"]
 _SOURCE = V024_METADATA.tables["data.source_snapshot"]
 _DEFINITION = V024_METADATA.tables["data.dataset_definition"]
+_CONTRACT_ATTESTATION = V024_METADATA.tables["data.dataset_contract_attestation"]
 _REVISION = V024_METADATA.tables["data.dataset_revision"]
 _PARTITION = V024_METADATA.tables["data.dataset_revision_partition"]
 _INPUT = V024_METADATA.tables["data.dataset_revision_input"]
@@ -214,12 +215,19 @@ class V024BaselineRepository:
         catalog: DataContractsCatalog,
         *,
         contract_release_sha256: str,
+        data_contract_sha256: str,
         partition_bucket_count: int = 32,
     ) -> tuple[str, ...]:
         if partition_bucket_count < 1:
             raise ValueError("partition bucket count must be positive")
+        _require_sha256(contract_release_sha256, label="contract release")
+        _require_sha256(data_contract_sha256, label="Data Contract component")
         rows: list[dict[str, Any]] = []
+        contract_fingerprints: dict[str, str] = {}
         for dataset in catalog.datasets:
+            contract_fingerprints[dataset.key] = sha256_hexdigest(
+                dataset.model_dump(mode="json")
+            )
             document = {
                 "dataset_key": dataset.key,
                 "data_category": dataset.data_category,
@@ -232,17 +240,59 @@ class V024BaselineRepository:
             rows.append({**document, "definition_fingerprint": sha256_hexdigest(document)})
         with self._engine.begin() as connection:
             for row in rows:
-                existing = (
+                existing_row = (
                     connection.execute(
                         select(_DEFINITION).where(_DEFINITION.c.dataset_key == row["dataset_key"])
                     )
                     .mappings()
                     .one_or_none()
                 )
-                if existing is None:
+                if existing_row is None:
                     connection.execute(insert(_DEFINITION).values(**row))
-                elif any(existing[key] != value for key, value in row.items()):
+                    existing: dict[str, Any] = dict(row)
+                else:
+                    existing = dict(existing_row)
+                if existing_row is not None and any(
+                    existing[key] != value
+                    for key, value in row.items()
+                    if key not in {"contract_release_sha256", "definition_fingerprint"}
+                ):
                     raise ValueError(f"v0.24 dataset definition drift: {row['dataset_key']}")
+                attestation_document = {
+                    "dataset_key": row["dataset_key"],
+                    "data_contract_sha256": data_contract_sha256,
+                    "contract_dataset_fingerprint": contract_fingerprints[row["dataset_key"]],
+                    "dataset_definition_fingerprint": existing["definition_fingerprint"],
+                }
+                attestation = {
+                    **attestation_document,
+                    "conformance_fingerprint": sha256_hexdigest(attestation_document),
+                    "attested_at": datetime.now(UTC),
+                }
+                recorded = (
+                    connection.execute(
+                        select(_CONTRACT_ATTESTATION).where(
+                            and_(
+                                _CONTRACT_ATTESTATION.c.dataset_key == row["dataset_key"],
+                                _CONTRACT_ATTESTATION.c.data_contract_sha256
+                                == data_contract_sha256,
+                            )
+                        )
+                    )
+                    .mappings()
+                    .one_or_none()
+                )
+                if recorded is None:
+                    connection.execute(insert(_CONTRACT_ATTESTATION).values(**attestation))
+                elif any(
+                    recorded[key] != value
+                    for key, value in attestation_document.items()
+                ) or recorded["conformance_fingerprint"] != attestation[
+                    "conformance_fingerprint"
+                ]:
+                    raise ValueError(
+                        f"v0.24 Dataset contract attestation drift: {row['dataset_key']}"
+                    )
         return tuple(row["dataset_key"] for row in rows)
 
     def record_qualified_import(
@@ -1047,3 +1097,8 @@ def _verify_file(path: Path, expected_hash: str, expected_bytes: int) -> None:
             digest.update(chunk)
     if digest.hexdigest() != expected_hash:
         raise ValueError("Qualified-import payload hash differs from its manifest")
+
+
+def _require_sha256(value: str, *, label: str) -> None:
+    if len(value) != 64 or any(character not in "0123456789abcdef" for character in value):
+        raise ValueError(f"{label} hash must be a lowercase SHA-256 value")

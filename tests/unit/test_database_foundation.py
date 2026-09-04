@@ -16,10 +16,12 @@ class DatabaseFoundationUnitTests(unittest.TestCase):
     def test_v024_baseline_creates_only_current_asset_data_metadata_schemas(self) -> None:
         self.assertEqual(SCHEMA_NAMES, ("catalog", "data", "lineage", "ops"))
         names = v024_table_names()
-        self.assertEqual(len(names), 25)
+        self.assertEqual(len(names), 27)
         self.assertIn("data.qualified_import_snapshot", names)
         self.assertIn("data.source_snapshot", names)
         self.assertIn("data.dataset_revision", names)
+        self.assertIn("data.dataset_contract_attestation", names)
+        self.assertIn("data.dataset_object_locator", names)
         self.assertIn("data.asset_pool_head", names)
         self.assertFalse(any("v022" in name or "v023" in name for name in names))
         self.assertFalse(
@@ -29,7 +31,7 @@ class DatabaseFoundationUnitTests(unittest.TestCase):
     def test_clean_database_migration_has_one_v024_root_and_head(self) -> None:
         self.assertEqual(
             head_revisions(LOCAL_TEST_URL),
-            ("20260903_001_v024_baseline",),
+            ("20260904_002_wp41_reader",),
         )
 
     def test_only_v024_revision_ids_are_active_and_fit_alembic(self) -> None:
@@ -43,7 +45,11 @@ class DatabaseFoundationUnitTests(unittest.TestCase):
             if (match := revision_pattern.search(path.read_text(encoding="utf-8")))
         }
         self.assertEqual(
-            revisions, {"20260903_001_v024_database_baseline.py": "20260903_001_v024_baseline"}
+            revisions,
+            {
+                "20260903_001_v024_database_baseline.py": "20260903_001_v024_baseline",
+                "20260904_002_wp41_dataset_reader.py": "20260904_002_wp41_reader",
+            },
         )
         self.assertTrue(all(len(revision) <= 32 for revision in revisions.values()))
 

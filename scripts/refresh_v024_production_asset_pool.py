@@ -15,6 +15,10 @@ from typing import Any, Literal
 import pandas as pd
 from sqlalchemy import and_, select
 
+from style_rotation.config.current_release import (
+    current_contract_component_sha256,
+    current_release_manifest,
+)
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.data.baseline import (
     DatasetAssessment,
@@ -80,7 +84,8 @@ _SECURITY = V024_METADATA.tables["catalog.security"]
 _LISTING = V024_METADATA.tables["catalog.listing"]
 _IDENTIFIER = V024_METADATA.tables["catalog.identifier_interval"]
 
-_CONTRACT_RELEASE_SHA256 = "fb6f5640e2a5ae362b30b5a2ce090123645f14ed57a95db9c0255e0fc3aee5e3"
+_CONTRACT_RELEASE_SHA256 = current_release_manifest().contract_release.manifest_sha256
+_DATA_CONTRACT_SHA256 = current_contract_component_sha256("data_contracts")
 _MARKET_CLEANING_FINGERPRINT = sha256_hexdigest(
     {
         "contract": "MigratoryBird-v0.24.system_forward_total_return_ohlc",
@@ -113,6 +118,7 @@ def main() -> int:
         repository.register_dataset_definitions(
             catalog,
             contract_release_sha256=_CONTRACT_RELEASE_SHA256,
+            data_contract_sha256=_DATA_CONTRACT_SHA256,
         )
         target_session, generated_calendar = _target_calendar(now, arguments.target_session)
         context = _resolve_lane_context(engine, arguments.lane)

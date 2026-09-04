@@ -12,7 +12,10 @@ import psycopg
 import pytest
 from sqlalchemy.engine import make_url
 
-from style_rotation.config.current_release import current_release_manifest
+from style_rotation.config.current_release import (
+    current_contract_component_sha256,
+    current_release_manifest,
+)
 from style_rotation.data.asset_pool import AssetPoolService
 from style_rotation.data.baseline import (
     DatasetAssessment,
@@ -41,6 +44,7 @@ from style_rotation.persistence.v024_schema import v024_table_names
 
 DATABASE_URL = os.getenv("STYLE_ROTATION_TEST_DATABASE_URL")
 CONTRACT_RELEASE_SHA256 = current_release_manifest().contract_release.manifest_sha256
+DATA_CONTRACT_SHA256 = current_contract_component_sha256("data_contracts")
 
 
 class _ResolvedPoolBoundary:
@@ -78,6 +82,7 @@ def test_v024_manual_history_and_provider_tail_share_one_guarded_revision_lane(
         definitions = repository.register_dataset_definitions(
             catalog,
             contract_release_sha256=CONTRACT_RELEASE_SHA256,
+            data_contract_sha256=DATA_CONTRACT_SHA256,
         )
         assert len(definitions) == 15
 
@@ -399,7 +404,7 @@ def test_v024_manual_history_and_provider_tail_share_one_guarded_revision_lane(
             )
 
         status = database_status(DATABASE_URL)
-        assert status.current_revision == "20260903_001_v024_baseline"
+        assert status.current_revision == "20260904_002_wp41_reader"
         assert status.present_schemas == ("catalog", "data", "lineage", "ops")
         with psycopg.connect(psycopg_url) as connection:
             tables = {
@@ -415,6 +420,31 @@ def test_v024_manual_history_and_provider_tail_share_one_guarded_revision_lane(
                 "SELECT count(*) FROM data.dataset_quality_assessment WHERE dataset_revision_id=%s",
                 (revision_id,),
             ).fetchone() == (3,)
+            assert connection.execute(
+                "SELECT count(*) FROM data.dataset_contract_attestation "
+                "WHERE data_contract_sha256=%s",
+                (DATA_CONTRACT_SHA256,),
+            ).fetchone() == (15,)
+            assert connection.execute(
+                "SELECT count(*) FROM data.dataset_object_locator "
+                "WHERE dataset_revision_id=%s",
+                (revision_id,),
+            ).fetchone() == (1,)
+            assert connection.execute(
+                "SELECT contract_release_sha256 FROM ops.database_baseline"
+            ).fetchone() == (
+                "fb6f5640e2a5ae362b30b5a2ce090123645f14ed57a95db9c0255e0fc3aee5e3",
+            )
+            indexes = {
+                row[0]
+                for row in connection.execute(
+                    "SELECT indexname FROM pg_indexes WHERE schemaname='data'"
+                ).fetchall()
+            }
+            assert {
+                "ix_dataset_revision_partition_window",
+                "ix_dataset_revision_partition_subject_scope",
+            } <= indexes
             with pytest.raises(psycopg.errors.RaiseException, match="immutable_record"):
                 connection.execute(
                     "UPDATE data.qualified_import_snapshot SET row_count=2 "

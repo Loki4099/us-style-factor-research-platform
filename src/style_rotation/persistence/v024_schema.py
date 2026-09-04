@@ -287,6 +287,31 @@ dataset_definition = Table(
     schema="data",
 )
 
+dataset_contract_attestation = Table(
+    "dataset_contract_attestation",
+    V024_METADATA,
+    Column("dataset_key", String(128), nullable=False),
+    Column("data_contract_sha256", String(64), nullable=False),
+    Column("contract_dataset_fingerprint", String(64), nullable=False),
+    Column("dataset_definition_fingerprint", String(64), nullable=False),
+    Column("conformance_fingerprint", String(64), nullable=False),
+    Column("attested_at", DateTime(timezone=True), nullable=False),
+    _created_at(),
+    PrimaryKeyConstraint("dataset_key", "data_contract_sha256"),
+    ForeignKeyConstraint(
+        ["dataset_key"], ["data.dataset_definition.dataset_key"], ondelete="RESTRICT"
+    ),
+    CheckConstraint(HASH_CHECK.format(column="data_contract_sha256"), name="contract_hash"),
+    CheckConstraint(
+        HASH_CHECK.format(column="contract_dataset_fingerprint"), name="contract_dataset_hash"
+    ),
+    CheckConstraint(
+        HASH_CHECK.format(column="dataset_definition_fingerprint"), name="definition_hash"
+    ),
+    CheckConstraint(HASH_CHECK.format(column="conformance_fingerprint"), name="conformance_hash"),
+    schema="data",
+)
+
 dataset_revision = Table(
     "dataset_revision",
     V024_METADATA,
@@ -345,6 +370,41 @@ dataset_revision_partition = Table(
     CheckConstraint("byte_count > 0", name="byte_count_positive"),
     CheckConstraint("row_count > 0", name="row_count_positive"),
     CheckConstraint("coverage_end >= coverage_start", name="coverage_order"),
+    schema="data",
+)
+Index(
+    "ix_dataset_revision_partition_window",
+    dataset_revision_partition.c.dataset_revision_id,
+    dataset_revision_partition.c.coverage_start,
+    dataset_revision_partition.c.coverage_end,
+)
+Index(
+    "ix_dataset_revision_partition_subject_scope",
+    dataset_revision_partition.c.subject_scope["subject_keys"],
+    postgresql_using="gin",
+)
+
+dataset_object_locator = Table(
+    "dataset_object_locator",
+    V024_METADATA,
+    _uuid("dataset_revision_id"),
+    Column("revision_fingerprint", String(64), nullable=False),
+    Column("storage_backend", String(32), nullable=False),
+    Column("manifest_uri", Text, nullable=False),
+    Column("manifest_hash", String(64), nullable=False),
+    Column("object_root_uri", Text, nullable=False),
+    Column("locator_fingerprint", String(64), nullable=False),
+    Column("registered_at", DateTime(timezone=True), nullable=False),
+    _created_at(),
+    PrimaryKeyConstraint("dataset_revision_id"),
+    ForeignKeyConstraint(
+        ["dataset_revision_id"], ["data.dataset_revision.dataset_revision_id"], ondelete="RESTRICT"
+    ),
+    UniqueConstraint("revision_fingerprint"),
+    CheckConstraint(HASH_CHECK.format(column="revision_fingerprint"), name="revision_hash"),
+    CheckConstraint(HASH_CHECK.format(column="manifest_hash"), name="manifest_hash"),
+    CheckConstraint(HASH_CHECK.format(column="locator_fingerprint"), name="locator_hash"),
+    CheckConstraint("storage_backend IN ('local_filesystem')", name="storage_backend"),
     schema="data",
 )
 

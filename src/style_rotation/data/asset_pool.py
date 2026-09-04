@@ -6,16 +6,16 @@ import uuid
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
-from threading import RLock
 from typing import Literal
 
 import pandas as pd
 from sqlalchemy import Engine, and_, select
 from sqlalchemy.engine import Connection
 
-from style_rotation.data.revision.contracts import (
-    load_dataset_revision_manifest,
-    resolve_dataset_revision,
+from style_rotation.config.current_release import current_contract_component_sha256
+from style_rotation.data.revision.reader import (
+    DatasetReadRequest,
+    DatasetRevisionReader,
 )
 from style_rotation.persistence.v024_schema import V024_METADATA
 
@@ -168,8 +168,10 @@ class AssetPoolService:
 
     def __init__(self, engine: Engine) -> None:
         self._engine = engine
-        self._dataset_cache: dict[str, pd.DataFrame] = {}
-        self._dataset_cache_lock = RLock()
+        self._dataset_reader = DatasetRevisionReader(
+            engine,
+            data_contract_sha256=current_contract_component_sha256("data_contracts"),
+        )
 
     def list_active(
         self,
@@ -401,34 +403,27 @@ class AssetPoolService:
         role: str,
         data_root: Path,
         enforce_eligibility: bool = True,
+        start: date | None = None,
+        end: date | None = None,
+        columns: tuple[str, ...] | None = None,
     ) -> pd.DataFrame:
-        """Load one exact bound revision and apply the Asset Pool boundary."""
+        """Read one bounded slice of an exact revision through the Asset Pool."""
 
         binding = pool.binding(role)
-        matches = tuple(
-            path
-            for path in data_root.rglob(f"{binding.revision_fingerprint}.json")
-            if path.parent.name == "manifests"
-        )
-        if len(matches) != 1:
-            raise LookupError(
-                "bound Dataset manifest must resolve exactly once below the configured data root"
-            )
-        with self._dataset_cache_lock:
-            cached = self._dataset_cache.get(binding.revision_fingerprint)
-            if cached is None:
-                manifest = load_dataset_revision_manifest(matches[0])
-                if (
-                    manifest.dataset_key != binding.dataset_key
-                    or manifest.revision_fingerprint != binding.revision_fingerprint
-                ):
-                    raise ValueError("bound Dataset manifest identity differs from PostgreSQL")
-                cached = resolve_dataset_revision(
-                    object_root=matches[0].parent.parent / "objects",
-                    manifest=manifest,
-                )
-                self._dataset_cache[binding.revision_fingerprint] = cached
-            frame = cached.copy(deep=False)
+        requested_start = start or binding.coverage_start
+        requested_end = end or binding.coverage_end
+        if (
+            requested_start < binding.coverage_start
+            or requested_end > binding.coverage_end
+        ):
+            raise ValueError("Asset Pool Dataset read escapes the bound revision coverage")
+        bounded_request = start is not None or end is not None or columns is not None
+        subject_keys: tuple[str, ...] = ()
+        if bounded_request and role == "valuation_market":
+            subject_keys = tuple(sorted({str(item.listing_sid) for item in pool.eligibility}))
+        elif bounded_request and role == "calendar":
+            subject_keys = tuple(sorted({item.calendar_key for item in pool.eligibility}))
+        reference_security_sid: uuid.UUID | None = None
         if role in {"benchmark_market", "equal_weight_benchmark"}:
             security_key = "v024:spy" if role == "benchmark_market" else "v024:rsp"
             with self._engine.connect() as connection:
@@ -439,10 +434,39 @@ class AssetPoolService:
                         )
                     )
                 )
-            if len(security_sids) != 1 or "security_sid" not in frame.columns:
+                listing_sids = tuple(
+                    connection.scalars(
+                        select(_LISTING.c.listing_sid).where(
+                            _LISTING.c.security_sid.in_(security_sids)
+                        )
+                    )
+                )
+            if len(security_sids) != 1 or len(listing_sids) != 1:
+                raise ValueError(f"Asset Pool reference role cannot resolve once: {role}")
+            reference_security_sid = security_sids[0]
+            subject_keys = (str(listing_sids[0]),)
+        projected_columns = columns
+        if columns is not None and (
+            enforce_eligibility
+            or role in {"benchmark_market", "equal_weight_benchmark", "valuation_market"}
+        ):
+            projected_columns = tuple(dict.fromkeys((*columns, "security_sid")))
+        frame = self._dataset_reader.read(
+            dataset_revision_id=binding.dataset_revision_id,
+            revision_fingerprint=binding.revision_fingerprint,
+            data_root=data_root,
+            request=DatasetReadRequest(
+                start=requested_start,
+                end=requested_end,
+                subject_keys=subject_keys,
+                columns=projected_columns,
+            ),
+        ).frame
+        if role in {"benchmark_market", "equal_weight_benchmark"}:
+            if reference_security_sid is None or "security_sid" not in frame.columns:
                 raise ValueError(f"Asset Pool reference role cannot resolve once: {role}")
             frame = frame.loc[
-                frame["security_sid"].astype(str).eq(str(security_sids[0]))
+                frame["security_sid"].astype(str).eq(str(reference_security_sid))
             ].copy()
             if frame.empty:
                 raise ValueError(f"Asset Pool reference role has no rows: {role}")
@@ -455,6 +479,9 @@ class AssetPoolService:
         pool: ResolvedAssetPool,
         *,
         data_root: Path,
+        start: date | None = None,
+        end: date | None = None,
+        columns: tuple[str, ...] | None = None,
     ) -> AssetPoolValuationViews:
         """Load one valuation revision once and derive its two legal views."""
 
@@ -463,6 +490,9 @@ class AssetPoolService:
             role="valuation_market",
             data_root=data_root,
             enforce_eligibility=False,
+            start=start,
+            end=end,
+            columns=columns,
         )
         execution = _apply_pool_population(pool, frame)
         return AssetPoolValuationViews(

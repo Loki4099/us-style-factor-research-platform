@@ -7,8 +7,8 @@ reproducible—not merely to produce another backtest chart.
 Every experiment pins its dataset, historical universe, calendar, feature graph, model state,
 strategy, execution assumptions, benchmark, and result evidence. MigratoryBird v0.24 replaces the
 accumulated historical contract authorities with one byte-bound contract release. The current
-implementation boots only the contract-governance API while the business runtimes are rebuilt on
-that single contract line.
+implementation exposes the single v0.24 Asset Pool, factor/signal/model/strategy/experiment runtime
+and browser-session API; product runtime remains deliberately fail closed until its later work package.
 
 **Current development release:** MigratoryBird v0.24. Pre-v0.24 contracts are retired and are not
 supported as compatibility surfaces.
@@ -124,6 +124,15 @@ loads only the bound Dataset revision, and applies research interval or producti
 eligibility. The same interface successfully resolves both stock and ETF lanes for
 `research_backtest` and `production_current`; downstream layers must not query raw membership or
 market tables to construct a different population.
+
+WP4.1 replaces the former whole-revision loader with an indexed, bounded Dataset Reader. PostgreSQL
+prunes immutable partition metadata by revision, date range and subject scope; Parquet reads only the
+selected year/bucket objects and requested columns. Component-level attestations allow the current
+Data Contract to accept unchanged WP2 data without rewriting its historical release identity. On the
+real S&P 500 research revision, a 2025 projection for all 623 historical Listing identities selected
+30 of 690 partitions (about 20.1 MB), taking about 2.6 seconds cold and 1.2 seconds warm locally; one
+Listing selected one partition and 250 rows. Full payload hashing remains an acceptance path, not the
+ordinary bounded experiment read path.
 
 ### Layered factor research
 

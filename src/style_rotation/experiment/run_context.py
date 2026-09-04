@@ -57,6 +57,9 @@ class _AssetPoolBoundary(Protocol):
         role: str,
         data_root: Path,
         enforce_eligibility: bool = True,
+        start: date | None = None,
+        end: date | None = None,
+        columns: tuple[str, ...] | None = None,
     ) -> pd.DataFrame: ...
 
     def load_valuation_views(
@@ -64,6 +67,9 @@ class _AssetPoolBoundary(Protocol):
         pool: ResolvedAssetPool,
         *,
         data_root: Path,
+        start: date | None = None,
+        end: date | None = None,
+        columns: tuple[str, ...] | None = None,
     ) -> AssetPoolValuationViews: ...
 
 
@@ -597,6 +603,8 @@ class RunContextService:
                 valuation = self._asset_pool.load_valuation_views(
                     pool,
                     data_root=self._data_root,
+                    start=context.window.input_history_start,
+                    end=context.window.result_end_session,
                 )
                 frames[role] = _slice_frame(
                     valuation.selection,
@@ -615,6 +623,8 @@ class RunContextService:
                     role=role,
                     data_root=self._data_root,
                     enforce_eligibility=True,
+                    start=context.window.input_history_start,
+                    end=context.window.result_end_session,
                 ),
                 role=role,
                 context=context,

@@ -357,61 +357,28 @@ def resolve_dataset_revision(
     object_root: Path,
     manifest: DatasetRevisionManifest,
     as_of: date | None = None,
+    start: date | None = None,
+    end: date | None = None,
+    subject_keys: tuple[str, ...] = (),
+    columns: tuple[str, ...] | None = None,
 ) -> pd.DataFrame:
-    frames: list[pd.DataFrame] = []
-    for partition in manifest.partitions:
-        path = object_root / partition.relative_object_path
-        if (
-            not path.is_file()
-            or path.stat().st_size != partition.byte_count
-            or _file_sha256(path) != partition.payload_hash
-        ):
-            raise ValueError(
-                f"dataset revision partition failed verification: {partition.partition_key}"
-            )
-        payload = pd.read_parquet(path)
-        if len(payload) != partition.row_count:
-            raise ValueError("dataset revision partition row count failed verification")
-        required = {manifest.subject_identity, manifest.time_axis}
-        if not required.issubset(payload.columns):
-            raise ValueError("dataset revision partition is missing its declared axes")
-        payload_subjects = tuple(sorted(set(payload[manifest.subject_identity].astype(str))))
-        if payload_subjects != partition.subject_keys:
-            raise ValueError("dataset revision partition subject scope failed verification")
-        payload_times = _normalized_date_axis(payload[manifest.time_axis], label=manifest.time_axis)
-        if set(payload_times.year) != {partition.year}:
-            raise ValueError("dataset revision partition year scope failed verification")
-        frames.append(payload)
-    if not frames:
-        raise ValueError("dataset revision has no partitions")
-    frame = _validated_panel(
-        pd.concat(frames, ignore_index=True).set_index(
-            [manifest.subject_identity, manifest.time_axis]
-        ),
-        domain=manifest.domain,
-        subject_identity=manifest.subject_identity,
-        time_axis=manifest.time_axis,
-        availability_axis=manifest.availability_axis,
-    ).reset_index()
-    frame[manifest.time_axis] = _normalized_date_axis(
-        frame[manifest.time_axis], label=manifest.time_axis
+    from style_rotation.data.revision.reader import (
+        DatasetReadRequest,
+        read_dataset_revision,
     )
-    if manifest.availability_axis is not None:
-        if manifest.availability_axis not in frame.columns:
-            raise ValueError("resolved revision is missing its availability axis")
-        frame[manifest.availability_axis] = _normalized_date_axis(
-            frame[manifest.availability_axis],
-            label=manifest.availability_axis,
-        )
-    if as_of is not None:
-        cutoff_axis = manifest.availability_axis or manifest.time_axis
-        frame = frame.loc[frame[cutoff_axis] <= pd.Timestamp(as_of)]
-    if frame.duplicated([manifest.subject_identity, manifest.time_axis]).any():
-        raise ValueError("resolved dataset revision contains duplicate rows")
-    return frame.sort_values(
-        [manifest.subject_identity, manifest.time_axis],
-        kind="mergesort",
-    ).reset_index(drop=True)
+
+    request = DatasetReadRequest(
+        start=start,
+        end=end,
+        as_of=as_of,
+        subject_keys=subject_keys,
+        columns=columns,
+    )
+    return read_dataset_revision(
+        object_root=object_root,
+        manifest=manifest,
+        request=request,
+    ).frame
 
 
 def revision_diff(

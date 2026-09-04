@@ -2,12 +2,27 @@
 
 Alembic loads revisions only from `migrations/v024_versions`.  That location has
 one root migration, `20260903_001_v024_baseline`; the retired v0.2-v0.23 DAG is
-not an ancestor and can never be replayed into a v0.24 database.
+not an ancestor and can never be replayed into a v0.24 database. WP4.1 adds the
+forward-only `20260904_002_wp41_reader` head; this is an in-version schema evolution,
+not a second baseline.
 
 The baseline creates only `catalog`, `data`, `lineage`, and `ops`.  PostgreSQL
 contains identity, evidence, revision, quality, and activation metadata.  Large
 canonical panels are immutable content-addressed Parquet objects referenced by
 `data.dataset_revision_partition`.
+
+WP4.1 adds `data.dataset_contract_attestation` and `data.dataset_object_locator`.
+The first proves that an unchanged historical Dataset definition conforms to the
+current Data Contract component without rewriting its original release hash. The
+second replaces repeated filesystem-wide manifest searches with one verified,
+root-relative object location. Date/subject partition indexes support bounded reads.
+
+Activate the additive WP4.1 schema and attest the existing definitions without
+rewriting market data:
+
+```powershell
+.venv\Scripts\python.exe scripts\activate_wp41_dataset_reader.py
+```
 
 Historical research data enters through `data.qualified_import_snapshot` after
 manual review and reconciliation.  New provider responses enter through
