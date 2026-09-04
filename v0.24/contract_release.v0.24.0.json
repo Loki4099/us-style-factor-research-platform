@@ -35,7 +35,7 @@
     {
       "kind": "factors",
       "path": "registries/factors.v0.24.0.json",
-      "sha256": "3e616c427e0a4e6c1d15b7d9b7ef50e2fabe8a2afa4325b0c7f98d5080139afd",
+      "sha256": "16d613ca0c58e642a2d9c2550b1d8655ba2a5f874650a40c165787a6fc22413b",
       "depends_on": ["data_contracts", "assets"]
     },
     {

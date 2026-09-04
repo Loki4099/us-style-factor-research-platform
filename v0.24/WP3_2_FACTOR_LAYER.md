@@ -1,9 +1,10 @@
 # MigratoryBird v0.24 — WP3.2 唯一因子运行层
 
-状态：**因子运行代码闭环完成；旧因子 I/O 路径已清退；研究运行时仍保持 fail closed。**
+状态：**WP3 正确性回归基准。WP4.0 已替代本文的请求组合物化身份与物理分区设计。**
 
-本文件记录实现结果，不增加或修改冻结契约。唯一权威仍是
-`v0.24/contract_release.v0.24.0.json` 引用的 Factor 与 Data Contracts。
+本文件只记录 WP3 完成时的实现和验收结果，不再是长期 Factor Series 身份或存储规则的说明。唯一
+机器权威是 `v0.24/contract_release.v0.24.0.json` 引用的 Factor 与 Data Contracts；修正理由和后续顺序见
+`v0.24/WP4_0_DATA_FACTOR_PIPELINE.md`。WP3 公式、输入、缺失和输出主键验收仍有效。
 
 ## 1. 唯一执行路径
 

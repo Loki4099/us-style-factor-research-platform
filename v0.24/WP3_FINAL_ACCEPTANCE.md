@@ -67,8 +67,9 @@ Factor/Model publication、旧 API schema/client、旧前端页面和对应测�
 列为候选的 WP3.0 旧审计脚本、旧基线报告和重复运行清单。旧数据库表和旧数据迁移产物已在 WP2
 授权清理中完成，本轮未触碰当前 v0.24 数据库基线、canonical 数据、Factor/Signal cache 或模型基准。
 
-隔离的产品模块不属于当前可达入口，仍保留旧标记并 fail closed；这是 WP4 的明确替换范围，不能
-被当前研究 API 调用。运行清单中的 `unreachable_candidates` 只是后续审查候选，不构成当前运行主线。
+隔离的产品模块不属于当前可达入口，仍保留旧标记并 fail closed；它属于 WP4
+数据与因子流水线之后的独立产品工作包，不能被当前研究 API 调用。运行清单中的
+`unreachable_candidates` 只是后续审查候选，不构成当前运行主线。
 
 ## 验证结果
 

@@ -76,8 +76,8 @@ verified in WP2-WP6 before it is exposed again.
   pool whose members enter only after their own listing history and 252-session warm-up.
 - Asset Pools are identified by market and instrument scope rather than one ambiguous default:
   `research_us_stock_sp500_historical` and `research_us_etf_exact20`. Both pin an exact, passed SPY
-  system-total-return binding; execution delay and transaction-cost runtime remain fail-closed until
-  their later WP4 implementation.
+  system-total-return binding. WP3.4 implements the shared execution-delay, tradability, terminal
+  settlement, and per-side transaction-cost runtime used by weekly and monthly experiments.
 - Selected asset histories can be exported as year-partitioned Parquet plus a manifest to the user's
   Downloads directory.
 
@@ -228,12 +228,13 @@ cd ..
 powershell -ExecutionPolicy Bypass -File scripts/start-services.ps1
 ```
 
-The current launcher validates the byte-bound v0.24 contract release, builds the frontend, and
-starts only the database-free governance API. WP2.1 and WP2.2 activate separate canonical US
-member-stock and ETF research Asset Pools, and WP2.3-WP2.4 activate the independently gated ETF and
-current-stock production heads described above. Downstream business runtimes remain fail-closed until
-they are rebuilt against the WP2.4 `AssetPoolService`. Do not run the retired Alembic chain against a
-v0.24 database.
+The current launcher validates the byte-bound v0.24 contract release, builds the frontend, and starts
+the PostgreSQL-backed WP3 research API. Its only research path is `AssetPoolService -> Factor ->
+Signal -> Model -> Schedule -> Strategy -> Backtest -> Evaluation`; experiment drafts, progress, and
+results remain session-scoped. WP2.1 and WP2.2 activate separate canonical US member-stock and ETF
+research Asset Pools, while WP2.3-WP2.4 activate the independently gated ETF and current-stock
+production heads described above. Product execution remains fail-closed until its later dedicated
+work package. Do not run the retired Alembic chain against a v0.24 database.
 
 Preview or run one production lane directly:
 
@@ -249,9 +250,9 @@ To stop the recorded API process:
 powershell -ExecutionPolicy Bypass -File scripts/stop-services.ps1
 ```
 
-Open <http://127.0.0.1:8000>. The runtime-status and capabilities endpoints describe the
-contract-governance state; the launcher does not start or mutate PostgreSQL and starts no legacy
-worker.
+Open <http://127.0.0.1:8000>. The runtime-status and capabilities endpoints describe the current
+contract and research runtime; the launcher uses the existing v0.24 PostgreSQL baseline and starts no
+legacy worker.
 
 The retained historical database is a read-only migration source. Its reviewed identity,
 membership, lifecycle, price, and corporate-action evidence is exported into a content-addressed

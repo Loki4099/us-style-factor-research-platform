@@ -28500,11 +28500,14 @@
   },
   "materialization_contract": {
     "context_storage_rule": "store_once_per_factor_definition_and_session;_broadcast_only_when_assembling_a_model_matrix_and_never_persist_per_security_copies",
+    "coverage_request_role": "minimum_required_coverage_not_series_identity",
     "decision_frequency_dependency": "forbidden",
+    "definition_semantic_fingerprint_rule": "derive_per_definition_from_definition_id_entity_axis_applicable_asset_types_stored_terminal_history_expression_and_score_transform_numeric_and_known_at_contracts_operator_semantic_versions_and_reached_derived_input_definitions",
+    "dependency_closure_rule": "bind_only_the_exact_asset_pool_membership_calendar_and_dataset_revisions_reached_by_that_definition_input_closure;_unused_asset_pool_bindings_do_not_invalidate_the_series",
     "execution_grid": "daily_completed_sessions",
     "gap_policy": "required_history_sessions_means_consecutive_usable_exchange_sessions_for_that_subject;_an_unpermitted_gap_resets_the_usable_history_window",
     "history_resolution": "resolve_each_definition_relative_history_against_each_security_or_context_series_in_the_bound_release;_the_contract_never_claims_fixed_calendar_dates",
-    "incremental_update": "reuse_unchanged_parent_partitions_and_recompute_only_affected_definition_subject_session_partitions",
+    "incremental_update": "resolve_the_latest_compatible_series_revision_then_reuse_unchanged_content_addressed_partitions;_append_only_input_recomputes_only_the_required_tail_and_open_time_partition;_historical_input_membership_or_formula_correction_recomputes_the_full_safely_affected_dependency_range",
     "input_admission": "exact_profile_passed_asset_pool_release_and_its_bound_dataset_revisions_only",
     "long_term_storage": "partitioned_columnar_dataset_revision",
     "output_datasets_by_axis": {
@@ -28512,20 +28515,35 @@
       "reference_series": "factor_context_value_daily",
       "security_panel": "factor_value_daily"
     },
-    "partitioning": "security_panel_by_stable_security_sid_bucket_and_session_year;_context_by_session_year",
+    "partitioning_policy": "logical_partition_scope_is_one_factor_definition_and_a_bounded_session_block;_physical_block_size_is_an_operational_benchmark_decision_and_must_not_depend_on_request_bundle_or_current_security_count",
+    "persistence_unit": "one_factor_definition_series_per_revision",
+    "profile_refresh_rules": {
+      "production_current": "after_an_asset_pool_head_advances_materialize_only_the_declared_production_factor_dependency_set_then_atomically_advance_each_passed_factor_series_head;_failure_keeps_the_previous_passed_head",
+      "research_backtest": "resolve_or_lazily_extend_immutable_factor_series_for_the_exact_pinned_research_asset_pool;_optional_precomputation_uses_the_same_series_identity_and_publication_lane"
+    },
+    "publication_rule": "write_to_staging_validate_schema_keys_coverage_missingness_lineage_and_payload_hashes_publish_an_immutable_revision_then_atomically_advance_the_compatible_series_head;_failed_or_cancelled_work_never_changes_a_head",
     "quality_rule": "invalid_required_input_or_history_produces_a_declared_missing_reason;_out_of_asset_pool_rows_are_absent",
-    "revision_identity_fields": [
-      "usage_profile",
-      "factor_registry_fingerprint",
-      "selected_definition_ids_and_expression_fingerprints",
+    "registry_fingerprint_role": "release_lineage_only",
+    "request_scope_role": "compute_and_read_plan_only_not_series_or_revision_identity",
+    "revision_content_fields": [
+      "factor_series_id",
+      "parent_factor_series_revision_id",
       "asset_pool_revision_id",
       "data_binding_set_id",
       "quality_gate_id",
-      "input_dataset_revision_ids",
-      "materialization_session_range",
-      "maximum_relative_history_requirement"
+      "exact_dependency_dataset_revision_ids",
+      "coverage_start",
+      "coverage_end",
+      "partition_payload_hashes",
+      "lineage_fingerprint"
     ],
     "row_contract_authority": "data_contracts.factor_value_daily_and_factor_context_value_daily;_revision_lineage_is_stored_once_in_the_dataset_manifest_not_repeated_in_every_row",
+    "series_identity_fields": [
+      "usage_profile",
+      "universe_definition_id",
+      "factor_definition_id",
+      "factor_definition_semantic_fingerprint"
+    ],
     "usage_profiles": [
       "research_backtest",
       "production_current"
@@ -29464,6 +29482,6 @@
       "version": "2026-08-25"
     }
   ],
-  "schema_version": "v0.24.factor_registry.v2",
+  "schema_version": "v0.24.factor_registry.v3",
   "status": "active"
 }

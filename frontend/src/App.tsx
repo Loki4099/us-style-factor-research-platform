@@ -29,7 +29,7 @@ export function AppRoutes() {
         <Route path="experiment-launch" element={<ResearchWorkspacePage view="launch" />} />
       </Route>
       <Route path="experiments" element={<ExperimentsPage />} />
-      <Route path="products" element={<PlannedPage titleKey="nav.products" milestone="WP4" />} />
+      <Route path="products" element={<PlannedPage titleKey="nav.products" milestone="Post-WP4" />} />
       <Route path="api" element={<ApiPage />} />
       <Route path="*" element={<PlannedPage titleKey="nav.dashboard" milestone="v0.24" />} />
     </Route>

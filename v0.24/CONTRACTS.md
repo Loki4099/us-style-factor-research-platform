@@ -99,11 +99,17 @@ OHLC_adj_t = OHLC_provider_split_normalized_t * factor_t
 
 因子注册表是 v0.24 唯一的公式权威，统一定义 216 个因子、53 个算子和 9 个因子包。数量只从实际列表计算，不再在同一文件中保存一份容易漂移的 `count_attestation`；发布清单负责锁定文件字节，注册表本身不再重复保存另一套组件哈希。
 
-因子公式是用途无关的：研究与生产使用完全相同的公式、算子版本和输入语义，区别只在所绑定的 `research_backtest` 或 `production_current` 资产池发布及其质量凭证。每次物化必须固定 `asset_pool_revision_id`、`data_binding_set_id`、`quality_gate_id`、输入数据修订和因子表达式指纹。因子层不得重新清洗数据、扩大人群或用另一 profile 的数据替代。定义中的 `research_status` 只表达研究成熟度；旧的 `research_only` 部署标签已删除，尚未正式验证的定义统一标作 `exploratory`，能否进入某个产品由后续方法和产品准入决定。
+因子公式是用途无关的：研究与生产使用完全相同的公式、算子版本和输入语义，区别只在所绑定的 `research_backtest` 或 `production_current` 资产池发布及其质量凭证。因子层不得重新清洗数据、扩大人群或用另一 profile 的数据替代。定义中的 `research_status` 只表达研究成熟度；旧的 `research_only` 部署标签已删除，尚未正式验证的定义统一标作 `exploratory`，能否进入某个产品由后续方法和产品准入决定。
+
+长期持久化的最小单位是“一个因子定义的日频序列 revision”，不是一次实验选中的因子组合。稳定 Series 身份固定 usage profile、`universe_definition_id`、因子定义及其完整语义指纹；每个不可变 Series revision 再固定 `asset_pool_revision_id`、`data_binding_set_id`、`quality_gate_id` 以及该因子实际依赖的 Dataset revisions。这样普通数据刷新只推进同一 Series 的 revision，资产池方法或因子语义真正变化才创建新 Series。完整语义指纹覆盖表达式、分数变换、算子语义版本、派生输入、数值与可用时间语义、相对历史要求、实体轴和适用资产类型。全局 Factor Registry 指纹只是发布 lineage；新增或修改一个无关因子不得使其他因子序列失效。
+
+因子包、本次选中的定义集合和实验请求区间只是计算与读取计划，不进入 Series 或 revision 身份。请求区间只声明最小覆盖需求；更长的兼容 revision 可直接裁剪读取。输入 lineage 只绑定该定义通过字段和派生输入闭包真正达到的数据，但必须始终包含资产池人群与交易日历；无关利率或参考市场修订不得使纯 OHLCV 因子失效。
 
 每个公式输入都显式绑定到 `data_contracts` 中的某个数据集字段，并声明主体解析和可用时间规则。因子定义只保存相对历史要求，例如 252 个可用交易日或 60 个日历月；“最早可计算日期”和“2007-01-01 是否可用”必须在绑定具体资产池发布后计算，禁止写进公式契约。任一 Security 出现不允许的历史缺口时，其连续可用历史重新计数；人群外的行直接不存在。
 
-证券面板因子写入 `factor_value_daily`，主键是因子、Security 与交易日；市场参考和横截面上下文写入 `factor_context_value_daily`，每个因子和交易日只存一行。上下文只在模型矩阵装配时按 Security 广播，数据库不得永久保存重复副本。两类结果均长期保存为分区列式 revision，revision 级 lineage 只写一次 manifest，不在每一行重复。因子永远按已完成日线交易日计算，weekly/monthly 不属于因子身份。
+证券面板因子写入 `factor_value_daily`，主键是因子、Security 与交易日；市场参考和横截面上下文写入 `factor_context_value_daily`，每个因子和交易日只存一行。上下文只在模型矩阵装配时按 Security 广播，数据库不得永久保存重复副本。两类结果均长期保存为分区列式 revision，revision 级 lineage 只写一次 manifest，不在每一行重复。物理时间块大小由性能基准决定，不写死“每块32只证券”或当前资产数量。发布必须遵循 staging、校验、不可变 revision、原子推进 head 的顺序；失败或取消不得改变 head。因子永远按已完成日线交易日计算，weekly/monthly 不属于因子身份。
+
+`research_backtest` 对精确固定的资产池惰性计算或预计算同一条不可变 Series，后续实验长期复用。`production_current` 在资产池 head 推进后只更新已声明的生产因子依赖；新因子 revision 通过质量门后才能原子推进，否则继续服务上一份通过的 head。Factor head 以 `usage_profile + activation_channel + factor_definition_id` 查询并指向最新通过的兼容 Series revision，本身不参与 Series 身份。
 
 ## weekly 与 monthly 的边界
 

@@ -209,10 +209,25 @@ class FactorMaterializationContract(StrictModel):
     execution_grid: Literal["daily_completed_sessions"]
     decision_frequency_dependency: Literal["forbidden"]
     context_storage_rule: str = Field(min_length=1)
-    revision_identity_fields: tuple[str, ...] = Field(min_length=1)
+    persistence_unit: Literal["one_factor_definition_series_per_revision"]
+    request_scope_role: Literal[
+        "compute_and_read_plan_only_not_series_or_revision_identity"
+    ]
+    definition_semantic_fingerprint_rule: str = Field(min_length=1)
+    dependency_closure_rule: str = Field(min_length=1)
+    registry_fingerprint_role: Literal["release_lineage_only"]
+    coverage_request_role: Literal[
+        "minimum_required_coverage_not_series_identity"
+    ]
+    series_identity_fields: tuple[str, ...] = Field(min_length=1)
+    revision_content_fields: tuple[str, ...] = Field(min_length=1)
     long_term_storage: Literal["partitioned_columnar_dataset_revision"]
-    partitioning: str = Field(min_length=1)
+    partitioning_policy: str = Field(min_length=1)
     incremental_update: str = Field(min_length=1)
+    publication_rule: str = Field(min_length=1)
+    profile_refresh_rules: dict[
+        Literal["research_backtest", "production_current"], str
+    ]
     row_contract_authority: str = Field(min_length=1)
     quality_rule: str = Field(min_length=1)
 
@@ -226,9 +241,50 @@ class FactorMaterializationContract(StrictModel):
             "cross_section_context": "factor_context_value_daily",
         }:
             raise ValueError("Factor axes must bind to the two canonical output datasets")
-        _require_unique("factor revision identity field", self.revision_identity_fields)
-        if "frequency" in self.revision_identity_fields:
-            raise ValueError("Decision frequency cannot identify Factor materialization")
+        expected_series_identity = (
+            "usage_profile",
+            "universe_definition_id",
+            "factor_definition_id",
+            "factor_definition_semantic_fingerprint",
+        )
+        if self.series_identity_fields != expected_series_identity:
+            raise ValueError("Factor Series identity fields differ from the canonical set")
+        expected_revision_content = (
+            "factor_series_id",
+            "parent_factor_series_revision_id",
+            "asset_pool_revision_id",
+            "data_binding_set_id",
+            "quality_gate_id",
+            "exact_dependency_dataset_revision_ids",
+            "coverage_start",
+            "coverage_end",
+            "partition_payload_hashes",
+            "lineage_fingerprint",
+        )
+        if self.revision_content_fields != expected_revision_content:
+            raise ValueError("Factor Series revision content fields differ from the canonical set")
+        forbidden_identity_fields = {
+            "frequency",
+            "factor_registry_fingerprint",
+            "selected_definition_ids",
+            "selected_definition_ids_and_expression_fingerprints",
+            "feature_pack_key",
+            "materialization_session_range",
+            "maximum_relative_history_requirement",
+        }
+        observed_forbidden = forbidden_identity_fields.intersection(
+            self.series_identity_fields
+        )
+        if observed_forbidden:
+            raise ValueError(
+                "Request, release-global or decision fields cannot identify a Factor Series: "
+                f"{sorted(observed_forbidden)}"
+            )
+        if set(self.profile_refresh_rules) != {
+            "research_backtest",
+            "production_current",
+        }:
+            raise ValueError("Factor refresh rules must cover both usage profiles")
         return self
 
 
@@ -242,7 +298,7 @@ class FeaturePack(StrictModel):
 
 
 class FactorRegistry(StrictModel):
-    schema_version: Literal["v0.24.factor_registry.v2"]
+    schema_version: Literal["v0.24.factor_registry.v3"]
     contract_kind: Literal["factors"]
     contract_version: Literal["0.24.0"]
     status: Literal["active"]

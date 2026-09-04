@@ -29,7 +29,7 @@ def test_registry_is_the_single_active_factor_and_pack_contract() -> None:
     registry = load_factor_registry()
     counts = Counter(item.namespace for item in registry.definitions)
 
-    assert registry.schema_version == "v0.24.factor_registry.v2"
+    assert registry.schema_version == "v0.24.factor_registry.v3"
     assert registry.contract_kind == "factors"
     assert registry.contract_version == "0.24.0"
     assert len(registry.definitions) == 216
@@ -219,8 +219,8 @@ def test_registry_rejects_unknown_operator_and_frequency_identity() -> None:
         FactorRegistry.model_validate(broken)
 
     broken = deepcopy(document)
-    broken["materialization_contract"]["revision_identity_fields"].append("frequency")
-    with pytest.raises(ValidationError, match="Decision frequency"):
+    broken["materialization_contract"]["series_identity_fields"].append("frequency")
+    with pytest.raises(ValidationError, match="Series identity fields"):
         FactorRegistry.model_validate(broken)
 
 
@@ -244,6 +244,7 @@ def test_factor_contract_has_no_redundant_counts_fingerprints_or_availability_cl
 
 def test_factor_inputs_and_outputs_are_bound_to_the_data_contract() -> None:
     data_contract_path = Path("v0.24/catalogs/data_contracts.v0.24.0.json")
+    factor_payload = json.loads(FACTOR_REGISTRY_PATH.read_text(encoding="utf-8"))
     data_contract = DataContractsCatalog.model_validate_json(
         data_contract_path.read_text(encoding="utf-8")
     )
@@ -267,7 +268,43 @@ def test_factor_inputs_and_outputs_are_bound_to_the_data_contract() -> None:
     )
     assert registry.materialization_contract.execution_grid == "daily_completed_sessions"
     assert registry.materialization_contract.decision_frequency_dependency == "forbidden"
-    assert "frequency" not in registry.materialization_contract.revision_identity_fields
+    assert registry.materialization_contract.persistence_unit == (
+        "one_factor_definition_series_per_revision"
+    )
+    assert registry.materialization_contract.series_identity_fields == (
+        "usage_profile",
+        "universe_definition_id",
+        "factor_definition_id",
+        "factor_definition_semantic_fingerprint",
+    )
+    assert registry.materialization_contract.revision_content_fields == (
+        "factor_series_id",
+        "parent_factor_series_revision_id",
+        "asset_pool_revision_id",
+        "data_binding_set_id",
+        "quality_gate_id",
+        "exact_dependency_dataset_revision_ids",
+        "coverage_start",
+        "coverage_end",
+        "partition_payload_hashes",
+        "lineage_fingerprint",
+    )
+    assert registry.materialization_contract.registry_fingerprint_role == (
+        "release_lineage_only"
+    )
+    forbidden_series_identity = {
+        "frequency",
+        "factor_registry_fingerprint",
+        "selected_definition_ids_and_expression_fingerprints",
+        "feature_pack_key",
+        "materialization_session_range",
+        "maximum_relative_history_requirement",
+    }
+    assert not forbidden_series_identity.intersection(
+        registry.materialization_contract.series_identity_fields
+    )
+    assert "revision_identity_fields" not in factor_payload["materialization_contract"]
+    assert "partitioning" not in factor_payload["materialization_contract"]
 
     security_output = datasets["factor_value_daily"]
     context_output = datasets["factor_context_value_daily"]
