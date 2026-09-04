@@ -479,6 +479,7 @@ membership_revision = Table(
     ForeignKeyConstraint(
         ["universe_definition_id"],
         ["catalog.universe_definition.universe_definition_id"],
+        name="fk_factor_series_universe",
         ondelete="RESTRICT",
     ),
     ForeignKeyConstraint(["artifact_id"], ["lineage.artifact.artifact_id"], ondelete="RESTRICT"),
@@ -718,6 +719,170 @@ asset_pool_head = Table(
     ForeignKeyConstraint(
         ["asset_pool_revision_id"],
         ["data.asset_pool_release.asset_pool_revision_id"],
+        ondelete="RESTRICT",
+    ),
+    CheckConstraint(USAGE_PROFILE_CHECK, name="usage_profile"),
+    CheckConstraint("generation >= 1", name="generation_positive"),
+    schema="data",
+)
+
+factor_series = Table(
+    "factor_series",
+    V024_METADATA,
+    _uuid("factor_series_id"),
+    Column("usage_profile", String(32), nullable=False),
+    _uuid("universe_definition_id"),
+    Column("factor_definition_id", String(160), nullable=False),
+    Column("factor_definition_semantic_fingerprint", String(64), nullable=False),
+    Column("series_fingerprint", String(64), nullable=False),
+    _created_at(),
+    PrimaryKeyConstraint("factor_series_id"),
+    ForeignKeyConstraint(
+        ["universe_definition_id"],
+        ["catalog.universe_definition.universe_definition_id"],
+        ondelete="RESTRICT",
+    ),
+    UniqueConstraint(
+        "usage_profile",
+        "universe_definition_id",
+        "factor_definition_id",
+        "factor_definition_semantic_fingerprint",
+        name="uq_factor_series_stable_identity",
+    ),
+    UniqueConstraint("series_fingerprint"),
+    CheckConstraint(USAGE_PROFILE_CHECK, name="usage_profile"),
+    CheckConstraint(
+        HASH_CHECK.format(column="factor_definition_semantic_fingerprint"),
+        name="definition_semantic_hash",
+    ),
+    CheckConstraint(HASH_CHECK.format(column="series_fingerprint"), name="series_hash"),
+    schema="data",
+)
+
+factor_series_revision = Table(
+    "factor_series_revision",
+    V024_METADATA,
+    _uuid("factor_series_revision_id"),
+    _uuid("factor_series_id"),
+    _uuid("parent_factor_series_revision_id", nullable=True),
+    _uuid("asset_pool_revision_id"),
+    _uuid("data_binding_set_id"),
+    _uuid("quality_gate_id"),
+    _uuid("factor_dataset_revision_id"),
+    Column("dependency_set_fingerprint", String(64), nullable=False),
+    Column("coverage_start", Date, nullable=False),
+    Column("coverage_end", Date, nullable=False),
+    Column("partition_payload_hashes", JSONB, nullable=False),
+    Column("lineage_fingerprint", String(64), nullable=False),
+    Column("validation_fingerprint", String(64), nullable=False),
+    Column("revision_fingerprint", String(64), nullable=False),
+    Column("manifest_uri", Text, nullable=False),
+    Column("published_at", DateTime(timezone=True), nullable=False),
+    _created_at(),
+    PrimaryKeyConstraint("factor_series_revision_id"),
+    ForeignKeyConstraint(
+        ["factor_series_id"],
+        ["data.factor_series.factor_series_id"],
+        name="fk_factor_rev_series",
+        ondelete="RESTRICT",
+    ),
+    ForeignKeyConstraint(
+        ["parent_factor_series_revision_id"],
+        ["data.factor_series_revision.factor_series_revision_id"],
+        name="fk_factor_rev_parent",
+        ondelete="RESTRICT",
+    ),
+    ForeignKeyConstraint(
+        ["asset_pool_revision_id"],
+        ["data.asset_pool_release.asset_pool_revision_id"],
+        name="fk_factor_rev_pool",
+        ondelete="RESTRICT",
+    ),
+    ForeignKeyConstraint(
+        ["quality_gate_id"],
+        ["data.quality_gate_assessment.quality_gate_id"],
+        name="fk_factor_rev_gate",
+        ondelete="RESTRICT",
+    ),
+    ForeignKeyConstraint(
+        ["factor_dataset_revision_id"],
+        ["data.dataset_revision.dataset_revision_id"],
+        name="fk_factor_rev_dataset",
+        ondelete="RESTRICT",
+    ),
+    UniqueConstraint("revision_fingerprint"),
+    UniqueConstraint("factor_dataset_revision_id"),
+    CheckConstraint("coverage_end >= coverage_start", name="coverage_order"),
+    CheckConstraint(
+        "jsonb_typeof(partition_payload_hashes) = 'array' "
+        "AND jsonb_array_length(partition_payload_hashes) > 0",
+        name="partition_hashes_nonempty",
+    ),
+    CheckConstraint(
+        HASH_CHECK.format(column="dependency_set_fingerprint"), name="dependency_set_hash"
+    ),
+    CheckConstraint(HASH_CHECK.format(column="lineage_fingerprint"), name="lineage_hash"),
+    CheckConstraint(HASH_CHECK.format(column="validation_fingerprint"), name="validation_hash"),
+    CheckConstraint(HASH_CHECK.format(column="revision_fingerprint"), name="revision_hash"),
+    schema="data",
+)
+Index(
+    "ix_factor_series_revision_compatible",
+    factor_series_revision.c.factor_series_id,
+    factor_series_revision.c.asset_pool_revision_id,
+    factor_series_revision.c.data_binding_set_id,
+    factor_series_revision.c.quality_gate_id,
+    factor_series_revision.c.dependency_set_fingerprint,
+    factor_series_revision.c.coverage_start,
+    factor_series_revision.c.coverage_end,
+)
+
+factor_series_revision_input = Table(
+    "factor_series_revision_input",
+    V024_METADATA,
+    _uuid("factor_series_revision_id"),
+    _uuid("dataset_revision_id"),
+    Column("dependency_role", String(96), nullable=False),
+    Column("revision_fingerprint", String(64), nullable=False),
+    Column("ordinal", Integer, nullable=False),
+    _created_at(),
+    PrimaryKeyConstraint("factor_series_revision_id", "dataset_revision_id", "dependency_role"),
+    ForeignKeyConstraint(
+        ["factor_series_revision_id"],
+        ["data.factor_series_revision.factor_series_revision_id"],
+        name="fk_factor_input_revision",
+        ondelete="CASCADE",
+    ),
+    ForeignKeyConstraint(
+        ["dataset_revision_id"],
+        ["data.dataset_revision.dataset_revision_id"],
+        name="fk_factor_input_dataset",
+        ondelete="RESTRICT",
+    ),
+    CheckConstraint(HASH_CHECK.format(column="revision_fingerprint"), name="revision_hash"),
+    CheckConstraint("ordinal >= 0", name="ordinal_nonnegative"),
+    schema="data",
+)
+Index(
+    "ix_factor_series_revision_input_dataset",
+    factor_series_revision_input.c.dataset_revision_id,
+)
+
+factor_series_head = Table(
+    "factor_series_head",
+    V024_METADATA,
+    Column("usage_profile", String(32), nullable=False),
+    Column("activation_channel", String(96), nullable=False),
+    Column("factor_definition_id", String(160), nullable=False),
+    _uuid("factor_series_revision_id"),
+    Column("generation", BigInteger, nullable=False, server_default=text("1")),
+    Column("activated_at", DateTime(timezone=True), nullable=False),
+    _created_at(),
+    PrimaryKeyConstraint("usage_profile", "activation_channel", "factor_definition_id"),
+    ForeignKeyConstraint(
+        ["factor_series_revision_id"],
+        ["data.factor_series_revision.factor_series_revision_id"],
+        name="fk_factor_head_revision",
         ondelete="RESTRICT",
     ),
     CheckConstraint(USAGE_PROFILE_CHECK, name="usage_profile"),

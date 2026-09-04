@@ -3,7 +3,7 @@
 Alembic loads revisions only from `migrations/v024_versions`.  That location has
 one root migration, `20260903_001_v024_baseline`; the retired v0.2-v0.23 DAG is
 not an ancestor and can never be replayed into a v0.24 database. WP4.1 adds the
-forward-only `20260904_002_wp41_reader` head; this is an in-version schema evolution,
+forward-only `20260904_003_wp42_factor_series` head; this is an in-version schema evolution,
 not a second baseline.
 
 The baseline creates only `catalog`, `data`, `lineage`, and `ops`.  PostgreSQL
@@ -12,6 +12,9 @@ canonical panels are immutable content-addressed Parquet objects referenced by
 `data.dataset_revision_partition`.
 
 WP4.1 adds `data.dataset_contract_attestation` and `data.dataset_object_locator`.
+WP4.2 adds one independently reusable identity lane per Factor definition:
+`data.factor_series`, `data.factor_series_revision`,
+`data.factor_series_revision_input`, and `data.factor_series_head`.
 The first proves that an unchanged historical Dataset definition conforms to the
 current Data Contract component without rewriting its original release hash. The
 second replaces repeated filesystem-wide manifest searches with one verified,

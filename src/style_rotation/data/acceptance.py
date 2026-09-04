@@ -33,7 +33,7 @@ _MEMBERSHIP_REVISION = V024_METADATA.tables["data.membership_revision"]
 _MEMBERSHIP_INTERVAL = V024_METADATA.tables["data.universe_membership_interval"]
 _ARTIFACT_DEPENDENCY = V024_METADATA.tables["lineage.artifact_dependency"]
 
-_EXPECTED_DATABASE_REVISION = "20260904_002_wp41_reader"
+_EXPECTED_DATABASE_REVISION = "20260904_003_wp42_factor_series"
 _DATA_CONTRACT_SHA256 = current_contract_component_sha256("data_contracts")
 _EXPECTED_SCHEMAS = ("catalog", "data", "lineage", "ops")
 _BASE_BINDINGS = {
@@ -156,9 +156,7 @@ def accept_v024_asset_pools(
     with engine.connect() as connection:
         observed_heads = {
             (str(row.usage_profile), str(row.activation_channel))
-            for row in connection.execute(
-                select(_HEAD.c.usage_profile, _HEAD.c.activation_channel)
-            )
+            for row in connection.execute(select(_HEAD.c.usage_profile, _HEAD.c.activation_channel))
         }
     _require(observed_heads == expected_heads, "active Asset Pool head set differs")
 
@@ -176,9 +174,7 @@ def accept_v024_asset_pools(
             role="valuation_market",
             data_root=data_root,
         )
-        verified_revision_fingerprints.add(
-            pool.binding("valuation_market").revision_fingerprint
-        )
+        verified_revision_fingerprints.add(pool.binding("valuation_market").revision_fingerprint)
         lineage = _validate_bindings_and_lineage(
             engine,
             service=service,
@@ -462,10 +458,7 @@ def _validate_revision_database_lineage(
                 .join(
                     _CONTRACT_ATTESTATION,
                     (_CONTRACT_ATTESTATION.c.dataset_key == _DEFINITION.c.dataset_key)
-                    & (
-                        _CONTRACT_ATTESTATION.c.data_contract_sha256
-                        == _DATA_CONTRACT_SHA256
-                    ),
+                    & (_CONTRACT_ATTESTATION.c.data_contract_sha256 == _DATA_CONTRACT_SHA256),
                 )
                 .where(_REVISION.c.dataset_revision_id == binding.dataset_revision_id)
             )
@@ -511,8 +504,7 @@ def _validate_revision_database_lineage(
     )
     _require(
         revision["data_contract_sha256"] == _DATA_CONTRACT_SHA256
-        and revision["definition_fingerprint"]
-        == revision["dataset_definition_fingerprint"],
+        and revision["definition_fingerprint"] == revision["dataset_definition_fingerprint"],
         "Dataset definition lacks current component-level contract conformance",
     )
     return dict(revision), dict(sorted(counts.items()))
@@ -523,8 +515,7 @@ def _validate_membership(engine: Engine, pool: ResolvedAssetPool) -> dict[str, A
         revision = (
             connection.execute(
                 select(_MEMBERSHIP_REVISION).where(
-                    _MEMBERSHIP_REVISION.c.membership_revision_id
-                    == pool.membership_revision_id
+                    _MEMBERSHIP_REVISION.c.membership_revision_id == pool.membership_revision_id
                 )
             )
             .mappings()
@@ -534,10 +525,7 @@ def _validate_membership(engine: Engine, pool: ResolvedAssetPool) -> dict[str, A
             connection.scalar(
                 select(func.count())
                 .select_from(_MEMBERSHIP_INTERVAL)
-                .where(
-                    _MEMBERSHIP_INTERVAL.c.membership_revision_id
-                    == pool.membership_revision_id
-                )
+                .where(_MEMBERSHIP_INTERVAL.c.membership_revision_id == pool.membership_revision_id)
             )
             or 0
         )
@@ -545,10 +533,7 @@ def _validate_membership(engine: Engine, pool: ResolvedAssetPool) -> dict[str, A
             connection.scalar(
                 select(func.count(func.distinct(_MEMBERSHIP_INTERVAL.c.security_sid)))
                 .select_from(_MEMBERSHIP_INTERVAL)
-                .where(
-                    _MEMBERSHIP_INTERVAL.c.membership_revision_id
-                    == pool.membership_revision_id
-                )
+                .where(_MEMBERSHIP_INTERVAL.c.membership_revision_id == pool.membership_revision_id)
             )
             or 0
         )
@@ -580,9 +565,7 @@ def _validate_membership(engine: Engine, pool: ResolvedAssetPool) -> dict[str, A
 def _validate_profile_isolation(service: AssetPoolService) -> None:
     for spec in ASSET_POOL_ACCEPTANCE_SPECS:
         wrong_profile: AssetPoolProfile = (
-            "production_current"
-            if spec.profile == "research_backtest"
-            else "research_backtest"
+            "production_current" if spec.profile == "research_backtest" else "research_backtest"
         )
         try:
             service.resolve(
@@ -592,8 +575,7 @@ def _validate_profile_isolation(service: AssetPoolService) -> None:
         except LookupError:
             continue
         raise ValueError(
-            "cross-profile Asset Pool resolution was admitted: "
-            f"{spec.activation_channel}"
+            f"cross-profile Asset Pool resolution was admitted: {spec.activation_channel}"
         )
 
 

@@ -27,6 +27,10 @@ CONTRACT_RELEASE_SHA256 = "fb6f5640e2a5ae362b30b5a2ce090123645f14ed57a95db9c0255
 _POST_BASELINE_TABLES = {
     "data.dataset_contract_attestation",
     "data.dataset_object_locator",
+    "data.factor_series",
+    "data.factor_series_revision",
+    "data.factor_series_revision_input",
+    "data.factor_series_head",
 }
 
 _IMMUTABLE_TABLES = (
@@ -63,9 +67,7 @@ def upgrade() -> None:
     V024_METADATA.create_all(
         connection,
         tables=[
-            table
-            for key, table in V024_METADATA.tables.items()
-            if key not in _POST_BASELINE_TABLES
+            table for key, table in V024_METADATA.tables.items() if key not in _POST_BASELINE_TABLES
         ],
         checkfirst=False,
     )

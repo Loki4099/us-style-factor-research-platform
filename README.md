@@ -134,6 +134,12 @@ real S&P 500 research revision, a 2025 projection for all 623 historical Listing
 Listing selected one partition and 250 rows. Full payload hashing remains an acceptance path, not the
 ordinary bounded experiment read path.
 
+WP4.2 stores each Factor definition as its own long-lived Series. PostgreSQL resolves compatible
+immutable revisions by stable universe/definition semantics and the exact Dataset dependency closure,
+then advances a profile/channel-specific head only after validation. Request A followed by A+B now
+reuses A byte-for-byte and computes only B; shorter experiments crop an existing covering Series.
+The global Registry, Feature Pack, request range, and weekly/monthly schedule are not Series identity.
+
 ### Layered factor research
 
 - A persistent Workspace captures the exact asset universe, processing selections, aggregation

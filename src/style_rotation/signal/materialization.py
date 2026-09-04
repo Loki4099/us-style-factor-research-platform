@@ -120,7 +120,8 @@ class SignalMaterializationService:
                 cast(
                     Literal["factor_value_daily", "factor_context_value_daily"],
                     dataset_key,
-                )
+                ),
+                definition_id=definition.definition_id,
             )
             bindings.append(
                 {

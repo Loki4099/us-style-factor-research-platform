@@ -36,6 +36,16 @@ from style_rotation.factor.revision import (
     resolve_factor_revision,
     write_factor_manifest,
 )
+from style_rotation.factor.series import (
+    FactorSeriesIdentity,
+    FactorSeriesRepository,
+    FactorSeriesRevision,
+    MemoryFactorSeriesRepository,
+    PostgresFactorSeriesRepository,
+    build_factor_series_revision,
+    canonical_dependencies,
+    factor_definition_semantic_fingerprint,
+)
 
 _DATA_CONTRACT_PATH = (
     Path(__file__).resolve().parents[3] / "v0.24/catalogs/data_contracts.v0.24.0.json"
@@ -77,8 +87,11 @@ class FactorMaterializationRequest:
 
 @dataclass(frozen=True, slots=True)
 class PublishedFactorDataset:
+    factor_definition_id: str
     dataset_key: FactorDatasetKey
     dataset_revision_id: uuid.UUID
+    factor_series_id: uuid.UUID
+    factor_series_revision_id: uuid.UUID
     revision_fingerprint: str
     manifest_path: Path
     row_count: int
@@ -103,11 +116,24 @@ class FactorMaterializationResult:
     def dataset_revision_ids(self) -> tuple[uuid.UUID, ...]:
         return tuple(sorted((item.dataset_revision_id for item in self.datasets), key=str))
 
-    def dataset(self, key: FactorDatasetKey) -> PublishedFactorDataset:
-        matches = tuple(item for item in self.datasets if item.dataset_key == key)
+    def dataset(
+        self,
+        key: FactorDatasetKey,
+        *,
+        definition_id: str | None = None,
+    ) -> PublishedFactorDataset:
+        matches = tuple(
+            item
+            for item in self.datasets
+            if item.dataset_key == key
+            and (definition_id is None or item.factor_definition_id == definition_id)
+        )
         if len(matches) != 1:
             raise LookupError(f"Factor materialization does not contain exactly one {key}")
         return matches[0]
+
+    def datasets_for(self, key: FactorDatasetKey) -> tuple[PublishedFactorDataset, ...]:
+        return tuple(item for item in self.datasets if item.dataset_key == key)
 
 
 class FactorMaterializationService:
@@ -119,12 +145,14 @@ class FactorMaterializationService:
         *,
         factor_root: Path,
         maximum_securities_per_bucket: int = 32,
+        series_repository: FactorSeriesRepository | None = None,
     ) -> None:
         if maximum_securities_per_bucket < 1:
             raise ValueError("Factor Security bucket size must be positive")
         self._repository = repository
         self._factor_root = factor_root.resolve()
         self._maximum_securities_per_bucket = maximum_securities_per_bucket
+        self._series_repository = series_repository or MemoryFactorSeriesRepository()
 
     @classmethod
     def from_engine(
@@ -136,11 +164,13 @@ class FactorMaterializationService:
     ) -> FactorMaterializationService:
         """Use the one v0.24 PostgreSQL Dataset-revision publication lane."""
 
+        root = factor_root.resolve()
         repository = cast(_DatasetRevisionPublisher, V024BaselineRepository(engine))
         return cls(
             repository,
-            factor_root=factor_root,
+            factor_root=root,
             maximum_securities_per_bucket=maximum_securities_per_bucket,
+            series_repository=PostgresFactorSeriesRepository(engine, factor_root=root),
         )
 
     def materialize(
@@ -163,60 +193,54 @@ class FactorMaterializationService:
         definition_ids = tuple(sorted(request.definition_ids))
         definitions = tuple(by_id[key] for key in definition_ids)
         maximum_history = max(item.history.required_history_sessions for item in definitions)
-        materialization_document = {
-            "schema": "migratory_bird.factor_materialization.v0.24",
-            "usage_profile": context.profile,
-            "factor_registry_fingerprint": registry.fingerprint,
-            "selected_definition_ids_and_expression_fingerprints": tuple(
-                (item.definition_id, item.expression_fingerprint) for item in definitions
-            ),
-            "asset_pool_revision_id": context.asset_pool_revision_id,
-            "data_binding_set_id": context.data_binding_set_id,
-            "quality_gate_id": context.quality_gate_id,
-            "input_dataset_revision_ids": tuple(
-                sorted({item.dataset_revision_id for item in context.dataset_bindings}, key=str)
-            ),
-            "materialization_session_range": (start, end),
-            "maximum_relative_history_requirement": maximum_history,
-        }
-        materialization_id = sha256_hexdigest(materialization_document)
-        expected_keys = _dataset_keys(definitions)
-        cached = self._load_exact(
-            materialization_id=materialization_id,
-            expected_keys=expected_keys,
-            materialization_document=materialization_document,
-        )
-        if cached is not None:
-            return self._publish_result(
-                context=context,
-                materialization_id=materialization_id,
-                definition_ids=definition_ids,
-                start=start,
-                end=end,
-                maximum_history=maximum_history,
-                manifests=cached,
-                reused=True,
-                evaluation_stats=None,
+        bindings_by_role = {item.dataset_role: item for item in context.dataset_bindings}
+        identities = {
+            item.definition_id: FactorSeriesIdentity.build(
+                usage_profile=context.profile,
+                universe_definition_id=context.universe_definition_id,
+                factor_definition_id=item.definition_id,
+                factor_definition_semantic_fingerprint=(
+                    factor_definition_semantic_fingerprint(registry, item)
+                ),
             )
+            for item in definitions
+        }
+        dependencies = {
+            item.definition_id: canonical_dependencies(
+                registry,
+                item,
+                bindings_by_role=bindings_by_role,
+            )
+            for item in definitions
+        }
+        resolved: dict[str, FactorSeriesRevision] = {}
+        missing: list[FactorDefinition] = []
+        for definition in definitions:
+            revision = self._series_repository.find_compatible(
+                identity=identities[definition.definition_id],
+                asset_pool_revision_id=context.asset_pool_revision_id,
+                data_binding_set_id=context.data_binding_set_id,
+                quality_gate_id=context.quality_gate_id,
+                dependencies=dependencies[definition.definition_id],
+                required_start=start,
+                required_end=end,
+            )
+            if revision is None:
+                missing.append(definition)
+                continue
+            self._validate_series_manifest(revision, definition=definition)
+            self._series_repository.publish_and_activate(
+                revision,
+                activation_channel=context.activation_channel,
+            )
+            resolved[definition.definition_id] = revision
 
-        parents = {
-            key: self._find_parent(
-                key=key,
-                materialization_document=materialization_document,
-                start=start,
-                end=end,
-            )
-            for key in expected_keys
-        }
-        recompute_year = min(
-            (parent.coverage_end.year for parent in parents.values() if parent is not None),
-            default=start.year,
-        )
-        output_start = max(start, date(recompute_year, 1, 1))
         outputs: dict[str, pd.Series] = {}
         runtime_by_definition: dict[str, FactorRuntimeInputs] = {}
         evaluation_stats: list[EvaluationStats] = []
-        for applicable_asset_types, runtime_definitions in _definition_runtime_groups(definitions):
+        for applicable_asset_types, runtime_definitions in _definition_runtime_groups(
+            tuple(missing)
+        ):
             runtime = build_factor_runtime_inputs(
                 inputs,
                 registry=registry,
@@ -229,43 +253,80 @@ class FactorMaterializationService:
                 {item.definition_id: runtime for item in runtime_definitions}
             )
             evaluation_stats.append(evaluated.stats)
-        frames = _output_frames(
-            outputs,
-            runtime_by_definition=runtime_by_definition,
-            definitions=definitions,
-            context=context,
-            output_start=output_start,
-            materialization_end=end,
-        )
         data_catalog = DataContractsCatalog.model_validate_json(
             _DATA_CONTRACT_PATH.read_text(encoding="utf-8")
         )
         dataset_contracts = {item.key: item for item in data_catalog.datasets}
-        source_fingerprints = tuple(
-            sorted({item.revision_fingerprint for item in context.dataset_bindings})
-        )
-        manifests: list[FactorDatasetRevisionManifest] = []
-        for key in expected_keys:
-            parent = parents[key]
-            reused_partitions = _reusable_partitions(parent, before_year=recompute_year)
+        reused_partition_counts: dict[str, int] = {}
+        for definition in missing:
+            definition_id = definition.definition_id
+            identity = identities[definition_id]
+            definition_dependencies = dependencies[definition_id]
+            parent = self._series_repository.find_parent(
+                identity=identity,
+                asset_pool_revision_id=context.asset_pool_revision_id,
+                data_binding_set_id=context.data_binding_set_id,
+                quality_gate_id=context.quality_gate_id,
+                dependencies=definition_dependencies,
+                required_start=start,
+                required_end=end,
+            )
+            parent_manifest = (
+                self._validate_series_manifest(parent, definition=definition)
+                if parent is not None
+                else None
+            )
+            recompute_year = parent.coverage_end.year if parent is not None else start.year
+            output_start = max(start, date(recompute_year, 1, 1))
+            frame = _output_frames(
+                {definition_id: outputs[definition_id]},
+                runtime_by_definition={definition_id: runtime_by_definition[definition_id]},
+                definitions=(definition,),
+                context=context,
+                output_start=output_start,
+                materialization_end=end,
+            )[_dataset_key(definition)]
+            key = _dataset_key(definition)
+            reused_partitions = _reusable_partitions(parent_manifest, before_year=recompute_year)
+            source_fingerprints = tuple(
+                sorted({item.revision_fingerprint for item in definition_dependencies})
+            )
             partitions = publish_factor_partitions(
                 object_root=self._factor_root / "objects",
                 dataset_key=key,
-                frame=frames[key],
+                frame=frame,
                 source_fingerprints=source_fingerprints,
                 maximum_securities_per_bucket=self._maximum_securities_per_bucket,
                 reused_partitions=reused_partitions,
             )
             contract = dataset_contracts[key]
+            generation_fingerprint = sha256_hexdigest(
+                {
+                    "schema": "migratory_bird.factor_series_generation.v0.24",
+                    "factor_series_id": identity.factor_series_id,
+                    "asset_pool_revision_id": context.asset_pool_revision_id,
+                    "data_binding_set_id": context.data_binding_set_id,
+                    "quality_gate_id": context.quality_gate_id,
+                    "dependencies": tuple(
+                        (
+                            item.role,
+                            item.dataset_revision_id,
+                            item.revision_fingerprint,
+                        )
+                        for item in definition_dependencies
+                    ),
+                    "requested_coverage": (start, end),
+                }
+            )
             manifest = FactorDatasetRevisionManifest(
                 dataset_key=key,
                 domain=key,
                 subject_identity=(
                     "security_sid" if key == "factor_value_daily" else "factor_definition_id"
                 ),
-                generation_fingerprint=materialization_id,
+                generation_fingerprint=generation_fingerprint,
                 parent_revision_fingerprint=(
-                    parent.revision_fingerprint if parent is not None else None
+                    parent_manifest.revision_fingerprint if parent_manifest is not None else None
                 ),
                 schema_fingerprint=sha256_hexdigest(contract.model_dump(mode="json")),
                 cleaning_version_fingerprint=sha256_hexdigest(
@@ -277,185 +338,188 @@ class FactorMaterializationService:
                 data_binding_set_id=str(context.data_binding_set_id),
                 quality_gate_id=str(context.quality_gate_id),
                 input_dataset_revision_ids=tuple(
-                    sorted(
-                        {str(item.dataset_revision_id) for item in context.dataset_bindings}
-                    )
+                    sorted({str(item.dataset_revision_id) for item in definition_dependencies})
                 ),
-                definition_bindings=tuple(
+                definition_bindings=(
                     FactorDefinitionRevisionBinding(
-                        definition_id=item.definition_id,
-                        expression_fingerprint=item.expression_fingerprint,
-                        required_history_sessions=item.history.required_history_sessions,
-                    )
-                    for item in definitions
+                        definition_id=definition.definition_id,
+                        expression_fingerprint=definition.expression_fingerprint,
+                        required_history_sessions=(definition.history.required_history_sessions),
+                    ),
                 ),
                 materialization_start=start,
                 materialization_end=end,
-                maximum_relative_history_requirement=maximum_history,
+                maximum_relative_history_requirement=(definition.history.required_history_sessions),
                 coverage_start=min(item.coverage_start for item in partitions),
                 coverage_end=max(item.coverage_end for item in partitions),
                 row_count=sum(item.row_count for item in partitions),
                 partitions=partitions,
             )
-            path = self._manifest_path(materialization_id, key)
+            path = (
+                self._factor_root
+                / "series-manifests"
+                / str(identity.factor_series_id)
+                / f"{manifest.revision_fingerprint}.json"
+            )
             write_factor_manifest(path, manifest)
-            manifests.append(manifest)
-        return self._publish_result(
-            context=context,
-            materialization_id=materialization_id,
-            definition_ids=definition_ids,
-            start=start,
-            end=end,
-            maximum_history=maximum_history,
-            manifests=tuple(manifests),
-            reused=False,
-            evaluation_stats=_combine_evaluation_stats(evaluation_stats),
-        )
-
-    def _load_exact(
-        self,
-        *,
-        materialization_id: str,
-        expected_keys: tuple[FactorDatasetKey, ...],
-        materialization_document: Mapping[str, object],
-    ) -> tuple[FactorDatasetRevisionManifest, ...] | None:
-        paths = tuple(self._manifest_path(materialization_id, key) for key in expected_keys)
-        if not all(path.is_file() for path in paths):
-            return None
-        manifests = tuple(load_factor_manifest(path) for path in paths)
-        expected_range = materialization_document["materialization_session_range"]
-        if not isinstance(expected_range, tuple) or len(expected_range) != 2:
-            raise TypeError("Factor materialization identity range is malformed")
-        for expected_key, manifest in zip(expected_keys, manifests, strict=True):
-            if (
-                manifest.dataset_key != expected_key
-                or manifest.generation_fingerprint != materialization_id
-                or _manifest_base_identity(manifest) != _base_identity(materialization_document)
-                or (manifest.materialization_start, manifest.materialization_end) != expected_range
-            ):
-                raise FactorMaterializationError("factor_manifest_identity_collision")
-            resolve_factor_revision(
-                object_root=self._factor_root / "objects",
-                manifest=manifest,
-            )
-        return manifests
-
-    def _find_parent(
-        self,
-        *,
-        key: FactorDatasetKey,
-        materialization_document: Mapping[str, object],
-        start: date,
-        end: date,
-    ) -> FactorDatasetRevisionManifest | None:
-        candidates: list[FactorDatasetRevisionManifest] = []
-        root = self._factor_root / "manifests"
-        if not root.is_dir():
-            return None
-        expected_base = _base_identity(materialization_document)
-        for path in root.glob(f"*/{key}.json"):
-            manifest = load_factor_manifest(path)
-            if (
-                manifest.materialization_start == start
-                and manifest.materialization_end < end
-                and _manifest_base_identity(manifest) == expected_base
-            ):
-                resolve_factor_revision(
-                    object_root=self._factor_root / "objects",
-                    manifest=manifest,
+            lineage_inputs = tuple(
+                RevisionInput(
+                    input_kind="dataset_revision",
+                    input_id=item.dataset_revision_id,
+                    input_fingerprint=item.revision_fingerprint,
+                    role=item.role,
+                    ordinal=ordinal,
                 )
-                candidates.append(manifest)
-        return max(candidates, key=lambda item: item.materialization_end, default=None)
-
-    def _publish_result(
-        self,
-        *,
-        context: ResolvedRunContext,
-        materialization_id: str,
-        definition_ids: tuple[str, ...],
-        start: date,
-        end: date,
-        maximum_history: int,
-        manifests: tuple[FactorDatasetRevisionManifest, ...],
-        reused: bool,
-        evaluation_stats: EvaluationStats | None,
-    ) -> FactorMaterializationResult:
-        lineage_inputs = tuple(
-            RevisionInput(
-                input_kind="dataset_revision",
-                input_id=item.dataset_revision_id,
-                input_fingerprint=item.revision_fingerprint,
-                role=item.dataset_role,
-                ordinal=ordinal,
+                for ordinal, item in enumerate(definition_dependencies)
             )
-            for ordinal, item in enumerate(context.dataset_bindings)
-        )
-        published: list[PublishedFactorDataset] = []
-        for manifest in sorted(manifests, key=lambda item: item.dataset_key):
-            revision_id = self._repository.publish_dataset_revision(
+            dataset_revision_id = self._repository.publish_dataset_revision(
                 cast(object, manifest),
                 knowledge_cutoff_at=context.knowledge_cutoff_at,
                 inputs=lineage_inputs,
             )
-            parent_keys = set()
-            if manifest.parent_revision_fingerprint is not None:
-                parent = self._manifest_by_revision(manifest.parent_revision_fingerprint)
-                parent_keys = {item.partition_key for item in parent.partitions}
-            published.append(
+            revision = build_factor_series_revision(
+                identity=identity,
+                parent=parent,
+                asset_pool_revision_id=context.asset_pool_revision_id,
+                data_binding_set_id=context.data_binding_set_id,
+                quality_gate_id=context.quality_gate_id,
+                factor_dataset_revision_id=dataset_revision_id,
+                dependencies=definition_dependencies,
+                coverage_start=manifest.coverage_start,
+                coverage_end=manifest.coverage_end,
+                partition_payload_hashes=tuple(
+                    sorted({item.payload_hash for item in manifest.partitions})
+                ),
+                manifest_path=path,
+            )
+            self._series_repository.publish_and_activate(
+                revision,
+                activation_channel=context.activation_channel,
+            )
+            resolved[definition_id] = revision
+            reused_partition_counts[definition_id] = len(reused_partitions)
+
+        publications: list[PublishedFactorDataset] = []
+        for definition in definitions:
+            revision = resolved[definition.definition_id]
+            manifest = self._validate_series_manifest(revision, definition=definition)
+            publications.append(
                 PublishedFactorDataset(
+                    factor_definition_id=definition.definition_id,
                     dataset_key=manifest.dataset_key,
-                    dataset_revision_id=revision_id,
+                    dataset_revision_id=revision.factor_dataset_revision_id,
+                    factor_series_id=revision.identity.factor_series_id,
+                    factor_series_revision_id=revision.factor_series_revision_id,
                     revision_fingerprint=manifest.revision_fingerprint,
-                    manifest_path=self._manifest_path(materialization_id, manifest.dataset_key),
+                    manifest_path=revision.manifest_path,
                     row_count=manifest.row_count,
                     partition_count=len(manifest.partitions),
-                    reused_partition_count=sum(
-                        item.partition_key in parent_keys for item in manifest.partitions
+                    reused_partition_count=(
+                        len(manifest.partitions)
+                        if definition.definition_id not in reused_partition_counts
+                        else reused_partition_counts[definition.definition_id]
                     ),
                 )
             )
-        ids = tuple(sorted((item.dataset_revision_id for item in published), key=str))
-        if context.factor_dataset_ids and context.factor_dataset_ids != ids:
+        dataset_revision_ids = tuple(
+            sorted((item.dataset_revision_id for item in publications), key=str)
+        )
+        if context.factor_dataset_ids and context.factor_dataset_ids != dataset_revision_ids:
             raise FactorMaterializationError(
                 "run_context_factor_revisions_differ_from_materialized_revisions"
             )
-        bound_context = context.bind_factor_dataset_ids(ids)
+        bound_context = context.bind_factor_dataset_ids(dataset_revision_ids)
+        materialization_id = sha256_hexdigest(
+            {
+                "schema": "migratory_bird.factor_request_assembly.v0.24",
+                "usage_profile": context.profile,
+                "asset_pool_revision_id": context.asset_pool_revision_id,
+                "selected_series_revisions": tuple(
+                    (
+                        item.factor_definition_id,
+                        item.factor_series_revision_id,
+                    )
+                    for item in publications
+                ),
+                "requested_coverage": (start, end),
+            }
+        )
         return FactorMaterializationResult(
             materialization_id=materialization_id,
-            factor_registry_fingerprint=load_factor_registry().fingerprint,
+            factor_registry_fingerprint=registry.fingerprint,
             definition_ids=definition_ids,
             materialization_start=start,
             materialization_end=end,
             maximum_relative_history_requirement=maximum_history,
-            datasets=tuple(published),
+            datasets=tuple(publications),
             context=bound_context,
-            reused=reused,
-            evaluation_stats=evaluation_stats,
+            reused=not missing,
+            evaluation_stats=(
+                _combine_evaluation_stats(evaluation_stats) if evaluation_stats else None
+            ),
         )
 
-    def _manifest_path(self, materialization_id: str, key: FactorDatasetKey) -> Path:
-        return self._factor_root / "manifests" / materialization_id / f"{key}.json"
-
-    def _manifest_by_revision(self, fingerprint: str) -> FactorDatasetRevisionManifest:
-        matches = []
-        for path in (self._factor_root / "manifests").glob("*/*.json"):
-            item = load_factor_manifest(path)
-            if item.revision_fingerprint == fingerprint:
-                matches.append(item)
-        if len(matches) != 1:
-            raise FactorMaterializationError("factor_parent_revision_does_not_resolve_once")
-        return matches[0]
+    def _validate_series_manifest(
+        self,
+        revision: FactorSeriesRevision,
+        *,
+        definition: FactorDefinition,
+    ) -> FactorDatasetRevisionManifest:
+        manifest = load_factor_manifest(revision.manifest_path)
+        if (
+            manifest.usage_profile != revision.identity.usage_profile
+            or manifest.asset_pool_revision_id != str(revision.asset_pool_revision_id)
+            or manifest.data_binding_set_id != str(revision.data_binding_set_id)
+            or manifest.quality_gate_id != str(revision.quality_gate_id)
+            or tuple(item.definition_id for item in manifest.definition_bindings)
+            != (definition.definition_id,)
+            or manifest.definition_bindings[0].expression_fingerprint
+            != definition.expression_fingerprint
+            or manifest.coverage_start != revision.coverage_start
+            or manifest.coverage_end != revision.coverage_end
+            or tuple(sorted({item.payload_hash for item in manifest.partitions}))
+            != revision.partition_payload_hashes
+        ):
+            raise FactorMaterializationError("factor_series_manifest_identity_differs")
+        resolve_factor_revision(
+            object_root=self._factor_root / "objects",
+            manifest=manifest,
+        )
+        return manifest
 
 
 def load_factor_dataset(result: FactorMaterializationResult, key: FactorDatasetKey) -> pd.DataFrame:
-    publication = result.dataset(key)
-    manifest = load_factor_manifest(publication.manifest_path)
-    if manifest.revision_fingerprint != publication.revision_fingerprint:
-        raise FactorMaterializationError("factor_result_manifest_identity_differs")
-    return resolve_factor_revision(
-        object_root=publication.manifest_path.parents[2] / "objects",
-        manifest=manifest,
-    )
+    publications = result.datasets_for(key)
+    if not publications:
+        raise LookupError(f"Factor materialization does not contain {key}")
+    frames: list[pd.DataFrame] = []
+    for publication in publications:
+        manifest = load_factor_manifest(publication.manifest_path)
+        if manifest.revision_fingerprint != publication.revision_fingerprint or tuple(
+            item.definition_id for item in manifest.definition_bindings
+        ) != (publication.factor_definition_id,):
+            raise FactorMaterializationError("factor_result_manifest_identity_differs")
+        frames.append(
+            resolve_factor_revision(
+                object_root=publication.manifest_path.parents[2] / "objects",
+                manifest=manifest,
+            )
+        )
+    combined = pd.concat(frames, ignore_index=True)
+    sessions = pd.to_datetime(combined["session_date"], errors="raise").dt.date
+    combined = combined.loc[
+        (sessions >= result.materialization_start) & (sessions <= result.materialization_end)
+    ].copy()
+    if combined.empty:
+        raise FactorMaterializationError("factor_series_assembly_is_empty_in_requested_window")
+    keys = [
+        "factor_definition_id",
+        *(["security_sid"] if key == "factor_value_daily" else []),
+        "session_date",
+    ]
+    if combined.duplicated(keys).any():
+        raise FactorMaterializationError("factor_series_assembly_has_duplicate_rows")
+    return combined.sort_values(keys, kind="mergesort").reset_index(drop=True)
 
 
 def _output_frames(
@@ -591,32 +655,6 @@ def _reusable_partitions(
     if parent is None:
         return ()
     return tuple(item for item in parent.partitions if item.year < before_year)
-
-
-def _base_identity(document: Mapping[str, object]) -> str:
-    return sha256_hexdigest(
-        {key: value for key, value in document.items() if key != "materialization_session_range"}
-    )
-
-
-def _manifest_base_identity(manifest: FactorDatasetRevisionManifest) -> str:
-    document = {
-        "schema": "migratory_bird.factor_materialization.v0.24",
-        "usage_profile": manifest.usage_profile,
-        "factor_registry_fingerprint": manifest.factor_registry_fingerprint,
-        "selected_definition_ids_and_expression_fingerprints": tuple(
-            (item.definition_id, item.expression_fingerprint)
-            for item in manifest.definition_bindings
-        ),
-        "asset_pool_revision_id": uuid.UUID(manifest.asset_pool_revision_id),
-        "data_binding_set_id": uuid.UUID(manifest.data_binding_set_id),
-        "quality_gate_id": uuid.UUID(manifest.quality_gate_id),
-        "input_dataset_revision_ids": tuple(
-            uuid.UUID(item) for item in manifest.input_dataset_revision_ids
-        ),
-        "maximum_relative_history_requirement": (manifest.maximum_relative_history_requirement),
-    }
-    return sha256_hexdigest(document)
 
 
 __all__ = [

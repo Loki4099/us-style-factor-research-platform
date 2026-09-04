@@ -19,8 +19,7 @@ class Settings(BaseSettings):
     environment: str = "local"
     database_url: str = Field(
         default=(
-            "postgresql+psycopg://style_rotation:style_rotation@"
-            "localhost:5432/style_rotation_v024"
+            "postgresql+psycopg://style_rotation:style_rotation@localhost:5432/style_rotation_v024"
         )
     )
     log_level: str = "INFO"
@@ -28,7 +27,7 @@ class Settings(BaseSettings):
     api_actor_key: str = "local"
     api_operator_enabled: bool = True
     maintenance_read_only: bool = False
-    data_root: str = "data"
+    data_root: str = "data/v024"
     factor_cache_directory: str = "data/v024/factor-cache"
     signal_cache_directory: str = "data/v024/signal-cache"
     experiment_maximum_concurrent_tasks: int = Field(default=1, ge=1, le=8)

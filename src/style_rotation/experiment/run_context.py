@@ -269,6 +269,7 @@ class ResolvedRunContext:
     research_method_contract_sha256: str
     profile: AssetPoolProfile
     activation_channel: str
+    universe_definition_id: uuid.UUID
     asset_pool_revision_id: uuid.UUID
     asset_pool_release_fingerprint: str
     quality_gate_id: uuid.UUID
@@ -401,6 +402,7 @@ class ResolvedRunContext:
             "research_method_contract_sha256": self.research_method_contract_sha256,
             "profile": self.profile,
             "activation_channel": self.activation_channel,
+            "universe_definition_id": self.universe_definition_id,
             "asset_pool_revision_id": self.asset_pool_revision_id,
             "asset_pool_release_fingerprint": self.asset_pool_release_fingerprint,
             "quality_gate_id": self.quality_gate_id,
@@ -565,6 +567,7 @@ class RunContextService:
             "research_method_contract_sha256": component_hashes["research_methods"],
             "profile": pool.profile,
             "activation_channel": pool.activation_channel,
+            "universe_definition_id": pool.universe_definition_id,
             "asset_pool_revision_id": pool.asset_pool_revision_id,
             "asset_pool_release_fingerprint": pool.release_fingerprint,
             "quality_gate_id": pool.quality_gate_id,
@@ -693,6 +696,7 @@ def _validate_pool(pool: ResolvedAssetPool, *, request: RunContextRequest) -> No
 
 def _require_same_pool(context: ResolvedRunContext, pool: ResolvedAssetPool) -> None:
     observed = {
+        "universe_definition_id": pool.universe_definition_id,
         "asset_pool_revision_id": pool.asset_pool_revision_id,
         "asset_pool_release_fingerprint": pool.release_fingerprint,
         "quality_gate_id": pool.quality_gate_id,

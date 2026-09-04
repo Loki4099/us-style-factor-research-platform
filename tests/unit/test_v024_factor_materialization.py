@@ -29,6 +29,11 @@ from style_rotation.factor.materialization import (
     FactorMaterializationService,
     load_factor_dataset,
 )
+from style_rotation.factor.series import (
+    MemoryFactorSeriesRepository,
+    factor_definition_semantic_fingerprint,
+    factor_dependency_roles,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -56,7 +61,7 @@ class _Publisher:
         inputs: object,
     ) -> uuid.UUID:
         assert knowledge_cutoff_at == datetime(2026, 9, 3, tzinfo=UTC)
-        assert len(inputs) >= 3  # type: ignore[arg-type]
+        assert len(inputs) >= 2  # type: ignore[arg-type]
         self.manifests.append(manifest)
         fingerprint = str(manifest.revision_fingerprint)
         return uuid.uuid5(uuid.NAMESPACE_URL, f"factor-revision:{fingerprint}")
@@ -98,7 +103,111 @@ def test_factor_materialization_is_long_form_bound_and_exactly_reused(tmp_path: 
     assert manifest["asset_pool_revision_id"] == str(inputs.context.asset_pool_revision_id)
     assert manifest["quality_gate_id"] == str(inputs.context.quality_gate_id)
     assert manifest["data_binding_set_id"] == str(inputs.context.data_binding_set_id)
+    assert len(manifest["input_dataset_revision_ids"]) == 2
+    assert (
+        str(inputs.context.binding("benchmark_market").dataset_revision_id)
+        not in manifest["input_dataset_revision_ids"]
+    )
     assert all("security_bucket=" in item["partition_key"] for item in manifest["partitions"])
+
+
+def test_request_a_then_a_plus_b_reuses_a_series_without_republishing_it(
+    tmp_path: Path,
+) -> None:
+    publisher = _Publisher()
+    service = FactorMaterializationService(publisher, factor_root=tmp_path / "factors")
+    first = service.materialize(
+        _inputs(),
+        FactorMaterializationRequest(definition_ids=("core.total_return.w5",)),
+    )
+    combined = service.materialize(
+        _inputs(),
+        FactorMaterializationRequest(
+            definition_ids=("core.total_return.w5", "core.total_return.w20")
+        ),
+    )
+
+    first_a = first.dataset("factor_value_daily", definition_id="core.total_return.w5")
+    combined_a = combined.dataset("factor_value_daily", definition_id="core.total_return.w5")
+    assert first_a.factor_series_id == combined_a.factor_series_id
+    assert first_a.factor_series_revision_id == combined_a.factor_series_revision_id
+    assert first_a.dataset_revision_id == combined_a.dataset_revision_id
+    assert len(publisher.manifests) == 2
+    assert combined.reused is False
+
+
+def test_shorter_window_reads_a_compatible_long_series_without_recomputation(
+    tmp_path: Path,
+) -> None:
+    publisher = _Publisher()
+    service = FactorMaterializationService(publisher, factor_root=tmp_path / "factors")
+    long_result = service.materialize(
+        _inputs(),
+        FactorMaterializationRequest(
+            definition_ids=("core.total_return.w5",),
+            materialization_start=date(2007, 1, 2),
+            materialization_end=date(2007, 1, 10),
+        ),
+    )
+    short_result = service.materialize(
+        _inputs(),
+        FactorMaterializationRequest(
+            definition_ids=("core.total_return.w5",),
+            materialization_start=date(2007, 1, 3),
+            materialization_end=date(2007, 1, 8),
+        ),
+    )
+
+    assert short_result.reused is True
+    assert short_result.dataset_revision_ids == long_result.dataset_revision_ids
+    assert len(publisher.manifests) == 1
+    payload = load_factor_dataset(short_result, "factor_value_daily")
+    assert payload["session_date"].min().date() == date(2007, 1, 3)
+    assert payload["session_date"].max().date() == date(2007, 1, 8)
+
+
+def test_definition_semantics_and_dependencies_ignore_unrelated_registry_content() -> None:
+    registry = load_factor_registry()
+    definition = next(
+        item for item in registry.definitions if item.definition_id == "core.total_return.w5"
+    )
+    unrelated = registry.definitions[-1].model_copy(update={"display_name": "unrelated-change"})
+    changed = registry.model_copy(update={"definitions": (*registry.definitions[:-1], unrelated)})
+
+    assert factor_definition_semantic_fingerprint(
+        registry, definition
+    ) == factor_definition_semantic_fingerprint(changed, definition)
+    assert factor_dependency_roles(registry, definition) == (
+        "calendar",
+        "valuation_market",
+    )
+
+
+def test_failed_dataset_publication_never_advances_factor_head(tmp_path: Path) -> None:
+    class _FailingPublisher:
+        def publish_dataset_revision(self, *_args: object, **_kwargs: object) -> uuid.UUID:
+            raise RuntimeError("injected-publication-failure")
+
+    series = MemoryFactorSeriesRepository()
+    service = FactorMaterializationService(
+        _FailingPublisher(),
+        factor_root=tmp_path / "factors",
+        series_repository=series,
+    )
+    with pytest.raises(RuntimeError, match="injected-publication-failure"):
+        service.materialize(
+            _inputs(),
+            FactorMaterializationRequest(definition_ids=("core.total_return.w5",)),
+        )
+
+    assert (
+        series.head_revision_id(
+            usage_profile="research_backtest",
+            activation_channel="research_fixture",
+            factor_definition_id="core.total_return.w5",
+        )
+        is None
+    )
 
 
 def test_internal_market_gap_resets_history_and_emits_declared_missing_reason(
@@ -272,8 +381,7 @@ def _inputs(*, gap: bool = False, pool: ResolvedAssetPool | None = None) -> Reso
         {
             "calendar_key": "XNYS",
             "session_date": sessions,
-            "close_at_utc": pd.to_datetime(sessions).tz_localize("UTC")
-            + pd.Timedelta(hours=21),
+            "close_at_utc": pd.to_datetime(sessions).tz_localize("UTC") + pd.Timedelta(hours=21),
         }
     )
     benchmark = valuation.loc[
