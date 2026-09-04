@@ -11,14 +11,14 @@ from sqlalchemy.engine import Connection
 
 from style_rotation.config.current_release import current_release_manifest
 from style_rotation.core.canonical import sha256_hexdigest
+from style_rotation.core.runtime_errors import RuntimeDataError
 from style_rotation.lineage.service import ArtifactService
 from style_rotation.runtime.database_failure import classify_database_failure
+from style_rotation.runtime.model_migration import require_current_model_registry_path
 from style_rotation.runtime.payload_runtime import LocalPayloadObjectStore
 from style_rotation.runtime.product_monitoring import OOSMonitoringService
 from style_rotation.runtime.product_runtime import ProductDecisionService
 from style_rotation.runtime.product_runtime_worker import ProductRuntimeWorker
-from style_rotation.runtime.runtime_contract import V022RuntimeDataError
-from style_rotation.runtime.suite_runtime_worker import MODEL_MIGRATION_REGISTRY
 
 _RUNTIME_VERSION = "v022-product-decision-runtime-6"
 
@@ -69,7 +69,7 @@ class ProductDecisionWorker:
             engine,
             object_store=object_store,
             object_root=object_root,
-            model_registry_path=MODEL_MIGRATION_REGISTRY,
+            model_registry_path=require_current_model_registry_path(),
         )
         self._decisions = ProductDecisionService(engine)
         self._monitoring = OOSMonitoringService(engine)
@@ -135,7 +135,7 @@ class ProductDecisionWorker:
                 None,
                 None,
             )
-        except V022RuntimeDataError as error:
+        except RuntimeDataError as error:
             publication = self._decisions.publish(
                 product_enrollment_id=due.product_enrollment_id,
                 decision_session_id=due.decision_session_id,

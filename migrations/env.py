@@ -5,13 +5,8 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import engine_from_config, pool
 
-from style_rotation.catalog import models as catalog_models  # noqa: F401
 from style_rotation.config.settings import get_settings
-from style_rotation.data import models as data_models  # noqa: F401
-from style_rotation.lineage import models as lineage_models  # noqa: F401
-from style_rotation.model import models as model_models  # noqa: F401
-from style_rotation.ops import models as ops_models  # noqa: F401
-from style_rotation.persistence.base import Base
+from style_rotation.persistence.v024_schema import V024_METADATA
 
 config = context.config
 if config.config_file_name is not None:
@@ -19,7 +14,7 @@ if config.config_file_name is not None:
 
 database_url = config.attributes.get("database_url_override", get_settings().database_url)
 config.set_main_option("sqlalchemy.url", str(database_url).replace("%", "%%"))
-target_metadata = Base.metadata
+target_metadata = V024_METADATA
 
 
 def run_migrations_offline() -> None:

@@ -5,7 +5,7 @@ services:
     image: postgres:16-alpine
     shm_size: "1gb"
     environment:
-      POSTGRES_DB: style_rotation_green
+      POSTGRES_DB: style_rotation_v024_green
       POSTGRES_USER: style_rotation
       POSTGRES_PASSWORD: style_rotation
     ports:
@@ -13,7 +13,7 @@ services:
       # projects that may run at the same time on 55433/55434.
       - "55435:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U style_rotation -d style_rotation_green"]
+      test: ["CMD-SHELL", "pg_isready -U style_rotation -d style_rotation_v024_green"]
       interval: 2s
       timeout: 3s
       retries: 30

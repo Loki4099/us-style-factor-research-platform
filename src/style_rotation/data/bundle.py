@@ -33,7 +33,7 @@ class _BoundConnection:
 
 def publish_reserve_model(
     engine: Engine,
-    catalog_path: Path = Path("v0.2/catalogs/reserve_model.v0.2.0.json"),
+    catalog_path: Path,
 ) -> tuple[PublicationResult, PublicationResult]:
     catalog = ReserveModelCatalog.model_validate_json(catalog_path.read_text(encoding="utf-8"))
     definition_payload = {

@@ -1,9 +1,6 @@
 param(
-    [double]$PollSeconds = 1.0,
     [int]$HealthTimeoutSeconds = 180,
-    [switch]$SkipFrontendBuild,
-    [switch]$DisableProductWorker,
-    [switch]$SkipDockerPreflight
+    [switch]$SkipFrontendBuild
 )
 
 $ErrorActionPreference = "Stop"
@@ -17,20 +14,7 @@ $runtimeDirectory = if ($env:LOCALAPPDATA) {
 $stateFile = Join-Path $runtimeDirectory "services.json"
 $powershell = (Get-Command powershell.exe -ErrorAction Stop).Source
 
-if ($PollSeconds -le 0) { throw "PollSeconds must be positive" }
 if ($HealthTimeoutSeconds -lt 10) { throw "HealthTimeoutSeconds must be at least 10" }
-
-if (-not $SkipDockerPreflight) {
-    $dockerReadyTimeoutSeconds = [Math]::Min(180, $HealthTimeoutSeconds)
-    & (Join-Path $PSScriptRoot "start-docker-desktop-safe.ps1") `
-        -ReadyTimeoutSeconds $dockerReadyTimeoutSeconds
-    if ($LASTEXITCODE -ne 0) { throw "Docker Desktop preflight failed" }
-}
-
-# The rendered Compose files and already-created containers can drift. Verify
-# both before migrations or workers are allowed to touch the current database.
-& (Join-Path $PSScriptRoot "assert-postgres-container-contract.ps1")
-if ($LASTEXITCODE -ne 0) { throw "PostgreSQL container contract preflight failed" }
 
 $pythonCandidates = @(
     @(
@@ -41,7 +25,27 @@ $pythonCandidates = @(
 )
 if ($pythonCandidates.Count -eq 0) { throw "No current Python runtime was found" }
 $python = $pythonCandidates[0]
-$runtimeAttestationJson = (& $python -c "import json, pathlib, style_rotation; from style_rotation.runtime.runtime_contract import INTERMEDIATE_NUMERIC_ENCODING_VERSION as e; from style_rotation.runtime.suite_runtime_commands import SUITE_RUNTIME_EXECUTOR_VERSION as s; from style_rotation.runtime.suite_runtime_planner import PROCESSING_RUNTIME_EXECUTOR_VERSION as p, RUNTIME_CATALOG_VERSION as c; print(json.dumps({'suite_runtime':s,'processing_runtime':p,'catalog_version':c,'encoding_version':e,'module_root':str(pathlib.Path(style_rotation.__file__).resolve())},sort_keys=True,separators=(',',':'))) ").Trim()
+$contractReleaseAttestationJson = (& $python (
+    Join-Path $PSScriptRoot "validate_current_contract_release.py"
+)).Trim()
+if ($LASTEXITCODE -ne 0 -or -not $contractReleaseAttestationJson) {
+    throw "Current v0.24 contract release validation failed"
+}
+try {
+    $contractReleaseAttestation = $contractReleaseAttestationJson | ConvertFrom-Json
+} catch {
+    throw "Current v0.24 contract release validation returned invalid JSON"
+}
+if (
+    $contractReleaseAttestation.status -ne "validated" -or
+    $contractReleaseAttestation.release_key -ne "MigratoryBird-v0.24" -or
+    $contractReleaseAttestation.contract_version -ne "0.24.0" -or
+    $contractReleaseAttestation.database_transition -ne "v024_database_baseline_active"
+) {
+    throw "Current v0.24 contract release validation returned a different release"
+}
+
+$runtimeAttestationJson = (& $python -c "import json, pathlib, style_rotation; from style_rotation.config.current_release import current_release_manifest; current=current_release_manifest(); print(json.dumps({'contract_version':current.system_version,'database_transition':current.database_transition,'module_root':str(pathlib.Path(style_rotation.__file__).resolve())},sort_keys=True,separators=(',',':'))) ").Trim()
 if ($LASTEXITCODE -ne 0 -or -not $runtimeAttestationJson) {
     throw "Unable to resolve the current runtime attestation"
 }
@@ -69,10 +73,9 @@ try {
 }
 $runtimeAttestation | Add-Member -NotePropertyName source_fingerprint `
     -NotePropertyValue $sourceFingerprint
+$runtimeAttestation | Add-Member -NotePropertyName contract_release_sha256 `
+    -NotePropertyValue $contractReleaseAttestation.contract_release_sha256
 $runtimeAttestationJson = $runtimeAttestation | ConvertTo-Json -Compress
-$expectedSuiteWorkerKey = "current-suite-worker-local"
-$expectedProductWorkerKey = "current-product-worker-local"
-
 if (-not $SkipFrontendBuild) {
     $pnpmCandidates = @(
         @(
@@ -85,10 +88,6 @@ if (-not $SkipFrontendBuild) {
     if ($LASTEXITCODE -ne 0) { throw "Frontend build failed" }
 }
 
-& $python -m alembic upgrade head
-if ($LASTEXITCODE -ne 0) { throw "Database migration failed" }
-& $python (Join-Path $PSScriptRoot "publish_current_runtime_catalog.py")
-if ($LASTEXITCODE -ne 0) { throw "Current runtime catalog publication failed" }
 New-Item -ItemType Directory -Path $runtimeDirectory -Force | Out-Null
 
 function Test-RecordedProcess {
@@ -185,15 +184,17 @@ if ($records.ContainsKey("gc-worker")) {
     $records.Remove("gc-worker")
 }
 
+$serviceNameByWorker = @{
+    api = "api"
+}
 $requiredServices = @(
-    "api",
-    "suite-worker",
-    "asset-export-worker",
-    "processing-diagnostic-worker",
-    "daily-refresh-worker"
+    $contractReleaseAttestation.workers | ForEach-Object {
+        if (-not $serviceNameByWorker.ContainsKey([string]$_)) {
+            throw "Current Release declares an unknown worker: $_"
+        }
+        $serviceNameByWorker[[string]$_]
+    }
 )
-if (-not $DisableProductWorker) { $requiredServices += "product-worker" }
-
 # Fail immediately when another application owns the API port.  Without this
 # check the generic readiness loop waits for its full timeout while polling the
 # unrelated service, which hides the actionable PID/process identity.
@@ -217,17 +218,13 @@ if (-not $records.ContainsKey("api")) {
     }
 }
 
-if ($DisableProductWorker -and $records.ContainsKey("product-worker")) {
-    $productRecord = $records["product-worker"]
-    if (Test-RecordedProcess $productRecord) {
-        Stop-Process -Id ([int]$productRecord.pid) -Force
+foreach ($recordName in @($records.Keys)) {
+    if ($requiredServices -contains $recordName) { continue }
+    $obsoleteRecord = $records[$recordName]
+    if (Test-RecordedProcess $obsoleteRecord) {
+        Stop-Process -Id ([int]$obsoleteRecord.pid) -Force
     }
-    $records.Remove("product-worker")
-}
-
-if ($DisableProductWorker) {
-    & $python -c "from style_rotation.runtime.suite_worker_readiness import LocalSuiteWorkerHeartbeat, default_product_heartbeat_path; LocalSuiteWorkerHeartbeat(default_product_heartbeat_path()).write(worker_key='current-product-worker-local', state='disabled')"
-    if ($LASTEXITCODE -ne 0) { throw "Unable to publish disabled Product Worker readiness" }
+    $records.Remove($recordName)
 }
 
 foreach ($name in $requiredServices) {
@@ -235,7 +232,7 @@ foreach ($name in $requiredServices) {
         $arguments = @(
             "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
             "-WindowStyle", "Hidden", "-File", ('"{0}"' -f $runner),
-            "-Service", $name, "-PollSeconds", [string]$PollSeconds
+            "-Service", $name
         )
         $process = Start-Process -FilePath $powershell -ArgumentList $arguments `
             -WorkingDirectory $workspace -WindowStyle Hidden -PassThru
@@ -254,12 +251,6 @@ $deadline = (Get-Date).AddSeconds($HealthTimeoutSeconds)
 do {
     try {
         $health = Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/v2/health" -TimeoutSec 5
-        $readiness = Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/v2/workspace/graph-suite-runtime/readiness" -TimeoutSec 5
-        $productReadiness = if ($DisableProductWorker) {
-            $null
-        } else {
-            Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/v2/current/products/runtime/readiness" -TimeoutSec 5
-        }
         $runtimeStatus = Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/v2/runtime-status" -TimeoutSec 5
         if (-not (Test-RecordedProcess $records["api"])) {
             Set-ApiRecordFromListener | Out-Null
@@ -271,14 +262,9 @@ do {
         ).Count -eq $requiredServices.Count
         if (
             $health.quality.state -eq "ok" -and
-            $readiness.ready -eq $true -and
-            $readiness.worker_key -eq $expectedSuiteWorkerKey -and
-            ($DisableProductWorker -or (
-                $productReadiness.ready -eq $true -and
-                $productReadiness.worker_key -eq $expectedProductWorkerKey
-            )) -and
             $runtimeStatus.mode -eq "active" -and
             $runtimeStatus.research_editing_allowed -eq $true -and
+            $runtimeStatus.product_operations_allowed -eq $false -and
             $servicesAlive
         ) { break }
     } catch { }
@@ -299,8 +285,9 @@ if ((Get-Date) -ge $deadline) {
     } elseif (Test-Path -LiteralPath $stateFile) {
         Remove-Item -LiteralPath $stateFile
     }
-    throw "A required current v0.23 API or worker service did not become ready"
+    throw "The required current v0.24 API service did not become ready"
 }
 Save-ServiceState
-Write-Output "Current v0.23 local services are ready at http://127.0.0.1:8000"
+Write-Output "Current v0.24 local services are ready at http://127.0.0.1:8000"
+Write-Output "Contract release attestation: $contractReleaseAttestationJson"
 Write-Output "Runtime attestation: $runtimeAttestationJson"

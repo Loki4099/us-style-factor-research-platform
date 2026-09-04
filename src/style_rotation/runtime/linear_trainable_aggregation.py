@@ -184,6 +184,13 @@ class OrdinaryLeastSquaresAdapter:
     ) -> tuple[Decimal, ...]:
         return _predict_linear_dense(self, model, features)
 
+    def predict_array(
+        self,
+        model: FittedRegressionModel,
+        features: npt.NDArray[np.float64],
+    ) -> npt.NDArray[np.float64]:
+        return _predict_linear_array(self, model, features)
+
 
 class RidgeRegressionAdapter:
     adapter_key = "ridge_cross_sectional_regression"
@@ -261,6 +268,13 @@ class RidgeRegressionAdapter:
         features: npt.NDArray[np.float64],
     ) -> tuple[Decimal, ...]:
         return _predict_linear_dense(self, model, features)
+
+    def predict_array(
+        self,
+        model: FittedRegressionModel,
+        features: npt.NDArray[np.float64],
+    ) -> npt.NDArray[np.float64]:
+        return _predict_linear_array(self, model, features)
 
 
 class StandardizedOrdinaryLeastSquaresAdapter:
@@ -341,6 +355,13 @@ class StandardizedOrdinaryLeastSquaresAdapter:
         features: npt.NDArray[np.float64],
     ) -> tuple[Decimal, ...]:
         return _predict_standardized_linear_dense(self, model, features)
+
+    def predict_array(
+        self,
+        model: FittedRegressionModel,
+        features: npt.NDArray[np.float64],
+    ) -> npt.NDArray[np.float64]:
+        return _predict_standardized_linear_array(self, model, features)
 
 
 class StandardizedRidgeRegressionAdapter:
@@ -430,6 +451,13 @@ class StandardizedRidgeRegressionAdapter:
         features: npt.NDArray[np.float64],
     ) -> tuple[Decimal, ...]:
         return _predict_standardized_linear_dense(self, model, features)
+
+    def predict_array(
+        self,
+        model: FittedRegressionModel,
+        features: npt.NDArray[np.float64],
+    ) -> npt.NDArray[np.float64]:
+        return _predict_standardized_linear_array(self, model, features)
 
 
 def run_strict_oof_predictions(
@@ -997,6 +1025,18 @@ def _predict_linear_dense(
     model: FittedRegressionModel,
     features: npt.NDArray[np.float64],
 ) -> tuple[Decimal, ...]:
+    raw = _predict_linear_array(adapter, model, features)
+    return tuple(
+        Decimal.from_float(float(value)).quantize(VALUE_QUANTUM, rounding=ROUND_HALF_EVEN)
+        for value in raw
+    )
+
+
+def _predict_linear_array(
+    adapter: RegressionModelAdapter,
+    model: FittedRegressionModel,
+    features: npt.NDArray[np.float64],
+) -> npt.NDArray[np.float64]:
     if model.adapter_key != adapter.adapter_key or model.adapter_version != adapter.adapter_version:
         raise TrainableAggregationError("Fitted model adapter identity mismatch")
     ordered_keys = model.model_document.get("ordered_feature_keys")
@@ -1020,10 +1060,7 @@ def _predict_linear_dense(
     raw = float.fromhex(intercept_document) + dense @ coefficients
     if not np.isfinite(raw).all():
         raise TrainableAggregationError("Regression prediction is non-finite")
-    return tuple(
-        Decimal.from_float(float(value)).quantize(VALUE_QUANTUM, rounding=ROUND_HALF_EVEN)
-        for value in raw
-    )
+    return np.asarray(raw, dtype=np.float64)
 
 
 def _predict_standardized_linear_dense(
@@ -1031,6 +1068,18 @@ def _predict_standardized_linear_dense(
     model: FittedRegressionModel,
     features: npt.NDArray[np.float64],
 ) -> tuple[Decimal, ...]:
+    raw = _predict_standardized_linear_array(adapter, model, features)
+    return tuple(
+        Decimal.from_float(float(value)).quantize(VALUE_QUANTUM, rounding=ROUND_HALF_EVEN)
+        for value in raw
+    )
+
+
+def _predict_standardized_linear_array(
+    adapter: RegressionModelAdapter,
+    model: FittedRegressionModel,
+    features: npt.NDArray[np.float64],
+) -> npt.NDArray[np.float64]:
     document = model.model_document
     mean_document = document.get("scaler_mean")
     scale_document = document.get("scaler_scale")
@@ -1068,7 +1117,7 @@ def _predict_standardized_linear_dense(
     ):
         raise TrainableAggregationError("Fitted standardized model scaler is malformed")
     transformed = np.where(constants, 0.0, (dense - means) / scales)
-    return _predict_linear_dense(adapter, model, transformed)
+    return _predict_linear_array(adapter, model, transformed)
 
 
 def _rows_for_dates(

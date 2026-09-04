@@ -1,0 +1,772 @@
+from __future__ import annotations
+
+import uuid
+from dataclasses import dataclass, replace
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
+from typing import cast
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from style_rotation.core.canonical import sha256_hexdigest
+from style_rotation.data.asset_pool import (
+    AssetPoolDatasetBinding,
+    AssetPoolEligibility,
+    ResolvedAssetPool,
+)
+from style_rotation.experiment.backtest_runtime import (
+    BacktestRunRequest,
+    BacktestRuntime,
+    BacktestRuntimeError,
+)
+from style_rotation.experiment.evaluation_runtime import EvaluationRuntime
+from style_rotation.experiment.run_context import (
+    ResolvedRunInputs,
+    ResolvedRunWindow,
+    RunContextRequest,
+    RunContextService,
+)
+from style_rotation.experiment.runtime import (
+    ExperimentBranchRequest,
+    ExperimentCancelled,
+    ExperimentPlan,
+    ExperimentProgressEvent,
+    ExperimentRuntime,
+    ExperimentRuntimeError,
+    ExperimentTaskScheduler,
+)
+from style_rotation.experiment.schedule import DecisionScheduleService, ScheduleKey
+from style_rotation.experiment.session import ExperimentTaskControl
+from style_rotation.factor.materialization import (
+    FactorMaterializationRequest,
+    FactorMaterializationResult,
+)
+from style_rotation.model.runtime import (
+    ColumnarTrainingContext,
+    ModelExecutionStats,
+    ModelRunRequest,
+    ModelRuntimeResult,
+    PreparedModelRun,
+)
+from style_rotation.signal.materialization import SignalMaterializationResult
+from style_rotation.signal.views import CompiledSignalView
+from style_rotation.strategy.runtime import (
+    StrategyRunRequest,
+    StrategyRuntime,
+    StrategyRuntimeError,
+)
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+class _Boundary:
+    def __init__(self, pool: ResolvedAssetPool) -> None:
+        self.pool = pool
+
+    def resolve(self, **_: object) -> ResolvedAssetPool:
+        return self.pool
+
+
+def test_weekly_and_monthly_share_one_daily_model_result_and_complete_backtests() -> None:
+    inputs, model = _fixture()
+    schedules = DecisionScheduleService()
+    weekly = schedules.build(inputs, schedule_key="weekly")
+    monthly = schedules.build(inputs, schedule_key="monthly")
+
+    assert weekly.schedule_id != monthly.schedule_id
+    assert schedules.build(inputs, schedule_key="monthly").reused is True
+    assert len(weekly.decisions) > len(monthly.decisions) >= 2
+
+    strategy_runtime = StrategyRuntime()
+    weekly_target = strategy_runtime.build_targets(
+        inputs.context,
+        model,
+        weekly,
+        _strategy_request("weekly"),
+    )
+    monthly_target = strategy_runtime.build_targets(
+        inputs.context,
+        model,
+        monthly,
+        _strategy_request("monthly"),
+    )
+    assert weekly_target.source_score_dataset_id == monthly_target.source_score_dataset_id
+    assert weekly_target.source_training_context_id == monthly_target.source_training_context_id
+    assert monthly_target.schedule.frequency == "monthly"
+
+    backtests = BacktestRuntime()
+    weekly_result = backtests.run(
+        inputs,
+        weekly_target,
+        BacktestRunRequest(
+            weekly_target.request.experiment_run_id,
+            "standard_10bps_per_side",
+        ),
+    )
+    monthly_result = backtests.run(
+        inputs,
+        monthly_target,
+        BacktestRunRequest(
+            monthly_target.request.experiment_run_id,
+            "standard_10bps_per_side",
+        ),
+    )
+    assert weekly_result.stats.decision_count == len(weekly.decisions)
+    assert monthly_result.stats.decision_count == len(monthly.decisions)
+    assert np.isfinite(monthly_result.daily_path["net_nav"]).all()
+    assert (
+        monthly_result.daily_path["session_date"].iloc[-1]
+        == inputs.context.window.result_end_session
+    )
+    evaluation = EvaluationRuntime().evaluate(inputs, monthly_result)
+    assert evaluation.quality_status == "warning_risk_free_not_bound"
+    full_metrics = evaluation.metrics.loc[evaluation.metrics["window_key"].eq("full_history")]
+    assert set(full_metrics["metric_key"]) == {
+        "cagr",
+        "cagr_spread",
+        "sharpe_ratio",
+        "maximum_drawdown",
+    }
+    sharpe = full_metrics.loc[full_metrics["metric_key"].eq("sharpe_ratio")].iloc[0]
+    assert sharpe["reason_code"] == "risk_free_dataset_not_bound"
+
+
+def test_cost_sensitivity_reuses_gross_path_semantics() -> None:
+    inputs, model = _fixture()
+    schedule = DecisionScheduleService().build(inputs, schedule_key="monthly")
+    target = StrategyRuntime().build_targets(
+        inputs.context,
+        model,
+        schedule,
+        _strategy_request("monthly"),
+    )
+    runtime = BacktestRuntime()
+    standard = runtime.run(
+        inputs,
+        target,
+        BacktestRunRequest(target.request.experiment_run_id, "standard_10bps_per_side"),
+    )
+    stress = runtime.run(
+        inputs,
+        target,
+        BacktestRunRequest(target.request.experiment_run_id, "stress_20bps_per_side"),
+    )
+    assert np.allclose(standard.daily_path["gross_nav"], stress.daily_path["gross_nav"])
+    assert stress.daily_path["net_nav"].iloc[-1] < standard.daily_path["net_nav"].iloc[-1]
+    assert standard.stats.input_panel_reused is False
+    assert stress.stats.input_panel_reused is True
+    assert standard.stats.gross_path_reused is False
+    assert stress.stats.gross_path_reused is True
+
+
+def test_backtest_requires_bars_only_for_held_or_traded_securities() -> None:
+    inputs, model = _fixture()
+    schedule = DecisionScheduleService().build(inputs, schedule_key="monthly")
+    target = StrategyRuntime().build_targets(
+        inputs.context,
+        model,
+        schedule,
+        _strategy_request("monthly"),
+    )
+    execution_market = inputs.execution_market()
+    held = {
+        item.security_sid for decision in target.decisions for item in decision.positions
+    }
+    never_held = next(
+        str(value)
+        for value in inputs.context.eligible_security_sids
+        if value not in held
+    )
+    first_session = target.decisions[0].execution_session
+    execution_market = execution_market.loc[
+        ~(
+            execution_market["security_sid"].astype(str).eq(never_held)
+            & pd.to_datetime(execution_market["session_date"]).dt.date.eq(first_session)
+        )
+    ]
+    sparse_inputs = ResolvedRunInputs(
+        context=inputs.context,
+        frames={
+            "benchmark_market": inputs.frame("benchmark_market"),
+            "calendar": inputs.frame("calendar"),
+            "valuation_market": inputs.frame("valuation_market"),
+        },
+        execution_market=execution_market,
+    )
+    result = BacktestRuntime().run(
+        sparse_inputs,
+        target,
+        BacktestRunRequest(target.request.experiment_run_id, "standard_10bps_per_side"),
+    )
+    assert not result.daily_path.empty
+
+
+def test_backtest_fails_closed_when_a_held_security_loses_valuation() -> None:
+    inputs, model = _fixture()
+    schedule = DecisionScheduleService().build(inputs, schedule_key="monthly")
+    target = StrategyRuntime().build_targets(
+        inputs.context,
+        model,
+        schedule,
+        _strategy_request("monthly"),
+    )
+    held = str(target.decisions[0].positions[0].security_sid)
+    missing_session = schedule.decisions[0].execution_session
+    execution_market = inputs.execution_market()
+    execution_market = execution_market.loc[
+        ~(
+            execution_market["security_sid"].astype(str).eq(held)
+            & pd.to_datetime(execution_market["session_date"]).dt.date.eq(missing_session)
+        )
+    ]
+    broken = ResolvedRunInputs(
+        context=inputs.context,
+        frames={
+            "benchmark_market": inputs.frame("benchmark_market"),
+            "calendar": inputs.frame("calendar"),
+            "valuation_market": inputs.frame("valuation_market"),
+        },
+        execution_market=execution_market,
+    )
+    with pytest.raises(
+        BacktestRuntimeError,
+        match="backtest_held_or_traded_security_is_unpriced",
+    ):
+        BacktestRuntime().run(
+            broken,
+            target,
+            BacktestRunRequest(target.request.experiment_run_id, "standard_10bps_per_side"),
+        )
+
+
+def test_removed_member_is_not_selectable_but_can_be_valued_and_sold() -> None:
+    inputs, model = _fixture()
+    removed = next(
+        item for item in inputs.context.security_eligibility if item.effective_to is not None
+    )
+    assert not inputs.frame("valuation_market").loc[
+        lambda frame: frame["security_sid"].astype(str).eq(str(removed.security_sid))
+        & pd.to_datetime(frame["session_date"]).dt.date.ge(removed.effective_to)
+    ].shape[0]
+    assert inputs.execution_market().loc[
+        lambda frame: frame["security_sid"].astype(str).eq(str(removed.security_sid))
+        & pd.to_datetime(frame["session_date"]).dt.date.ge(removed.effective_to)
+    ].shape[0]
+
+    schedule = DecisionScheduleService().build(inputs, schedule_key="monthly")
+    target = StrategyRuntime().build_targets(
+        inputs.context,
+        model,
+        schedule,
+        _strategy_request("monthly"),
+    )
+    result = BacktestRuntime().run(
+        inputs,
+        target,
+        BacktestRunRequest(target.request.experiment_run_id, "standard_10bps_per_side"),
+    )
+    exits = result.trades.loc[
+        result.trades["security_sid"].eq(str(removed.security_sid))
+        & result.trades["side"].eq("sell")
+    ]
+    assert not exits.empty
+    assert exits["execution_session"].min() >= removed.effective_to
+
+
+def test_strategy_accepts_the_only_v024_defense_and_has_no_stop_axes() -> None:
+    fields = set(StrategyRunRequest.__dataclass_fields__)
+    assert not {"stop_loss", "take_profit", "trailing_stop"} & fields
+    enabled = StrategyRunRequest(
+        experiment_run_id=uuid.uuid4(),
+        strategy_member_id="strategy",
+        model_member_id="model",
+        variant_key="cross_section_rank_top_k_etf",
+        preset_key="k1",
+        research_mode="formal",
+        defense_variant_key="rsp_spy63_relative_strength_defense",
+    )
+    assert enabled.defense_variant_key == "rsp_spy63_relative_strength_defense"
+    with pytest.raises(StrategyRuntimeError, match="defense"):
+        StrategyRunRequest(
+            experiment_run_id=uuid.uuid4(),
+            strategy_member_id="strategy",
+            model_member_id="model",
+            variant_key="cross_section_rank_top_k_etf",
+            preset_key="k1",
+            research_mode="formal",
+            defense_variant_key="p00",  # type: ignore[arg-type]
+        )
+
+
+def test_unified_runtime_runs_shared_upstream_once_before_schedule_branches(
+    tmp_path: Path,
+) -> None:
+    runtime, plan, factors, signals, models = _pipeline_fixture(tmp_path)
+    events: list[ExperimentProgressEvent] = []
+    result = runtime.run(plan, on_progress=events.append)
+
+    assert factors.call_count == 1
+    assert signals.call_count == 1
+    assert models.call_count == 1
+    assert len(result.models) == 1
+    assert {item.schedule_key for item in result.schedules} == {"weekly", "monthly"}
+    assert {item.backtest.strategy.schedule.schedule_key for item in result.cells} == {
+        "weekly",
+        "monthly",
+    }
+    assert sum(item.strategy.reused for item in result.cells) == 2
+    assert sum(item.backtest.stats.gross_path_reused for item in result.cells) == 2
+    completed = [item.stage_key for item in events if item.status == "completed"]
+    assert completed[-2:] == ["evaluate_results", "evaluate_results"]
+    assert not [item for item in events if item.status == "failed"]
+    assert set(ExperimentProgressEvent.__dataclass_fields__) == {
+        "experiment_run_id",
+        "stage_key",
+        "completed_units",
+        "total_units",
+        "status",
+        "updated_at",
+    }
+
+
+def test_scheduler_retains_backend_state_until_session_release(tmp_path: Path) -> None:
+    runtime, plan, *_ = _pipeline_fixture(tmp_path)
+    scheduler = ExperimentTaskScheduler(runtime)
+    try:
+        submitted = scheduler.submit(plan)
+        assert submitted.status in {"queued", "running"}
+        completed = scheduler.wait(plan.task_id, timeout=10.0)
+        revisited = scheduler.get(plan.task_id)
+        assert completed.status == revisited.status == "completed"
+        assert revisited.result is not None
+        assert revisited.events
+        assert scheduler.submit(plan).status == "completed"
+        scheduler.release(plan.task_id)
+        with pytest.raises(LookupError):
+            scheduler.get(plan.task_id)
+    finally:
+        scheduler.close()
+
+
+def test_scheduler_rejects_competing_execution_lanes(tmp_path: Path) -> None:
+    runtime, *_ = _pipeline_fixture(tmp_path)
+    with pytest.raises(ValueError, match="serial execution lane"):
+        ExperimentTaskScheduler(runtime, maximum_concurrent_tasks=2)
+
+
+def test_task_control_owns_compiled_plan_and_idempotent_task_by_actor(
+    tmp_path: Path,
+) -> None:
+    runtime, plan, *_ = _pipeline_fixture(tmp_path)
+    scheduler = ExperimentTaskScheduler(runtime)
+    control = ExperimentTaskControl(scheduler)
+    idempotency_key = uuid.uuid4()
+    try:
+        compiled = control.register(plan, actor_key="local")
+        submitted = control.submit(
+            compiled.compiled_experiment_id,
+            actor_key="local",
+            idempotency_key=idempotency_key,
+        )
+        replayed = control.submit(
+            compiled.compiled_experiment_id,
+            actor_key="local",
+            idempotency_key=idempotency_key,
+        )
+        assert replayed.task_id == submitted.task_id
+        other = control.register(
+            replace(
+                plan,
+                factor_request=FactorMaterializationRequest(
+                    definition_ids=("core.total_return.w20",)
+                ),
+            ),
+            actor_key="local",
+        )
+        with pytest.raises(
+            ExperimentRuntimeError,
+            match="experiment_submission_idempotency_key_was_reused",
+        ):
+            control.submit(
+                other.compiled_experiment_id,
+                actor_key="local",
+                idempotency_key=idempotency_key,
+            )
+        completed = scheduler.wait(submitted.task_id, timeout=10.0)
+        assert control.get(submitted.task_id, actor_key="local").status == "completed"
+        assert completed.revision > 0
+        with pytest.raises(LookupError):
+            control.get(submitted.task_id, actor_key="another-actor")
+        control.release(submitted.task_id, actor_key="local")
+        with pytest.raises(LookupError):
+            control.get(submitted.task_id, actor_key="local")
+        with pytest.raises(LookupError):
+            control.submit(
+                compiled.compiled_experiment_id,
+                actor_key="local",
+                idempotency_key=uuid.uuid4(),
+            )
+    finally:
+        control.close()
+
+
+def test_runtime_cancels_only_at_a_stage_boundary(tmp_path: Path) -> None:
+    runtime, plan, *_ = _pipeline_fixture(tmp_path)
+    events: list[ExperimentProgressEvent] = []
+    with pytest.raises(ExperimentCancelled):
+        runtime.run(
+            plan,
+            on_progress=events.append,
+            cancellation_requested=lambda: True,
+        )
+    assert events
+    assert {item.stage_key for item in events} == {"resolve_inputs"}
+    assert {item.status for item in events} == {"cancelled"}
+
+
+def test_experiment_plan_requires_primary_and_stress_costs(tmp_path: Path) -> None:
+    _, plan, *_ = _pipeline_fixture(tmp_path)
+    primary_only = tuple(
+        branch
+        for branch in plan.branches
+        if branch.cost_profile_key == "standard_10bps_per_side"
+    )
+    with pytest.raises(ExperimentRuntimeError, match="cost_sensitivity"):
+        replace(plan, branches=primary_only)
+
+
+def _strategy_request(schedule: str) -> StrategyRunRequest:
+    return StrategyRunRequest(
+        experiment_run_id=uuid.uuid5(uuid.NAMESPACE_URL, f"experiment:{schedule}"),
+        strategy_member_id=f"strategy:{schedule}",
+        model_member_id="shared-model",
+        variant_key="cross_section_rank_top_k_etf",
+        preset_key="k1",
+        research_mode="formal",
+    )
+
+
+def _fixture() -> tuple[ResolvedRunInputs, ModelRuntimeResult]:
+    sessions = pd.bdate_range("2024-01-02", periods=70)
+    pool = _pool(sessions[0].date(), sessions[-1].date())
+    window = ResolvedRunWindow(
+        requested_start=sessions[3].date(),
+        requested_end=sessions[-1].date(),
+        input_history_start=sessions[0].date(),
+        first_factor_ready_session=sessions[1].date(),
+        first_model_prediction_session=sessions[2].date(),
+        first_decision_session=sessions[3].date(),
+        first_execution_session=sessions[4].date(),
+        last_valid_decision_session=sessions[-2].date(),
+        last_valid_execution_session=sessions[-1].date(),
+        result_end_session=sessions[-1].date(),
+    )
+    initial = RunContextService(
+        _Boundary(pool),
+        project_root=ROOT,
+        data_root=ROOT / "data",
+    ).resolve(
+        RunContextRequest(
+            profile="research_backtest",
+            activation_channel=pool.activation_channel,
+            window=window,
+            factor_dataset_ids=(),
+        )
+    )
+    context = initial.bind_factor_dataset_ids((uuid.uuid5(uuid.NAMESPACE_URL, "factor"),))
+    calendar = pd.DataFrame(
+        {
+            "calendar_key": "XNYS",
+            "session_date": sessions,
+            "open_at_utc": pd.to_datetime(sessions).tz_localize("UTC")
+            + pd.Timedelta(hours=14, minutes=30),
+            "close_at_utc": pd.to_datetime(sessions).tz_localize("UTC")
+            + pd.Timedelta(hours=21),
+        }
+    )
+    ordinal = np.arange(len(sessions), dtype=np.float64)
+    market_parts: list[pd.DataFrame] = []
+    score_rows: list[dict[str, object]] = []
+    score_dataset_id = uuid.uuid5(uuid.NAMESPACE_URL, "shared-score")
+    eligibility = {item.security_sid: item for item in context.security_eligibility}
+    for offset, security_sid in enumerate(context.eligible_security_sids):
+        item = eligibility[security_sid]
+        active = sessions >= pd.Timestamp(item.effective_from or sessions[0].date())
+        active_sessions = sessions[active]
+        close = 80.0 + offset * 3.0 + ordinal[active] * (0.03 + 0.002 * offset)
+        market_parts.append(
+            pd.DataFrame(
+                {
+                    "security_sid": str(security_sid),
+                    "session_date": active_sessions,
+                    "open_adj": close * 0.998,
+                    "close_adj": close,
+                }
+            )
+        )
+        for session in active_sessions[active_sessions >= sessions[2]]:
+            score_rows.append(
+                {
+                    "score_dataset_id": str(score_dataset_id),
+                    "model_member_id": "shared-model",
+                    "security_sid": str(security_sid),
+                    "session_date": session,
+                    "score": float(offset) + float(session.dayofyear) / 10000.0,
+                    "missing_reason": None,
+                    "known_at": session.tz_localize("UTC") + pd.Timedelta(hours=21),
+                }
+            )
+    market = pd.concat(market_parts, ignore_index=True)
+    selection_parts: list[pd.DataFrame] = []
+    for item in context.security_eligibility:
+        sessions_for_row = pd.to_datetime(market["session_date"]).dt.date
+        mask = market["security_sid"].astype(str).eq(str(item.security_sid))
+        if item.effective_from is not None:
+            mask &= sessions_for_row >= item.effective_from
+        if item.effective_to is not None:
+            mask &= sessions_for_row < item.effective_to
+        selection_parts.append(market.loc[mask])
+    selection_market = pd.concat(selection_parts, ignore_index=True)
+    inputs = ResolvedRunInputs(
+        context=context,
+        frames={
+            "benchmark_market": market,
+            "calendar": calendar,
+            "valuation_market": selection_market,
+        },
+        execution_market=market,
+    )
+    model_request = ModelRunRequest(
+        model_member_id="shared-model",
+        family_key="identity",
+        ordered_signal_definition_ids=("signal",),
+    )
+    training_context = ColumnarTrainingContext(
+        training_context_id=uuid.uuid5(uuid.NAMESPACE_URL, "training-context"),
+        training_context_fingerprint=sha256_hexdigest({"training": "context"}),
+        model_member_id="shared-model",
+        family_key="identity",
+        feature_schema_id=sha256_hexdigest({"feature": "schema"}),
+        population_policy_id=sha256_hexdigest({"population": "fixture"}),
+        source_signal_dataset_id=uuid.uuid5(uuid.NAMESPACE_URL, "signal-dataset"),
+        ordered_signal_definition_ids=("signal",),
+        sessions=tuple(item.date() for item in sessions),
+        row_sessions=np.array([], dtype="datetime64[D]"),
+        row_session_ordinals=np.array([], dtype=np.int32),
+        row_security_sids=np.array([], dtype=object),
+        features=np.empty((0, 1), dtype=np.float64),
+        feature_known_at=np.array([], dtype="datetime64[ns]"),
+        feature_missing_reasons=np.array([], dtype=object),
+        target_values=None,
+        target_exit_ordinals=None,
+    )
+    model = ModelRuntimeResult(
+        score_dataset_id=score_dataset_id,
+        score_fingerprint=sha256_hexdigest({"score": "fixture"}),
+        signal_materialization_id=sha256_hexdigest({"signal": "materialization"}),
+        request=model_request,
+        training_context=training_context,
+        scores=pd.DataFrame(score_rows),
+        fitted_states=(),
+        folds=(),
+        stats=ModelExecutionStats(0.0, 0.0, 0.0, 0, 1, 0, 0, len(score_rows), False),
+    )
+    return inputs, model
+
+
+def _pool(start: date, end: date) -> ResolvedAssetPool:
+    sids = tuple(uuid.uuid5(uuid.NAMESPACE_URL, f"strategy-etf:{index}") for index in range(4))
+    bindings = tuple(
+        AssetPoolDatasetBinding(
+            dataset_role=role,
+            data_category=(
+                "trading_calendar_session" if role == "calendar" else "daily_ohlcv_market_bar"
+            ),
+            dataset_key="calendar_session" if role == "calendar" else "market_daily_bar",
+            dataset_revision_id=uuid.uuid5(uuid.NAMESPACE_URL, f"strategy-dataset:{role}"),
+            revision_fingerprint=sha256_hexdigest({"role": role}),
+            quality_assessment_id=uuid.uuid5(uuid.NAMESPACE_URL, f"strategy-quality:{role}"),
+            coverage_start=start,
+            coverage_end=end,
+        )
+        for role in ("benchmark_market", "calendar", "valuation_market")
+    )
+    eligibility = tuple(
+        AssetPoolEligibility(
+            security_sid=sid,
+            listing_sid=uuid.uuid5(uuid.NAMESPACE_URL, f"listing:{sid}"),
+            security_key="v024:spy" if index == 0 else f"v024:etf-{index}",
+            name=f"ETF {index}",
+            asset_class="equity",
+            instrument_type="etf",
+            venue_mic="XNYS",
+            currency="USD",
+            calendar_key="XNYS",
+            effective_from=(start if index < 3 else pd.bdate_range(start, periods=21)[-1].date()),
+            effective_to=(start + timedelta(days=65) if index == 3 else None),
+            observed_at=None,
+            eligible=True,
+            reason_codes=(),
+        )
+        for index, sid in enumerate(sids)
+    )
+    return ResolvedAssetPool(
+        asset_pool_revision_id=uuid.uuid5(uuid.NAMESPACE_URL, "strategy-pool"),
+        profile="research_backtest",
+        activation_channel="strategy_fixture",
+        head_generation=1,
+        universe_definition_id=uuid.uuid5(uuid.NAMESPACE_URL, "strategy-universe"),
+        universe_key="strategy_fixture",
+        membership_mode="fixed",
+        membership_revision_id=uuid.uuid5(uuid.NAMESPACE_URL, "strategy-membership"),
+        data_binding_set_id=uuid.uuid5(uuid.NAMESPACE_URL, "strategy-bindings"),
+        quality_gate_id=uuid.uuid5(uuid.NAMESPACE_URL, "strategy-gate"),
+        knowledge_cutoff_at=datetime(2026, 9, 4, tzinfo=UTC),
+        coverage_start=start,
+        coverage_end=end,
+        release_fingerprint=sha256_hexdigest({"pool": "strategy"}),
+        bindings=bindings,
+        eligibility=eligibility,
+    )
+
+
+def _branch(schedule: str, cost: str) -> ExperimentBranchRequest:
+    return ExperimentBranchRequest(
+        experiment_run_id=uuid.uuid5(uuid.NAMESPACE_URL, f"pipeline:{schedule}:{cost}"),
+        model_member_id="shared-model",
+        strategy_member_id=f"pipeline-strategy:{schedule}",
+        schedule_key=cast(ScheduleKey, schedule),
+        strategy_variant_key="cross_section_rank_top_k_etf",
+        strategy_preset_key="k1",
+        research_mode="formal",
+        cost_profile_key=cost,
+    )
+
+
+def _pipeline_fixture(
+    tmp_path: Path,
+) -> tuple[ExperimentRuntime, ExperimentPlan, _FactorStage, _SignalStage, _ModelStage]:
+    inputs, model = _fixture()
+    factors = _FactorStage(inputs)
+    signals = _SignalStage(inputs, tmp_path)
+    models = _ModelStage(model)
+    runtime = ExperimentRuntime(
+        run_contexts=cast(RunContextService, _RunContexts(inputs)),
+        factors=cast(object, factors),  # type: ignore[arg-type]
+        signals=cast(object, signals),  # type: ignore[arg-type]
+        models=cast(object, models),  # type: ignore[arg-type]
+    )
+    plan = ExperimentPlan(
+        task_id=uuid.uuid5(uuid.NAMESPACE_URL, "shared-experiment-task"),
+        run_context_request=RunContextRequest(
+            profile="research_backtest",
+            activation_channel="strategy_fixture",
+            window=inputs.context.window,
+            factor_dataset_ids=inputs.context.factor_dataset_ids,
+            asset_pool_revision_id=inputs.context.asset_pool_revision_id,
+        ),
+        factor_request=FactorMaterializationRequest(
+            definition_ids=("core.total_return.w5",)
+        ),
+        signal_views=(
+            cast(
+                CompiledSignalView,
+                _View(sha256_hexdigest({"view": "shared"})),
+            ),
+        ),
+        model_requests=(model.request,),
+        branches=tuple(
+            _branch(schedule, cost)
+            for schedule in ("weekly", "monthly")
+            for cost in ("standard_10bps_per_side", "stress_20bps_per_side")
+        ),
+    )
+    return runtime, plan, factors, signals, models
+
+
+@dataclass(frozen=True, slots=True)
+class _View:
+    signal_fingerprint: str
+
+
+class _RunContexts:
+    def __init__(self, inputs: ResolvedRunInputs) -> None:
+        self.inputs = inputs
+
+    def resolve(self, _: RunContextRequest):  # type: ignore[no-untyped-def]
+        return self.inputs.context
+
+    def load_required_inputs(self, _: object) -> ResolvedRunInputs:
+        return self.inputs
+
+
+class _FactorStage:
+    def __init__(self, inputs: ResolvedRunInputs) -> None:
+        self.call_count = 0
+        self.result = FactorMaterializationResult(
+            materialization_id=sha256_hexdigest({"factor": "materialization"}),
+            factor_registry_fingerprint=sha256_hexdigest({"factor": "registry"}),
+            definition_ids=("core.total_return.w5",),
+            materialization_start=inputs.context.window.first_factor_ready_session,
+            materialization_end=inputs.context.window.result_end_session,
+            maximum_relative_history_requirement=5,
+            datasets=(),
+            context=inputs.context,
+            reused=True,
+            evaluation_stats=None,
+        )
+
+    def materialize(
+        self,
+        _: ResolvedRunInputs,
+        __: FactorMaterializationRequest,
+    ) -> FactorMaterializationResult:
+        self.call_count += 1
+        return self.result
+
+
+class _SignalStage:
+    def __init__(self, inputs: ResolvedRunInputs, tmp_path: Path) -> None:
+        self.call_count = 0
+        materialization = _FactorStage(inputs).result
+        identity = sha256_hexdigest({"signal": "materialization"})
+        self.result = SignalMaterializationResult(
+            materialization_id=identity,
+            dataset_id=uuid.uuid5(uuid.NAMESPACE_URL, "pipeline-signal"),
+            cache_directory=tmp_path,
+            manifest_path=tmp_path / "manifest.json",
+            signal_definition_ids=("signal",),
+            source_factor_dataset_ids=inputs.context.factor_dataset_ids,
+            materialization_start=inputs.context.window.first_factor_ready_session,
+            materialization_end=inputs.context.window.result_end_session,
+            security_row_count=1,
+            context_row_count=0,
+            reused=True,
+            factor_materialization=materialization,
+        )
+
+    def materialize(self, *_: object, **__: object) -> SignalMaterializationResult:
+        self.call_count += 1
+        return self.result
+
+
+class _ModelStage:
+    def __init__(self, result: ModelRuntimeResult) -> None:
+        self.result = result
+        self.call_count = 0
+
+    def prepare(self, *_: object) -> PreparedModelRun:
+        self.call_count += 1
+        return PreparedModelRun(
+            cache_key=sha256_hexdigest({"model": "prepared"}),
+            signal_materialization_id=self.result.signal_materialization_id,
+            request=self.result.request,
+            training_context=self.result.training_context,
+            assembly_seconds=0.0,
+            shared_batch_reused=False,
+        )
+
+    def run_prepared(self, *_: object) -> ModelRuntimeResult:
+        return self.result

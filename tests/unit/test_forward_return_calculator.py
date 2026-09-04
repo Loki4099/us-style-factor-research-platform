@@ -11,7 +11,7 @@ from style_rotation.data.forward_return_calculator import (
     ForwardReturnCalculationError,
     calculate_forward_returns,
 )
-from style_rotation.data.forward_return_contracts import ForwardReturnSeed
+from style_rotation.data.forward_return_types import ForwardReturnSeed
 
 
 def _weekly_target() -> ForwardReturnSeed:

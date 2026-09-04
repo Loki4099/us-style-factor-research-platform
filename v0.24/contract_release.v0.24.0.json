@@ -1,0 +1,54 @@
+{
+  "schema_version": "migratory_bird.contract_release.v2",
+  "contract_kind": "contract_release",
+  "release_key": "MigratoryBird-v0.24",
+  "contract_version": "0.24.0",
+  "governance": {
+    "component_count": 5,
+    "inheritance": "forbidden",
+    "overlays": "forbidden",
+    "runtime_string_rewrite": "forbidden",
+    "compatibility_aliases": "forbidden",
+    "unlisted_contract_json": "forbidden",
+    "obsolete_contract_retention": "direct_delete",
+    "legacy_identity_relabeling": "forbidden",
+    "replacement_sequence": "build_validate_activate_delete",
+    "product_contract": "canonical_v0.24_component",
+    "cross_module_audit": "wp0.6_complete",
+    "freeze_status": "frozen_for_implementation",
+    "change_control": "reopen_only_for_demonstrable_contract_error_then_revalidate_all_components",
+    "implementation_conformance": "database_and_modules_must_conform_without_local_overlays"
+  },
+  "components": [
+    {
+      "kind": "data_contracts",
+      "path": "catalogs/data_contracts.v0.24.0.json",
+      "sha256": "e515d5c9f02d044aa044d87c41982b51edb0a59626caf5d77d8049a02e9d187e",
+      "depends_on": []
+    },
+    {
+      "kind": "assets",
+      "path": "registries/assets.v0.24.0.json",
+      "sha256": "b42e08729fbf0121df852ec38a193fc12ab7b0511d37deb03fe358d233a3cf41",
+      "depends_on": ["data_contracts"]
+    },
+    {
+      "kind": "factors",
+      "path": "registries/factors.v0.24.0.json",
+      "sha256": "3e616c427e0a4e6c1d15b7d9b7ef50e2fabe8a2afa4325b0c7f98d5080139afd",
+      "depends_on": ["data_contracts", "assets"]
+    },
+    {
+      "kind": "research_methods",
+      "path": "registries/research_methods.v0.24.0.json",
+      "sha256": "9def9487e622e58d549085924a6a56b08b57735fd4e8a0ede733fae2e952d219",
+      "depends_on": ["data_contracts", "assets", "factors"]
+    },
+    {
+      "kind": "products",
+      "path": "registries/products.v0.24.0.json",
+      "sha256": "679e8d258afdb2b14f3756ddc861f3f2e294673b8d215baddc0cafe430472843",
+      "depends_on": ["data_contracts", "assets", "factors", "research_methods"]
+    }
+  ]
+}

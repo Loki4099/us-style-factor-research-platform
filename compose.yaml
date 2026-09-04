@@ -6,13 +6,13 @@ services:
     # Recommendation path; this is an upper bound, not eager RAM allocation.
     shm_size: "1gb"
     environment:
-      POSTGRES_DB: style_rotation
+      POSTGRES_DB: style_rotation_v024
       POSTGRES_USER: style_rotation
       POSTGRES_PASSWORD: style_rotation
     ports:
       - "5432:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U style_rotation -d style_rotation"]
+      test: ["CMD-SHELL", "pg_isready -U style_rotation -d style_rotation_v024"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -22,18 +22,16 @@ services:
   postgres-test:
     image: postgres:16-alpine
     shm_size: "1gb"
-    # Alembic deliberately keeps the full head-to-base downgrade atomic. The
-    # v0.22 migration chain touches enough relations to exceed PostgreSQL's
-    # small default lock table during that integration test.
-    command: ["postgres", "-c", "max_locks_per_transaction=1024"]
     environment:
-      POSTGRES_DB: style_rotation_test
+      POSTGRES_DB: style_rotation_v024_test
       POSTGRES_USER: style_rotation
       POSTGRES_PASSWORD: style_rotation
     ports:
-      - "55432:5432"
+      # 55413-55512 is commonly reserved by Windows/Hyper-V. Keep the
+      # project test port immediately outside that exclusion range.
+      - "55513:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U style_rotation -d style_rotation_test"]
+      test: ["CMD-SHELL", "pg_isready -U style_rotation -d style_rotation_v024_test"]
       interval: 2s
       timeout: 3s
       retries: 20

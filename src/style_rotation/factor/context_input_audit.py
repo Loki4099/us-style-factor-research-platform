@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from style_rotation.factor.library_catalog import build_factor_library_manifest
+from style_rotation.factor.library_catalog import load_factor_registry
 from style_rotation.factor.library_contracts import ExpressionNode
 
 
@@ -38,7 +38,7 @@ class ContextInputCoverage:
 def audit_context_inputs(available_input_keys: set[str]) -> ContextInputCoverage:
     contexts = tuple(
         item
-        for item in build_factor_library_manifest().definitions
+        for item in load_factor_registry().definitions
         if item.namespace == "context"
     )
     statuses = tuple(

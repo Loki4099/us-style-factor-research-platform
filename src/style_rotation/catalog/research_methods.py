@@ -1,0 +1,899 @@
+from __future__ import annotations
+
+import json
+from collections.abc import Mapping
+from datetime import date
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal
+
+from pydantic import Field, model_validator
+
+from style_rotation.catalog.research_contract_types import (
+    DatasetFieldRefSeed,
+    DefenseAllocationPolicySeed,
+    DefenseSeed,
+    DefenseTimingInputPolicySeed,
+    DefenseTimingRuleSeed,
+    PresetSeed,
+    SecurityRefSeed,
+    StrategyParameterPresetSeed,
+    TargetSeed,
+)
+from style_rotation.core.canonical import sha256_hexdigest
+from style_rotation.core.contract_types import StrictModel
+
+
+class DecisionScheduleSeed(StrictModel):
+    schedule_key: Literal["weekly", "monthly"]
+    frequency: Literal["weekly", "monthly"]
+    observation_grid: Literal["xnys_completed_session_daily"]
+    decision_rule: Literal[
+        "last_completed_session_of_iso_week",
+        "last_completed_session_of_calendar_month",
+    ]
+    decision_cutoff: Literal["after_completed_session"]
+    execution_rule: Literal["next_common_session_open_adj"]
+
+    @model_validator(mode="after")
+    def validate_key(self) -> DecisionScheduleSeed:
+        if self.schedule_key != self.frequency:
+            raise ValueError("Decision Schedule key and frequency must match")
+        return self
+
+
+class ResearchQualityFloorSeed(StrictModel):
+    quality_floor_key: Literal["reconstructed_2007_research_v1"]
+    usage_profile: Literal["research_backtest"]
+    required_asset_gate_status: Literal["passed"]
+    maximum_blocker_count: Literal[0]
+    membership_semantics: Literal["pit_or_evidence_backed_historical_reconstruction"]
+    membership_change_evidence: Literal["confirmed_or_disclosed_evidence_backed_reconstruction"]
+    security_resolution: Literal["exactly_one_security_for_every_member"]
+    selectable_path_market_data: Literal["complete_adjusted_ohlcv_without_synthetic_fill"]
+    fixed_member_count: Literal[False]
+    warning_policy: Literal["permit_only_with_bias_and_source_disclosure"]
+    result_grade_without_proven_pit: Literal["research_grade_reconstructed"]
+    pit_claim_policy: Literal["never_infer_from_coverage_or_member_count"]
+
+
+class ExperimentStartChoiceSeed(StrictModel):
+    choice_key: Literal["full_cycle_2007"]
+    label: str = Field(min_length=1, max_length=120)
+    requested_start: date
+    status: Literal["temporary_current_data_baseline"]
+    quality_floor_key: Literal["reconstructed_2007_research_v1"]
+
+
+class ExperimentWindowPolicySeed(StrictModel):
+    policy_key: Literal["backend_resolved_research_window_v1"]
+    request_mode: Literal["backend_generated_opaque_choice"]
+    free_form_start_date: Literal["forbidden"]
+    default_choice_key: Literal["full_cycle_2007"]
+    start_choices: tuple[ExperimentStartChoiceSeed, ...]
+    choice_generation: Literal[
+        "completed_sessions_at_or_after_baseline_filtered_by_exact_run_readiness"
+    ]
+    readiness_rule: Literal[
+        "all_selected_factor_signal_target_model_schedule_benchmark_and_execution_inputs_ready"
+    ]
+    invalid_or_stale_choice: Literal["reject_without_silent_date_shift"]
+    requested_end_rule: Literal["latest_common_completed_session_or_earlier_backend_choice"]
+    resolver_outputs: tuple[str, ...]
+    quality_floor: ResearchQualityFloorSeed
+
+    @model_validator(mode="after")
+    def validate_window_policy(self) -> ExperimentWindowPolicySeed:
+        if len(self.start_choices) != 1:
+            raise ValueError("v0.24 must publish one temporary 2007 baseline choice")
+        choice = self.start_choices[0]
+        if choice.requested_start != date(2007, 1, 3):
+            raise ValueError("The temporary full-cycle baseline must start on 2007-01-03")
+        expected_outputs = {
+            "requested_start",
+            "requested_end",
+            "input_history_start",
+            "first_factor_ready_session",
+            "first_model_prediction_session",
+            "first_decision_session",
+            "first_execution_session",
+            "last_valid_decision_session",
+            "last_valid_execution_session",
+            "result_end_session",
+        }
+        if set(self.resolver_outputs) != expected_outputs:
+            raise ValueError("Research Window resolver outputs are incomplete")
+        return self
+
+
+class SignalPolicySeed(StrictModel):
+    policy_key: Literal["factor_signal_transform_pipeline_v1"]
+    input_dataset_field_ref: DatasetFieldRefSeed
+    context_input_dataset_field_ref: DatasetFieldRefSeed
+    output_dataset_field_ref: DatasetFieldRefSeed
+    allowed_transform_keys: tuple[
+        Literal["cs_rank", "cs_zscore", "signed_view", "threshold_state", "cross_event"],
+        ...,
+    ]
+    operator_keys_by_transform: dict[
+        Literal["cs_rank", "cs_zscore", "signed_view", "threshold_state", "cross_event"],
+        str,
+    ]
+    transform_order: Literal["explicit_and_fingerprinted"]
+    continuous_rank_ties: Literal["average_rank"]
+    continuous_rank_range: Literal["minus_one_to_one"]
+    direction_application: Literal["after_continuous_normalization"]
+    context_broadcast: Literal["explicit_only"]
+    missing_policy: Literal["preserve_reason_then_fail_at_exact_model_admission"]
+    identity_fields: tuple[str, ...]
+
+    @model_validator(mode="after")
+    def validate_signal_policy(self) -> SignalPolicySeed:
+        if set(self.allowed_transform_keys) != {
+            "cs_rank",
+            "cs_zscore",
+            "signed_view",
+            "threshold_state",
+            "cross_event",
+        }:
+            raise ValueError("Signal transform policy is incomplete")
+        if set(self.operator_keys_by_transform) != set(self.allowed_transform_keys):
+            raise ValueError("Every Signal transform must bind one Factor operator")
+        if len(set(self.operator_keys_by_transform.values())) != len(
+            self.operator_keys_by_transform
+        ):
+            raise ValueError("Signal transforms must bind distinct Factor operators")
+        if set(self.identity_fields) != {
+            "source_factor_definition_id",
+            "source_factor_expression_fingerprint",
+            "asset_pool_revision_id",
+            "source_factor_dataset_id",
+            "ordered_transform_document",
+        }:
+            raise ValueError("Signal identity is incomplete")
+        return self
+
+
+class FoldPolicySeed(StrictModel):
+    fold_policy_key: Literal["daily_expanding_126_21_21_v1"]
+    observation_grid: Literal["xnys_completed_session_daily"]
+    group_axis: Literal["completed_session"]
+    fold_mode: Literal["expanding_walk_forward"]
+    minimum_train_groups: Literal[126]
+    validation_groups: Literal[21]
+    prediction_groups: Literal[21]
+    embargo_groups: Literal[0]
+    random_split: Literal[False]
+    target_maturity_rule: Literal["target_known_at_not_after_fold_cutoff"]
+    validation_role: Literal["diagnostic_only_never_refit_or_select_on_prediction_rows"]
+    prediction_rule: Literal["strict_out_of_fold"]
+
+
+class ResearchRunPipelineSeed(StrictModel):
+    policy_key: Literal["shared_daily_model_then_schedule_branch_v1"]
+    stage_order: tuple[str, ...]
+    frequency_independent_stages: tuple[str, ...]
+    frequency_dependent_stages: tuple[str, ...]
+    factor_reuse: Literal["reuse_exact_long_term_revision_else_compute_missing_partitions_once"]
+    model_reuse: Literal["fit_and_score_once_per_exact_training_context_across_schedules"]
+    progress_source: Literal["backend_run_state"]
+    progress_event_fields: tuple[str, ...]
+    navigation_policy: Literal["frontend_navigation_must_not_delete_backend_run_state"]
+    stage_failure_policy: Literal["terminal_failed_with_reason_and_last_completed_stage"]
+
+    @model_validator(mode="after")
+    def validate_pipeline(self) -> ResearchRunPipelineSeed:
+        expected_order = (
+            "resolve_inputs",
+            "resolve_window",
+            "resolve_or_materialize_factors",
+            "materialize_signals",
+            "assemble_training_context",
+            "train_and_score_daily_model",
+            "sample_decision_schedule",
+            "build_strategy_targets",
+            "simulate_backtest",
+            "evaluate_results",
+        )
+        if self.stage_order != expected_order:
+            raise ValueError("Research Run stage order is not canonical")
+        if self.frequency_independent_stages != expected_order[:6]:
+            raise ValueError("Daily upstream stages must be frequency independent")
+        if self.frequency_dependent_stages != expected_order[6:]:
+            raise ValueError("Only schedule and downstream stages may own frequency")
+        if set(self.progress_event_fields) != {
+            "experiment_run_id",
+            "stage_key",
+            "completed_units",
+            "total_units",
+            "status",
+            "updated_at",
+        }:
+            raise ValueError("Research Run progress fields are incomplete")
+        return self
+
+
+class ExperimentRetentionSeed(StrictModel):
+    draft_retention: Literal["current_browser_session_only"]
+    run_input_retention: Literal["current_browser_session_only"]
+    intermediate_retention: Literal["ephemeral_rebuildable_until_session_expiry"]
+    result_retention: Literal["ephemeral_until_session_expiry"]
+    operational_telemetry: Literal["may_retain_non_research_content_metrics_and_errors"]
+    product_promotion: Literal["allowed_only_by_atomic_copy_into_product_owned_evidence"]
+
+
+class ResearchRuntimeIdentityPolicySeed(StrictModel):
+    semantic_hash_rule: Literal["identity_hash_and_semantic_payload_use_identical_fields"]
+    training_context_identity_fields: tuple[str, ...] = Field(min_length=1)
+    training_context_forbidden_fields: tuple[str, ...] = Field(min_length=1)
+    model_score_identity_fields: tuple[str, ...] = Field(min_length=1)
+    decision_schedule_identity_fields: tuple[str, ...] = Field(min_length=1)
+    frequency_reuse_rule: Literal[
+        "same_training_context_and_daily_score_different_decision_schedule_only"
+    ]
+    training_batch_publication_rule: Literal["experiment_local_columnar_not_lineage_artifact"]
+
+    @model_validator(mode="after")
+    def validate_identity_boundaries(self) -> ResearchRuntimeIdentityPolicySeed:
+        if set(self.training_context_identity_fields) & set(self.training_context_forbidden_fields):
+            raise ValueError("Training identity fields conflict with forbidden fields")
+        if "frequency" in self.training_context_identity_fields:
+            raise ValueError("Decision frequency cannot identify model training")
+        if "frequency" not in self.decision_schedule_identity_fields:
+            raise ValueError("Decision frequency must belong to schedule identity")
+        return self
+
+
+class TransactionCostProfileSeed(StrictModel):
+    profile_key: Literal["standard_10bps_per_side", "stress_20bps_per_side"]
+    basis_points_per_side: Literal[10, 20]
+    applies_to: Literal["each_buy_and_sell_notional_once"]
+    cost_formula: Literal["gross_traded_notional_times_bps_div_10000"]
+    round_trip_interpretation: Literal["two_sides_no_additional_multiplier"]
+    cost_scope: Literal["all_in_linear_execution_friction"]
+
+    @model_validator(mode="after")
+    def validate_cost_profile(self) -> TransactionCostProfileSeed:
+        expected = {
+            "standard_10bps_per_side": 10,
+            "stress_20bps_per_side": 20,
+        }
+        if expected[self.profile_key] != self.basis_points_per_side:
+            raise ValueError("Transaction Cost profile key and bps differ")
+        return self
+
+
+class BenchmarkPolicySeed(StrictModel):
+    benchmark_key: Literal["spy_total_return"]
+    security: SecurityRefSeed
+    price_field_ref: DatasetFieldRefSeed
+    return_semantics: Literal["system_total_return_close_adj"]
+    holding_policy: Literal["buy_and_hold"]
+    primary_series_cost_policy: Literal["frictionless"]
+    initialization: Literal["normalize_to_one_at_result_path_start"]
+
+
+class BacktestPolicySeed(StrictModel):
+    policy_key: Literal["daily_self_financing_total_return_v1"]
+    strategy_target_field_ref: DatasetFieldRefSeed
+    execution_price_field_ref: DatasetFieldRefSeed
+    valuation_price_field_ref: DatasetFieldRefSeed
+    output_dataset_field_refs: tuple[DatasetFieldRefSeed, ...]
+    initial_wealth: Literal["1.000000000000000000"]
+    execution_rule: Literal["next_common_session_open_adj_after_decision_close"]
+    valuation_rule: Literal["daily_system_total_return_close_adj"]
+    corporate_action_rule: Literal["already_in_adjusted_coordinate_never_apply_twice"]
+    self_financing: Literal[True]
+    missing_or_unpriced_holding: Literal[
+        "carry_last_legal_close_only_with_frozen_or_lifecycle_evidence_else_fail"
+    ]
+    frozen_holding_rule: Literal[
+        "preserve_position_and_slot_until_next_normal_strategy_rebalance"
+    ]
+    untradeable_new_selection_rule: Literal[
+        "walk_frozen_decision_ranking_then_leave_unfilled_slots_in_cash"
+    ]
+    defense_constraint_rule: Literal[
+        "preserve_frozen_exposure_and_move_tradable_sleeve_as_close_as_possible"
+    ]
+    lifecycle_settlement_rule: Literal[
+        "apply_complete_evidence_on_actual_settlement_session_else_fail"
+    ]
+    turnover_formula: Literal["one_way_is_half_sum_absolute_weight_change"]
+    cost_profiles: tuple[TransactionCostProfileSeed, ...]
+    primary_cost_profile_key: Literal["standard_10bps_per_side"]
+    required_sensitivity_profile_keys: tuple[Literal["stress_20bps_per_side"], ...]
+    benchmark: BenchmarkPolicySeed
+    reported_strategy_series: tuple[Literal["gross_nav", "net_nav"], ...]
+    experiment_identity_fields: tuple[str, ...]
+
+    @model_validator(mode="after")
+    def validate_backtest_policy(self) -> BacktestPolicySeed:
+        profiles = {item.profile_key for item in self.cost_profiles}
+        if profiles != {"standard_10bps_per_side", "stress_20bps_per_side"}:
+            raise ValueError("Backtest must publish standard and stress cost profiles")
+        if self.required_sensitivity_profile_keys != ("stress_20bps_per_side",):
+            raise ValueError("Backtest must require the 20 bps stress result")
+        expected_outputs = {
+            ("backtest_result", "gross_nav"),
+            ("backtest_result", "net_nav"),
+            ("backtest_result", "benchmark_nav"),
+            ("backtest_result", "buy_notional_fraction"),
+            ("backtest_result", "sell_notional_fraction"),
+            ("backtest_result", "gross_traded_fraction"),
+            ("backtest_result", "one_way_turnover"),
+            ("backtest_result", "transaction_cost_fraction"),
+            ("backtest_result", "target_risk_weight"),
+            ("backtest_result", "achieved_risk_weight"),
+            ("backtest_result", "reserve_weight"),
+            ("backtest_result", "frozen_position_count"),
+            ("backtest_result", "execution_shortfall_count"),
+            ("backtest_result", "execution_constraint_reason"),
+            ("backtest_result", "reserve_rate_staleness_days"),
+            ("backtest_result", "reserve_rate_quality_status"),
+        }
+        if {
+            (item.dataset_key, item.field_name) for item in self.output_dataset_field_refs
+        } != expected_outputs:
+            raise ValueError("Backtest output references are incomplete")
+        required_identity = {
+            "contract_release_sha256",
+            "asset_pool_revision_id",
+            "factor_dataset_ids",
+            "signal_fingerprints",
+            "training_context_id",
+            "model_definition_and_preset",
+            "strategy_definition_and_preset",
+            "defense_definition_and_factor",
+            "decision_schedule_id",
+            "resolved_window",
+            "benchmark_data_binding_id",
+            "cost_profile_key",
+            "reserve_rate_data_binding_id",
+            "lifecycle_evidence_fingerprints",
+        }
+        if set(self.experiment_identity_fields) != required_identity:
+            raise ValueError("Backtest experiment identity is incomplete")
+        return self
+
+
+class ModelDefinitionSeed(StrictModel):
+    family_key: str = Field(pattern=r"^[a-z][a-z0-9_]*$")
+    name: str = Field(min_length=1, max_length=240)
+    algorithm_identity: str = Field(min_length=1)
+    objective_semantics: dict[str, object]
+    output_semantics: dict[str, object]
+    version_number: Literal[1]
+    execution_mode: Literal["deterministic", "supervised"]
+    implementation_key: str = Field(min_length=1, max_length=240)
+    input_dataset_field_ref: DatasetFieldRefSeed
+    output_dataset_field_ref: DatasetFieldRefSeed
+    minimum_inputs: int = Field(ge=1)
+    maximum_inputs: int = Field(ge=1)
+    ordering_policy: Literal["explicit_input_order"]
+    input_policy: dict[str, object]
+    compatibility_policy: dict[str, object]
+    missing_policy: dict[str, object]
+    tie_policy: dict[str, object]
+    parameter_preset_keys: tuple[str, ...] = ()
+    target_keys: tuple[str, ...] = ()
+    training_preset_keys: tuple[str, ...] = ()
+
+    @model_validator(mode="after")
+    def validate_axes(self) -> ModelDefinitionSeed:
+        if self.maximum_inputs < self.minimum_inputs:
+            raise ValueError("Model maximum_inputs must cover minimum_inputs")
+        if self.execution_mode == "deterministic":
+            if self.target_keys or self.training_preset_keys:
+                raise ValueError("Deterministic models cannot declare training axes")
+        elif not self.target_keys or not self.training_preset_keys:
+            raise ValueError("Supervised models require target and training axes")
+        return self
+
+
+class OwnedPresetSeed(PresetSeed):
+    model_key: str = Field(pattern=r"^[a-z][a-z0-9_]*$")
+
+
+class SharedTargetSeed(TargetSeed):
+    price_field_ref: DatasetFieldRefSeed
+
+
+class ResultEvaluationWindowSeed(StrictModel):
+    ordinal: int = Field(ge=0)
+    window_key: Literal[
+        "full_history",
+        "trailing_10_years",
+        "trailing_4_years",
+        "trailing_1_year",
+    ]
+    trailing_calendar_years: int | None = Field(default=None, ge=1)
+    initialization_policy: Literal["source_path", "carry_in"]
+    public: bool
+
+    @model_validator(mode="after")
+    def validate_window(self) -> ResultEvaluationWindowSeed:
+        if self.window_key == "full_history":
+            if self.trailing_calendar_years is not None:
+                raise ValueError("Full-history evaluation cannot declare trailing years")
+            if self.initialization_policy != "source_path":
+                raise ValueError("Full-history evaluation must retain source initialization")
+        elif self.trailing_calendar_years is None:
+            raise ValueError("Trailing evaluation windows require a calendar-year count")
+        elif self.initialization_policy != "carry_in":
+            raise ValueError("Trailing evaluation windows require carry-in initialization")
+        return self
+
+
+class ResultEvaluationPolicySeed(StrictModel):
+    methodology_key: Literal["result_interval_carry_in_v1"]
+    as_of_basis: Literal["source_result_effective_end"]
+    source_path_basis: Literal["complete_strategy_and_benchmark_nav"]
+    risk_free_basis: Literal["reserve_balance_accrual_intervals"]
+    input_dataset_field_refs: tuple[DatasetFieldRefSeed, ...] = Field(min_length=1)
+    annualization_calendar_days: Literal["365.2425"]
+    annualization_trading_sessions: Literal[252]
+    full_history_first_return_basis: Literal["nav_0_over_initial_wealth_1"]
+    subwindow_first_return_basis: Literal["resolved_start_nav_over_prior_session_nav"]
+    maximum_drawdown_basis: Literal["window_local_peak_from_normalized_wealth_1"]
+    series_operation_order: Literal["slice_then_downsample"]
+    read_path_mutation_policy: Literal["forbidden"]
+    windows: tuple[ResultEvaluationWindowSeed, ...]
+    primary_metrics: tuple[str, ...]
+    full_history_comparison_scopes: tuple[Literal["strategy_absolute", "relative"], ...]
+    export_contract: Literal["immutable_result_evaluation_bundle"]
+    series_identity_fields: tuple[str, ...]
+
+    @model_validator(mode="after")
+    def validate_policy(self) -> ResultEvaluationPolicySeed:
+        expected_windows = (
+            ("full_history", None),
+            ("trailing_10_years", 10),
+            ("trailing_4_years", 4),
+            ("trailing_1_year", 1),
+        )
+        actual = tuple(
+            (item.window_key, item.trailing_calendar_years)
+            for item in sorted(self.windows, key=lambda value: value.ordinal)
+            if item.public
+        )
+        if actual != expected_windows or tuple(item.ordinal for item in self.windows) != (
+            0,
+            1,
+            2,
+            3,
+        ):
+            raise ValueError("Result evaluation windows must be full/10y/4y/1y")
+        if set(self.primary_metrics) != {
+            "strategy.cagr",
+            "benchmark.cagr",
+            "relative.cagr_spread",
+            "strategy.sharpe_ratio",
+            "strategy.maximum_drawdown",
+        }:
+            raise ValueError("Result evaluation primary metrics are incomplete")
+        if set(self.series_identity_fields) != {
+            "evaluation_id",
+            "evaluation_fingerprint",
+            "methodology_key",
+            "window_key",
+            "requested_start",
+            "requested_end",
+            "resolved_start",
+            "resolved_end",
+        }:
+            raise ValueError("Result evaluation series identity is incomplete")
+        return self
+
+    @property
+    def fingerprint(self) -> str:
+        return sha256_hexdigest(self.model_dump(mode="json"))
+
+
+class ResearchStrategySeed(StrictModel):
+    family_key: str = Field(pattern=r"^[a-z][a-z0-9_]*$")
+    variant_key: str = Field(pattern=r"^[a-z][a-z0-9_]*$")
+    name: str = Field(min_length=1, max_length=240)
+    selection_semantics: dict[str, object]
+    research_hypothesis: str = Field(min_length=1)
+    parameters: dict[str, object]
+    version_number: Literal[1]
+    implementation_key: str = Field(min_length=1, max_length=240)
+    input_dataset_field_ref: DatasetFieldRefSeed
+    output_dataset_field_ref: DatasetFieldRefSeed
+    decision_schedule_keys: tuple[Literal["weekly", "monthly"], ...] = Field(min_length=1)
+    execution_policy: dict[str, object]
+
+
+class ResearchDefenseTimingPolicySeed(StrictModel):
+    family_key: str = Field(pattern=r"^[a-z][a-z0-9_]*$")
+    variant_key: str = Field(pattern=r"^[a-z][a-z0-9_]*$")
+    name: str = Field(min_length=1, max_length=240)
+    formula_identity: str = Field(min_length=1)
+    research_hypothesis: str = Field(min_length=1)
+    version_number: Literal[1]
+    implementation_key: str = Field(min_length=1, max_length=240)
+    research_status: Literal["exploratory", "formal"]
+    evaluation_schedule_key: Literal["weekly", "monthly"]
+    compatible_strategy_schedule_keys: tuple[Literal["weekly", "monthly"], ...] = Field(
+        min_length=1
+    )
+    input_dataset_field_ref: DatasetFieldRefSeed
+    input_policy: DefenseTimingInputPolicySeed
+    rule: DefenseTimingRuleSeed
+
+
+class ResearchMethodRegistry(StrictModel):
+    schema_version: Literal["v0.24.research_methods.v2"]
+    contract_kind: Literal["research_methods"]
+    contract_version: Literal["0.24.0"]
+    decision_schedules: tuple[DecisionScheduleSeed, ...] = Field(min_length=2)
+    experiment_window_policy: ExperimentWindowPolicySeed
+    signal_policy: SignalPolicySeed
+    fold_policies: tuple[FoldPolicySeed, ...] = Field(min_length=1)
+    run_pipeline: ResearchRunPipelineSeed
+    experiment_retention: ExperimentRetentionSeed
+    runtime_identity_policy: ResearchRuntimeIdentityPolicySeed
+    targets: tuple[SharedTargetSeed, ...]
+    model_parameter_presets: tuple[OwnedPresetSeed, ...] = ()
+    training_presets: tuple[OwnedPresetSeed, ...]
+    models: tuple[ModelDefinitionSeed, ...] = Field(min_length=1)
+    strategies: tuple[ResearchStrategySeed, ...] = Field(min_length=1)
+    strategy_presets: tuple[StrategyParameterPresetSeed, ...]
+    backtest_policy: BacktestPolicySeed
+    result_evaluation: ResultEvaluationPolicySeed
+    defense_timing_policies: tuple[ResearchDefenseTimingPolicySeed, ...]
+    defense_allocation_policies: tuple[DefenseAllocationPolicySeed, ...]
+    defenses: tuple[DefenseSeed, ...]
+
+    @model_validator(mode="after")
+    def validate_registry(self) -> ResearchMethodRegistry:
+        _unique("Decision Schedule", [item.schedule_key for item in self.decision_schedules])
+        if {item.schedule_key for item in self.decision_schedules} != {
+            "weekly",
+            "monthly",
+        }:
+            raise ValueError("Research Methods must publish weekly and monthly schedules")
+        _unique("Target", [item.target_key for item in self.targets])
+        _unique("Fold Policy", [item.fold_policy_key for item in self.fold_policies])
+        _unique("Model", [item.family_key for item in self.models])
+        _unique(
+            "Model parameter preset",
+            [(item.model_key, item.preset_key) for item in self.model_parameter_presets],
+        )
+        _unique(
+            "Training preset",
+            [(item.model_key, item.preset_key) for item in self.training_presets],
+        )
+        _unique("Strategy", [item.variant_key for item in self.strategies])
+        _unique(
+            "Strategy preset",
+            [(item.strategy_variant_key, item.preset_key) for item in self.strategy_presets],
+        )
+        _unique(
+            "Defense Timing Policy",
+            [(item.variant_key, item.version_number) for item in self.defense_timing_policies],
+        )
+        _unique(
+            "Defense Allocation Policy",
+            [(item.variant_key, item.version_number) for item in self.defense_allocation_policies],
+        )
+        _unique(
+            "Defense",
+            [(item.variant_key, item.version_number) for item in self.defenses],
+        )
+        model_keys = {item.family_key for item in self.models}
+        target_keys = {item.target_key for item in self.targets}
+        model_presets = {(item.model_key, item.preset_key) for item in self.model_parameter_presets}
+        training_presets = {(item.model_key, item.preset_key) for item in self.training_presets}
+        fold_policies: dict[str, FoldPolicySeed] = {
+            item.fold_policy_key: item for item in self.fold_policies
+        }
+        for model in self.models:
+            if not set(model.target_keys) <= target_keys:
+                raise ValueError(f"Model references an unknown Target: {model.family_key}")
+            if any(
+                (model.family_key, key) not in model_presets for key in model.parameter_preset_keys
+            ):
+                raise ValueError(
+                    f"Model references an unknown parameter preset: {model.family_key}"
+                )
+            if any(
+                (model.family_key, key) not in training_presets
+                for key in model.training_preset_keys
+            ):
+                raise ValueError(f"Model references an unknown training preset: {model.family_key}")
+            _forbid_decision_frequency(model.model_dump(mode="json"), model.family_key)
+        referenced_models = {
+            item.model_key for item in (*self.model_parameter_presets, *self.training_presets)
+        }
+        if not referenced_models <= model_keys:
+            raise ValueError("A preset references an unknown Model")
+        referenced_parameter_presets = {
+            (model.family_key, preset_key)
+            for model in self.models
+            for preset_key in model.parameter_preset_keys
+        }
+        referenced_training_presets = {
+            (model.family_key, preset_key)
+            for model in self.models
+            for preset_key in model.training_preset_keys
+        }
+        referenced_targets = {
+            target_key for model in self.models for target_key in model.target_keys
+        }
+        if referenced_parameter_presets != model_presets:
+            raise ValueError("Research Methods contain an unreferenced parameter preset")
+        if referenced_training_presets != training_presets:
+            raise ValueError("Research Methods contain an unreferenced training preset")
+        if referenced_targets != target_keys:
+            raise ValueError("Research Methods contain an unreferenced Target")
+        for item in (*self.targets, *self.model_parameter_presets, *self.training_presets):
+            _forbid_decision_frequency(item.model_dump(mode="json"), "model axis")
+        for preset in self.training_presets:
+            key = preset.semantics.get("fold_policy_key")
+            fold_policy = fold_policies.get(str(key))
+            if fold_policy is None:
+                raise ValueError(f"Training preset references an unknown Fold Policy: {key}")
+            for field in (
+                "observation_grid",
+                "fold_mode",
+                "minimum_train_groups",
+                "validation_groups",
+                "prediction_groups",
+                "embargo_groups",
+                "random_split",
+            ):
+                if preset.semantics.get(field) != getattr(fold_policy, field):
+                    raise ValueError(f"Training preset differs from Fold Policy {key}: {field}")
+        schedule_keys = {item.schedule_key for item in self.decision_schedules}
+        strategy_keys = {item.variant_key for item in self.strategies}
+        if {item.strategy_variant_key for item in self.strategy_presets} - strategy_keys:
+            raise ValueError("A Strategy preset references an unknown Strategy")
+        for strategy in self.strategies:
+            if not set(strategy.decision_schedule_keys) <= schedule_keys:
+                raise ValueError("Strategy references an unknown Decision Schedule")
+            if strategy.selection_semantics.get("tie_break") != "security_sid":
+                raise ValueError("Strategy rank ties must break on immutable security_sid")
+        for timing_policy in self.defense_timing_policies:
+            if (
+                timing_policy.evaluation_schedule_key not in schedule_keys
+                or not set(timing_policy.compatible_strategy_schedule_keys) <= schedule_keys
+            ):
+                raise ValueError("Defense Timing references an unknown Decision Schedule")
+        timing_keys = {
+            (item.variant_key, item.version_number) for item in self.defense_timing_policies
+        }
+        allocation_keys = {
+            (item.variant_key, item.version_number) for item in self.defense_allocation_policies
+        }
+        referenced_timing: set[tuple[str, int]] = set()
+        referenced_allocation: set[tuple[str, int]] = set()
+        for defense in self.defenses:
+            if defense.timing_policy_ref is not None:
+                key = (
+                    defense.timing_policy_ref.variant_key,
+                    defense.timing_policy_ref.version_number,
+                )
+                if key not in timing_keys:
+                    raise ValueError("Defense references an unknown Timing Policy")
+                referenced_timing.add(key)
+            if defense.defensive_allocation_policy_ref is not None:
+                key = (
+                    defense.defensive_allocation_policy_ref.variant_key,
+                    defense.defensive_allocation_policy_ref.version_number,
+                )
+                if key not in allocation_keys:
+                    raise ValueError("Defense references an unknown Allocation Policy")
+                referenced_allocation.add(key)
+        if referenced_timing != timing_keys or referenced_allocation != allocation_keys:
+            raise ValueError("Research Methods contain an unreferenced Defense Policy")
+        _forbid_retired_identity(self.model_dump(mode="json"))
+        return self
+
+    def model(self, family_key: str) -> ModelDefinitionSeed:
+        return _required_by_key(self.models, "family_key", family_key, "Model")
+
+    def training_preset(self, model_key: str, preset_key: str) -> OwnedPresetSeed:
+        matches = tuple(
+            item
+            for item in self.training_presets
+            if item.model_key == model_key and item.preset_key == preset_key
+        )
+        if len(matches) != 1:
+            raise ValueError(f"Unknown Training Preset: {model_key}:{preset_key}")
+        return matches[0]
+
+    def validate_dependencies(
+        self,
+        *,
+        data_contracts: Mapping[str, object],
+        assets: Mapping[str, object],
+        factors: Mapping[str, object],
+    ) -> None:
+        """Close every v0.24 cross-component reference without compatibility aliases."""
+
+        datasets = {str(item["key"]): item for item in _mapping_items(data_contracts, "datasets")}
+        dataset_fields = {
+            key: {str(field["name"]) for field in _mapping_items(value, "fields")}
+            for key, value in datasets.items()
+        }
+        field_refs = [
+            *(item.price_field_ref for item in self.targets),
+            self.signal_policy.input_dataset_field_ref,
+            self.signal_policy.context_input_dataset_field_ref,
+            self.signal_policy.output_dataset_field_ref,
+            *(item.input_dataset_field_ref for item in self.models),
+            *(item.output_dataset_field_ref for item in self.models),
+            *(item.input_dataset_field_ref for item in self.strategies),
+            *(item.output_dataset_field_ref for item in self.strategies),
+            self.backtest_policy.strategy_target_field_ref,
+            self.backtest_policy.execution_price_field_ref,
+            self.backtest_policy.valuation_price_field_ref,
+            *self.backtest_policy.output_dataset_field_refs,
+            self.backtest_policy.benchmark.price_field_ref,
+            *self.result_evaluation.input_dataset_field_refs,
+            *(item.input_dataset_field_ref for item in self.defense_timing_policies),
+            *(
+                item.reserve_balance.accrual_policy.rate_field_ref
+                for item in self.defense_allocation_policies
+            ),
+            *(
+                item.reserve_balance.accrual_policy.availability_field_ref
+                for item in self.defense_allocation_policies
+            ),
+        ]
+        for reference in field_refs:
+            fields = dataset_fields.get(reference.dataset_key)
+            if fields is None or reference.field_name not in fields:
+                raise ValueError(
+                    "Research Method references an unknown v0.24 Dataset field: "
+                    f"{reference.dataset_key}.{reference.field_name}"
+                )
+
+        if assets.get("contract_kind") != "assets":
+            raise ValueError("Research Methods require the v0.24 Asset Contracts")
+        inventory_policy = assets.get("inventory_policy")
+        if (
+            not isinstance(inventory_policy, Mapping)
+            or inventory_policy.get("record_authority") != "activated_database_revisions"
+        ):
+            raise ValueError("Research Methods require database-authoritative Asset Contracts")
+        entity_keys = {str(item["key"]) for item in _mapping_items(assets, "entities")}
+        required_asset_entities = {
+            "security",
+            "research_eligibility_interval",
+            "quality_gate_assessment",
+            "asset_pool_release",
+        }
+        if not required_asset_entities <= entity_keys:
+            raise ValueError(
+                "Asset Contracts omit a downstream-required entity: "
+                f"{sorted(required_asset_entities - entity_keys)}"
+            )
+
+        if factors.get("contract_kind") != "factors":
+            raise ValueError("Research Methods require the v0.24 Factor Contracts")
+        materialization = factors.get("materialization_contract")
+        if not isinstance(materialization, Mapping):
+            raise ValueError("Factor Contracts omit their materialization contract")
+        outputs = materialization.get("output_datasets_by_axis")
+        if not isinstance(outputs, Mapping) or outputs.get("security_panel") != (
+            self.signal_policy.input_dataset_field_ref.dataset_key
+        ):
+            raise ValueError("Signal Policy input must be the Factor security-panel output")
+        if outputs.get("cross_section_context") != (
+            self.signal_policy.context_input_dataset_field_ref.dataset_key
+        ) or outputs.get("reference_series") != (
+            self.signal_policy.context_input_dataset_field_ref.dataset_key
+        ):
+            raise ValueError("Signal Policy context input must be the Factor context output")
+        operator_keys = {
+            str(item["operator_key"]) for item in _mapping_items(factors, "operator_registry")
+        }
+        if not set(self.signal_policy.operator_keys_by_transform.values()) <= operator_keys:
+            raise ValueError("Signal Policy references an unknown Factor operator")
+
+        series = {str(item["key"]) for item in _mapping_items(data_contracts, "series")}
+        reserve_series = {
+            item.reserve_balance.accrual_policy.series_key
+            for item in self.defense_allocation_policies
+        }
+        if not reserve_series <= series:
+            raise ValueError(
+                "Reserve balance references an unknown rate series: "
+                f"{sorted(reserve_series - series)}"
+            )
+
+
+def load_research_method_registry(
+    path: Path,
+    *,
+    data_contracts_path: Path | None = None,
+    assets_path: Path | None = None,
+    factors_path: Path | None = None,
+) -> ResearchMethodRegistry:
+    try:
+        registry = ResearchMethodRegistry.model_validate_json(path.read_text(encoding="utf-8"))
+    except FileNotFoundError as error:
+        raise ValueError(f"Research Method Registry does not exist: {path}") from error
+    release_root = path.resolve().parents[1]
+    resolved_data_contracts = data_contracts_path or (
+        release_root / "catalogs" / "data_contracts.v0.24.0.json"
+    )
+    resolved_assets = assets_path or (release_root / "registries" / "assets.v0.24.0.json")
+    resolved_factors = factors_path or (release_root / "registries" / "factors.v0.24.0.json")
+    try:
+        data_contracts = json.loads(resolved_data_contracts.read_text(encoding="utf-8"))
+        assets = json.loads(resolved_assets.read_text(encoding="utf-8"))
+        factors = json.loads(resolved_factors.read_text(encoding="utf-8"))
+    except FileNotFoundError as error:
+        raise ValueError(
+            "Research Methods require the v0.24 Data, Asset, and Factor Contracts"
+        ) from error
+    registry.validate_dependencies(
+        data_contracts=data_contracts,
+        assets=assets,
+        factors=factors,
+    )
+    return registry
+
+
+@lru_cache(maxsize=1)
+def current_research_method_registry() -> ResearchMethodRegistry:
+    project_root = Path(__file__).resolve().parents[3]
+    return load_research_method_registry(
+        project_root / "v0.24" / "registries" / "research_methods.v0.24.0.json"
+    )
+
+
+def _required_by_key[T](values: tuple[T, ...], attribute: str, key: str, label: str) -> T:
+    matches = tuple(item for item in values if getattr(item, attribute) == key)
+    if len(matches) != 1:
+        raise ValueError(f"Unknown {label}: {key}")
+    return matches[0]
+
+
+def _mapping_items(document: Mapping[str, object], key: str) -> tuple[Mapping[str, object], ...]:
+    value = document.get(key)
+    if not isinstance(value, list) or not all(isinstance(item, Mapping) for item in value):
+        raise ValueError(f"v0.24 dependency document has an invalid {key} collection")
+    return tuple(value)
+
+
+def _forbid_decision_frequency(value: object, label: str) -> None:
+    if isinstance(value, Mapping):
+        for key, item in value.items():
+            if str(key) in {"frequency", "frequencies", "decision_schedule_keys"}:
+                raise ValueError(f"{label} cannot own a Decision Schedule axis")
+            _forbid_decision_frequency(item, label)
+    elif isinstance(value, (list, tuple)):
+        for item in value:
+            _forbid_decision_frequency(item, label)
+    elif value in {"weekly", "monthly"}:
+        raise ValueError(f"{label} cannot contain a Decision frequency")
+
+
+def _forbid_retired_identity(value: object) -> None:
+    if isinstance(value, Mapping):
+        for item in value.values():
+            _forbid_retired_identity(item)
+    elif isinstance(value, (list, tuple)):
+        for item in value:
+            _forbid_retired_identity(item)
+    elif isinstance(value, str):
+        lowered = value.lower()
+        forbidden = (
+            "style_rotation.v022",
+            "style_rotation.v023",
+            "_parity",
+            "legacy_",
+            "compat_runtime",
+        )
+        if any(token in lowered for token in forbidden):
+            raise ValueError(f"Research Methods contain a retired identity: {value}")
+
+
+def _unique(label: str, values: list[object]) -> None:
+    if len(values) != len(set(values)):
+        raise ValueError(f"Duplicate {label} identity")

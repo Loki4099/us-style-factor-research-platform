@@ -4,19 +4,52 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import lru_cache
 from types import MappingProxyType
+from typing import Literal
 
 from style_rotation.core.canonical import sha256_hexdigest
-from style_rotation.experiment.diagnostics.contracts import (
-    ProcessingDiagnosticPolicy,
-    load_processing_diagnostic_policy,
-)
 from style_rotation.factor.documentation import bound_research_view
 from style_rotation.factor.library_api import (
     FactorConstructionGraph,
     _build_factor_construction_graph,
 )
-from style_rotation.factor.library_catalog import build_factor_library_manifest
+from style_rotation.factor.library_catalog import load_factor_registry
 from style_rotation.factor.library_contracts import ExpressionNode, FactorDefinition
+
+DIAGNOSTIC_CHECKPOINT_FINGERPRINT = sha256_hexdigest(
+    {
+        "algorithm": "diagnostic_node_selection",
+        "algorithm_revision": 1,
+        "automatic_terminal": ("stored_terminal", "diagnostic_eligible"),
+        "automatic_intermediate": ("diagnostic_eligible", "meaningful"),
+        "full_path": ("diagnostic_eligible",),
+    }
+)
+
+
+def select_diagnostic_nodes(
+    graph: FactorConstructionGraph,
+    *,
+    mode: Literal["automatic", "full_path"],
+    maximum_intermediate_nodes: int,
+) -> tuple[str, ...]:
+    """Select sidecar nodes without binding operational limits into graph identity."""
+
+    if maximum_intermediate_nodes < 0:
+        raise ValueError("maximum intermediate diagnostic nodes cannot be negative")
+    eligible = tuple(
+        node.node_fingerprint
+        for node in graph.nodes
+        if node.diagnostic_eligible and node.meaningful
+    )
+    if mode == "full_path":
+        return eligible
+    terminal = tuple(
+        node.node_fingerprint
+        for node in graph.nodes
+        if "stored_terminal" in node.root_roles and node.diagnostic_eligible
+    )
+    intermediate = tuple(node for node in eligible if node not in terminal)
+    return (*terminal, *intermediate[:maximum_intermediate_nodes])
 
 
 @dataclass(frozen=True, slots=True)
@@ -106,11 +139,8 @@ def _expression_lookup(
     return MappingProxyType(mapping)
 
 
-def build_construction_index(
-    policy: ProcessingDiagnosticPolicy | None = None,
-) -> ConstructionIndex:
-    effective_policy = policy or load_processing_diagnostic_policy()
-    manifest = build_factor_library_manifest()
+def build_construction_index() -> ConstructionIndex:
+    manifest = load_factor_registry()
     entries: dict[str, ConstructionEntry] = {}
     graph_documents: list[dict[str, object]] = []
     for definition in manifest.definitions:
@@ -125,21 +155,21 @@ def build_construction_index(
         )
     index_fingerprint = sha256_hexdigest(
         {
-            "contract": "v0.23.construction_index.v1",
-            "checkpoint_policy_fingerprint": effective_policy.fingerprint,
+            "contract": "v0.24.factor_construction_index.v1",
+            "checkpoint_policy_fingerprint": DIAGNOSTIC_CHECKPOINT_FINGERPRINT,
             "graphs": tuple(graph_documents),
         }
     )
     return ConstructionIndex(
         entries=MappingProxyType(entries),
-        checkpoint_policy_fingerprint=effective_policy.fingerprint,
+        checkpoint_policy_fingerprint=DIAGNOSTIC_CHECKPOINT_FINGERPRINT,
         index_fingerprint=index_fingerprint,
     )
 
 
 @lru_cache(maxsize=512)
 def construction_entry(definition_id: str) -> ConstructionEntry:
-    manifest = build_factor_library_manifest()
+    manifest = load_factor_registry()
     definition = next(
         (item for item in manifest.definitions if item.definition_id == definition_id),
         None,

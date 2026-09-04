@@ -1,16 +1,17 @@
-# Migratory Bird — Reproducible Quantitative Research Platform
+# MigratoryBird — Reproducible Quantitative Research Platform
 
-Migratory Bird is a local-first, versioned research platform for cross-sectional US equity
+MigratoryBird is a local-first, versioned research platform for cross-sectional US equity
 signals. It is designed to make the path from market data to a ranked portfolio inspectable and
 reproducible—not merely to produce another backtest chart.
 
 Every experiment pins its dataset, historical universe, calendar, feature graph, model state,
-strategy, execution assumptions, benchmark, and result evidence. v0.23 replaces the historical
-fixed three-stage factor UI with an operator-driven Factor Workbench and a separate Signal
-Workbench while preserving the governed experiment, ranking, evidence, and Product workflow.
+strategy, execution assumptions, benchmark, and result evidence. MigratoryBird v0.24 replaces the
+accumulated historical contract authorities with one byte-bound contract release. The current
+implementation boots only the contract-governance API while the business runtimes are rebuilt on
+that single contract line.
 
-**Current development release:** v0.23. The feature-complete v0.22 contract remains frozen as a
-historical compatibility and portfolio-review surface.
+**Current development release:** MigratoryBird v0.24. Pre-v0.24 contracts are retired and are not
+supported as compatibility surfaces.
 
 > **Research software only.** This is not a live-trading system or investment advice. Large market
 > datasets and runtime artifacts are deliberately excluded from Git.
@@ -22,7 +23,7 @@ construction, and performance reporting in one notebook. That makes it difficult
 real result from survivorship bias, look-ahead leakage, mutable data, or a silently changed
 configuration.
 
-Migratory Bird treats those concerns as system contracts:
+MigratoryBird treats those concerns as system contracts:
 
 - immutable data, catalog, graph, model, and result identities;
 - explicit point-in-time and `known_at` rules for research dependencies;
@@ -55,7 +56,12 @@ The UI explains each selected input's financial meaning, formula, parameters, ou
 and upstream/downstream lineage. Calculations are performed by the backend and are never recomputed
 in the browser.
 
-## What v0.22 implements
+## Historical capability inventory
+
+The following sections describe the capability set that existed before the v0.24 cleanup. They
+are retained as migration requirements, not as claims about the currently executable v0.24
+runtime. Each capability must be deliberately accepted, adapted to the v0.24 contracts, and
+verified in WP2-WP6 before it is exposed again.
 
 ### Governed research data
 
@@ -65,15 +71,59 @@ in the browser.
   versioned and validated before a research cohort is published.
 - Unresolved or unusable Securities are explicitly excluded rather than silently dropped during a
   backtest.
-- The active free-data baseline freezes warm-up from **2004-12-31** and evaluation from
-  **2007-01-03 to 2026-06-30**, with SPY as benchmark, a one-session execution delay, and a frozen
-  transaction-cost policy.
+- The current WP2.1 member-stock release freezes source warm-up from **2004-12-31** and research
+  eligibility from **2007-01-03 to 2026-06-30**. WP2.2 adds a separately activated US ETF exact20
+  pool whose members enter only after their own listing history and 252-session warm-up.
+- Asset Pools are identified by market and instrument scope rather than one ambiguous default:
+  `research_us_stock_sp500_historical` and `research_us_etf_exact20`. Both pin an exact, passed SPY
+  system-total-return binding; execution delay and transaction-cost runtime remain fail-closed until
+  their later WP4 implementation.
 - Selected asset histories can be exported as year-partitioned Parquet plus a manifest to the user's
   Downloads directory.
 
-The validated local baseline contains 974 historical Security identities, more than 3 million equity
-daily observations, and five ETF/benchmark series. Coverage and exclusion details remain published as
-data-quality evidence rather than being hidden from the researcher.
+The validated local WP2.1 baseline contains 974 historical Security identities, 687 Listings with
+3,186,375 canonical equity daily observations, and 640 time-local selectable intervals. Its current
+daily selectable-member coverage averages about 79.0% and falls to about 57.9% at its weakest point;
+the release is therefore explicitly `research_grade_reconstructed`, not strict provider-native PIT.
+Coverage and exclusion details remain published rather than being hidden from the researcher.
+
+The WP2.2 ETF baseline contains 20 independently dated ETF Listings and 134,365 canonical daily
+observations through 2026-08-27. All 20 become eligible after their own warm-up; the first is eligible
+on 1994-01-26 and the last joins the usable cross-section on 2004-04-29. Provider adjusted returns are
+comparison evidence only: all seven observations beyond the 5 bps reference tolerance coincide with
+recorded distributions, and no non-distribution disagreement exceeds the tolerance.
+
+WP2.3 adds two explicit production lanes instead of a shared default: `production_us_etf_exact20`
+and `production_us_stock_sp500_current`. The scheduler derives its current computation window from
+the frozen factor registry (currently 1,262 XNYS sessions), uses the calendar revision's real close
+timestamps plus the safe-delay policy, stores exact Yahoo Chart response bytes, and computes the same
+transparent total-return coordinate used by research. Ten earlier sessions form a coordinate-anchor
+candidate buffer so an ex-distribution boundary is never silently ignored. A completed target is
+idempotent and performs no network request; a failed cleaning retry reuses only an exact request whose
+stored bytes still pass their content hash, while later targets use a ten-session overlap and fall
+back to a full affected-Listing window when overlap evidence changes.
+
+WP2.4 obtains the 2026-09-02 current stock-membership proxy from State Street's daily SPY holdings
+and independently resolves every security against Nasdaq Trader's current Nasdaq-listed and
+other-exchange-listed directories captured on 2026-09-03. The immutable membership revision contains 503 securities:
+342 NYSE, 160 Nasdaq, and one Cboe BZX Listing, with zero unresolved venues. Cash and explicit
+merger-contra rows are disclosed and excluded. This is a reproducible current public proxy, not an
+official S&P constituent licence and never historical PIT evidence.
+
+The first ETF and stock production heads are active through 2026-09-02. Yahoo supplied complete
+1,262-session history for only 5 of 20 ETF members and 46 of 503 current stock members; 15 ETFs and
+457 stocks contained an incomplete 2026-08-28 observation. No row was filled or silently repaired.
+Every member remains in its membership snapshot, while only valid Securities are exposed through
+the eligible boundary and every exclusion is stored as `insufficient_consecutive_history`. These
+are passed but explicitly degraded production Asset Pools, not claims that every current member
+passed the data gate.
+
+`style_rotation.data.asset_pool.AssetPoolService` is the single WP2.4 downstream interface. It
+resolves either the current head or an exact pinned release, rejects profile/gate/assessment mixing,
+loads only the bound Dataset revision, and applies research interval or production snapshot
+eligibility. The same interface successfully resolves both stock and ETF lanes for
+`research_backtest` and `production_current`; downstream layers must not query raw membership or
+market tables to construct a different population.
 
 ### Layered factor research
 
@@ -146,11 +196,11 @@ publishing an independently obtained data baseline under the same contracts.
 | Evidence | Content fingerprints, manifests, configuration snapshots, and lineage DAGs |
 
 ```text
-src/style_rotation/       Backend, contracts, compilers, runtimes, and workers
+src/style_rotation/       Backend implementation and quarantined migration inventory
 frontend/                 React research workspace and result UI
 migrations/               PostgreSQL/Alembic schema history
-v0.22/catalogs/           Versioned processing, aggregation, strategy, and payload catalogs
-v0.22/                    Frozen plans, ADRs, checkpoints, and validation reports
+v0.24/                    The only executable contract release
+v0.2-v0.23/               Historical plans, reports, and non-authoritative evidence only
 tests/                    Unit and PostgreSQL integration tests
 scripts/                  Publication, services, backup, recovery, and migration tools
 ```
@@ -171,27 +221,44 @@ pnpm run build
 cd ..
 ```
 
-### Create an isolated schema
+### Current v0.24 governance runtime
 
 ```powershell
-docker compose -p migratorybird-green -f compose.green.yaml up -d postgres-green
-$env:STYLE_ROTATION_DATABASE_URL = "postgresql+psycopg://style_rotation:style_rotation@127.0.0.1:55435/style_rotation_green"
-python -m alembic upgrade head
+.\.venv\Scripts\python.exe scripts\validate_current_contract_release.py
+powershell -ExecutionPolicy Bypass -File scripts/start-services.ps1
 ```
 
-This creates the schema only. Research creation remains fail-closed until a governed Dataset, Gate,
-weekly/monthly Evaluation Cohorts, Runtime Contracts, and Asset Registry have been published.
+The current launcher validates the byte-bound v0.24 contract release, builds the frontend, and
+starts only the database-free governance API. WP2.1 and WP2.2 activate separate canonical US
+member-stock and ETF research Asset Pools, and WP2.3-WP2.4 activate the independently gated ETF and
+current-stock production heads described above. Downstream business runtimes remain fail-closed until
+they are rebuilt against the WP2.4 `AssetPoolService`. Do not run the retired Alembic chain against a
+v0.24 database.
 
-After publishing an eligible local baseline:
+Preview or run one production lane directly:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts/start-services.ps1
-# Later, stop the same current service set without touching PostgreSQL volumes:
+.\.venv\Scripts\python.exe scripts\refresh_v024_production_asset_pool.py `
+  --database-url postgresql+psycopg://style_rotation:style_rotation@localhost:5432/style_rotation_v024 `
+  --lane us_etf_exact20 --dry-run
+```
+
+To stop the recorded API process:
+
+```powershell
 powershell -ExecutionPolicy Bypass -File scripts/stop-services.ps1
 ```
 
-Open <http://127.0.0.1:8000>. The current launcher verifies the PostgreSQL container contract,
-migrates the selected database, and starts the single current API/worker service set.
+Open <http://127.0.0.1:8000>. The runtime-status and capabilities endpoints describe the
+contract-governance state; the launcher does not start or mutate PostgreSQL and starts no legacy
+worker.
+
+The retained historical database is a read-only migration source. Its reviewed identity,
+membership, lifecycle, price, and corporate-action evidence is exported into a content-addressed
+qualified import. WP2.1 recomputes the active canonical member-stock prices from split-normalized
+OHLC plus distributions; old provider `Adj Close` values remain comparison evidence and never enter
+the canonical v0.24 schema. WP2.2 applies the same coordinate to ETF history without requiring every
+ETF to share one artificial start date.
 
 ## Verification
 
@@ -207,11 +274,20 @@ pnpm run test
 pnpm run build
 ```
 
-Integration tests require a separately migrated PostgreSQL test database. The live API reports its
-migration at `GET /api/v2/health`; Suite Worker readiness is exposed at
-`GET /api/v2/workspace/graph-suite-runtime/readiness`.
+Legacy runtime and PostgreSQL integration tests are historical migration inventory and are not the
+current acceptance suite. The v0.24 database integration test builds the replacement baseline,
+verifies immutable qualified imports and profile-specific quality gates, and exercises
+compare-and-swap asset-pool activation.
 
 ## Documentation
+
+Current authority:
+
+- [v0.24 total data contract](v0.24/CONTRACTS.md)
+- [v0.24 contract release manifest](v0.24/contract_release.v0.24.0.json)
+
+Historical archives below explain past decisions but are not executable contracts or compatibility
+surfaces:
 
 - [v0.22 implemented release status](v0.22/RELEASE.md)
 - [Original frozen v0.22 documentation index](v0.22/README.md)

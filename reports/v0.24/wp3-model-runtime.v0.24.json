@@ -1,0 +1,308 @@
+{
+  "schema": "migratory_bird.wp3_model_runtime_benchmark.v1",
+  "release_key": "MigratoryBird-v0.24",
+  "recorded_at": "2026-09-04T03:50:54.905657+00:00",
+  "scope": {
+    "work_package": "WP3.3",
+    "purpose": "exercise every frozen Model preset through one Signal-to-Model runtime",
+    "non_authority": "observational performance evidence, not a business contract",
+    "schedule_semantics": "daily score is built once; weekly/monthly are downstream consumers and absent here"
+  },
+  "environment": {
+    "python": "3.12.14 (main, Aug 25 2026, 14:01:42) [MSC v.1944 64 bit (AMD64)]",
+    "platform": "Windows-11-10.0.26200-SP0",
+    "numpy": "2.5.2",
+    "thread_environment": {
+      "OMP_NUM_THREADS": "1",
+      "OPENBLAS_NUM_THREADS": "1",
+      "MKL_NUM_THREADS": "1"
+    }
+  },
+  "fixture": {
+    "sessions": 504,
+    "assets": 40,
+    "features": 8,
+    "panel_rows": 20160,
+    "factor_definition_ids": [
+      "core.total_return.w5",
+      "core.total_return.w20",
+      "core.total_return.w60",
+      "core.total_return.w120",
+      "core.lagged_return.l120_s20",
+      "core.moving_average_ratio.s20_l60",
+      "core.moving_average_ratio.s60_l120",
+      "core.rsi.w14"
+    ],
+    "target": "forward_rank_h5",
+    "fold_policy": "daily_expanding_126_21_21_v1"
+  },
+  "result": {
+    "factor_seconds": 1.313516800000798,
+    "factor_rows": 122880,
+    "signal_seconds": 3.6012904999952298,
+    "signal_rows": 122880,
+    "model_results": [
+      {
+        "model_member_id": "ols_cross_sectional_regression.expanding_daily_ols_v1.benchmark",
+        "family_key": "ols_cross_sectional_regression",
+        "training_preset_key": "expanding_daily_ols_v1",
+        "cold_wall_seconds": 0.35803539998596534,
+        "exact_reuse_wall_seconds": 0.0001584000128787011,
+        "score_row_count": 8160,
+        "model_state_count": 10,
+        "stats": {
+          "assembly_seconds": 0.31429199999547563,
+          "fit_seconds": 0.009541400038870052,
+          "prediction_seconds": 0.0004202000272925943,
+          "total_rows": 15360,
+          "feature_count": 8,
+          "fold_count": 10,
+          "fitted_row_count": 97400,
+          "predicted_row_count": 8160,
+          "shared_batch_reused": false
+        }
+      },
+      {
+        "model_member_id": "ols_cross_sectional_regression.expanding_daily_ols_standardized_v2.benchmark",
+        "family_key": "ols_cross_sectional_regression",
+        "training_preset_key": "expanding_daily_ols_standardized_v2",
+        "cold_wall_seconds": 0.04795529998955317,
+        "exact_reuse_wall_seconds": 0.00010480001219548285,
+        "score_row_count": 8160,
+        "model_state_count": 10,
+        "stats": {
+          "assembly_seconds": 0.00010760000441223383,
+          "fit_seconds": 0.017861700034700334,
+          "prediction_seconds": 0.0009346000151708722,
+          "total_rows": 15360,
+          "feature_count": 8,
+          "fold_count": 10,
+          "fitted_row_count": 97400,
+          "predicted_row_count": 8160,
+          "shared_batch_reused": true
+        }
+      },
+      {
+        "model_member_id": "ridge_cross_sectional_regression.expanding_daily_ridge_alpha1_v1.benchmark",
+        "family_key": "ridge_cross_sectional_regression",
+        "training_preset_key": "expanding_daily_ridge_alpha1_v1",
+        "cold_wall_seconds": 0.032113199995364994,
+        "exact_reuse_wall_seconds": 8.6499989265576e-05,
+        "score_row_count": 8160,
+        "model_state_count": 10,
+        "stats": {
+          "assembly_seconds": 9.349998435936868e-05,
+          "fit_seconds": 0.004923500004224479,
+          "prediction_seconds": 0.00022880002507008612,
+          "total_rows": 15360,
+          "feature_count": 8,
+          "fold_count": 10,
+          "fitted_row_count": 97400,
+          "predicted_row_count": 8160,
+          "shared_batch_reused": true
+        }
+      },
+      {
+        "model_member_id": "ridge_cross_sectional_regression.expanding_daily_ridge_alpha1_standardized_v2.benchmark",
+        "family_key": "ridge_cross_sectional_regression",
+        "training_preset_key": "expanding_daily_ridge_alpha1_standardized_v2",
+        "cold_wall_seconds": 0.04037100001005456,
+        "exact_reuse_wall_seconds": 0.00013189998571760952,
+        "score_row_count": 8160,
+        "model_state_count": 10,
+        "stats": {
+          "assembly_seconds": 8.890000754036009e-05,
+          "fit_seconds": 0.011096900008851662,
+          "prediction_seconds": 0.0007798000588081777,
+          "total_rows": 15360,
+          "feature_count": 8,
+          "fold_count": 10,
+          "fitted_row_count": 97400,
+          "predicted_row_count": 8160,
+          "shared_batch_reused": true
+        }
+      },
+      {
+        "model_member_id": "random_forest_cross_sectional_regression.expanding_daily_rf_balanced_v1.benchmark",
+        "family_key": "random_forest_cross_sectional_regression",
+        "training_preset_key": "expanding_daily_rf_balanced_v1",
+        "cold_wall_seconds": 3.1583681000047363,
+        "exact_reuse_wall_seconds": 0.00013610001769848168,
+        "score_row_count": 8160,
+        "model_state_count": 10,
+        "stats": {
+          "assembly_seconds": 0.00010810000821948051,
+          "fit_seconds": 2.0275203999772202,
+          "prediction_seconds": 0.027629299933323637,
+          "total_rows": 15360,
+          "feature_count": 8,
+          "fold_count": 10,
+          "fitted_row_count": 97400,
+          "predicted_row_count": 8160,
+          "shared_batch_reused": true
+        }
+      },
+      {
+        "model_member_id": "random_forest_cross_sectional_regression.expanding_daily_rf_feature_subsample_v1.benchmark",
+        "family_key": "random_forest_cross_sectional_regression",
+        "training_preset_key": "expanding_daily_rf_feature_subsample_v1",
+        "cold_wall_seconds": 1.7585926000028849,
+        "exact_reuse_wall_seconds": 0.00011350002023391426,
+        "score_row_count": 8160,
+        "model_state_count": 10,
+        "stats": {
+          "assembly_seconds": 0.00010820000898092985,
+          "fit_seconds": 1.6856018999533262,
+          "prediction_seconds": 0.03975239995634183,
+          "total_rows": 15360,
+          "feature_count": 8,
+          "fold_count": 10,
+          "fitted_row_count": 97400,
+          "predicted_row_count": 8160,
+          "shared_batch_reused": true
+        }
+      },
+      {
+        "model_member_id": "lightgbm_cross_sectional_regression.expanding_daily_lightgbm_balanced_v1.benchmark",
+        "family_key": "lightgbm_cross_sectional_regression",
+        "training_preset_key": "expanding_daily_lightgbm_balanced_v1",
+        "cold_wall_seconds": 0.306818100012606,
+        "exact_reuse_wall_seconds": 0.00013449997641146183,
+        "score_row_count": 8160,
+        "model_state_count": 10,
+        "stats": {
+          "assembly_seconds": 9.550002869218588e-05,
+          "fit_seconds": 0.24842779993196018,
+          "prediction_seconds": 0.008295100036775693,
+          "total_rows": 15360,
+          "feature_count": 8,
+          "fold_count": 10,
+          "fitted_row_count": 97400,
+          "predicted_row_count": 8160,
+          "shared_batch_reused": true
+        }
+      },
+      {
+        "model_member_id": "lightgbm_cross_sectional_regression.expanding_daily_lightgbm_feature_subsample_v1.benchmark",
+        "family_key": "lightgbm_cross_sectional_regression",
+        "training_preset_key": "expanding_daily_lightgbm_feature_subsample_v1",
+        "cold_wall_seconds": 0.45544109999900684,
+        "exact_reuse_wall_seconds": 0.00010439998004585505,
+        "score_row_count": 8160,
+        "model_state_count": 10,
+        "stats": {
+          "assembly_seconds": 8.739999611862004e-05,
+          "fit_seconds": 0.40679360000649467,
+          "prediction_seconds": 0.018458700040355325,
+          "total_rows": 15360,
+          "feature_count": 8,
+          "fold_count": 10,
+          "fitted_row_count": 97400,
+          "predicted_row_count": 8160,
+          "shared_batch_reused": true
+        }
+      },
+      {
+        "model_member_id": "xgboost_cross_sectional_regression.expanding_daily_xgb_balanced_v1.benchmark",
+        "family_key": "xgboost_cross_sectional_regression",
+        "training_preset_key": "expanding_daily_xgb_balanced_v1",
+        "cold_wall_seconds": 0.6137164999963716,
+        "exact_reuse_wall_seconds": 9.26000066101551e-05,
+        "score_row_count": 8160,
+        "model_state_count": 10,
+        "stats": {
+          "assembly_seconds": 9.50000248849392e-05,
+          "fit_seconds": 0.5508409999602009,
+          "prediction_seconds": 0.0091594000114128,
+          "total_rows": 15360,
+          "feature_count": 8,
+          "fold_count": 10,
+          "fitted_row_count": 97400,
+          "predicted_row_count": 8160,
+          "shared_batch_reused": true
+        }
+      },
+      {
+        "model_member_id": "xgboost_cross_sectional_regression.expanding_daily_xgb_feature_subsample_v1.benchmark",
+        "family_key": "xgboost_cross_sectional_regression",
+        "training_preset_key": "expanding_daily_xgb_feature_subsample_v1",
+        "cold_wall_seconds": 0.6498244999966118,
+        "exact_reuse_wall_seconds": 0.00012929999502375722,
+        "score_row_count": 8160,
+        "model_state_count": 10,
+        "stats": {
+          "assembly_seconds": 9.410001803189516e-05,
+          "fit_seconds": 0.6074673999391962,
+          "prediction_seconds": 0.011698299960698932,
+          "total_rows": 15360,
+          "feature_count": 8,
+          "fold_count": 10,
+          "fitted_row_count": 97400,
+          "predicted_row_count": 8160,
+          "shared_batch_reused": true
+        }
+      },
+      {
+        "model_member_id": "single_signal_identity.benchmark",
+        "family_key": "single_signal_identity",
+        "training_preset_key": null,
+        "cold_wall_seconds": 0.133081999985734,
+        "exact_reuse_wall_seconds": 7.879998884163797e-05,
+        "score_row_count": 8160,
+        "model_state_count": 0,
+        "stats": {
+          "assembly_seconds": 0.12347699998645112,
+          "fit_seconds": 0.0,
+          "prediction_seconds": 9.359998512081802e-05,
+          "total_rows": 15360,
+          "feature_count": 1,
+          "fold_count": 0,
+          "fitted_row_count": 0,
+          "predicted_row_count": 8160,
+          "shared_batch_reused": false
+        }
+      },
+      {
+        "model_member_id": "flat_equal_weight_mean.benchmark",
+        "family_key": "flat_equal_weight_mean",
+        "training_preset_key": null,
+        "cold_wall_seconds": 0.2715001000033226,
+        "exact_reuse_wall_seconds": 0.00010969999129883945,
+        "score_row_count": 8160,
+        "model_state_count": 0,
+        "stats": {
+          "assembly_seconds": 0.2609006999991834,
+          "fit_seconds": 0.0,
+          "prediction_seconds": 0.0005632000102195889,
+          "total_rows": 15360,
+          "feature_count": 8,
+          "fold_count": 0,
+          "fitted_row_count": 0,
+          "predicted_row_count": 8160,
+          "shared_batch_reused": false
+        }
+      },
+      {
+        "model_member_id": "hierarchical_weighted_mean.benchmark",
+        "family_key": "hierarchical_weighted_mean",
+        "training_preset_key": null,
+        "cold_wall_seconds": 0.010915199993178248,
+        "exact_reuse_wall_seconds": 0.00010489998385310173,
+        "score_row_count": 8160,
+        "model_state_count": 0,
+        "stats": {
+          "assembly_seconds": 9.609997505322099e-05,
+          "fit_seconds": 0.0,
+          "prediction_seconds": 0.0008929000177886337,
+          "total_rows": 15360,
+          "feature_count": 8,
+          "fold_count": 0,
+          "fitted_row_count": 0,
+          "predicted_row_count": 8160,
+          "shared_batch_reused": true
+        }
+      }
+    ],
+    "result_checksum": "36cdb62d51c9f519bac01909b2b1f39f6ff5785a2d693f03ef2656d891cceeec"
+  }
+}

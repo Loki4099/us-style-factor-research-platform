@@ -54,7 +54,7 @@ class DatasetRevisionPublicationService:
             raise ValueError("revision Quality Report does not bind this manifest")
         manifest_id = uuid.uuid5(
             uuid.NAMESPACE_URL,
-            f"bird:v0.23:dataset-revision:{manifest.revision_fingerprint}",
+            f"bird:v0.24:dataset-revision:{manifest.revision_fingerprint}",
         )
         content = {
             "manifest": manifest.model_dump(mode="json"),
@@ -64,19 +64,21 @@ class DatasetRevisionPublicationService:
             },
         }
         publication = ArtifactService(self._engine).publish(
-            artifact_type="v023_dataset_revision_manifest",
-            artifact_key=(
-                f"{manifest.dataset_key}:{manifest.revision_fingerprint[:16]}"
-            ),
+            artifact_type="v024_dataset_revision_manifest",
+            artifact_key=(f"{manifest.dataset_key}:{manifest.revision_fingerprint[:16]}"),
             version_number=1,
             semantic_payload={
                 "dataset_key": manifest.dataset_key,
+                "domain": manifest.domain,
+                "subject_identity": manifest.subject_identity,
+                "time_axis": manifest.time_axis,
+                "availability_axis": manifest.availability_axis,
                 "revision_fingerprint": manifest.revision_fingerprint,
                 "generation_fingerprint": manifest.generation_fingerprint,
             },
             content_payload=content,
             dependencies=dependencies,
-            reason="publish immutable v0.23 logical Dataset revision",
+            reason="publish immutable v0.24 Dataset revision",
             deterministic_artifact_id=True,
             draft_writer=partial(
                 self._write,
@@ -109,38 +111,62 @@ class DatasetRevisionPublicationService:
         ):
             raise ValueError("consumer channel activation requires exact Dataset and Gate")
         with self._engine.connect() as connection:
-            latest = connection.execute(
-                text(
-                    "SELECT sequence_number,dataset_revision_manifest_id FROM "
-                    "data.v023_dataset_channel_activation WHERE dataset_key=:dataset AND "
-                    "channel_key=:channel ORDER BY sequence_number DESC LIMIT 1"
-                ),
-                {"dataset": dataset_key, "channel": channel_key},
-            ).mappings().one_or_none()
+            candidate = (
+                connection.execute(
+                    text(
+                        "SELECT dataset_key,quality_status FROM "
+                        "data.v023_dataset_revision_manifest WHERE "
+                        "dataset_revision_manifest_id=:manifest"
+                    ),
+                    {"manifest": publication.dataset_revision_manifest_id},
+                )
+                .mappings()
+                .one_or_none()
+            )
+            latest = (
+                connection.execute(
+                    text(
+                        "SELECT sequence_number,dataset_revision_manifest_id FROM "
+                        "data.v023_dataset_channel_activation WHERE dataset_key=:dataset AND "
+                        "channel_key=:channel ORDER BY sequence_number DESC LIMIT 1"
+                    ),
+                    {"dataset": dataset_key, "channel": channel_key},
+                )
+                .mappings()
+                .one_or_none()
+            )
+        if candidate is None or candidate["dataset_key"] != dataset_key:
+            raise LookupError("Dataset channel candidate revision was not found")
+        if channel_key != "logical_current" and candidate["quality_status"] != "passed":
+            raise ValueError("consumer channel activation requires passed revision Quality")
         observed_prior = latest["dataset_revision_manifest_id"] if latest else None
         if observed_prior != expected_prior_manifest_id:
             raise ValueError("dataset channel compare-and-swap prior does not match")
         sequence = int(latest["sequence_number"]) + 1 if latest else 1
         activation_id = uuid.uuid5(
             uuid.NAMESPACE_URL,
-            "bird:v0.23:dataset-channel-activation:"
+            "bird:v0.24:dataset-channel-activation:"
             f"{dataset_key}:{channel_key}:{sequence}:{publication.revision_fingerprint}",
         )
         dependencies = [DependencyInput(publication.artifact_id, "dataset_revision", 0)]
         if dataset_publication_id is not None and gate_assessment_id is not None:
             with self._engine.connect() as connection:
-                closure = connection.execute(
-                    text(
-                        "SELECT dataset.artifact_id AS dataset_artifact_id,"
-                        "gate.artifact_id AS gate_artifact_id FROM "
-                        "data.dataset_publication dataset JOIN "
-                        "data.v022_dataset_gate_assessment gate ON "
-                        "gate.dataset_publication_id=dataset.dataset_publication_id "
-                        "WHERE dataset.dataset_publication_id=:dataset AND "
-                        "gate.dataset_gate_assessment_id=:gate"
-                    ),
-                    {"dataset": dataset_publication_id, "gate": gate_assessment_id},
-                ).mappings().one_or_none()
+                closure = (
+                    connection.execute(
+                        text(
+                            "SELECT dataset.artifact_id AS dataset_artifact_id,"
+                            "gate.artifact_id AS gate_artifact_id FROM "
+                            "data.dataset_publication dataset JOIN "
+                            "data.v022_dataset_gate_assessment gate ON "
+                            "gate.dataset_publication_id=dataset.dataset_publication_id "
+                            "WHERE dataset.dataset_publication_id=:dataset AND "
+                            "gate.dataset_gate_assessment_id=:gate"
+                        ),
+                        {"dataset": dataset_publication_id, "gate": gate_assessment_id},
+                    )
+                    .mappings()
+                    .one_or_none()
+                )
             if closure is None:
                 raise LookupError("consumer activation Dataset/Gate closure was not found")
             dependencies.extend(
@@ -164,7 +190,7 @@ class DatasetRevisionPublicationService:
             },
             content_payload={"reason": reason},
             dependencies=tuple(dependencies),
-            reason="activate v0.23 Dataset channel with compare-and-swap",
+            reason="activate v0.24 Dataset channel with compare-and-swap",
             deterministic_artifact_id=True,
             draft_writer=partial(
                 self._write_activation,
@@ -246,21 +272,30 @@ class DatasetRevisionPublicationService:
                 {
                     "id": uuid.uuid5(
                         uuid.NAMESPACE_URL,
-                        f"bird:v0.23:revision-partition:{manifest.revision_fingerprint}:"
+                        f"bird:v0.24:revision-partition:{manifest.revision_fingerprint}:"
                         f"{partition.partition_key}",
                     ),
                     "manifest": manifest_id,
                     "key": partition.partition_key,
-                    "domain": partition.asset_domain,
-                    "year": partition.calendar_year,
-                    "bucket": partition.asset_bucket,
+                    "domain": partition.domain,
+                    "year": partition.year,
+                    "bucket": partition.subject_bucket,
                     "hash": partition.payload_hash,
                     "path": partition.relative_object_path,
                     "rows": partition.row_count,
                     "bytes": partition.byte_count,
                     "start": partition.coverage_start,
                     "end": partition.coverage_end,
-                    "sources": json.dumps(partition.source_identity_fingerprints),
+                    "sources": json.dumps(
+                        {
+                            "subject_identity": partition.subject_identity,
+                            "subject_keys": partition.subject_keys,
+                            "source_fingerprints_by_subject": (
+                                partition.source_fingerprints_by_subject
+                            ),
+                        },
+                        sort_keys=True,
+                    ),
                 },
             )
         connection.execute(
@@ -286,14 +321,18 @@ class DatasetRevisionPublicationService:
         gate_assessment_id: uuid.UUID | None,
         reason: str,
     ) -> None:
-        latest = connection.execute(
-            text(
-                "SELECT sequence_number,dataset_revision_manifest_id FROM "
-                "data.v023_dataset_channel_activation WHERE dataset_key=:dataset AND "
-                "channel_key=:channel ORDER BY sequence_number DESC LIMIT 1 FOR UPDATE"
-            ),
-            {"dataset": dataset_key, "channel": channel_key},
-        ).mappings().one_or_none()
+        latest = (
+            connection.execute(
+                text(
+                    "SELECT sequence_number,dataset_revision_manifest_id FROM "
+                    "data.v023_dataset_channel_activation WHERE dataset_key=:dataset AND "
+                    "channel_key=:channel ORDER BY sequence_number DESC LIMIT 1 FOR UPDATE"
+                ),
+                {"dataset": dataset_key, "channel": channel_key},
+            )
+            .mappings()
+            .one_or_none()
+        )
         prior = latest["dataset_revision_manifest_id"] if latest else None
         observed_sequence = int(latest["sequence_number"]) if latest else 0
         if prior != expected_prior_manifest_id or sequence != observed_sequence + 1:

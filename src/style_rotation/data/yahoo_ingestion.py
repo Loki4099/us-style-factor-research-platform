@@ -14,6 +14,7 @@ from sqlalchemy.engine import Connection, RowMapping
 
 from style_rotation.catalog.versioning import semantic_version_number
 from style_rotation.core.canonical import sha256_hexdigest
+from style_rotation.data.contracts import DataContractsCatalog
 from style_rotation.data.providers.snapshots import RawFetch, snapshot_key
 from style_rotation.data.seed_import import SourceSnapshotSecuritySubjectService
 from style_rotation.data.service import SourceSnapshotService
@@ -21,7 +22,8 @@ from style_rotation.lineage.service import ArtifactService, DependencyInput
 
 _PLAN_CONTRACT_VERSION = "v0.22.yahoo_ingestion_plan.v1"
 _PROVIDER_KEY = "yahoo_yfinance"
-_SERIES_KEY = "us_equity_daily_market_yahoo"
+_SERIES_KEY = "us_listing_daily_ohlcv"
+_SERIES_VERSION = 1
 
 
 class _StrictModel(BaseModel):
@@ -42,14 +44,15 @@ class YahooEquitySeriesVersion(_StrictModel):
 
 
 class YahooEquitySeriesContract(_StrictModel):
-    catalog_type: str
-    catalog_version: str = Field(pattern=r"^\d+\.\d+\.\d+$")
+    contract_kind: str
+    contract_version: str = Field(pattern=r"^\d+\.\d+\.\d+$")
     release_key: str
     provider_key: str
     series_key: str
     name: str
     description: str
     subject_type: str
+    subject_identity: str
     value_kind: str
     price_semantics: str
     historical_pit_claimed: bool
@@ -65,109 +68,114 @@ class YahooEquityContractPublication:
 
 
 def load_yahoo_equity_contract(path: Path) -> YahooEquitySeriesContract:
-    contract = YahooEquitySeriesContract.model_validate_json(path.read_text(encoding="utf-8"))
+    catalog = DataContractsCatalog.model_validate_json(path.read_text(encoding="utf-8"))
+    matches = [item for item in catalog.series if item.key == _SERIES_KEY]
+    if len(matches) != 1:
+        raise ValueError("Current data contract catalog must define one Yahoo market series")
+    series = matches[0]
+    contract = YahooEquitySeriesContract(
+        contract_kind=catalog.contract_kind,
+        contract_version=catalog.contract_version,
+        release_key="data_contracts",
+        provider_key=series.version.provider,
+        series_key=series.key,
+        name=series.name,
+        description=series.description,
+        subject_type=series.subject_type,
+        subject_identity=series.subject_identity,
+        value_kind=series.value_kind,
+        price_semantics=catalog.canonical_price_policy.canonical_price,
+        historical_pit_claimed=False,
+        version=YahooEquitySeriesVersion.model_validate(
+            series.version.model_dump(exclude={"provider"})
+        ),
+    )
     if (
-        contract.catalog_type != "v022_yahoo_equity_series_contract"
+        contract.contract_kind != "data_contracts"
+        or contract.contract_version != "0.24.0"
         or contract.provider_key != _PROVIDER_KEY
         or contract.series_key != _SERIES_KEY
         or contract.subject_type != "asset_listing"
+        or contract.subject_identity != "listing_sid"
         or contract.value_kind != "market_bar"
+        or contract.price_semantics != "system_total_return_adjusted_ohlc"
         or contract.historical_pit_claimed
     ):
-        raise ValueError("Yahoo equity contract has unsupported frozen semantics")
+        raise ValueError("Yahoo market contract has unsupported current semantics")
     return contract
 
 
 class YahooEquityContractService:
-    """Publish the v0.22 equity series without changing the frozen v0.2 release."""
+    """Resolve the Yahoo series already published from the current unified catalog."""
 
     def __init__(self, engine: Engine) -> None:
         self._engine = engine
-        self._artifacts = ArtifactService(engine)
 
     def publish(self, contract: YahooEquitySeriesContract) -> YahooEquityContractPublication:
-        version_number = semantic_version_number(contract.catalog_version)
-        release_semantic = {
-            "catalog_type": contract.catalog_type,
-            "catalog_version": contract.catalog_version,
-            "release_key": contract.release_key,
-            "provider_key": contract.provider_key,
-            "series": contract.model_dump(mode="json", exclude={"version"}),
-        }
-        release = self._artifacts.publish(
-            artifact_type="data_contract_release",
-            artifact_key=contract.release_key,
-            version_number=version_number,
-            semantic_payload=release_semantic,
-            content_payload=release_semantic,
-            reason=f"publish {contract.release_key} {contract.catalog_version}",
-            draft_writer=lambda connection, artifact_id: _write_equity_contract_release(
-                connection, artifact_id, contract, version_number
-            ),
-        )
         with self._engine.connect() as connection:
-            rows = connection.execute(
+            row = connection.execute(
                 text(
                     """
-                    SELECT definition.data_series_definition_id,
-                           provider.source_provider_id,
-                           provider_release.artifact_id AS provider_release_artifact_id
+                    SELECT release_artifact.artifact_id AS release_artifact_id,
+                           version.artifact_id AS series_artifact_id,
+                           version.data_series_version_id,
+                           version.provider_series_key,version.interval_unit,
+                           version.interval_count,version.calendar_key,
+                           version.timestamp_semantics,version.availability_semantics,
+                           version.parser_version,version.request_template,
+                           version.field_mapping
                       FROM data.data_series_definition definition
                       JOIN data.data_contract_release release
                         ON release.data_contract_release_id=definition.data_contract_release_id
-                      JOIN data.source_provider provider ON provider.provider_key=:provider
-                      JOIN data.data_contract_release provider_release
-                        ON provider_release.data_contract_release_id=
-                           provider.data_contract_release_id
-                     WHERE release.artifact_id=:release AND definition.series_key=:series
+                      JOIN lineage.artifact release_artifact
+                        ON release_artifact.artifact_id=release.artifact_id
+                      JOIN data.data_series_version version
+                        ON version.data_series_definition_id=definition.data_series_definition_id
+                      JOIN lineage.artifact series_artifact
+                        ON series_artifact.artifact_id=version.artifact_id
+                      JOIN data.source_provider provider
+                        ON provider.source_provider_id=version.source_provider_id
+                     WHERE release.release_key=:release_key
+                       AND release.version_number=:release_version
+                       AND definition.series_key=:series
+                       AND version.version_number=:series_version
+                       AND provider.provider_key=:provider
+                       AND release_artifact.status='published'
+                       AND series_artifact.status='published'
                     """
                 ),
                 {
-                    "release": release.artifact_id,
+                    "release_key": contract.release_key,
+                    "release_version": semantic_version_number(contract.contract_version),
                     "provider": contract.provider_key,
                     "series": contract.series_key,
+                    "series_version": contract.version.version_number,
                 },
-            ).mappings().one()
-        version_semantic = {
-            "series_key": contract.series_key,
-            "catalog_version": contract.catalog_version,
-            "provider_key": contract.provider_key,
-            **contract.version.model_dump(mode="json"),
-            "price_semantics": contract.price_semantics,
-            "historical_pit_claimed": contract.historical_pit_claimed,
+            ).mappings().one_or_none()
+        if row is None:
+            raise LookupError("Published current Yahoo market series not found")
+        actual_version = {
+            key: row[key]
+            for key in (
+                "provider_series_key",
+                "interval_unit",
+                "interval_count",
+                "calendar_key",
+                "timestamp_semantics",
+                "availability_semantics",
+                "parser_version",
+                "request_template",
+                "field_mapping",
+            )
         }
-        series = self._artifacts.publish(
-            artifact_type="data_series_version",
-            artifact_key=contract.series_key,
-            version_number=contract.version.version_number,
-            semantic_payload=version_semantic,
-            content_payload=version_semantic,
-            dependencies=(
-                DependencyInput(release.artifact_id, "data_contract_release", 0),
-                DependencyInput(rows["provider_release_artifact_id"], "source_provider_release", 1),
-            ),
-            reason=f"publish {contract.series_key} v{contract.version.version_number}",
-            draft_writer=lambda connection, artifact_id: _write_equity_series_version(
-                connection,
-                artifact_id,
-                contract,
-                cast(uuid.UUID, rows["data_series_definition_id"]),
-                cast(uuid.UUID, rows["source_provider_id"]),
-            ),
-        )
-        with self._engine.connect() as connection:
-            data_series_version_id = connection.execute(
-                text(
-                    "SELECT data_series_version_id FROM data.data_series_version "
-                    "WHERE artifact_id=:artifact"
-                ),
-                {"artifact": series.artifact_id},
-            ).scalar_one()
+        expected_version = contract.version.model_dump(mode="json", exclude={"version_number"})
+        if actual_version != expected_version:
+            raise ValueError("Published Yahoo market series differs from the current catalog")
         return YahooEquityContractPublication(
-            release.artifact_id,
-            series.artifact_id,
-            cast(uuid.UUID, data_series_version_id),
-            release.reused and series.reused,
+            cast(uuid.UUID, row["release_artifact_id"]),
+            cast(uuid.UUID, row["series_artifact_id"]),
+            cast(uuid.UUID, row["data_series_version_id"]),
+            True,
         )
 
 
@@ -368,7 +376,7 @@ class YahooIngestionExecutionService:
         published = self._snapshots.publish(
             fetched.snapshot_input(
                 series_key=_SERIES_KEY,
-                series_version=1,
+                series_version=_SERIES_VERSION,
                 snapshot_key=snapshot_key(
                     f"{segment['security_id']}:{segment['provider_symbol']}:"
                     f"{segment['coverage_start']}:{segment['coverage_end']}",
@@ -434,100 +442,6 @@ class YahooIngestionExecutionService:
         )
 
 
-def _write_equity_contract_release(
-    connection: Connection,
-    artifact_id: uuid.UUID,
-    contract: YahooEquitySeriesContract,
-    version_number: int,
-) -> None:
-    release_id = uuid.uuid5(
-        uuid.NAMESPACE_URL, f"bird:v0.22:data-contract-release:{contract.catalog_version}"
-    )
-    definition_id = uuid.uuid5(
-        uuid.NAMESPACE_URL, f"bird:v0.22:data-series-definition:{contract.series_key}"
-    )
-    connection.execute(
-        text(
-            """
-            INSERT INTO data.data_contract_release (
-              data_contract_release_id,artifact_id,release_key,version_number
-            ) VALUES (:id,:artifact,:key,:version)
-            """
-        ),
-        {
-            "id": release_id,
-            "artifact": artifact_id,
-            "key": contract.release_key,
-            "version": version_number,
-        },
-    )
-    connection.execute(
-        text(
-            """
-            INSERT INTO data.data_series_definition (
-              data_series_definition_id,data_contract_release_id,series_key,name,
-              description,subject_type,value_kind
-            ) VALUES (:id,:release,:key,:name,:description,:subject_type,:value_kind)
-            """
-        ),
-        {
-            "id": definition_id,
-            "release": release_id,
-            "key": contract.series_key,
-            "name": contract.name,
-            "description": contract.description,
-            "subject_type": contract.subject_type,
-            "value_kind": contract.value_kind,
-        },
-    )
-
-
-def _write_equity_series_version(
-    connection: Connection,
-    artifact_id: uuid.UUID,
-    contract: YahooEquitySeriesContract,
-    definition_id: uuid.UUID,
-    provider_id: uuid.UUID,
-) -> None:
-    version = contract.version
-    connection.execute(
-        text(
-            """
-            INSERT INTO data.data_series_version (
-              data_series_version_id,data_series_definition_id,source_provider_id,
-              artifact_id,version_number,provider_series_key,interval_unit,
-              interval_count,calendar_key,timestamp_semantics,availability_semantics,
-              parser_version,request_template,field_mapping
-            ) VALUES (
-              :id,:definition,:provider,:artifact,:version,:provider_series_key,
-              :interval_unit,:interval_count,:calendar_key,:timestamp_semantics,
-              :availability_semantics,:parser_version,CAST(:request_template AS jsonb),
-              CAST(:field_mapping AS jsonb)
-            )
-            """
-        ),
-        {
-            "id": uuid.uuid5(
-                uuid.NAMESPACE_URL,
-                f"bird:v0.22:data-series-version:{contract.series_key}:{version.version_number}",
-            ),
-            "definition": definition_id,
-            "provider": provider_id,
-            "artifact": artifact_id,
-            "version": version.version_number,
-            "provider_series_key": version.provider_series_key,
-            "interval_unit": version.interval_unit,
-            "interval_count": version.interval_count,
-            "calendar_key": version.calendar_key,
-            "timestamp_semantics": version.timestamp_semantics,
-            "availability_semantics": version.availability_semantics,
-            "parser_version": version.parser_version,
-            "request_template": json.dumps(version.request_template, sort_keys=True),
-            "field_mapping": json.dumps(version.field_mapping, sort_keys=True),
-        },
-    )
-
-
 def _history_row(connection: Connection, history_id: uuid.UUID) -> RowMapping:
     row = connection.execute(
         text(
@@ -570,7 +484,7 @@ def _series_row(connection: Connection, version_id: uuid.UUID) -> RowMapping:
         or row["series_key"] != _SERIES_KEY
         or row["provider_key"] != _PROVIDER_KEY
     ):
-        raise LookupError("Published v0.22 Yahoo equity series not found")
+        raise LookupError("Published current Yahoo market series not found")
     return row
 
 

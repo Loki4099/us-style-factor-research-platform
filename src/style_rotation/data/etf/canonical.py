@@ -8,22 +8,22 @@ import os
 import uuid
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation, localcontext
 from pathlib import Path
-from typing import Any, overload
+from typing import Any, Literal, overload
 from zoneinfo import ZoneInfo
 
+from style_rotation.catalog.asset_repository import ResearchAssetCollection
 from style_rotation.core.canonical import sha256_hexdigest
-from style_rotation.data.etf.manifest import Exact20EtfManifest
+from style_rotation.data.total_return import calculate_total_return_ohlc
 
-CLEANING_VERSION = "v0.23.etf_exact20_canonical.v1"
-ROW_CONTRACT_VERSION = "v0.23.etf_exact20_canonical_row.v1"
-ACTION_CONTRACT_VERSION = "v0.23.etf_exact20_action.v1"
+CLEANING_VERSION = "adjusted_ohlc.v1"
+ROW_CONTRACT_VERSION = "v0.24.etf_exact20_canonical_row.v1"
+ACTION_CONTRACT_VERSION = "v0.24.etf_exact20_action.v1"
 DATASET_KEY = "us_etf_daily_market_exact20"
 PRICE_QUANTUM = Decimal("0.0000000001")
 VOLUME_QUANTUM = Decimal("0.0000000001")
-INDEX_QUANTUM = Decimal("0.000000000000000001")
 BPS_QUANTUM = Decimal("0.00000001")
 OLD_FIVE = frozenset({"SPY", "IWF", "IWD", "IWO", "IWN"})
 
@@ -40,7 +40,7 @@ def source_snapshot_id(payload_sha256: str) -> str:
     return str(
         uuid.uuid5(
             uuid.NAMESPACE_URL,
-            f"bird:v0.23:etf-exact20:source-snapshot:{payload_sha256}",
+            f"bird:v0.24:etf-exact20:source-snapshot:{payload_sha256}",
         )
     )
 
@@ -49,8 +49,16 @@ def parse_yahoo_chart_snapshot(
     payload: bytes,
     *,
     symbol: str,
-    security_id: str,
+    security_sid: str,
+    listing_sid: str,
     payload_sha256: str,
+    incomplete_bar_policy: Literal["block_snapshot", "exclude_observation"] = (
+        "block_snapshot"
+    ),
+    invalid_bar_policy: Literal["block_snapshot", "exclude_observation"] = (
+        "block_snapshot"
+    ),
+    coordinate_required_start: date | None = None,
 ) -> ParsedCanonicalSnapshot:
     """Parse one frozen Yahoo chart body without fill, repair, or NAV substitution."""
     actual_hash = hashlib.sha256(payload).hexdigest()
@@ -86,21 +94,34 @@ def parse_yahoo_chart_snapshot(
         raise ValueError(f"Yahoo Adj Close array length mismatch for {symbol}")
 
     actions_by_date = _parse_actions(
-        result.get("events", {}), timezone, symbol, security_id, payload_sha256
+        result.get("events", {}),
+        timezone,
+        symbol,
+        security_sid,
+        listing_sid,
+        payload_sha256,
     )
     dates = [
         datetime.fromtimestamp(int(value), timezone).date().isoformat() for value in timestamps
     ]
+    if not dates:
+        raise ValueError(f"Yahoo chart contains no market bars for {symbol}")
     if dates != sorted(dates) or len(dates) != len(set(dates)):
         raise ValueError(f"Yahoo chart dates are not unique and sorted for {symbol}")
+    action_dates_without_bars = sorted(
+        event_date
+        for event_date in actions_by_date
+        if dates[0] <= event_date <= dates[-1] and event_date not in set(dates)
+    )
+    if action_dates_without_bars:
+        raise ValueError(
+            f"Yahoo action chain has no matching market bar for {symbol}: "
+            f"{action_dates_without_bars}"
+        )
     split_factors = _future_split_factors(dates, actions_by_date)
     snapshot_id = source_snapshot_id(payload_sha256)
-    rows: list[dict[str, Any]] = []
+    observations: list[dict[str, Any]] = []
     findings: list[dict[str, Any]] = []
-    prior_split_close: Decimal | None = None
-    prior_provider_adjclose: Decimal | None = None
-    total_return_index: Decimal | None = Decimal(1)
-    provider_diff_bps: list[Decimal] = []
     used_action_dates: set[str] = set()
 
     with localcontext() as context:
@@ -108,22 +129,22 @@ def parse_yahoo_chart_snapshot(
         for ordinal, session_date in enumerate(dates):
             raw_values = {name: values[ordinal] for name, values in required_arrays.items()}
             if any(value is None for value in raw_values.values()):
+                missing_fields = sorted(name for name, value in raw_values.items() if value is None)
+                if incomplete_bar_policy == "block_snapshot":
+                    raise ValueError(
+                        f"Yahoo market bar is incomplete for {symbol}/{session_date}: "
+                        f"{missing_fields}"
+                    )
                 findings.append(
                     {
                         "severity": "warning",
-                        "rule_code": "missing_provider_bar_field",
+                        "rule_code": "provider_observation_incomplete_excluded_no_fill",
                         "symbol": symbol,
                         "session_date": session_date,
-                        "missing_fields": sorted(
-                            name for name, value in raw_values.items() if value is None
-                        ),
-                        "resolution": "preserved_as_missing_no_canonical_row_no_fill",
+                        "missing_fields": missing_fields,
+                        "resolution": "observation_absent_from_canonical_and_production_history",
                     }
                 )
-                prior_split_close = None
-                prior_provider_adjclose = None
-                if rows:
-                    total_return_index = None
                 continue
             try:
                 open_value = _decimal(raw_values["open"])
@@ -141,32 +162,116 @@ def parse_yahoo_chart_snapshot(
                     f"Invalid Yahoo numeric value for {symbol}/{session_date}"
                 ) from error
 
+            if high_value < max(open_value, low_value, close_value) or low_value > min(
+                open_value, high_value, close_value
+            ):
+                if invalid_bar_policy == "block_snapshot":
+                    raise ValueError(
+                        f"Yahoo OHLC geometry is invalid for {symbol}/{session_date}"
+                    )
+                findings.append(
+                    {
+                        "severity": "warning",
+                        "rule_code": "provider_ohlc_geometry_invalid_excluded_no_fill",
+                        "symbol": symbol,
+                        "session_date": session_date,
+                        "resolution": (
+                            "observation_absent_from_canonical_and_production_history"
+                        ),
+                    }
+                )
+                continue
+
             factor = split_factors[session_date]
             raw_volume = volume_value / factor
             raw_volume_integer_exact = raw_volume == raw_volume.to_integral_value()
             action = actions_by_date.get(session_date, _empty_action())
             if action != _empty_action():
                 used_action_dates.add(session_date)
-            cash_distribution = _decimal(action["cash_dividend"]) + _decimal(
-                action["capital_gain_distribution"]
+            observations.append(
+                {
+                    "session_date": session_date,
+                    "open": open_value,
+                    "high": high_value,
+                    "low": low_value,
+                    "close": close_value,
+                    "volume": volume_value,
+                    "provider_adjclose": adjclose_value,
+                    "split_factor": factor,
+                    "raw_volume": raw_volume,
+                    "raw_volume_integer_exact": raw_volume_integer_exact,
+                    "action": action,
+                }
             )
-            period_return: Decimal | None = None
-            diff_bps: Decimal | None = None
-            if prior_split_close is not None:
-                period_return = (close_value + cash_distribution) / prior_split_close - 1
-                if total_return_index is not None:
-                    total_return_index = (total_return_index * (1 + period_return)).quantize(
-                        INDEX_QUANTUM
-                    )
-                if adjclose_value is not None and prior_provider_adjclose is not None:
-                    provider_return = adjclose_value / prior_provider_adjclose - 1
-                    diff_bps = ((period_return - provider_return) * Decimal(10000)).quantize(
-                        BPS_QUANTUM
-                    )
-                    provider_diff_bps.append(abs(diff_bps))
-            elif not rows:
-                total_return_index = Decimal(1).quantize(INDEX_QUANTUM)
 
+    if coordinate_required_start is not None:
+        required_start = coordinate_required_start.isoformat()
+        while observations:
+            action = observations[0]["action"]
+            if (
+                _decimal(action["cash_dividend"]) == 0
+                and _decimal(action["capital_gain_distribution"]) == 0
+            ):
+                break
+            removed = observations.pop(0)
+            findings.append(
+                {
+                    "severity": "warning",
+                    "rule_code": (
+                        "leading_distribution_coordinate_candidate_excluded"
+                    ),
+                    "symbol": symbol,
+                    "session_date": removed["session_date"],
+                    "resolution": "raw_action_retained_candidate_not_used_as_anchor",
+                }
+            )
+        if not observations:
+            raise ValueError("production source has no clean total-return coordinate anchor")
+        if observations[0]["session_date"] >= required_start:
+            findings.append(
+                {
+                    "severity": "warning",
+                    "rule_code": "coordinate_anchor_after_required_history_start",
+                    "symbol": symbol,
+                    "session_date": observations[0]["session_date"],
+                    "resolution": "subject_retained_but_full_history_eligibility_will_block",
+                }
+            )
+    if not observations:
+        raise ValueError(f"Yahoo chart contains no complete valid market bars for {symbol}")
+    total_return = calculate_total_return_ohlc(
+        open_price=[item["open"] for item in observations],
+        high_price=[item["high"] for item in observations],
+        low_price=[item["low"] for item in observations],
+        close_price=[item["close"] for item in observations],
+        cash_dividend=[item["action"]["cash_dividend"] for item in observations],
+        capital_gain_distribution=[
+            item["action"]["capital_gain_distribution"] for item in observations
+        ],
+    )
+
+    rows: list[dict[str, Any]] = []
+    provider_diff_bps: list[Decimal] = []
+    prior_provider_adjclose: Decimal | None = None
+    with localcontext() as context:
+        context.prec = 50
+        for ordinal, observation in enumerate(observations):
+            session_date = observation["session_date"]
+            action = observation["action"]
+            adjclose_value = observation["provider_adjclose"]
+            period_return = None if ordinal == 0 else _decimal(total_return.period_return[ordinal])
+            total_return_index = _decimal(total_return.total_return_index[ordinal])
+            diff_bps: Decimal | None = None
+            if (
+                period_return is not None
+                and adjclose_value is not None
+                and prior_provider_adjclose is not None
+            ):
+                provider_return = adjclose_value / prior_provider_adjclose - 1
+                diff_bps = ((period_return - provider_return) * Decimal(10000)).quantize(
+                    BPS_QUANTUM
+                )
+                provider_diff_bps.append(abs(diff_bps))
             action_lineage = tuple(
                 item["action_fingerprint"]
                 for item in actions_by_date.values()
@@ -174,7 +279,8 @@ def parse_yahoo_chart_snapshot(
             )
             row = {
                 "contract_version": ROW_CONTRACT_VERSION,
-                "security_id": security_id,
+                "security_sid": security_sid,
+                "listing_sid": listing_sid,
                 "symbol": symbol,
                 "session_date": session_date,
                 "currency": currency,
@@ -182,26 +288,34 @@ def parse_yahoo_chart_snapshot(
                 "source_payload_sha256": payload_sha256,
                 "cleaning_version": CLEANING_VERSION,
                 "provider_split_normalized_ohlcv": _ohlcv(
-                    open_value, high_value, low_value, close_value, volume_value
+                    observation["open"],
+                    observation["high"],
+                    observation["low"],
+                    observation["close"],
+                    observation["volume"],
                 ),
                 "raw_as_traded_ohlcv": _ohlcv(
-                    open_value * factor,
-                    high_value * factor,
-                    low_value * factor,
-                    close_value * factor,
-                    raw_volume,
+                    observation["open"] * observation["split_factor"],
+                    observation["high"] * observation["split_factor"],
+                    observation["low"] * observation["split_factor"],
+                    observation["close"] * observation["split_factor"],
+                    observation["raw_volume"],
                 ),
                 "raw_as_traded_reconstruction": {
-                    "future_cumulative_split_factor": _number(factor),
-                    "volume_integer_exact": raw_volume_integer_exact,
+                    "future_cumulative_split_factor": _number(observation["split_factor"]),
+                    "volume_integer_exact": observation["raw_volume_integer_exact"],
                     "resolution": (
                         "exact_integer_reversal_of_provider_split_normalization"
-                        if raw_volume_integer_exact
+                        if observation["raw_volume_integer_exact"]
                         else "fractional_implied_volume_retained_no_false_tape_integer_claim"
                     ),
                 },
                 "split_adjusted_ohlcv": _ohlcv(
-                    open_value, high_value, low_value, close_value, volume_value
+                    observation["open"],
+                    observation["high"],
+                    observation["low"],
+                    observation["close"],
+                    observation["volume"],
                 ),
                 "cash_distributions": {
                     "dividend": _number(_decimal(action["cash_dividend"])),
@@ -220,7 +334,6 @@ def parse_yahoo_chart_snapshot(
             }
             row["row_fingerprint"] = sha256_hexdigest(row)
             rows.append(row)
-            prior_split_close = close_value
             prior_provider_adjclose = adjclose_value
 
     orphan_actions = sorted(set(actions_by_date).difference(used_action_dates))
@@ -262,27 +375,35 @@ class Exact20CanonicalBuilder:
         *,
         raw_artifact: Path,
         output: Path,
-        manifest: Exact20EtfManifest,
+        asset_collection: ResearchAssetCollection,
         clock: Any | None = None,
     ) -> None:
         self.raw_artifact = raw_artifact.resolve()
         self.output = output.resolve()
-        self.manifest = manifest
+        self.asset_collection = asset_collection
         self.clock = clock or (lambda: datetime.now(UTC))
 
     def build(self) -> dict[str, Any]:
         batch_path = self.raw_artifact / "batch.v1.json"
         batch = json.loads(batch_path.read_text(encoding="utf-8"))
-        if batch.get("manifest_fingerprint") != self.manifest.fingerprint:
-            raise ValueError("Raw batch/Manifest fingerprint mismatch")
+        if batch.get("asset_collection_fingerprint") != self.asset_collection.fingerprint:
+            raise ValueError("Raw batch/asset collection fingerprint mismatch")
         records = batch.get("snapshot_records", [])
         if len(records) != 20:
             raise ValueError("WP2 requires exactly 20 active Raw records")
-        expected = [(member.symbol, str(member.security_id)) for member in self.manifest.members]
+        expected = [
+            (
+                member.provider_symbol,
+                str(member.security_sid),
+                str(member.listing_sid),
+            )
+            for member in self.asset_collection.members
+        ]
         actual = [
             (
                 record["snapshot_identity"]["provider_symbol"],
-                record["snapshot_identity"]["security_id"],
+                record["snapshot_identity"]["security_sid"],
+                record["snapshot_identity"]["listing_sid"],
             )
             for record in records
         ]
@@ -307,7 +428,8 @@ class Exact20CanonicalBuilder:
             parsed = parse_yahoo_chart_snapshot(
                 payload,
                 symbol=symbol,
-                security_id=identity["security_id"],
+                security_sid=identity["security_sid"],
+                listing_sid=identity["listing_sid"],
                 payload_sha256=digest,
             )
             snapshot_id = source_snapshot_id(digest)
@@ -321,7 +443,8 @@ class Exact20CanonicalBuilder:
             partition_documents.append(
                 {
                     "symbol": symbol,
-                    "security_id": identity["security_id"],
+                    "security_sid": identity["security_sid"],
+                    "listing_sid": identity["listing_sid"],
                     "source_snapshot_id": snapshot_id,
                     "source_payload_sha256": digest,
                     "path": relative.as_posix(),
@@ -338,7 +461,7 @@ class Exact20CanonicalBuilder:
             provider_reconciliation.append({"symbol": symbol, **parsed.provider_reconciliation})
 
         actions_document = {
-            "contract_version": "v0.23.etf_exact20_actions.v1",
+            "contract_version": "v0.24.etf_exact20_actions.v1",
             "cleaning_version": CLEANING_VERSION,
             "actions": sorted(
                 all_actions, key=lambda item: (item["symbol"], item["effective_date"])
@@ -347,12 +470,12 @@ class Exact20CanonicalBuilder:
         actions_bytes = _json_bytes(actions_document)
         _atomic_write(self.output / "actions.json", actions_bytes)
         stable = {
-            "contract_version": "v0.23.etf_exact20_canonical_dataset.v1",
+            "contract_version": "v0.24.etf_exact20_canonical_dataset.v1",
             "dataset_key": DATASET_KEY,
             "version_number": 1,
             "cleaning_version": CLEANING_VERSION,
             "raw_batch_fingerprint": batch["batch_fingerprint"],
-            "exact20_manifest_fingerprint": self.manifest.fingerprint,
+            "asset_collection_fingerprint": self.asset_collection.fingerprint,
             "member_count": 20,
             "price_semantics": {
                 "provider_capture": "provider_split_normalized_ohlcv",
@@ -361,8 +484,7 @@ class Exact20CanonicalBuilder:
                 ),
                 "split_adjusted": "provider chart OHLCV; no second split application",
                 "total_return": (
-                    "forward chain of split-adjusted close plus same-date dividend and "
-                    "capital gain"
+                    "forward chain of split-adjusted close plus same-date dividend and capital gain"
                 ),
                 "provider_adj_close": "reconciliation only",
                 "fill_policy": "none",
@@ -387,7 +509,7 @@ class Exact20CanonicalBuilder:
                 "network_allowed": False,
             },
         }
-        _atomic_write(self.output / "canonical-manifest.v1.json", _json_bytes(result))
+        _atomic_write(self.output / "canonical-dataset.v1.json", _json_bytes(result))
         return result
 
     def _active_payload_path(self, relative_value: str) -> Path:
@@ -406,43 +528,47 @@ class Exact20CanonicalBuilder:
 
 
 def verify_canonical_artifact(
-    output: Path, *, manifest: Exact20EtfManifest, raw_batch_fingerprint: str
+    output: Path, *, asset_collection: ResearchAssetCollection, raw_batch_fingerprint: str
 ) -> dict[str, Any]:
-    document = json.loads((output / "canonical-manifest.v1.json").read_text(encoding="utf-8"))
-    if document["exact20_manifest_fingerprint"] != manifest.fingerprint:
-        raise ValueError("Canonical/Manifest fingerprint mismatch")
+    document = json.loads((output / "canonical-dataset.v1.json").read_text(encoding="utf-8"))
+    if document["asset_collection_fingerprint"] != asset_collection.fingerprint:
+        raise ValueError("Canonical/asset collection fingerprint mismatch")
     if document["raw_batch_fingerprint"] != raw_batch_fingerprint:
         raise ValueError("Canonical/Raw batch fingerprint mismatch")
-    expected_symbols = [member.symbol for member in manifest.members]
+    expected_symbols = [member.provider_symbol for member in asset_collection.members]
     if [item["symbol"] for item in document["partitions"]] != expected_symbols:
         raise ValueError("Canonical members/order mismatch")
     total_rows = 0
     reconstructed_raw_rows = 0
     fractional_implied_volume_rows = 0
     null_total_return_index_rows = 0
-    for member, partition in zip(manifest.members, document["partitions"], strict=True):
+    for member, partition in zip(asset_collection.members, document["partitions"], strict=True):
         path = output / partition["path"]
         compressed = path.read_bytes()
         if hashlib.sha256(compressed).hexdigest() != partition["compressed_sha256"]:
-            raise ValueError(f"Canonical compressed hash mismatch: {member.symbol}")
+            raise ValueError(f"Canonical compressed hash mismatch: {member.provider_symbol}")
         content = gzip.decompress(compressed)
         if hashlib.sha256(content).hexdigest() != partition["uncompressed_sha256"]:
-            raise ValueError(f"Canonical content hash mismatch: {member.symbol}")
+            raise ValueError(f"Canonical content hash mismatch: {member.provider_symbol}")
         rows = [json.loads(line) for line in content.splitlines()]
         if len(rows) != partition["row_count"]:
-            raise ValueError(f"Canonical row count mismatch: {member.symbol}")
-        if rows[0]["session_date"] < member.listing_date.isoformat():
-            raise ValueError(f"Canonical pre-listing row: {member.symbol}")
+            raise ValueError(f"Canonical row count mismatch: {member.provider_symbol}")
+        if member.listing_valid_from is None:
+            raise ValueError(f"exact20 Listing start is unknown: {member.provider_symbol}")
+        if rows[0]["session_date"] < member.listing_valid_from.isoformat():
+            raise ValueError(f"Canonical pre-listing row: {member.provider_symbol}")
         for row in rows:
             fingerprint = row.pop("row_fingerprint")
             if sha256_hexdigest(row) != fingerprint:
-                raise ValueError(f"Canonical row fingerprint mismatch: {member.symbol}")
-            if row["security_id"] != str(member.security_id):
-                raise ValueError(f"Canonical Security ID mismatch: {member.symbol}")
+                raise ValueError(f"Canonical row fingerprint mismatch: {member.provider_symbol}")
+            if row["security_sid"] != str(member.security_sid):
+                raise ValueError(f"Canonical Security ID mismatch: {member.provider_symbol}")
+            if row["listing_sid"] != str(member.listing_sid):
+                raise ValueError(f"Canonical Listing SID mismatch: {member.provider_symbol}")
             if row["cleaning_version"] != CLEANING_VERSION:
-                raise ValueError(f"Canonical cleaning version mismatch: {member.symbol}")
+                raise ValueError(f"Canonical cleaning version mismatch: {member.provider_symbol}")
             if row["provider_split_normalized_ohlcv"] != row["split_adjusted_ohlcv"]:
-                raise ValueError(f"Provider/split-adjusted mismatch: {member.symbol}")
+                raise ValueError(f"Provider/split-adjusted mismatch: {member.provider_symbol}")
             if _decimal(row["raw_as_traded_reconstruction"]["future_cumulative_split_factor"]) != 1:
                 reconstructed_raw_rows += 1
             if not row["raw_as_traded_reconstruction"]["volume_integer_exact"]:
@@ -466,7 +592,7 @@ def verify_canonical_artifact(
         "version_number",
         "cleaning_version",
         "raw_batch_fingerprint",
-        "exact20_manifest_fingerprint",
+        "asset_collection_fingerprint",
         "member_count",
         "price_semantics",
         "partitions",
@@ -482,7 +608,7 @@ def verify_canonical_artifact(
     if total_rows != document["row_count"]:
         raise ValueError("Canonical total row count mismatch")
     return {
-        "contract_version": "v0.23.etf_exact20_canonical_verification.v1",
+        "contract_version": "v0.24.etf_exact20_canonical_verification.v1",
         "member_count": 20,
         "row_count": total_rows,
         "action_count": document["action_count"],
@@ -627,7 +753,7 @@ def reconcile_formal_old_five(output: Path, formal_csv: Path) -> dict[str, Any]:
             }
         )
     return {
-        "contract_version": "v0.23.etf_exact20_old5_reconciliation.v1",
+        "contract_version": "v0.24.etf_exact20_old5_reconciliation.v1",
         "formal_dataset_publication_id": "528886d4-42ed-4564-a079-80379a82812b",
         "formal_dataset_semantics_resolution": (
             "Formal columns named *_raw contain the legacy provider split-normalized "
@@ -646,7 +772,8 @@ def _parse_actions(
     events: dict[str, Any],
     timezone: ZoneInfo,
     symbol: str,
-    security_id: str,
+    security_sid: str,
+    listing_sid: str,
     payload_sha256: str,
 ) -> dict[str, dict[str, Any]]:
     components: dict[str, dict[str, Any]] = defaultdict(_empty_action)
@@ -682,7 +809,8 @@ def _parse_actions(
             split_kind = "reverse_split"
         action = {
             "contract_version": ACTION_CONTRACT_VERSION,
-            "security_id": security_id,
+            "security_sid": security_sid,
+            "listing_sid": listing_sid,
             "symbol": symbol,
             "effective_date": event_date,
             "source_snapshot_id": source_snapshot_id(payload_sha256),
@@ -693,8 +821,7 @@ def _parse_actions(
             "split_kind": split_kind,
             "source_event_epochs": tuple(sorted(value["source_event_epochs"])),
             "split_application": (
-                "lineage_only_no_second_application_to_"
-                "provider_split_normalized_ohlcv"
+                "lineage_only_no_second_application_to_provider_split_normalized_ohlcv"
             ),
         }
         serializable = _json_ready(action)

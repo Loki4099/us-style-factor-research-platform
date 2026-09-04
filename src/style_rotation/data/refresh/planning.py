@@ -68,8 +68,8 @@ class RefreshSubject(StrictModel):
 
 
 class RefreshScopeSnapshot(StrictModel):
-    schema_version: Literal["v0.23.refresh_scope_snapshot.v1"] = (
-        "v0.23.refresh_scope_snapshot.v1"
+    schema_version: Literal["v0.24.refresh_scope_snapshot.v1"] = (
+        "v0.24.refresh_scope_snapshot.v1"
     )
     dataset_key: str = Field(pattern=r"^[a-z][a-z0-9_.-]+$")
     asset_domain: Literal["stock", "etf", "reference", "context", "mixed"]

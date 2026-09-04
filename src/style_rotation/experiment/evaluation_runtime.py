@@ -1,0 +1,301 @@
+"""Contract-limited v0.24 evaluation of one complete daily backtest path."""
+
+from __future__ import annotations
+
+import uuid
+from dataclasses import dataclass, replace
+from datetime import date
+
+import numpy as np
+import pandas as pd
+
+from style_rotation.catalog.research_methods import current_research_method_registry
+from style_rotation.core.canonical import sha256_hexdigest
+from style_rotation.experiment.backtest_runtime import BacktestRuntimeResult
+from style_rotation.experiment.run_context import ResolvedRunInputs
+
+_TRADING_SESSIONS = 252.0
+_CALENDAR_DAYS = 365.2425
+
+
+class EvaluationRuntimeError(ValueError):
+    """A backtest path cannot be evaluated under the frozen methodology."""
+
+
+@dataclass(frozen=True, slots=True)
+class EvaluationRuntimeResult:
+    evaluation_id: uuid.UUID
+    evaluation_fingerprint: str
+    backtest_result_id: uuid.UUID
+    methodology_key: str
+    windows: pd.DataFrame
+    metrics: pd.DataFrame
+    quality_status: str
+    reused: bool = False
+
+
+class EvaluationRuntime:
+    def __init__(self) -> None:
+        self._cache: dict[str, EvaluationRuntimeResult] = {}
+
+    def evaluate(
+        self,
+        inputs: ResolvedRunInputs,
+        backtest: BacktestRuntimeResult,
+    ) -> EvaluationRuntimeResult:
+        policy = current_research_method_registry().result_evaluation
+        rate_role = next(
+            (
+                item.dataset_role
+                for item in inputs.context.dataset_bindings
+                if item.data_category == "rate_observation"
+            ),
+            None,
+        )
+        rate_frame = inputs._frame_view(rate_role) if rate_role is not None else None
+        identity = {
+            "schema": "migratory_bird.result_evaluation.v0.24",
+            "backtest_result_id": backtest.result_id,
+            "backtest_result_fingerprint": backtest.result_fingerprint,
+            "methodology_key": policy.methodology_key,
+            "risk_free_dataset_revision_id": (
+                inputs.context.binding(rate_role).dataset_revision_id
+                if rate_role is not None
+                else None
+            ),
+        }
+        fingerprint = sha256_hexdigest(identity)
+        cached = self._cache.get(fingerprint)
+        if cached is not None:
+            return replace(
+                cached,
+                reused=True,
+                windows=cached.windows.copy(deep=True),
+                metrics=cached.metrics.copy(deep=True),
+            )
+        path = _validated_path(backtest.daily_path)
+        window_rows: list[dict[str, object]] = []
+        metric_rows: list[dict[str, object]] = []
+        for window in sorted(policy.windows, key=lambda item: item.ordinal):
+            resolved = _resolve_window(
+                path,
+                window_key=window.window_key,
+                trailing_years=window.trailing_calendar_years,
+            )
+            window_rows.append(resolved)
+            if resolved["availability_status"] != "eligible":
+                continue
+            sliced, baseline_date = _slice_with_carry_in(
+                path,
+                start=resolved["resolved_start"],
+                end=resolved["resolved_end"],
+            )
+            metrics = _metrics(
+                sliced,
+                baseline_date=baseline_date,
+                rate_frame=rate_frame,
+            )
+            metric_rows.extend(
+                {
+                    "window_key": window.window_key,
+                    "scope": scope,
+                    "metric_key": key,
+                    "value": value,
+                    "reason_code": reason,
+                    "observation_count": len(sliced),
+                }
+                for scope, key, value, reason in metrics
+            )
+        windows = pd.DataFrame(window_rows)
+        metrics = pd.DataFrame(metric_rows)
+        quality = (
+            "warning_risk_free_not_bound"
+            if rate_frame is None
+            else "passed"
+        )
+        result = EvaluationRuntimeResult(
+            evaluation_id=uuid.uuid5(
+                uuid.NAMESPACE_URL,
+                f"migratorybird:v0.24:evaluation:{fingerprint}",
+            ),
+            evaluation_fingerprint=fingerprint,
+            backtest_result_id=backtest.result_id,
+            methodology_key=policy.methodology_key,
+            windows=windows,
+            metrics=metrics,
+            quality_status=quality,
+        )
+        self._cache[fingerprint] = result
+        return replace(
+            result,
+            windows=result.windows.copy(deep=True),
+            metrics=result.metrics.copy(deep=True),
+        )
+
+
+def _validated_path(path: pd.DataFrame) -> pd.DataFrame:
+    required = {"session_date", "gross_nav", "net_nav", "benchmark_nav"}
+    if not required.issubset(path.columns):
+        raise EvaluationRuntimeError("evaluation_backtest_path_schema_is_incomplete")
+    frame = path.copy()
+    frame["session_date"] = pd.to_datetime(frame["session_date"], errors="raise").dt.date
+    if frame.empty or frame["session_date"].duplicated().any():
+        raise EvaluationRuntimeError("evaluation_backtest_path_is_empty_or_duplicated")
+    frame = frame.sort_values("session_date", kind="mergesort").reset_index(drop=True)
+    values = frame[["gross_nav", "net_nav", "benchmark_nav"]].to_numpy(dtype=np.float64)
+    if not np.isfinite(values).all() or bool((values <= 0).any()):
+        raise EvaluationRuntimeError("evaluation_backtest_nav_is_invalid")
+    return frame
+
+
+def _resolve_window(
+    path: pd.DataFrame,
+    *,
+    window_key: str,
+    trailing_years: int | None,
+) -> dict[str, object]:
+    start = path["session_date"].iloc[0]
+    end = path["session_date"].iloc[-1]
+    requested_start = start if trailing_years is None else _subtract_years(end, trailing_years)
+    if requested_start < start:
+        return {
+            "window_key": window_key,
+            "requested_start": requested_start,
+            "requested_end": end,
+            "resolved_start": None,
+            "resolved_end": None,
+            "availability_status": "excluded",
+            "exclusion_reason": "insufficient_history",
+        }
+    eligible_dates = path.loc[path["session_date"].ge(requested_start), "session_date"]
+    if eligible_dates.empty:
+        raise EvaluationRuntimeError("evaluation_window_contains_no_sessions")
+    return {
+        "window_key": window_key,
+        "requested_start": requested_start,
+        "requested_end": end,
+        "resolved_start": eligible_dates.iloc[0],
+        "resolved_end": end,
+        "availability_status": "eligible",
+        "exclusion_reason": None,
+    }
+
+
+def _slice_with_carry_in(
+    path: pd.DataFrame,
+    *,
+    start: object,
+    end: object,
+) -> tuple[pd.DataFrame, date]:
+    if not isinstance(start, date) or not isinstance(end, date):
+        raise EvaluationRuntimeError("evaluation_resolved_window_is_invalid")
+    selected_index = path.index[path["session_date"].ge(start)]
+    if selected_index.empty:
+        raise EvaluationRuntimeError("evaluation_resolved_window_is_empty")
+    first = int(selected_index[0])
+    baseline_date = path["session_date"].iloc[first - 1] if first > 0 else start
+    baseline = (
+        path.loc[first - 1, ["gross_nav", "net_nav", "benchmark_nav"]].astype(float)
+        if first > 0
+        else pd.Series({"gross_nav": 1.0, "net_nav": 1.0, "benchmark_nav": 1.0})
+    )
+    sliced = path.loc[
+        path["session_date"].between(start, end),
+        ["session_date", "gross_nav", "net_nav", "benchmark_nav"],
+    ].copy()
+    for column in ("gross_nav", "net_nav", "benchmark_nav"):
+        sliced[column] = sliced[column].astype(float) / float(baseline[column])
+    return sliced.reset_index(drop=True), baseline_date
+
+
+def _metrics(
+    path: pd.DataFrame,
+    *,
+    baseline_date: date,
+    rate_frame: pd.DataFrame | None,
+) -> tuple[tuple[str, str, float | None, str | None], ...]:
+    net_returns = _returns(path["net_nav"].to_numpy(dtype=np.float64))
+    elapsed = (path["session_date"].iloc[-1] - baseline_date).days / _CALENDAR_DAYS
+    strategy_cagr = _cagr(float(path["net_nav"].iloc[-1]), elapsed)
+    benchmark_cagr = _cagr(float(path["benchmark_nav"].iloc[-1]), elapsed)
+    drawdown = _maximum_drawdown(path["net_nav"].to_numpy(dtype=np.float64))
+    risk_free, risk_free_reason = _risk_free_returns(path["session_date"], rate_frame)
+    if risk_free is None:
+        sharpe = None
+        sharpe_reason = risk_free_reason
+    else:
+        excess = net_returns - risk_free
+        standard_deviation = float(np.std(excess, ddof=1)) if len(excess) > 1 else 0.0
+        if standard_deviation == 0:
+            sharpe = None
+            sharpe_reason = "zero_excess_volatility"
+        else:
+            sharpe = float(np.mean(excess) / standard_deviation * np.sqrt(_TRADING_SESSIONS))
+            sharpe_reason = None
+    return (
+        ("strategy", "cagr", strategy_cagr, None),
+        ("benchmark", "cagr", benchmark_cagr, None),
+        ("relative", "cagr_spread", strategy_cagr - benchmark_cagr, None),
+        ("strategy", "sharpe_ratio", sharpe, sharpe_reason),
+        ("strategy", "maximum_drawdown", drawdown, None),
+    )
+
+
+def _returns(nav: np.ndarray) -> np.ndarray:
+    previous = np.concatenate(([1.0], nav[:-1]))
+    return nav / previous - 1.0
+
+
+def _cagr(terminal_nav: float, elapsed_years: float) -> float:
+    if elapsed_years <= 0:
+        raise EvaluationRuntimeError("evaluation_elapsed_years_are_not_positive")
+    return float(terminal_nav ** (1.0 / elapsed_years) - 1.0)
+
+
+def _maximum_drawdown(nav: np.ndarray) -> float:
+    wealth = np.concatenate(([1.0], nav))
+    peaks = np.maximum.accumulate(wealth)
+    return float(np.min(wealth / peaks - 1.0))
+
+
+def _risk_free_returns(
+    sessions: pd.Series,
+    frame: pd.DataFrame | None,
+) -> tuple[np.ndarray | None, str | None]:
+    if frame is None:
+        return None, "risk_free_dataset_not_bound"
+    required = {"series_key", "observation_date", "available_date", "annual_rate_percent"}
+    if not required.issubset(frame.columns):
+        raise EvaluationRuntimeError("evaluation_risk_free_schema_is_incomplete")
+    rates = frame.loc[frame["series_key"].astype(str).eq("dgs3mo_daily")].copy()
+    rates["observation_date"] = pd.to_datetime(rates["observation_date"], errors="raise").dt.date
+    rates["available_date"] = pd.to_datetime(rates["available_date"], errors="raise").dt.date
+    rates["annual_rate_percent"] = pd.to_numeric(
+        rates["annual_rate_percent"], errors="coerce"
+    )
+    rates = rates.dropna(subset=["annual_rate_percent"]).sort_values("available_date")
+    output: list[float] = []
+    for session in sessions:
+        known = rates.loc[rates["available_date"].le(session)]
+        if known.empty:
+            return None, "risk_free_observation_not_available"
+        annual = float(known.iloc[-1]["annual_rate_percent"]) / 100.0
+        output.append((1.0 + annual) ** (1.0 / _CALENDAR_DAYS) - 1.0)
+    values = np.asarray(output, dtype=np.float64)
+    if not np.isfinite(values).all():
+        raise EvaluationRuntimeError("evaluation_risk_free_return_is_invalid")
+    return values, None
+
+
+def _subtract_years(value: date, years: int) -> date:
+    try:
+        return value.replace(year=value.year - years)
+    except ValueError:
+        return value.replace(year=value.year - years, month=2, day=28)
+
+
+__all__ = [
+    "EvaluationRuntime",
+    "EvaluationRuntimeError",
+    "EvaluationRuntimeResult",
+]

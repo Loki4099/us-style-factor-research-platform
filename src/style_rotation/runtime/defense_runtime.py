@@ -6,9 +6,9 @@ from datetime import date, datetime
 from decimal import Decimal, localcontext
 from typing import Literal
 
-from style_rotation.runtime.runtime_contract import (
-    V022RuntimeContractError,
-    V022RuntimeDataError,
+from style_rotation.core.runtime_errors import (
+    RuntimeContractError,
+    RuntimeDataError,
 )
 from style_rotation.strategy.cross_section_topk import StrategyUnitRiskTarget
 
@@ -32,16 +32,16 @@ Sleeve = Literal["risk", "defense", "reserve"]
 class DefensePriceObservation:
     session_date: date
     known_at: datetime
-    adjusted_close: Decimal
+    close_adj: Decimal
 
     def __post_init__(self) -> None:
         if self.known_at.utcoffset() is None:
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "defense_known_at_naive",
                 "Defense price known_at must be timezone-aware",
             )
-        if not self.adjusted_close.is_finite() or self.adjusted_close <= ZERO:
-            raise V022RuntimeDataError(
+        if not self.close_adj.is_finite() or self.close_adj <= ZERO:
+            raise RuntimeDataError(
                 "defense_price_invalid",
                 "Defense adjusted close must be finite and positive",
                 details={"session_date": self.session_date.isoformat()},
@@ -62,45 +62,45 @@ class DefenseDecision:
 
     def __post_init__(self) -> None:
         if self.decision_cutoff_at.utcoffset() is None:
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "defense_cutoff_naive",
                 "Defense decision cutoff must be timezone-aware",
             )
         if self.decision_cutoff_at.date() != self.decision_date:
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "defense_decision_cutoff_mismatch",
                 "Defense Decision date must match its exact cutoff date",
             )
         if not self.reason_code.strip():
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "defense_reason_blank", "Defense Decision reason code must be nonblank"
             )
         budgets = (self.risk_budget, self.defense_budget)
         if any(not value.is_finite() or not ZERO <= value <= ONE for value in budgets):
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "defense_budget_invalid", "Defense budgets must be finite inside [0, 1]"
             )
         if sum(budgets, ZERO) != ONE:
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "defense_budget_not_conserved", "Risk and Defense budgets must sum to one"
             )
         if (self.indicator_value is None) != (self.input_known_at is None):
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "defense_indicator_identity_incomplete",
                 "Defense indicator value and input known_at are all-or-none",
             )
         if self.indicator_value is not None and not self.indicator_value.is_finite():
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "defense_indicator_nonfinite", "Defense indicator must remain finite"
             )
         if self.input_known_at is not None:
             if self.input_known_at.utcoffset() is None:
-                raise V022RuntimeContractError(
+                raise RuntimeContractError(
                     "defense_input_known_at_naive",
                     "Defense input known_at must be timezone-aware",
                 )
             if self.input_known_at > self.decision_cutoff_at:
-                raise V022RuntimeContractError(
+                raise RuntimeContractError(
                     "defense_input_after_cutoff",
                     "Defense Decision cannot depend on input known after its cutoff",
                 )
@@ -109,7 +109,7 @@ class DefenseDecision:
             "spy_ma200_tiered_budget",
             "rsp_spy63_p00_exposure",
         }:
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "defense_timing_variant_unknown",
                 f"Unknown v0.22 Defense Timing Variant: {self.timing_variant_key}",
             )
@@ -121,7 +121,7 @@ class DefenseDecision:
             "p00_normal",
             "p00_defense",
         }:
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "defense_regime_unknown",
                 f"Unknown v0.22 Defense regime: {self.regime_key}",
             )
@@ -133,14 +133,14 @@ class DefenseDecision:
                 or self.defense_budget != Decimal("0.200000000000000000")
                 or self.reason_code != "published_fixed_budget"
             ):
-                raise V022RuntimeContractError(
+                raise RuntimeContractError(
                     "fixed20_decision_invalid",
                     "Fixed20 Decision must match its exact published budget contract",
                 )
             return
         if self.timing_variant_key == "rsp_spy63_p00_exposure":
             if self.indicator_value is None:
-                raise V022RuntimeContractError(
+                raise RuntimeContractError(
                     "p00_decision_indicator_missing",
                     "P00 Decision requires its exact relative-strength score",
                 )
@@ -165,13 +165,13 @@ class DefenseDecision:
                 or self.risk_budget != expected_p00[2]
                 or self.defense_budget != expected_p00[3]
             ):
-                raise V022RuntimeContractError(
+                raise RuntimeContractError(
                     "p00_decision_state_mismatch",
                     "P00 Decision state, transition, and budgets must reconcile",
                 )
             return
         if self.regime_key == "fixed_budget" or self.indicator_value is None:
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "ma200_decision_invalid",
                 "MA200 Decision requires a tier regime and exact indicator input",
             )
@@ -202,7 +202,7 @@ class DefenseDecision:
             self.risk_budget,
             self.defense_budget,
         ) != expected:
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "ma200_decision_tier_mismatch",
                 "MA200 Decision regime and budgets must match its exact indicator tier",
             )
@@ -219,17 +219,17 @@ class DefenseAllocationMember:
 
     def __post_init__(self) -> None:
         if not self.asset_key.strip() or self.ordinal < 0:
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "defense_member_identity_invalid",
                 "Defense member requires a nonblank key and nonnegative ordinal",
             )
         if not self.sleeve_weight.is_finite() or not ZERO < self.sleeve_weight <= ONE:
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "defense_member_weight_invalid",
                 "Defense member sleeve weight must be finite and positive",
             )
         if (self.component_role == "reserve") != (self.asset_id is None):
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "defense_member_role_identity_invalid",
                 "Reserve has no Asset id; defensive Assets require an Asset id",
             )
@@ -246,7 +246,7 @@ class SleeveContribution:
 
     def __post_init__(self) -> None:
         if not self.asset_key.strip() or self.source_ordinal < 0:
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "sleeve_contribution_identity_invalid",
                 "Sleeve Contribution requires a nonblank key and nonnegative ordinal",
             )
@@ -256,12 +256,12 @@ class SleeveContribution:
             or not ZERO < self.sleeve_weight <= ONE
             or not ZERO <= self.portfolio_weight <= ONE
         ):
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "sleeve_contribution_weight_invalid",
                 "Sleeve Contribution weights must be finite and long-only",
             )
         if (self.sleeve == "reserve") != (self.asset_id is None):
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "sleeve_contribution_role_identity_invalid",
                 "Only the reserve Sleeve may omit an Asset id",
             )
@@ -275,11 +275,11 @@ class NetTargetWeight:
 
     def __post_init__(self) -> None:
         if not self.asset_key.strip():
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "net_target_asset_key_blank", "Net Target Asset key must be nonblank"
             )
         if not self.target_weight.is_finite() or not ZERO < self.target_weight <= ONE:
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "net_target_weight_invalid",
                 "Published Net Target weights must be finite and positive",
             )
@@ -298,22 +298,22 @@ class MergedPortfolioTarget:
 
     def __post_init__(self) -> None:
         if self.decision_cutoff_at.utcoffset() is None:
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "merged_cutoff_naive",
                 "Merged Target Decision cutoff must be timezone-aware",
             )
         if self.input_known_at.utcoffset() is None:
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "merged_input_known_at_naive",
                 "Merged Target input known_at must be timezone-aware",
             )
         if self.decision_cutoff_at.date() != self.decision_date:
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "merged_decision_cutoff_mismatch",
                 "Merged Target Decision date must match its exact cutoff date",
             )
         if self.input_known_at > self.decision_cutoff_at:
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "merged_input_after_cutoff",
                 "Merged Target input cannot be known after its Decision cutoff",
             )
@@ -324,7 +324,7 @@ class MergedPortfolioTarget:
             )
             or self.risk_budget + self.defense_budget != ONE
         ):
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "merged_target_budget_invalid",
                 "Merged Target budgets must be finite, long-only, and conserved",
             )
@@ -336,14 +336,14 @@ class MergedPortfolioTarget:
             )
         )
         if canonical_contributions != self.contributions:
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "sleeve_contribution_order_invalid",
                 "Sleeve Contributions must use risk, defense, reserve canonical order",
             )
         if not self.contributions or len(
             {(item.sleeve, item.source_ordinal) for item in self.contributions}
         ) != len(self.contributions):
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "sleeve_contribution_source_duplicate",
                 "Sleeve Contribution sources must be nonempty and unique within each Sleeve",
             )
@@ -354,12 +354,12 @@ class MergedPortfolioTarget:
             if len(sleeve_ids) != len(set(sleeve_ids)) or len(sleeve_keys) != len(
                 set(sleeve_keys)
             ):
-                raise V022RuntimeContractError(
+                raise RuntimeContractError(
                     "sleeve_contribution_asset_duplicate",
                     "An Asset may appear only once inside each source Sleeve",
                 )
         if sum(item.sleeve == "reserve" for item in self.contributions) > 1:
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "sleeve_reserve_contribution_duplicate",
                 "Merged Target may contain at most one reserve Contribution",
             )
@@ -367,13 +367,13 @@ class MergedPortfolioTarget:
             sorted(self.net_asset_weights, key=lambda item: (item.asset_key, str(item.asset_id)))
         )
         if canonical_targets != self.net_asset_weights:
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "net_target_order_invalid", "Net Target weights must be ordered by Asset key"
             )
         ids = tuple(item.asset_id for item in self.net_asset_weights)
         keys = tuple(item.asset_key for item in self.net_asset_weights)
         if len(ids) != len(set(ids)) or len(keys) != len(set(keys)):
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "net_target_asset_duplicate",
                 "Net Target Asset identities and keys must be unique",
             )
@@ -398,7 +398,7 @@ class MergedPortfolioTarget:
             or abs(defense_total - self.defense_budget) > INDICATOR_QUANTUM
             or abs(reserve_total - self.reserve_target_weight) > INDICATOR_QUANTUM
         ):
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "sleeve_attribution_not_conserved",
                 "Sleeve Contributions do not reconcile to published budgets",
             )
@@ -413,13 +413,13 @@ class MergedPortfolioTarget:
                 item.asset_id, (item.asset_key, ZERO)
             )
             if prior_key != item.asset_key:
-                raise V022RuntimeContractError(
+                raise RuntimeContractError(
                     "sleeve_asset_identity_conflict",
                     "An Asset id cannot map to multiple keys across Sleeves",
                 )
             prior_id = key_to_id.setdefault(item.asset_key, item.asset_id)
             if prior_id != item.asset_id:
-                raise V022RuntimeContractError(
+                raise RuntimeContractError(
                     "sleeve_asset_key_conflict",
                     "An Asset key cannot map to multiple ids across Sleeves",
                 )
@@ -428,7 +428,7 @@ class MergedPortfolioTarget:
                 prior_weight + item.portfolio_weight,
             )
         if reserve_keys.intersection(key_to_id):
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "reserve_asset_key_conflict",
                 "Reserve and investable Asset Contributions require distinct keys",
             )
@@ -443,7 +443,7 @@ class MergedPortfolioTarget:
             )
         )
         if expected_targets != self.net_asset_weights:
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "net_target_attribution_mismatch",
                 "Net Target must equal the sum of all Asset Sleeve Contributions",
             )
@@ -455,7 +455,7 @@ class MergedPortfolioTarget:
             )
             > INDICATOR_QUANTUM
         ):
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "merged_target_capital_not_conserved",
                 "Net Asset and reserve target weights must sum to one",
             )
@@ -472,12 +472,12 @@ def evaluate_defense_timing(
     """Evaluate a published Defense Timing Policy from exact as-of input."""
 
     if decision_cutoff_at.utcoffset() is None:
-        raise V022RuntimeContractError(
+        raise RuntimeContractError(
             "defense_cutoff_naive", "Defense decision cutoff must be timezone-aware"
         )
     if timing_variant_key == "fixed20_budget":
         if observations or expected_window_sessions:
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "fixed20_input_forbidden",
                 "Fixed20 Timing publishes no market-signal input dependency",
             )
@@ -493,13 +493,13 @@ def evaluate_defense_timing(
             input_known_at=None,
         )
     if timing_variant_key != "spy_ma200_tiered_budget":
-        raise V022RuntimeContractError(
+        raise RuntimeContractError(
             "defense_timing_variant_unknown",
             f"Unknown v0.22 Defense Timing Variant: {timing_variant_key}",
         )
     dates = tuple(item.session_date for item in observations)
     if dates != tuple(sorted(set(dates))):
-        raise V022RuntimeContractError(
+        raise RuntimeContractError(
             "defense_observation_order_invalid",
             "Defense observations must have unique sorted session dates",
         )
@@ -508,18 +508,18 @@ def evaluate_defense_timing(
         or expected_window_sessions != tuple(sorted(set(expected_window_sessions)))
         or expected_window_sessions[-1] != decision_date
     ):
-        raise V022RuntimeContractError(
+        raise RuntimeContractError(
             "defense_expected_window_invalid",
             "MA200 Timing requires the exact 200 unique sorted common-session dates",
         )
     if len(observations) < 200:
-        raise V022RuntimeDataError(
+        raise RuntimeDataError(
             "spy_history_below_required",
             "SPY MA200 Timing requires at least 200 exact adjusted-close observations",
             details={"observation_count": len(observations), "required_count": 200},
         )
     if observations[-1].session_date != decision_date:
-        raise V022RuntimeDataError(
+        raise RuntimeDataError(
             "timing_input_stale",
             "Latest SPY Timing observation must be the exact Decision session",
             details={
@@ -528,27 +528,27 @@ def evaluate_defense_timing(
             },
         )
     if any(item.session_date > decision_date for item in observations):
-        raise V022RuntimeContractError(
+        raise RuntimeContractError(
             "defense_observation_after_decision",
             "Defense observations cannot include a future session",
         )
     window = observations[-200:]
     if tuple(item.session_date for item in window) != expected_window_sessions:
-        raise V022RuntimeDataError(
+        raise RuntimeDataError(
             "defense_session_window_mismatch",
             "SPY MA200 input does not match the frozen 200 common-session window",
         )
     late = tuple(item for item in window if item.known_at > decision_cutoff_at)
     if late:
-        raise V022RuntimeDataError(
+        raise RuntimeDataError(
             "defense_signal_available_after_cutoff",
             "SPY Timing input was not known by the exact Decision cutoff",
             details={"late_observation_count": len(late)},
         )
     with localcontext() as context:
         context.prec = 50
-        moving_average = sum((item.adjusted_close for item in window), ZERO) / Decimal(200)
-        distance = window[-1].adjusted_close / moving_average - ONE
+        moving_average = sum((item.close_adj for item in window), ZERO) / Decimal(200)
+        distance = window[-1].close_adj / moving_average - ONE
         indicator = distance
     if distance > UPPER_THRESHOLD:
         regime: DefenseRegime = "above_upper"
@@ -588,19 +588,19 @@ def merge_sleeves(
 
     if defense_decision is None:
         if allocation_members:
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "none_defense_allocation_forbidden",
                 "A null Defense Package cannot publish allocation members",
             )
         risk_budget, defense_budget = ONE, ZERO
     else:
         if defense_decision.decision_date != unit_risk_target.decision_date:
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "sleeve_decision_date_mismatch",
                 "Strategy and Defense Decisions must share the exact Decision date",
             )
         if defense_decision.decision_cutoff_at != unit_risk_target.decision_cutoff_at:
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "sleeve_decision_cutoff_mismatch",
                 "Strategy and Defense Decisions must share the exact Decision cutoff",
             )
@@ -608,12 +608,12 @@ def merge_sleeves(
             defense_decision.input_known_at is not None
             and defense_decision.input_known_at > unit_risk_target.decision_cutoff_at
         ):
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "defense_input_after_strategy_cutoff",
                 "Defense market input cannot be known after the Strategy cutoff",
             )
         if not allocation_members:
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "defense_allocation_empty",
                 "A composed Defense Decision requires its exact Allocation Package",
             )
@@ -623,30 +623,30 @@ def merge_sleeves(
     if ordered_members != allocation_members or tuple(
         item.ordinal for item in ordered_members
     ) != tuple(range(len(ordered_members))):
-        raise V022RuntimeContractError(
+        raise RuntimeContractError(
             "defense_allocation_order_invalid",
             "Defense Allocation members must have contiguous canonical ordinals",
         )
     member_ids = tuple(item.asset_id for item in ordered_members if item.asset_id is not None)
     member_keys = tuple(item.asset_key for item in ordered_members)
     if len(member_ids) != len(set(member_ids)) or len(member_keys) != len(set(member_keys)):
-        raise V022RuntimeContractError(
+        raise RuntimeContractError(
             "defense_allocation_member_duplicate",
             "Defense Allocation member identities and keys must be unique",
         )
     if sum(item.component_role == "reserve" for item in ordered_members) > 1:
-        raise V022RuntimeContractError(
+        raise RuntimeContractError(
             "defense_reserve_member_duplicate",
             "Defense Allocation may publish at most one reserve member",
         )
     if ordered_members and sum((item.sleeve_weight for item in ordered_members), ZERO) != ONE:
-        raise V022RuntimeContractError(
+        raise RuntimeContractError(
             "defense_allocation_not_conserved",
             "Defense Allocation member Sleeve weights must sum exactly to one",
         )
     ineligible = tuple(item.asset_key for item in ordered_members if not item.eligible)
     if ineligible:
-        raise V022RuntimeDataError(
+        raise RuntimeDataError(
             "defense_allocation_member_ineligible",
             "Exact Asset Context cannot execute every published Defense member",
             details={"asset_keys": ineligible},
@@ -714,13 +714,13 @@ def merge_sleeves(
             continue
         prior_key, prior_weight = asset_totals.get(item.asset_id, (item.asset_key, ZERO))
         if prior_key != item.asset_key:
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "sleeve_asset_identity_conflict",
                 "An Asset id cannot map to multiple keys across Sleeves",
             )
         prior_id = key_to_id.setdefault(item.asset_key, item.asset_id)
         if prior_id != item.asset_id:
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "sleeve_asset_key_conflict",
                 "An Asset key cannot map to multiple ids across Sleeves",
             )
@@ -758,6 +758,39 @@ def merge_sleeves(
     )
 
 
+def merge_risk_with_reserve_balance(
+    unit_risk_target: StrategyUnitRiskTarget,
+    *,
+    defense_decision: DefenseDecision | None = None,
+    balance_key: str = "usd_cash_reserve",
+) -> MergedPortfolioTarget:
+    """Allocate the defensive remainder to cash state, never to a Security."""
+
+    if not balance_key.strip():
+        raise RuntimeContractError(
+            "reserve_balance_key_blank",
+            "Reserve balance identity must be nonblank",
+        )
+    allocation_members = (
+        (
+            DefenseAllocationMember(
+                asset_id=None,
+                asset_key=balance_key,
+                component_role="reserve",
+                sleeve_weight=ONE,
+                ordinal=0,
+            ),
+        )
+        if defense_decision is not None
+        else ()
+    )
+    return merge_sleeves(
+        unit_risk_target,
+        defense_decision=defense_decision,
+        allocation_members=allocation_members,
+    )
+
+
 def _absorb_scaling_residual(
     weights: list[Decimal], *, expected_total: Decimal, reason_code: str
 ) -> None:
@@ -766,14 +799,14 @@ def _absorb_scaling_residual(
         if residual == ZERO:
             return
         if not weights or abs(residual) > INDICATOR_QUANTUM:
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 reason_code,
                 "Sleeve scaling residual exceeds the frozen 1e-18 correction boundary",
                 details={"residual": str(residual)},
             )
         weights[0] += residual
     if sum(weights, ZERO) != expected_total:
-        raise V022RuntimeContractError(
+        raise RuntimeContractError(
             reason_code,
             "Sleeve scaling residual could not be reconciled deterministically",
         )

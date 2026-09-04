@@ -1,4 +1,3 @@
-"""Execution, accounting, benchmarks, intervals, metrics, and results."""
+"""MigratoryBird v0.24 session-scoped experiment runtime."""
 
 MODULE_KEY = "experiment"
-"""Versioned experiment and portfolio-accounting domain."""

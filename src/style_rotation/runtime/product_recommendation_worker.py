@@ -22,10 +22,10 @@ from style_rotation.runtime.database_failure import (
     bounded_exception_message,
     classify_database_failure,
 )
+from style_rotation.runtime.model_migration import require_current_model_registry_path
 from style_rotation.runtime.payload_runtime import LocalPayloadObjectStore
 from style_rotation.runtime.product_input_refresh import ProductInputRefreshService
 from style_rotation.runtime.product_runtime_worker import ProductRuntimeWorker
-from style_rotation.runtime.suite_runtime_worker import MODEL_MIGRATION_REGISTRY
 
 _RUNTIME_VERSION = "v023-product-recommendation-runtime-3"
 _LEASE_SECONDS = 3600
@@ -128,7 +128,7 @@ class ProductRecommendationWorker:
             engine,
             object_store=LocalPayloadObjectStore(object_root),
             object_root=object_root,
-            model_registry_path=MODEL_MIGRATION_REGISTRY,
+            model_registry_path=require_current_model_registry_path(),
         )
         self._inputs = ProductInputRefreshService(engine)
         self._publications = CurrentProductRecommendationPublicationService(engine)

@@ -37,6 +37,9 @@ class LightGbmRegressionAdapter:
     adapter_key = "lightgbm_cross_sectional_regression"
     adapter_version = "lightgbm_regressor_cpu_v1"
 
+    def __init__(self) -> None:
+        self._latest_native: tuple[str, lgb.Booster] | None = None
+
     def fit(
         self,
         rows: Sequence[TrainingMatrixRow],
@@ -126,23 +129,22 @@ class LightGbmRegressionAdapter:
             "feature_importances": [int(value) for value in estimator.feature_importances_],
             "model_string": model_string,
         }
-        return FittedRegressionModel(
+        fitted = FittedRegressionModel(
             adapter_key=self.adapter_key,
             adapter_version=self.adapter_version,
             feature_schema_fingerprint=feature_schema.fingerprint,
             model_document=document,
             model_fingerprint=sha256_hexdigest(document),
         )
+        self._latest_native = (fitted.model_fingerprint, booster)
+        return fitted
 
     def predict(
         self,
         model: FittedRegressionModel,
         rows: Sequence[TrainingMatrixRow],
     ) -> tuple[Decimal, ...]:
-        if (
-            model.adapter_key != self.adapter_key
-            or model.adapter_version != self.adapter_version
-        ):
+        if model.adapter_key != self.adapter_key or model.adapter_version != self.adapter_version:
             raise TrainableAggregationError("Fitted LightGBM identity mismatch")
         ordered_keys = model.model_document.get("ordered_feature_keys")
         model_string = model.model_document.get("model_string")
@@ -167,10 +169,20 @@ class LightGbmRegressionAdapter:
     ) -> tuple[Decimal, ...]:
         """Predict from an already validated dense panel."""
 
-        if (
-            model.adapter_key != self.adapter_key
-            or model.adapter_version != self.adapter_version
-        ):
+        raw_predictions = self.predict_array(model, features)
+        return tuple(
+            Decimal.from_float(float(value)).quantize(VALUE_QUANTUM, rounding=ROUND_HALF_EVEN)
+            for value in raw_predictions
+        )
+
+    def predict_array(
+        self,
+        model: FittedRegressionModel,
+        features: np.ndarray,
+    ) -> np.ndarray:
+        """Return the native float batch without per-row Decimal conversion."""
+
+        if model.adapter_key != self.adapter_key or model.adapter_version != self.adapter_version:
             raise TrainableAggregationError("Fitted LightGBM identity mismatch")
         ordered_keys = model.model_document.get("ordered_feature_keys")
         model_string = model.model_document.get("model_string")
@@ -182,17 +194,15 @@ class LightGbmRegressionAdapter:
             or not np.isfinite(features).all()
         ):
             raise TrainableAggregationError("LightGBM dense prediction inputs are malformed")
-        booster = lgb.Booster(model_str=model_string)
-        raw_predictions = booster.predict(features, num_threads=1)
-        result = tuple(
-            Decimal.from_float(float(value)).quantize(
-                VALUE_QUANTUM, rounding=ROUND_HALF_EVEN
-            )
-            for value in raw_predictions
+        booster = (
+            self._latest_native[1]
+            if self._latest_native is not None and self._latest_native[0] == model.model_fingerprint
+            else lgb.Booster(model_str=model_string)
         )
-        if len(result) != features.shape[0] or not all(item.is_finite() for item in result):
+        raw_predictions = np.asarray(booster.predict(features, num_threads=1), dtype=np.float64)
+        if len(raw_predictions) != features.shape[0] or not np.isfinite(raw_predictions).all():
             raise TrainableAggregationError("LightGBM prediction output is malformed")
-        return result
+        return raw_predictions
 
 
 def _parameters(hyperparameters: Mapping[str, object]) -> _LightGbmParameters:
@@ -208,12 +218,8 @@ def _parameters(hyperparameters: Mapping[str, object]) -> _LightGbmParameters:
         "reg_lambda",
     }
     if set(hyperparameters) != required:
-        raise TrainableAggregationError(
-            "LightGBM requires its exact frozen hyperparameter set"
-        )
-    n_estimators = _bounded_integer(
-        hyperparameters["n_estimators"], "n_estimators", 1, 256
-    )
+        raise TrainableAggregationError("LightGBM requires its exact frozen hyperparameter set")
+    n_estimators = _bounded_integer(hyperparameters["n_estimators"], "n_estimators", 1, 256)
     num_leaves = _bounded_integer(hyperparameters["num_leaves"], "num_leaves", 2, 63)
     max_depth = _bounded_integer(hyperparameters["max_depth"], "max_depth", 2, 12)
     min_child_samples = _bounded_integer(
@@ -223,9 +229,7 @@ def _parameters(hyperparameters: Mapping[str, object]) -> _LightGbmParameters:
         raise TrainableAggregationError("LightGBM num_leaves exceeds max_depth capacity")
     return _LightGbmParameters(
         n_estimators=n_estimators,
-        learning_rate=_bounded_float(
-            hyperparameters["learning_rate"], "learning_rate", 0.001, 0.2
-        ),
+        learning_rate=_bounded_float(hyperparameters["learning_rate"], "learning_rate", 0.001, 0.2),
         num_leaves=num_leaves,
         max_depth=max_depth,
         min_child_samples=min_child_samples,
@@ -234,9 +238,7 @@ def _parameters(hyperparameters: Mapping[str, object]) -> _LightGbmParameters:
             hyperparameters["colsample_bytree"], "colsample_bytree", 0.5, 1.0
         ),
         reg_alpha=_bounded_float(hyperparameters["reg_alpha"], "reg_alpha", 0.0, 100.0),
-        reg_lambda=_bounded_float(
-            hyperparameters["reg_lambda"], "reg_lambda", 0.0, 100.0
-        ),
+        reg_lambda=_bounded_float(hyperparameters["reg_lambda"], "reg_lambda", 0.0, 100.0),
     )
 
 

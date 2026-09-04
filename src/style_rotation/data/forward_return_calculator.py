@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import ROUND_HALF_EVEN, Decimal
 
-from style_rotation.data.forward_return_contracts import ForwardReturnSeed
+from style_rotation.data.forward_return_types import ForwardReturnSeed
 
 RETURN_QUANTUM = Decimal("0.000000000000000001")
 

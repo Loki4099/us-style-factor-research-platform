@@ -6,15 +6,14 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal
 
-from style_rotation.runtime.runtime_contract import (
-    V022RuntimeContractError,
-    V022RuntimeDataError,
+from style_rotation.core.runtime_errors import (
+    RuntimeContractError,
+    RuntimeDataError,
 )
 
 StrategyVariant = Literal[
-    "cross_section_rank_top_k_parity",
-    "cross_section_rank_top_k_large_cap_parity",
-    "cross_section_rank_top_k_large_cap_multi_frequency",
+    "cross_section_rank_top_k_etf",
+    "cross_section_rank_top_k_large_cap",
 ]
 DefenseVariant = Literal["none", "fixed20_defense", "ma200_tiered_defense"]
 
@@ -61,11 +60,11 @@ class StrategyAssetInput:
 
     def __post_init__(self) -> None:
         if not self.asset_key.strip():
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "strategy_asset_key_blank", "Strategy Asset key must be nonblank"
             )
         if self.model_score is not None and not self.model_score.is_finite():
-            raise V022RuntimeDataError(
+            raise RuntimeDataError(
                 "strategy_score_nonfinite",
                 f"Strategy score is non-finite for {self.asset_key}",
             )
@@ -83,18 +82,18 @@ class UnitRiskPosition:
 
     def __post_init__(self) -> None:
         if not self.asset_key.strip() or self.rank < 1:
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "strategy_position_identity_invalid",
                 "Unit-Risk Position requires a nonblank Asset key and positive rank",
             )
         numeric = (self.model_score, self.slot_share, self.unit_risk_weight)
         if any(not value.is_finite() for value in numeric):
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "strategy_position_nonfinite",
                 "Unit-Risk Position values must remain finite",
             )
         if self.slot_share <= 0 or not Decimal(0) < self.unit_risk_weight <= Decimal(1):
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "strategy_position_weight_invalid",
                 "Unit-Risk Position shares and weights must be positive",
             )
@@ -112,22 +111,22 @@ class StrategyUnitRiskTarget:
 
     def __post_init__(self) -> None:
         if self.decision_cutoff_at.utcoffset() is None:
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "strategy_cutoff_naive",
                 "Strategy Decision cutoff must be timezone-aware",
             )
         if self.input_known_at.utcoffset() is None:
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "strategy_input_known_at_naive",
                 "Strategy input known_at must be timezone-aware",
             )
         if self.decision_cutoff_at.date() != self.decision_date:
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "strategy_decision_cutoff_mismatch",
                 "Strategy Decision date must match its exact cutoff date",
             )
         if self.input_known_at > self.decision_cutoff_at:
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "strategy_input_after_cutoff",
                 "Strategy input cannot be known after its exact Decision cutoff",
             )
@@ -137,7 +136,7 @@ class StrategyUnitRiskTarget:
             or self.rankable_count > self.eligible_count
             or not self.positions
         ):
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "strategy_target_counts_invalid",
                 "Unit-Risk Target counts do not reconcile",
             )
@@ -145,30 +144,30 @@ class StrategyUnitRiskTarget:
             not self.coverage_ratio.is_finite()
             or not Decimal(0) <= self.coverage_ratio <= Decimal(1)
         ):
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "strategy_target_coverage_invalid",
                 "Unit-Risk Target coverage must be finite inside [0, 1]",
             )
         if self.coverage_ratio != Decimal(self.rankable_count) / Decimal(self.eligible_count):
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "strategy_target_coverage_mismatch",
                 "Unit-Risk Target coverage must reconcile to its exact counts",
             )
         canonical = tuple(sorted(self.positions, key=lambda item: item.asset_key))
         if canonical != self.positions:
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "strategy_target_order_invalid",
                 "Unit-Risk Positions must be ordered by Asset key",
             )
         asset_ids = tuple(item.asset_id for item in self.positions)
         asset_keys = tuple(item.asset_key for item in self.positions)
         if len(asset_ids) != len(set(asset_ids)) or len(asset_keys) != len(set(asset_keys)):
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "strategy_target_asset_duplicate",
                 "Unit-Risk Target Asset identities and keys must be unique",
             )
         if sum((item.unit_risk_weight for item in self.positions), Decimal()) != Decimal(1):
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "strategy_unit_risk_not_conserved",
                 "Unit-Risk Target weights must sum exactly to one",
             )
@@ -194,13 +193,13 @@ def build_unit_risk_topk_target(
     """
 
     if not assets:
-        raise V022RuntimeContractError(
+        raise RuntimeContractError(
             "strategy_assets_empty", "Strategy Unit-Risk input cannot be empty"
         )
     asset_ids = tuple(item.asset_id for item in assets)
     asset_keys = tuple(item.asset_key for item in assets)
     if len(asset_ids) != len(set(asset_ids)) or len(asset_keys) != len(set(asset_keys)):
-        raise V022RuntimeContractError(
+        raise RuntimeContractError(
             "strategy_asset_identity_duplicate",
             "Strategy Asset identities and keys must be unique",
         )
@@ -226,12 +225,12 @@ def build_unit_risk_topk_target(
             defense_budget=Decimal(0),
         )
     except ValueError as error:
-        raise V022RuntimeContractError(
+        raise RuntimeContractError(
             "strategy_parameters_invalid", str(error)
         ) from error
     if decision.status != "accepted":
         reason_code = decision.reason_code or "strategy_target_rejected"
-        raise V022RuntimeDataError(
+        raise RuntimeDataError(
             reason_code,
             "Exact Strategy input cannot produce a published Unit-Risk Target",
             details={
@@ -281,15 +280,12 @@ def build_cross_section_topk_decision(
 
     if research_mode not in {"formal", "exploratory"}:
         raise ValueError(f"Unknown current research mode: {research_mode}")
-    if variant_key == "cross_section_rank_top_k_parity":
+    if variant_key == "cross_section_rank_top_k_etf":
         minimum_eligible = 2
         if target_k not in {1, 2, 3} or selection_buffer != "none":
             raise ValueError("ETF Top-K parameters violate the published Strategy Variant")
         etf_half_universe_limit = True
-    elif variant_key in {
-        "cross_section_rank_top_k_large_cap_parity",
-        "cross_section_rank_top_k_large_cap_multi_frequency",
-    }:
+    elif variant_key == "cross_section_rank_top_k_large_cap":
         minimum_eligible = 100 if research_mode == "formal" else 50
         if target_k not in {10, 20} or selection_buffer != "half_k":
             raise ValueError(
@@ -299,7 +295,7 @@ def build_cross_section_topk_decision(
     else:
         raise ValueError(f"Unknown current Strategy Variant: {variant_key}")
     if sector_cap != "none":
-        raise ValueError("M5 parity Strategy Variants require sector_cap=none")
+        raise ValueError("Current Top-K Strategy Variants require sector_cap=none")
     if target_k < 1 or not Decimal(0) <= defense_budget <= Decimal(1):
         raise ValueError("K and defense budget are invalid")
 

@@ -1,0 +1,969 @@
+{
+  "schema": "migratory_bird.active-runtime-inventory.v0.24",
+  "generated_at": "2026-09-04T10:55:39.190051+00:00",
+  "source_commit": "db3c0ebd0b3bc51db2b4832e4ae05f0866cdcee1",
+  "source_tree_fingerprint": "5076c0bdfc6a7d99470146851386d64a333e5ec43f8239411aa7152d583b3966",
+  "scope": {
+    "python_root": "src/style_rotation",
+    "frontend_root": "frontend/src",
+    "classification_note": "Unreachable items are review candidates only; they are not proof of safe deletion."
+  },
+  "python": {
+    "entrypoints": {
+      "api": {
+        "module": "style_rotation.api.app",
+        "source": "src/style_rotation/api/app.py",
+        "reachable_module_count": 50,
+        "reachable_modules": [
+          "style_rotation",
+          "style_rotation.api.actor_context",
+          "style_rotation.api.app",
+          "style_rotation.api.experiment_compilation",
+          "style_rotation.api.experiment_results",
+          "style_rotation.api.experiment_tasks",
+          "style_rotation.api.schemas",
+          "style_rotation.architecture",
+          "style_rotation.catalog.asset_contract",
+          "style_rotation.catalog.products",
+          "style_rotation.catalog.research_contract_types",
+          "style_rotation.catalog.research_methods",
+          "style_rotation.config.contract_release",
+          "style_rotation.config.current_release",
+          "style_rotation.config.settings",
+          "style_rotation.core.canonical",
+          "style_rotation.core.contract_types",
+          "style_rotation.data.asset_pool",
+          "style_rotation.data.baseline",
+          "style_rotation.data.contracts",
+          "style_rotation.data.reserve",
+          "style_rotation.data.revision.contracts",
+          "style_rotation.experiment.backtest_runtime",
+          "style_rotation.experiment.compilation",
+          "style_rotation.experiment.evaluation_runtime",
+          "style_rotation.experiment.run_context",
+          "style_rotation.experiment.runtime",
+          "style_rotation.experiment.schedule",
+          "style_rotation.experiment.session",
+          "style_rotation.factor.construction_index",
+          "style_rotation.factor.documentation",
+          "style_rotation.factor.expression_runtime",
+          "style_rotation.factor.feature_packs",
+          "style_rotation.factor.input",
+          "style_rotation.factor.library_api",
+          "style_rotation.factor.library_catalog",
+          "style_rotation.factor.library_contracts",
+          "style_rotation.factor.materialization",
+          "style_rotation.factor.revision",
+          "style_rotation.model.runtime",
+          "style_rotation.persistence.base",
+          "style_rotation.persistence.database",
+          "style_rotation.persistence.session",
+          "style_rotation.persistence.v024_schema",
+          "style_rotation.runtime.current_state",
+          "style_rotation.runtime.trainable_aggregation",
+          "style_rotation.signal.materialization",
+          "style_rotation.signal.views",
+          "style_rotation.strategy.defense",
+          "style_rotation.strategy.runtime"
+        ],
+        "database_tables": [
+          "catalog.asset_contract",
+          "catalog.datasets",
+          "catalog.listing",
+          "catalog.products",
+          "catalog.research_contract_types",
+          "catalog.research_methods",
+          "catalog.security",
+          "catalog.security_lifecycle_event",
+          "catalog.universe_definition",
+          "data.asset_pool",
+          "data.asset_pool_data_binding",
+          "data.asset_pool_head",
+          "data.asset_pool_release",
+          "data.baseline",
+          "data.contracts",
+          "data.dataset_definition",
+          "data.dataset_quality_assessment",
+          "data.dataset_revision",
+          "data.dataset_revision_input",
+          "data.dataset_revision_partition",
+          "data.membership_revision",
+          "data.production_eligibility_snapshot",
+          "data.qualified_import_snapshot",
+          "data.quality_gate_assessment",
+          "data.research_eligibility_interval",
+          "data.reserve",
+          "data.revision",
+          "data.source_snapshot",
+          "data.universe_membership_interval",
+          "experiment.backtest_runtime",
+          "experiment.compilation",
+          "experiment.evaluation_runtime",
+          "experiment.run_context",
+          "experiment.runtime",
+          "experiment.schedule",
+          "experiment.session",
+          "experiment.task_",
+          "factor.construction_index",
+          "factor.documentation",
+          "factor.expression_runtime",
+          "factor.feature_packs",
+          "factor.input",
+          "factor.library_api",
+          "factor.library_catalog",
+          "factor.library_contracts",
+          "factor.materialization",
+          "factor.revision",
+          "lineage.artifact",
+          "lineage.artifact_dependency",
+          "ops.data_refresh_run",
+          "strategy.cagr",
+          "strategy.decision_schedule_keys",
+          "strategy.decisions",
+          "strategy.defense",
+          "strategy.maximum_drawdown",
+          "strategy.request",
+          "strategy.run_context_id",
+          "strategy.runtime",
+          "strategy.schedule",
+          "strategy.selection_semantics",
+          "strategy.sharpe_ratio",
+          "strategy.signal_materialization_id",
+          "strategy.source_model_request",
+          "strategy.source_score_fingerprint",
+          "strategy.source_training_context_id",
+          "strategy.strategy_id",
+          "strategy.target_dataset_id"
+        ],
+        "artifact_configuration_tokens": []
+      },
+      "cli": {
+        "module": "style_rotation.cli.main",
+        "source": "src/style_rotation/cli/main.py",
+        "reachable_module_count": 16,
+        "reachable_modules": [
+          "style_rotation",
+          "style_rotation.catalog.asset_contract",
+          "style_rotation.catalog.products",
+          "style_rotation.catalog.research_contract_types",
+          "style_rotation.catalog.research_methods",
+          "style_rotation.cli.main",
+          "style_rotation.config.contract_release",
+          "style_rotation.config.current_release",
+          "style_rotation.config.settings",
+          "style_rotation.core.canonical",
+          "style_rotation.core.contract_types",
+          "style_rotation.data.contracts",
+          "style_rotation.factor.library_contracts",
+          "style_rotation.persistence.base",
+          "style_rotation.persistence.database",
+          "style_rotation.persistence.session"
+        ],
+        "database_tables": [
+          "catalog.asset_contract",
+          "catalog.products",
+          "catalog.research_contract_types",
+          "catalog.research_methods",
+          "data.contracts",
+          "factor.library_contracts",
+          "strategy.cagr",
+          "strategy.decision_schedule_keys",
+          "strategy.maximum_drawdown",
+          "strategy.selection_semantics",
+          "strategy.sharpe_ratio"
+        ],
+        "artifact_configuration_tokens": []
+      }
+    },
+    "api_routes": [
+      {
+        "method": "GET",
+        "path": "/api/v2/capabilities",
+        "handler": "capabilities",
+        "direct_call_symbols": [
+          "CapabilitiesResponse",
+          "DomainCapability",
+          "QualitySummary",
+          "context",
+          "list"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v2/current/asset-pools",
+        "handler": "current_asset_pools",
+        "direct_call_symbols": [
+          "CurrentAssetPoolCatalogResponse",
+          "HTTPException",
+          "QualitySummary",
+          "Query",
+          "context"
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/api/v2/current/experiment-compilations",
+        "handler": "compile_current_experiment",
+        "direct_call_symbols": [
+          "authenticated_actor",
+          "compilation_service",
+          "context",
+          "experiment_compilation_response",
+          "experiment_draft_selection",
+          "require_research_mutation"
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/api/v2/current/experiment-tasks",
+        "handler": "submit_current_experiment_task",
+        "direct_call_symbols": [
+          "authenticated_actor",
+          "context",
+          "experiment_task_response",
+          "require_research_mutation",
+          "task_control"
+        ]
+      },
+      {
+        "method": "DELETE",
+        "path": "/api/v2/current/experiment-tasks/{task_id}",
+        "handler": "release_current_experiment_task",
+        "direct_call_symbols": [
+          "Response",
+          "require_actor_role",
+          "require_research_mutation",
+          "task_control"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v2/current/experiment-tasks/{task_id}",
+        "handler": "current_experiment_task_status",
+        "direct_call_symbols": [
+          "context",
+          "experiment_task_response",
+          "require_actor_role",
+          "task_control"
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/api/v2/current/experiment-tasks/{task_id}/cancel",
+        "handler": "cancel_current_experiment_task",
+        "direct_call_symbols": [
+          "context",
+          "experiment_task_response",
+          "require_actor_role",
+          "require_research_mutation",
+          "task_control"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v2/current/experiment-tasks/{task_id}/result",
+        "handler": "current_experiment_task_result",
+        "direct_call_symbols": [
+          "Query",
+          "context",
+          "experiment_result_response",
+          "require_actor_role",
+          "task_control"
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/api/v2/current/experiment-window-choices",
+        "handler": "current_experiment_window_choices",
+        "direct_call_symbols": [
+          "authenticated_actor",
+          "compilation_service",
+          "context",
+          "experiment_draft_selection",
+          "experiment_window_choices_response"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v2/current/factor-library",
+        "handler": "current_factor_library",
+        "direct_call_symbols": [
+          "Query",
+          "factor_library_page"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v2/current/factor-library/facets",
+        "handler": "current_factor_facets",
+        "direct_call_symbols": [
+          "Query",
+          "factor_library_facets"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v2/current/factor-library/{definition_id}",
+        "handler": "current_factor_detail",
+        "direct_call_symbols": [
+          "factor_definition_detail"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v2/current/factor-library/{definition_id}/construction",
+        "handler": "current_factor_construction",
+        "direct_call_symbols": [
+          "factor_construction_graph"
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/api/v2/current/factor-selections/closure-preview",
+        "handler": "current_factor_closure_preview",
+        "direct_call_symbols": [
+          "factor_closure_preview"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v2/current/feature-packs",
+        "handler": "current_feature_packs",
+        "direct_call_symbols": [
+          "feature_pack_catalog"
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/api/v2/current/feature-packs/compile-preview",
+        "handler": "current_compile_feature_packs",
+        "direct_call_symbols": [
+          "compile_feature_pack_request"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v2/current/operators",
+        "handler": "current_operators",
+        "direct_call_symbols": [
+          "operator_catalog"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v2/current/operators/{operator_key}",
+        "handler": "current_operator_detail",
+        "direct_call_symbols": [
+          "operator_detail"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v2/current/research-methods",
+        "handler": "current_research_methods",
+        "direct_call_symbols": [
+          "CurrentResearchMethodCatalogResponse",
+          "QualitySummary",
+          "context",
+          "current_research_method_registry"
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/api/v2/current/signal-views/compile-preview",
+        "handler": "current_compile_signal_view",
+        "direct_call_symbols": [
+          "compile_signal_view"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v2/health",
+        "handler": "health",
+        "direct_call_symbols": [
+          "HealthResponse",
+          "QualitySummary",
+          "context"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v2/runtime-status",
+        "handler": "runtime_status",
+        "direct_call_symbols": [
+          "CurrentRuntimeStatusResponse",
+          "QualitySummary",
+          "context",
+          "list"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v2/session",
+        "handler": "session_context",
+        "direct_call_symbols": [
+          "QualitySummary",
+          "SessionContextResponse",
+          "context",
+          "sorted"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/favicon.ico",
+        "handler": "favicon",
+        "direct_call_symbols": [
+          "FileResponse"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/{frontend_path:path}",
+        "handler": "frontend",
+        "direct_call_symbols": [
+          "FileResponse"
+        ]
+      }
+    ],
+    "reachable_modules": [
+      "style_rotation",
+      "style_rotation.api.actor_context",
+      "style_rotation.api.app",
+      "style_rotation.api.experiment_compilation",
+      "style_rotation.api.experiment_results",
+      "style_rotation.api.experiment_tasks",
+      "style_rotation.api.schemas",
+      "style_rotation.architecture",
+      "style_rotation.catalog.asset_contract",
+      "style_rotation.catalog.products",
+      "style_rotation.catalog.research_contract_types",
+      "style_rotation.catalog.research_methods",
+      "style_rotation.cli.main",
+      "style_rotation.config.contract_release",
+      "style_rotation.config.current_release",
+      "style_rotation.config.settings",
+      "style_rotation.core.canonical",
+      "style_rotation.core.contract_types",
+      "style_rotation.data.asset_pool",
+      "style_rotation.data.baseline",
+      "style_rotation.data.contracts",
+      "style_rotation.data.reserve",
+      "style_rotation.data.revision.contracts",
+      "style_rotation.experiment.backtest_runtime",
+      "style_rotation.experiment.compilation",
+      "style_rotation.experiment.evaluation_runtime",
+      "style_rotation.experiment.run_context",
+      "style_rotation.experiment.runtime",
+      "style_rotation.experiment.schedule",
+      "style_rotation.experiment.session",
+      "style_rotation.factor.construction_index",
+      "style_rotation.factor.documentation",
+      "style_rotation.factor.expression_runtime",
+      "style_rotation.factor.feature_packs",
+      "style_rotation.factor.input",
+      "style_rotation.factor.library_api",
+      "style_rotation.factor.library_catalog",
+      "style_rotation.factor.library_contracts",
+      "style_rotation.factor.materialization",
+      "style_rotation.factor.revision",
+      "style_rotation.model.runtime",
+      "style_rotation.persistence.base",
+      "style_rotation.persistence.database",
+      "style_rotation.persistence.session",
+      "style_rotation.persistence.v024_schema",
+      "style_rotation.runtime.current_state",
+      "style_rotation.runtime.trainable_aggregation",
+      "style_rotation.signal.materialization",
+      "style_rotation.signal.views",
+      "style_rotation.strategy.defense",
+      "style_rotation.strategy.runtime"
+    ],
+    "unreachable_candidates": [
+      "style_rotation.api",
+      "style_rotation.catalog",
+      "style_rotation.catalog.asset_repository",
+      "style_rotation.catalog.asset_selection",
+      "style_rotation.catalog.dynamic_universe",
+      "style_rotation.catalog.eligibility",
+      "style_rotation.catalog.historical_universe",
+      "style_rotation.catalog.models",
+      "style_rotation.catalog.versioning",
+      "style_rotation.cli",
+      "style_rotation.cli.web",
+      "style_rotation.compatibility",
+      "style_rotation.config",
+      "style_rotation.config.result_evaluation",
+      "style_rotation.core",
+      "style_rotation.core.runtime_errors",
+      "style_rotation.data",
+      "style_rotation.data.acceptance",
+      "style_rotation.data.acquisition",
+      "style_rotation.data.bundle",
+      "style_rotation.data.calendar",
+      "style_rotation.data.canonical",
+      "style_rotation.data.consumer",
+      "style_rotation.data.consumer.exact20_environment",
+      "style_rotation.data.consumer.exact20_materialization",
+      "style_rotation.data.consumer.runtime_guard",
+      "style_rotation.data.current_membership",
+      "style_rotation.data.dataset_gate",
+      "style_rotation.data.etf",
+      "style_rotation.data.etf.acquisition",
+      "style_rotation.data.etf.canonical",
+      "style_rotation.data.etf.quality",
+      "style_rotation.data.forward_return_calculator",
+      "style_rotation.data.forward_return_engine",
+      "style_rotation.data.forward_return_types",
+      "style_rotation.data.market_data_closure",
+      "style_rotation.data.market_reconciliation",
+      "style_rotation.data.models",
+      "style_rotation.data.production",
+      "style_rotation.data.production_repository",
+      "style_rotation.data.providers",
+      "style_rotation.data.providers.snapshots",
+      "style_rotation.data.providers.yahoo",
+      "style_rotation.data.publication",
+      "style_rotation.data.rates",
+      "style_rotation.data.reference_assets",
+      "style_rotation.data.references",
+      "style_rotation.data.refresh",
+      "style_rotation.data.refresh.cleaning",
+      "style_rotation.data.refresh.contracts",
+      "style_rotation.data.refresh.planning",
+      "style_rotation.data.refresh.providers",
+      "style_rotation.data.refresh.raw_snapshot",
+      "style_rotation.data.refresh.status",
+      "style_rotation.data.revision",
+      "style_rotation.data.revision.identity",
+      "style_rotation.data.revision.publication",
+      "style_rotation.data.revision.quality",
+      "style_rotation.data.security_market",
+      "style_rotation.data.seed_import",
+      "style_rotation.data.service",
+      "style_rotation.data.total_return",
+      "style_rotation.data.yahoo_ingestion",
+      "style_rotation.domain",
+      "style_rotation.domain.enums",
+      "style_rotation.domain.fingerprints",
+      "style_rotation.domain.lifecycle",
+      "style_rotation.experiment",
+      "style_rotation.experiment.accounting",
+      "style_rotation.experiment.benchmark",
+      "style_rotation.experiment.compare",
+      "style_rotation.experiment.comparison",
+      "style_rotation.experiment.contracts",
+      "style_rotation.experiment.cost_accounting",
+      "style_rotation.experiment.diagnostics",
+      "style_rotation.experiment.diagnostics.settings",
+      "style_rotation.experiment.intervals",
+      "style_rotation.experiment.performance",
+      "style_rotation.experiment.ranking",
+      "style_rotation.experiment.result_payload",
+      "style_rotation.factor",
+      "style_rotation.factor.calculator",
+      "style_rotation.factor.context_broadcast",
+      "style_rotation.factor.context_input_audit",
+      "style_rotation.factor.payload_adapter",
+      "style_rotation.lineage",
+      "style_rotation.lineage.models",
+      "style_rotation.lineage.service",
+      "style_rotation.metrics",
+      "style_rotation.metrics.calculator",
+      "style_rotation.metrics.types",
+      "style_rotation.model",
+      "style_rotation.multi_market",
+      "style_rotation.multi_market.bundle",
+      "style_rotation.multi_market.contracts",
+      "style_rotation.multi_market.routing",
+      "style_rotation.ops",
+      "style_rotation.ops.backup",
+      "style_rotation.ops.environment",
+      "style_rotation.ops.execution_runtime",
+      "style_rotation.ops.idempotency",
+      "style_rotation.ops.maintenance",
+      "style_rotation.ops.models",
+      "style_rotation.ops.work_queue",
+      "style_rotation.ops.worker",
+      "style_rotation.persistence",
+      "style_rotation.product",
+      "style_rotation.product.alert_service",
+      "style_rotation.product.current_recommendation",
+      "style_rotation.product.evidence",
+      "style_rotation.product.lifecycle_service",
+      "style_rotation.product.monitoring",
+      "style_rotation.product.monitoring_runtime",
+      "style_rotation.product.monitoring_service",
+      "style_rotation.product.promotion",
+      "style_rotation.product.qualification",
+      "style_rotation.product.recommendation",
+      "style_rotation.product.review_service",
+      "style_rotation.runtime",
+      "style_rotation.runtime.aggregation_runtime",
+      "style_rotation.runtime.compact_trainable_ensemble",
+      "style_rotation.runtime.database_failure",
+      "style_rotation.runtime.defense_runtime",
+      "style_rotation.runtime.element_diagnostics",
+      "style_rotation.runtime.lightgbm_trainable_aggregation",
+      "style_rotation.runtime.linear_trainable_aggregation",
+      "style_rotation.runtime.portfolio_runtime",
+      "style_rotation.runtime.processing_runtime",
+      "style_rotation.runtime.product_candidate",
+      "style_rotation.runtime.product_data_disclosure",
+      "style_rotation.runtime.product_decision_worker",
+      "style_rotation.runtime.product_deletion",
+      "style_rotation.runtime.product_enrollment_command",
+      "style_rotation.runtime.product_ensemble_state",
+      "style_rotation.runtime.product_identity",
+      "style_rotation.runtime.product_input_refresh",
+      "style_rotation.runtime.product_input_snapshot",
+      "style_rotation.runtime.product_monitoring",
+      "style_rotation.runtime.product_promotion",
+      "style_rotation.runtime.product_recommendation_worker",
+      "style_rotation.runtime.product_runtime",
+      "style_rotation.runtime.product_runtime_execution",
+      "style_rotation.runtime.product_runtime_pipeline",
+      "style_rotation.runtime.product_runtime_worker",
+      "style_rotation.runtime.settlement_accounting",
+      "style_rotation.runtime.source_identity",
+      "style_rotation.runtime.trainable_ensemble",
+      "style_rotation.runtime.trainable_ensemble_diagnostics",
+      "style_rotation.runtime.tree_trainable_aggregation",
+      "style_rotation.runtime.xgboost_trainable_aggregation",
+      "style_rotation.signal",
+      "style_rotation.signal.calculator",
+      "style_rotation.storage",
+      "style_rotation.storage.maintenance",
+      "style_rotation.strategy",
+      "style_rotation.strategy.calculator",
+      "style_rotation.strategy.cross_section_topk",
+      "style_rotation.strategy.product_service",
+      "style_rotation.strategy.topk"
+    ],
+    "import_edges": {
+      "style_rotation": [
+        "style_rotation.config.current_release"
+      ],
+      "style_rotation.api.actor_context": [],
+      "style_rotation.api.app": [
+        "style_rotation",
+        "style_rotation.api.actor_context",
+        "style_rotation.api.experiment_compilation",
+        "style_rotation.api.experiment_results",
+        "style_rotation.api.experiment_tasks",
+        "style_rotation.api.schemas",
+        "style_rotation.architecture",
+        "style_rotation.catalog.research_methods",
+        "style_rotation.config.current_release",
+        "style_rotation.config.settings",
+        "style_rotation.data.asset_pool",
+        "style_rotation.experiment.compilation",
+        "style_rotation.experiment.run_context",
+        "style_rotation.experiment.runtime",
+        "style_rotation.experiment.session",
+        "style_rotation.factor.feature_packs",
+        "style_rotation.factor.library_api",
+        "style_rotation.factor.library_contracts",
+        "style_rotation.factor.materialization",
+        "style_rotation.persistence.database",
+        "style_rotation.persistence.session",
+        "style_rotation.runtime.current_state",
+        "style_rotation.signal.materialization",
+        "style_rotation.signal.views"
+      ],
+      "style_rotation.api.experiment_compilation": [
+        "style_rotation.api.schemas",
+        "style_rotation.experiment.compilation"
+      ],
+      "style_rotation.api.experiment_results": [
+        "style_rotation.api.schemas",
+        "style_rotation.experiment.runtime"
+      ],
+      "style_rotation.api.experiment_tasks": [
+        "style_rotation.api.schemas",
+        "style_rotation.experiment.runtime"
+      ],
+      "style_rotation.api.schemas": [
+        "style_rotation.config.current_release",
+        "style_rotation.signal.views"
+      ],
+      "style_rotation.architecture": [],
+      "style_rotation.catalog.asset_contract": [
+        "style_rotation.core.canonical"
+      ],
+      "style_rotation.catalog.products": [],
+      "style_rotation.catalog.research_contract_types": [
+        "style_rotation.core.contract_types"
+      ],
+      "style_rotation.catalog.research_methods": [
+        "style_rotation.catalog.research_contract_types",
+        "style_rotation.core.canonical",
+        "style_rotation.core.contract_types"
+      ],
+      "style_rotation.cli.main": [
+        "style_rotation",
+        "style_rotation.config.settings",
+        "style_rotation.persistence.database"
+      ],
+      "style_rotation.config.contract_release": [
+        "style_rotation.catalog.asset_contract",
+        "style_rotation.catalog.products",
+        "style_rotation.catalog.research_methods",
+        "style_rotation.data.contracts",
+        "style_rotation.factor.library_contracts"
+      ],
+      "style_rotation.config.current_release": [
+        "style_rotation.config.contract_release"
+      ],
+      "style_rotation.config.settings": [
+        "style_rotation.config.current_release"
+      ],
+      "style_rotation.core.canonical": [],
+      "style_rotation.core.contract_types": [],
+      "style_rotation.data.asset_pool": [
+        "style_rotation.data.revision.contracts",
+        "style_rotation.persistence.v024_schema"
+      ],
+      "style_rotation.data.baseline": [
+        "style_rotation.core.canonical",
+        "style_rotation.data.contracts",
+        "style_rotation.data.revision.contracts",
+        "style_rotation.persistence.v024_schema"
+      ],
+      "style_rotation.data.contracts": [],
+      "style_rotation.data.reserve": [],
+      "style_rotation.data.revision.contracts": [
+        "style_rotation.core.canonical",
+        "style_rotation.factor.library_contracts"
+      ],
+      "style_rotation.experiment.backtest_runtime": [
+        "style_rotation.catalog.research_methods",
+        "style_rotation.core.canonical",
+        "style_rotation.data.reserve",
+        "style_rotation.experiment.run_context",
+        "style_rotation.strategy.defense",
+        "style_rotation.strategy.runtime"
+      ],
+      "style_rotation.experiment.compilation": [
+        "style_rotation.catalog.research_methods",
+        "style_rotation.core.canonical",
+        "style_rotation.data.asset_pool",
+        "style_rotation.experiment.run_context",
+        "style_rotation.experiment.runtime",
+        "style_rotation.experiment.session",
+        "style_rotation.factor.feature_packs",
+        "style_rotation.factor.input",
+        "style_rotation.factor.library_catalog",
+        "style_rotation.factor.library_contracts",
+        "style_rotation.factor.materialization",
+        "style_rotation.model.runtime",
+        "style_rotation.signal.views",
+        "style_rotation.strategy.defense",
+        "style_rotation.strategy.runtime"
+      ],
+      "style_rotation.experiment.evaluation_runtime": [
+        "style_rotation.catalog.research_methods",
+        "style_rotation.core.canonical",
+        "style_rotation.experiment.backtest_runtime",
+        "style_rotation.experiment.run_context"
+      ],
+      "style_rotation.experiment.run_context": [
+        "style_rotation.config.current_release",
+        "style_rotation.core.canonical",
+        "style_rotation.data.asset_pool"
+      ],
+      "style_rotation.experiment.runtime": [
+        "style_rotation.catalog.research_methods",
+        "style_rotation.core.canonical",
+        "style_rotation.experiment.backtest_runtime",
+        "style_rotation.experiment.evaluation_runtime",
+        "style_rotation.experiment.run_context",
+        "style_rotation.experiment.schedule",
+        "style_rotation.factor.materialization",
+        "style_rotation.model.runtime",
+        "style_rotation.signal.materialization",
+        "style_rotation.signal.views",
+        "style_rotation.strategy.defense",
+        "style_rotation.strategy.runtime"
+      ],
+      "style_rotation.experiment.schedule": [
+        "style_rotation.catalog.research_methods",
+        "style_rotation.core.canonical",
+        "style_rotation.experiment.run_context"
+      ],
+      "style_rotation.experiment.session": [
+        "style_rotation.experiment.runtime"
+      ],
+      "style_rotation.factor.construction_index": [
+        "style_rotation.core.canonical",
+        "style_rotation.factor.documentation",
+        "style_rotation.factor.library_api",
+        "style_rotation.factor.library_catalog",
+        "style_rotation.factor.library_contracts"
+      ],
+      "style_rotation.factor.documentation": [
+        "style_rotation.core.canonical",
+        "style_rotation.factor.library_contracts"
+      ],
+      "style_rotation.factor.expression_runtime": [
+        "style_rotation.core.canonical",
+        "style_rotation.factor.library_contracts"
+      ],
+      "style_rotation.factor.feature_packs": [
+        "style_rotation.core.canonical",
+        "style_rotation.factor.library_catalog",
+        "style_rotation.factor.library_contracts"
+      ],
+      "style_rotation.factor.input": [
+        "style_rotation.experiment.run_context",
+        "style_rotation.factor.expression_runtime",
+        "style_rotation.factor.library_contracts"
+      ],
+      "style_rotation.factor.library_api": [
+        "style_rotation.core.canonical",
+        "style_rotation.factor.construction_index",
+        "style_rotation.factor.documentation",
+        "style_rotation.factor.feature_packs",
+        "style_rotation.factor.library_catalog",
+        "style_rotation.factor.library_contracts"
+      ],
+      "style_rotation.factor.library_catalog": [
+        "style_rotation.factor.library_contracts"
+      ],
+      "style_rotation.factor.library_contracts": [
+        "style_rotation.core.canonical"
+      ],
+      "style_rotation.factor.materialization": [
+        "style_rotation.core.canonical",
+        "style_rotation.data.baseline",
+        "style_rotation.data.contracts",
+        "style_rotation.experiment.run_context",
+        "style_rotation.factor.expression_runtime",
+        "style_rotation.factor.input",
+        "style_rotation.factor.library_catalog",
+        "style_rotation.factor.library_contracts",
+        "style_rotation.factor.revision"
+      ],
+      "style_rotation.factor.revision": [
+        "style_rotation.core.canonical",
+        "style_rotation.factor.library_contracts"
+      ],
+      "style_rotation.model.runtime": [
+        "style_rotation.catalog.research_methods",
+        "style_rotation.core.canonical",
+        "style_rotation.experiment.run_context",
+        "style_rotation.runtime.trainable_aggregation",
+        "style_rotation.signal.materialization"
+      ],
+      "style_rotation.persistence.base": [],
+      "style_rotation.persistence.database": [
+        "style_rotation.config.current_release",
+        "style_rotation.persistence.base",
+        "style_rotation.persistence.session"
+      ],
+      "style_rotation.persistence.session": [],
+      "style_rotation.persistence.v024_schema": [
+        "style_rotation.persistence.base"
+      ],
+      "style_rotation.runtime.current_state": [],
+      "style_rotation.runtime.trainable_aggregation": [
+        "style_rotation.core.canonical"
+      ],
+      "style_rotation.signal.materialization": [
+        "style_rotation.core.canonical",
+        "style_rotation.factor.expression_runtime",
+        "style_rotation.factor.library_catalog",
+        "style_rotation.factor.materialization",
+        "style_rotation.signal.views"
+      ],
+      "style_rotation.signal.views": [
+        "style_rotation.core.canonical",
+        "style_rotation.factor.feature_packs",
+        "style_rotation.factor.library_catalog",
+        "style_rotation.factor.library_contracts"
+      ],
+      "style_rotation.strategy.defense": [
+        "style_rotation.core.canonical",
+        "style_rotation.experiment.schedule"
+      ],
+      "style_rotation.strategy.runtime": [
+        "style_rotation.catalog.research_contract_types",
+        "style_rotation.catalog.research_methods",
+        "style_rotation.core.canonical",
+        "style_rotation.experiment.run_context",
+        "style_rotation.experiment.schedule",
+        "style_rotation.model.runtime"
+      ]
+    },
+    "compatibility_adapters": []
+  },
+  "frontend": {
+    "entrypoint": "frontend/src/App.tsx",
+    "routes": [
+      "*",
+      "aggregation",
+      "api",
+      "experiment-launch",
+      "experiments",
+      "factors",
+      "products",
+      "research-context",
+      "strategy-configuration"
+    ],
+    "api_endpoint_literals": [
+      "/api/v2/capabilities{",
+      "/api/v2/current/asset-pools",
+      "/api/v2/current/asset-pools{",
+      "/api/v2/current/experiment-compilations",
+      "/api/v2/current/experiment-compilations{",
+      "/api/v2/current/experiment-tasks",
+      "/api/v2/current/experiment-tasks/",
+      "/api/v2/current/experiment-tasks{",
+      "/api/v2/current/experiment-window-choices",
+      "/api/v2/current/experiment-window-choices{",
+      "/api/v2/current/factor-library",
+      "/api/v2/current/factor-library{",
+      "/api/v2/current/research-methods",
+      "/api/v2/current/research-methods{",
+      "/api/v2/docs",
+      "/api/v2/health{",
+      "/api/v2/openapi.json",
+      "/api/v2/runtime-status",
+      "/api/v2/runtime-status{",
+      "/api/v2/session",
+      "/api/v2/session{"
+    ],
+    "reachable_files": [
+      "frontend/src/App.tsx",
+      "frontend/src/api/client.ts",
+      "frontend/src/components/AppShell.tsx",
+      "frontend/src/components/QueryState.tsx",
+      "frontend/src/experiment/draft.ts",
+      "frontend/src/experiment/session.ts",
+      "frontend/src/i18n.ts",
+      "frontend/src/pages/ApiPage.tsx",
+      "frontend/src/pages/ExperimentsPage.tsx",
+      "frontend/src/pages/PlannedPage.tsx",
+      "frontend/src/pages/ResearchWorkspacePage.tsx",
+      "frontend/src/research/ResearchWorkspaceContext.tsx",
+      "frontend/src/research/ResearchWorkspaceRoute.tsx",
+      "frontend/src/runtime/useCurrentRuntimeStatus.ts"
+    ],
+    "unreachable_candidates": [
+      "frontend/src/api/schema.generated.ts",
+      "frontend/src/factorSearchAliases.ts",
+      "frontend/src/main.tsx",
+      "frontend/src/methodInputs.ts",
+      "frontend/src/test/CurrentExperimentDraft.test.ts",
+      "frontend/src/test/ExperimentSession.test.ts",
+      "frontend/src/test/setup.ts",
+      "frontend/src/vite-env.d.ts"
+    ]
+  },
+  "artifact_filesystem": {
+    "root": "artifacts",
+    "files": 0,
+    "bytes": 0,
+    "children": [],
+    "classification_note": "Filesystem size is not reachability proof; DB/manifest closure is required before cleanup."
+  }
+}

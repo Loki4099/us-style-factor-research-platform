@@ -15,9 +15,9 @@ import pyarrow.parquet as pq  # type: ignore[import-untyped]
 from sqlalchemy import Engine, text
 
 from style_rotation.core.canonical import sha256_hexdigest
-from style_rotation.factor.graph_materialization import (
-    GraphFactorMaterialization,
-    materialize_graph_factor_selection,
+from style_rotation.core.runtime_errors import (
+    RuntimeContractError,
+    RuntimeDataError,
 )
 from style_rotation.factor.materialization import FactorMaterializationResult
 from style_rotation.factor.payload_adapter import load_ordered_factor_panel
@@ -62,10 +62,6 @@ from style_rotation.runtime.product_runtime_pipeline import (
     ProductTargetCalculation,
     calculate_product_target,
 )
-from style_rotation.runtime.runtime_contract import (
-    V022RuntimeContractError,
-    V022RuntimeDataError,
-)
 from style_rotation.runtime.suite_typed_work_runtime import (
     load_p00_weekly_scores_from_materialization,
 )
@@ -83,6 +79,17 @@ from style_rotation.runtime.tree_trainable_aggregation import RandomForestRegres
 from style_rotation.runtime.xgboost_trainable_aggregation import XgBoostRegressionAdapter
 from style_rotation.signal.materialization import load_verified_signal_panel
 from style_rotation.strategy.p00_policy import evaluate_p00_path
+
+GraphFactorMaterialization = FactorMaterializationResult
+
+
+def materialize_graph_factor_selection(*_args: object, **_kwargs: object) -> None:
+    """Block the disabled Product worker until its own v0.24 rebuild."""
+
+    raise RuntimeContractError(
+        "product_factor_runtime_not_migrated",
+        "Product runtime cannot consume the retired Factor graph materialization",
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -148,7 +155,9 @@ class ProductRuntimeWorker:
         self._engine = engine
         self._object_store = object_store
         self._object_root = object_root
-        self._recipe_resolver = FrozenAggregationRecipeResolver.from_path(model_registry_path)
+        self._recipe_resolver = FrozenAggregationRecipeResolver.from_legacy_v022_path(
+            model_registry_path
+        )
         self._runtime = ProductRuntimeExecutionService(engine)
 
     def execute(
@@ -193,7 +202,7 @@ class ProductRuntimeWorker:
             product_input_snapshot_id=snapshot.product_input_snapshot_id,
         )
         if processing is None:
-            raise V022RuntimeDataError(
+            raise RuntimeDataError(
                 "product_v023_factor_materialization_missing",
                 "Product v0.23 configuration did not publish its Factor panel",
             )
@@ -319,7 +328,7 @@ class ProductRuntimeWorker:
                 allow_pre_activation_state=input_purpose == "bootstrap_research",
             )
             if active_state is None:
-                raise V022RuntimeDataError(
+                raise RuntimeDataError(
                     "product_ensemble_state_missing",
                     "Supervised Product lacks an active complete Ensemble State",
                 )
@@ -348,14 +357,14 @@ class ProductRuntimeWorker:
                 active_state,
             )
         if configuration.execution_mode != "deterministic":
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "product_v023_aggregation_execution_mode_invalid",
                 "Product v0.23 Aggregation execution mode is not supported",
             )
         signal_result = processing.signal_result
         signal_artifact_id = processing.signal_artifact_id
         if signal_result is None or signal_artifact_id is None:
-            raise V022RuntimeDataError(
+            raise RuntimeDataError(
                 "product_v023_signal_materialization_missing",
                 "Product v0.23 Signal materialization is incomplete",
             )
@@ -402,19 +411,19 @@ def _v023_verified_factor_inputs(
     try:
         current = panel.xs(session, level="session_date")
     except KeyError as exc:
-        raise V022RuntimeDataError(
+        raise RuntimeDataError(
             "product_v023_factor_session_missing",
             "Product v0.23 Factor panel lacks the decision session",
         ) from exc
     factor_ids = factor_asset_ids or {asset_id: asset_id for asset_id in asset_keys}
     if set(factor_ids) != set(asset_keys) or len(set(factor_ids.values())) != len(factor_ids):
-        raise V022RuntimeContractError(
+        raise RuntimeContractError(
             "product_factor_asset_projection_invalid",
             "Product Factor asset projection is incomplete or ambiguous",
         )
     expected_assets = {str(factor_ids[asset_id]) for asset_id in asset_keys}
     if set(current.index.astype(str)) != expected_assets:
-        raise V022RuntimeDataError(
+        raise RuntimeDataError(
             "product_v023_factor_asset_panel_mismatch",
             "Product v0.23 Factor panel differs from the executable Product universe",
         )
@@ -424,7 +433,7 @@ def _v023_verified_factor_inputs(
         for asset_id in sorted(asset_keys, key=str):
             numeric = float(current.loc[str(factor_ids[asset_id]), definition_id])
             if math.isinf(numeric):
-                raise V022RuntimeDataError(
+                raise RuntimeDataError(
                     "product_v023_factor_value_invalid",
                     "Product v0.23 Factor panel contains an infinite value",
                 )
@@ -523,18 +532,18 @@ def _load_active_product_ensemble_state(
         )
         if execution_mode == "deterministic":
             if state is not None:
-                raise V022RuntimeContractError(
+                raise RuntimeContractError(
                     "deterministic_product_model_state_forbidden",
                     "Deterministic Product must not bind an Ensemble State",
                 )
             return None
         if execution_mode != "supervised":
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "product_aggregation_execution_mode_invalid",
                 "Product Aggregation execution mode is not supported",
             )
         if state is None or state["status"] != "published":
-            raise V022RuntimeDataError(
+            raise RuntimeDataError(
                 "product_ensemble_state_missing",
                 "Supervised Product lacks an active published Ensemble State",
             )
@@ -598,7 +607,7 @@ def _load_active_product_ensemble_state(
     if len(rows) != expected_count or tuple(row["ordinal"] for row in rows) != tuple(
         range(expected_count)
     ):
-        raise V022RuntimeDataError(
+        raise RuntimeDataError(
             "product_ensemble_state_incomplete",
             "Product Ensemble State member closure is incomplete",
         )
@@ -607,7 +616,7 @@ def _load_active_product_ensemble_state(
         content = object_store.read(cast(str, row["storage_uri"]))
         table = pq.read_table(pa.BufferReader(content))
         if table.num_rows != 1 or "model_document" not in table.column_names:
-            raise V022RuntimeDataError(
+            raise RuntimeDataError(
                 "product_model_state_payload_invalid",
                 "Product fitted Model State payload is invalid",
             )
@@ -661,7 +670,7 @@ def _predict_product_ensemble(
         # input count or an implicit default.
         feature_schema = legacy_schema
     else:
-        raise V022RuntimeContractError(
+        raise RuntimeContractError(
             "product_model_feature_schema_drift",
             "Product Model State lacks one exact executable Feature Schema",
         )
@@ -671,12 +680,12 @@ def _predict_product_ensemble(
         indexed: dict[uuid.UUID, Any] = {}
         for point in item.points:
             if point.decision_date != decision_date or point.signal_value is None:
-                raise V022RuntimeDataError(
+                raise RuntimeDataError(
                     "product_trainable_feature_panel_invalid",
                     "Product trainable Feature panel is missing a current value",
                 )
             if point.asset_id in indexed:
-                raise V022RuntimeDataError(
+                raise RuntimeDataError(
                     "product_trainable_feature_panel_duplicate",
                     "Product trainable Feature panel contains duplicate Assets",
                 )
@@ -685,13 +694,13 @@ def _predict_product_ensemble(
         if expected_assets is None:
             expected_assets = panel
         elif panel != expected_assets:
-            raise V022RuntimeDataError(
+            raise RuntimeDataError(
                 "product_trainable_feature_panel_mismatch",
                 "Product trainable Features do not share one exact current panel",
             )
         indexed_inputs.append(indexed)
     if expected_assets is None or len(expected_assets) < 2:
-        raise V022RuntimeDataError(
+        raise RuntimeDataError(
             "product_trainable_feature_panel_too_small",
             "Product trainable inference requires at least two Assets",
         )
@@ -715,14 +724,14 @@ def _predict_product_ensemble(
     member_predictions: list[EnsembleMemberPrediction] = []
     for member in state.members:
         if member.feature_schema_fingerprint != feature_schema.fingerprint:
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "product_model_feature_schema_drift",
                 "Product Model State Feature Schema differs from the compiled Graph",
             )
         adapter = _product_model_adapter(member.adapter_key, member.adapter_version)
         raw = adapter.predict(member.model, rows)
         if len(raw) != len(rows):
-            raise V022RuntimeDataError(
+            raise RuntimeDataError(
                 "product_model_prediction_count_invalid",
                 "Product Model returned the wrong prediction count",
             )
@@ -804,13 +813,13 @@ def _product_model_adapter(adapter_key: str, adapter_version: str) -> Any:
     }
     factory = adapters.get(adapter_key)
     if factory is None:
-        raise V022RuntimeContractError(
+        raise RuntimeContractError(
             "product_model_adapter_unsupported",
             "Product Model State uses an unsupported adapter",
         )
     adapter: Any = factory()
     if adapter.adapter_version != adapter_version:
-        raise V022RuntimeContractError(
+        raise RuntimeContractError(
             "product_model_adapter_version_drift",
             "Product Model State adapter version is not executable",
         )
@@ -833,7 +842,7 @@ def _load_product_executable_asset_keys(
             ).mappings()
         )
     if not rows:
-        raise V022RuntimeDataError(
+        raise RuntimeDataError(
             "product_member_set_empty",
             "Product Input Snapshot has no executable members",
         )
@@ -870,7 +879,7 @@ def _load_product_factor_asset_ids(
         set(projection) != set(expected_security_ids)
         or len(set(projection.values())) != len(projection)
     ):
-        raise V022RuntimeContractError(
+        raise RuntimeContractError(
             "product_factor_asset_projection_invalid",
             "Product Factor asset projection is incomplete or ambiguous",
         )
@@ -948,7 +957,7 @@ def _load_product_input_snapshot(
             .one_or_none()
         )
     if row is None or row["status"] != "published":
-        raise V022RuntimeDataError(
+        raise RuntimeDataError(
             "product_input_snapshot_not_prepared",
             "Product runtime requires its exact published Product Input Snapshot",
             details={
@@ -969,7 +978,7 @@ def _load_product_input_snapshot(
         or document.get("dataset_channel_activation_id")
         != str(row["dataset_channel_activation_id"])
     ):
-        raise V022RuntimeContractError(
+        raise RuntimeContractError(
             "product_current_input_identity_invalid",
             "Product runtime requires one exact current product_consumable input",
         )
@@ -1076,7 +1085,7 @@ def _load_runtime_configuration(
     normalized_graph = cast(dict[str, Any], row["normalized_graph"])
     factor_selection = normalized_graph.get("factor_selection")
     if not isinstance(factor_selection, dict):
-        raise V022RuntimeContractError(
+        raise RuntimeContractError(
             "product_v023_factor_selection_missing",
             "Current Product compiled Graph requires canonical factor_selection",
         )
@@ -1085,14 +1094,14 @@ def _load_runtime_configuration(
     if not isinstance(definitions, list) or not definitions or not all(
         isinstance(item, str) and item for item in definitions
     ) or len(definitions) != len(set(definitions)):
-        raise V022RuntimeContractError(
+        raise RuntimeContractError(
             "product_v023_model_feature_schema_invalid",
             "Product compiled Graph lacks its unique ordered v0.23 model Feature Schema",
         )
     model_feature_definition_ids = tuple(definitions)
     signal_views = normalized_graph.get("signal_views", [])
     if not isinstance(signal_views, list):
-        raise V022RuntimeContractError(
+        raise RuntimeContractError(
             "product_v023_signal_identity_invalid",
             "Product compiled Graph Signal Views must be an array",
         )
@@ -1113,7 +1122,7 @@ def _load_runtime_configuration(
                 "timing_variant_key",
             )
         ):
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "product_none_defense_identity_invalid",
                 "No-defense Product configuration carries Defense identities",
             )
@@ -1125,7 +1134,7 @@ def _load_runtime_configuration(
             "timing_variant_key",
         )
     ):
-        raise V022RuntimeContractError(
+        raise RuntimeContractError(
             "product_defense_identity_incomplete",
             "Defended Product configuration lacks exact Defense policy identities",
         )
@@ -1240,7 +1249,7 @@ def _load_product_members(
             )
         )
     if not rows:
-        raise V022RuntimeDataError(
+        raise RuntimeDataError(
             "product_member_set_empty", "Product Input Snapshot has no members"
         )
     return tuple(
@@ -1286,7 +1295,7 @@ def _load_product_defense(
             ).mappings()
         )
     if not members:
-        raise V022RuntimeDataError(
+        raise RuntimeDataError(
             "product_defense_allocation_empty",
             "Product Defense has no published Allocation members",
         )
@@ -1298,7 +1307,7 @@ def _load_product_defense(
             not isinstance(processing, GraphFactorMaterialization)
             or processing.context_result is None
         ):
-            raise V022RuntimeDataError(
+            raise RuntimeDataError(
                 "product_p00_context_materialization_missing",
                 "Product P00 requires the canonical Graph Context materialization",
             )
@@ -1313,7 +1322,7 @@ def _load_product_defense(
         )
         return ProductDefenseContract(cast(Any, timing_key), (), (), members, decision)
     if timing_key != "spy_ma200_tiered_budget":
-        raise V022RuntimeContractError(
+        raise RuntimeContractError(
             "product_defense_variant_unsupported",
             "Product Defense Timing Variant is not executable",
         )
@@ -1352,7 +1361,7 @@ def _decision_cutoff(engine: Engine, snapshot_id: uuid.UUID) -> datetime:
             {"snapshot": snapshot_id},
         )
     if value is None or cast(datetime, value).utcoffset() is None:
-        raise V022RuntimeDataError(
+        raise RuntimeDataError(
             "product_decision_cutoff_missing",
             "Product P00 input lacks its exact timezone-aware cutoff",
         )
@@ -1378,7 +1387,7 @@ def _load_current_p00_decision(
     path = evaluate_p00_path(scores)
     item = next((value for value in path if value.signal_date == decision_date), None)
     if item is None:
-        raise V022RuntimeDataError(
+        raise RuntimeDataError(
             "product_p00_decision_missing",
             "P00 has no causal decision for the Product cadence session",
             details={"decision_date": decision_date.isoformat()},
@@ -1417,7 +1426,7 @@ def _next_product_decision_date(
             {"snapshot": snapshot_id, "decision_date": decision_date},
         )
     if not isinstance(value, date):
-        raise V022RuntimeDataError(
+        raise RuntimeDataError(
             "product_p00_next_decision_missing",
             "Product P00 requires the next frozen decision schedule session",
         )
@@ -1457,7 +1466,7 @@ def _load_spy_timing_window(
         or row["close_at_utc"].utcoffset() is None
         for row in ordered
     ):
-        raise V022RuntimeDataError(
+        raise RuntimeDataError(
             "product_ma200_window_incomplete",
             "Product MA200 Defense requires 200 exact SPY observations",
         )
@@ -1479,7 +1488,7 @@ def _local_aggregation_preset_key(family_key: str, stored_key: str | None) -> st
         return None
     prefix = f"{family_key}__"
     if not stored_key.startswith(prefix) or len(stored_key) == len(prefix):
-        raise V022RuntimeContractError(
+        raise RuntimeContractError(
             "product_aggregation_preset_identity_invalid",
             "Product Aggregation Preset is not owned by its exact Family",
         )
@@ -1488,7 +1497,7 @@ def _local_aggregation_preset_key(family_key: str, stored_key: str | None) -> st
 
 def _positive_int(value: object, field: str) -> int:
     if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
-        raise V022RuntimeContractError(
+        raise RuntimeContractError(
             "product_strategy_parameter_invalid",
             f"Product Strategy {field} must be a positive integer",
         )

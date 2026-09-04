@@ -9,11 +9,12 @@ from alembic.script import ScriptDirectory
 from sqlalchemy import Engine, inspect, text
 from sqlalchemy.engine import make_url
 
+from style_rotation.config.current_release import require_current_database_runtime
 from style_rotation.persistence.base import SCHEMA_NAMES
 from style_rotation.persistence.session import create_postgres_engine
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
-PROTECTED_DATABASES = {"postgres", "template0", "template1"}
+PROTECTED_DATABASES = {"postgres", "template0", "template1", "style_rotation"}
 LOCAL_HOSTS = {None, "localhost", "127.0.0.1", "::1"}
 
 
@@ -32,6 +33,9 @@ class DatabaseStatus:
 def alembic_config(database_url: str) -> Config:
     config = Config(str(PROJECT_ROOT / "alembic.ini"))
     config.set_main_option("script_location", str(PROJECT_ROOT / "migrations"))
+    config.set_main_option(
+        "version_locations", str(PROJECT_ROOT / "migrations" / "v024_versions")
+    )
     config.set_main_option("sqlalchemy.url", database_url.replace("%", "%%"))
     config.attributes["database_url_override"] = database_url
     return config
@@ -76,10 +80,12 @@ def database_status_from_engine(engine: Engine, database_url: str) -> DatabaseSt
 
 
 def upgrade_database(database_url: str, revision: str = "head") -> None:
+    require_current_database_runtime("database upgrade")
     command.upgrade(alembic_config(database_url), revision)
 
 
 def downgrade_database(database_url: str, revision: str) -> None:
+    require_current_database_runtime("database downgrade")
     command.downgrade(alembic_config(database_url), revision)
 
 
@@ -93,7 +99,7 @@ def validate_reset_target(database_url: str, confirmation: str, environment: str
     if environment not in {"local", "test"}:
         raise ValueError("Database reset is restricted to local or test environments")
     if database_name is None or database_name in PROTECTED_DATABASES:
-        raise ValueError("Database reset target is missing or protected")
+        raise ValueError("Database reset target is missing, protected, or a retained legacy source")
     if database_name != "style_rotation" and not database_name.startswith("style_rotation_"):
         raise ValueError("Database reset target must be project-scoped")
     if confirmation != database_name:
@@ -102,6 +108,7 @@ def validate_reset_target(database_url: str, confirmation: str, environment: str
 
 
 def reset_database(database_url: str, confirmation: str, environment: str) -> None:
+    require_current_database_runtime("database reset")
     validate_reset_target(database_url, confirmation, environment)
     engine = create_postgres_engine(database_url)
     try:

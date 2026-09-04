@@ -1,3 +1,3 @@
-"""HTTP query and command contracts for the local v0.21 research platform."""
+"""Thin HTTP adapters for the MigratoryBird v0.24 runtime."""
 
 MODULE_KEY = "api"

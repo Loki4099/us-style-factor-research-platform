@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import { setLanguage, type SupportedLanguage } from "../i18n";
 import fledglingLogo from "../assets/fledgling-logo.svg";
+import { readCurrentExperimentTaskId } from "../experiment/session";
 import { useCurrentRuntimeStatus } from "../runtime/useCurrentRuntimeStatus";
 
 function workspaceNavigation() {
@@ -27,7 +28,7 @@ function workspaceNavigation() {
     },
     {
       label: "nav.system",
-      items: [["nav.dataOps", "/data-ops"], ["nav.artifacts", "/artifacts"], ["nav.runs", "/runs"], ["nav.api", "/api"]],
+      items: [["nav.api", "/api"]],
     },
   ] as const;
 }
@@ -35,20 +36,26 @@ function workspaceNavigation() {
 const neutralNavigation = [
   {
     label: "nav.system",
-    items: [["nav.dataOps", "/data-ops"], ["nav.artifacts", "/artifacts"], ["nav.runs", "/runs"], ["nav.api", "/api"]],
+    items: [["nav.api", "/api"]],
   },
 ] as const;
 
-function buildNavigationSearch(
-  _locationSearch: string,
+export function buildNavigationSearch(
+  locationSearch: string,
   language: SupportedLanguage,
   frequency: "weekly" | "monthly",
+  destination: string,
 ) {
   const params = new URLSearchParams({
     lang: language,
     frequency,
-    contract: "v0.23",
+    contract: "v0.24",
   });
+  if (destination === "/experiments") {
+    const routeTaskId = new URLSearchParams(locationSearch).get("experiment_task");
+    const taskId = routeTaskId ?? readCurrentExperimentTaskId();
+    if (taskId) params.set("experiment_task", taskId);
+  }
   return `?${params.toString()}`;
 }
 
@@ -60,7 +67,6 @@ export function AppShell() {
   const language = (i18n.resolvedLanguage ?? "zh-CN") as SupportedLanguage;
   const requestedFrequency = new URLSearchParams(location.search).get("frequency");
   const frequency = requestedFrequency === "monthly" ? "monthly" : "weekly";
-  const navigationSearch = buildNavigationSearch(location.search, language, frequency);
   const navigation = neutralMode
     ? neutralNavigation
     : workspaceNavigation();
@@ -72,7 +78,7 @@ export function AppShell() {
       <aside className={`sidebar${navigationOpen ? " nav-open" : ""}`}>
         <div className="brand-lockup">
           <img className="brand-mark" src={fledglingLogo} alt="" aria-hidden="true" />
-          <div><strong>{t("brand.name")}</strong><small>{language === "zh-CN" ? "研究与产品工作台 · v0.23" : "Research and product workspace · v0.23"}</small></div>
+          <div><strong>{t("brand.name")}</strong><small>{language === "zh-CN" ? "研究与产品工作台 · v0.24" : "Research and product workspace · v0.24"}</small></div>
         </div>
         <button
           className="mobile-nav-toggle"
@@ -86,7 +92,10 @@ export function AppShell() {
             <section className="nav-group" key={group.label}>
               <p>{t(group.label)}</p>
               {group.items.map(([label, path]) => (
-                <NavLink key={path} to={{ pathname: path, search: navigationSearch }} onClick={() => setNavigationOpen(false)}>
+                <NavLink key={path} to={{
+                  pathname: path,
+                  search: buildNavigationSearch(location.search, language, frequency, path),
+                }} onClick={() => setNavigationOpen(false)}>
                   {t(label)}
                 </NavLink>
               ))}
@@ -101,7 +110,7 @@ export function AppShell() {
       </aside>
       <div className="workspace">
         <header className="topbar">
-          <span className="topbar-context">MIGRATORY BIRD LAB · v0.23</span>
+          <span className="topbar-context">MIGRATORY BIRD LAB · v0.24</span>
           <div className="language-switch" aria-label={t("common.language")}>
             {(["zh-CN", "en"] as const).map((item) => (
               <button

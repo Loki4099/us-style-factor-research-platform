@@ -1,0 +1,1360 @@
+"""Build and atomically activate one v0.24 production-current Asset Pool lane."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import uuid
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextlib import suppress
+from dataclasses import asdict
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
+from typing import Any, Literal
+
+import pandas as pd
+from sqlalchemy import and_, select
+
+from style_rotation.core.canonical import sha256_hexdigest
+from style_rotation.data.baseline import (
+    DatasetAssessment,
+    ProductionEligibilityRow,
+    ResearchAssetBinding,
+    RevisionInput,
+    V024BaselineRepository,
+)
+from style_rotation.data.calendar import XNYSCalendarGenerator
+from style_rotation.data.contracts import DataContractsCatalog
+from style_rotation.data.current_membership import (
+    NASDAQ_LISTED_URL,
+    OTHER_LISTED_URL,
+    STATE_STREET_SPY_HOLDINGS_URL,
+    CurrentMembershipPublication,
+    CurrentSp500MembershipRepository,
+    fetch_public_evidence,
+    parse_current_sp500_evidence,
+)
+from style_rotation.data.etf.acquisition import DirectYahooChartAdapter
+from style_rotation.data.production import (
+    PRODUCTION_LANES,
+    ProductionLane,
+    ProductionRefreshPlan,
+    ProductionRefreshSubject,
+    assess_production_market_revision,
+    build_production_refresh_plan,
+    latest_safe_completed_session,
+    resolve_v024_production_history_requirement,
+)
+from style_rotation.data.production_repository import V024ProductionRefreshRepository
+from style_rotation.data.refresh.cleaning import (
+    clean_yahoo_chart_payload,
+    merge_canonical_increment,
+)
+from style_rotation.data.refresh.contracts import load_daily_refresh_policy
+from style_rotation.data.refresh.planning import (
+    ProviderFetchRequest,
+    ProviderRawResponse,
+    provider_request,
+)
+from style_rotation.data.refresh.providers import YahooDailySeriesProvider
+from style_rotation.data.refresh.raw_snapshot import DailyRawSnapshotService
+from style_rotation.data.revision.contracts import (
+    DatasetRevisionManifest,
+    load_dataset_revision_manifest,
+    publish_dataset_revision,
+    publish_market_daily_revision,
+    resolve_dataset_revision,
+)
+from style_rotation.persistence.session import create_postgres_engine
+from style_rotation.persistence.v024_schema import V024_METADATA
+
+_HEAD = V024_METADATA.tables["data.asset_pool_head"]
+_RELEASE = V024_METADATA.tables["data.asset_pool_release"]
+_BINDING = V024_METADATA.tables["data.asset_pool_data_binding"]
+_REVISION = V024_METADATA.tables["data.dataset_revision"]
+_QUALITY = V024_METADATA.tables["data.dataset_quality_assessment"]
+_MEMBERSHIP_REVISION = V024_METADATA.tables["data.membership_revision"]
+_MEMBERSHIP = V024_METADATA.tables["data.universe_membership_interval"]
+_UNIVERSE = V024_METADATA.tables["catalog.universe_definition"]
+_SECURITY = V024_METADATA.tables["catalog.security"]
+_LISTING = V024_METADATA.tables["catalog.listing"]
+_IDENTIFIER = V024_METADATA.tables["catalog.identifier_interval"]
+
+_CONTRACT_RELEASE_SHA256 = "fb6f5640e2a5ae362b30b5a2ce090123645f14ed57a95db9c0255e0fc3aee5e3"
+_MARKET_CLEANING_FINGERPRINT = sha256_hexdigest(
+    {
+        "contract": "MigratoryBird-v0.24.system_forward_total_return_ohlc",
+        "provider_coordinate": "provider_split_normalized_ohlcv",
+        "distributions": ["cash_dividend", "capital_gain_distribution"],
+        "provider_adjusted_close": "evidence_only",
+        "coordinate_anchor": "first_clean_session_in_ten_session_prebuffer",
+        "invalid_provider_ohlc": "exclude_observation_no_fill_or_repair",
+        "increment": "ten_session_overlap_with_full_window_rebase_fallback",
+    }
+)
+
+
+def main() -> int:
+    arguments = _parser().parse_args()
+    now = arguments.now or datetime.now(UTC)
+    if now.tzinfo is None:
+        raise ValueError("--now must include a timezone")
+    engine = create_postgres_engine(arguments.database_url)
+    lane = PRODUCTION_LANES[arguments.lane]
+    output_root = (arguments.object_root / arguments.lane).resolve()
+    output_root.mkdir(parents=True, exist_ok=True)
+    repository = V024BaselineRepository(engine)
+    operations = V024ProductionRefreshRepository(engine)
+    try:
+        catalog_path = Path("v0.24/catalogs/data_contracts.v0.24.0.json")
+        catalog = DataContractsCatalog.model_validate_json(
+            catalog_path.read_text(encoding="utf-8")
+        )
+        repository.register_dataset_definitions(
+            catalog,
+            contract_release_sha256=_CONTRACT_RELEASE_SHA256,
+        )
+        target_session, generated_calendar = _target_calendar(now, arguments.target_session)
+        context = _resolve_lane_context(engine, arguments.lane)
+        if context.get("production_coverage_end") is not None and (
+            context["production_coverage_end"] >= target_session
+        ):
+            print(
+                json.dumps(
+                    {
+                        "status": "already_current",
+                        "lane": arguments.lane,
+                        "activation_channel": lane.activation_channel,
+                        "target_session": target_session.isoformat(),
+                        "head_generation": context["production_head_generation"],
+                        "network_request_count": 0,
+                    },
+                    sort_keys=True,
+                )
+            )
+            return 0
+        if arguments.lane == "us_stock_sp500":
+            membership_repository = CurrentSp500MembershipRepository(engine)
+            current_membership = membership_repository.find(target_session)
+            if current_membership is None and not arguments.dry_run:
+                current_membership = _refresh_current_stock_membership(
+                    engine,
+                    target_session=target_session,
+                    requested_at=now,
+                    raw_root=output_root / "membership-raw",
+                    user_agent=arguments.evidence_user_agent,
+                )
+            if current_membership is not None:
+                _bind_current_membership(context, current_membership)
+        preflight = _preflight_context(context, target_session=target_session)
+        if preflight:
+            result = {
+                "status": "blocked_before_network",
+                "lane": arguments.lane,
+                "activation_channel": lane.activation_channel,
+                "target_session": target_session.isoformat(),
+                "blockers": preflight,
+                "last_good_head_retained": True,
+            }
+            print(json.dumps(result, sort_keys=True))
+            return 2
+        required_history = resolve_v024_production_history_requirement(
+            Path("v0.24/registries/factors.v0.24.0.json")
+        )
+        calendar_manifest, calendar_revision_id, calendar_assessment = _publish_calendar(
+            repository,
+            context=context,
+            generated=generated_calendar,
+            target_session=target_session,
+            required_history_sessions=required_history,
+            output_root=output_root,
+        )
+        subjects = _subjects(
+            engine,
+            context=context,
+            lane_key=arguments.lane,
+            target_session=target_session,
+            required_history_sessions=required_history,
+        )
+        provider = YahooDailySeriesProvider(DirectYahooChartAdapter())
+        plan = build_production_refresh_plan(
+            lane=arguments.lane,
+            universe_definition_id=context["universe_definition_id"],
+            membership_revision_id=context["membership_revision_id"],
+            target_session=target_session,
+            calendar_sessions=tuple(
+                item.session_date for item in generated_calendar.sessions
+            ),
+            subjects=subjects,
+            provider_contract_fingerprint=provider.contract_fingerprint,
+            cleaning_fingerprint=_MARKET_CLEANING_FINGERPRINT,
+            calendar_revision_fingerprint=calendar_manifest.revision_fingerprint,
+            parent_market_revision_fingerprint=context.get("parent_market_fingerprint"),
+            expected_head_generation=context.get("production_head_generation"),
+            knowledge_cutoff_at=now,
+        )
+        if arguments.dry_run:
+            result = {
+                "status": "dry_run",
+                "lane": plan.lane,
+                "activation_channel": plan.activation_channel,
+                "target_session": plan.target_session.isoformat(),
+                "subject_count": len(plan.subjects),
+                "required_history_sessions": len(plan.required_sessions),
+                "acquisition_start": plan.acquisition_start.isoformat(),
+                "plan_fingerprint": plan.fingerprint,
+                "network_request_count": 0,
+                "database_activation": False,
+            }
+            print(json.dumps(result, sort_keys=True))
+            return 0
+
+        run = operations.claim(
+            operations.plan(plan, requested_at=now).run_id,
+            worker_key=arguments.worker_key,
+        )
+        parent_manifest, parent_frame = _load_parent_market(
+            context=context,
+            output_root=output_root,
+        )
+        try:
+            canonical, snapshot_rows, acquisition_stats = _acquire_and_clean(
+                plan,
+                engine=engine,
+                provider=provider,
+                operations=operations,
+                run=run,
+                raw_root=output_root / "raw",
+                parent_frame=parent_frame,
+                max_workers=arguments.max_workers,
+            )
+            snapshot_rows.sort(
+                key=lambda item: (str(item["listing_sid"]), str(item["snapshot_id"]))
+            )
+            source_by_listing = _source_fingerprints(
+                plan,
+                snapshot_rows=snapshot_rows,
+                parent_manifest=parent_manifest,
+            )
+            market_manifest = publish_market_daily_revision(
+                object_root=output_root / "objects",
+                manifest_root=output_root / "manifests",
+                dataset_key="market_daily_bar",
+                frame=canonical,
+                generation_fingerprint=plan.fingerprint,
+                schema_fingerprint=sha256_hexdigest(
+                    next(item for item in catalog.datasets if item.key == "market_daily_bar")
+                    .model_dump(mode="json")
+                ),
+                cleaning_version_fingerprint=_MARKET_CLEANING_FINGERPRINT,
+                source_identity_by_subject=source_by_listing,
+                parent=parent_manifest,
+            )
+            revision_inputs = tuple(
+                RevisionInput(
+                    input_kind="source_snapshot",
+                    input_id=item["snapshot_id"],
+                    input_fingerprint=item["payload_hash"],
+                    role=f"provider_snapshot_{ordinal:04d}",
+                    ordinal=ordinal,
+                )
+                for ordinal, item in enumerate(snapshot_rows)
+            )
+            if context.get("parent_market_revision_id") is not None:
+                revision_inputs += (
+                    RevisionInput(
+                        input_kind="dataset_revision",
+                        input_id=context["parent_market_revision_id"],
+                        input_fingerprint=context["parent_market_fingerprint"],
+                        role="production_parent_revision",
+                        ordinal=len(revision_inputs),
+                    ),
+                )
+            knowledge_cutoff = max(item["fetched_at"] for item in snapshot_rows)
+            market_revision_id = repository.publish_dataset_revision(
+                market_manifest,
+                knowledge_cutoff_at=knowledge_cutoff,
+                inputs=revision_inputs,
+            )
+            quality_report = assess_production_market_revision(
+                plan=plan,
+                manifest=market_manifest,
+                frame=canonical.reset_index(),
+            )
+            market_assessment = _market_assessment(
+                market_revision_id,
+                quality_report=quality_report,
+                plan=plan,
+                assessed_at=knowledge_cutoff,
+            )
+            repository.record_dataset_assessment(market_assessment)
+            if quality_report.status != "passed":
+                operations.fail(
+                    run,
+                    failure_code="production_quality_blocked",
+                    failure_document={
+                        "blocker_count": quality_report.blocker_count,
+                        "findings": _json_document(
+                            [asdict(item) for item in quality_report.findings]
+                        ),
+                        "last_good_head_retained": True,
+                    },
+                )
+                print(
+                    json.dumps(
+                        {
+                            "status": "blocked_after_quality",
+                            "lane": plan.lane,
+                            "blocker_count": quality_report.blocker_count,
+                            "last_good_head_retained": True,
+                        },
+                        default=str,
+                        sort_keys=True,
+                    )
+                )
+                return 2
+            for item in snapshot_rows:
+                operations.publish_provider_symbol_interval(
+                    run,
+                    security_sid=item["security_sid"],
+                    listing_sid=item["listing_sid"],
+                    provider_symbol=item["provider_symbol"],
+                    first_evidenced_session=plan.acquisition_start,
+                    through_session=plan.target_session,
+                    source_payload_hash=item["payload_hash"],
+                )
+            benchmark_revision_id = (
+                market_revision_id
+                if plan.lane == "us_etf_exact20"
+                else context["benchmark_market_revision_id"]
+            )
+            benchmark_assessment_id = (
+                market_assessment.quality_assessment_id
+                if plan.lane == "us_etf_exact20"
+                else context["benchmark_quality_assessment_id"]
+            )
+            bindings = (
+                ResearchAssetBinding(
+                    dataset_role="calendar",
+                    data_category="trading_calendar_session",
+                    dataset_key="calendar_session",
+                    dataset_revision_id=calendar_revision_id,
+                    quality_assessment_id=calendar_assessment.quality_assessment_id,
+                ),
+                ResearchAssetBinding(
+                    dataset_role="valuation_market",
+                    data_category="daily_ohlcv_market_bar",
+                    dataset_key="market_daily_bar",
+                    dataset_revision_id=market_revision_id,
+                    quality_assessment_id=market_assessment.quality_assessment_id,
+                ),
+                ResearchAssetBinding(
+                    dataset_role="benchmark_market",
+                    data_category="daily_ohlcv_market_bar",
+                    dataset_key="market_daily_bar",
+                    dataset_revision_id=benchmark_revision_id,
+                    quality_assessment_id=benchmark_assessment_id,
+                ),
+            )
+            publication = repository.publish_production_asset_pool(
+                universe_definition_id=plan.universe_definition_id,
+                membership_revision_id=plan.membership_revision_id,
+                bindings=bindings,
+                eligibility=tuple(
+                    ProductionEligibilityRow(**asdict(item))
+                    for item in quality_report.eligibility
+                ),
+                observed_at=knowledge_cutoff,
+                knowledge_cutoff_at=knowledge_cutoff,
+                coverage_start=plan.acquisition_start,
+                coverage_end=plan.target_session,
+                disclosure_document={
+                    "lane": plan.lane,
+                    "market_region": plan.market_region,
+                    "asset_class": plan.asset_class,
+                    "instrument_scope": plan.instrument_scope,
+                    "required_history_sessions": len(plan.required_sessions),
+                    "provider_adjusted_close": "evidence_only",
+                    "price_semantics": "system_forward_cumulative_total_return_ohlc",
+                    "refresh": acquisition_stats,
+                    "eligibility": _eligibility_disclosure(quality_report.eligibility),
+                    "excluded_security_semantics": (
+                        "current_member_retained_in_snapshot_but_absent_from_downstream_output"
+                    ),
+                    "partial_refresh_activation": "forbidden",
+                },
+                activation_channel=plan.activation_channel,
+            )
+            generation = repository.compare_and_swap_asset_pool_head(
+                usage_profile="production_current",
+                activation_channel=plan.activation_channel,
+                asset_pool_revision_id=publication.asset_pool_revision_id,
+                expected_generation=plan.expected_head_generation,
+                activated_at=knowledge_cutoff,
+            )
+            result = {
+                "status": "production_asset_pool_active",
+                "lane": plan.lane,
+                "activation_channel": plan.activation_channel,
+                "target_session": plan.target_session.isoformat(),
+                "subject_count": len(plan.subjects),
+                "market_revision_id": str(market_revision_id),
+                "calendar_revision_id": str(calendar_revision_id),
+                "asset_pool_revision_id": str(publication.asset_pool_revision_id),
+                "quality_gate_id": str(publication.quality_gate_id),
+                "head_generation": generation,
+                "required_history_sessions": len(plan.required_sessions),
+                "refresh": acquisition_stats,
+                "membership_count": context.get("current_membership_count"),
+                "eligibility": _eligibility_disclosure(quality_report.eligibility),
+            }
+            operations.complete(
+                run,
+                summary_document=result,
+                knowledge_cutoff_at=knowledge_cutoff,
+            )
+            acceptance_name = (
+                "wp2.4-acceptance.json"
+                if plan.lane == "us_stock_sp500"
+                else "wp2.3-acceptance.json"
+            )
+            _write_json(output_root / acceptance_name, result)
+            print(json.dumps(result, sort_keys=True))
+            return 0
+        except Exception as error:
+            with suppress(ValueError):
+                operations.fail(
+                    run,
+                    failure_code="production_refresh_failed",
+                    failure_document={
+                        "error_type": type(error).__name__,
+                        "message": str(error),
+                        "last_good_head_retained": True,
+                    },
+                )
+            raise
+    finally:
+        engine.dispose()
+
+
+def _refresh_current_stock_membership(
+    engine: Any,
+    *,
+    target_session: date,
+    requested_at: datetime,
+    raw_root: Path,
+    user_agent: str,
+) -> CurrentMembershipPublication:
+    repository = CurrentSp500MembershipRepository(engine)
+    scope_artifact_id, evidence_run_id = repository.ensure_scope_artifact(
+        target_session=target_session,
+        requested_at=requested_at,
+    )
+    state_street = fetch_public_evidence(
+        provider_key="state_street_spy",
+        url=STATE_STREET_SPY_HOLDINGS_URL,
+        series_key="sp500_current_membership_proxy",
+        user_agent=user_agent,
+    )
+    nasdaq_listed = fetch_public_evidence(
+        provider_key="nasdaq_trader",
+        url=NASDAQ_LISTED_URL,
+        series_key="us_current_nasdaq_listed_directory",
+        user_agent=user_agent,
+    )
+    other_listed = fetch_public_evidence(
+        provider_key="nasdaq_trader",
+        url=OTHER_LISTED_URL,
+        series_key="us_current_other_exchange_listed_directory",
+        user_agent=user_agent,
+    )
+    snapshot_service = DailyRawSnapshotService(engine, object_root=raw_root)
+    state_street_request = _evidence_request(
+        subject_key=repository.universe_key,
+        provider_symbol="SPY",
+        target_session=target_session,
+        source_url=STATE_STREET_SPY_HOLDINGS_URL,
+    )
+    state_street_publication = snapshot_service.publish(
+        run_id=evidence_run_id,
+        provider_key="state_street_spy",
+        request=state_street_request,
+        response=state_street,
+        scope_artifact_id=scope_artifact_id,
+        subject_identity="universe_key",
+    )
+    nasdaq_request = _evidence_request(
+        subject_key="us_nasdaq_listing_directory",
+        provider_symbol="NASDAQ_LISTED_DIRECTORY",
+        target_session=target_session,
+        source_url=NASDAQ_LISTED_URL,
+    )
+    nasdaq_publication = snapshot_service.publish(
+        run_id=evidence_run_id,
+        provider_key="nasdaq_trader",
+        request=nasdaq_request,
+        response=nasdaq_listed,
+        scope_artifact_id=scope_artifact_id,
+        subject_identity="exchange_directory",
+    )
+    other_request = _evidence_request(
+        subject_key="us_other_listing_directory",
+        provider_symbol="OTHER_LISTED_DIRECTORY",
+        target_session=target_session,
+        source_url=OTHER_LISTED_URL,
+    )
+    other_publication = snapshot_service.publish(
+        run_id=evidence_run_id,
+        provider_key="nasdaq_trader",
+        request=other_request,
+        response=other_listed,
+        scope_artifact_id=scope_artifact_id,
+        subject_identity="exchange_directory",
+    )
+    evidence = parse_current_sp500_evidence(
+        state_street.payload,
+        nasdaq_listed.payload,
+        other_listed.payload,
+        target_session=target_session,
+        knowledge_cutoff_at=max(
+            state_street.fetched_at,
+            nasdaq_listed.fetched_at,
+            other_listed.fetched_at,
+        ),
+    )
+    return repository.publish(
+        evidence,
+        state_street_snapshot_id=state_street_publication.snapshot_id,
+        nasdaq_listed_snapshot_id=nasdaq_publication.snapshot_id,
+        other_listed_snapshot_id=other_publication.snapshot_id,
+    )
+
+
+def _evidence_request(
+    *,
+    subject_key: str,
+    provider_symbol: str,
+    target_session: date,
+    source_url: str,
+) -> ProviderFetchRequest:
+    document = {
+        "subject_key": subject_key,
+        "provider_symbol": provider_symbol,
+        "target_session": target_session,
+        "source_url": source_url,
+    }
+    return ProviderFetchRequest(
+        subject_key=subject_key,
+        provider_symbol=provider_symbol,
+        start=target_session,
+        end_exclusive=target_session + timedelta(days=1),
+        request_fingerprint=sha256_hexdigest(document),
+    )
+
+
+def _bind_current_membership(
+    context: dict[str, Any], publication: CurrentMembershipPublication
+) -> None:
+    context.update(
+        {
+            "universe_definition_id": publication.universe_definition_id,
+            "membership_revision_id": publication.membership_revision_id,
+            "membership_mode": "current_snapshot",
+            "membership_coverage_end": publication.coverage_end,
+            "membership_knowledge_cutoff_at": publication.knowledge_cutoff_at,
+            "current_membership_count": publication.membership_count,
+        }
+    )
+
+
+def _resolve_lane_context(engine: Any, lane_key: ProductionLane) -> dict[str, Any]:
+    lane = PRODUCTION_LANES[lane_key]
+    with engine.connect() as connection:
+        research = (
+            connection.execute(
+                select(
+                    _RELEASE.c.universe_definition_id,
+                    _RELEASE.c.membership_revision_id,
+                    _MEMBERSHIP_REVISION.c.coverage_end.label("membership_coverage_end"),
+                    _MEMBERSHIP_REVISION.c.knowledge_cutoff_at.label(
+                        "membership_knowledge_cutoff_at"
+                    ),
+                    _UNIVERSE.c.membership_mode,
+                )
+                .select_from(
+                    _HEAD.join(
+                        _RELEASE,
+                        _RELEASE.c.asset_pool_revision_id == _HEAD.c.asset_pool_revision_id,
+                    )
+                    .join(
+                        _MEMBERSHIP_REVISION,
+                        _MEMBERSHIP_REVISION.c.membership_revision_id
+                        == _RELEASE.c.membership_revision_id,
+                    )
+                    .join(
+                        _UNIVERSE,
+                        _UNIVERSE.c.universe_definition_id
+                        == _RELEASE.c.universe_definition_id,
+                    )
+                )
+                .where(
+                    and_(
+                        _HEAD.c.usage_profile == "research_backtest",
+                        _HEAD.c.activation_channel == lane.research_source_channel,
+                    )
+                )
+            )
+            .mappings()
+            .one_or_none()
+        )
+        if research is None:
+            raise LookupError(f"research source head is absent: {lane.research_source_channel}")
+        production = (
+            connection.execute(
+                select(
+                    _HEAD.c.generation,
+                    _RELEASE.c.membership_revision_id,
+                    _RELEASE.c.universe_definition_id,
+                    _RELEASE.c.coverage_end,
+                )
+                .select_from(
+                    _HEAD.join(
+                        _RELEASE,
+                        _RELEASE.c.asset_pool_revision_id == _HEAD.c.asset_pool_revision_id,
+                    )
+                )
+                .where(
+                    and_(
+                        _HEAD.c.usage_profile == "production_current",
+                        _HEAD.c.activation_channel == lane.activation_channel,
+                    )
+                )
+            )
+            .mappings()
+            .one_or_none()
+        )
+        source_profile = "production_current" if production is not None else "research_backtest"
+        source_channel = (
+            lane.activation_channel if production is not None else lane.research_source_channel
+        )
+        binding_rows = connection.execute(
+            select(
+                _BINDING.c.dataset_role,
+                _BINDING.c.dataset_revision_id,
+                _REVISION.c.revision_fingerprint,
+            )
+            .select_from(
+                _HEAD.join(
+                    _RELEASE,
+                    _RELEASE.c.asset_pool_revision_id == _HEAD.c.asset_pool_revision_id,
+                )
+                .join(
+                    _BINDING,
+                    _BINDING.c.data_binding_set_id == _RELEASE.c.data_binding_set_id,
+                )
+                .join(
+                    _REVISION,
+                    _REVISION.c.dataset_revision_id == _BINDING.c.dataset_revision_id,
+                )
+            )
+            .where(
+                and_(
+                    _HEAD.c.usage_profile == source_profile,
+                    _HEAD.c.activation_channel == source_channel,
+                )
+            )
+        ).mappings()
+        bindings = {str(item["dataset_role"]): dict(item) for item in binding_rows}
+    context = dict(research)
+    if production is not None:
+        context.update(
+            {
+                "production_head_generation": int(production["generation"]),
+                "production_coverage_end": production["coverage_end"],
+                "membership_revision_id": production["membership_revision_id"],
+                "universe_definition_id": production["universe_definition_id"],
+                "parent_market_revision_id": bindings["valuation_market"][
+                    "dataset_revision_id"
+                ],
+                "parent_market_fingerprint": bindings["valuation_market"][
+                    "revision_fingerprint"
+                ],
+            }
+        )
+    context["calendar_parent_revision_id"] = bindings["calendar"]["dataset_revision_id"]
+    context["calendar_parent_fingerprint"] = bindings["calendar"]["revision_fingerprint"]
+    if lane_key == "us_stock_sp500":
+        with engine.connect() as connection:
+            benchmark = (
+                connection.execute(
+                    select(
+                        _BINDING.c.dataset_revision_id,
+                        _BINDING.c.quality_assessment_id,
+                        _RELEASE.c.coverage_end,
+                    )
+                    .select_from(
+                        _HEAD.join(
+                            _RELEASE,
+                            _RELEASE.c.asset_pool_revision_id
+                            == _HEAD.c.asset_pool_revision_id,
+                        ).join(
+                            _BINDING,
+                            _BINDING.c.data_binding_set_id
+                            == _RELEASE.c.data_binding_set_id,
+                        )
+                    )
+                    .where(
+                        and_(
+                            _HEAD.c.usage_profile == "production_current",
+                            _HEAD.c.activation_channel
+                            == PRODUCTION_LANES["us_etf_exact20"].activation_channel,
+                            _BINDING.c.dataset_role == "benchmark_market",
+                        )
+                    )
+                )
+                .mappings()
+                .one_or_none()
+            )
+        if benchmark is not None:
+            context.update(
+                {
+                    "benchmark_market_revision_id": benchmark[
+                        "dataset_revision_id"
+                    ],
+                    "benchmark_quality_assessment_id": benchmark[
+                        "quality_assessment_id"
+                    ],
+                    "benchmark_coverage_end": benchmark["coverage_end"],
+                }
+            )
+    return context
+
+
+def _preflight_context(context: dict[str, Any], *, target_session: date) -> list[str]:
+    blockers: list[str] = []
+    if (
+        context["membership_mode"] != "fixed_research_selection"
+        and context["membership_coverage_end"] < target_session
+    ):
+        blockers.append("current_membership_evidence_stale")
+    if context.get("membership_mode") != "fixed_research_selection" and (
+        context.get("benchmark_coverage_end") is None
+        or context["benchmark_coverage_end"] < target_session
+    ):
+        blockers.append("current_spy_benchmark_not_available")
+    return blockers
+
+
+def _target_calendar(
+    now: datetime, explicit_target: date | None
+) -> tuple[date, Any]:
+    generated = XNYSCalendarGenerator().generate(now.date() - timedelta(days=2700), now.date())
+    policy = load_daily_refresh_policy()
+    safe_target = latest_safe_completed_session(
+        session_closes=tuple(
+            (item.session_date, item.close_at_utc) for item in generated.sessions
+        ),
+        now=now,
+        safe_delay_minutes=policy.safe_delay_after_close_minutes,
+    )
+    if explicit_target is not None and explicit_target > safe_target:
+        raise ValueError("requested production target is not safely complete")
+    target = explicit_target or safe_target
+    if target not in {item.session_date for item in generated.sessions}:
+        raise ValueError("requested production target is not an XNYS session")
+    return target, generated
+
+
+def _subjects(
+    engine: Any,
+    *,
+    context: dict[str, Any],
+    lane_key: ProductionLane,
+    target_session: date,
+    required_history_sessions: int,
+) -> tuple[ProductionRefreshSubject, ...]:
+    lane = PRODUCTION_LANES[lane_key]
+    identifier_type = (
+        "acquisition_symbol_current"
+        if context["membership_mode"] == "current_snapshot"
+        else "acquisition_symbol_hint"
+    )
+    with engine.connect() as connection:
+        rows = connection.execute(
+            select(
+                _SECURITY.c.security_sid,
+                _SECURITY.c.asset_class,
+                _SECURITY.c.instrument_type,
+                _LISTING.c.listing_sid,
+                _LISTING.c.venue_mic,
+                _LISTING.c.currency,
+                _LISTING.c.calendar_key,
+                _LISTING.c.valid_from,
+                _LISTING.c.valid_to,
+                _IDENTIFIER.c.identifier_value.label("provider_symbol"),
+            )
+            .select_from(
+                _MEMBERSHIP.join(
+                    _SECURITY,
+                    _SECURITY.c.security_sid == _MEMBERSHIP.c.security_sid,
+                )
+                .join(
+                    _LISTING,
+                    _LISTING.c.security_sid == _SECURITY.c.security_sid,
+                )
+                .join(
+                    _IDENTIFIER,
+                    and_(
+                        _IDENTIFIER.c.security_sid == _SECURITY.c.security_sid,
+                        _IDENTIFIER.c.listing_sid == _LISTING.c.listing_sid,
+                        _IDENTIFIER.c.provider_key == "yahoo_yfinance",
+                        _IDENTIFIER.c.identifier_type == identifier_type,
+                    ),
+                )
+            )
+            .where(
+                and_(
+                    _MEMBERSHIP.c.membership_revision_id
+                    == context["membership_revision_id"],
+                    _MEMBERSHIP.c.effective_from <= target_session,
+                    (_MEMBERSHIP.c.effective_to.is_(None))
+                    | (_MEMBERSHIP.c.effective_to > target_session),
+                    (_LISTING.c.valid_from.is_(None)) | (_LISTING.c.valid_from <= target_session),
+                    (_LISTING.c.valid_to.is_(None)) | (_LISTING.c.valid_to > target_session),
+                    (_IDENTIFIER.c.valid_from.is_(None))
+                    | (_IDENTIFIER.c.valid_from <= target_session),
+                    (_IDENTIFIER.c.valid_to.is_(None))
+                    | (_IDENTIFIER.c.valid_to > target_session),
+                )
+            )
+        ).mappings().all()
+    if not rows:
+        raise ValueError("production membership has no current Listing subjects")
+    by_security: dict[uuid.UUID, dict[str, Any]] = {}
+    for row in rows:
+        if (
+            str(row["asset_class"]).lower() != lane.asset_class
+            or str(row["instrument_type"]).lower() != lane.instrument_scope
+        ):
+            raise ValueError("production membership crosses its market/instrument lane")
+        security_sid = row["security_sid"]
+        if security_sid in by_security:
+            raise ValueError("production Security resolves to multiple current Listings")
+        by_security[security_sid] = dict(row)
+    return tuple(
+        ProductionRefreshSubject(
+            security_sid=item["security_sid"],
+            listing_sid=item["listing_sid"],
+            provider_symbol=str(item["provider_symbol"]).upper(),
+            venue_mic=str(item["venue_mic"]),
+            currency=str(item["currency"]),
+            calendar_key=str(item["calendar_key"]),
+            listing_valid_from=item["valid_from"] or date(1900, 1, 1),
+            listing_valid_to=item["valid_to"],
+            required_history_sessions=required_history_sessions,
+        )
+        for item in sorted(by_security.values(), key=lambda row: str(row["security_sid"]))
+    )
+
+
+def _publish_calendar(
+    repository: V024BaselineRepository,
+    *,
+    context: dict[str, Any],
+    generated: Any,
+    target_session: date,
+    required_history_sessions: int,
+    output_root: Path,
+) -> tuple[DatasetRevisionManifest, uuid.UUID, DatasetAssessment]:
+    sessions = [item for item in generated.sessions if item.session_date <= target_session]
+    sessions = sessions[-required_history_sessions:]
+    frame = pd.DataFrame([asdict(item) for item in sessions])
+    frame["calendar_key"] = "XNYS"
+    frame = frame.set_index(["calendar_key", "session_date"])
+    generation_fingerprint = sha256_hexdigest(
+        {
+            "library": generated.library_name,
+            "library_version": generated.library_version,
+            "sessions": [item.session_date for item in sessions],
+            "closes": [item.close_at_utc for item in sessions],
+        }
+    )
+    manifest = publish_dataset_revision(
+        object_root=output_root / "objects",
+        manifest_root=output_root / "manifests",
+        dataset_key="calendar_session",
+        domain="calendar_session",
+        subject_identity="calendar_key",
+        time_axis="session_date",
+        frame=frame,
+        generation_fingerprint=generation_fingerprint,
+        schema_fingerprint=sha256_hexdigest(
+            {
+                "fields": ["calendar_key", "session_date", "open_at_utc", "close_at_utc"],
+                "calendar": "XNYS",
+            }
+        ),
+        cleaning_version_fingerprint=sha256_hexdigest(
+            {"library": generated.library_name, "version": generated.library_version}
+        ),
+        source_identity_by_subject={"XNYS": (context["calendar_parent_fingerprint"],)},
+    )
+    revision_id = repository.publish_dataset_revision(
+        manifest,
+        knowledge_cutoff_at=datetime.now(UTC),
+        inputs=(
+            RevisionInput(
+                input_kind="dataset_revision",
+                input_id=context["calendar_parent_revision_id"],
+                input_fingerprint=context["calendar_parent_fingerprint"],
+                role="calendar_parent_revision",
+                ordinal=0,
+            ),
+        ),
+    )
+    blockers = int(
+        frame.reset_index().duplicated(["calendar_key", "session_date"]).any()
+        or (frame["close_at_utc"] <= frame["open_at_utc"]).any()
+        or sessions[-1].session_date != target_session
+    )
+    policy_fingerprint = sha256_hexdigest(
+        {"policy": "calendar_session_production_v0.24", "target": target_session}
+    )
+    assessment = DatasetAssessment(
+        quality_assessment_id=uuid.uuid5(
+            uuid.NAMESPACE_URL,
+            f"MigratoryBird-v0.24:calendar-production-assessment:"
+            f"{manifest.revision_fingerprint}:{policy_fingerprint}",
+        ),
+        dataset_revision_id=revision_id,
+        usage_profile="production_current",
+        policy_key="calendar_session_production_v0.24",
+        policy_fingerprint=policy_fingerprint,
+        admission_status="blocked" if blockers else "passed",
+        blocker_count=blockers,
+        finding_document={"calendar_integrity_blocked": bool(blockers)},
+        disclosure_document={
+            "library": generated.library_name,
+            "library_version": generated.library_version,
+            "latest_completed_session": target_session.isoformat(),
+        },
+        assessed_at=datetime.now(UTC),
+    )
+    repository.record_dataset_assessment(assessment)
+    if blockers:
+        raise ValueError("production calendar quality gate blocked")
+    return manifest, revision_id, assessment
+
+
+def _load_parent_market(
+    *, context: dict[str, Any], output_root: Path
+) -> tuple[DatasetRevisionManifest | None, pd.DataFrame | None]:
+    fingerprint = context.get("parent_market_fingerprint")
+    if fingerprint is None:
+        return None, None
+    manifest = load_dataset_revision_manifest(output_root / "manifests" / f"{fingerprint}.json")
+    return manifest, resolve_dataset_revision(
+        object_root=output_root / "objects",
+        manifest=manifest,
+    ).set_index(["listing_sid", "session_date"])
+
+
+def _acquire_and_clean(
+    plan: ProductionRefreshPlan,
+    *,
+    engine: Any,
+    provider: YahooDailySeriesProvider,
+    operations: V024ProductionRefreshRepository,
+    run: Any,
+    raw_root: Path,
+    parent_frame: pd.DataFrame | None,
+    max_workers: int,
+) -> tuple[pd.DataFrame, list[dict[str, Any]], dict[str, Any]]:
+    snapshots = DailyRawSnapshotService(engine, object_root=raw_root)
+    policy = load_daily_refresh_policy()
+    requests: dict[
+        Any, tuple[ProductionRefreshSubject, uuid.UUID, date, ProviderFetchRequest, Any]
+    ] = {}
+    network_request_count = 0
+    reused_raw_snapshot_count = 0
+    with ThreadPoolExecutor(max_workers=max_workers) as executor:
+        for subject in plan.subjects:
+            start = _incremental_start(
+                plan,
+                subject=subject,
+                parent_frame=parent_frame,
+                overlap_sessions=policy.daily_market_overlap_sessions,
+            )
+            attempt_id = operations.start_subject(
+                run,
+                subject_key=str(subject.listing_sid),
+                provider_key=subject.provider_key,
+            )
+            request = provider_request(
+                _slice(
+                    subject,
+                    start=start,
+                    end_exclusive=plan.acquisition_end_exclusive,
+                    mode="cold_start" if start == plan.acquisition_start else "incremental",
+                )
+            )
+            cached = snapshots.reuse_exact(
+                provider_key=provider.provider_key,
+                request=request,
+            )
+            if cached is None:
+                future = executor.submit(provider.fetch, request)
+                cached_publication = None
+                network_request_count += 1
+            else:
+                cached_publication, cached_response = cached
+                future = executor.submit(_identity_provider_response, cached_response)
+                reused_raw_snapshot_count += 1
+            requests[future] = (
+                subject,
+                attempt_id,
+                start,
+                request,
+                cached_publication,
+            )
+        updates: list[pd.DataFrame] = []
+        snapshot_rows: list[dict[str, Any]] = []
+        failures: list[dict[str, str]] = []
+        cleaning_findings: list[dict[str, Any]] = []
+        full_rebase_count = 0
+        for future in as_completed(requests):
+            subject, attempt_id, start, request, cached_publication = requests[future]
+            active_attempt_id: uuid.UUID | None = attempt_id
+            try:
+                response = future.result()
+                publication = cached_publication or snapshots.publish(
+                    run_id=run.run_id,
+                    provider_key=provider.provider_key,
+                    request=request,
+                    response=response,
+                    scope_artifact_id=run.plan_artifact_id,
+                )
+                update_frame = clean_yahoo_chart_payload(
+                    response.payload,
+                    symbol=subject.provider_symbol,
+                    listing_sid=str(subject.listing_sid),
+                    security_sid=str(subject.security_sid),
+                    as_of_at=response.as_of_at,
+                    exclude_incomplete_observations=True,
+                    exclude_invalid_observations=True,
+                    coordinate_required_start=plan.required_sessions[0],
+                )
+                operations.finish_subject(
+                    run,
+                    attempt_id=attempt_id,
+                    status="completed",
+                    source_snapshot_id=publication.snapshot_id,
+                )
+                active_attempt_id = None
+                snapshot_rows.append(
+                    {
+                        "snapshot_id": publication.snapshot_id,
+                        "payload_hash": publication.payload_hash,
+                        "security_sid": subject.security_sid,
+                        "listing_sid": subject.listing_sid,
+                        "provider_symbol": subject.provider_symbol,
+                        "fetched_at": response.fetched_at,
+                        "request_start": start,
+                    }
+                )
+                if (
+                    start > plan.acquisition_start
+                    and parent_frame is not None
+                    and _overlap_changed(parent_frame, update_frame)
+                ):
+                    full_rebase_count += 1
+                    rebase_attempt = operations.start_subject(
+                        run,
+                        subject_key=str(subject.listing_sid),
+                        provider_key=subject.provider_key,
+                        attempt_number=2,
+                    )
+                    active_attempt_id = rebase_attempt
+                    full_request = provider_request(
+                        _slice(
+                            subject,
+                            start=plan.acquisition_start,
+                            end_exclusive=plan.acquisition_end_exclusive,
+                            mode="cold_start",
+                        )
+                    )
+                    full_response = provider.fetch(full_request)
+                    full_publication = snapshots.publish(
+                        run_id=run.run_id,
+                        provider_key=provider.provider_key,
+                        request=full_request,
+                        response=full_response,
+                        scope_artifact_id=run.plan_artifact_id,
+                    )
+                    update_frame = clean_yahoo_chart_payload(
+                        full_response.payload,
+                        symbol=subject.provider_symbol,
+                        listing_sid=str(subject.listing_sid),
+                        security_sid=str(subject.security_sid),
+                        as_of_at=full_response.as_of_at,
+                        exclude_incomplete_observations=True,
+                        exclude_invalid_observations=True,
+                        coordinate_required_start=plan.required_sessions[0],
+                    )
+                    operations.finish_subject(
+                        run,
+                        attempt_id=rebase_attempt,
+                        status="completed",
+                        source_snapshot_id=full_publication.snapshot_id,
+                    )
+                    active_attempt_id = None
+                    snapshot_rows.append(
+                        {
+                            "snapshot_id": full_publication.snapshot_id,
+                            "payload_hash": full_publication.payload_hash,
+                            "security_sid": subject.security_sid,
+                            "listing_sid": subject.listing_sid,
+                            "provider_symbol": subject.provider_symbol,
+                            "fetched_at": full_response.fetched_at,
+                            "request_start": plan.acquisition_start,
+                        }
+                    )
+                cleaning_findings.extend(
+                    dict(item) for item in update_frame.attrs.get("cleaning_findings", ())
+                )
+                updates.append(update_frame)
+            except Exception as error:
+                if active_attempt_id is not None:
+                    operations.finish_subject(
+                        run,
+                        attempt_id=active_attempt_id,
+                        status="failed",
+                        failure_code="provider_or_cleaning_failed",
+                        failure_document={
+                            "error_type": type(error).__name__,
+                            "message": str(error),
+                        },
+                    )
+                failures.append(
+                    {
+                        "listing_sid": str(subject.listing_sid),
+                        "provider_symbol": subject.provider_symbol,
+                        "message": str(error),
+                    }
+                )
+    if failures:
+        raise ValueError(f"partial provider refresh blocked: {failures[:10]}")
+    merged = merge_canonical_increment(parent_frame, tuple(updates))
+    required = set(plan.calculation_sessions)
+    subjects = {str(item.listing_sid) for item in plan.subjects}
+    session_values = pd.to_datetime(merged.index.get_level_values("session_date")).date
+    selector = merged.index.get_level_values("listing_sid").astype(str).isin(subjects) & pd.Index(
+        session_values
+    ).isin(required)
+    canonical = merged.loc[selector].sort_index()
+    incremental_count = sum(
+        item["request_start"] > plan.acquisition_start for item in snapshot_rows
+    )
+    warning_reason_counts: dict[str, int] = {}
+    for finding in cleaning_findings:
+        reason = str(finding.get("rule_code", "unspecified_cleaning_warning"))
+        warning_reason_counts[reason] = warning_reason_counts.get(reason, 0) + 1
+    return canonical, snapshot_rows, {
+        "mode": "incremental_with_overlap" if incremental_count else "cold_start",
+        "request_count": len(snapshot_rows),
+        "network_request_count": network_request_count,
+        "reused_raw_snapshot_count": reused_raw_snapshot_count,
+        "incremental_request_count": incremental_count,
+        "cold_start_request_count": len(snapshot_rows) - incremental_count,
+        "full_rebase_request_count": full_rebase_count,
+        "overlap_sessions": policy.daily_market_overlap_sessions,
+        "cleaning_warning_count": len(cleaning_findings),
+        "cleaning_warning_reason_counts": dict(sorted(warning_reason_counts.items())),
+        "cleaning_warning_symbols": sorted(
+            {str(item["symbol"]) for item in cleaning_findings if item.get("symbol")}
+        ),
+    }
+
+
+def _slice(
+    subject: ProductionRefreshSubject,
+    *,
+    start: date,
+    end_exclusive: date,
+    mode: Literal["incremental", "cold_start"],
+) -> Any:
+    from style_rotation.data.refresh.planning import AcquisitionSlice
+
+    return AcquisitionSlice(
+        subject_key=str(subject.listing_sid),
+        provider_key=subject.provider_key,
+        provider_symbol=subject.provider_symbol,
+        start=start,
+        end_exclusive=end_exclusive,
+        mode=mode,
+    )
+
+
+def _identity_provider_response(response: ProviderRawResponse) -> ProviderRawResponse:
+    return response
+
+
+def _incremental_start(
+    plan: ProductionRefreshPlan,
+    *,
+    subject: ProductionRefreshSubject,
+    parent_frame: pd.DataFrame | None,
+    overlap_sessions: int,
+) -> date:
+    if parent_frame is None:
+        return plan.acquisition_start
+    listing = parent_frame.loc[
+        parent_frame.index.get_level_values("listing_sid").astype(str)
+        == str(subject.listing_sid)
+    ]
+    if listing.empty:
+        return plan.acquisition_start
+    watermark = pd.Timestamp(listing.index.get_level_values("session_date").max()).date()
+    sessions = list(plan.required_sessions)
+    before = [ordinal for ordinal, session in enumerate(sessions) if session <= watermark]
+    if not before:
+        return plan.acquisition_start
+    return sessions[max(0, before[-1] - overlap_sessions + 1)]
+
+
+def _overlap_changed(parent: pd.DataFrame, update: pd.DataFrame) -> bool:
+    fields = [
+        "open_provider_split_normalized",
+        "high_provider_split_normalized",
+        "low_provider_split_normalized",
+        "close_provider_split_normalized",
+        "volume_provider_split_normalized",
+        "cash_dividend",
+        "capital_gain_distribution",
+        "split_ratio",
+    ]
+    overlap = parent.index.intersection(update.index)
+    if overlap.empty:
+        return True
+    left = parent.loc[overlap, fields].apply(pd.to_numeric, errors="coerce")
+    right = update.loc[overlap, fields].apply(pd.to_numeric, errors="coerce")
+    return not left.reset_index(drop=True).equals(right.reset_index(drop=True))
+
+
+def _source_fingerprints(
+    plan: ProductionRefreshPlan,
+    *,
+    snapshot_rows: list[dict[str, Any]],
+    parent_manifest: DatasetRevisionManifest | None,
+) -> dict[str, tuple[str, ...]]:
+    sources: dict[str, set[str]] = {str(item.listing_sid): set() for item in plan.subjects}
+    if parent_manifest is not None:
+        for partition in parent_manifest.partitions:
+            for subject, fingerprints in partition.source_fingerprints_by_subject.items():
+                if subject in sources:
+                    sources[subject].update(fingerprints)
+    for item in snapshot_rows:
+        sources[str(item["listing_sid"])].add(str(item["payload_hash"]))
+    return {key: tuple(sorted(value)) for key, value in sources.items()}
+
+
+def _market_assessment(
+    revision_id: uuid.UUID,
+    *,
+    quality_report: Any,
+    plan: ProductionRefreshPlan,
+    assessed_at: datetime,
+) -> DatasetAssessment:
+    policy_fingerprint = sha256_hexdigest(
+        {
+            "policy": "daily_ohlcv_production_current_v0.24",
+            "plan": plan.fingerprint,
+            "history_requirement": len(plan.required_sessions),
+        }
+    )
+    return DatasetAssessment(
+        quality_assessment_id=uuid.uuid5(
+            uuid.NAMESPACE_URL,
+            f"MigratoryBird-v0.24:production-market-assessment:"
+            f"{quality_report.revision_fingerprint}:{policy_fingerprint}",
+        ),
+        dataset_revision_id=revision_id,
+        usage_profile="production_current",
+        policy_key="daily_ohlcv_production_current_v0.24",
+        policy_fingerprint=policy_fingerprint,
+        admission_status=quality_report.status,
+        blocker_count=quality_report.blocker_count,
+        finding_document={
+            "findings": _json_document(
+                [asdict(item) for item in quality_report.findings]
+            ),
+            "common": _json_document(asdict(quality_report.common_revision_quality)),
+        },
+        disclosure_document={
+            "target_session": plan.target_session.isoformat(),
+            "required_history_sessions": len(plan.required_sessions),
+            "population_count": len(plan.subjects),
+        },
+        assessed_at=assessed_at,
+    )
+
+
+def _eligibility_disclosure(eligibility: tuple[Any, ...]) -> dict[str, Any]:
+    reasons: dict[str, int] = {}
+    eligible = 0
+    for item in eligibility:
+        if item.freshness_state != "blocked":
+            eligible += 1
+        for reason in item.reason_codes:
+            reasons[reason] = reasons.get(reason, 0) + 1
+    return {
+        "current_member_count": len(eligibility),
+        "eligible_count": eligible,
+        "explicitly_excluded_count": len(eligibility) - eligible,
+        "exclusion_reason_counts": dict(sorted(reasons.items())),
+    }
+
+
+def _write_json(path: Path, document: dict[str, Any]) -> None:
+    encoded = json.dumps(document, sort_keys=True, indent=2).encode("utf-8") + b"\n"
+    if path.exists() and path.read_bytes() == encoded:
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(encoded)
+
+
+def _json_document(value: Any) -> Any:
+    return json.loads(json.dumps(value, default=str))
+
+
+def _parse_datetime(value: str) -> datetime:
+    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if parsed.tzinfo is None:
+        raise argparse.ArgumentTypeError("timestamp must include a timezone")
+    return parsed
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description="Refresh one MigratoryBird v0.24 production lane")
+    parser.add_argument("--database-url", required=True)
+    parser.add_argument(
+        "--lane", choices=tuple(PRODUCTION_LANES), required=True
+    )
+    parser.add_argument(
+        "--object-root", type=Path, default=Path("data/v024/production-current")
+    )
+    parser.add_argument("--target-session", type=date.fromisoformat)
+    parser.add_argument("--now", type=_parse_datetime)
+    parser.add_argument("--worker-key", default="v024-production-refresh-local")
+    parser.add_argument("--max-workers", type=int, default=8)
+    parser.add_argument(
+        "--evidence-user-agent",
+        default="MigratoryBird/0.24 public-evidence-refresh",
+        help="Descriptive non-personal User-Agent for public evidence requests",
+    )
+    parser.add_argument("--dry-run", action="store_true")
+    return parser
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

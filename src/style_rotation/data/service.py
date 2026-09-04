@@ -76,11 +76,11 @@ def publish_data_contracts(engine: Engine, catalog_path: Path) -> list[dict[str,
         release = service.publish(
             artifact_type="data_contract_release",
             artifact_key="data_contracts",
-            version_number=semantic_version_number(catalog.catalog_version),
+            version_number=semantic_version_number(catalog.contract_version),
             semantic_payload=master_payload,
             content_payload=master_payload,
             dependencies=(DependencyInput(scope_artifact_id, "research_scope", 0),),
-            reason=f"bootstrap data contracts {catalog.catalog_version}",
+            reason=f"bootstrap data contracts {catalog.contract_version}",
             draft_writer=partial(_write_release, catalog=catalog),
         )
         ids = _contract_ids(connection, release.artifact_id)
@@ -210,7 +210,7 @@ def _write_release(
             "data_contract_release_id": release_id,
             "artifact_id": artifact_id,
             "release_key": "data_contracts",
-            "version_number": semantic_version_number(catalog.catalog_version),
+            "version_number": semantic_version_number(catalog.contract_version),
         },
     )
     for provider in catalog.providers:

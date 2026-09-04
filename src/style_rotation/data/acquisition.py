@@ -9,6 +9,14 @@ from sqlalchemy import Engine
 from style_rotation.data.providers.snapshots import RawFetch, snapshot_key
 from style_rotation.data.service import SourceSnapshotService
 
+_SERIES_VERSIONS = {
+    "us_listing_daily_ohlcv": 1,
+    "us_market_reference_daily": 2,
+    "dgs3mo_daily": 1,
+    "dgs10_daily": 1,
+    "dgs2_daily": 1,
+}
+
 
 class MarketSnapshotAdapter(Protocol):
     def fetch(self, symbol: str, start: date, end_exclusive: date) -> RawFetch: ...
@@ -51,7 +59,7 @@ class SourceAcquisitionService:
         include_market: bool = True,
         include_rate: bool = True,
         rate_series_ids: tuple[str, ...] = ("DGS3MO",),
-        market_series_key: str = "us_etf_daily_market",
+        market_series_key: str = "us_listing_daily_ohlcv",
     ) -> tuple[AcquiredSnapshot, ...]:
         if start > end_inclusive:
             raise ValueError("Acquisition start must not be after end")
@@ -68,7 +76,10 @@ class SourceAcquisitionService:
         unsupported_rates = sorted(set(normalized_rates).difference(supported_rates))
         if unsupported_rates:
             raise ValueError(f"Unsupported rate series: {', '.join(unsupported_rates)}")
-        if market_series_key not in {"us_etf_daily_market", "us_market_reference_daily"}:
+        if market_series_key not in {
+            "us_listing_daily_ohlcv",
+            "us_market_reference_daily",
+        }:
             raise ValueError(f"Unsupported market series: {market_series_key}")
         results: list[AcquiredSnapshot] = []
         if include_market:
@@ -99,10 +110,14 @@ class SourceAcquisitionService:
 
     def _publish(self, subject: str, fetched: RawFetch, *, series_key: str) -> AcquiredSnapshot:
         key = snapshot_key(subject, fetched.fetched_at)
+        try:
+            series_version = _SERIES_VERSIONS[series_key]
+        except KeyError as error:
+            raise ValueError(f"Unsupported data-contract series: {series_key}") from error
         published = self._snapshots.publish(
             fetched.snapshot_input(
                 series_key=series_key,
-                series_version=1,
+                series_version=series_version,
                 snapshot_key=key,
             )
         )

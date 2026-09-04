@@ -1,0 +1,230 @@
+{
+  "schema_version": "v0.24.products.v2",
+  "contract_kind": "products",
+  "contract_version": "0.24.0",
+  "scope": {
+    "service_mode": "advisory_target_allocation_only",
+    "broker_connectivity": "unsupported",
+    "persisted_output": "recommended_target_allocation_not_actual_account_position",
+    "forbidden_capabilities": [
+      "broker_order_submission",
+      "fill_or_execution_accounting",
+      "actual_account_position_persistence",
+      "trade_quantity_recommendation"
+    ],
+    "current_analysis_scope": "derived_only_from_the_same_passed_production_inputs_and_published_recommendation"
+  },
+  "identity": {
+    "definition_identity": "stable_product_key",
+    "version_identity": "immutable_semantic_product_version_fingerprint",
+    "display_metadata_identity": "name_and_description_are_mutable_and_excluded_from_semantic_fingerprint",
+    "version_mutation": "forbidden_new_semantics_require_a_new_version",
+    "active_version_rule": "at_most_one_active_version_per_product",
+    "semantic_identity_fields": [
+      "contract_release_sha256",
+      "product_research_evidence_fingerprint",
+      "research_asset_pool_revision_id",
+      "factor_definition_ids",
+      "signal_transformation_fingerprints",
+      "model_family_and_preset_keys",
+      "strategy_and_defense_preset_keys",
+      "decision_schedule_key",
+      "backtest_policy_key",
+      "production_usage_profile_key"
+    ]
+  },
+  "runtime_identity_policy": {
+    "semantic_hash_rule": "identity_hash_and_semantic_payload_use_identical_fields",
+    "model_state_identity_fields": [
+      "product_version_id",
+      "model_member_id",
+      "feature_schema_id",
+      "training_start",
+      "training_end",
+      "decision_cutoff_at",
+      "asset_pool_revision_id",
+      "source_signal_dataset_id",
+      "state_payload_hash"
+    ],
+    "recommendation_identity_fields": [
+      "product_version_id",
+      "schedule_id",
+      "decision_session",
+      "asset_pool_revision_id",
+      "quality_gate_id",
+      "signal_transformation_fingerprint",
+      "product_model_state_id",
+      "strategy_identity",
+      "ordered_member_content"
+    ]
+  },
+  "promotion": {
+    "source": "completed_quality_passed_ephemeral_experiment_result",
+    "user_confirmation": "required",
+    "transaction": "atomically_create_product_version_and_product_owned_research_evidence",
+    "evidence_transfer": "copy_and_verify_never_retain_a_required_experiment_fk",
+    "experiment_after_success": "may_expire_without_affecting_the_product",
+    "membership_admission": "passed_research_gate_allows_evidence_backed_reconstruction_with_permanent_disclosure",
+    "warning_propagation": "copy_all_source_quality_warnings_losslessly_into_product_evidence",
+    "recognized_reconstruction_warning_codes": [
+      "historical_membership_retrospective",
+      "retrospective_price_snapshot"
+    ],
+    "idempotency": "same_product_version_fingerprint_reuses_the_same_version"
+  },
+  "research_evidence": {
+    "dataset": {
+      "dataset_key": "product_research_evidence_daily",
+      "usage_profile": "research_backtest",
+      "required_fields": [
+        "product_research_evidence_id",
+        "product_version_id",
+        "cost_profile_key",
+        "session_date",
+        "gross_nav",
+        "net_nav",
+        "benchmark_nav",
+        "gross_traded_fraction",
+        "one_way_turnover",
+        "transaction_cost_fraction"
+      ]
+    },
+    "ownership": "product_owned_immutable_snapshot",
+    "source_experiment_identity": "audit_value_only_not_a_foreign_key_or_runtime_dependency",
+    "required_cost_profiles": [
+      "standard_10bps_per_side",
+      "stress_20bps_per_side"
+    ],
+    "benchmark_key": "spy_total_return",
+    "required_contents": [
+      "resolved_research_configuration",
+      "contract_release_sha256",
+      "exact_research_asset_pool_and_dataset_revisions",
+      "factor_signal_model_strategy_and_schedule_identities",
+      "daily_gross_net_and_benchmark_paths",
+      "transaction_cost_and_turnover_paths",
+      "result_metrics_and_evaluation_windows",
+      "quality_gate_results_and_permanent_warnings"
+    ],
+    "product_page_source": "product_owned_evidence_only_never_recompute_or_read_expired_experiment_content"
+  },
+  "deployment": {
+    "usage_profile": "production_current",
+    "lifecycle_states": ["active", "suspended"],
+    "activation": "compare_and_swap_from_no_active_version_or_the_exact_previous_active_version",
+    "schedule_source": "research_methods_decision_schedule",
+    "current_input": "latest_independently_passed_production_head_resolved_and_pinned_per_decision",
+    "research_input_substitution": "forbidden",
+    "retirement_command": "retired_means_verified_physical_purge_not_a_persisted_lifecycle_state"
+  },
+  "model_refresh": {
+    "persisted_state_dataset": {
+      "dataset_key": "product_model_state",
+      "usage_profile": "production_current",
+      "required_fields": [
+        "product_model_state_id",
+        "product_version_id",
+        "model_member_id",
+        "decision_session",
+        "decision_cutoff_at",
+        "known_at",
+        "feature_schema_id",
+        "training_start",
+        "training_end",
+        "asset_pool_revision_id",
+        "state_payload_hash",
+        "state_payload_uri"
+      ]
+    },
+    "supervised_refresh": "retrain_only_when_the_bound_weekly_or_monthly_decision_is_due",
+    "deterministic_refresh": "no_fitted_state_required",
+    "training_batch_retention": "ephemeral_until_the_atomic_recommendation_attempt_finishes",
+    "state_publication": "immutable_and_published_atomically_with_the_recommendation_that_uses_it",
+    "supervised_state_required_contents": [
+      "model_family_key",
+      "hyperparameters",
+      "feature_schema_id",
+      "ordered_feature_names",
+      "preprocessing_state",
+      "coefficients_or_estimator_state",
+      "training_window_and_cutoff",
+      "exact_input_revision_ids",
+      "random_seed_if_applicable"
+    ],
+    "training_failure": "publish_no_state_and_no_recommendation_and_do_not_silently_reuse_a_prior_model"
+  },
+  "recommendation": {
+    "dataset": {
+      "dataset_key": "product_recommendation_snapshot",
+      "usage_profile": "production_current",
+      "required_fields": [
+        "product_recommendation_id",
+        "product_version_id",
+        "decision_session",
+        "decision_cutoff_at",
+        "data_known_at",
+        "published_at",
+        "effective_session",
+        "asset_pool_revision_id",
+        "quality_gate_id",
+        "product_model_state_id",
+        "member_role",
+        "security_sid",
+        "reserve_balance_key",
+        "rank",
+        "score",
+        "selected",
+        "retained_by_buffer",
+        "target_weight",
+        "missing_reason",
+        "recommendation_fingerprint"
+      ]
+    },
+    "publication": "append_only_immutable_snapshot_then_atomic_current_head_cas",
+    "contents": [
+      "product_and_version_identity",
+      "exact_production_asset_pool_and_quality_gate",
+      "signal_transform_and_model_state_identity",
+      "decision_schedule_and_strategy_identity",
+      "full_candidate_scores_ranks_selection_and_target_weights",
+      "defense_and_reserve_targets",
+      "quality_warnings_and_recommendation_fingerprint"
+    ],
+    "time_fields": [
+      "decision_session",
+      "decision_cutoff_at",
+      "data_known_at",
+      "published_at",
+      "effective_session"
+    ],
+    "allocation_semantics": "strategy_target_weights_including_defense_and_reserve_not_trade_quantities",
+    "current_price_semantics": "as_traded_close_may_be_joined_for_display_only_and_never_changes_the_recommendation",
+    "candidate_population": "full_rankable_and_unrankable_production_population_with_explicit_missing_reasons"
+  },
+  "retention": {
+    "retained_while_product_exists": [
+      "product_definition_and_versions",
+      "product_owned_research_evidence",
+      "published_model_states",
+      "published_recommendations",
+      "deployment_state_and_current_head"
+    ],
+    "transient_only": [
+      "experiment_draft_and_browser_state",
+      "model_training_matrix",
+      "intermediate_signal_and_score_working_sets",
+      "progress_events_retry_attempts_and_worker_logs"
+    ],
+    "retirement_scope": "definition_all_versions_evidence_model_states_recommendations_heads_and_product_owned_runtime_records",
+    "shared_upstream_data": "never_deleted_by_product_retirement_and_governed_by_shared_lineage_retention",
+    "retirement_atomicity": "fail_closed_until_database_rows_objects_heads_and_product_owned_payloads_are_all_absent",
+    "retirement_recovery": "none_recreation_requires_a_new_promotion"
+  },
+  "failure_policy": {
+    "partial_publication": "forbidden",
+    "failed_refresh_or_decision": "keep_the_last_successful_recommendation_visible_and_mark_it_carried_forward_degraded",
+    "no_prior_success": "recommendation_unavailable_never_fabricate_or_use_research_output",
+    "stale_model_fallback": "forbidden",
+    "head_replacement": "only_a_complete_contract_valid_recommendation_may_replace_the_current_head"
+  }
+}

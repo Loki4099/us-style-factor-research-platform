@@ -1,19 +1,21 @@
 from __future__ import annotations
 
-import hashlib
 import json
 import math
 import uuid
 from dataclasses import asdict, dataclass
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
-from pathlib import Path
 from typing import cast
 
 import pandas as pd
 from sqlalchemy import Engine, text
 from sqlalchemy.engine import Connection
 
+from style_rotation.catalog.asset_repository import (
+    ResearchAssetCollection,
+    ResearchAssetMember,
+)
 from style_rotation.catalog.historical_universe import (
     HistoricalMembershipSnapshot,
     HistoricalSp500UniversePublication,
@@ -21,7 +23,7 @@ from style_rotation.catalog.historical_universe import (
     HistoricalSp500UniverseSpec,
     MembershipSecurityMapping,
 )
-from style_rotation.core.canonical import sha256_hexdigest
+from style_rotation.core.canonical import canonical_json, sha256_hexdigest
 from style_rotation.data.calendar import CalendarPublicationService, XNYSCalendarGenerator
 from style_rotation.data.dataset_gate import (
     DatasetGateAssessmentPublication,
@@ -30,9 +32,12 @@ from style_rotation.data.dataset_gate import (
     DatasetGateEvidenceRef,
     DatasetGateFinding,
 )
-from style_rotation.data.etf.manifest import Exact20EtfManifest
 from style_rotation.data.refresh.raw_snapshot import DailyRawSnapshotPublication
 from style_rotation.data.revision.contracts import DatasetRevisionManifest
+from style_rotation.data.revision.identity import (
+    resolve_active_listing_sids,
+    resolve_relational_asset_ids,
+)
 from style_rotation.data.revision.publication import DatasetRevisionPublication
 from style_rotation.data.revision.quality import RevisionQualityReport
 from style_rotation.data.seed_import import (
@@ -47,6 +52,7 @@ _PRICE_SEMANTICS = (
     "raw_ohlc__split_normalized_volume__audited_total_return_adjusted_ohlc__"
     "provider_adjclose_reconciliation_only_v023"
 )
+_EXACT20_ASSESSED_COVERAGE_START = date(2004, 12, 31)
 
 
 def _cleaning_version_id(
@@ -107,9 +113,8 @@ class Exact20ConsumerMaterializationService:
     consumers; it does not clean or recompute prices a second time.
     """
 
-    def __init__(self, engine: Engine, *, project_root: Path) -> None:
+    def __init__(self, engine: Engine) -> None:
         self._engine = engine
-        self._root = project_root.resolve()
 
     def publish(
         self,
@@ -119,13 +124,13 @@ class Exact20ConsumerMaterializationService:
         frame: pd.DataFrame,
         raw_publications: tuple[DailyRawSnapshotPublication, ...],
         quality: RevisionQualityReport,
-        exact20: Exact20EtfManifest,
+        exact20: ResearchAssetCollection,
         created_by: str,
     ) -> Exact20ConsumerMaterialization:
         if quality.revision_fingerprint != manifest.revision_fingerprint:
             raise ValueError("consumer projection Quality does not bind revision")
-        if quality.blocker_count:
-            raise ValueError("blocking logical Quality cannot become consumable")
+        if quality.status != "passed":
+            raise ValueError("only passed logical Quality can become consumable")
         calendar_id, calendar_artifact = self._calendar(manifest.coverage_end)
         cleaning_id, cleaning_artifact = self._cleaning()
         imported = self._raw_import(manifest, raw_publications, exact20, created_by)
@@ -168,13 +173,11 @@ class Exact20ConsumerMaterializationService:
                     universe_membership_ledger_id=ledger_id,
                     gate_key="us_etf_exact20_gate_daily",
                     version_number=version,
-                    assessed_coverage_start=date.fromisoformat(exact20.warmup_start),
+                    assessed_coverage_start=_EXACT20_ASSESSED_COVERAGE_START,
                     assessed_coverage_end=manifest.coverage_end,
                     ranking_eligibility="rankable_research",
                     product_eligibility="eligible_with_warnings",
-                    evidence=(
-                        DatasetGateEvidenceRef(imported.artifact_id, "supporting_evidence"),
-                    ),
+                    evidence=(DatasetGateEvidenceRef(imported.artifact_id, "supporting_evidence"),),
                     findings=(
                         DatasetGateFinding(
                             "historical_membership_retrospective",
@@ -220,18 +223,22 @@ class Exact20ConsumerMaterializationService:
     def _calendar(self, target: date) -> tuple[uuid.UUID, uuid.UUID]:
         required_end = target + timedelta(days=730)
         with self._engine.connect() as connection:
-            existing = connection.execute(
-                text(
-                    "SELECT version.calendar_version_id,version.artifact_id FROM "
-                    "catalog.calendar_version version JOIN catalog.calendar_definition "
-                    "definition USING(calendar_definition_id) JOIN lineage.artifact artifact "
-                    "ON artifact.artifact_id=version.artifact_id WHERE "
-                    "definition.calendar_key='XNYS' AND version.coverage_start<=:start "
-                    "AND version.coverage_end>=:end AND artifact.status='published' "
-                    "ORDER BY version.version_number DESC LIMIT 1"
-                ),
-                {"start": date(2004, 12, 31), "end": required_end},
-            ).mappings().one_or_none()
+            existing = (
+                connection.execute(
+                    text(
+                        "SELECT version.calendar_version_id,version.artifact_id FROM "
+                        "catalog.calendar_version version JOIN catalog.calendar_definition "
+                        "definition USING(calendar_definition_id) JOIN lineage.artifact artifact "
+                        "ON artifact.artifact_id=version.artifact_id WHERE "
+                        "definition.calendar_key='XNYS' AND version.coverage_start<=:start "
+                        "AND version.coverage_end>=:end AND artifact.status='published' "
+                        "ORDER BY version.version_number DESC LIMIT 1"
+                    ),
+                    {"start": date(2004, 12, 31), "end": required_end},
+                )
+                .mappings()
+                .one_or_none()
+            )
             version = int(
                 connection.scalar(
                     text(
@@ -268,27 +275,35 @@ class Exact20ConsumerMaterializationService:
             "corporate_action_revision": "full_local_history_rebuild",
         }
         with self._engine.connect() as connection:
-            definition = connection.execute(
-                text(
-                    "SELECT definition.cleaning_definition_id,contract.artifact_id FROM "
-                    "data.cleaning_definition definition JOIN data.cleaning_version version "
-                    "USING(cleaning_definition_id) JOIN data.data_contract_release contract "
-                    "USING(data_contract_release_id) WHERE version.cleaning_version_id="
-                    "'923ea99b-728c-513d-bd0a-86d9a6150c0f'"
+            definition = (
+                connection.execute(
+                    text(
+                        "SELECT definition.cleaning_definition_id,contract.artifact_id FROM "
+                        "data.cleaning_definition definition JOIN data.cleaning_version version "
+                        "USING(cleaning_definition_id) JOIN data.data_contract_release contract "
+                        "USING(data_contract_release_id) WHERE version.cleaning_version_id="
+                        "'923ea99b-728c-513d-bd0a-86d9a6150c0f'"
+                    )
                 )
-            ).mappings().one()
-            existing = connection.execute(
-                text(
-                    "SELECT cleaning_version_id,artifact_id FROM data.cleaning_version "
-                    "WHERE cleaning_definition_id=:definition AND implementation_key=:key "
-                    "AND implementation_version=:version"
-                ),
-                {
-                    "definition": definition["cleaning_definition_id"],
-                    "key": implementation_key,
-                    "version": implementation_version,
-                },
-            ).mappings().one_or_none()
+                .mappings()
+                .one()
+            )
+            existing = (
+                connection.execute(
+                    text(
+                        "SELECT cleaning_version_id,artifact_id FROM data.cleaning_version "
+                        "WHERE cleaning_definition_id=:definition AND implementation_key=:key "
+                        "AND implementation_version=:version"
+                    ),
+                    {
+                        "definition": definition["cleaning_definition_id"],
+                        "key": implementation_key,
+                        "version": implementation_version,
+                    },
+                )
+                .mappings()
+                .one_or_none()
+            )
             next_version = int(
                 connection.scalar(
                     text(
@@ -332,9 +347,7 @@ class Exact20ConsumerMaterializationService:
             version_number=next_version,
             semantic_payload=configuration,
             content_payload=configuration,
-            dependencies=(
-                DependencyInput(definition["artifact_id"], "data_contract_release", 0),
-            ),
+            dependencies=(DependencyInput(definition["artifact_id"], "data_contract_release", 0),),
             reason="publish audited daily market cleaning semantics",
             draft_writer=writer,
             deterministic_artifact_id=True,
@@ -345,21 +358,25 @@ class Exact20ConsumerMaterializationService:
         self,
         manifest: DatasetRevisionManifest,
         raw: tuple[DailyRawSnapshotPublication, ...],
-        exact20: Exact20EtfManifest,
+        exact20: ResearchAssetCollection,
         created_by: str,
     ) -> ExternalImportManifestPublication:
         with self._engine.connect() as connection:
-            existing = connection.execute(
-                text(
-                    "SELECT manifest.external_import_manifest_id,manifest.artifact_id,"
-                    "manifest.manifest_fingerprint FROM data.v022_external_import_manifest "
-                    "manifest JOIN lineage.artifact artifact ON "
-                    "artifact.artifact_id=manifest.artifact_id WHERE "
-                    "manifest.manifest_key='us_etf_exact20_daily_raw' AND "
-                    "manifest.source_release_key=:release AND artifact.status='published'"
-                ),
-                {"release": manifest.revision_fingerprint},
-            ).mappings().one_or_none()
+            existing = (
+                connection.execute(
+                    text(
+                        "SELECT manifest.external_import_manifest_id,manifest.artifact_id,"
+                        "manifest.manifest_fingerprint FROM data.v022_external_import_manifest "
+                        "manifest JOIN lineage.artifact artifact ON "
+                        "artifact.artifact_id=manifest.artifact_id WHERE "
+                        "manifest.manifest_key='us_etf_exact20_daily_raw' AND "
+                        "manifest.source_release_key=:release AND artifact.status='published'"
+                    ),
+                    {"release": manifest.revision_fingerprint},
+                )
+                .mappings()
+                .one_or_none()
+            )
             rows = {
                 row["refresh_raw_snapshot_id"]: row
                 for row in connection.execute(
@@ -397,19 +414,23 @@ class Exact20ConsumerMaterializationService:
             )
             for item in raw
         ]
-        manifest_path = self._root / "v0.23/manifests/us_etf_exact20_v1.json"
+        asset_evidence_key, asset_evidence_payload = _asset_pool_evidence(exact20)
         objects.append(
             ExternalImportObjectSpec(
-                object_role="membership_manifest",
-                logical_key="membership/us_etf_exact20_v1.json",
+                object_role="asset_pool_revision",
+                logical_key=asset_evidence_key,
                 media_type="application/json",
-                content_sha256=hashlib.sha256(manifest_path.read_bytes()).hexdigest(),
-                size_bytes=manifest_path.stat().st_size,
-                source_uri="project:v0.23/manifests/us_etf_exact20_v1.json",
-                license_key="project-authored-research-manifest",
+                content_sha256=exact20.fingerprint,
+                size_bytes=len(asset_evidence_payload),
+                source_uri=f"content://sha256/{exact20.fingerprint}",
+                license_key="database-derived-asset-pool-evidence",
                 provenance_status="verified",
                 usage_scope="local_research",
-                metadata={"member_count": len(exact20.members)},
+                metadata={
+                    "collection_key": exact20.collection_key,
+                    "member_count": len(exact20.members),
+                    "record_authority": "activated_database_revisions",
+                },
             )
         )
         version = self._next_version(
@@ -446,6 +467,10 @@ class Exact20ConsumerMaterializationService:
             calendar_version_id=calendar_id,
             cleaning_version_id=cleaning_id,
         )
+        panel = frame.reset_index().copy()
+        panel["session_date"] = pd.to_datetime(panel["session_date"]).dt.date
+        security_sids = tuple(uuid.UUID(str(item)) for item in panel["security_sid"].unique())
+        listing_sids = tuple(uuid.UUID(str(item)) for item in panel["listing_sid"].unique())
         with self._engine.connect() as connection:
             existing = connection.execute(
                 text(
@@ -457,29 +482,27 @@ class Exact20ConsumerMaterializationService:
             version = self._next_version_in_connection(
                 connection, "data.dataset_publication", "dataset_key", manifest.dataset_key
             )
-            mappings = {
-                str(row["security_id"]): row["legacy_asset_id"]
-                for row in connection.execute(
-                    text(
-                        "SELECT security_id,legacy_asset_id FROM catalog.security WHERE "
-                        "security_id=ANY(:ids)"
-                    ),
-                    {
-                        "ids": [
-                            uuid.UUID(str(item))
-                            for item in frame.index.get_level_values("asset_id").unique()
-                        ]
-                    },
-                ).mappings()
-            }
+            listing_by_security = resolve_active_listing_sids(
+                connection,
+                security_sids=security_sids,
+                as_of=manifest.coverage_end,
+            )
+            relational_asset_by_listing = resolve_relational_asset_ids(
+                connection, listing_sids=listing_sids
+            )
+        observed_pairs = {
+            (uuid.UUID(str(row.security_sid)), uuid.UUID(str(row.listing_sid)))
+            for row in panel[["security_sid", "listing_sid"]]
+            .drop_duplicates()
+            .itertuples(index=False)
+        }
+        expected_pairs = set(listing_by_security.items())
+        if observed_pairs != expected_pairs:
+            raise ValueError("consumer projection does not match active Security/Listing Catalog")
         if existing is not None:
             return dataset_id, cast(uuid.UUID, existing)
-        panel = frame.reset_index().copy()
-        panel["session_date"] = pd.to_datetime(panel["session_date"]).dt.date
-        if set(panel["asset_id"].astype(str)) != set(mappings):
-            raise ValueError("consumer projection lacks exact Security-to-Asset mappings")
         document = {
-            "contract_version": "v0.23.logical_revision_sql_projection.v2",
+            "contract_version": "v0.24.market_daily_revision_sql_projection.v1",
             "revision_fingerprint": manifest.revision_fingerprint,
             "coverage_start": manifest.coverage_start.isoformat(),
             "coverage_end": manifest.coverage_end.isoformat(),
@@ -511,25 +534,22 @@ class Exact20ConsumerMaterializationService:
             bars: list[dict[str, object]] = []
             for row in panel.itertuples(index=False):
                 close_adj = _decimal(row.close_adj)
-                evidence = _decimal(row.provider_adj_close_evidence)
-                if evidence <= 0:
-                    evidence = close_adj
                 bars.append(
                     {
                         "dataset": dataset_id,
-                        "asset": mappings[str(row.asset_id)],
+                        "asset": relational_asset_by_listing[uuid.UUID(str(row.listing_sid))],
                         "session": row.session_date,
-                        "open_raw": _decimal(row.open_provider_split_adj),
-                        "high_raw": _decimal(row.high_provider_split_adj),
-                        "low_raw": _decimal(row.low_provider_split_adj),
-                        "close_raw": _decimal(row.close_provider_split_adj),
-                        "adj_close": evidence,
+                        "open_raw": _decimal(row.open_provider_split_normalized),
+                        "high_raw": _decimal(row.high_provider_split_normalized),
+                        "low_raw": _decimal(row.low_provider_split_normalized),
+                        "close_raw": _decimal(row.close_provider_split_normalized),
+                        "adj_close": close_adj,
                         "open_adj": _decimal(row.open_adj),
                         "high_adj": _decimal(row.high_adj),
                         "low_adj": _decimal(row.low_adj),
                         "close_adj": close_adj,
-                        "factor": close_adj / _decimal(row.close_provider_split_adj),
-                        "volume": max(0, int(float(row.volume_raw))),
+                        "factor": close_adj / _decimal(row.close_provider_split_normalized),
+                        "volume": max(0, int(float(row.volume_provider_split_normalized))),
                     }
                 )
             statement = text(
@@ -541,10 +561,14 @@ class Exact20ConsumerMaterializationService:
             )
             for offset in range(0, len(bars), 5000):
                 connection.execute(statement, bars[offset : offset + 5000])
-            grouped = panel.groupby(panel["asset_id"].astype(str), sort=True)
-            for security_id, rows in grouped:
+            grouped = panel.groupby(panel["listing_sid"].astype(str), sort=True)
+            for listing_sid, rows in grouped:
                 start = cast(date, rows["session_date"].min())
                 end = cast(date, rows["session_date"].max())
+                security_values = tuple(sorted(set(rows["security_sid"].astype(str))))
+                if len(security_values) != 1:
+                    raise ValueError("Listing coverage maps to multiple Security SIDs")
+                security_sid = security_values[0]
                 connection.execute(
                     text(
                         "INSERT INTO data.dataset_coverage (dataset_coverage_id,"
@@ -553,18 +577,17 @@ class Exact20ConsumerMaterializationService:
                         ":start,:end,:count,0)"
                     ),
                     {
-                        "id": uuid.uuid5(dataset_id, f"coverage:{security_id}"),
+                        "id": uuid.uuid5(dataset_id, f"coverage:{listing_sid}"),
                         "dataset": dataset_id,
-                        "asset": mappings[security_id],
-                        "subject": security_id,
+                        "asset": relational_asset_by_listing[uuid.UUID(listing_sid)],
+                        "subject": security_sid,
                         "start": start,
                         "end": end,
                         "count": len(rows),
                     },
                 )
             actions = panel.loc[
-                (panel["dividend_raw"].fillna(0) > 0)
-                | (panel["split_ratio_raw"].fillna(0) > 0)
+                (panel["cash_dividend"].fillna(0) > 0) | (panel["split_ratio"].fillna(0) > 0)
             ]
             if not actions.empty:
                 connection.execute(
@@ -576,15 +599,15 @@ class Exact20ConsumerMaterializationService:
                     [
                         {
                             "dataset": dataset_id,
-                            "asset": mappings[str(row.asset_id)],
+                            "asset": relational_asset_by_listing[uuid.UUID(str(row.listing_sid))],
                             "date": row.session_date,
-                            "cash": _decimal(row.dividend_raw),
-                            "split": _decimal(row.split_ratio_raw),
+                            "cash": _decimal(row.cash_dividend),
+                            "split": _decimal(row.split_ratio),
                         }
                         for row in actions.itertuples(index=False)
                     ],
                 )
-            capital = panel.loc[panel["capital_gain_raw"].fillna(0) > 0]
+            capital = panel.loc[panel["capital_gain_distribution"].fillna(0) > 0]
             if not capital.empty:
                 connection.execute(
                     text(
@@ -596,9 +619,9 @@ class Exact20ConsumerMaterializationService:
                     [
                         {
                             "dataset": dataset_id,
-                            "asset": mappings[str(row.asset_id)],
+                            "asset": relational_asset_by_listing[uuid.UUID(str(row.listing_sid))],
                             "date": row.session_date,
-                            "value": _decimal(row.capital_gain_raw),
+                            "value": _decimal(row.capital_gain_distribution),
                         }
                         for row in capital.itertuples(index=False)
                     ],
@@ -717,42 +740,50 @@ class Exact20ConsumerMaterializationService:
     def _universe(
         self,
         *,
-        exact20: Exact20EtfManifest,
+        exact20: ResearchAssetCollection,
         imported: ExternalImportManifestPublication,
         target: date,
         created_by: str,
     ) -> HistoricalSp500UniversePublication:
         with self._engine.connect() as connection:
-            existing = connection.execute(
-                text(
-                    "SELECT ledger.artifact_id AS ledger_artifact_id,"
-                    "methodology.artifact_id AS methodology_artifact_id,"
-                    "history.artifact_id AS history_artifact_id,history.universe_history_id,"
-                    "ledger.snapshot_count,ledger.event_count FROM "
-                    "catalog.v022_universe_membership_ledger ledger JOIN "
-                    "catalog.v022_universe_history_ledger_binding binding "
-                    "USING(universe_membership_ledger_id) JOIN catalog.universe_history "
-                    "history USING(universe_history_id) JOIN catalog.universe_methodology "
-                    "methodology USING(universe_methodology_id) JOIN lineage.artifact artifact "
-                    "ON artifact.artifact_id=history.artifact_id WHERE "
-                    "ledger.universe_key='us_etf_exact20_universe_daily' AND "
-                    "ledger.coverage_end=:target AND artifact.status='published' ORDER BY "
-                    "ledger.version_number DESC LIMIT 1"
-                ),
-                {"target": target},
-            ).mappings().one_or_none()
-            baseline = connection.execute(
-                text(
-                    "SELECT gate.universe_history_id,history.universe_methodology_id,"
-                    "ledger.version_number FROM data.v022_dataset_gate_assessment gate "
-                    "JOIN data.dataset_publication dataset USING(dataset_publication_id) "
-                    "JOIN catalog.universe_history history USING(universe_history_id) "
-                    "JOIN catalog.v022_universe_membership_ledger ledger "
-                    "USING(universe_membership_ledger_id) WHERE "
-                    "dataset.dataset_key='us_etf_daily_market_exact20' ORDER BY "
-                    "dataset.version_number DESC LIMIT 1"
+            existing = (
+                connection.execute(
+                    text(
+                        "SELECT ledger.artifact_id AS ledger_artifact_id,"
+                        "methodology.artifact_id AS methodology_artifact_id,"
+                        "history.artifact_id AS history_artifact_id,history.universe_history_id,"
+                        "ledger.snapshot_count,ledger.event_count FROM "
+                        "catalog.v022_universe_membership_ledger ledger JOIN "
+                        "catalog.v022_universe_history_ledger_binding binding "
+                        "USING(universe_membership_ledger_id) JOIN catalog.universe_history "
+                        "history USING(universe_history_id) JOIN catalog.universe_methodology "
+                        "methodology USING(universe_methodology_id) JOIN lineage.artifact artifact "
+                        "ON artifact.artifact_id=history.artifact_id WHERE "
+                        "ledger.universe_key='us_etf_exact20_universe_daily' AND "
+                        "ledger.coverage_end=:target AND artifact.status='published' ORDER BY "
+                        "ledger.version_number DESC LIMIT 1"
+                    ),
+                    {"target": target},
                 )
-            ).mappings().one()
+                .mappings()
+                .one_or_none()
+            )
+            baseline = (
+                connection.execute(
+                    text(
+                        "SELECT gate.universe_history_id,history.universe_methodology_id,"
+                        "ledger.version_number FROM data.v022_dataset_gate_assessment gate "
+                        "JOIN data.dataset_publication dataset USING(dataset_publication_id) "
+                        "JOIN catalog.universe_history history USING(universe_history_id) "
+                        "JOIN catalog.v022_universe_membership_ledger ledger "
+                        "USING(universe_membership_ledger_id) WHERE "
+                        "dataset.dataset_key='us_etf_daily_market_exact20' ORDER BY "
+                        "dataset.version_number DESC LIMIT 1"
+                    )
+                )
+                .mappings()
+                .one()
+            )
         if existing is not None:
             return HistoricalSp500UniversePublication(
                 membership_ledger_artifact_id=existing["ledger_artifact_id"],
@@ -763,13 +794,15 @@ class Exact20ConsumerMaterializationService:
                 event_count=int(existing["event_count"]),
                 reused=True,
             )
-        dates = sorted({item.listing_date for item in exact20.members})
+        dates = sorted({_required_listing_start(item) for item in exact20.members})
         snapshots = [
             HistoricalMembershipSnapshot(
                 effective_session=value,
                 source_row_number=ordinal + 2,
                 source_symbols=tuple(
-                    item.symbol for item in exact20.members if item.listing_date <= value
+                    item.provider_symbol
+                    for item in exact20.members
+                    if _required_listing_start(item) <= value
                 ),
                 reason_code="exact20_actual_listing_lineage",
             )
@@ -780,7 +813,7 @@ class Exact20ConsumerMaterializationService:
                 HistoricalMembershipSnapshot(
                     effective_session=target,
                     source_row_number=len(snapshots) + 2,
-                    source_symbols=tuple(item.symbol for item in exact20.members),
+                    source_symbols=tuple(item.provider_symbol for item in exact20.members),
                     reason_code="exact20_fixed_membership_daily_carry_forward",
                 )
             )
@@ -788,7 +821,7 @@ class Exact20ConsumerMaterializationService:
         return HistoricalSp500UniversePublicationService(self._engine).publish(
             HistoricalSp500UniverseSpec(
                 external_import_manifest_artifact_id=imported.artifact_id,
-                source_object_logical_key="membership/us_etf_exact20_v1.json",
+                source_object_logical_key=_asset_pool_evidence(exact20)[0],
                 universe_key="us_etf_exact20_universe_daily",
                 version_number=self._next_universe_version(),
                 methodology_key="us_etf_exact20_universe",
@@ -796,7 +829,10 @@ class Exact20ConsumerMaterializationService:
                 research_tier="rankable_research",
                 snapshots=tuple(snapshots),
                 mappings=tuple(
-                    MembershipSecurityMapping(item.symbol, item.security_id)
+                    MembershipSecurityMapping(
+                        item.provider_symbol,
+                        item.security_sid,
+                    )
                     for item in exact20.members
                 ),
                 data_cutoff_at=now,
@@ -824,19 +860,24 @@ class Exact20ConsumerMaterializationService:
         self, dataset_id: uuid.UUID, ledger_id: uuid.UUID
     ) -> DatasetGateAssessmentPublication | None:
         with self._engine.connect() as connection:
-            row = connection.execute(
-                text(
-                    "SELECT gate.dataset_gate_assessment_id,gate.artifact_id,"
-                    "gate.assessment_fingerprint,gate.ranking_eligibility,"
-                    "gate.product_eligibility,gate.warning_count,gate.blocker_count,"
-                    "gate.uniform_exclusion_count FROM data.v022_dataset_gate_assessment gate "
-                    "JOIN lineage.artifact artifact ON artifact.artifact_id=gate.artifact_id "
-                    "WHERE gate.dataset_publication_id=:dataset AND "
-                    "gate.universe_membership_ledger_id=:ledger AND artifact.status='published' "
-                    "ORDER BY gate.version_number DESC LIMIT 1"
-                ),
-                {"dataset": dataset_id, "ledger": ledger_id},
-            ).mappings().one_or_none()
+            row = (
+                connection.execute(
+                    text(
+                        "SELECT gate.dataset_gate_assessment_id,gate.artifact_id,"
+                        "gate.assessment_fingerprint,gate.ranking_eligibility,"
+                        "gate.product_eligibility,gate.warning_count,gate.blocker_count,"
+                        "gate.uniform_exclusion_count FROM data.v022_dataset_gate_assessment gate "
+                        "JOIN lineage.artifact artifact ON artifact.artifact_id=gate.artifact_id "
+                        "WHERE gate.dataset_publication_id=:dataset AND "
+                        "gate.universe_membership_ledger_id=:ledger AND "
+                        "artifact.status='published' "
+                        "ORDER BY gate.version_number DESC LIMIT 1"
+                    ),
+                    {"dataset": dataset_id, "ledger": ledger_id},
+                )
+                .mappings()
+                .one_or_none()
+            )
         if row is None:
             return None
         return DatasetGateAssessmentPublication(
@@ -882,12 +923,23 @@ class Exact20ConsumerMaterializationService:
         return int(
             connection.scalar(
                 text(
-                    f"SELECT coalesce(max(version_number),0)+1 FROM {table} "
-                    f"WHERE {key_column}=:key"
+                    f"SELECT coalesce(max(version_number),0)+1 FROM {table} WHERE {key_column}=:key"
                 ),
                 {"key": key},
             )
         )
+
+
+def _asset_pool_evidence(collection: ResearchAssetCollection) -> tuple[str, bytes]:
+    payload = canonical_json(collection.model_dump(mode="json")).encode("utf-8")
+    logical_key = f"database/asset-pool/{collection.collection_key}/{collection.fingerprint}.json"
+    return logical_key, payload
+
+
+def _required_listing_start(member: ResearchAssetMember) -> date:
+    if member.listing_valid_from is None:
+        raise ValueError(f"exact20 Listing start is unknown: {member.provider_symbol}")
+    return member.listing_valid_from
 
 
 def _decimal(value: object) -> Decimal:

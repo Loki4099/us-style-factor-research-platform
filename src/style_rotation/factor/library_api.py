@@ -18,15 +18,15 @@ from style_rotation.factor.documentation import (
 from style_rotation.factor.feature_packs import (
     AssetType,
     CompiledFeaturePackSelection,
-    FeaturePack,
     build_feature_packs,
     compile_feature_pack_selection,
 )
-from style_rotation.factor.library_catalog import build_factor_library_manifest
+from style_rotation.factor.library_catalog import load_factor_registry
 from style_rotation.factor.library_contracts import (
     DefinitionStatus,
     ExpressionNode,
     FactorDefinition,
+    FeaturePack,
     HistoryContract,
     OperatorSpec,
     StrictModel,
@@ -47,7 +47,6 @@ class FactorDefinitionSummary(StrictModel):
     known_at: str
     required_history_sessions: int
     research_status: str
-    deployment_status: str
     direction: str
     pack_keys: tuple[str, ...]
     expression_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
@@ -56,7 +55,7 @@ class FactorDefinitionSummary(StrictModel):
 
 
 class FactorLibraryPage(StrictModel):
-    catalog_version: Literal["0.23.0"] = "0.23.0"
+    catalog_version: Literal["0.24.0"] = "0.24.0"
     total_count: int
     offset: int
     limit: int
@@ -65,7 +64,7 @@ class FactorLibraryPage(StrictModel):
 
 
 class FeaturePackCatalog(StrictModel):
-    catalog_version: Literal["0.23.0"] = "0.23.0"
+    catalog_version: Literal["0.24.0"] = "0.24.0"
     asset_type: AssetType
     packs: tuple[FeaturePack, ...]
     catalog_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
@@ -82,7 +81,7 @@ class FeaturePackCompileRequest(StrictModel):
 
 
 class FactorLibraryFacets(StrictModel):
-    catalog_version: Literal["0.23.0"] = "0.23.0"
+    catalog_version: Literal["0.24.0"] = "0.24.0"
     asset_type: AssetType | None
     scope_counts: dict[str, int]
     namespace_counts: dict[str, int]
@@ -94,7 +93,7 @@ class FactorLibraryFacets(StrictModel):
 
 
 class FactorDefinitionDetail(StrictModel):
-    catalog_version: Literal["0.23.0"] = "0.23.0"
+    catalog_version: Literal["0.24.0"] = "0.24.0"
     definition_id: str
     display_name: str
     definition_kind: Literal["asset_factor", "market_context"]
@@ -122,7 +121,7 @@ class FactorDefinitionDetail(StrictModel):
 
 
 class OperatorCatalog(StrictModel):
-    catalog_version: Literal["0.23.0"] = "0.23.0"
+    catalog_version: Literal["0.24.0"] = "0.24.0"
     total_count: int
     items: tuple[OperatorSpec, ...]
     catalog_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
@@ -157,8 +156,8 @@ class ConstructionEdge(StrictModel):
 
 class FactorConstructionGraph(StrictModel):
     definition_id: str
-    contract_version: Literal["v0.23.factor_construction_graph.v2"] = (
-        "v0.23.factor_construction_graph.v2"
+    contract_version: Literal["v0.24.factor_construction_graph.v1"] = (
+        "v0.24.factor_construction_graph.v1"
     )
     root_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
     raw_root_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
@@ -209,7 +208,7 @@ def factor_library_page(
         raise ValueError("offset must be non-negative")
     if not 1 <= limit <= 200:
         raise ValueError("limit must be between 1 and 200")
-    manifest = build_factor_library_manifest()
+    manifest = load_factor_registry()
     pack_membership: dict[str, list[str]] = defaultdict(list)
     for pack in build_feature_packs():
         for definition_id in pack.ordered_definition_ids:
@@ -235,7 +234,6 @@ def factor_library_page(
             known_at=item.known_at,
             required_history_sessions=item.history.required_history_sessions,
             research_status=item.status.research_status,
-            deployment_status=item.status.deployment_status,
             direction=item.direction,
             pack_keys=tuple(pack_membership[item.definition_id]),
             expression_fingerprint=item.expression_fingerprint,
@@ -251,7 +249,7 @@ def factor_library_page(
         items=items,
         library_fingerprint=sha256_hexdigest(
             {
-                "catalog_version": manifest.catalog_version,
+                "catalog_version": manifest.contract_version,
                 "definition_ids": tuple(item.definition_id for item in manifest.definitions),
                 "expression_fingerprints": tuple(
                     item.expression_fingerprint for item in manifest.definitions
@@ -296,7 +294,7 @@ def compile_feature_pack_request(
 
 
 def factor_library_facets(*, asset_type: AssetType | None = None) -> FactorLibraryFacets:
-    manifest = build_factor_library_manifest()
+    manifest = load_factor_registry()
     visible = tuple(
         item
         for item in manifest.definitions
@@ -328,7 +326,7 @@ def factor_library_facets(*, asset_type: AssetType | None = None) -> FactorLibra
 
 
 def factor_definition_detail(definition_id: str) -> FactorDefinitionDetail:
-    manifest = build_factor_library_manifest()
+    manifest = load_factor_registry()
     definitions = {item.definition_id: item for item in manifest.definitions}
     definition = definitions.get(definition_id)
     if definition is None:
@@ -411,7 +409,7 @@ _SEARCH_ALIASES: dict[str, tuple[str, ...]] = {
 
 
 def operator_catalog() -> OperatorCatalog:
-    manifest = build_factor_library_manifest()
+    manifest = load_factor_registry()
     return OperatorCatalog(
         total_count=len(manifest.operator_registry),
         items=manifest.operator_registry,
@@ -422,14 +420,14 @@ def operator_catalog() -> OperatorCatalog:
 
 
 def operator_detail(operator_key: str) -> OperatorSpec:
-    for item in build_factor_library_manifest().operator_registry:
+    for item in load_factor_registry().operator_registry:
         if item.operator_key == operator_key:
             return item
     raise LookupError(f"unknown factor operator: {operator_key}")
 
 
 def _build_factor_construction_graph(definition_id: str) -> FactorConstructionGraph:
-    manifest = build_factor_library_manifest()
+    manifest = load_factor_registry()
     definition = next(
         (item for item in manifest.definitions if item.definition_id == definition_id),
         None,
@@ -450,7 +448,7 @@ def _build_factor_construction_graph(definition_id: str) -> FactorConstructionGr
         spec = operator_specs[node.op]
         fingerprint = sha256_hexdigest(
             {
-                "contract": "v0.23.semantic_construction_node.v1",
+                "contract": "v0.24.semantic_construction_node.v1",
                 "operator_key": node.op,
                 "operator_semantic_version": spec.semantic_version,
                 "dtype": node.dtype,
@@ -476,7 +474,7 @@ def _build_factor_construction_graph(definition_id: str) -> FactorConstructionGr
         diagnostic_types: tuple[
             Literal["distribution", "rank_ic", "event_return"], ...
         ] = ()
-        if node.axis == "asset_panel" and node.op != "Constant":
+        if node.axis == "security_panel" and node.op != "Constant":
             diagnostic_types = (
                 ("event_return",)
                 if node.dtype in {"boolean", "event"}
@@ -580,7 +578,7 @@ def _build_factor_construction_graph(definition_id: str) -> FactorConstructionGr
         edges=ordered_edges,
         graph_fingerprint=sha256_hexdigest(
             {
-                "contract": "v0.23.factor_construction_graph.v2",
+                "contract": "v0.24.factor_construction_graph.v1",
                 "definition_id": definition_id,
                 "raw_root": raw_root_fingerprint,
                 "research_view_root": research_view_root_fingerprint,
@@ -596,7 +594,7 @@ def _build_factor_construction_graph(definition_id: str) -> FactorConstructionGr
 def factor_construction_graph(definition_id: str) -> FactorConstructionGraph:
     """Return the graph through the shared construction index.
 
-    Keeping this public function preserves the v0.23 API while making the index
+    Keeping this public function makes the construction index
     the sole resolver used by HTTP, materialization and diagnostic callers.
     """
     from style_rotation.factor.construction_index import construction_entry
@@ -612,7 +610,7 @@ def factor_closure_preview(request: FactorClosurePreviewRequest) -> FactorClosur
         explicit_definition_ids=explicit,
         broadcast_context=request.broadcast_context,
     )
-    manifest = build_factor_library_manifest()
+    manifest = load_factor_registry()
     definitions = {item.definition_id: item for item in manifest.definitions}
     ordered = selection.ordered_definition_ids
     asset_ids = tuple(key for key in ordered if definitions[key].namespace != "context")
@@ -631,7 +629,9 @@ def factor_closure_preview(request: FactorClosurePreviewRequest) -> FactorClosur
             {
                 str(node.params["field_key"])
                 for node in nodes
-                if node.op == "Field" and "field_key" in node.params and node.axis == "asset_panel"
+                if node.op == "Field"
+                and "field_key" in node.params
+                and node.axis == "security_panel"
             }
         )
     )
@@ -640,7 +640,9 @@ def factor_closure_preview(request: FactorClosurePreviewRequest) -> FactorClosur
             {
                 str(node.params["field_key"])
                 for node in nodes
-                if node.op == "Field" and "field_key" in node.params and node.axis != "asset_panel"
+                if node.op == "Field"
+                and "field_key" in node.params
+                and node.axis != "security_panel"
             }
         )
     )
@@ -648,7 +650,7 @@ def factor_closure_preview(request: FactorClosurePreviewRequest) -> FactorClosur
         (definitions[key].history.required_history_sessions for key in ordered),
         default=0,
     )
-    effective_start = max(definitions[key].history.earliest_materializable_date for key in ordered)
+    effective_start = "requires_bound_asset_pool_release"
     blockers = ("context_requires_asset_factor",) if context_ids and not asset_ids else ()
     closure_document = {
         "selection_fingerprint": selection.selection_fingerprint,

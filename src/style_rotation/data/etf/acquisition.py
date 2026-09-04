@@ -21,8 +21,8 @@ import yfinance.cache as yf_cache  # type: ignore[import-untyped]
 from curl_cffi.requests import Response, Session
 from curl_cffi.requests.session import HttpMethod
 
+from style_rotation.catalog.asset_repository import ResearchAssetCollection
 from style_rotation.core.canonical import sha256_hexdigest
-from style_rotation.data.etf.manifest import Exact20EtfManifest
 from style_rotation.data.providers.yahoo import YAHOO_DOWNLOAD_PARAMETERS
 
 START = date(1990, 1, 1)
@@ -161,9 +161,7 @@ class DirectYahooChartAdapter:
         if start >= end_exclusive:
             raise ValueError("start must precede exclusive end")
         period1 = int(datetime.combine(start, datetime.min.time(), tzinfo=UTC).timestamp())
-        period2 = int(
-            datetime.combine(end_exclusive, datetime.min.time(), tzinfo=UTC).timestamp()
-        )
+        period2 = int(datetime.combine(end_exclusive, datetime.min.time(), tzinfo=UTC).timestamp())
         url = (
             f"https://query1.finance.yahoo.com/v8/finance/chart/{quote(symbol)}"
             f"?period1={period1}&period2={period2}&interval=1d"
@@ -290,7 +288,7 @@ def inspect_chart_payload(payload: bytes, symbol: str) -> dict[str, Any]:
 class PortableExact20Acquirer:
     def __init__(
         self,
-        manifest: Exact20EtfManifest,
+        asset_collection: ResearchAssetCollection,
         output: Path,
         *,
         adapter_factory: Callable[[], RawAdapter] = CapturingYFinanceAdapter,
@@ -304,7 +302,7 @@ class PortableExact20Acquirer:
             raise ValueError("max_attempts must be positive")
         if not 1 <= max_workers <= 8:
             raise ValueError("max_workers must be between 1 and 8")
-        self.manifest = manifest
+        self.asset_collection = asset_collection
         self.output = output
         self.adapter_factory = adapter_factory
         self.max_attempts = max_attempts
@@ -315,15 +313,15 @@ class PortableExact20Acquirer:
         self._lock = threading.Lock()
 
     def plan(self, *, limit: int | None = None) -> dict[str, Any]:
-        symbols = [member.symbol for member in self.manifest.members]
+        symbols = [member.provider_symbol for member in self.asset_collection.members]
         if limit is not None:
             if limit < 1:
                 raise ValueError("limit must be positive")
             symbols = symbols[:limit]
         return {
             "mode": "dry_run",
-            "staging_key": f"{STAGING_KEY_PREFIX}.{self.manifest.fingerprint[:16]}",
-            "manifest_fingerprint": self.manifest.fingerprint,
+            "staging_key": f"{STAGING_KEY_PREFIX}.{self.asset_collection.fingerprint[:16]}",
+            "asset_collection_fingerprint": self.asset_collection.fingerprint,
             "symbols": symbols,
             "formal_key_reserved": False,
             "network_requested": False,
@@ -332,16 +330,22 @@ class PortableExact20Acquirer:
     def run(self, *, limit: int | None = None) -> dict[str, Any]:
         if limit is not None and limit < 1:
             raise ValueError("limit must be positive")
-        selected = list(self.manifest.members if limit is None else self.manifest.members[:limit])
+        selected = list(
+            self.asset_collection.members
+            if limit is None
+            else self.asset_collection.members[:limit]
+        )
         state = self._load_or_initialize_state()
-        pending = [member for member in selected if not self._valid_success(state, member.symbol)]
+        pending = [
+            member for member in selected if not self._valid_success(state, member.provider_symbol)
+        ]
         with ThreadPoolExecutor(max_workers=self.max_workers) as pool:
             futures = {
                 pool.submit(
                     self._acquire_member,
                     member,
-                    state["assets"].get(member.symbol),
-                ): member.symbol
+                    state["assets"].get(member.provider_symbol),
+                ): member.provider_symbol
                 for member in pending
             }
             for future in as_completed(futures):
@@ -352,7 +356,8 @@ class PortableExact20Acquirer:
                     state["updated_at"] = self.clock().isoformat()
                     self._write_json(self.output / "staging-ledger.json", state)
         complete = all(
-            self._valid_success(state, member.symbol) for member in self.manifest.members
+            self._valid_success(state, member.provider_symbol)
+            for member in self.asset_collection.members
         )
         if not complete:
             return self._summary(state, formal_batch=None)
@@ -363,17 +368,17 @@ class PortableExact20Acquirer:
         path = self.output / "staging-ledger.json"
         if path.exists():
             state = _json_object(path)
-            if state["manifest_fingerprint"] != self.manifest.fingerprint:
-                raise ValueError("staging ledger belongs to a different exact-20 Manifest")
+            if state["asset_collection_fingerprint"] != self.asset_collection.fingerprint:
+                raise ValueError("staging ledger belongs to a different exact-20 asset collection")
             if state["request_parameters"] != frozen_request_parameters("{symbol}"):
                 raise ValueError("staging ledger request contract mismatch")
             return state
         self.output.mkdir(parents=True, exist_ok=True)
         state = {
-            "contract_version": "v0.23.etf_exact20_raw_staging.v1",
-            "staging_key": f"{STAGING_KEY_PREFIX}.{self.manifest.fingerprint[:16]}",
-            "manifest_key": self.manifest.manifest_key,
-            "manifest_fingerprint": self.manifest.fingerprint,
+            "contract_version": "v0.24.etf_exact20_raw_staging.v1",
+            "staging_key": f"{STAGING_KEY_PREFIX}.{self.asset_collection.fingerprint[:16]}",
+            "asset_collection_key": self.asset_collection.collection_key,
+            "asset_collection_fingerprint": self.asset_collection.fingerprint,
             "provider": "yahoo_yfinance",
             "wrapper_version": WRAPPER_VERSION,
             "parser_version": PARSER_VERSION,
@@ -414,7 +419,11 @@ class PortableExact20Acquirer:
             ordinal = first_ordinal + offset
             started = self.clock()
             try:
-                captured = self.adapter_factory().fetch(member.symbol, START, END_EXCLUSIVE)
+                captured = self.adapter_factory().fetch(
+                    member.provider_symbol,
+                    START,
+                    END_EXCLUSIVE,
+                )
                 snapshot = self._persist_snapshot(member, captured)
                 attempts.append(
                     {
@@ -426,8 +435,8 @@ class PortableExact20Acquirer:
                     }
                 )
                 return {
-                    "symbol": member.symbol,
-                    "security_id": str(member.security_id),
+                    "symbol": member.provider_symbol,
+                    "security_sid": str(member.security_sid),
                     "terminal_status": "success",
                     "attempts": attempts,
                     "snapshot": snapshot,
@@ -447,8 +456,8 @@ class PortableExact20Acquirer:
                 )
                 if terminal:
                     return {
-                        "symbol": member.symbol,
-                        "security_id": str(member.security_id),
+                        "symbol": member.provider_symbol,
+                        "security_sid": str(member.security_sid),
                         "terminal_status": "terminal_failure",
                         "attempts": attempts,
                     }
@@ -457,7 +466,7 @@ class PortableExact20Acquirer:
 
     def _persist_snapshot(self, member: Any, captured: CapturedRaw) -> dict[str, Any]:
         digest = hashlib.sha256(captured.payload).hexdigest()
-        relative = Path("payloads") / member.symbol / f"{digest}.json"
+        relative = Path("payloads") / member.provider_symbol / f"{digest}.json"
         path = self.output / relative
         path.parent.mkdir(parents=True, exist_ok=True)
         if path.exists() and path.read_bytes() != captured.payload:
@@ -466,11 +475,12 @@ class PortableExact20Acquirer:
             self._write_bytes(path, captured.payload)
         return {
             "snapshot_identity": {
-                "security_id": str(member.security_id),
-                "provider_symbol": member.symbol,
+                "security_sid": str(member.security_sid),
+                "listing_sid": str(member.listing_sid),
+                "provider_symbol": member.provider_symbol,
                 "start": START.isoformat(),
                 "end_exclusive": END_EXCLUSIVE.isoformat(),
-                "request_parameters": frozen_request_parameters(member.symbol),
+                "request_parameters": frozen_request_parameters(member.provider_symbol),
                 "wrapper_version": WRAPPER_VERSION,
                 "payload_hash": digest,
             },
@@ -491,7 +501,10 @@ class PortableExact20Acquirer:
         }
 
     def _publish_complete_batch(self, state: dict[str, Any]) -> dict[str, Any]:
-        snapshots = [state["assets"][member.symbol]["snapshot"] for member in self.manifest.members]
+        snapshots = [
+            state["assets"][member.provider_symbol]["snapshot"]
+            for member in self.asset_collection.members
+        ]
         stable_snapshots = [
             {
                 "snapshot_identity": snapshot["snapshot_identity"],
@@ -508,10 +521,10 @@ class PortableExact20Acquirer:
             for snapshot in snapshots
         ]
         semantic = {
-            "contract_version": "v0.23.etf_exact20_raw_batch.v1",
+            "contract_version": "v0.24.etf_exact20_raw_batch.v1",
             "artifact_key": FORMAL_BATCH_KEY,
-            "manifest_key": self.manifest.manifest_key,
-            "manifest_fingerprint": self.manifest.fingerprint,
+            "asset_collection_key": self.asset_collection.collection_key,
+            "asset_collection_fingerprint": self.asset_collection.fingerprint,
             "member_count": 20,
             "provider": "yahoo_yfinance",
             "wrapper_version": WRAPPER_VERSION,
@@ -543,11 +556,13 @@ class PortableExact20Acquirer:
         self, state: dict[str, Any], *, formal_batch: dict[str, Any] | None
     ) -> dict[str, Any]:
         statuses = {
-            member.symbol: state["assets"].get(member.symbol, {}).get("terminal_status", "pending")
-            for member in self.manifest.members
+            member.provider_symbol: state["assets"]
+            .get(member.provider_symbol, {})
+            .get("terminal_status", "pending")
+            for member in self.asset_collection.members
         }
         return {
-            "manifest_fingerprint": self.manifest.fingerprint,
+            "asset_collection_fingerprint": self.asset_collection.fingerprint,
             "statuses": statuses,
             "success_count": sum(value == "success" for value in statuses.values()),
             "complete": formal_batch is not None,
@@ -585,12 +600,12 @@ def _json_object(path: Path) -> dict[str, Any]:
 
 
 def verify_exact20_raw_batch(
-    output: Path, manifest: Exact20EtfManifest, *, version: int = 1
+    output: Path, asset_collection: ResearchAssetCollection, *, version: int = 1
 ) -> dict[str, Any]:
     batch = json.loads((output / f"batch.v{version}.json").read_text(encoding="utf-8"))
     ledger = json.loads((output / batch["attempt_ledger"]).read_text(encoding="utf-8"))
-    if batch["manifest_fingerprint"] != manifest.fingerprint:
-        raise ValueError("batch/Manifest fingerprint mismatch")
+    if batch["asset_collection_fingerprint"] != asset_collection.fingerprint:
+        raise ValueError("batch/asset collection fingerprint mismatch")
     if batch["member_count"] != 20 or batch["terminal_status"] != "success":
         raise ValueError("batch is not an exact-20 terminal success")
     if batch.get("usage_license_evidence") != USAGE_LICENSE_EVIDENCE:
@@ -600,25 +615,32 @@ def verify_exact20_raw_batch(
     if len(records) != 20 or len(stable_records) != 20:
         raise ValueError("batch does not contain exactly 20 snapshots")
     rows: list[dict[str, Any]] = []
-    for member, record, stable in zip(manifest.members, records, stable_records, strict=True):
+    for member, record, stable in zip(
+        asset_collection.members,
+        records,
+        stable_records,
+        strict=True,
+    ):
         identity = record["snapshot_identity"]
-        if identity["security_id"] != str(member.security_id):
-            raise ValueError(f"Security ID mismatch: {member.symbol}")
-        if identity["provider_symbol"] != member.symbol:
-            raise ValueError(f"provider symbol mismatch: {member.symbol}")
-        if identity["request_parameters"] != frozen_request_parameters(member.symbol):
-            raise ValueError(f"request parameter mismatch: {member.symbol}")
+        if identity["security_sid"] != str(member.security_sid):
+            raise ValueError(f"Security SID mismatch: {member.provider_symbol}")
+        if identity["listing_sid"] != str(member.listing_sid):
+            raise ValueError(f"Listing SID mismatch: {member.provider_symbol}")
+        if identity["provider_symbol"] != member.provider_symbol:
+            raise ValueError(f"provider symbol mismatch: {member.provider_symbol}")
+        if identity["request_parameters"] != frozen_request_parameters(member.provider_symbol):
+            raise ValueError(f"request parameter mismatch: {member.provider_symbol}")
         payload_path = output / record["payload_path"]
         payload = payload_path.read_bytes()
         digest = hashlib.sha256(payload).hexdigest()
         if digest != record["payload_sha256"] or digest != identity["payload_hash"]:
-            raise ValueError(f"payload hash mismatch: {member.symbol}")
-        parsed = inspect_chart_payload(payload, member.symbol)
+            raise ValueError(f"payload hash mismatch: {member.provider_symbol}")
+        parsed = inspect_chart_payload(payload, member.provider_symbol)
         for field in ("row_count", "first_date", "last_date", "actions"):
             if parsed[field] != record[field]:
-                raise ValueError(f"raw payload metadata mismatch: {member.symbol}/{field}")
+                raise ValueError(f"raw payload metadata mismatch: {member.provider_symbol}/{field}")
         if record["last_date"] != "2026-06-30" or record["row_count"] <= 1:
-            raise ValueError(f"incomplete frozen coverage: {member.symbol}")
+            raise ValueError(f"incomplete frozen coverage: {member.provider_symbol}")
         stable_expected = {
             key: record[key]
             for key in (
@@ -635,13 +657,13 @@ def verify_exact20_raw_batch(
             )
         }
         if stable != stable_expected:
-            raise ValueError(f"stable snapshot projection mismatch: {member.symbol}")
-        asset_ledger = ledger["assets"][member.symbol]
+            raise ValueError(f"stable snapshot projection mismatch: {member.provider_symbol}")
+        asset_ledger = ledger["assets"][member.provider_symbol]
         if asset_ledger["terminal_status"] != "success" or not asset_ledger["attempts"]:
-            raise ValueError(f"attempt ledger is incomplete: {member.symbol}")
+            raise ValueError(f"attempt ledger is incomplete: {member.provider_symbol}")
         rows.append(
             {
-                "symbol": member.symbol,
+                "symbol": member.provider_symbol,
                 "row_count": record["row_count"],
                 "first_date": record["first_date"],
                 "last_date": record["last_date"],
@@ -656,8 +678,8 @@ def verify_exact20_raw_batch(
         for key in (
             "contract_version",
             "artifact_key",
-            "manifest_key",
-            "manifest_fingerprint",
+            "asset_collection_key",
+            "asset_collection_fingerprint",
             "member_count",
             "provider",
             "wrapper_version",
@@ -670,12 +692,12 @@ def verify_exact20_raw_batch(
     if recomputed != batch["batch_fingerprint"]:
         raise ValueError("batch fingerprint mismatch")
     return {
-        "contract_version": "v0.23.etf_exact20_raw_verification.v1",
+        "contract_version": "v0.24.etf_exact20_raw_verification.v1",
         "verified_at": utc_now().isoformat(),
         "offline": True,
         "member_count": 20,
         "success_count": 20,
-        "manifest_fingerprint": manifest.fingerprint,
+        "asset_collection_fingerprint": asset_collection.fingerprint,
         "batch_fingerprint": recomputed,
         "batch_version": version,
         "total_rows": sum(item["row_count"] for item in rows),

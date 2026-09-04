@@ -5,6 +5,10 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Literal
 
+from style_rotation.core.runtime_errors import (
+    RuntimeContractError,
+    RuntimeDataError,
+)
 from style_rotation.runtime.aggregation_work_runtime import AggregationCalculation
 from style_rotation.runtime.defense_runtime import (
     DefenseAllocationMember,
@@ -14,10 +18,6 @@ from style_rotation.runtime.defense_runtime import (
     TimingVariant,
     evaluate_defense_timing,
     merge_sleeves,
-)
-from style_rotation.runtime.runtime_contract import (
-    V022RuntimeContractError,
-    V022RuntimeDataError,
 )
 from style_rotation.strategy.cross_section_topk import (
     StrategyAssetInput,
@@ -37,7 +37,7 @@ class ProductMemberState:
 
     def __post_init__(self) -> None:
         if not self.asset_key.strip():
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "product_member_key_blank",
                 "Product member Asset key must be nonblank",
             )
@@ -81,25 +81,25 @@ def calculate_product_target(
     """Calculate one Product target from exact frozen members and signal evidence."""
 
     if decision_cutoff_at.utcoffset() is None:
-        raise V022RuntimeContractError(
+        raise RuntimeContractError(
             "product_decision_cutoff_naive",
             "Product decision cutoff must be timezone-aware",
         )
     if decision_cutoff_at.date() != decision_date:
-        raise V022RuntimeContractError(
+        raise RuntimeContractError(
             "product_decision_cutoff_mismatch",
             "Product decision date must match its exact cutoff",
         )
     canonical_members = tuple(sorted(members, key=lambda item: item.asset_key))
     if not canonical_members or canonical_members != members:
-        raise V022RuntimeContractError(
+        raise RuntimeContractError(
             "product_member_order_invalid",
             "Product members must be nonempty and ordered by Asset key",
         )
     member_ids = tuple(item.asset_id for item in members)
     member_keys = tuple(item.asset_key for item in members)
     if len(member_ids) != len(set(member_ids)) or len(member_keys) != len(set(member_keys)):
-        raise V022RuntimeContractError(
+        raise RuntimeContractError(
             "product_member_identity_duplicate",
             "Product member Asset identities and keys must be unique",
         )
@@ -122,7 +122,7 @@ def calculate_product_target(
             if item.asset_id in points_by_id
         )
     ):
-        raise V022RuntimeDataError(
+        raise RuntimeDataError(
             "product_signal_member_panel_mismatch",
             "Product signal does not reproduce the exact selectable frozen "
             "decision-session members",
@@ -173,7 +173,7 @@ def calculate_product_target(
             or defense_decision.timing_variant_key != defense.timing_variant_key
         )
     ):
-        raise V022RuntimeContractError(
+        raise RuntimeContractError(
             "product_precomputed_defense_identity_mismatch",
             "Precomputed Product Defense does not match the exact decision identity",
         )

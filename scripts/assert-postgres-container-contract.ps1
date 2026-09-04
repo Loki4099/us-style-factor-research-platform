@@ -11,21 +11,21 @@ $specifications = @(
         Project = "signalanalysisamerican"
         ComposeFile = Join-Path $workspace "compose.yaml"
         Service = "postgres"
-        Database = "style_rotation"
+        Database = "style_rotation_v024"
         RequireRunning = $true
     },
     [PSCustomObject]@{
         Project = "signalanalysisamerican"
         ComposeFile = Join-Path $workspace "compose.yaml"
         Service = "postgres-test"
-        Database = "style_rotation_test"
+        Database = "style_rotation_v024_test"
         RequireRunning = $false
     },
     [PSCustomObject]@{
         Project = "migratorybird-green"
         ComposeFile = Join-Path $workspace "compose.green.yaml"
         Service = "postgres-green"
-        Database = "style_rotation_green"
+        Database = "style_rotation_v024_green"
         RequireRunning = $false
     }
 )

@@ -25,19 +25,15 @@ def test_current_runtime_inventory_covers_all_live_entrypoints(tmp_path: Path) -
 
     inventory = json.loads(output.read_text(encoding="utf-8"))
     entrypoints = inventory["python"]["entrypoints"]
-    assert set(entrypoints) == {
-        "api",
-        "cli",
-        "suite-worker",
-        "asset-export-worker",
-        "product-worker",
-        "processing-diagnostic-worker",
-        "daily-refresh-worker",
-    }
+    assert set(entrypoints) == {"api", "cli"}
     assert entrypoints["api"]["module"] == "style_rotation.api.app"
     assert any(route["path"] == "/api/v2/health" for route in inventory["python"]["api_routes"])
     assert "frontend/src/App.tsx" in inventory["frontend"]["reachable_files"]
     assert "workspace-v022" not in inventory["frontend"]["routes"]
+    assert all(
+        "graph" not in route["path"].lower() and "suite" not in route["path"].lower()
+        for route in inventory["python"]["api_routes"]
+    )
     assert inventory["scope"]["classification_note"].startswith("Unreachable items")
     assert len(inventory["source_tree_fingerprint"]) == 64
     assert inventory["artifact_filesystem"]["root"] == "artifacts"

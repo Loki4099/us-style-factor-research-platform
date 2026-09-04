@@ -6,7 +6,7 @@ from pydantic import Field, TypeAdapter
 
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.factor.feature_packs import AssetType, ContextBroadcastPolicy
-from style_rotation.factor.library_catalog import build_factor_library_manifest
+from style_rotation.factor.library_catalog import load_factor_registry
 from style_rotation.factor.library_contracts import ExpressionNode, StrictModel
 
 
@@ -76,16 +76,20 @@ class CompiledSignalView(StrictModel):
 
 def compile_signal_view(request: SignalViewCompileRequest) -> CompiledSignalView:
     definitions = {
-        item.definition_id: item for item in build_factor_library_manifest().definitions
+        item.definition_id: item for item in load_factor_registry().definitions
     }
     definition = definitions.get(request.definition_id)
     if definition is None:
         raise ValueError(f"unknown factor definition: {request.definition_id}")
     is_context = definition.namespace == "context"
     if is_context and not request.broadcast_context:
-        raise ValueError("Context requires an explicit BroadcastContextToAssetPanel adapter")
+        raise ValueError(
+            "Context requires an explicit BroadcastContextToSecurityPanel adapter"
+        )
     if request.broadcast_context and not is_context:
-        raise ValueError("BroadcastContextToAssetPanel applies only to Context definitions")
+        raise ValueError(
+            "BroadcastContextToSecurityPanel applies only to Context definitions"
+        )
     if not is_context and request.asset_type not in definition.applicable_asset_types:
         raise ValueError(
             f"factor definition {request.definition_id} is incompatible with "
@@ -118,7 +122,7 @@ def compile_signal_view(request: SignalViewCompileRequest) -> CompiledSignalView
         op="Field",
         params=field_params,
         dtype="float64",
-        axis="asset_panel",
+        axis="security_panel",
         unit=definition.raw_expression.unit,
     )
     canonical_steps = _canonical_signal_steps(request.transforms)
@@ -133,7 +137,7 @@ def compile_signal_view(request: SignalViewCompileRequest) -> CompiledSignalView
                 args=(expression,),
                 params={"direction": step.direction},
                 dtype="float64",
-                axis="asset_panel",
+                axis="security_panel",
                 unit="centered_rank",
             )
         elif isinstance(step, CrossSectionalZScoreStep):
@@ -141,7 +145,7 @@ def compile_signal_view(request: SignalViewCompileRequest) -> CompiledSignalView
                 op="CSZScore",
                 args=(expression,),
                 dtype="float64",
-                axis="asset_panel",
+                axis="security_panel",
                 unit="zscore",
             )
         elif isinstance(step, SignedViewStep):
@@ -150,7 +154,7 @@ def compile_signal_view(request: SignalViewCompileRequest) -> CompiledSignalView
                 args=(expression,),
                 params={"direction": step.direction},
                 dtype="float64",
-                axis="asset_panel",
+                axis="security_panel",
                 unit=expression.unit,
             )
         elif isinstance(step, ThresholdStateStep):
@@ -164,7 +168,7 @@ def compile_signal_view(request: SignalViewCompileRequest) -> CompiledSignalView
                     "false_score": step.false_score,
                 },
                 dtype="float64",
-                axis="asset_panel",
+                axis="security_panel",
                 unit="state_score",
             )
         else:
@@ -180,7 +184,7 @@ def compile_signal_view(request: SignalViewCompileRequest) -> CompiledSignalView
                     "otherwise_score": step.otherwise_score,
                 },
                 dtype="event",
-                axis="asset_panel",
+                axis="security_panel",
                 unit="event_score",
             )
 

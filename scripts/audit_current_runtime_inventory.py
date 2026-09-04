@@ -12,16 +12,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PYTHON_ROOT = ROOT / "src" / "style_rotation"
 FRONTEND_ROOT = ROOT / "frontend" / "src"
-OUTPUT = ROOT / "v0.23" / "evidence" / "active-runtime-inventory.v0.23.json"
+OUTPUT = ROOT / "reports" / "v0.24" / "wp3-current-runtime-inventory.v0.24.json"
 
 PYTHON_ENTRYPOINTS = {
     "api": "style_rotation.api.app",
     "cli": "style_rotation.cli.main",
-    "suite-worker": "style_rotation.cli.suite_worker",
-    "asset-export-worker": "style_rotation.cli.asset_data_export_worker",
-    "product-worker": "style_rotation.cli.product_worker",
-    "processing-diagnostic-worker": "style_rotation.cli.processing_diagnostic_worker",
-    "daily-refresh-worker": "style_rotation.cli.daily_refresh_worker",
 }
 
 TABLE_PATTERN = re.compile(
@@ -296,7 +291,7 @@ def _build_inventory() -> dict[str, object]:
 
     api_module = PYTHON_ENTRYPOINTS["api"]
     return {
-        "schema": "v0.23.active-runtime-inventory.v1",
+        "schema": "migratory_bird.active-runtime-inventory.v0.24",
         "generated_at": datetime.now(UTC).isoformat(),
         "source_commit": _git_head(),
         "source_tree_fingerprint": _source_tree_fingerprint(),
@@ -332,8 +327,9 @@ def main(argv: list[str] | None = None) -> int:
     output = args.output.resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
     encoded = json.dumps(inventory, ensure_ascii=False, indent=2) + "\n"
-    output.write_text(encoded, encoding="utf-8")
-    digest = hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+    payload = encoded.encode("utf-8")
+    output.write_bytes(payload)
+    digest = hashlib.sha256(payload).hexdigest()
     try:
         display_path = output.relative_to(ROOT)
     except ValueError:

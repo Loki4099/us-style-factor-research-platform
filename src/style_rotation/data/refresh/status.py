@@ -6,20 +6,18 @@ from sqlalchemy import Engine, text
 
 
 def daily_refresh_status(engine: Engine) -> dict[str, object]:
+    """Read only the v0.24 production refresh and Asset Pool heads."""
+
     with engine.connect() as connection:
         runs = tuple(
             dict(row)
             for row in connection.execute(
                 text(
-                    "SELECT run.data_refresh_run_id,scope.dataset_key,run.target_session,"
-                    "run.refresh_mode,run.generation_ordinal,run.status,run.requested_at,"
-                    "run.published_at,run.first_root_cause_code,run.first_root_cause_message,"
-                    "CASE WHEN run.status='failed' THEN run.requested_at + "
-                    "make_interval(secs=>LEAST(21600,900*power(2,"
-                    "run.generation_ordinal-1))) END AS next_retry_at "
-                    "FROM ops.v023_data_refresh_run run JOIN "
-                    "data.v023_refresh_scope_snapshot scope "
-                    "ON scope.refresh_scope_snapshot_id=run.refresh_scope_snapshot_id "
+                    "SELECT run.data_refresh_run_id,run.usage_profile,run.status,"
+                    "run.requested_at,run.started_at,run.finished_at,"
+                    "run.knowledge_cutoff_at,run.plan_fingerprint,run.lease_owner,"
+                    "run.lease_expires_at,run.fencing_token,run.summary_document "
+                    "FROM ops.data_refresh_run run "
                     "ORDER BY run.requested_at DESC LIMIT 20"
                 )
             ).mappings()
@@ -28,53 +26,50 @@ def daily_refresh_status(engine: Engine) -> dict[str, object]:
             dict(row)
             for row in connection.execute(
                 text(
-                    "SELECT DISTINCT ON (activation.dataset_key,activation.channel_key) "
-                    "activation.dataset_key,activation.channel_key,"
-                    "activation.sequence_number,activation.dataset_revision_manifest_id,"
-                    "activation.dataset_publication_id,activation.gate_assessment_id,"
-                    "activation.activated_at,activation.reason,revision.coverage_start,"
-                    "revision.coverage_end,revision.quality_status,gate.ranking_eligibility,"
-                    "gate.product_eligibility,gate.blocker_count,gate.warning_count FROM "
-                    "data.v023_dataset_channel_activation activation JOIN "
-                    "data.v023_dataset_revision_manifest revision ON "
-                    "revision.dataset_revision_manifest_id="
-                    "activation.dataset_revision_manifest_id LEFT JOIN "
-                    "data.v022_dataset_gate_assessment gate ON "
-                    "gate.dataset_gate_assessment_id=activation.gate_assessment_id "
-                    "ORDER BY activation.dataset_key,activation.channel_key,"
-                    "activation.sequence_number DESC"
+                    "SELECT head.usage_profile,head.activation_channel,head.generation,"
+                    "head.asset_pool_revision_id,head.activated_at,release.coverage_start,"
+                    "release.coverage_end,release.knowledge_cutoff_at,"
+                    "gate.quality_gate_id,gate.admission_status,gate.blocker_count "
+                    "FROM data.asset_pool_head head JOIN data.asset_pool_release release "
+                    "ON release.asset_pool_revision_id=head.asset_pool_revision_id JOIN "
+                    "data.quality_gate_assessment gate ON "
+                    "gate.quality_gate_id=release.quality_gate_id "
+                    "WHERE head.usage_profile='production_current' "
+                    "ORDER BY head.activation_channel"
                 )
             ).mappings()
         )
-        pricing = connection.execute(
-            text(
-                "SELECT current_pricing_snapshot_id,dataset_key,pricing_session,fetched_at,"
-                "provider_key,freshness_status,freshness_reason,observation_count FROM "
-                "product.v023_current_pricing_snapshot ORDER BY pricing_session DESC,"
-                "fetched_at DESC LIMIT 1"
-            )
-        ).mappings().one_or_none()
     latest_by_dataset: dict[str, dict[str, object]] = {}
     for row in runs:
-        latest_by_dataset.setdefault(str(row["dataset_key"]), row)
-    root = next(
-        (
-            {
-                "dataset_key": row["dataset_key"],
-                "target_session": row["target_session"],
-                "code": row["first_root_cause_code"],
-                "message": row["first_root_cause_message"],
-            }
-            for row in latest_by_dataset.values()
-            if row["status"] == "failed" and row["first_root_cause_code"] is not None
-        ),
-        None,
-    )
+        summary_value = row.get("summary_document")
+        summary = (
+            cast(dict[str, object], summary_value)
+            if isinstance(summary_value, dict)
+            else {}
+        )
+        key = str(summary.get("activation_channel", row["plan_fingerprint"]))
+        latest_by_dataset.setdefault(key, row)
+    root = None
+    for key, row in latest_by_dataset.items():
+        if row["status"] != "failed":
+            continue
+        summary_value = row.get("summary_document")
+        summary = (
+            cast(dict[str, object], summary_value)
+            if isinstance(summary_value, dict)
+            else {}
+        )
+        root = {
+            "activation_channel": key,
+            "code": summary.get("failure_code"),
+            "failure": summary.get("failure"),
+        }
+        break
     return {
         "enabled": True,
         "latest_runs": list(runs),
         "channels": list(channels),
-        "current_pricing": dict(pricing) if pricing is not None else None,
+        "current_pricing": None,
         "first_root_cause": root,
     }
 

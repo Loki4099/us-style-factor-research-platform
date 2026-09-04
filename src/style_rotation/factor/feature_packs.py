@@ -6,26 +6,21 @@ from typing import Literal, Self
 from pydantic import Field, model_validator
 
 from style_rotation.core.canonical import sha256_hexdigest
-from style_rotation.factor.library_catalog import build_factor_library_manifest
-from style_rotation.factor.library_contracts import FactorDefinition, StrictModel
+from style_rotation.factor.library_catalog import load_factor_registry
+from style_rotation.factor.library_contracts import FeaturePack, StrictModel
 
 AssetType = Literal["stock", "adr", "etf", "etp"]
-MAXIMUM_V023_MODEL_FEATURES = 256
+MAXIMUM_MODEL_FEATURES = 256
 
 
-class FeaturePack(StrictModel):
-    pack_key: str = Field(pattern=r"^[a-z0-9_]+$")
-    name: str = Field(min_length=1)
-    description: str = Field(min_length=1)
-    applicable_asset_types: tuple[AssetType, ...]
-    ordered_definition_ids: tuple[str, ...] = Field(min_length=1)
-    pack_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
+class ModelTrainingFeatureValuesRef(StrictModel):
+    dataset_key: Literal["model_training_batch"]
+    field_name: Literal["ordered_feature_values"]
+    data_type: Literal["float64_array"]
 
 
 class OrderedModelFeatureSchema(StrictModel):
-    schema_version: Literal["model_feature_numeric_float64_v1"] = (
-        "model_feature_numeric_float64_v1"
-    )
+    values_ref: ModelTrainingFeatureValuesRef
     ordered_definition_ids: tuple[str, ...] = Field(min_length=1)
     preprocessing_scope: Literal["train_fold_only"] = "train_fold_only"
     context_broadcast_definition_ids: tuple[str, ...] = ()
@@ -36,7 +31,7 @@ class OrderedModelFeatureSchema(StrictModel):
     @model_validator(mode="after")
     def validate_features(self) -> Self:
         if len(self.ordered_definition_ids) > self.maximum_inputs:
-            raise ValueError("v0.23 model feature schema accepts at most 256 inputs")
+            raise ValueError("the model feature schema accepts at most 256 inputs")
         duplicates = [
             key
             for key, count in Counter(self.ordered_definition_ids).items()
@@ -82,9 +77,11 @@ class CompiledFeaturePackSelection(StrictModel):
 
 
 class ContextBroadcastPolicy(StrictModel):
-    adapter: Literal["BroadcastContextToAssetPanel"] = "BroadcastContextToAssetPanel"
+    adapter: Literal["BroadcastContextToSecurityPanel"] = (
+        "BroadcastContextToSecurityPanel"
+    )
     source_axis: Literal["global_context"] = "global_context"
-    target_axis: Literal["asset_panel"] = "asset_panel"
+    target_axis: Literal["security_panel"] = "security_panel"
     membership: Literal["frozen_candidate_mask_at_session_close"] = (
         "frozen_candidate_mask_at_session_close"
     )
@@ -94,36 +91,7 @@ class ContextBroadcastPolicy(StrictModel):
 
 
 def build_feature_packs() -> tuple[FeaturePack, ...]:
-    definitions = build_factor_library_manifest().definitions
-    core = _ids(definitions, "core")
-    alpha = _ids(definitions, "qlib_alpha158_no_vwap_v0_9_7")
-    xs = _ids(definitions, "xs")
-    context = _ids(definitions, "context")
-    alpha_candlestick = tuple(
-        key for key in alpha if key.rsplit(".", 1)[1] in _CANDLESTICK
-    )
-    volume_set = {
-        item.definition_id
-        for item in definitions
-        if item.namespace == "qlib_alpha158_no_vwap_v0_9_7"
-        and item.family_key in _VOLUME_FAMILIES
-    }
-    alpha_volume = tuple(key for key in alpha if key in volume_set)
-    alpha_price = tuple(
-        key for key in alpha if key not in set(alpha_candlestick + alpha_volume)
-    )
-    common_assets: tuple[AssetType, ...] = ("stock", "adr", "etf", "etp")
-    return (
-        _pack("core_technical_28", "Core technical 28", core, common_assets),
-        _pack("alpha157_no_vwap", "Qlib Alpha157 no-VWAP", alpha, common_assets),
-        _pack("alpha_candlestick_12", "Alpha candlestick 12", alpha_candlestick, common_assets),
-        _pack("alpha_price_rolling_115", "Alpha price rolling 115", alpha_price, common_assets),
-        _pack("alpha_volume_rolling_30", "Alpha volume rolling 30", alpha_volume, common_assets),
-        _pack("xs_market_11", "Cross-sectional market 11", xs, ("stock", "adr")),
-        _pack("etf_research_185", "ETF research 185", core + alpha, ("etf", "etp")),
-        _pack("stock_research_196", "Stock research 196", core + alpha + xs, ("stock", "adr")),
-        _pack("market_context_20", "Market Context", context, common_assets),
-    )
+    return load_factor_registry().feature_packs
 
 
 def expand_feature_packs(
@@ -133,7 +101,7 @@ def expand_feature_packs(
     explicit_definition_ids: tuple[str, ...] = (),
 ) -> tuple[str, ...]:
     definitions = {
-        item.definition_id: item for item in build_factor_library_manifest().definitions
+        item.definition_id: item for item in load_factor_registry().definitions
     }
     unknown_definitions = sorted(set(explicit_definition_ids) - set(definitions))
     if unknown_definitions:
@@ -169,15 +137,15 @@ def build_ordered_model_feature_schema(
     interactions: tuple[ModelInteractionSpec, ...] = (),
     interaction_source_mode: Literal["append", "interaction_only"] = "append",
 ) -> OrderedModelFeatureSchema:
-    manifest = build_factor_library_manifest()
-    definitions = {item.definition_id: item for item in manifest.definitions}
+    registry = load_factor_registry()
+    definitions = {item.definition_id: item for item in registry.definitions}
     unknown = sorted(set(definition_ids) - set(definitions))
     if unknown:
         raise ValueError(f"unknown factor definitions: {unknown}")
     contexts = [key for key in definition_ids if definitions[key].namespace == "context"]
     if contexts and not broadcast_context:
         raise ValueError(
-            "Context definitions require an explicit BroadcastContextToAssetPanel adapter"
+            "Context definitions require an explicit BroadcastContextToSecurityPanel adapter"
         )
     interaction_sources = {
         key
@@ -197,17 +165,23 @@ def build_ordered_model_feature_schema(
         else tuple(key for key in definition_ids if key not in interaction_sources)
     )
     ordered_feature_keys = direct_ids + tuple(item.output_key for item in interactions)
+    values_ref = ModelTrainingFeatureValuesRef(
+        dataset_key="model_training_batch",
+        field_name="ordered_feature_values",
+        data_type="float64_array",
+    )
     canonical = {
-        "schema_version": "model_feature_numeric_float64_v1",
+        "values_ref": values_ref.model_dump(mode="json"),
         "ordered_definition_ids": ordered_feature_keys,
         "preprocessing_scope": "train_fold_only",
-        "maximum_inputs": MAXIMUM_V023_MODEL_FEATURES,
+        "maximum_inputs": MAXIMUM_MODEL_FEATURES,
         "interaction_source_mode": interaction_source_mode,
         "interactions": tuple(item.model_dump(mode="json") for item in interactions),
     }
     if contexts:
         canonical["context_broadcast_definition_ids"] = tuple(contexts)
     return OrderedModelFeatureSchema(
+        values_ref=values_ref,
         ordered_definition_ids=ordered_feature_keys,
         context_broadcast_definition_ids=tuple(contexts),
         interactions=interactions,
@@ -231,7 +205,7 @@ def compile_feature_pack_selection(
         explicit_definition_ids=explicit_definition_ids,
     )
     definitions = {
-        item.definition_id: item for item in build_factor_library_manifest().definitions
+        item.definition_id: item for item in load_factor_registry().definitions
     }
     unknown_dependencies = sorted(
         set(defense_dependency_definition_ids).difference(definitions)
@@ -268,7 +242,7 @@ def compile_feature_pack_selection(
         (
             f"{definition_id}@DefenseDependency@3"
             if definition_id in defense_only
-            else f"{definition_id}@BroadcastContextToAssetPanel@3"
+            else f"{definition_id}@BroadcastContextToSecurityPanel@3"
             if definition_id in context_set
             else f"{definition_id}@3"
         )
@@ -319,39 +293,3 @@ def _interaction(asset_definition_id: str, context_definition_id: str) -> ModelI
         output_key=output_key,
         interaction_fingerprint=sha256_hexdigest(semantic),
     )
-
-
-def _ids(definitions: tuple[FactorDefinition, ...], namespace: str) -> tuple[str, ...]:
-    return tuple(item.definition_id for item in definitions if item.namespace == namespace)
-
-
-def _pack(
-    key: str,
-    name: str,
-    definitions: tuple[str, ...],
-    assets: tuple[AssetType, ...],
-) -> FeaturePack:
-    canonical = {
-        "pack_key": key,
-        "ordered_definition_ids": definitions,
-        "applicable_asset_types": assets,
-    }
-    return FeaturePack(
-        pack_key=key,
-        name=name,
-        description="UI/compiler macro that expands to ordered definitions with complete lineage.",
-        applicable_asset_types=assets,
-        ordered_definition_ids=definitions,
-        pack_fingerprint=sha256_hexdigest(canonical),
-    )
-
-
-_CANDLESTICK = {
-    "KMID", "KLEN", "KMID2", "KUP", "KUP2", "KLOW", "KLOW2",
-    "KSFT", "KSFT2", "OPEN0", "HIGH0", "LOW0",
-}
-
-_VOLUME_FAMILIES = {
-    "VMA", "VSTD", "WVMA", "VSUMP", "VSUMN", "VSUMD", "VOLUME",
-    "VROC", "VRSQR", "VCORR",
-}

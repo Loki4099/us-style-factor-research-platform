@@ -214,7 +214,7 @@ def formula_display_document(definition: FactorDefinition) -> FormulaDisplayDocu
         _formula_steps(research_view) if research_view is not None else ()
     )
     payload = {
-        "compiler": "v0.23.formula_display.v2",
+        "compiler": "v0.24.factor_formula_display.v1",
         "expression_fingerprint": definition.expression_fingerprint,
         "stored_terminal": definition.stored_terminal,
         "formula_plain": formula,
@@ -347,16 +347,21 @@ def _render(node: ExpressionNode, parent_precedence: int = 0) -> str:
 
 def _field_symbol(field: str) -> FormulaSymbol:
     mapping = {
-        "close_adj": ("Cₜ", "t 日后复权收盘价", "back-adjusted close at session t"),
-        "open_adj": ("Oₜ", "t 日后复权开盘价", "back-adjusted open at session t"),
-        "high_adj": ("Hₜ", "t 日后复权最高价", "back-adjusted high at session t"),
-        "low_adj": ("Lₜ", "t 日后复权最低价", "back-adjusted low at session t"),
-        "volume_qlib_adjusted": (
-            "Vₜ",
-            "t 日 Qlib 口径调整成交量",
-            "Qlib-compatible adjusted volume at session t",
+        "close_adj": ("Cₜ", "t 日总收益复权收盘价", "total-return adjusted close"),
+        "open_adj": ("Oₜ", "t 日总收益复权开盘价", "total-return adjusted open"),
+        "high_adj": ("Hₜ", "t 日总收益复权最高价", "total-return adjusted high"),
+        "low_adj": ("Lₜ", "t 日总收益复权最低价", "total-return adjusted low"),
+        "close_provider_split_normalized": (
+            "Cᵖₜ",
+            "t 日 provider 拆股标准化收盘价",
+            "provider split-normalized close",
         ),
-        "volume": ("Vₜ", "t 日成交量", "volume at session t"),
+        "volume_provider_split_normalized": (
+            "Vᵖₜ",
+            "t 日 provider 拆股标准化成交量",
+            "provider split-normalized volume",
+        ),
+        "adjustment_factor": ("Aₜ", "t 日总收益复权因子", "total-return factor"),
     }
     symbol, zh, en = mapping.get(field, (field, field, field))
     return FormulaSymbol(symbol=symbol, meaning_zh=zh, meaning_en=en)

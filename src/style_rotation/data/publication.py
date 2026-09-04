@@ -21,7 +21,7 @@ from style_rotation.data.canonical import (
 from style_rotation.lineage.service import ArtifactService, DependencyInput, PublicationResult
 
 _RATE_PUBLICATION_CONTRACTS = {
-    "dgs3mo_daily": ("DGS3MO", "dgs3mo_canonical", "dgs3mo_observation"),
+    "dgs3mo_daily": ("DGS3MO", "dgs3mo_canonical", "fred_rate_observation"),
     "dgs10_daily": ("DGS10", "dgs10_canonical", "fred_rate_observation"),
     "dgs2_daily": ("DGS2", "dgs2_canonical", "fred_rate_observation"),
 }
@@ -41,7 +41,7 @@ class CanonicalDataPublicationService:
     ) -> PublicationResult:
         if len(snapshot_artifact_ids) != len(set(snapshot_artifact_ids)):
             raise ValueError("Market snapshot artifact ids must be unique")
-        snapshots = self._load_snapshots(snapshot_artifact_ids, "us_etf_daily_market")
+        snapshots = self._load_snapshots(snapshot_artifact_ids, "us_listing_daily_ohlcv")
         calendar = self._load_calendar(calendar_artifact_id)
         documents = tuple(
             SnapshotDocument(_market_subject(item), _payload(item)) for item in snapshots

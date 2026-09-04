@@ -1,0 +1,408 @@
+"""Build formula-visible inputs only from a resolved v0.24 run bundle."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import UTC
+
+import numpy as np
+import pandas as pd
+
+from style_rotation.experiment.run_context import ResolvedRunContext, ResolvedRunInputs
+from style_rotation.factor.expression_runtime import ExpressionRuntime
+from style_rotation.factor.library_contracts import (
+    ExpressionNode,
+    FactorDefinition,
+    FactorRegistry,
+    TradableAssetType,
+)
+
+_REFERENCE_ROLE_BY_INPUT_PREFIX = {
+    "SPY.": "benchmark_market",
+    "RSP.": "equal_weight_benchmark",
+    "vix.": "implied_volatility",
+    "dgs10.": "treasury_10y",
+    "dgs2.": "treasury_2y",
+    "dgs3mo.": "treasury_3mo",
+}
+
+
+class FactorInputError(ValueError):
+    """A selected Factor cannot be built from the exact Asset Pool bindings."""
+
+
+@dataclass(frozen=True, slots=True)
+class FactorRuntimeInputs:
+    values: dict[str, pd.Series]
+    availability: dict[str, pd.Series]
+    calendar_sessions: pd.DatetimeIndex
+    security_index: pd.MultiIndex
+
+
+def build_factor_runtime_inputs(
+    bundle: ResolvedRunInputs,
+    *,
+    registry: FactorRegistry,
+    definitions: tuple[FactorDefinition, ...],
+    applicable_asset_types: frozenset[TradableAssetType] | None,
+) -> FactorRuntimeInputs:
+    """Resolve only the fields reached by the selected expression closure."""
+
+    required_keys = set().union(*(_field_keys(item.raw_expression) for item in definitions))
+    derived = {item.derived_key: item for item in registry.input_contract.derived_inputs}
+    required_derived = required_keys.intersection(derived)
+    for key in required_derived:
+        required_keys.update(_field_keys(derived[key].expression))
+
+    calendar_frame = bundle._frame_view("calendar")
+    calendar = _calendar(calendar_frame)
+    calendar_close = _calendar_close(calendar_frame)
+    market, market_availability = _security_market(
+        bundle._frame_view("valuation_market"),
+        calendar_sessions=calendar,
+        calendar_close=calendar_close,
+        context=bundle.context,
+        applicable_asset_types=applicable_asset_types,
+    )
+    values: dict[str, pd.Series] = {}
+    availability: dict[str, pd.Series] = {}
+    security_index = market.index
+    binding_by_key = {item.input_key: item for item in registry.input_contract.input_bindings}
+    for key in sorted(required_keys - required_derived):
+        binding = binding_by_key.get(key)
+        if binding is None:
+            raise FactorInputError(f"factor_input_is_not_contract_bound:{key}")
+        if key == "eligible_universe.close_adj" or key in market.columns:
+            column = "close_adj" if key == "eligible_universe.close_adj" else binding.field_name
+            if column not in market.columns:
+                raise FactorInputError(f"factor_market_field_is_missing:{column}")
+            values[key] = _numeric_series(market[column], key=key)
+            availability[key] = market_availability.copy()
+            continue
+        role = _reference_role(key)
+        if role not in bundle.roles:
+            raise FactorInputError(f"factor_input_role_not_bound:{role}:{key}")
+        reference, known = _reference_series(
+            bundle._frame_view(role),
+            role=role,
+            field_name=binding.field_name,
+            calendar_sessions=calendar,
+            calendar_close=calendar_close,
+        )
+        values[key] = reference
+        availability[key] = known
+
+    for key in sorted(required_derived):
+        specification = derived[key]
+        evaluated = ExpressionRuntime(values).evaluate(specification.expression)
+        if not isinstance(evaluated, pd.Series):
+            raise FactorInputError(f"factor_derived_input_is_not_series:{key}")
+        values[key] = evaluated
+        sources = _field_keys(specification.expression)
+        availability[key] = _maximum_availability(
+            tuple(availability[source] for source in sorted(sources)),
+            target_index=evaluated.index,
+        )
+
+    return FactorRuntimeInputs(
+        values=values,
+        availability=availability,
+        calendar_sessions=calendar,
+        security_index=security_index,
+    )
+
+
+def definition_field_keys(definition: FactorDefinition) -> tuple[str, ...]:
+    return tuple(sorted(_field_keys(definition.raw_expression)))
+
+
+def maximum_definition_availability(
+    runtime: FactorRuntimeInputs,
+    *,
+    definition: FactorDefinition,
+    output_index: pd.MultiIndex,
+    asset_pool_known_at: pd.Timestamp,
+) -> pd.Series:
+    fields = definition_field_keys(definition)
+    sources = tuple(runtime.availability[key] for key in fields)
+    result = _maximum_availability(sources, target_index=output_index)
+    del asset_pool_known_at
+    return result
+
+
+def definition_current_input_validity(
+    runtime: FactorRuntimeInputs,
+    *,
+    definition: FactorDefinition,
+    output_index: pd.MultiIndex,
+) -> pd.Series:
+    fields = definition_field_keys(definition)
+    valid = pd.Series(True, index=output_index, dtype="bool")
+    for key in fields:
+        source = runtime.values[key]
+        numeric = pd.to_numeric(source, errors="coerce")
+        source_valid = numeric.notna() & np.isfinite(numeric)
+        valid &= _align_validity_to_output(source_valid, output_index)
+    return valid
+
+
+def _calendar(frame: pd.DataFrame) -> pd.DatetimeIndex:
+    if "session_date" not in frame.columns:
+        raise FactorInputError("factor_calendar_has_no_session_date")
+    sessions = pd.DatetimeIndex(pd.to_datetime(frame["session_date"], errors="raise"))
+    if sessions.tz is not None:
+        sessions = sessions.tz_localize(None)
+    sessions = pd.DatetimeIndex(sorted(set(sessions)), name="session_date")
+    if sessions.empty:
+        raise FactorInputError("factor_calendar_is_empty")
+    return sessions
+
+
+def _calendar_close(frame: pd.DataFrame) -> pd.Series:
+    required = {"session_date", "close_at_utc"}
+    if not required.issubset(frame.columns):
+        raise FactorInputError("factor_calendar_has_no_close_timestamp")
+    local = frame.loc[:, sorted(required)].copy()
+    local["session_date"] = pd.to_datetime(local["session_date"], errors="raise").dt.tz_localize(
+        None
+    )
+    local["close_at_utc"] = pd.to_datetime(local["close_at_utc"], errors="raise", utc=True)
+    return local.groupby("session_date", sort=True)["close_at_utc"].max()
+
+
+def _security_market(
+    frame: pd.DataFrame,
+    *,
+    calendar_sessions: pd.DatetimeIndex,
+    calendar_close: pd.Series,
+    context: ResolvedRunContext,
+    applicable_asset_types: frozenset[TradableAssetType] | None,
+) -> tuple[pd.DataFrame, pd.Series]:
+    required = {"security_sid", "session_date", "source_as_of_at"}
+    if not required.issubset(frame.columns):
+        missing = sorted(required - set(frame.columns))
+        raise FactorInputError(f"factor_valuation_market_fields_are_missing:{missing}")
+    local = frame.copy()
+    local["security_sid"] = local["security_sid"].astype(str).str.lower()
+    local["session_date"] = pd.to_datetime(local["session_date"], errors="raise")
+    if local["session_date"].dt.tz is not None:
+        local["session_date"] = local["session_date"].dt.tz_localize(None)
+    if local.duplicated(["security_sid", "session_date"]).any():
+        raise FactorInputError("factor_valuation_market_has_duplicate_security_sessions")
+    grids: list[pd.MultiIndex] = []
+    by_security: dict[str, list[tuple[pd.Timestamp, pd.Timestamp, bool]]] = {}
+    for item in context.security_eligibility:
+        if not item.selection_eligible:
+            continue
+        factor_asset_type = _factor_asset_type(item.instrument_type)
+        if (
+            applicable_asset_types is not None
+            and factor_asset_type not in applicable_asset_types
+        ):
+            continue
+        start = pd.Timestamp(item.effective_from or context.window.input_history_start)
+        end = pd.Timestamp(item.effective_to or context.window.result_end_session)
+        start = max(start, pd.Timestamp(context.window.input_history_start))
+        end = min(end, pd.Timestamp(context.window.result_end_session))
+        if start <= end:
+            end_is_exclusive = (
+                item.effective_to is not None
+                and item.effective_to <= context.window.result_end_session
+            )
+            by_security.setdefault(str(item.security_sid).lower(), []).append(
+                (start, end, end_is_exclusive)
+            )
+    for security_sid, intervals in sorted(by_security.items()):
+        included = np.zeros(len(calendar_sessions), dtype="bool")
+        for start, end, end_is_exclusive in intervals:
+            end_mask = calendar_sessions < end if end_is_exclusive else calendar_sessions <= end
+            included |= (calendar_sessions >= start) & end_mask
+        sessions = calendar_sessions[included]
+        if len(sessions):
+            grids.append(
+                pd.MultiIndex.from_product(
+                    [[security_sid], sessions], names=["security_sid", "session_date"]
+                )
+            )
+    if not grids:
+        raise FactorInputError("factor_valuation_market_has_no_calendar_aligned_rows")
+    grid = grids[0]
+    for item in grids[1:]:
+        grid = grid.append(item)
+    local = local.set_index(["security_sid", "session_date"]).sort_index().reindex(grid)
+    session_dates = pd.DatetimeIndex(grid.get_level_values("session_date"))
+    known = pd.Series(calendar_close.reindex(session_dates).to_numpy(), index=grid)
+    if known.isna().any():
+        raise FactorInputError("factor_calendar_close_does_not_cover_market_grid")
+    return local, known
+
+
+def _factor_asset_type(instrument_type: str) -> TradableAssetType | None:
+    normalized = instrument_type.casefold().replace("-", " ").replace("_", " ").strip()
+    if "adr" in normalized or "depositary" in normalized:
+        return "adr"
+    if "etf" in normalized or "exchange traded fund" in normalized:
+        return "etf"
+    if "etp" in normalized or "exchange traded product" in normalized:
+        return "etp"
+    if normalized in {"stock", "common stock", "ordinary share"}:
+        return "stock"
+    return None
+
+
+def _reference_series(
+    frame: pd.DataFrame,
+    *,
+    role: str,
+    field_name: str,
+    calendar_sessions: pd.DatetimeIndex,
+    calendar_close: pd.Series,
+) -> tuple[pd.Series, pd.Series]:
+    if field_name not in frame.columns:
+        raise FactorInputError(f"factor_reference_field_is_missing:{role}:{field_name}")
+    time_axis = "session_date" if "session_date" in frame.columns else "observation_date"
+    if time_axis not in frame.columns:
+        raise FactorInputError(f"factor_reference_time_axis_is_missing:{role}")
+    local = frame.copy()
+    local[time_axis] = pd.to_datetime(local[time_axis], errors="raise")
+    if local[time_axis].dt.tz is not None:
+        local[time_axis] = local[time_axis].dt.tz_localize(None)
+    identity_columns = [
+        item for item in ("security_sid", "series_key", "listing_sid") if item in local.columns
+    ]
+    if identity_columns:
+        subjects = local[identity_columns[0]].astype(str).unique()
+        if len(subjects) != 1:
+            raise FactorInputError(f"factor_reference_role_is_not_single_subject:{role}")
+    if local.duplicated([time_axis]).any():
+        raise FactorInputError(f"factor_reference_role_has_duplicate_dates:{role}")
+    if "available_date" in local.columns:
+        effective = pd.to_datetime(local["available_date"], errors="raise")
+        known = pd.to_datetime(local.get("known_at", local["available_date"]), utc=True)
+    else:
+        effective = local[time_axis]
+        known = None
+    mapped_sessions = []
+    for value in effective:
+        position = calendar_sessions.searchsorted(pd.Timestamp(value), side="left")
+        mapped_sessions.append(
+            pd.NaT if position >= len(calendar_sessions) else calendar_sessions[position]
+        )
+    local["_effective_session"] = mapped_sessions
+    if known is None:
+        local["_known_at"] = calendar_close.reindex(
+            pd.DatetimeIndex(local["_effective_session"])
+        ).to_numpy()
+    else:
+        local["_known_at"] = known
+    local = local.dropna(subset=["_effective_session"])
+    local = local.sort_values("_effective_session", kind="mergesort")
+    if local.duplicated(["_effective_session"]).any():
+        local = local.groupby("_effective_session", as_index=False, sort=True).last()
+    index = pd.MultiIndex.from_product(
+        [["global_context"], calendar_sessions], names=["series_key", "session_date"]
+    )
+    values = pd.Series(
+        pd.to_numeric(local[field_name], errors="coerce").to_numpy(),
+        index=pd.MultiIndex.from_arrays(
+            [["global_context"] * len(local), local["_effective_session"]],
+            names=index.names,
+        ),
+        dtype="float64",
+    ).reindex(index)
+    availability = pd.Series(
+        pd.to_datetime(local["_known_at"], utc=True).to_numpy(),
+        index=pd.MultiIndex.from_arrays(
+            [["global_context"] * len(local), local["_effective_session"]],
+            names=index.names,
+        ),
+    ).reindex(index)
+    return values, availability
+
+
+def _reference_role(key: str) -> str:
+    for prefix, role in _REFERENCE_ROLE_BY_INPUT_PREFIX.items():
+        if key.startswith(prefix):
+            return role
+    raise FactorInputError(f"factor_input_role_is_undefined:{key}")
+
+
+def _field_keys(node: ExpressionNode) -> set[str]:
+    keys: set[str] = set()
+    if node.op == "Field":
+        value = node.params.get("field_key")
+        if not isinstance(value, str) or not value:
+            raise FactorInputError("factor_field_node_has_no_input_key")
+        keys.add(value)
+    for child in node.args:
+        keys.update(_field_keys(child))
+    return keys
+
+
+def _numeric_series(series: pd.Series, *, key: str) -> pd.Series:
+    values = pd.to_numeric(series, errors="coerce").astype("float64")
+    values.name = key
+    return values
+
+
+def _align_availability_to_output(
+    source: pd.Series, output_index: pd.MultiIndex
+) -> pd.Series:
+    if source.index.equals(output_index):
+        return source
+    if source.index.names == output_index.names and set(
+        output_index.get_level_values(0)
+    ).issubset(set(source.index.get_level_values(0))):
+        return source.reindex(output_index)
+    by_date = source.groupby(level=1, sort=True).max()
+    dates = output_index.get_level_values(1)
+    return pd.Series(by_date.reindex(dates).to_numpy(), index=output_index)
+
+
+def _align_validity_to_output(
+    source_valid: pd.Series, output_index: pd.MultiIndex
+) -> pd.Series:
+    if source_valid.index.equals(output_index):
+        return source_valid.astype("bool")
+    if source_valid.index.names == output_index.names and set(
+        output_index.get_level_values(0)
+    ).issubset(set(source_valid.index.get_level_values(0))):
+        return source_valid.reindex(output_index, fill_value=False).astype("bool")
+    by_date = source_valid.groupby(level=1, sort=True).all()
+    dates = output_index.get_level_values(1)
+    return pd.Series(
+        by_date.reindex(dates, fill_value=False).to_numpy(dtype="bool"),
+        index=output_index,
+    )
+
+
+def _maximum_availability(
+    sources: tuple[pd.Series, ...], *, target_index: pd.MultiIndex
+) -> pd.Series:
+    if not sources:
+        raise FactorInputError("factor_availability_has_no_sources")
+    aligned = [
+        pd.to_datetime(
+            _align_availability_to_output(item, target_index),
+            utc=True,
+            errors="coerce",
+        )
+        for item in sources
+    ]
+    frame = pd.concat(aligned, axis=1)
+    result = frame.max(axis=1)
+    fallback = pd.Series(
+        pd.DatetimeIndex(target_index.get_level_values(1)).tz_localize(UTC),
+        index=target_index,
+    )
+    return result.fillna(fallback)
+
+
+__all__ = [
+    "FactorInputError",
+    "FactorRuntimeInputs",
+    "build_factor_runtime_inputs",
+    "definition_current_input_validity",
+    "definition_field_keys",
+    "maximum_definition_availability",
+]

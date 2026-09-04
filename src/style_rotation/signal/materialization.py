@@ -1,3 +1,11 @@
+"""The sole MigratoryBird v0.24 Signal materialization path.
+
+Signals are frequency-neutral, rebuildable projections of one exact Factor
+revision. Security-panel signals are cached at their native grain. Context
+signals remain one row per session and are broadcast only while a model matrix
+is assembled; they are never duplicated into a persistent Security panel.
+"""
+
 from __future__ import annotations
 
 import hashlib
@@ -6,343 +14,421 @@ import os
 import shutil
 import tempfile
 import uuid
-from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
-from typing import cast
+from typing import Literal, cast
 
+import numpy as np
 import pandas as pd
-from sqlalchemy import Engine, text
 
 from style_rotation.core.canonical import sha256_hexdigest
-from style_rotation.factor.materialization import FactorMaterializationResult
-from style_rotation.factor.payload_adapter import (
-    evaluate_ordered_signal_views,
-    load_ordered_factor_panel,
+from style_rotation.factor.expression_runtime import ExpressionRuntime
+from style_rotation.factor.library_catalog import load_factor_registry
+from style_rotation.factor.materialization import (
+    FactorMaterializationResult,
+    load_factor_dataset,
 )
-from style_rotation.lineage.service import ArtifactService, DependencyInput
 from style_rotation.signal.views import CompiledSignalView
+
+SignalAxis = Literal["security_panel", "global_context"]
+_SIGNAL_SCHEMA = "v0.24.signal_materialization.v1"
+_ROW_COLUMNS = (
+    "dataset_id",
+    "signal_definition_id",
+    "security_sid",
+    "session_date",
+    "value",
+    "missing_reason",
+    "known_at",
+    "source_factor_dataset_id",
+    "transformation_fingerprint",
+)
+_CONTEXT_COLUMNS = tuple(column for column in _ROW_COLUMNS if column != "security_sid")
+
+
+class SignalMaterializationError(ValueError):
+    """A Signal projection cannot satisfy the frozen v0.24 contract."""
 
 
 @dataclass(frozen=True, slots=True)
-class SignalViewMaterializationResult:
-    cache_key: str
+class SignalMaterializationResult:
+    materialization_id: str
+    dataset_id: uuid.UUID
     cache_directory: Path
     manifest_path: Path
-    row_count: int
-    signal_count: int
-    partition_count: int
-    requested_start: date
-    effective_start: date
-    evaluation_end: date
+    signal_definition_ids: tuple[str, ...]
+    source_factor_dataset_ids: tuple[uuid.UUID, ...]
+    materialization_start: date
+    materialization_end: date
+    security_row_count: int
+    context_row_count: int
     reused: bool
+    factor_materialization: FactorMaterializationResult
+
+    @property
+    def row_count(self) -> int:
+        return self.security_row_count + self.context_row_count
 
 
-class SignalViewMaterializationService:
+class SignalMaterializationService:
+    """Build or byte-verify one exact profile-scoped Signal cache."""
+
     def __init__(self, *, cache_root: Path) -> None:
-        self._cache_root = cache_root
+        self._cache_root = cache_root.resolve()
 
     def materialize(
         self,
         factor_materialization: FactorMaterializationResult,
         *,
-        ordered_definition_ids: tuple[str, ...],
         signal_views: tuple[CompiledSignalView, ...],
-        security_id_by_asset_id: Mapping[uuid.UUID, uuid.UUID],
-    ) -> SignalViewMaterializationResult:
+    ) -> SignalMaterializationResult:
         if not signal_views:
-            raise ValueError("Signal materialization requires at least one Signal View")
+            raise SignalMaterializationError("signal_materialization_requires_views")
         signal_ids = tuple(item.signal_view_id for item in signal_views)
         if len(signal_ids) != len(set(signal_ids)):
-            raise ValueError("Signal materialization requires unique Signal Views")
-        if not security_id_by_asset_id or len(set(security_id_by_asset_id.values())) != len(
-            security_id_by_asset_id
+            raise SignalMaterializationError("signal_materialization_views_are_duplicated")
+        context = factor_materialization.context
+        if not context.factor_dataset_ids:
+            raise SignalMaterializationError("signal_materialization_requires_bound_factor_ids")
+        if context.factor_dataset_ids != factor_materialization.dataset_revision_ids:
+            raise SignalMaterializationError("signal_factor_revision_differs_from_run_context")
+        if any(
+            item.asset_context_fingerprint != context.asset_pool_release_fingerprint
+            for item in signal_views
         ):
-            raise ValueError("Signal materialization requires a one-to-one Security projection")
-        factor_manifest = json.loads(
-            factor_materialization.manifest_path.read_text(encoding="utf-8")
-        )
-        requested_start = date.fromisoformat(str(factor_manifest["evaluation_start"]))
-        cache_document = {
-            # v3 makes the content identity explicitly Graph-independent.  The
-            # same immutable daily Signal panel can therefore be bound to the
-            # weekly and monthly Graphs without publishing conflicting lineage.
-            # The cache generation is distinct from the short-lived v2 draft,
-            # which still carried an artifact-v1 binding in development stores.
-            "schema_version": "v0.23.signal_view_materialization.v3",
-            "factor_materialization_cache_key": factor_materialization.cache_key,
-            "ordered_definition_ids": ordered_definition_ids,
-            "signal_view_ids": signal_ids,
-            "signal_fingerprints": tuple(item.signal_fingerprint for item in signal_views),
-            "effective_start": factor_materialization.effective_start.isoformat(),
-            "requested_start": requested_start.isoformat(),
-            "evaluation_end": factor_materialization.evaluation_end.isoformat(),
-            "security_id_by_asset_id": tuple(
-                (str(asset_id), str(security_id))
-                for asset_id, security_id in security_id_by_asset_id.items()
+            raise SignalMaterializationError("signal_asset_context_differs_from_run_context")
+
+        registry = load_factor_registry()
+        definitions = {item.definition_id: item for item in registry.definitions}
+        bindings: list[dict[str, object]] = []
+        for view in signal_views:
+            definition = definitions.get(view.source_definition_id)
+            if definition is None:
+                raise SignalMaterializationError("signal_source_definition_is_unknown")
+            if definition.expression_fingerprint != view.source_expression_fingerprint:
+                raise SignalMaterializationError("signal_source_expression_identity_differs")
+            axis: SignalAxis = (
+                "security_panel" if definition.entity_axis == "security_panel" else "global_context"
+            )
+            if axis == "global_context" and view.context_broadcast_policy is None:
+                raise SignalMaterializationError("signal_context_broadcast_is_not_explicit")
+            dataset_key = (
+                "factor_value_daily" if axis == "security_panel" else "factor_context_value_daily"
+            )
+            factor_dataset = factor_materialization.dataset(
+                cast(
+                    Literal["factor_value_daily", "factor_context_value_daily"],
+                    dataset_key,
+                )
+            )
+            bindings.append(
+                {
+                    "signal_definition_id": view.signal_view_id,
+                    "source_factor_definition_id": view.source_definition_id,
+                    "source_factor_expression_fingerprint": view.source_expression_fingerprint,
+                    "source_factor_dataset_id": factor_dataset.dataset_revision_id,
+                    "ordered_transform_document": view.transform_document,
+                    "transformation_fingerprint": view.signal_fingerprint,
+                    "axis": axis,
+                }
+            )
+        identity = {
+            "schema": _SIGNAL_SCHEMA,
+            "usage_profile": context.profile,
+            "asset_pool_revision_id": context.asset_pool_revision_id,
+            "quality_gate_id": context.quality_gate_id,
+            "factor_materialization_id": factor_materialization.materialization_id,
+            "source_factor_dataset_ids": factor_materialization.dataset_revision_ids,
+            "signal_bindings": tuple(bindings),
+            "materialization_session_range": (
+                factor_materialization.materialization_start,
+                factor_materialization.materialization_end,
             ),
         }
-        cache_key = sha256_hexdigest(cache_document)
-        target = self._cache_root / cache_key[:2] / cache_key
-        cached = _read_verified_manifest(target, cache_key)
-        if cached is not None:
-            return _result(target, cached, reused=True)
-
-        factors = load_ordered_factor_panel(
-            factor_materialization,
-            ordered_definition_ids=ordered_definition_ids,
+        materialization_id = sha256_hexdigest(identity)
+        dataset_id = uuid.uuid5(
+            uuid.NAMESPACE_URL,
+            f"migratorybird:v0.24:signal-dataset:{materialization_id}",
         )
-        signals = evaluate_ordered_signal_views(factors, signal_views=signal_views)
-        if signals.empty:
-            raise ValueError("Signal View materialization produced no rows")
+        target = self._cache_root / materialization_id[:2] / materialization_id
+        manifest = _verified_manifest(target, expected_id=materialization_id)
+        if manifest is not None:
+            return _result(
+                target,
+                manifest,
+                factor_materialization=factor_materialization,
+                reused=True,
+            )
+
+        security_source = _load_source(factor_materialization, "factor_value_daily")
+        context_source = _load_source(
+            factor_materialization,
+            "factor_context_value_daily",
+            required=False,
+        )
+        security_rows: list[pd.DataFrame] = []
+        context_rows: list[pd.DataFrame] = []
+        for view, binding in zip(signal_views, bindings, strict=True):
+            source_frame = (
+                security_source if binding["axis"] == "security_panel" else context_source
+            )
+            if source_frame is None:
+                raise SignalMaterializationError("signal_context_factor_dataset_is_absent")
+            rows = _evaluate_view(
+                source_frame,
+                view=view,
+                dataset_id=dataset_id,
+                source_factor_dataset_id=cast(uuid.UUID, binding["source_factor_dataset_id"]),
+                axis=cast(SignalAxis, binding["axis"]),
+            )
+            (security_rows if binding["axis"] == "security_panel" else context_rows).append(rows)
+        security_frame = _combine_rows(security_rows, axis="security_panel")
+        context_frame = _combine_rows(context_rows, axis="global_context")
+        if security_frame.empty and context_frame.empty:
+            raise SignalMaterializationError("signal_materialization_produced_no_rows")
+
         target.parent.mkdir(parents=True, exist_ok=True)
-        temporary = Path(tempfile.mkdtemp(prefix=f".{cache_key}.", dir=target.parent))
+        temporary = Path(tempfile.mkdtemp(prefix=f".{materialization_id}.", dir=target.parent))
         try:
-            partitions: list[dict[str, object]] = []
-            years = signals.index.get_level_values("session_date").year
-            for year in sorted(set(int(value) for value in years)):
-                payload = signals.loc[years == year].reset_index()
-                projected = payload["asset_id"].map(
+            payloads: list[dict[str, object]] = []
+            for axis, frame, filename in (
+                ("security_panel", security_frame, "security-signals.parquet"),
+                ("global_context", context_frame, "context-signals.parquet"),
+            ):
+                if frame.empty:
+                    continue
+                path = temporary / filename
+                frame.to_parquet(path, index=False, compression="zstd")
+                payloads.append(
                     {
-                        str(asset_id): str(security_id)
-                        for asset_id, security_id in security_id_by_asset_id.items()
-                    }
-                )
-                if projected.isna().any():
-                    raise ValueError("Signal payload contains an unprojected Asset identity")
-                payload["asset_id"] = projected
-                path = temporary / f"year={year}" / "signals.parquet"
-                path.parent.mkdir(parents=True, exist_ok=True)
-                payload.to_parquet(path, index=False, compression="zstd")
-                partitions.append(
-                    {
-                        "year": year,
-                        "relative_path": path.relative_to(temporary).as_posix(),
-                        "row_count": len(payload),
+                        "axis": axis,
+                        "relative_path": filename,
+                        "row_count": len(frame),
                         "byte_count": path.stat().st_size,
                         "sha256": _file_sha256(path),
                     }
                 )
-            manifest = {
-                **cache_document,
-                "cache_key": cache_key,
-                "row_count": len(signals),
-                "signal_count": len(signal_views),
-                "partitions": partitions,
-            }
+            manifest = cast(
+                dict[str, object],
+                json.loads(
+                    json.dumps(
+                        {
+                            **identity,
+                            "materialization_id": materialization_id,
+                            "dataset_id": str(dataset_id),
+                            "signal_definition_ids": signal_ids,
+                            "materialization_start": (
+                                factor_materialization.materialization_start.isoformat()
+                            ),
+                            "materialization_end": (
+                                factor_materialization.materialization_end.isoformat()
+                            ),
+                            "security_row_count": len(security_frame),
+                            "context_row_count": len(context_frame),
+                            "payloads": payloads,
+                        },
+                        default=str,
+                    )
+                ),
+            )
             (temporary / "manifest.json").write_text(
-                json.dumps(
-                    manifest,
-                    ensure_ascii=False,
-                    sort_keys=True,
-                    separators=(",", ":"),
-                )
+                json.dumps(manifest, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
                 + "\n",
                 encoding="utf-8",
             )
             if target.exists():
-                cached = _read_verified_manifest(target, cache_key)
-                if cached is None:
-                    raise ValueError("existing Signal View cache failed validation")
+                existing = _verified_manifest(target, expected_id=materialization_id)
+                if existing is None:
+                    raise SignalMaterializationError("existing_signal_cache_failed_verification")
                 shutil.rmtree(temporary)
-                return _result(target, cached, reused=True)
+                return _result(
+                    target,
+                    existing,
+                    factor_materialization=factor_materialization,
+                    reused=True,
+                )
             os.replace(temporary, target)
         except BaseException:
             if temporary.exists():
                 shutil.rmtree(temporary)
             raise
-        return _result(target, manifest, reused=False)
+        return _result(
+            target,
+            manifest,
+            factor_materialization=factor_materialization,
+            reused=False,
+        )
 
 
-def publish_graph_signal_materialization(
-    engine: Engine,
+def load_signal_rows(
+    result: SignalMaterializationResult,
     *,
-    compiled_research_graph_id: uuid.UUID,
-    factor_materialization_artifact_id: uuid.UUID,
-    result: SignalViewMaterializationResult,
-) -> uuid.UUID:
-    with engine.connect() as connection:
-        graph_exists = connection.execute(
-            text(
-                "SELECT 1 FROM workspace.compiled_research_graph graph "
-                "JOIN lineage.artifact artifact ON artifact.artifact_id=graph.artifact_id "
-                "WHERE graph.compiled_research_graph_id=:graph "
-                "AND artifact.status='published'"
-            ),
-            {"graph": compiled_research_graph_id},
-        ).scalar_one_or_none()
-        views = tuple(
-            connection.execute(
-                text(
-                    "SELECT dependency.depends_on_artifact_id "
-                    "FROM workspace.compiled_research_graph graph "
-                    "JOIN lineage.artifact_dependency dependency "
-                    "ON dependency.artifact_id=graph.artifact_id "
-                    "WHERE graph.compiled_research_graph_id=:graph "
-                    "AND dependency.role='v023_signal_view' "
-                    "ORDER BY dependency.ordinal"
-                ),
-                {"graph": compiled_research_graph_id},
-            ).scalars()
-        )
-    manifest = json.loads(result.manifest_path.read_text(encoding="utf-8"))
-    if graph_exists is None:
-        raise ValueError("Signal materialization requires a published compiled Graph")
-    if len(views) != result.signal_count:
-        raise ValueError("Signal materialization lineage does not match the compiled Graph")
-    dependencies = _signal_materialization_dependencies(
-        factor_materialization_artifact_id=factor_materialization_artifact_id,
-        signal_view_artifact_ids=views,
-    )
-    publication = ArtifactService(engine).publish(
-        artifact_type="v023_signal_view_materialization",
-        artifact_key=result.cache_key,
-        version_number=2,
-        semantic_payload=manifest,
-        content_payload=manifest,
-        dependencies=dependencies,
-        reason="publish verified v0.23 Signal View materialization",
-        deterministic_artifact_id=True,
-    )
-    with engine.begin() as connection:
-        connection.execute(
-            text(
-                """
-            INSERT INTO workspace.v023_graph_signal_materialization_binding (
-              graph_signal_materialization_binding_id,compiled_research_graph_id,
-              signal_materialization_artifact_id,factor_materialization_artifact_id,
-              cache_key,requested_start,effective_start,evaluation_end,signal_count
-            ) VALUES (:id,:graph,:signal,:factor,:cache,:requested,:start,:end,:count)
-            ON CONFLICT (compiled_research_graph_id,cache_key) DO NOTHING
-            """
-            ),
-            {
-                "id": uuid.uuid5(
-                    uuid.NAMESPACE_URL,
-                    f"bird:v0.23:graph-signal-materialization:{compiled_research_graph_id}:"
-                    f"{result.cache_key}",
-                ),
-                "graph": compiled_research_graph_id,
-                "signal": publication.artifact_id,
-                "factor": factor_materialization_artifact_id,
-                "cache": result.cache_key,
-                "start": result.effective_start,
-                "requested": result.requested_start,
-                "end": result.evaluation_end,
-                "count": result.signal_count,
-            },
-        )
-        bound = (
-            connection.execute(
-                text(
-                    """
-            SELECT signal_materialization_artifact_id,
-                   factor_materialization_artifact_id,requested_start,
-                   effective_start,evaluation_end,signal_count
-              FROM workspace.v023_graph_signal_materialization_binding
-             WHERE compiled_research_graph_id=:graph AND cache_key=:cache
-            """
-                ),
-                {"graph": compiled_research_graph_id, "cache": result.cache_key},
-            )
-            .mappings()
-            .one()
-        )
-        if dict(bound) != {
-            "signal_materialization_artifact_id": publication.artifact_id,
-            "factor_materialization_artifact_id": factor_materialization_artifact_id,
-            "effective_start": result.effective_start,
-            "evaluation_end": result.evaluation_end,
-            "signal_count": result.signal_count,
-            "requested_start": result.requested_start,
-        }:
-            raise ValueError("Graph Signal materialization binding identity collision")
-    return publication.artifact_id
+    axis: SignalAxis,
+) -> pd.DataFrame:
+    """Load one byte-verified Signal axis in its canonical long form."""
 
-
-def _signal_materialization_dependencies(
-    *,
-    factor_materialization_artifact_id: uuid.UUID,
-    signal_view_artifact_ids: tuple[uuid.UUID, ...],
-) -> tuple[DependencyInput, ...]:
-    """Return content lineage only; Graph ownership belongs to the binding row."""
-
-    return (
-        DependencyInput(
-            factor_materialization_artifact_id,
-            "factor_materialization",
-            0,
-        ),
-        *(
-            DependencyInput(artifact_id, "compiled_signal_view", ordinal)
-            for ordinal, artifact_id in enumerate(signal_view_artifact_ids)
-        ),
-    )
+    manifest = _verified_manifest(result.cache_directory, expected_id=result.materialization_id)
+    if manifest is None or str(manifest.get("dataset_id")) != str(result.dataset_id):
+        raise SignalMaterializationError("signal_result_cache_failed_verification")
+    payloads = cast(list[dict[str, object]], manifest["payloads"])
+    matches = [item for item in payloads if item["axis"] == axis]
+    columns = _ROW_COLUMNS if axis == "security_panel" else _CONTEXT_COLUMNS
+    if not matches:
+        return pd.DataFrame(columns=columns)
+    if len(matches) != 1:
+        raise SignalMaterializationError("signal_cache_axis_is_duplicated")
+    frame = pd.read_parquet(result.cache_directory / cast(str, matches[0]["relative_path"]))
+    if tuple(frame.columns) != columns or len(frame) != matches[0]["row_count"]:
+        raise SignalMaterializationError("signal_cache_payload_schema_differs")
+    return frame
 
 
 def load_verified_signal_panel(*, cache_root: Path, cache_key: str) -> pd.DataFrame:
-    """Load one byte-verified Signal materialization in its frozen column order."""
+    """Load a v0.24 Security Signal cache by its exact materialization id.
 
-    target = cache_root / cache_key[:2] / cache_key
-    manifest = _read_verified_manifest(target, cache_key)
+    The name remains a read helper while old callers are removed. It accepts
+    only the current manifest and exposes permanent ``security_sid`` identities.
+    """
+
+    target = cache_root.resolve() / cache_key[:2] / cache_key
+    manifest = _verified_manifest(target, expected_id=cache_key)
     if manifest is None:
-        raise ValueError("Signal View cache is absent or failed byte verification")
-    signal_ids = manifest.get("signal_view_ids")
-    partitions = manifest.get("partitions")
-    if (
-        not isinstance(signal_ids, list)
-        or not signal_ids
-        or len(signal_ids) != len(set(signal_ids))
-        or not all(isinstance(item, str) and item for item in signal_ids)
-        or not isinstance(partitions, list)
-        or not partitions
-    ):
-        raise ValueError("Signal View Manifest schema is malformed")
-    expected_columns = ("session_date", "asset_id", *signal_ids)
-    frames: list[pd.DataFrame] = []
-    for partition in partitions:
-        if not isinstance(partition, dict) or not isinstance(partition.get("relative_path"), str):
-            raise ValueError("Signal View partition identity is malformed")
-        frame = pd.read_parquet(target / partition["relative_path"])
-        if tuple(frame.columns) != expected_columns:
-            raise ValueError("Signal View payload columns differ from its Manifest")
-        if len(frame) != partition.get("row_count"):
-            raise ValueError("Signal View partition row count differs from its Manifest")
-        frames.append(frame)
-    panel = pd.concat(frames, ignore_index=True)
-    if len(panel) != manifest.get("row_count"):
-        raise ValueError("Signal View row count differs from its Manifest")
-    panel["session_date"] = pd.to_datetime(panel["session_date"])
-    panel["asset_id"] = panel["asset_id"].astype(str)
-    if panel.duplicated(["session_date", "asset_id"]).any():
-        raise ValueError("Signal View payload contains duplicate Asset/session rows")
-    for signal_id in signal_ids:
-        panel[signal_id] = pd.to_numeric(panel[signal_id], errors="coerce").astype("float64")
-    return panel.sort_values(["session_date", "asset_id"], kind="stable").reset_index(drop=True)
+        raise SignalMaterializationError("signal_cache_is_absent_or_invalid")
+    payloads = cast(list[dict[str, object]], manifest["payloads"])
+    matches = [item for item in payloads if item["axis"] == "security_panel"]
+    if len(matches) != 1:
+        raise SignalMaterializationError("signal_security_panel_is_absent")
+    return pd.read_parquet(target / cast(str, matches[0]["relative_path"]))
 
 
-def _read_verified_manifest(target: Path, cache_key: str) -> dict[str, object] | None:
+def _load_source(
+    materialization: FactorMaterializationResult,
+    key: Literal["factor_value_daily", "factor_context_value_daily"],
+    *,
+    required: bool = True,
+) -> pd.DataFrame | None:
+    try:
+        frame = load_factor_dataset(materialization, key)
+    except LookupError:
+        if required:
+            raise
+        return None
+    expected = {
+        "factor_definition_id",
+        "session_date",
+        "value",
+        "missing_reason",
+        "known_at",
+    }
+    if key == "factor_value_daily":
+        expected.add("security_sid")
+    if not expected.issubset(frame.columns):
+        raise SignalMaterializationError("signal_factor_source_schema_is_incomplete")
+    return frame
+
+
+def _evaluate_view(
+    source: pd.DataFrame,
+    *,
+    view: CompiledSignalView,
+    dataset_id: uuid.UUID,
+    source_factor_dataset_id: uuid.UUID,
+    axis: SignalAxis,
+) -> pd.DataFrame:
+    local = source.loc[source["factor_definition_id"] == view.source_definition_id].copy()
+    if local.empty:
+        raise SignalMaterializationError(
+            f"signal_factor_source_is_empty:{view.source_definition_id}"
+        )
+    local["session_date"] = pd.to_datetime(local["session_date"], errors="raise")
+    identity = "security_sid" if axis == "security_panel" else "series_key"
+    if axis == "global_context":
+        local[identity] = "global_context"
+    else:
+        local[identity] = local[identity].astype(str).str.lower()
+    local = local.sort_values([identity, "session_date"], kind="mergesort")
+    if local.duplicated([identity, "session_date"]).any():
+        raise SignalMaterializationError("signal_factor_source_contains_duplicate_rows")
+    index = pd.MultiIndex.from_frame(local[[identity, "session_date"]])
+    values = pd.Series(
+        pd.to_numeric(local["value"], errors="coerce").to_numpy(dtype="float64"),
+        index=index,
+    )
+    evaluated = ExpressionRuntime({view.source_definition_id: values}).evaluate(view.expression)
+    if not isinstance(evaluated, pd.Series) or not evaluated.index.equals(index):
+        raise SignalMaterializationError("signal_transform_changed_the_expected_row_grid")
+    evaluated = pd.to_numeric(evaluated, errors="coerce").astype("float64")
+    evaluated = evaluated.replace([np.inf, -np.inf], np.nan)
+    source_reason = local["missing_reason"].astype("object").reset_index(drop=True)
+    reason = source_reason.where(source_reason.notna(), "not_computable")
+    if any(step.get("transform") == "cross_event" for step in view.transform_document):
+        first = local.groupby(identity, sort=False).cumcount() == 0
+        reason = reason.where(~first, "insufficient_history")
+    finite = evaluated.notna() & np.isfinite(evaluated)
+    reason = reason.where(~finite.reset_index(drop=True), None)
+    rows = pd.DataFrame(
+        {
+            "dataset_id": str(dataset_id),
+            "signal_definition_id": view.signal_view_id,
+            identity: local[identity].to_numpy(),
+            "session_date": local["session_date"].to_numpy(),
+            "value": evaluated.to_numpy(dtype="float64"),
+            "missing_reason": reason.to_numpy(),
+            "known_at": pd.to_datetime(local["known_at"], utc=True).to_numpy(),
+            "source_factor_dataset_id": str(source_factor_dataset_id),
+            "transformation_fingerprint": view.signal_fingerprint,
+        }
+    )
+    if axis == "global_context":
+        rows = rows.drop(columns="series_key")
+    return rows.loc[:, list(_ROW_COLUMNS if axis == "security_panel" else _CONTEXT_COLUMNS)]
+
+
+def _combine_rows(rows: list[pd.DataFrame], *, axis: SignalAxis) -> pd.DataFrame:
+    columns = _ROW_COLUMNS if axis == "security_panel" else _CONTEXT_COLUMNS
+    if not rows:
+        return pd.DataFrame(columns=columns)
+    frame = pd.concat(rows, ignore_index=True)
+    primary_key = ["signal_definition_id", "session_date"]
+    if axis == "security_panel":
+        primary_key.insert(1, "security_sid")
+    if frame.duplicated(primary_key).any():
+        raise SignalMaterializationError("signal_materialization_primary_key_is_duplicated")
+    value = pd.to_numeric(frame["value"], errors="coerce")
+    finite = value.notna() & np.isfinite(value)
+    has_reason = frame["missing_reason"].notna()
+    if not bool((finite ^ has_reason).all()):
+        raise SignalMaterializationError("signal_value_xor_missing_reason_failed")
+    sort_columns = ["session_date", "signal_definition_id"]
+    if axis == "security_panel":
+        sort_columns.insert(1, "security_sid")
+    return frame.sort_values(sort_columns, kind="mergesort").reset_index(drop=True)
+
+
+def _verified_manifest(target: Path, *, expected_id: str) -> dict[str, object] | None:
     path = target / "manifest.json"
     if not path.exists():
         return None
     try:
-        manifest = cast(
-            dict[str, object],
-            json.loads(path.read_text(encoding="utf-8")),
-        )
-        if manifest.get("cache_key") != cache_key:
+        manifest = cast(dict[str, object], json.loads(path.read_text(encoding="utf-8")))
+        if (
+            manifest.get("schema") != _SIGNAL_SCHEMA
+            or manifest.get("materialization_id") != expected_id
+        ):
             return None
-        partitions = cast(list[dict[str, object]], manifest["partitions"])
-        for item in partitions:
-            relative_path = cast(str, item["relative_path"])
-            byte_count = cast(int, item["byte_count"])
-            expected_hash = cast(str, item["sha256"])
-            payload = target / relative_path
+        payloads = cast(list[dict[str, object]], manifest["payloads"])
+        if not payloads:
+            return None
+        for item in payloads:
+            relative = Path(cast(str, item["relative_path"]))
+            if relative.is_absolute() or ".." in relative.parts:
+                return None
+            payload = target / relative
             if (
                 not payload.exists()
-                or payload.stat().st_size != byte_count
-                or _file_sha256(payload) != expected_hash
+                or payload.stat().st_size != item["byte_count"]
+                or _file_sha256(payload) != item["sha256"]
             ):
                 return None
     except (KeyError, TypeError, ValueError, json.JSONDecodeError):
@@ -351,22 +437,28 @@ def _read_verified_manifest(target: Path, cache_key: str) -> dict[str, object] |
 
 
 def _result(
-    target: Path, manifest: dict[str, object], *, reused: bool
-) -> SignalViewMaterializationResult:
-    partitions = manifest["partitions"]
-    if not isinstance(partitions, list):
-        raise ValueError("Signal View Manifest partitions are malformed")
-    return SignalViewMaterializationResult(
-        cache_key=str(manifest["cache_key"]),
+    target: Path,
+    manifest: dict[str, object],
+    *,
+    factor_materialization: FactorMaterializationResult,
+    reused: bool,
+) -> SignalMaterializationResult:
+    return SignalMaterializationResult(
+        materialization_id=cast(str, manifest["materialization_id"]),
+        dataset_id=uuid.UUID(cast(str, manifest["dataset_id"])),
         cache_directory=target,
         manifest_path=target / "manifest.json",
-        row_count=cast(int, manifest["row_count"]),
-        signal_count=cast(int, manifest["signal_count"]),
-        partition_count=len(partitions),
-        requested_start=date.fromisoformat(cast(str, manifest["requested_start"])),
-        effective_start=date.fromisoformat(cast(str, manifest["effective_start"])),
-        evaluation_end=date.fromisoformat(cast(str, manifest["evaluation_end"])),
+        signal_definition_ids=tuple(cast(list[str], manifest["signal_definition_ids"])),
+        source_factor_dataset_ids=tuple(
+            uuid.UUID(str(value))
+            for value in cast(list[str], manifest["source_factor_dataset_ids"])
+        ),
+        materialization_start=date.fromisoformat(cast(str, manifest["materialization_start"])),
+        materialization_end=date.fromisoformat(cast(str, manifest["materialization_end"])),
+        security_row_count=cast(int, manifest["security_row_count"]),
+        context_row_count=cast(int, manifest["context_row_count"]),
         reused=reused,
+        factor_materialization=factor_materialization,
     )
 
 
@@ -376,3 +468,12 @@ def _file_sha256(path: Path) -> str:
         for chunk in iter(lambda: handle.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+__all__ = [
+    "SignalMaterializationError",
+    "SignalMaterializationResult",
+    "SignalMaterializationService",
+    "load_signal_rows",
+    "load_verified_signal_panel",
+]

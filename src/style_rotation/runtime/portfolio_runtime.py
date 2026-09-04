@@ -5,6 +5,10 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
+from style_rotation.core.runtime_errors import (
+    RuntimeContractError,
+    RuntimeDataError,
+)
 from style_rotation.experiment.accounting import (
     PortfolioAccountingError,
     calculate_gross_portfolio_path,
@@ -30,10 +34,6 @@ from style_rotation.experiment.performance import (
 )
 from style_rotation.metrics.types import MetricValue, SeriesPoint
 from style_rotation.runtime.defense_runtime import MergedPortfolioTarget
-from style_rotation.runtime.runtime_contract import (
-    V022RuntimeContractError,
-    V022RuntimeDataError,
-)
 from style_rotation.runtime.settlement_accounting import (
     RuntimeSettlementInstruction,
     calculate_settlement_aware_gross_portfolio_path,
@@ -64,7 +64,7 @@ class PortfolioCellSpec:
         if len(self.context_fingerprint) != 64 or any(
             character not in "0123456789abcdef" for character in self.context_fingerprint
         ):
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "portfolio_context_fingerprint_invalid",
                 "Portfolio Cell Context fingerprint must be lowercase SHA-256",
             )
@@ -74,21 +74,21 @@ class PortfolioCellSpec:
             or not self.initial_capital.is_finite()
             or self.initial_capital <= ZERO
         ):
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "portfolio_cell_numeric_policy_invalid",
                 "Portfolio Cell cost and initial capital must be finite and positive",
             )
         if not self.benchmark_asset_key.strip():
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "portfolio_benchmark_key_blank", "Benchmark Asset key must be nonblank"
             )
         if self.execution_delay_sessions < 1:
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "portfolio_execution_delay_invalid",
                 "Portfolio execution delay must be at least one common session",
             )
         if self.simulation_start is not None and self.simulation_start > self.simulation_end:
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "portfolio_simulation_range_invalid",
                 "Portfolio simulation start must not follow its end",
             )
@@ -111,12 +111,12 @@ class PortfolioCellEvaluation:
         if not gross_dates or not (
             gross_dates == net_dates == benchmark_gross_dates == benchmark_net_dates
         ):
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "portfolio_cell_path_alignment_invalid",
                 "Strategy and benchmark Gross/Net paths must align exactly",
             )
         if not self.absolute_metrics or not self.relative_metrics:
-            raise V022RuntimeContractError(
+            raise RuntimeContractError(
                 "portfolio_cell_metrics_empty",
                 "Portfolio Cell evaluation must publish absolute and relative metrics",
             )
@@ -136,7 +136,7 @@ def evaluate_portfolio_cell(
     _validate_target_path(targets, simulation_end=spec.simulation_end)
     _validate_common_sessions(common_sessions)
     if common_sessions[-1] != spec.simulation_end:
-        raise V022RuntimeDataError(
+        raise RuntimeDataError(
             "portfolio_simulation_end_unavailable",
             "Exact common-session input must end on the frozen simulation end",
             details={
@@ -148,13 +148,13 @@ def evaluate_portfolio_cell(
     assets = _asset_identities(bars)
     benchmark_key = assets.get(spec.benchmark_asset_id)
     if benchmark_key != spec.benchmark_asset_key:
-        raise V022RuntimeDataError(
+        raise RuntimeDataError(
             "portfolio_benchmark_missing",
             "Exact market input does not contain the frozen benchmark identity",
         )
     final_executable_index = len(common_sessions) - 1 - spec.execution_delay_sessions
     if final_executable_index < 0:
-        raise V022RuntimeDataError(
+        raise RuntimeDataError(
             "portfolio_execution_window_empty",
             "Common-session input has no executable decision window",
         )
@@ -165,7 +165,7 @@ def evaluate_portfolio_cell(
         if item.decision_date <= final_executable_decision
     )
     if not decisions:
-        raise V022RuntimeDataError(
+        raise RuntimeDataError(
             "portfolio_execution_window_empty",
             "Target path has no decision with an execution session inside the frozen range",
         )
@@ -174,12 +174,12 @@ def evaluate_portfolio_cell(
         try:
             start_index = common_sessions.index(spec.simulation_start)
         except ValueError as error:
-            raise V022RuntimeDataError(
+            raise RuntimeDataError(
                 "portfolio_simulation_start_unavailable",
                 "Frozen simulation start is not a common session",
             ) from error
         if start_index < spec.execution_delay_sessions:
-            raise V022RuntimeDataError(
+            raise RuntimeDataError(
                 "portfolio_simulation_start_unexecutable",
                 "Frozen simulation start has no prior decision session",
             )
@@ -258,7 +258,7 @@ def evaluate_portfolio_cell(
         NetCostAccountingError,
         PerformanceCalculationError,
     ) as error:
-        raise V022RuntimeDataError(
+        raise RuntimeDataError(
             "portfolio_cell_input_invalid",
             str(error),
             details={"context_fingerprint": spec.context_fingerprint},
@@ -277,17 +277,17 @@ def _validate_target_path(
     targets: tuple[MergedPortfolioTarget, ...], *, simulation_end: date
 ) -> None:
     if not targets:
-        raise V022RuntimeContractError(
+        raise RuntimeContractError(
             "portfolio_target_path_empty", "Portfolio Cell requires a Target path"
         )
     decision_dates = tuple(item.decision_date for item in targets)
     if decision_dates != tuple(sorted(set(decision_dates))):
-        raise V022RuntimeContractError(
+        raise RuntimeContractError(
             "portfolio_target_order_invalid",
             "Portfolio Targets must have unique sorted Decision dates",
         )
     if any(item.decision_date > simulation_end for item in targets):
-        raise V022RuntimeContractError(
+        raise RuntimeContractError(
             "portfolio_simulation_interval_invalid",
             "Portfolio simulation must end on or after every included Decision date",
         )
@@ -295,7 +295,7 @@ def _validate_target_path(
 
 def _validate_common_sessions(common_sessions: tuple[date, ...]) -> None:
     if not common_sessions or common_sessions != tuple(sorted(set(common_sessions))):
-        raise V022RuntimeContractError(
+        raise RuntimeContractError(
             "portfolio_common_sessions_invalid",
             "Portfolio common sessions must be nonempty, unique, and sorted",
         )
@@ -308,13 +308,13 @@ def _validate_reserve_inputs(
     for item in intervals:
         key = (item.interval_start, item.interval_end)
         if key in seen:
-            raise V022RuntimeDataError(
+            raise RuntimeDataError(
                 "portfolio_reserve_interval_duplicate",
                 "Only one reserve input is allowed per exact NAV interval",
             )
         seen.add(key)
         if not item.accrual_factor.is_finite() or item.accrual_factor <= ZERO:
-            raise V022RuntimeDataError(
+            raise RuntimeDataError(
                 "portfolio_reserve_factor_invalid",
                 "Reserve accrual factors must be finite and positive",
             )
@@ -322,7 +322,7 @@ def _validate_reserve_inputs(
 
 def _asset_identities(bars: tuple[AccountingMarketBar, ...]) -> dict[uuid.UUID, str]:
     if not bars:
-        raise V022RuntimeDataError(
+        raise RuntimeDataError(
             "portfolio_market_bars_empty", "Portfolio Cell requires exact adjusted market bars"
         )
     assets: dict[uuid.UUID, str] = {}
@@ -330,7 +330,7 @@ def _asset_identities(bars: tuple[AccountingMarketBar, ...]) -> dict[uuid.UUID, 
     seen: set[tuple[uuid.UUID, date]] = set()
     for item in bars:
         if not item.asset_key.strip():
-            raise V022RuntimeDataError(
+            raise RuntimeDataError(
                 "portfolio_market_asset_key_blank", "Market Asset key must be nonblank"
             )
         if (
@@ -339,7 +339,7 @@ def _asset_identities(bars: tuple[AccountingMarketBar, ...]) -> dict[uuid.UUID, 
             or item.adjusted_open <= ZERO
             or item.adjusted_close <= ZERO
         ):
-            raise V022RuntimeDataError(
+            raise RuntimeDataError(
                 "portfolio_market_price_invalid",
                 "Adjusted market prices must be finite and positive",
                 details={
@@ -349,7 +349,7 @@ def _asset_identities(bars: tuple[AccountingMarketBar, ...]) -> dict[uuid.UUID, 
             )
         asset_session = (item.asset_id, item.session_date)
         if asset_session in seen:
-            raise V022RuntimeDataError(
+            raise RuntimeDataError(
                 "portfolio_market_bar_duplicate",
                 "Only one adjusted market bar is allowed per Asset-session",
             )
@@ -357,7 +357,7 @@ def _asset_identities(bars: tuple[AccountingMarketBar, ...]) -> dict[uuid.UUID, 
         prior_key = assets.setdefault(item.asset_id, item.asset_key)
         prior_id = keys.setdefault(item.asset_key, item.asset_id)
         if prior_key != item.asset_key or prior_id != item.asset_id:
-            raise V022RuntimeDataError(
+            raise RuntimeDataError(
                 "portfolio_market_asset_identity_conflict",
                 "Market bars contain conflicting Asset id/key mappings",
             )
@@ -377,7 +377,7 @@ def _target_decision(
         if item.asset_id in assets and assets[item.asset_id] != item.asset_key
     )
     if missing or mismatched:
-        raise V022RuntimeDataError(
+        raise RuntimeDataError(
             "portfolio_target_asset_missing",
             "Target Asset identity is absent or inconsistent in exact market input",
             details={"missing_asset_keys": missing, "mismatched_asset_keys": mismatched},
@@ -466,7 +466,7 @@ def _risk_free_returns(
     for item in intervals:
         key = (item.interval_start, item.interval_end)
         if key in by_interval:
-            raise V022RuntimeDataError(
+            raise RuntimeDataError(
                 "portfolio_reserve_interval_duplicate",
                 "Only one reserve input is allowed per exact NAV interval",
             )
@@ -476,7 +476,7 @@ def _risk_free_returns(
     for previous, current in zip(dates, dates[1:], strict=False):
         interval = by_interval.get((previous, current))
         if interval is None:
-            raise V022RuntimeDataError(
+            raise RuntimeDataError(
                 "portfolio_reserve_interval_missing",
                 "Risk-free performance input requires every exact NAV interval",
                 details={

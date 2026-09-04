@@ -1,1 +1,1 @@
-"""Frozen v0.22 contracts and migration implementation."""
+"""MigratoryBird v0.24 runtime boundaries."""

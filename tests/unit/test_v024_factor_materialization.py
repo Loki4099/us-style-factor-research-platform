@@ -1,0 +1,516 @@
+from __future__ import annotations
+
+import json
+import uuid
+from dataclasses import replace
+from datetime import UTC, date, datetime
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from style_rotation.core.canonical import sha256_hexdigest
+from style_rotation.data.asset_pool import (
+    AssetPoolDatasetBinding,
+    AssetPoolEligibility,
+    ResolvedAssetPool,
+)
+from style_rotation.experiment.run_context import (
+    ResolvedRunInputs,
+    ResolvedRunWindow,
+    RunContextRequest,
+    RunContextService,
+)
+from style_rotation.factor.library_catalog import load_factor_registry
+from style_rotation.factor.materialization import (
+    FactorMaterializationRequest,
+    FactorMaterializationService,
+    load_factor_dataset,
+)
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+class _Boundary:
+    def __init__(self, pool: ResolvedAssetPool) -> None:
+        self.pool = pool
+
+    def resolve(self, **_kwargs: object) -> ResolvedAssetPool:
+        return self.pool
+
+    def load_dataset(self, *_args: object, **_kwargs: object) -> pd.DataFrame:
+        raise AssertionError("unit fixture constructs the already-resolved input bundle")
+
+
+class _Publisher:
+    def __init__(self) -> None:
+        self.manifests: list[object] = []
+
+    def publish_dataset_revision(
+        self,
+        manifest: object,
+        *,
+        knowledge_cutoff_at: object,
+        inputs: object,
+    ) -> uuid.UUID:
+        assert knowledge_cutoff_at == datetime(2026, 9, 3, tzinfo=UTC)
+        assert len(inputs) >= 3  # type: ignore[arg-type]
+        self.manifests.append(manifest)
+        fingerprint = str(manifest.revision_fingerprint)
+        return uuid.uuid5(uuid.NAMESPACE_URL, f"factor-revision:{fingerprint}")
+
+
+def test_factor_materialization_is_long_form_bound_and_exactly_reused(tmp_path: Path) -> None:
+    inputs = _inputs()
+    publisher = _Publisher()
+    service = FactorMaterializationService(publisher, factor_root=tmp_path / "factors")
+    request = FactorMaterializationRequest(
+        definition_ids=("core.total_return.w5",),
+    )
+
+    first = service.materialize(inputs, request)
+    second = service.materialize(inputs, request)
+
+    assert first.materialization_id == second.materialization_id
+    assert first.reused is False
+    assert second.reused is True
+    assert second.evaluation_stats is None
+    assert first.dataset_revision_ids == second.dataset_revision_ids
+    assert first.context.factor_dataset_ids == first.dataset_revision_ids
+    assert inputs.context.factor_dataset_ids == ()
+    payload = load_factor_dataset(first, "factor_value_daily")
+    assert list(payload.columns) == [
+        "factor_definition_id",
+        "security_sid",
+        "session_date",
+        "value",
+        "missing_reason",
+        "known_at",
+    ]
+    assert not payload.duplicated(["factor_definition_id", "security_sid", "session_date"]).any()
+    assert (payload["value"].notna() ^ payload["missing_reason"].notna()).all()
+    manifest = json.loads(first.dataset("factor_value_daily").manifest_path.read_text())
+    serialized = json.dumps(manifest, sort_keys=True)
+    assert "frequency" not in serialized
+    assert "asset_type" not in FactorMaterializationRequest.__dataclass_fields__
+    assert manifest["asset_pool_revision_id"] == str(inputs.context.asset_pool_revision_id)
+    assert manifest["quality_gate_id"] == str(inputs.context.quality_gate_id)
+    assert manifest["data_binding_set_id"] == str(inputs.context.data_binding_set_id)
+    assert all("security_bucket=" in item["partition_key"] for item in manifest["partitions"])
+
+
+def test_internal_market_gap_resets_history_and_emits_declared_missing_reason(
+    tmp_path: Path,
+) -> None:
+    inputs = _inputs(gap=True)
+    result = FactorMaterializationService(
+        _Publisher(), factor_root=tmp_path / "factors"
+    ).materialize(
+        inputs,
+        FactorMaterializationRequest(
+            definition_ids=("core.total_return.w5",),
+            materialization_start=date(2007, 1, 2),
+            materialization_end=date(2007, 1, 10),
+        ),
+    )
+    payload = load_factor_dataset(result, "factor_value_daily")
+    missing = payload.loc[payload["missing_reason"].notna()]
+    assert "missing_input" in set(missing["missing_reason"])
+    assert "insufficient_history" in set(missing["missing_reason"])
+
+
+def test_security_panel_uses_eligibility_intervals_not_observed_price_bounds(
+    tmp_path: Path,
+) -> None:
+    pool = _pool()
+    delayed = replace(
+        pool.eligibility[0],
+        effective_from=date(2007, 1, 3),
+        effective_to=date(2007, 1, 8),
+    )
+    pool = replace(pool, eligibility=(delayed, pool.eligibility[1]))
+    inputs = _inputs(pool=pool)
+
+    result = FactorMaterializationService(
+        _Publisher(), factor_root=tmp_path / "factors"
+    ).materialize(
+        inputs,
+        FactorMaterializationRequest(
+            definition_ids=("core.total_return.w5",),
+            materialization_start=date(2007, 1, 2),
+            materialization_end=date(2007, 1, 10),
+        ),
+    )
+    payload = load_factor_dataset(result, "factor_value_daily")
+    selected = payload.loc[payload["security_sid"] == str(delayed.security_sid)]
+    assert selected["session_date"].min().date() == date(2007, 1, 3)
+    assert selected["session_date"].max().date() == date(2007, 1, 5)
+
+
+def test_unbound_context_source_fails_closed_instead_of_using_old_readers(
+    tmp_path: Path,
+) -> None:
+    with pytest.raises(ValueError, match="factor_input_role_not_bound:implied_volatility"):
+        FactorMaterializationService(_Publisher(), factor_root=tmp_path / "factors").materialize(
+            _inputs(),
+            FactorMaterializationRequest(
+                definition_ids=("context.VIX_LOG_LEVEL",),
+            ),
+        )
+
+
+def test_definition_applicability_partitions_a_mixed_asset_pool_without_request_identity(
+    tmp_path: Path,
+) -> None:
+    pool = _pool()
+    etf = replace(pool.eligibility[1], instrument_type="ETF")
+    inputs = _inputs(pool=replace(pool, eligibility=(pool.eligibility[0], etf)))
+    result = FactorMaterializationService(
+        _Publisher(), factor_root=tmp_path / "factors"
+    ).materialize(
+        inputs,
+        FactorMaterializationRequest(
+            definition_ids=("core.total_return.w5", "xs.XS020_VOLUME_SHOCK_50D"),
+        ),
+    )
+
+    payload = load_factor_dataset(result, "factor_value_daily")
+    subjects = payload.groupby("factor_definition_id")["security_sid"].nunique()
+    assert subjects["core.total_return.w5"] == 2
+    assert subjects["xs.XS020_VOLUME_SHOCK_50D"] == 1
+
+
+def test_context_factor_is_stored_once_per_definition_and_session(tmp_path: Path) -> None:
+    result = FactorMaterializationService(
+        _Publisher(), factor_root=tmp_path / "factors"
+    ).materialize(
+        _inputs(),
+        FactorMaterializationRequest(
+            definition_ids=("context.SPY_RET_21",),
+        ),
+    )
+
+    payload = load_factor_dataset(result, "factor_context_value_daily")
+    assert "security_sid" not in payload.columns
+    assert not payload.duplicated(["factor_definition_id", "session_date"]).any()
+    assert result.dataset("factor_context_value_daily").row_count == len(payload)
+
+
+def test_every_frozen_factor_definition_executes_in_one_shared_daily_runtime(
+    tmp_path: Path,
+) -> None:
+    registry = load_factor_registry()
+    definitions = tuple(item.definition_id for item in registry.definitions)
+    service = FactorMaterializationService(_Publisher(), factor_root=tmp_path / "factors")
+    inputs = _full_inputs()
+    request = FactorMaterializationRequest(definition_ids=definitions)
+    result = service.materialize(
+        inputs,
+        request,
+    )
+    reused = service.materialize(inputs, request)
+
+    security = load_factor_dataset(result, "factor_value_daily")
+    context = load_factor_dataset(result, "factor_context_value_daily")
+    assert set(security["factor_definition_id"]) == {
+        item.definition_id for item in registry.definitions if item.entity_axis == "security_panel"
+    }
+    assert set(context["factor_definition_id"]) == {
+        item.definition_id for item in registry.definitions if item.entity_axis != "security_panel"
+    }
+    assert (security["value"].notna() ^ security["missing_reason"].notna()).all()
+    assert (context["value"].notna() ^ context["missing_reason"].notna()).all()
+    empty_security = set(
+        security.groupby("factor_definition_id")["value"].count().loc[lambda item: item == 0].index
+    )
+    empty_context = set(
+        context.groupby("factor_definition_id")["value"].count().loc[lambda item: item == 0].index
+    )
+    assert empty_security == set()
+    assert empty_context == {"context.MKT_AVG_CORR63", "context.MKT_XS_DISP21"}
+    assert result.evaluation_stats is not None
+    assert result.evaluation_stats.cache_hits > 0
+    assert reused.reused is True
+    assert reused.evaluation_stats is None
+    assert reused.dataset_revision_ids == result.dataset_revision_ids
+
+
+def _inputs(*, gap: bool = False, pool: ResolvedAssetPool | None = None) -> ResolvedRunInputs:
+    pool = pool or _pool()
+    context = RunContextService(
+        _Boundary(pool), project_root=ROOT, data_root=ROOT / "data"
+    ).resolve(
+        RunContextRequest(
+            profile="research_backtest",
+            activation_channel="research_fixture",
+            window=_window(),
+            factor_dataset_ids=(),
+        )
+    )
+    sessions = pd.bdate_range("2006-12-20", "2007-01-10")
+    rows: list[dict[str, Any]] = []
+    for security_offset, security_sid in enumerate(context.eligible_security_sids):
+        for index, session in enumerate(sessions):
+            if gap and security_offset == 0 and session == pd.Timestamp("2007-01-04"):
+                continue
+            rows.append(
+                {
+                    "security_sid": str(security_sid),
+                    "session_date": session,
+                    "close_adj": 100.0 + security_offset * 10 + index,
+                    "adjustment_factor": 1.0,
+                    "volume_provider_split_normalized": (
+                        1_000_000.0 + security_offset * 1_000.0 + index * index
+                    ),
+                    "source_as_of_at": datetime(2026, 9, 3, tzinfo=UTC),
+                }
+            )
+    valuation = pd.DataFrame(rows)
+    calendar = pd.DataFrame(
+        {
+            "calendar_key": "XNYS",
+            "session_date": sessions,
+            "close_at_utc": pd.to_datetime(sessions).tz_localize("UTC")
+            + pd.Timedelta(hours=21),
+        }
+    )
+    benchmark = valuation.loc[
+        valuation["security_sid"] == str(context.eligible_security_sids[0])
+    ].copy()
+    return ResolvedRunInputs(
+        context=context,
+        frames={
+            "benchmark_market": benchmark,
+            "calendar": calendar,
+            "valuation_market": valuation,
+        },
+    )
+
+
+def _full_inputs() -> ResolvedRunInputs:
+    sessions = pd.bdate_range("2018-01-02", periods=1_400)
+    pool = _pool()
+    roles = (
+        "benchmark_market",
+        "calendar",
+        "equal_weight_benchmark",
+        "implied_volatility",
+        "treasury_10y",
+        "treasury_2y",
+        "treasury_3mo",
+        "valuation_market",
+    )
+    pool = replace(
+        pool,
+        coverage_start=sessions[0].date(),
+        coverage_end=sessions[-1].date(),
+        bindings=tuple(
+            AssetPoolDatasetBinding(
+                dataset_role=role,
+                data_category=(
+                    "trading_calendar_session"
+                    if role == "calendar"
+                    else "daily_reference_rate"
+                    if role.startswith("treasury_")
+                    else "daily_reference_market_series"
+                    if role in {"equal_weight_benchmark", "implied_volatility"}
+                    else "daily_ohlcv_market_bar"
+                ),
+                dataset_key=(
+                    "calendar_session"
+                    if role == "calendar"
+                    else "reference_rate_daily"
+                    if role.startswith("treasury_")
+                    else "reference_market_daily"
+                    if role in {"equal_weight_benchmark", "implied_volatility"}
+                    else "market_daily_bar"
+                ),
+                dataset_revision_id=uuid.uuid5(uuid.NAMESPACE_URL, f"dataset:full:{role}"),
+                revision_fingerprint=sha256_hexdigest({"full_role": role}),
+                quality_assessment_id=uuid.uuid5(uuid.NAMESPACE_URL, f"quality:full:{role}"),
+                coverage_start=sessions[0].date(),
+                coverage_end=sessions[-1].date(),
+            )
+            for role in roles
+        ),
+        eligibility=tuple(
+            replace(
+                item,
+                effective_from=sessions[0].date(),
+                effective_to=None,
+            )
+            for item in pool.eligibility
+        ),
+    )
+    window = ResolvedRunWindow(
+        requested_start=sessions[1_265].date(),
+        requested_end=sessions[-1].date(),
+        input_history_start=sessions[0].date(),
+        first_factor_ready_session=sessions[1_265].date(),
+        first_model_prediction_session=sessions[1_265].date(),
+        first_decision_session=sessions[1_266].date(),
+        first_execution_session=sessions[1_267].date(),
+        last_valid_decision_session=sessions[-2].date(),
+        last_valid_execution_session=sessions[-1].date(),
+        result_end_session=sessions[-1].date(),
+    )
+    context = RunContextService(
+        _Boundary(pool), project_root=ROOT, data_root=ROOT / "data"
+    ).resolve(
+        RunContextRequest(
+            profile="research_backtest",
+            activation_channel="research_fixture",
+            window=window,
+            factor_dataset_ids=(),
+        )
+    )
+    ordinal = np.arange(len(sessions), dtype="float64")
+    source_as_of = datetime(2026, 9, 3, tzinfo=UTC)
+    valuation_rows: list[pd.DataFrame] = []
+    for offset, security_sid in enumerate(context.eligible_security_sids):
+        close = 80.0 + offset * 20.0 + ordinal * 0.03 + np.sin(ordinal / (13.0 + offset))
+        valuation_rows.append(
+            pd.DataFrame(
+                {
+                    "security_sid": str(security_sid),
+                    "session_date": sessions,
+                    "open_adj": close * 0.999,
+                    "high_adj": close * 1.01,
+                    "low_adj": close * 0.99,
+                    "close_adj": close,
+                    "adjustment_factor": 1.0,
+                    "close_provider_split_normalized": close,
+                    "volume_provider_split_normalized": (
+                        1_000_000.0
+                        + offset * 10_000.0
+                        + ordinal * 5.0
+                        + 100_000.0 * np.sin(ordinal / (7.3 + offset))
+                    ),
+                    "source_as_of_at": source_as_of,
+                }
+            )
+        )
+    spy_close = 100.0 + ordinal * 0.04 + np.sin(ordinal / 21.0)
+    frames: dict[str, pd.DataFrame] = {
+        "calendar": pd.DataFrame(
+            {
+                "calendar_key": "XNYS",
+                "session_date": sessions,
+                "close_at_utc": pd.to_datetime(sessions).tz_localize("UTC")
+                + pd.Timedelta(hours=21),
+            }
+        ),
+        "valuation_market": pd.concat(valuation_rows, ignore_index=True),
+        "benchmark_market": pd.DataFrame(
+            {
+                "security_sid": str(uuid.uuid5(uuid.NAMESPACE_URL, "reference:SPY")),
+                "session_date": sessions,
+                "close_adj": spy_close,
+                "close_provider_split_normalized": spy_close,
+                "volume_provider_split_normalized": 5_000_000.0 + ordinal * 15.0,
+                "source_as_of_at": source_as_of,
+            }
+        ),
+        "equal_weight_benchmark": pd.DataFrame(
+            {
+                "security_sid": str(uuid.uuid5(uuid.NAMESPACE_URL, "reference:RSP")),
+                "session_date": sessions,
+                "close_adj": 90.0 + ordinal * 0.035 + np.sin(ordinal / 18.0),
+                "source_as_of_at": source_as_of,
+            }
+        ),
+        "implied_volatility": pd.DataFrame(
+            {
+                "series_key": "VIX",
+                "session_date": sessions,
+                "close_reference": 18.0 + 2.0 * np.sin(ordinal / 30.0),
+                "source_as_of_at": source_as_of,
+            }
+        ),
+    }
+    for offset, role in enumerate(("treasury_10y", "treasury_2y", "treasury_3mo")):
+        frames[role] = pd.DataFrame(
+            {
+                "series_key": role,
+                "observation_date": sessions,
+                "available_date": sessions,
+                "known_at": source_as_of,
+                "annual_rate_percent": 2.0 + offset * 0.25 + 0.1 * np.sin(ordinal / 45.0),
+            }
+        )
+    return ResolvedRunInputs(context=context, frames=frames)
+
+
+def _window() -> ResolvedRunWindow:
+    return ResolvedRunWindow(
+        requested_start=date(2007, 1, 2),
+        requested_end=date(2007, 1, 10),
+        input_history_start=date(2006, 12, 20),
+        first_factor_ready_session=date(2007, 1, 2),
+        first_model_prediction_session=date(2007, 1, 2),
+        first_decision_session=date(2007, 1, 3),
+        first_execution_session=date(2007, 1, 4),
+        last_valid_decision_session=date(2007, 1, 9),
+        last_valid_execution_session=date(2007, 1, 10),
+        result_end_session=date(2007, 1, 10),
+    )
+
+
+def _pool() -> ResolvedAssetPool:
+    security_sids = tuple(
+        uuid.uuid5(uuid.NAMESPACE_URL, f"security:factor:{index}") for index in range(2)
+    )
+    bindings = tuple(
+        AssetPoolDatasetBinding(
+            dataset_role=role,
+            data_category=(
+                "trading_calendar_session" if role == "calendar" else "daily_ohlcv_market_bar"
+            ),
+            dataset_key="calendar_session" if role == "calendar" else "market_daily_bar",
+            dataset_revision_id=uuid.uuid5(uuid.NAMESPACE_URL, f"dataset:{role}"),
+            revision_fingerprint=sha256_hexdigest({"role": role}),
+            quality_assessment_id=uuid.uuid5(uuid.NAMESPACE_URL, f"quality:{role}"),
+            coverage_start=date(2005, 1, 3),
+            coverage_end=date(2026, 9, 3),
+        )
+        for role in ("benchmark_market", "calendar", "valuation_market")
+    )
+    eligibility = tuple(
+        AssetPoolEligibility(
+            security_sid=security_sid,
+            listing_sid=uuid.uuid5(uuid.NAMESPACE_URL, f"listing:{security_sid}"),
+            security_key=f"fixture-{index}",
+            name=f"Fixture {index}",
+            asset_class="equity",
+            instrument_type="common_stock",
+            venue_mic="XNYS",
+            currency="USD",
+            calendar_key="XNYS",
+            effective_from=date(2005, 1, 3),
+            effective_to=None,
+            observed_at=None,
+            eligible=True,
+            reason_codes=(),
+        )
+        for index, security_sid in enumerate(security_sids)
+    )
+    return ResolvedAssetPool(
+        asset_pool_revision_id=uuid.uuid5(uuid.NAMESPACE_URL, "asset-pool:factor"),
+        profile="research_backtest",
+        activation_channel="research_fixture",
+        head_generation=1,
+        universe_definition_id=uuid.uuid5(uuid.NAMESPACE_URL, "universe:factor"),
+        universe_key="factor_fixture",
+        membership_mode="reconstructed",
+        membership_revision_id=uuid.uuid5(uuid.NAMESPACE_URL, "membership:factor"),
+        data_binding_set_id=uuid.uuid5(uuid.NAMESPACE_URL, "bindings:factor"),
+        quality_gate_id=uuid.uuid5(uuid.NAMESPACE_URL, "gate:factor"),
+        knowledge_cutoff_at=datetime(2026, 9, 3, tzinfo=UTC),
+        coverage_start=date(2005, 1, 3),
+        coverage_end=date(2026, 9, 3),
+        release_fingerprint=sha256_hexdigest({"asset_pool": "factor"}),
+        bindings=bindings,
+        eligibility=eligibility,
+    )

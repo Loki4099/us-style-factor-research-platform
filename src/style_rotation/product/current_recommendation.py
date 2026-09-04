@@ -11,9 +11,6 @@ from typing import Any, Literal, cast
 from sqlalchemy import Engine, bindparam, text
 from sqlalchemy.engine import Connection, RowMapping
 
-from style_rotation.config.result_product_optimization import (
-    load_product_recommendation_policy,
-)
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.lineage.service import ArtifactService, DependencyInput
 
@@ -58,7 +55,7 @@ class RecommendationWorkClaim:
 
 
 class CurrentProductRecommendationPublicationService:
-    """Publish and atomically activate recommendations from exact v0.23 runtime stages."""
+    """Quarantined legacy implementation pending the v0.24 Product redesign."""
 
     def __init__(self, engine: Engine) -> None:
         self._engine = engine
@@ -70,11 +67,17 @@ class CurrentProductRecommendationPublicationService:
         source_kind: RecommendationSourceKind,
         source_product_decision_id: uuid.UUID | None = None,
     ) -> CurrentRecommendationPublication:
+        policy: Any = None
+        raise RuntimeError(
+            "v0.24_product_runtime_unavailable: Product recommendations are disabled "
+            "until the v0.24 Product runtime replaces this legacy path"
+        )
+        # The unreachable implementation below remains tagged v0.23 until its
+        # replacement is complete; it must never be relabeled as v0.24.
         if (source_kind == "completed_oos_decision") != (
             source_product_decision_id is not None
         ):
             raise ValueError("Recommendation source Decision identity is inconsistent")
-        policy = load_product_recommendation_policy()
         with self._engine.connect() as connection:
             source = _load_source(
                 connection,

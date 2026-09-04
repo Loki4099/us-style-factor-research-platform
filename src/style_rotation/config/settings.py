@@ -18,16 +18,20 @@ class Settings(BaseSettings):
 
     environment: str = "local"
     database_url: str = Field(
-        default="postgresql+psycopg://style_rotation:style_rotation@localhost:5432/style_rotation"
+        default=(
+            "postgresql+psycopg://style_rotation:style_rotation@"
+            "localhost:5432/style_rotation_v024"
+        )
     )
     log_level: str = "INFO"
     catalog_publisher_actor: str = "local_researcher"
     api_actor_key: str = "local"
     api_operator_enabled: bool = True
     maintenance_read_only: bool = False
-    cell_result_directory: str = "artifacts/cell_result_payloads"
-    signal_export_directory: str = "artifacts/signal_research_exports"
-    v022_payload_directory: str = "artifacts/v022_payloads"
+    data_root: str = "data"
+    factor_cache_directory: str = "data/v024/factor-cache"
+    signal_cache_directory: str = "data/v024/signal-cache"
+    experiment_maximum_concurrent_tasks: int = Field(default=1, ge=1, le=8)
     api_host: str = "127.0.0.1"
     api_port: int = 8000
     yahoo_timeout_seconds: float = 30.0

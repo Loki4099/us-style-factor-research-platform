@@ -37,6 +37,9 @@ class XgBoostRegressionAdapter:
     adapter_key = "xgboost_cross_sectional_regression"
     adapter_version = "xgboost_regressor_cpu_hist_v1"
 
+    def __init__(self) -> None:
+        self._latest_native: tuple[str, xgb.Booster] | None = None
+
     def fit(
         self,
         rows: Sequence[TrainingMatrixRow],
@@ -131,13 +134,15 @@ class XgBoostRegressionAdapter:
             },
             "model_json": model_json,
         }
-        return FittedRegressionModel(
+        fitted = FittedRegressionModel(
             adapter_key=self.adapter_key,
             adapter_version=self.adapter_version,
             feature_schema_fingerprint=feature_schema.fingerprint,
             model_document=document,
             model_fingerprint=sha256_hexdigest(document),
         )
+        self._latest_native = (fitted.model_fingerprint, booster)
+        return fitted
 
     def predict(
         self,
@@ -164,6 +169,19 @@ class XgBoostRegressionAdapter:
     ) -> tuple[Decimal, ...]:
         """Predict one already validated dense batch with one parsed Booster."""
 
+        raw_predictions = self.predict_array(model, features)
+        return tuple(
+            Decimal.from_float(float(value)).quantize(VALUE_QUANTUM, rounding=ROUND_HALF_EVEN)
+            for value in raw_predictions
+        )
+
+    def predict_array(
+        self,
+        model: FittedRegressionModel,
+        features: np.ndarray,
+    ) -> np.ndarray:
+        """Return the native float batch without per-row Decimal conversion."""
+
         if model.adapter_key != self.adapter_key or model.adapter_version != self.adapter_version:
             raise TrainableAggregationError("Fitted XGBoost identity mismatch")
         ordered_keys = model.model_document.get("ordered_feature_keys")
@@ -176,16 +194,17 @@ class XgBoostRegressionAdapter:
             or not np.isfinite(features).all()
         ):
             raise TrainableAggregationError("XGBoost dense prediction inputs are malformed")
-        booster = xgb.Booster(params={"device": "cpu", "nthread": 1})
-        booster.load_model(bytearray(model_json, "utf-8"))
-        raw_predictions = booster.predict(xgb.DMatrix(features, nthread=1))
-        result = tuple(
-            Decimal.from_float(float(value)).quantize(VALUE_QUANTUM, rounding=ROUND_HALF_EVEN)
-            for value in raw_predictions
+        if self._latest_native is not None and self._latest_native[0] == model.model_fingerprint:
+            booster = self._latest_native[1]
+        else:
+            booster = xgb.Booster(params={"device": "cpu", "nthread": 1})
+            booster.load_model(bytearray(model_json, "utf-8"))
+        raw_predictions = np.asarray(
+            booster.predict(xgb.DMatrix(features, nthread=1)), dtype=np.float64
         )
-        if len(result) != len(features) or not all(item.is_finite() for item in result):
+        if len(raw_predictions) != len(features) or not np.isfinite(raw_predictions).all():
             raise TrainableAggregationError("XGBoost prediction output is malformed")
-        return result
+        return raw_predictions
 
 
 def _parameters(hyperparameters: Mapping[str, object]) -> _XgBoostParameters:

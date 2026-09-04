@@ -10,19 +10,21 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+from style_rotation.catalog.asset_repository import ResearchAssetCollection
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.data.calendar import XNYSCalendarGenerator
 from style_rotation.data.etf.canonical import CLEANING_VERSION, verify_canonical_artifact
-from style_rotation.data.etf.manifest import Exact20EtfManifest
 
 CANONICAL_FINGERPRINT = "94b9395ebe4d683df2830d4c88341b7954196ca585e06ca7922515bd7aa74d90"
 QUALITY_KEY = "us_etf_exact20_quality"
 QUALITY_VERSION = 1
-RULESET_VERSION = "v0.23.etf_exact20_quality_rules.v1"
-CALENDAR_CONTRACT = "v0.23.etf_exact20_xnys_calendar.v1"
+RULESET_VERSION = "v0.24.etf_exact20_quality_rules.v1"
+CALENDAR_CONTRACT = "v0.24.etf_exact20_xnys_calendar.v1"
 PROVIDER_ADJ_REVIEW_BPS = Decimal("1")
 PROVIDER_ADJ_HARD_BPS = Decimal("25")
 EXTREME_RETURN = Decimal("0.50")
+WARMUP_START = date(2004, 12, 31)
+EVALUATION_END = date(2026, 6, 30)
 
 
 class Exact20QualityBuilder:
@@ -30,26 +32,33 @@ class Exact20QualityBuilder:
         self,
         *,
         canonical_artifact: Path,
-        manifest: Exact20EtfManifest,
+        asset_collection: ResearchAssetCollection,
         formal_calendar_csv: Path,
         output: Path,
         clock: Any | None = None,
     ) -> None:
         self.canonical_artifact = canonical_artifact.resolve()
-        self.manifest = manifest
+        self.asset_collection = asset_collection
+        self._listing_starts = tuple(
+            item.listing_valid_from
+            for item in asset_collection.members
+            if item.listing_valid_from is not None
+        )
+        if len(self._listing_starts) != len(asset_collection.members):
+            raise ValueError("exact20 Listings require known start dates")
         self.formal_calendar_csv = formal_calendar_csv.resolve()
         self.output = output.resolve()
         self.clock = clock or (lambda: datetime.now(UTC))
 
     def build(self) -> dict[str, Any]:
         canonical = json.loads(
-            (self.canonical_artifact / "canonical-manifest.v1.json").read_text(encoding="utf-8")
+            (self.canonical_artifact / "canonical-dataset.v1.json").read_text(encoding="utf-8")
         )
         if canonical.get("dataset_fingerprint") != CANONICAL_FINGERPRINT:
             raise ValueError("WP3 input Canonical fingerprint is not the frozen WP2 Gate")
         verification = verify_canonical_artifact(
             self.canonical_artifact,
-            manifest=self.manifest,
+            asset_collection=self.asset_collection,
             raw_batch_fingerprint=canonical["raw_batch_fingerprint"],
         )
         if verification["dataset_fingerprint"] != CANONICAL_FINGERPRINT:
@@ -72,8 +81,12 @@ class Exact20QualityBuilder:
         allowed_subtypes = {"broad_market", "style", "sector", "treasury"}
         special_tokens = ("LEVERAGED", "INVERSE", "-1X", "-2X", "-3X", " ETN")
 
-        for member, partition in zip(self.manifest.members, canonical["partitions"], strict=True):
-            symbol = member.symbol
+        for member, partition in zip(
+            self.asset_collection.members,
+            canonical["partitions"],
+            strict=True,
+        ):
+            symbol = member.provider_symbol
             rows = _read_partition(self.canonical_artifact / partition["path"])
             symbol_findings: list[dict[str, Any]] = []
             seen_dates: set[str] = set()
@@ -88,7 +101,7 @@ class Exact20QualityBuilder:
             prior_split_close: Decimal | None = None
             prior_raw_close: Decimal | None = None
 
-            if member.subtype not in allowed_subtypes or any(
+            if member.research_role not in allowed_subtypes or any(
                 token in member.name.upper() for token in special_tokens
             ):
                 symbol_findings.append(
@@ -96,7 +109,7 @@ class Exact20QualityBuilder:
                         "error",
                         "special_etp_subtype_mixed_into_exact20",
                         symbol=symbol,
-                        details={"subtype": member.subtype, "name": member.name},
+                        details={"subtype": member.research_role, "name": member.name},
                     )
                 )
             if member.venue_mic not in {"ARCX", "XNAS"} or member.currency != "USD":
@@ -135,7 +148,9 @@ class Exact20QualityBuilder:
                             "error", "non_xnys_session", symbol=symbol, event_date=session_date
                         )
                     )
-                if session_date < member.listing_date.isoformat():
+                if member.listing_valid_from is None:
+                    raise ValueError(f"exact20 Listing start is unknown: {member.provider_symbol}")
+                if session_date < member.listing_valid_from.isoformat():
                     symbol_findings.append(
                         _finding(
                             "error",
@@ -145,12 +160,11 @@ class Exact20QualityBuilder:
                         )
                     )
                 required = {
-                    "security_id": row.get("security_id"),
+                    "security_sid": row.get("security_sid"),
                     "currency": row.get("currency"),
                     "source_snapshot_id": row.get("source_snapshot_id"),
                     "source_payload_sha256": row.get("source_payload_sha256"),
                     "cleaning_version": row.get("cleaning_version"),
-                    "provider_adj_close": row.get("provider_adj_close"),
                     "total_return_index": row.get("total_return_index"),
                     "raw_as_traded_ohlcv": row.get("raw_as_traded_ohlcv"),
                     "split_adjusted_ohlcv": row.get("split_adjusted_ohlcv"),
@@ -171,8 +185,8 @@ class Exact20QualityBuilder:
                 identity_errors: dict[str, Any] = {}
                 if row["symbol"] != symbol:
                     identity_errors["symbol"] = row["symbol"]
-                if row["security_id"] != str(member.security_id):
-                    identity_errors["security_id"] = row["security_id"]
+                if row["security_sid"] != str(member.security_sid):
+                    identity_errors["security_sid"] = row["security_sid"]
                 if row["currency"] != member.currency:
                     identity_errors["currency"] = row["currency"]
                 if row["cleaning_version"] != CLEANING_VERSION:
@@ -358,7 +372,7 @@ class Exact20QualityBuilder:
             expected = {
                 item
                 for item in sessions
-                if max(first_date, self.manifest.warmup_start) <= item <= last_date
+                if max(first_date, WARMUP_START.isoformat()) <= item <= last_date
             }
             missing_dates = sorted(expected.difference(seen_dates))
             for missing_date in missing_dates:
@@ -397,8 +411,8 @@ class Exact20QualityBuilder:
             summaries.append(
                 {
                     "symbol": symbol,
-                    "security_id": str(member.security_id),
-                    "subtype": member.subtype,
+                    "security_sid": str(member.security_sid),
+                    "subtype": member.research_role,
                     "coverage_start": first_date,
                     "coverage_end": last_date,
                     "observation_count": len(rows),
@@ -452,12 +466,12 @@ class Exact20QualityBuilder:
             item["severity"] == "review" and item.get("resolution") is None for item in findings
         )
         stable = {
-            "contract_version": "v0.23.etf_exact20_quality.v1",
+            "contract_version": "v0.24.etf_exact20_quality.v1",
             "quality_key": QUALITY_KEY,
             "version_number": QUALITY_VERSION,
             "ruleset_version": RULESET_VERSION,
             "canonical_fingerprint": CANONICAL_FINGERPRINT,
-            "manifest_fingerprint": self.manifest.fingerprint,
+            "asset_collection_fingerprint": self.asset_collection.fingerprint,
             "calendar_fingerprint": calendar["calendar_fingerprint"],
             "member_count": 20,
             "summaries": summaries,
@@ -487,8 +501,8 @@ class Exact20QualityBuilder:
         return report
 
     def _calendar_document(self) -> dict[str, Any]:
-        start = min(member.listing_date for member in self.manifest.members)
-        end = date.fromisoformat(self.manifest.evaluation_end)
+        start = min(self._listing_starts)
+        end = EVALUATION_END
         generated = XNYSCalendarGenerator().generate(start, end)
         sessions = [item.session_date.isoformat() for item in generated.sessions]
         with self.formal_calendar_csv.open("r", encoding="utf-8", newline="") as stream:
@@ -496,7 +510,7 @@ class Exact20QualityBuilder:
         overlap = [
             item
             for item in sessions
-            if self.manifest.warmup_start <= item <= self.manifest.evaluation_end
+            if WARMUP_START.isoformat() <= item <= EVALUATION_END.isoformat()
         ]
         if overlap != formal:
             raise ValueError("Generated XNYS Calendar is not exact-parity with formal v5")
@@ -514,8 +528,8 @@ class Exact20QualityBuilder:
                 "semantic_fingerprint": (
                     "b9f648b25e6fbc30f219eb25e4182766042599fcec30c39fc3c8be480d8893a1"
                 ),
-                "coverage_start": self.manifest.warmup_start,
-                "coverage_end": self.manifest.evaluation_end,
+                "coverage_start": WARMUP_START.isoformat(),
+                "coverage_end": EVALUATION_END.isoformat(),
                 "session_count": len(formal),
                 "exact": True,
             },
@@ -552,9 +566,9 @@ class Exact20QualityBuilder:
 
     def _version_diff(self, canonical: dict[str, Any]) -> dict[str, Any]:
         old_symbols = ["IWD", "IWF", "IWN", "IWO", "SPY"]
-        new_symbols = [member.symbol for member in self.manifest.members]
+        new_symbols = [member.provider_symbol for member in self.asset_collection.members]
         stable = {
-            "contract_version": "v0.23.etf_exact20_dataset_version_diff.v1",
+            "contract_version": "v0.24.etf_exact20_dataset_version_diff.v1",
             "predecessor": {
                 "dataset_publication_id": "528886d4-42ed-4564-a079-80379a82812b",
                 "dataset_key": "us_etf_daily_market_canonical",
@@ -613,7 +627,7 @@ def verify_quality_artifact(output: Path) -> dict[str, Any]:
         "version_number",
         "ruleset_version",
         "canonical_fingerprint",
-        "manifest_fingerprint",
+        "asset_collection_fingerprint",
         "calendar_fingerprint",
         "member_count",
         "summaries",
@@ -639,7 +653,7 @@ def verify_quality_artifact(output: Path) -> dict[str, Any]:
     if report["gate_status"] != expected_gate:
         raise ValueError("Quality Gate status mismatch")
     return {
-        "contract_version": "v0.23.etf_exact20_quality_verification.v1",
+        "contract_version": "v0.24.etf_exact20_quality_verification.v1",
         "quality_fingerprint": report["quality_fingerprint"],
         "error_count": expected_errors,
         "review_count": expected_reviews,

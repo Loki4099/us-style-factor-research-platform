@@ -12,11 +12,16 @@ class SettingsTests(unittest.TestCase):
     def test_defaults_target_local_postgres(self) -> None:
         with patch.dict(os.environ, {}, clear=True):
             settings = Settings(_env_file=None)  # type: ignore[call-arg]
-        self.assertEqual(settings.system_version, "0.23.0")
-        self.assertEqual(settings.cell_result_directory, "artifacts/cell_result_payloads")
-        self.assertEqual(settings.signal_export_directory, "artifacts/signal_research_exports")
+        self.assertEqual(settings.system_version, "0.24.0")
+        self.assertEqual(settings.data_root, "data")
+        self.assertEqual(settings.factor_cache_directory, "data/v024/factor-cache")
+        self.assertEqual(settings.signal_cache_directory, "data/v024/signal-cache")
         self.assertFalse(settings.maintenance_read_only)
-        self.assertTrue(settings.database_url.startswith("postgresql+psycopg://"))
+        self.assertEqual(
+            settings.database_url,
+            "postgresql+psycopg://style_rotation:style_rotation@localhost:5432/"
+            "style_rotation_v024",
+        )
 
     def test_operational_environment_overrides_are_validated_but_release_is_frozen(self) -> None:
         with patch.dict(
@@ -24,14 +29,14 @@ class SettingsTests(unittest.TestCase):
             {
                 "STYLE_ROTATION_SYSTEM_VERSION": "0.1.1",
                 "STYLE_ROTATION_LOG_LEVEL": "DEBUG",
-                "STYLE_ROTATION_CELL_RESULT_DIRECTORY": "D:/shared/cell-results",
+                "STYLE_ROTATION_FACTOR_CACHE_DIRECTORY": "D:/shared/factor-cache",
             },
             clear=True,
         ):
             settings = Settings(_env_file=None)  # type: ignore[call-arg]
-        self.assertEqual(settings.system_version, "0.23.0")
+        self.assertEqual(settings.system_version, "0.24.0")
         self.assertEqual(settings.log_level, "DEBUG")
-        self.assertEqual(settings.cell_result_directory, "D:/shared/cell-results")
+        self.assertEqual(settings.factor_cache_directory, "D:/shared/factor-cache")
 
     def test_current_maintenance_mode_uses_the_version_neutral_environment_key(self) -> None:
         with patch.dict(

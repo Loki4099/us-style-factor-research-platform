@@ -76,7 +76,7 @@ class YahooDailySeriesProvider:
 
 
 class FredDailySeriesProvider:
-    provider_key = "fred_csv"
+    provider_key = "fred"
 
     def __init__(self, adapter: FredCsvSnapshotAdapter) -> None:
         self._adapter = adapter

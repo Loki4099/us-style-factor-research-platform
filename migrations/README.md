@@ -1,24 +1,27 @@
-# Database migrations
+# MigratoryBird v0.24 database baseline
 
-The v0.2 chain intentionally starts from a clean baseline. It does not upgrade or preserve the
-v0.1 public-schema database.
+Alembic loads revisions only from `migrations/v024_versions`.  That location has
+one root migration, `20260903_001_v024_baseline`; the retired v0.2-v0.23 DAG is
+not an ancestor and can never be replayed into a v0.24 database.
 
-After the v0.2.0 baseline is accepted, migrations are append-only. Never edit a revision that has
-been used by a published v0.2 artifact. Create a new revision for every schema change so the
-engine and schema revision remain traceable.
+The baseline creates only `catalog`, `data`, `lineage`, and `ops`.  PostgreSQL
+contains identity, evidence, revision, quality, and activation metadata.  Large
+canonical panels are immutable content-addressed Parquet objects referenced by
+`data.dataset_revision_partition`.
 
-Use the isolated test database for destructive migration tests:
+Historical research data enters through `data.qualified_import_snapshot` after
+manual review and reconciliation.  New provider responses enter through
+`data.source_snapshot`.  They may feed the same immutable Dataset revision, but
+the reviewed import is never represented as exact provider Raw or provider PIT.
+
+Use a separate project-scoped database for migration checks:
 
 ```powershell
-docker compose up -d postgres-test
-$testDatabaseUrl = `
-  "postgresql+psycopg://style_rotation:style_rotation@localhost:55432/style_rotation_test"
-$env:STYLE_ROTATION_TEST_DATABASE_URL = $testDatabaseUrl
-$env:STYLE_ROTATION_DATABASE_URL = $testDatabaseUrl
-style-rotation db reset --confirm-database style_rotation_test
-pytest -m integration
+$env:STYLE_ROTATION_DATABASE_URL = `
+  "postgresql+psycopg://style_rotation:style_rotation@localhost:5432/style_rotation_v024_test"
+style-rotation db reset --confirm-database style_rotation_v024_test
 ```
 
-`style-rotation db reset` is restricted to localhost, local/test environments, project-scoped
-database names, and an exact database-name confirmation. It drops the target database's schemas,
-including the old `public` contents, before applying the clean v0.2 head.
+Reset remains restricted to a local/test environment, a project-scoped database
+name, and an exact confirmation.  Never point it at the retained v0.23 source
+database while its reviewed history is still being exported.
