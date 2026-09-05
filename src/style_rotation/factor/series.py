@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from sqlalchemy import Engine, and_, insert, select, update
+from sqlalchemy.engine import RowMapping
 
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.factor.library_contracts import (
@@ -126,6 +127,15 @@ class FactorSeriesRepository(Protocol):
         required_end: date,
     ) -> FactorSeriesRevision | None: ...
 
+    def find_lineage_parent(
+        self,
+        *,
+        identity: FactorSeriesIdentity,
+        activation_channel: str,
+        required_start: date,
+        required_end: date,
+    ) -> FactorSeriesRevision | None: ...
+
     def publish_and_activate(
         self,
         revision: FactorSeriesRevision,
@@ -169,6 +179,28 @@ class MemoryFactorSeriesRepository:
             if item.coverage_start <= required_start and item.coverage_end < required_end
         ]
         return max(matches, key=lambda item: item.coverage_end, default=None)
+
+    def find_lineage_parent(
+        self,
+        *,
+        identity: FactorSeriesIdentity,
+        activation_channel: str,
+        required_start: date,
+        required_end: date,
+    ) -> FactorSeriesRevision | None:
+        head = self._heads.get(
+            (identity.usage_profile, activation_channel, identity.factor_definition_id)
+        )
+        if head is None:
+            return None
+        revision = self._revisions[head[0]]
+        if (
+            revision.identity.factor_series_id != identity.factor_series_id
+            or revision.coverage_start > required_start
+            or revision.coverage_end > required_end
+        ):
+            return None
+        return revision
 
     def _matching(self, **kwargs: object) -> list[FactorSeriesRevision]:
         identity = kwargs["identity"]
@@ -237,6 +269,33 @@ class PostgresFactorSeriesRepository:
     def find_parent(self, **kwargs: object) -> FactorSeriesRevision | None:
         return self._find(compatible=False, **kwargs)
 
+    def find_lineage_parent(
+        self,
+        *,
+        identity: FactorSeriesIdentity,
+        activation_channel: str,
+        required_start: date,
+        required_end: date,
+    ) -> FactorSeriesRevision | None:
+        statement = (
+            select(_REVISION)
+            .join(_HEAD, _HEAD.c.factor_series_revision_id == _REVISION.c.factor_series_revision_id)
+            .where(
+                _HEAD.c.usage_profile == identity.usage_profile,
+                _HEAD.c.activation_channel == activation_channel,
+                _HEAD.c.factor_definition_id == identity.factor_definition_id,
+                _REVISION.c.factor_series_id == identity.factor_series_id,
+                _REVISION.c.coverage_start <= required_start,
+                _REVISION.c.coverage_end <= required_end,
+            )
+            .limit(1)
+        )
+        with self._engine.connect() as connection:
+            row = connection.execute(statement).mappings().one_or_none()
+        if row is None:
+            return None
+        return self._revision_from_row(row, identity=identity)
+
     def _find(self, *, compatible: bool, **kwargs: object) -> FactorSeriesRevision | None:
         identity = kwargs["identity"]
         dependencies = kwargs["dependencies"]
@@ -268,8 +327,18 @@ class PostgresFactorSeriesRepository:
             )
         with self._engine.connect() as connection:
             row = connection.execute(statement).mappings().one_or_none()
-            if row is None:
-                return None
+        if row is None:
+            return None
+        return self._revision_from_row(row, identity=identity, expected_dependencies=dependencies)
+
+    def _revision_from_row(
+        self,
+        row: RowMapping,
+        *,
+        identity: FactorSeriesIdentity,
+        expected_dependencies: tuple[FactorDependency, ...] | None = None,
+    ) -> FactorSeriesRevision:
+        with self._engine.connect() as connection:
             input_rows = (
                 connection.execute(
                     select(_INPUT)
@@ -287,7 +356,10 @@ class PostgresFactorSeriesRepository:
             )
             for item in input_rows
         )
-        if observed_dependencies != dependencies:
+        if (
+            expected_dependencies is not None
+            and observed_dependencies != expected_dependencies
+        ):
             raise ValueError("Factor Series dependency fingerprint collision")
         manifest_path = (self._factor_root / row["manifest_uri"]).resolve()
         if not manifest_path.is_relative_to(self._factor_root):

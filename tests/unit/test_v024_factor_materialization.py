@@ -166,6 +166,42 @@ def test_shorter_window_reads_a_compatible_long_series_without_recomputation(
     assert payload["session_date"].max().date() == date(2007, 1, 8)
 
 
+def test_coverage_extension_publishes_an_auditable_incremental_plan(tmp_path: Path) -> None:
+    publisher = _Publisher()
+    service = FactorMaterializationService(publisher, factor_root=tmp_path / "factors")
+    first = service.materialize(
+        _inputs(),
+        FactorMaterializationRequest(
+            definition_ids=("core.total_return.w5",),
+            materialization_start=date(2007, 1, 2),
+            materialization_end=date(2007, 1, 5),
+        ),
+    )
+    extended = service.materialize(
+        _inputs(),
+        FactorMaterializationRequest(
+            definition_ids=("core.total_return.w5",),
+            materialization_start=date(2007, 1, 2),
+            materialization_end=date(2007, 1, 10),
+        ),
+    )
+
+    first_dataset = first.dataset("factor_value_daily")
+    extended_dataset = extended.dataset("factor_value_daily")
+    assert first_dataset.impact_mode == "full_rebuild"
+    assert extended_dataset.impact_mode == "append"
+    assert extended_dataset.recomputed_partition_count == 1
+    assert extended_dataset.reused_partition_count == 0
+    assert extended_dataset.impact_plan_path is not None
+    document = json.loads(extended_dataset.impact_plan_path.read_text(encoding="utf-8"))
+    assert document["plan_fingerprint"] == extended_dataset.impact_plan_fingerprint
+    assert document["parent_factor_series_revision_id"] == str(
+        first_dataset.factor_series_revision_id
+    )
+    manifest = json.loads(extended_dataset.manifest_path.read_text(encoding="utf-8"))
+    assert manifest["parent_revision_fingerprint"] == first_dataset.revision_fingerprint
+
+
 def test_definition_semantics_and_dependencies_ignore_unrelated_registry_content() -> None:
     registry = load_factor_registry()
     definition = next(

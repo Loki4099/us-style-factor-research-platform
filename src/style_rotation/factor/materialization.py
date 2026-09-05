@@ -18,6 +18,14 @@ from style_rotation.data.baseline import RevisionInput, V024BaselineRepository
 from style_rotation.data.contracts import DataContractsCatalog
 from style_rotation.experiment.run_context import ResolvedRunContext, ResolvedRunInputs
 from style_rotation.factor.expression_runtime import EvaluationStats, ExpressionRuntime
+from style_rotation.factor.incremental import (
+    FactorImpactPlan,
+    FactorImpactSource,
+    PostgresFactorImpactSource,
+    plan_factor_impact,
+    reusable_factor_partitions,
+    write_factor_impact_plan,
+)
 from style_rotation.factor.input import (
     FactorRuntimeInputs,
     build_factor_runtime_inputs,
@@ -97,6 +105,10 @@ class PublishedFactorDataset:
     row_count: int
     partition_count: int
     reused_partition_count: int
+    recomputed_partition_count: int = 0
+    impact_mode: str = "cache_reuse"
+    impact_plan_fingerprint: str | None = None
+    impact_plan_path: Path | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -146,6 +158,7 @@ class FactorMaterializationService:
         factor_root: Path,
         maximum_securities_per_bucket: int = 32,
         series_repository: FactorSeriesRepository | None = None,
+        impact_source: FactorImpactSource | None = None,
     ) -> None:
         if maximum_securities_per_bucket < 1:
             raise ValueError("Factor Security bucket size must be positive")
@@ -153,6 +166,7 @@ class FactorMaterializationService:
         self._factor_root = factor_root.resolve()
         self._maximum_securities_per_bucket = maximum_securities_per_bucket
         self._series_repository = series_repository or MemoryFactorSeriesRepository()
+        self._impact_source = impact_source
 
     @classmethod
     def from_engine(
@@ -171,6 +185,7 @@ class FactorMaterializationService:
             factor_root=root,
             maximum_securities_per_bucket=maximum_securities_per_bucket,
             series_repository=PostgresFactorSeriesRepository(engine, factor_root=root),
+            impact_source=PostgresFactorImpactSource(engine),
         )
 
     def materialize(
@@ -235,6 +250,59 @@ class FactorMaterializationService:
             )
             resolved[definition.definition_id] = revision
 
+        parents: dict[str, FactorSeriesRevision | None] = {}
+        parent_manifests: dict[str, FactorDatasetRevisionManifest | None] = {}
+        impact_plans: dict[str, tuple[FactorImpactPlan, Path]] = {}
+        trading_sessions = _completed_sessions(inputs) if missing else ()
+        for definition in missing:
+            definition_id = definition.definition_id
+            identity = identities[definition_id]
+            definition_dependencies = dependencies[definition_id]
+            parent = self._series_repository.find_parent(
+                identity=identity,
+                asset_pool_revision_id=context.asset_pool_revision_id,
+                data_binding_set_id=context.data_binding_set_id,
+                quality_gate_id=context.quality_gate_id,
+                dependencies=definition_dependencies,
+                required_start=start,
+                required_end=end,
+            )
+            if parent is None:
+                parent = self._series_repository.find_lineage_parent(
+                    identity=identity,
+                    activation_channel=context.activation_channel,
+                    required_start=start,
+                    required_end=end,
+                )
+            parent_manifest = (
+                self._validate_series_manifest(parent, definition=definition)
+                if parent is not None
+                else None
+            )
+            impact_plan = plan_factor_impact(
+                factor_series_id=identity.factor_series_id,
+                definition=definition,
+                requested_start=start,
+                requested_end=end,
+                current_asset_pool_revision_id=context.asset_pool_revision_id,
+                current_dependencies=definition_dependencies,
+                parent=parent,
+                parent_manifest=parent_manifest,
+                trading_sessions=trading_sessions,
+                usage_profile=context.profile,
+                impact_source=self._impact_source,
+            )
+            impact_plan_path = (
+                self._factor_root
+                / "impact-plans"
+                / str(identity.factor_series_id)
+                / f"{impact_plan.plan_fingerprint}.json"
+            )
+            write_factor_impact_plan(impact_plan_path, impact_plan)
+            parents[definition_id] = parent
+            parent_manifests[definition_id] = parent_manifest
+            impact_plans[definition_id] = (impact_plan, impact_plan_path)
+
         outputs: dict[str, pd.Series] = {}
         runtime_by_definition: dict[str, FactorRuntimeInputs] = {}
         evaluation_stats: list[EvaluationStats] = []
@@ -262,32 +330,19 @@ class FactorMaterializationService:
             definition_id = definition.definition_id
             identity = identities[definition_id]
             definition_dependencies = dependencies[definition_id]
-            parent = self._series_repository.find_parent(
-                identity=identity,
-                asset_pool_revision_id=context.asset_pool_revision_id,
-                data_binding_set_id=context.data_binding_set_id,
-                quality_gate_id=context.quality_gate_id,
-                dependencies=definition_dependencies,
-                required_start=start,
-                required_end=end,
-            )
-            parent_manifest = (
-                self._validate_series_manifest(parent, definition=definition)
-                if parent is not None
-                else None
-            )
-            recompute_year = parent.coverage_end.year if parent is not None else start.year
-            output_start = max(start, date(recompute_year, 1, 1))
+            parent = parents[definition_id]
+            parent_manifest = parent_manifests[definition_id]
+            impact_plan, impact_plan_path = impact_plans[definition_id]
             frame = _output_frames(
                 {definition_id: outputs[definition_id]},
                 runtime_by_definition={definition_id: runtime_by_definition[definition_id]},
                 definitions=(definition,),
                 context=context,
-                output_start=output_start,
-                materialization_end=end,
+                output_start=impact_plan.computation_start,
+                materialization_end=impact_plan.computation_end,
             )[_dataset_key(definition)]
             key = _dataset_key(definition)
-            reused_partitions = _reusable_partitions(parent_manifest, before_year=recompute_year)
+            reused_partitions = reusable_factor_partitions(parent_manifest, impact_plan)
             source_fingerprints = tuple(
                 sorted({item.revision_fingerprint for item in definition_dependencies})
             )
@@ -315,7 +370,11 @@ class FactorMaterializationService:
                         )
                         for item in definition_dependencies
                     ),
-                    "requested_coverage": (start, end),
+                    "materialized_coverage": (
+                        impact_plan.revision_start,
+                        impact_plan.revision_end,
+                    ),
+                    "impact_plan_fingerprint": impact_plan.plan_fingerprint,
                 }
             )
             manifest = FactorDatasetRevisionManifest(
@@ -347,12 +406,17 @@ class FactorMaterializationService:
                         required_history_sessions=(definition.history.required_history_sessions),
                     ),
                 ),
-                materialization_start=start,
-                materialization_end=end,
+                materialization_start=impact_plan.revision_start,
+                materialization_end=impact_plan.revision_end,
                 maximum_relative_history_requirement=(definition.history.required_history_sessions),
                 coverage_start=min(item.coverage_start for item in partitions),
                 coverage_end=max(item.coverage_end for item in partitions),
                 row_count=sum(item.row_count for item in partitions),
+                partitions=partitions,
+            )
+            _validate_incremental_partition_replacement(
+                plan=impact_plan,
+                parent=parent_manifest,
                 partitions=partitions,
             )
             path = (
@@ -403,6 +467,7 @@ class FactorMaterializationService:
         for definition in definitions:
             revision = resolved[definition.definition_id]
             manifest = self._validate_series_manifest(revision, definition=definition)
+            impact = impact_plans.get(definition.definition_id)
             publications.append(
                 PublishedFactorDataset(
                     factor_definition_id=definition.definition_id,
@@ -419,6 +484,17 @@ class FactorMaterializationService:
                         if definition.definition_id not in reused_partition_counts
                         else reused_partition_counts[definition.definition_id]
                     ),
+                    recomputed_partition_count=(
+                        0
+                        if impact is None
+                        else len(manifest.partitions)
+                        - reused_partition_counts[definition.definition_id]
+                    ),
+                    impact_mode=("cache_reuse" if impact is None else impact[0].mode),
+                    impact_plan_fingerprint=(
+                        None if impact is None else impact[0].plan_fingerprint
+                    ),
+                    impact_plan_path=(None if impact is None else impact[1]),
                 )
             )
         dataset_revision_ids = tuple(
@@ -649,12 +725,31 @@ def _combine_evaluation_stats(stats: list[EvaluationStats]) -> EvaluationStats:
     )
 
 
-def _reusable_partitions(
-    parent: FactorDatasetRevisionManifest | None, *, before_year: int
-) -> tuple[FactorRevisionPartition, ...]:
-    if parent is None:
-        return ()
-    return tuple(item for item in parent.partitions if item.year < before_year)
+def _completed_sessions(inputs: ResolvedRunInputs) -> tuple[date, ...]:
+    try:
+        frame = inputs.frame("calendar")
+        sessions = pd.to_datetime(frame["session_date"], errors="raise").dt.date
+    except (KeyError, TypeError) as error:
+        raise FactorMaterializationError("factor_incremental_plan_requires_calendar") from error
+    result = tuple(sorted(set(sessions)))
+    if not result:
+        raise FactorMaterializationError("factor_incremental_plan_calendar_is_empty")
+    return result
+
+
+def _validate_incremental_partition_replacement(
+    *,
+    plan: FactorImpactPlan,
+    parent: FactorDatasetRevisionManifest | None,
+    partitions: tuple[FactorRevisionPartition, ...],
+) -> None:
+    observed = {item.partition_key for item in partitions}
+    if not set(plan.reusable_partition_keys).issubset(observed):
+        raise FactorMaterializationError("factor_incremental_reuse_partition_is_missing")
+    if parent is not None and not set(plan.affected_parent_partition_keys).issubset(observed):
+        raise FactorMaterializationError("factor_incremental_affected_partition_was_not_replaced")
+    if max(item.coverage_end for item in partitions) < plan.revision_end:
+        raise FactorMaterializationError("factor_incremental_revision_did_not_reach_planned_end")
 
 
 __all__ = [
