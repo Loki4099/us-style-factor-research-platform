@@ -840,6 +840,13 @@ main:focus { outline: none; }
 .experiment-progress-track.running::after { animation: experiment-progress-scan 1.4s linear infinite; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--paper) 45%, transparent), transparent); content: ""; inset: 0; position: absolute; transform: translateX(-100%); }
 .experiment-progress-track.complete i { background: var(--green); }
 .experiment-progress-detail { color: var(--muted); font: .75rem var(--mono); margin: 0; }
+.experiment-diagnostics { border-top: 1px solid var(--line); padding-top: .65rem; }
+.experiment-diagnostics summary { color: var(--ink); cursor: pointer; font-size: .8rem; font-weight: 700; }
+.experiment-diagnostics > p { color: var(--muted); font: .72rem var(--mono); margin: .65rem 0 0; }
+.experiment-diagnostic-grid { display: grid; gap: .45rem; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); margin-top: .65rem; }
+.experiment-diagnostic-grid div { border: 1px solid var(--line); display: grid; gap: .2rem; padding: .55rem; }
+.experiment-diagnostic-grid span, .experiment-diagnostic-grid small { color: var(--muted); font-size: .68rem; }
+.experiment-diagnostic-grid strong { font: .78rem var(--mono); }
 .current-session-result .review-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .current-session-result-card { min-height: 0 !important; }
 .result-metric-grid { display: grid; gap: 1px; grid-template-columns: repeat(3, minmax(0, 1fr)); }

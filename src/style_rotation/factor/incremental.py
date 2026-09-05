@@ -460,6 +460,8 @@ def plan_factor_impact(
     trading_sessions: Sequence[date],
     usage_profile: str,
     impact_source: FactorImpactSource | None,
+    requires_full_history: bool = False,
+    force_full_rebuild_reason: str | None = None,
 ) -> FactorImpactPlan:
     """Plan a safe immutable child revision without weakening exact-lineage reads."""
 
@@ -470,6 +472,18 @@ def plan_factor_impact(
         raise ValueError("Factor impact requested range is reversed")
     if (parent is None) != (parent_manifest is None):
         raise ValueError("Factor impact parent revision and manifest must be paired")
+    if force_full_rebuild_reason is not None:
+        if parent is None:
+            raise ValueError("Forced Factor rebuild requires a lineage parent")
+        return _full_rebuild_plan(
+            factor_series_id=factor_series_id,
+            target_asset_pool_revision_id=current_asset_pool_revision_id,
+            target_dependencies=current_dependencies,
+            requested_start=requested_start,
+            requested_end=requested_end,
+            parent=parent,
+            reason_codes=(force_full_rebuild_reason,),
+        )
     if parent is None or parent_manifest is None:
         return _full_rebuild_plan(
             factor_series_id=factor_series_id,
@@ -590,6 +604,10 @@ def plan_factor_impact(
                     end=(
                         revision_end
                         if impact.role == "calendar"
+                        or (
+                            requires_full_history
+                            and impact.change_kind == "historical_revision"
+                        )
                         else _advance_sessions(
                             scope.end,
                             definition.history.required_history_sessions,
@@ -623,6 +641,8 @@ def plan_factor_impact(
         mode = "append"
     reasons = {"asset_pool_population_proven_equivalent"}
     reasons.update(f"dependency_{item.role}_{item.change_kind}" for item in impacts)
+    if requires_full_history and "historical_revision" in kinds:
+        reasons.add("recursive_history_propagated_to_revision_end")
     if parent.coverage_end < revision_end:
         reasons.add("requested_coverage_extends_parent")
     return _partition_plan(

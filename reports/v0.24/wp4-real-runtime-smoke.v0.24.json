@@ -1,0 +1,166 @@
+{
+  "accepted_at": "2026-09-05T10:56:48.170539+00:00",
+  "asset_pool_revision_id": "8184efa5-3deb-5461-8e5a-8c560ea65873",
+  "branch_count": 4,
+  "cost_profiles": [
+    "standard_10bps_per_side",
+    "stress_20bps_per_side"
+  ],
+  "elapsed_seconds": 209.584,
+  "plan_fingerprint": "e522d6b6623954ed7badb0fe18aa850ec00da64b1cdf28290dd06fffb270d7fa",
+  "progress_revisions": [
+    {
+      "completed_stage_count": 0,
+      "elapsed_seconds": 1.462,
+      "revision": 5,
+      "stage": "resolve_inputs",
+      "status": "running",
+      "total_stage_count": 10
+    },
+    {
+      "completed_stage_count": 2,
+      "elapsed_seconds": 103.765,
+      "revision": 21,
+      "stage": "resolve_or_materialize_factors",
+      "status": "running",
+      "total_stage_count": 10
+    },
+    {
+      "completed_stage_count": 3,
+      "elapsed_seconds": 104.79,
+      "revision": 29,
+      "stage": "materialize_signals",
+      "status": "running",
+      "total_stage_count": 10
+    },
+    {
+      "completed_stage_count": 4,
+      "elapsed_seconds": 105.152,
+      "revision": 37,
+      "stage": "assemble_training_context",
+      "status": "running",
+      "total_stage_count": 10
+    },
+    {
+      "completed_stage_count": 5,
+      "elapsed_seconds": 111.992,
+      "revision": 49,
+      "stage": "train_and_score_daily_model",
+      "status": "running",
+      "total_stage_count": 10
+    },
+    {
+      "completed_stage_count": 6,
+      "elapsed_seconds": 122.643,
+      "revision": 61,
+      "stage": "sample_decision_schedule",
+      "status": "running",
+      "total_stage_count": 10
+    },
+    {
+      "completed_stage_count": 6,
+      "elapsed_seconds": 124.04,
+      "revision": 65,
+      "stage": "sample_decision_schedule",
+      "status": "running",
+      "total_stage_count": 10
+    },
+    {
+      "completed_stage_count": 7,
+      "elapsed_seconds": 125.595,
+      "revision": 77,
+      "stage": "build_strategy_targets",
+      "status": "running",
+      "total_stage_count": 10
+    },
+    {
+      "completed_stage_count": 7,
+      "elapsed_seconds": 148.959,
+      "revision": 85,
+      "stage": "build_strategy_targets",
+      "status": "running",
+      "total_stage_count": 10
+    },
+    {
+      "completed_stage_count": 8,
+      "elapsed_seconds": 154.774,
+      "revision": 101,
+      "stage": "simulate_backtest",
+      "status": "running",
+      "total_stage_count": 10
+    },
+    {
+      "completed_stage_count": 8,
+      "elapsed_seconds": 174.304,
+      "revision": 105,
+      "stage": "simulate_backtest",
+      "status": "running",
+      "total_stage_count": 10
+    },
+    {
+      "completed_stage_count": 8,
+      "elapsed_seconds": 180.488,
+      "revision": 109,
+      "stage": "simulate_backtest",
+      "status": "running",
+      "total_stage_count": 10
+    },
+    {
+      "completed_stage_count": 8,
+      "elapsed_seconds": 193.235,
+      "revision": 113,
+      "stage": "simulate_backtest",
+      "status": "running",
+      "total_stage_count": 10
+    },
+    {
+      "completed_stage_count": 9,
+      "elapsed_seconds": 194.694,
+      "revision": 125,
+      "stage": "evaluate_results",
+      "status": "running",
+      "total_stage_count": 10
+    },
+    {
+      "completed_stage_count": 9,
+      "elapsed_seconds": 198.255,
+      "revision": 129,
+      "stage": "evaluate_results",
+      "status": "running",
+      "total_stage_count": 10
+    },
+    {
+      "completed_stage_count": 9,
+      "elapsed_seconds": 201.816,
+      "revision": 133,
+      "stage": "evaluate_results",
+      "status": "running",
+      "total_stage_count": 10
+    },
+    {
+      "completed_stage_count": 9,
+      "elapsed_seconds": 205.635,
+      "revision": 137,
+      "stage": "evaluate_results",
+      "status": "running",
+      "total_stage_count": 10
+    },
+    {
+      "completed_stage_count": 10,
+      "elapsed_seconds": 209.449,
+      "revision": 146,
+      "stage": "evaluate_results",
+      "status": "completed",
+      "total_stage_count": 10
+    }
+  ],
+  "requested_end": "2026-06-30",
+  "requested_start": "2007-01-03",
+  "schedules": [
+    "monthly",
+    "weekly"
+  ],
+  "schema": "migratory_bird.wp3-research-runtime-acceptance.v0.24",
+  "status": "passed",
+  "task_released": true
+}

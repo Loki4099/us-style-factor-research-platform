@@ -78,6 +78,13 @@ function CurrentExperimentTask({ taskId }: { taskId: string }) {
       ["current", "experiment-task", taskId], snapshot,
     ),
   });
+  const retryTask = useMutation({
+    mutationFn: () => api.retryCurrentExperimentTask(taskId),
+    onSuccess: (nextSnapshot) => {
+      queryClient.removeQueries({ queryKey: ["current", "experiment-task", taskId, "result"] });
+      queryClient.setQueryData(["current", "experiment-task", taskId], nextSnapshot);
+    },
+  });
   const clearRouteTask = () => {
     clearCurrentExperimentTaskId(taskId);
     const next = new URLSearchParams(searchParams);
@@ -94,8 +101,13 @@ function CurrentExperimentTask({ taskId }: { taskId: string }) {
   const snapshot = task.data;
   const terminal = snapshot?.status === "completed"
     || snapshot?.status === "failed" || snapshot?.status === "cancelled";
+  const stageDiagnostics = snapshot?.stage_diagnostics ?? [];
+  const activeStage = stageDiagnostics.at(-1);
+  const activeStageFraction = activeStage && activeStage.status === "running"
+    ? activeStage.completed_units / activeStage.total_units : 0;
   const percent = snapshot && snapshot.total_stage_count > 0
-    ? Math.min(100, snapshot.completed_stage_count / snapshot.total_stage_count * 100) : 0;
+    ? Math.min(100, (snapshot.completed_stage_count + activeStageFraction)
+      / snapshot.total_stage_count * 100) : 0;
   const currentLabel = snapshot?.current_stage
     ? stageLabels[snapshot.current_stage]?.[chinese ? "zh" : "en"] ?? snapshot.current_stage
     : (chinese ? "等待后台调度" : "Waiting for the scheduler");
@@ -121,18 +133,44 @@ function CurrentExperimentTask({ taskId }: { taskId: string }) {
           role="progressbar" aria-label={chinese ? "实验阶段进度" : "Experiment stage progress"}
           aria-valuemin={0} aria-valuemax={snapshot.total_stage_count}
           aria-valuenow={snapshot.completed_stage_count}><i style={{ width: `${percent}%` }} /></div>
-        <p className="experiment-progress-detail">{currentLabel} · revision {snapshot.revision}</p>
+        <p className="experiment-progress-detail">{currentLabel}
+          {activeStage ? ` · ${activeStage.completed_units}/${activeStage.total_units} · ${formatDuration(activeStage.elapsed_seconds)}` : ""}
+          {` · ${chinese ? "尝试" : "attempt"} ${snapshot.attempt_count}/${snapshot.maximum_attempts}`}
+          {` · revision ${snapshot.revision}`}</p>
+        {snapshot.cancellation_requested ? <div className="graph-message" role="status">
+          <strong>{chinese ? "正在安全取消" : "Safe cancellation requested"}</strong>
+          <span>{chinese
+            ? "当前计算单元结束后会在下一安全边界停止。"
+            : "The run will stop at the next safe boundary after the current unit finishes."}</span>
+        </div> : null}
         {snapshot.error_summary ? <div className="graph-message error" role="alert">
           <strong>{chinese ? "实验未完成" : "Experiment did not complete"}</strong>
           <span>{safeFailure(snapshot.error_summary, chinese)}</span>
+          {snapshot.failure ? <small>{failureLabel(snapshot.failure.kind, chinese)}
+            {snapshot.failure.stage_key ? ` · ${stageLabels[snapshot.failure.stage_key]?.[chinese ? "zh" : "en"] ?? snapshot.failure.stage_key}` : ""}
+            {snapshot.failure.last_completed_stage ? ` · ${chinese ? "上一完成阶段" : "last completed"}: ${stageLabels[snapshot.failure.last_completed_stage]?.[chinese ? "zh" : "en"] ?? snapshot.failure.last_completed_stage}` : ""}</small> : null}
         </div> : null}
         <div className="ranking-actions">
-          {!terminal ? <button type="button" disabled={cancel.isPending} onClick={() => cancel.mutate()}>
+          {!terminal ? <button type="button" disabled={cancel.isPending || snapshot.cancellation_requested}
+            onClick={() => cancel.mutate()}>
             {chinese ? "取消实验" : "Cancel experiment"}</button> : null}
+          {snapshot.retry_available ? <button type="button" disabled={retryTask.isPending}
+            onClick={() => retryTask.mutate()}>{chinese ? "重试同一实验" : "Retry same experiment"}</button> : null}
           {terminal ? <button type="button" className="secondary-button" disabled={release.isPending}
             onClick={() => release.mutate()}>{chinese ? "释放本次会话" : "Release this session"}</button> : null}
         </div>
+        {stageDiagnostics.length ? <details className="experiment-diagnostics">
+          <summary>{chinese ? "阶段诊断" : "Stage diagnostics"}</summary>
+          <div className="experiment-diagnostic-grid">{stageDiagnostics.map((stage) =>
+            <div key={stage.stage_key}><span>{stageLabels[stage.stage_key]?.[chinese ? "zh" : "en"] ?? stage.stage_key}</span>
+              <strong>{formatDuration(stage.elapsed_seconds)}</strong>
+              <small>{stage.completed_units}/{stage.total_units} · {stage.status}</small></div>)}</div>
+          <p>{chinese ? "输入面板" : "Input bundle"}: {snapshot.input_bundle_reused == null
+            ? "—" : snapshot.input_bundle_reused ? (chinese ? "精确复用" : "exact reuse") : (chinese ? "重新装载" : "cold load")}
+            {snapshot.input_load_elapsed_seconds == null ? "" : ` · ${formatDuration(snapshot.input_load_elapsed_seconds)}`}</p>
+        </details> : null}
         {cancel.error ? <ErrorState error={cancel.error} /> : null}
+        {retryTask.error ? <ErrorState error={retryTask.error} /> : null}
         {release.error ? <ErrorState error={release.error} /> : null}
       </> : null}
     </section>
@@ -158,6 +196,22 @@ function safeFailure(summary: string, chinese: boolean) {
   return normalized.includes("Traceback") || normalized.includes("File \"") || /[A-Za-z]:\\/.test(normalized)
     ? (chinese ? "运行服务已记录内部错误，请修复后重新提交。" : "The runtime recorded an internal error. Repair it and resubmit.")
     : normalized.slice(0, 500);
+}
+
+function formatDuration(seconds: number) {
+  if (seconds < 1) return `${Math.round(seconds * 1_000)} ms`;
+  if (seconds < 60) return `${seconds.toFixed(1)} s`;
+  return `${Math.floor(seconds / 60)}m ${Math.round(seconds % 60)}s`;
+}
+
+function failureLabel(kind: string, chinese: boolean) {
+  const labels: Record<string, [string, string]> = {
+    contract_validation: ["数据或契约校验失败（不可重试）", "Data or contract validation failure (not retryable)"],
+    infrastructure: ["基础设施故障（可有限重试）", "Infrastructure failure (bounded retry available)"],
+    runtime: ["运行逻辑失败（不可重试）", "Runtime logic failure (not retryable)"],
+    internal: ["内部错误（不可重试）", "Internal failure (not retryable)"],
+  };
+  return labels[kind]?.[chinese ? 0 : 1] ?? kind;
 }
 
 function CurrentSessionResult({ result, chinese }: { result: CurrentExperimentResult; chinese: boolean }) {

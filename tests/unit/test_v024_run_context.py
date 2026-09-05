@@ -173,6 +173,36 @@ def test_required_inputs_are_repinned_and_loaded_only_through_asset_pool(
         inputs.frame("not_bound")
 
 
+def test_exact_run_inputs_are_reused_until_explicit_session_eviction(tmp_path: Path) -> None:
+    boundary = FakeAssetPoolBoundary(_pool())
+    service = RunContextService(boundary, project_root=ROOT, data_root=tmp_path)
+    context = service.resolve(_request())
+    cold_progress: list[tuple[int, int]] = []
+    cold = service.load_required_inputs_with_diagnostic(
+        context,
+        on_progress=lambda completed, total: cold_progress.append((completed, total)),
+    )
+    calls_after_cold = len(boundary.load_calls)
+    warm_progress: list[tuple[int, int]] = []
+    warm = service.load_required_inputs_with_diagnostic(
+        context,
+        on_progress=lambda completed, total: warm_progress.append((completed, total)),
+    )
+
+    assert cold.diagnostic.reused is False
+    assert warm.diagnostic.reused is True
+    assert warm.inputs is cold.inputs
+    assert cold_progress == [(1, 3), (2, 3), (3, 3)]
+    assert warm_progress == [(3, 3)]
+    assert len(boundary.load_calls) == calls_after_cold
+    assert service.evict_required_inputs(context.run_context_id) is True
+    assert service.evict_required_inputs(context.run_context_id) is False
+
+    reloaded = service.load_required_inputs_with_diagnostic(context)
+    assert reloaded.diagnostic.reused is False
+    assert len(boundary.load_calls) == calls_after_cold * 2
+
+
 def test_repin_rejects_any_asset_pool_identity_or_gate_drift(tmp_path: Path) -> None:
     original = _pool()
     drifted = replace(original, quality_gate_id=uuid.uuid4())

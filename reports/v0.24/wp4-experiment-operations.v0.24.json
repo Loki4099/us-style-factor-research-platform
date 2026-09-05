@@ -1,0 +1,225 @@
+{
+  "accepted_at": "2026-09-05T12:55:32.214399+00:00",
+  "release_key": "MigratoryBird-v0.24",
+  "runs": [
+    {
+      "attempt_count": 1,
+      "branch_count": 4,
+      "elapsed_seconds": 201.885,
+      "input_bundle_reused": false,
+      "input_load_elapsed_seconds": 100.62990209995769,
+      "maximum_attempts": 2,
+      "plan_fingerprint": "e522d6b6623954ed7badb0fe18aa850ec00da64b1cdf28290dd06fffb270d7fa",
+      "result_fingerprint": "b7d44ba8b5f7dc2db6f06155b8535b8face96f2a9199a9db44a9bd436b4668f9",
+      "revision": 170,
+      "schedules": [
+        "monthly",
+        "weekly"
+      ],
+      "stage_diagnostics": [
+        {
+          "completed_units": 5,
+          "elapsed_seconds": 100.777071,
+          "stage_key": "resolve_inputs",
+          "started_at": "2026-09-05T12:52:06.794774Z",
+          "status": "completed",
+          "total_units": 5,
+          "updated_at": "2026-09-05T12:53:47.571845Z"
+        },
+        {
+          "completed_units": 1,
+          "elapsed_seconds": 0.0,
+          "stage_key": "resolve_window",
+          "started_at": "2026-09-05T12:53:47.571845Z",
+          "status": "completed",
+          "total_units": 1,
+          "updated_at": "2026-09-05T12:53:47.571845Z"
+        },
+        {
+          "completed_units": 1,
+          "elapsed_seconds": 0.487738,
+          "stage_key": "resolve_or_materialize_factors",
+          "started_at": "2026-09-05T12:53:47.571845Z",
+          "status": "completed",
+          "total_units": 1,
+          "updated_at": "2026-09-05T12:53:48.059583Z"
+        },
+        {
+          "completed_units": 1,
+          "elapsed_seconds": 0.012893,
+          "stage_key": "materialize_signals",
+          "started_at": "2026-09-05T12:53:48.059583Z",
+          "status": "completed",
+          "total_units": 1,
+          "updated_at": "2026-09-05T12:53:48.072476Z"
+        },
+        {
+          "completed_units": 1,
+          "elapsed_seconds": 7.142758,
+          "stage_key": "assemble_training_context",
+          "started_at": "2026-09-05T12:53:48.072476Z",
+          "status": "completed",
+          "total_units": 1,
+          "updated_at": "2026-09-05T12:53:55.215234Z"
+        },
+        {
+          "completed_units": 1,
+          "elapsed_seconds": 10.007931,
+          "stage_key": "train_and_score_daily_model",
+          "started_at": "2026-09-05T12:53:55.215234Z",
+          "status": "completed",
+          "total_units": 1,
+          "updated_at": "2026-09-05T12:54:05.223165Z"
+        },
+        {
+          "completed_units": 2,
+          "elapsed_seconds": 3.007068,
+          "stage_key": "sample_decision_schedule",
+          "started_at": "2026-09-05T12:54:05.223165Z",
+          "status": "completed",
+          "total_units": 2,
+          "updated_at": "2026-09-05T12:54:08.230233Z"
+        },
+        {
+          "completed_units": 4,
+          "elapsed_seconds": 27.551942,
+          "stage_key": "build_strategy_targets",
+          "started_at": "2026-09-05T12:54:08.230233Z",
+          "status": "completed",
+          "total_units": 4,
+          "updated_at": "2026-09-05T12:54:35.782175Z"
+        },
+        {
+          "completed_units": 4,
+          "elapsed_seconds": 38.352798,
+          "stage_key": "simulate_backtest",
+          "started_at": "2026-09-05T12:54:35.782175Z",
+          "status": "completed",
+          "total_units": 4,
+          "updated_at": "2026-09-05T12:55:14.134973Z"
+        },
+        {
+          "completed_units": 4,
+          "elapsed_seconds": 14.266623,
+          "stage_key": "evaluate_results",
+          "started_at": "2026-09-05T12:55:14.134973Z",
+          "status": "completed",
+          "total_units": 4,
+          "updated_at": "2026-09-05T12:55:28.401596Z"
+        }
+      ],
+      "task_id": "cb4fafcb-cc35-5d28-9711-c92e20326990"
+    },
+    {
+      "attempt_count": 1,
+      "branch_count": 4,
+      "elapsed_seconds": 3.429,
+      "input_bundle_reused": true,
+      "input_load_elapsed_seconds": 0.000845499977003783,
+      "maximum_attempts": 2,
+      "plan_fingerprint": "e522d6b6623954ed7badb0fe18aa850ec00da64b1cdf28290dd06fffb270d7fa",
+      "result_fingerprint": "b7d44ba8b5f7dc2db6f06155b8535b8face96f2a9199a9db44a9bd436b4668f9",
+      "revision": 154,
+      "schedules": [
+        "monthly",
+        "weekly"
+      ],
+      "stage_diagnostics": [
+        {
+          "completed_units": 5,
+          "elapsed_seconds": 0.170642,
+          "stage_key": "resolve_inputs",
+          "started_at": "2026-09-05T12:55:28.680246Z",
+          "status": "completed",
+          "total_units": 5,
+          "updated_at": "2026-09-05T12:55:28.850888Z"
+        },
+        {
+          "completed_units": 1,
+          "elapsed_seconds": 0.0,
+          "stage_key": "resolve_window",
+          "started_at": "2026-09-05T12:55:28.850888Z",
+          "status": "completed",
+          "total_units": 1,
+          "updated_at": "2026-09-05T12:55:28.850888Z"
+        },
+        {
+          "completed_units": 1,
+          "elapsed_seconds": 0.226064,
+          "stage_key": "resolve_or_materialize_factors",
+          "started_at": "2026-09-05T12:55:28.850888Z",
+          "status": "completed",
+          "total_units": 1,
+          "updated_at": "2026-09-05T12:55:29.076952Z"
+        },
+        {
+          "completed_units": 1,
+          "elapsed_seconds": 0.011345,
+          "stage_key": "materialize_signals",
+          "started_at": "2026-09-05T12:55:29.076952Z",
+          "status": "completed",
+          "total_units": 1,
+          "updated_at": "2026-09-05T12:55:29.088297Z"
+        },
+        {
+          "completed_units": 1,
+          "elapsed_seconds": 0.0,
+          "stage_key": "assemble_training_context",
+          "started_at": "2026-09-05T12:55:29.088297Z",
+          "status": "completed",
+          "total_units": 1,
+          "updated_at": "2026-09-05T12:55:29.088297Z"
+        },
+        {
+          "completed_units": 1,
+          "elapsed_seconds": 0.0,
+          "stage_key": "train_and_score_daily_model",
+          "started_at": "2026-09-05T12:55:29.088297Z",
+          "status": "completed",
+          "total_units": 1,
+          "updated_at": "2026-09-05T12:55:29.088297Z"
+        },
+        {
+          "completed_units": 2,
+          "elapsed_seconds": 2.841388,
+          "stage_key": "sample_decision_schedule",
+          "started_at": "2026-09-05T12:55:29.088297Z",
+          "status": "completed",
+          "total_units": 2,
+          "updated_at": "2026-09-05T12:55:31.929685Z"
+        },
+        {
+          "completed_units": 4,
+          "elapsed_seconds": 0.088186,
+          "stage_key": "build_strategy_targets",
+          "started_at": "2026-09-05T12:55:31.929685Z",
+          "status": "completed",
+          "total_units": 4,
+          "updated_at": "2026-09-05T12:55:32.017871Z"
+        },
+        {
+          "completed_units": 4,
+          "elapsed_seconds": 0.003001,
+          "stage_key": "simulate_backtest",
+          "started_at": "2026-09-05T12:55:32.017871Z",
+          "status": "completed",
+          "total_units": 4,
+          "updated_at": "2026-09-05T12:55:32.020872Z"
+        },
+        {
+          "completed_units": 4,
+          "elapsed_seconds": 0.0,
+          "stage_key": "evaluate_results",
+          "started_at": "2026-09-05T12:55:32.020872Z",
+          "status": "completed",
+          "total_units": 4,
+          "updated_at": "2026-09-05T12:55:32.020872Z"
+        }
+      ],
+      "task_id": "eadc72d1-39dc-5b10-a103-0385eb16cd0e"
+    }
+  ],
+  "schema": "migratory_bird.wp4_experiment_operations_acceptance.v0.24",
+  "status": "passed",
+  "task_release_count": 2
+}

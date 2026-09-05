@@ -1,0 +1,133 @@
+{
+  "accepted_at": "2026-09-05T12:51:39.801886+00:00",
+  "active_factor_heads": [
+    {
+      "activation_channel": "research_us_stock_sp500_historical",
+      "factor_dataset_revision_id": "d744b8bd-8a43-5217-8c78-e2f030f5bf4a",
+      "factor_definition_id": "core.total_return.w20",
+      "factor_series_revision_id": "cb13965c-3090-519d-82c0-ab34026acc76",
+      "generation": 2,
+      "manifest": "data/v024/factor-cache/series-manifests/4595891e-6850-51d9-b795-8688f13f08df/1eac0f44c506e9ed13f9270a01dae6fd705e6beb493cb413e0c7e36ecad611a7.json",
+      "parent_factor_series_revision_id": "3f7f837c-d2b8-52fc-adc9-8f7a79874b5f",
+      "partition_count": 160,
+      "row_count": 1937606,
+      "usage_profile": "research_backtest"
+    }
+  ],
+  "cleanup": {
+    "applied": true,
+    "removed_obsolete_signal_caches": [
+      "data/v024/signal-cache/9f/9fb09e8c415b0e490fd4e650726c4716cb90b904ce440881f6fc851e9461c158",
+      "data/v024/signal-cache/a8/a8442ed0d0c2d77a9e1df1579139725edde3ead9d4489f82e2585fc9d54a03f7"
+    ],
+    "removed_orphan_factor_objects": [],
+    "removed_request_combo_dataset_revision_ids": [
+      "4af7ba1f-d1bc-512a-84c4-08f2e11d14ff"
+    ],
+    "removed_request_combo_manifest_roots": [
+      "data/v024/factor-cache/manifests/4cfd76ed16e865fe93de2256c08a8b182cd51b402d9818eb4efa2ca3940934ff"
+    ]
+  },
+  "contract_correction_policy": {
+    "accepted_difference": "only the first required-history sessions of newly eligible Securities changed from a value to insufficient_history",
+    "all_value_to_value_drift_rows": 0,
+    "reason": "the frozen v0.24 Asset/Factor contract requires the eligibility grid and resets warm-up at the start of a selectable interval"
+  },
+  "factor_comparisons": [
+    {
+      "active_manifest": "data/v024/factor-cache/series-manifests/4595891e-6850-51d9-b795-8688f13f08df/1eac0f44c506e9ed13f9270a01dae6fd705e6beb493cb413e0c7e36ecad611a7.json",
+      "contract_correction_rows": 260,
+      "corrected_rows_by_subject": {
+        "5bb733ad-0ce2-56d2-a1a0-489a27a8ea1d": 20,
+        "5e491a21-52e9-55da-bb16-22d552f4d23d": 20,
+        "7ef4b5dd-e274-5ab9-8a72-58da1bbd0939": 20,
+        "a98ae6a1-cd75-51f1-af17-5dc05b29bd9f": 20,
+        "b4bbb47c-d350-51f9-864f-3775d2ee0cf5": 20,
+        "b6dd5af3-90d2-5f59-8116-4408352ac098": 20,
+        "b75d6340-9830-5b8e-97ce-406112f3c5f5": 20,
+        "ced5b21d-baf0-5c2a-a442-ad6026ea2e58": 20,
+        "cfdefe04-2fe4-5851-8256-673930ce3107": 20,
+        "da8de283-102a-56d8-b0b9-54e438ee6093": 20,
+        "ea5e45e4-9458-509f-a85e-7c627c59ada4": 20,
+        "f5425d8f-8ff8-5021-a286-8252a39de0df": 20,
+        "fa64195b-9d63-5285-bede-2d2680f2ebb6": 20
+      },
+      "corrected_subject_count": 13,
+      "correction": "previous value -> insufficient_history at the first eligible warm-up sessions",
+      "current_row_checksum": "42a11eff445ea4d582b3884a59be5720ddb358b8f846d3e4bf5ad76f7353f7d2",
+      "exactly_equal_rows": 1937346,
+      "factor_definition_id": "core.total_return.w20",
+      "legacy_manifest": "data/v024/factor-cache/manifests/4cfd76ed16e865fe93de2256c08a8b182cd51b402d9818eb4efa2ca3940934ff/factor_value_daily.json",
+      "previous_row_checksum": "cd0b6a19bedba8a9742eae2c24a618e3633c5c481c66f8d23946fc5da7972b66",
+      "required_history_sessions": 20,
+      "row_count": 1937606,
+      "value_to_value_drift_rows": 0
+    }
+  ],
+  "post_cleanup": {
+    "active_signal_cache_count": 1,
+    "factor_series_head_count": 1,
+    "factor_series_revision_count_including_immutable_lineage": 2,
+    "request_combo_dataset_revision_count": 0,
+    "request_combo_manifest_count": 0
+  },
+  "release_key": "MigratoryBird-v0.24",
+  "schema": "migratory_bird.wp4_final_acceptance.v0.24",
+  "signal_comparisons": [
+    {
+      "active_cache": "data/v024/signal-cache/fc/fc486ef78a20f7381c5b497f7dbd142e7beaeafe7f820b82bdd4d52fa5d760f5",
+      "contract_correction_rows": 260,
+      "corrected_rows_by_subject": {
+        "5bb733ad-0ce2-56d2-a1a0-489a27a8ea1d": 20,
+        "5e491a21-52e9-55da-bb16-22d552f4d23d": 20,
+        "7ef4b5dd-e274-5ab9-8a72-58da1bbd0939": 20,
+        "a98ae6a1-cd75-51f1-af17-5dc05b29bd9f": 20,
+        "b4bbb47c-d350-51f9-864f-3775d2ee0cf5": 20,
+        "b6dd5af3-90d2-5f59-8116-4408352ac098": 20,
+        "b75d6340-9830-5b8e-97ce-406112f3c5f5": 20,
+        "ced5b21d-baf0-5c2a-a442-ad6026ea2e58": 20,
+        "cfdefe04-2fe4-5851-8256-673930ce3107": 20,
+        "da8de283-102a-56d8-b0b9-54e438ee6093": 20,
+        "ea5e45e4-9458-509f-a85e-7c627c59ada4": 20,
+        "f5425d8f-8ff8-5021-a286-8252a39de0df": 20,
+        "fa64195b-9d63-5285-bede-2d2680f2ebb6": 20
+      },
+      "corrected_subject_count": 13,
+      "correction": "previous value -> insufficient_history at the first eligible warm-up sessions",
+      "current_row_checksum": "5945e869adfa657f83c750f732495899898ca0998ca287b7d5b85553311f0ca6",
+      "exactly_equal_rows": 1937346,
+      "obsolete_cache": "data/v024/signal-cache/a8/a8442ed0d0c2d77a9e1df1579139725edde3ead9d4489f82e2585fc9d54a03f7",
+      "previous_row_checksum": "5f3e6dcb118b0f2b513933612a8a1b88390a2e9dfce25299a5a8ab2d3d0abaa9",
+      "row_count": 1937606,
+      "value_to_value_drift_rows": 0
+    },
+    {
+      "active_cache": "data/v024/signal-cache/fc/fc486ef78a20f7381c5b497f7dbd142e7beaeafe7f820b82bdd4d52fa5d760f5",
+      "contract_correction_rows": 260,
+      "corrected_rows_by_subject": {
+        "5bb733ad-0ce2-56d2-a1a0-489a27a8ea1d": 20,
+        "5e491a21-52e9-55da-bb16-22d552f4d23d": 20,
+        "7ef4b5dd-e274-5ab9-8a72-58da1bbd0939": 20,
+        "a98ae6a1-cd75-51f1-af17-5dc05b29bd9f": 20,
+        "b4bbb47c-d350-51f9-864f-3775d2ee0cf5": 20,
+        "b6dd5af3-90d2-5f59-8116-4408352ac098": 20,
+        "b75d6340-9830-5b8e-97ce-406112f3c5f5": 20,
+        "ced5b21d-baf0-5c2a-a442-ad6026ea2e58": 20,
+        "cfdefe04-2fe4-5851-8256-673930ce3107": 20,
+        "da8de283-102a-56d8-b0b9-54e438ee6093": 20,
+        "ea5e45e4-9458-509f-a85e-7c627c59ada4": 20,
+        "f5425d8f-8ff8-5021-a286-8252a39de0df": 20,
+        "fa64195b-9d63-5285-bede-2d2680f2ebb6": 20
+      },
+      "corrected_subject_count": 13,
+      "correction": "previous value -> insufficient_history at the first eligible warm-up sessions",
+      "current_row_checksum": "5945e869adfa657f83c750f732495899898ca0998ca287b7d5b85553311f0ca6",
+      "exactly_equal_rows": 1937346,
+      "obsolete_cache": "data/v024/signal-cache/9f/9fb09e8c415b0e490fd4e650726c4716cb90b904ce440881f6fc851e9461c158",
+      "previous_row_checksum": "5f3e6dcb118b0f2b513933612a8a1b88390a2e9dfce25299a5a8ab2d3d0abaa9",
+      "row_count": 1937606,
+      "value_to_value_drift_rows": 0
+    }
+  ],
+  "status": "passed_with_contract_correction"
+}

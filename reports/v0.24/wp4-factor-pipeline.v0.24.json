@@ -1,0 +1,60 @@
+{
+  "schema": "migratory_bird.wp4_factor_pipeline_benchmark.v1",
+  "release_key": "MigratoryBird-v0.24",
+  "recorded_at": "2026-09-05T10:52:20.827016+00:00",
+  "scope": {
+    "work_package": "WP4.4",
+    "purpose": "grid, shared-DAG, immutable partition and request-read evidence",
+    "non_authority": "observational performance evidence, not a business contract"
+  },
+  "environment": {
+    "python": "3.12.14 (main, Aug 25 2026, 14:01:42) [MSC v.1944 64 bit (AMD64)]",
+    "platform": "Windows-11-10.0.26200-SP0"
+  },
+  "fixture": {
+    "sessions": 756,
+    "stocks": 623,
+    "etfs": 20,
+    "panel_rows": 486108,
+    "factor_definition_ids": [
+      "core.total_return.w5",
+      "core.total_return.w20",
+      "core.total_return.w60",
+      "core.total_return.w120",
+      "core.lagged_return.l120_s20",
+      "core.moving_average_ratio.s20_l60",
+      "core.moving_average_ratio.s60_l120",
+      "core.rsi.w14"
+    ]
+  },
+  "result": {
+    "cold_seconds": 96.55564000000595,
+    "warm_exact_reuse_seconds": 0.2266133999801241,
+    "first_assembled_read_seconds": 6.183763500011992,
+    "cached_assembled_read_seconds": 0.00018420000560581684,
+    "tracemalloc_peak_bytes": 290598928,
+    "tracemalloc_peak_mib": 277.13673400878906,
+    "factor_rows": 3271584,
+    "selected_read_rows": 3271584,
+    "partitions": 192,
+    "evaluation_stats": {
+      "unique_nodes": 24,
+      "cache_hits": 20,
+      "requested_outputs": 8,
+      "requested_probe_outputs": 0,
+      "evaluated_rows": 486108,
+      "input_series": 1
+    },
+    "revision_ids": [
+      "220b786c-de92-5f6b-ac71-9e87929fab4e",
+      "28a9ac99-c7de-587f-b7e5-c0f9dcd48e58",
+      "3722d6f3-28b4-5476-8d32-c3eb22d813c1",
+      "58664a9f-8571-59eb-9784-b1be6111c357",
+      "622ba5b0-a25c-562d-a879-e08f9653e03b",
+      "884dd728-0b27-5316-9e90-b20131aece86",
+      "8b83693f-22ff-551a-a9ef-47ebdd4c747d",
+      "dec45a3a-33d9-5ba6-a859-ea8fb450171c"
+    ],
+    "row_checksum": "90c28c7b6cd837c8fa9b5e52534fc474e744a8b71db7492bf527269702b94391"
+  }
+}

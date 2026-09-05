@@ -107,6 +107,12 @@ class ExperimentTaskControl:
             self._require_owner(task_id, actor)
             return self._scheduler.cancel(task_id)
 
+    def retry(self, task_id: uuid.UUID, *, actor_key: str) -> ExperimentTaskSnapshot:
+        actor = _actor(actor_key)
+        with self._lock:
+            self._require_owner(task_id, actor)
+            return self._scheduler.retry(task_id)
+
     def release(self, task_id: uuid.UUID, *, actor_key: str) -> None:
         actor = _actor(actor_key)
         with self._lock:

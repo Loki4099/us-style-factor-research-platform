@@ -19,6 +19,8 @@ class EvaluationStats:
     cache_hits: int
     requested_outputs: int
     requested_probe_outputs: int
+    evaluated_rows: int
+    input_series: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,7 +37,15 @@ class ExpressionRuntime:
         self._inputs = {key: _validated_series(key, value) for key, value in inputs.items()}
         self._panel_index = self._inputs.get("close_adj", next(iter(self._inputs.values()))).index
         self._cache: dict[str, RuntimeValue] = {}
+        self._fingerprints_by_object_id: dict[int, str] = {}
         self._cache_hits = 0
+
+    def bind_input(self, key: str, value: pd.Series) -> None:
+        """Add one derived field without rebuilding the runtime or discarding its DAG cache."""
+
+        if key in self._inputs:
+            raise ValueError(f"runtime input is already bound: {key}")
+        self._inputs[key] = _validated_series(key, value)
 
     def evaluate_definitions(
         self,
@@ -67,11 +77,17 @@ class ExpressionRuntime:
                 cache_hits=self._cache_hits,
                 requested_outputs=len(definitions),
                 requested_probe_outputs=len(probe_outputs),
+                evaluated_rows=max(len(item) for item in self._inputs.values()),
+                input_series=len(self._inputs),
             ),
         )
 
     def evaluate(self, node: ExpressionNode) -> RuntimeValue:
-        fingerprint = sha256_hexdigest(node.model_dump(mode="json"))
+        object_id = id(node)
+        fingerprint = self._fingerprints_by_object_id.get(object_id)
+        if fingerprint is None:
+            fingerprint = sha256_hexdigest(node.model_dump(mode="json"))
+            self._fingerprints_by_object_id[object_id] = fingerprint
         cached = self._cache.get(fingerprint)
         if cached is not None:
             self._cache_hits += 1

@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import UTC
+from datetime import UTC, date
+from typing import cast
 
 import numpy as np
 import pandas as pd
@@ -15,6 +16,7 @@ from style_rotation.factor.library_contracts import (
     FactorDefinition,
     FactorRegistry,
     TradableAssetType,
+    walk_expression,
 )
 
 _REFERENCE_ROLE_BY_INPUT_PREFIX = {
@@ -25,6 +27,7 @@ _REFERENCE_ROLE_BY_INPUT_PREFIX = {
     "dgs2.": "treasury_2y",
     "dgs3mo.": "treasury_3mo",
 }
+_RECURSIVE_HISTORY_OPERATORS = frozenset({"EMAWithSMASeed", "WilderRSI"})
 
 
 class FactorInputError(ValueError):
@@ -37,31 +40,78 @@ class FactorRuntimeInputs:
     availability: dict[str, pd.Series]
     calendar_sessions: pd.DatetimeIndex
     security_index: pd.MultiIndex
+    evaluator: ExpressionRuntime
+
+
+@dataclass(slots=True)
+class FactorInputWorkspace:
+    """One-request normalized inputs shared by every applicable-asset runtime group."""
+
+    bundle: ResolvedRunInputs
+    calendar_sessions: pd.DatetimeIndex
+    calendar_close: pd.Series
+    valuation_market: pd.DataFrame
+    reference_cache: dict[tuple[str, str, date, date], tuple[pd.Series, pd.Series]]
+
+
+def build_factor_input_workspace(
+    bundle: ResolvedRunInputs,
+    *,
+    calculation_start: date | None = None,
+    calculation_end: date | None = None,
+) -> FactorInputWorkspace:
+    calendar_frame = bundle._frame_view("calendar")
+    return FactorInputWorkspace(
+        bundle=bundle,
+        calendar_sessions=_calendar(calendar_frame),
+        calendar_close=_calendar_close(calendar_frame),
+        valuation_market=_normalized_market(
+            bundle._frame_view("valuation_market"),
+            calculation_start=calculation_start,
+            calculation_end=calculation_end,
+        ),
+        reference_cache={},
+    )
 
 
 def build_factor_runtime_inputs(
-    bundle: ResolvedRunInputs,
+    bundle: ResolvedRunInputs | FactorInputWorkspace,
     *,
     registry: FactorRegistry,
     definitions: tuple[FactorDefinition, ...],
     applicable_asset_types: frozenset[TradableAssetType] | None,
+    calculation_start: date | None = None,
+    calculation_end: date | None = None,
 ) -> FactorRuntimeInputs:
     """Resolve only the fields reached by the selected expression closure."""
 
+    workspace = (
+        bundle if isinstance(bundle, FactorInputWorkspace) else build_factor_input_workspace(bundle)
+    )
     required_keys = set().union(*(_field_keys(item.raw_expression) for item in definitions))
     derived = {item.derived_key: item for item in registry.input_contract.derived_inputs}
-    required_derived = required_keys.intersection(derived)
-    for key in required_derived:
-        required_keys.update(_field_keys(derived[key].expression))
+    required_derived: set[str] = set()
+    pending = list(sorted(required_keys.intersection(derived)))
+    while pending:
+        key = pending.pop()
+        if key in required_derived:
+            continue
+        required_derived.add(key)
+        sources = _field_keys(derived[key].expression)
+        required_keys.update(sources)
+        pending.extend(sorted(sources.intersection(derived) - required_derived))
 
-    calendar_frame = bundle._frame_view("calendar")
-    calendar = _calendar(calendar_frame)
-    calendar_close = _calendar_close(calendar_frame)
+    calendar = _slice_calendar(
+        workspace.calendar_sessions,
+        calculation_start=calculation_start,
+        calculation_end=calculation_end,
+    )
+    calendar_close = workspace.calendar_close.reindex(calendar)
     market, market_availability = _security_market(
-        bundle._frame_view("valuation_market"),
+        workspace.valuation_market,
         calendar_sessions=calendar,
         calendar_close=calendar_close,
-        context=bundle.context,
+        context=workspace.bundle.context,
         applicable_asset_types=applicable_asset_types,
     )
     values: dict[str, pd.Series] = {}
@@ -80,35 +130,93 @@ def build_factor_runtime_inputs(
             availability[key] = market_availability.copy()
             continue
         role = _reference_role(key)
-        if role not in bundle.roles:
+        if role not in workspace.bundle.roles:
             raise FactorInputError(f"factor_input_role_not_bound:{role}:{key}")
-        reference, known = _reference_series(
-            bundle._frame_view(role),
-            role=role,
-            field_name=binding.field_name,
-            calendar_sessions=calendar,
-            calendar_close=calendar_close,
-        )
+        reference_key = (role, binding.field_name, calendar[0].date(), calendar[-1].date())
+        cached_reference = workspace.reference_cache.get(reference_key)
+        if cached_reference is None:
+            cached_reference = _reference_series(
+                workspace.bundle._frame_view(role),
+                role=role,
+                field_name=binding.field_name,
+                calendar_sessions=calendar,
+                calendar_close=calendar_close,
+            )
+            workspace.reference_cache[reference_key] = cached_reference
+        reference, known = cached_reference
         values[key] = reference
         availability[key] = known
 
-    for key in sorted(required_derived):
-        specification = derived[key]
-        evaluated = ExpressionRuntime(values).evaluate(specification.expression)
-        if not isinstance(evaluated, pd.Series):
-            raise FactorInputError(f"factor_derived_input_is_not_series:{key}")
-        values[key] = evaluated
-        sources = _field_keys(specification.expression)
-        availability[key] = _maximum_availability(
-            tuple(availability[source] for source in sorted(sources)),
-            target_index=evaluated.index,
-        )
+    evaluator = ExpressionRuntime(values)
+    unresolved = set(required_derived)
+    while unresolved:
+        progressed = False
+        for key in sorted(unresolved):
+            specification = derived[key]
+            sources = _field_keys(specification.expression)
+            if not sources.issubset(values):
+                continue
+            evaluated = evaluator.evaluate(specification.expression)
+            if not isinstance(evaluated, pd.Series):
+                raise FactorInputError(f"factor_derived_input_is_not_series:{key}")
+            values[key] = evaluated
+            availability[key] = _maximum_availability(
+                tuple(availability[source] for source in sorted(sources)),
+                target_index=evaluated.index,
+            )
+            evaluator.bind_input(key, evaluated)
+            unresolved.remove(key)
+            progressed = True
+            break
+        if not progressed:
+            raise FactorInputError(
+                f"factor_derived_input_dependency_cycle:{sorted(unresolved)}"
+            )
 
     return FactorRuntimeInputs(
         values=values,
         availability=availability,
         calendar_sessions=calendar,
         security_index=security_index,
+        evaluator=evaluator,
+    )
+
+
+def factor_runtime_start(
+    calendar_sessions: pd.DatetimeIndex,
+    *,
+    computation_start: date,
+    definitions: tuple[FactorDefinition, ...],
+    registry: FactorRegistry,
+) -> date:
+    """Return the earliest input session required for exact output at computation_start."""
+
+    if any(definition_requires_full_history(registry, item) for item in definitions):
+        return cast(date, calendar_sessions[0].date())
+    position = int(calendar_sessions.searchsorted(pd.Timestamp(computation_start), side="left"))
+    history = max(item.history.required_history_sessions for item in definitions)
+    return cast(date, calendar_sessions[max(0, position - history)].date())
+
+
+def definition_requires_full_history(
+    registry: FactorRegistry, definition: FactorDefinition
+) -> bool:
+    derived = {item.derived_key: item for item in registry.input_contract.derived_inputs}
+    expressions = [definition.raw_expression]
+    reached: set[str] = set()
+    pending = list(_field_keys(definition.raw_expression).intersection(derived))
+    while pending:
+        key = pending.pop()
+        if key in reached:
+            continue
+        reached.add(key)
+        expression = derived[key].expression
+        expressions.append(expression)
+        pending.extend(_field_keys(expression).intersection(derived) - reached)
+    return any(
+        node.op in _RECURSIVE_HISTORY_OPERATORS
+        for expression in expressions
+        for node in walk_expression(expression)
     )
 
 
@@ -170,6 +278,48 @@ def _calendar_close(frame: pd.DataFrame) -> pd.Series:
     return local.groupby("session_date", sort=True)["close_at_utc"].max()
 
 
+def _slice_calendar(
+    calendar: pd.DatetimeIndex,
+    *,
+    calculation_start: date | None,
+    calculation_end: date | None,
+) -> pd.DatetimeIndex:
+    start = pd.Timestamp(calculation_start or calendar[0].date())
+    end = pd.Timestamp(calculation_end or calendar[-1].date())
+    result = calendar[(calendar >= start) & (calendar <= end)]
+    if result.empty:
+        raise FactorInputError("factor_calculation_window_has_no_calendar_sessions")
+    return result
+
+
+def _normalized_market(
+    frame: pd.DataFrame,
+    *,
+    calculation_start: date | None,
+    calculation_end: date | None,
+) -> pd.DataFrame:
+    required = {"security_sid", "session_date", "source_as_of_at"}
+    if not required.issubset(frame.columns):
+        missing = sorted(required - set(frame.columns))
+        raise FactorInputError(f"factor_valuation_market_fields_are_missing:{missing}")
+    sessions = pd.to_datetime(frame["session_date"], errors="raise")
+    if sessions.dt.tz is not None:
+        sessions = sessions.dt.tz_localize(None)
+    selector = pd.Series(True, index=frame.index)
+    if calculation_start is not None:
+        selector &= sessions >= pd.Timestamp(calculation_start)
+    if calculation_end is not None:
+        selector &= sessions <= pd.Timestamp(calculation_end)
+    local = frame.loc[selector].copy()
+    if local.empty:
+        raise FactorInputError("factor_valuation_market_has_no_calculation_rows")
+    local["security_sid"] = local["security_sid"].astype(str).str.lower()
+    local["session_date"] = sessions.loc[selector]
+    if local.duplicated(["security_sid", "session_date"]).any():
+        raise FactorInputError("factor_valuation_market_has_duplicate_security_sessions")
+    return local.set_index(["security_sid", "session_date"]).sort_index()
+
+
 def _security_market(
     frame: pd.DataFrame,
     *,
@@ -178,18 +328,10 @@ def _security_market(
     context: ResolvedRunContext,
     applicable_asset_types: frozenset[TradableAssetType] | None,
 ) -> tuple[pd.DataFrame, pd.Series]:
-    required = {"security_sid", "session_date", "source_as_of_at"}
-    if not required.issubset(frame.columns):
-        missing = sorted(required - set(frame.columns))
-        raise FactorInputError(f"factor_valuation_market_fields_are_missing:{missing}")
-    local = frame.copy()
-    local["security_sid"] = local["security_sid"].astype(str).str.lower()
-    local["session_date"] = pd.to_datetime(local["session_date"], errors="raise")
-    if local["session_date"].dt.tz is not None:
-        local["session_date"] = local["session_date"].dt.tz_localize(None)
-    if local.duplicated(["security_sid", "session_date"]).any():
-        raise FactorInputError("factor_valuation_market_has_duplicate_security_sessions")
-    grids: list[pd.MultiIndex] = []
+    if frame.index.names != ["security_sid", "session_date"]:
+        raise FactorInputError("factor_valuation_market_is_not_workspace_normalized")
+    security_parts: list[np.ndarray] = []
+    session_parts: list[np.ndarray] = []
     by_security: dict[str, list[tuple[pd.Timestamp, pd.Timestamp, bool]]] = {}
     for item in context.security_eligibility:
         if not item.selection_eligible:
@@ -219,17 +361,15 @@ def _security_market(
             included |= (calendar_sessions >= start) & end_mask
         sessions = calendar_sessions[included]
         if len(sessions):
-            grids.append(
-                pd.MultiIndex.from_product(
-                    [[security_sid], sessions], names=["security_sid", "session_date"]
-                )
-            )
-    if not grids:
+            security_parts.append(np.repeat(security_sid, len(sessions)))
+            session_parts.append(sessions.to_numpy())
+    if not security_parts:
         raise FactorInputError("factor_valuation_market_has_no_calendar_aligned_rows")
-    grid = grids[0]
-    for item in grids[1:]:
-        grid = grid.append(item)
-    local = local.set_index(["security_sid", "session_date"]).sort_index().reindex(grid)
+    grid = pd.MultiIndex.from_arrays(
+        [np.concatenate(security_parts), np.concatenate(session_parts)],
+        names=["security_sid", "session_date"],
+    )
+    local = frame.reindex(grid)
     session_dates = pd.DatetimeIndex(grid.get_level_values("session_date"))
     known = pd.Series(calendar_close.reindex(session_dates).to_numpy(), index=grid)
     if known.isna().any():
@@ -400,9 +540,13 @@ def _maximum_availability(
 
 __all__ = [
     "FactorInputError",
+    "FactorInputWorkspace",
     "FactorRuntimeInputs",
+    "build_factor_input_workspace",
     "build_factor_runtime_inputs",
+    "definition_requires_full_history",
     "definition_current_input_validity",
     "definition_field_keys",
+    "factor_runtime_start",
     "maximum_definition_availability",
 ]

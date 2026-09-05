@@ -80,6 +80,16 @@ class _Tasks:
         )
         return self.snapshot
 
+    def retry(self, task_id: uuid.UUID, *, actor_key: str) -> ExperimentTaskSnapshot:
+        self.get(task_id, actor_key=actor_key)
+        self.snapshot = replace(
+            self.snapshot,
+            status="queued",
+            cancellation_requested=False,
+            revision=self.snapshot.revision + 1,
+        )
+        return self.snapshot
+
     def release(self, task_id: uuid.UUID, *, actor_key: str) -> None:
         self.get(task_id, actor_key=actor_key)
         self.released = True
@@ -299,6 +309,11 @@ def test_current_experiment_task_api_exposes_ephemeral_task_lifecycle() -> None:
         assert payload["completed_stage_count"] == 1
         assert payload["total_stage_count"] == 10
         assert payload["result_available"] is False
+        assert payload["attempt_count"] == 0
+        assert payload["maximum_attempts"] == 2
+        assert payload["cancellation_requested"] is False
+        assert payload["retry_available"] is False
+        assert payload["stage_diagnostics"][0]["stage_key"] == "resolve_inputs"
         assert "result" not in payload
         assert payload["context"]["read_only"] is False
 
@@ -309,7 +324,15 @@ def test_current_experiment_task_api_exposes_ephemeral_task_lifecycle() -> None:
         cancelled = client.post(f"/api/v2/current/experiment-tasks/{tasks.snapshot.task_id}/cancel")
         assert cancelled.status_code == 200
         assert cancelled.json()["status"] == "cancelled"
+        assert cancelled.json()["retry_available"] is True
 
+        retried = client.post(
+            f"/api/v2/current/experiment-tasks/{tasks.snapshot.task_id}/retry"
+        )
+        assert retried.status_code == 202
+        assert retried.json()["status"] == "queued"
+
+        tasks.snapshot = replace(tasks.snapshot, status="cancelled")
         released = client.delete(f"/api/v2/current/experiment-tasks/{tasks.snapshot.task_id}")
         assert released.status_code == 204
         assert tasks.released is True

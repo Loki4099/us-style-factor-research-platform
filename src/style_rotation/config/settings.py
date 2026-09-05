@@ -31,6 +31,8 @@ class Settings(BaseSettings):
     factor_cache_directory: str = "data/v024/factor-cache"
     signal_cache_directory: str = "data/v024/signal-cache"
     experiment_maximum_concurrent_tasks: int = Field(default=1, ge=1, le=8)
+    experiment_maximum_attempts: int = Field(default=2, ge=1, le=3)
+    experiment_input_cache_maximum_bundles: int = Field(default=1, ge=1, le=4)
     api_host: str = "127.0.0.1"
     api_port: int = 8000
     yahoo_timeout_seconds: float = 30.0

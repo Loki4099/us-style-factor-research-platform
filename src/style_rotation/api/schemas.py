@@ -225,6 +225,35 @@ class CurrentExperimentProgressEvent(ApiModel):
     updated_at: datetime
 
 
+class CurrentExperimentStageDiagnostic(ApiModel):
+    stage_key: ExperimentStageKey
+    status: Literal["pending", "running", "completed", "failed", "cancelled"]
+    completed_units: int = Field(ge=0)
+    total_units: int = Field(ge=1)
+    started_at: datetime
+    updated_at: datetime
+    elapsed_seconds: float = Field(ge=0)
+
+
+class CurrentExperimentTaskFailure(ApiModel):
+    kind: Literal["contract_validation", "infrastructure", "runtime", "internal"]
+    retryable: bool
+    stage_key: ExperimentStageKey | None
+    last_completed_stage: ExperimentStageKey | None
+    error_type: str
+    summary: str
+    occurred_at: datetime
+
+
+class CurrentExperimentTaskAttempt(ApiModel):
+    attempt_number: int = Field(ge=1)
+    status: Literal["running", "completed", "failed", "cancelled"]
+    started_at: datetime
+    finished_at: datetime | None
+    stages: list[CurrentExperimentStageDiagnostic] = Field(default_factory=list)
+    failure: CurrentExperimentTaskFailure | None
+
+
 class CurrentExperimentTaskResponse(ApiModel):
     context: ApiContext
     quality: QualitySummary
@@ -239,7 +268,16 @@ class CurrentExperimentTaskResponse(ApiModel):
     completed_stage_count: int = Field(ge=0, le=10)
     total_stage_count: int = Field(ge=1)
     result_available: bool
+    attempt_count: int = Field(ge=0)
+    maximum_attempts: int = Field(ge=1, le=3)
+    cancellation_requested: bool
+    retry_available: bool
+    input_bundle_reused: bool | None = None
+    input_load_elapsed_seconds: float | None = Field(default=None, ge=0)
+    failure: CurrentExperimentTaskFailure | None = None
     error_summary: str | None = None
+    stage_diagnostics: list[CurrentExperimentStageDiagnostic] = Field(default_factory=list)
+    attempts: list[CurrentExperimentTaskAttempt] = Field(default_factory=list)
     events: list[CurrentExperimentProgressEvent] = Field(default_factory=list)
 
 

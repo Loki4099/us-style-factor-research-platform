@@ -8,7 +8,7 @@ from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
-from typing import Literal
+from typing import Literal, cast
 
 from style_rotation.catalog.research_methods import current_research_method_registry
 from style_rotation.core.canonical import sha256_hexdigest
@@ -26,6 +26,7 @@ from style_rotation.experiment.run_context import (
     ResolvedRunInputs,
     RunContextRequest,
     RunContextService,
+    RunInputLoadDiagnostic,
 )
 from style_rotation.experiment.schedule import (
     DecisionSchedule,
@@ -77,6 +78,8 @@ StageKey = Literal[
 ]
 ProgressStatus = Literal["pending", "running", "completed", "failed", "cancelled"]
 TaskStatus = Literal["queued", "running", "completed", "failed", "cancelled"]
+AttemptStatus = Literal["running", "completed", "failed", "cancelled"]
+FailureKind = Literal["contract_validation", "infrastructure", "runtime", "internal"]
 EXPERIMENT_STAGE_ORDER: tuple[StageKey, ...] = (
     "resolve_inputs",
     "resolve_window",
@@ -97,6 +100,26 @@ class ExperimentRuntimeError(ValueError):
 
 class ExperimentCancelled(RuntimeError):
     """Raised only at a safe stage boundary after cancellation is requested."""
+
+
+class ExperimentStageError(ExperimentRuntimeError):
+    """Preserve the failed stage and original exception for task diagnostics."""
+
+    def __init__(
+        self,
+        *,
+        stage_key: StageKey,
+        last_completed_stage: StageKey | None,
+        run_context_id: str | None,
+        cause: Exception,
+    ) -> None:
+        self.stage_key = stage_key
+        self.last_completed_stage = last_completed_stage
+        self.run_context_id = run_context_id
+        self.cause = cause
+        super().__init__(
+            f"{type(cause).__name__}: {cause}; last_completed={last_completed_stage}"
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -214,11 +237,45 @@ class ExperimentPipelineResult:
     plan_fingerprint: str
     context: ResolvedRunContext
     inputs: ResolvedRunInputs
+    input_load_diagnostic: RunInputLoadDiagnostic
     factors: FactorMaterializationResult
     signals: SignalMaterializationResult
     models: tuple[ModelRuntimeResult, ...]
     schedules: tuple[DecisionSchedule, ...]
     cells: tuple[ExperimentCellResult, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class ExperimentStageDiagnostic:
+    stage_key: StageKey
+    status: ProgressStatus
+    completed_units: int
+    total_units: int
+    started_at: datetime
+    updated_at: datetime
+    elapsed_seconds: float
+
+
+@dataclass(frozen=True, slots=True)
+class ExperimentTaskFailure:
+    kind: FailureKind
+    retryable: bool
+    stage_key: StageKey | None
+    last_completed_stage: StageKey | None
+    run_context_id: str | None
+    error_type: str
+    summary: str
+    occurred_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class ExperimentTaskAttempt:
+    attempt_number: int
+    status: AttemptStatus
+    started_at: datetime
+    finished_at: datetime | None = None
+    stages: tuple[ExperimentStageDiagnostic, ...] = ()
+    failure: ExperimentTaskFailure | None = None
 
 
 ProgressCallback = Callable[[ExperimentProgressEvent], None]
@@ -251,6 +308,11 @@ class ExperimentRuntime:
         self._backtests = backtests or BacktestRuntime()
         self._evaluations = evaluations or EvaluationRuntime()
 
+    def evict_inputs(self, run_context_id: str) -> bool:
+        """Release the process-local exact input bundle owned by a session task."""
+
+        return self._run_contexts.evict_required_inputs(run_context_id)
+
     def run(
         self,
         plan: ExperimentPlan,
@@ -263,12 +325,33 @@ class ExperimentRuntime:
         branch_ids = tuple(item.experiment_run_id for item in plan.branches)
         current_stage: StageKey = "resolve_inputs"
         completed_stage: StageKey | None = None
+        run_context_id: str | None = None
         try:
             _check_cancelled(cancelled)
             _emit_all(callback, branch_ids, current_stage, 0, 1, "running")
             context = self._run_contexts.resolve(plan.run_context_request)
-            inputs = self._run_contexts.load_required_inputs(context)
-            _emit_all(callback, branch_ids, current_stage, 1, 1, "completed")
+            run_context_id = context.run_context_id
+            input_total = len(context.dataset_bindings)
+            if input_total != 1:
+                _emit_all(callback, branch_ids, current_stage, 0, input_total, "running")
+
+            def input_progress(completed: int, total: int) -> None:
+                _check_cancelled(cancelled)
+                _emit_all(callback, branch_ids, current_stage, completed, total, "running")
+
+            input_load = self._run_contexts.load_required_inputs_with_diagnostic(
+                context,
+                on_progress=input_progress,
+            )
+            inputs = input_load.inputs
+            _emit_all(
+                callback,
+                branch_ids,
+                current_stage,
+                input_total,
+                input_total,
+                "completed",
+            )
             completed_stage = current_stage
 
             current_stage = "resolve_window"
@@ -454,6 +537,7 @@ class ExperimentRuntime:
                 plan_fingerprint=plan.fingerprint,
                 context=bound_inputs.context,
                 inputs=bound_inputs,
+                input_load_diagnostic=input_load.diagnostic,
                 factors=factor_result,
                 signals=signal_result,
                 models=tuple(model_results),
@@ -464,9 +548,13 @@ class ExperimentRuntime:
             _emit_all(callback, branch_ids, current_stage, 0, 1, "cancelled")
             raise
         except Exception as error:
-            detail = f"{type(error).__name__}: {error}; last_completed={completed_stage}"
             _emit_all(callback, branch_ids, current_stage, 0, 1, "failed")
-            raise ExperimentRuntimeError(detail) from error
+            raise ExperimentStageError(
+                stage_key=current_stage,
+                last_completed_stage=completed_stage,
+                run_context_id=run_context_id,
+                cause=error,
+            ) from error
 
 
 @dataclass(frozen=True, slots=True)
@@ -480,15 +568,37 @@ class ExperimentTaskSnapshot:
     result: ExperimentPipelineResult | None = None
     error: str | None = None
     revision: int = 0
+    attempt_count: int = 0
+    maximum_attempts: int = 2
+    cancellation_requested: bool = False
+    failure: ExperimentTaskFailure | None = None
+    attempts: tuple[ExperimentTaskAttempt, ...] = ()
+
+    @property
+    def retry_available(self) -> bool:
+        if self.attempt_count >= self.maximum_attempts:
+            return False
+        if self.status == "cancelled":
+            return True
+        return self.status == "failed" and self.failure is not None and self.failure.retryable
 
 
 class ExperimentTaskScheduler:
     """Keep runs alive across page navigation without permanently storing research content."""
 
-    def __init__(self, runtime: ExperimentRuntime, *, maximum_concurrent_tasks: int = 1) -> None:
+    def __init__(
+        self,
+        runtime: ExperimentRuntime,
+        *,
+        maximum_concurrent_tasks: int = 1,
+        maximum_attempts: int = 2,
+    ) -> None:
         if maximum_concurrent_tasks != 1:
             raise ValueError("v0.24 experiment scheduler requires one serial execution lane")
+        if maximum_attempts < 1 or maximum_attempts > 3:
+            raise ValueError("v0.24 experiment retry limit must be between one and three")
         self._runtime = runtime
+        self._maximum_attempts = maximum_attempts
         self._executor = ThreadPoolExecutor(
             max_workers=maximum_concurrent_tasks,
             thread_name_prefix="migratorybird-v024-experiment",
@@ -497,6 +607,7 @@ class ExperimentTaskScheduler:
         self._snapshots: dict[uuid.UUID, ExperimentTaskSnapshot] = {}
         self._cancel: dict[uuid.UUID, threading.Event] = {}
         self._futures: dict[uuid.UUID, Future[None]] = {}
+        self._plans: dict[uuid.UUID, ExperimentPlan] = {}
 
     def submit(self, plan: ExperimentPlan) -> ExperimentTaskSnapshot:
         now = datetime.now(UTC)
@@ -513,8 +624,10 @@ class ExperimentTaskScheduler:
                 submitted_at=now,
                 updated_at=now,
                 events=(),
+                maximum_attempts=self._maximum_attempts,
             )
             self._snapshots[plan.task_id] = snapshot
+            self._plans[plan.task_id] = plan
             cancellation = threading.Event()
             self._cancel[plan.task_id] = cancellation
             self._futures[plan.task_id] = self._executor.submit(
@@ -537,7 +650,45 @@ class ExperimentTaskScheduler:
             if snapshot.status in {"completed", "failed", "cancelled"}:
                 return snapshot
             self._cancel[task_id].set()
-            return snapshot
+            requested = replace(
+                snapshot,
+                cancellation_requested=True,
+                updated_at=datetime.now(UTC),
+                revision=snapshot.revision + 1,
+            )
+            self._snapshots[task_id] = requested
+            if snapshot.status == "queued" and self._futures[task_id].cancel():
+                self._set_status(task_id, "cancelled")
+            return self._snapshots[task_id]
+
+    def retry(self, task_id: uuid.UUID) -> ExperimentTaskSnapshot:
+        """Retry the same immutable plan, never a client-modified replacement."""
+
+        with self._lock:
+            snapshot = self.get(task_id)
+            if not snapshot.retry_available:
+                raise ExperimentRuntimeError("experiment_task_retry_is_not_available")
+            plan = self._plans[task_id]
+            cancellation = threading.Event()
+            now = datetime.now(UTC)
+            self._cancel[task_id] = cancellation
+            self._snapshots[task_id] = replace(
+                snapshot,
+                status="queued",
+                updated_at=now,
+                events=(),
+                result=None,
+                error=None,
+                cancellation_requested=False,
+                failure=None,
+                revision=snapshot.revision + 1,
+            )
+            self._futures[task_id] = self._executor.submit(
+                self._execute,
+                plan,
+                cancellation,
+            )
+            return self._snapshots[task_id]
 
     def wait(self, task_id: uuid.UUID, *, timeout: float | None = None) -> ExperimentTaskSnapshot:
         """Wait for a submitted task without consuming or releasing its session state."""
@@ -558,12 +709,17 @@ class ExperimentTaskScheduler:
             self._snapshots.pop(task_id)
             self._cancel.pop(task_id, None)
             self._futures.pop(task_id, None)
+            self._plans.pop(task_id, None)
+            if snapshot.result is not None:
+                self._runtime.evict_inputs(snapshot.result.input_load_diagnostic.run_context_id)
+            elif snapshot.failure is not None and snapshot.failure.run_context_id is not None:
+                self._runtime.evict_inputs(snapshot.failure.run_context_id)
 
     def close(self) -> None:
         self._executor.shutdown(wait=True, cancel_futures=False)
 
     def _execute(self, plan: ExperimentPlan, cancellation: threading.Event) -> None:
-        self._set_status(plan.task_id, "running")
+        self._begin_attempt(plan.task_id)
         try:
             result = self._runtime.run(
                 plan,
@@ -573,10 +729,12 @@ class ExperimentTaskScheduler:
         except ExperimentCancelled:
             self._set_status(plan.task_id, "cancelled")
         except Exception as error:
+            failure = _classify_task_failure(error)
             self._set_status(
                 plan.task_id,
                 "failed",
                 error=f"{type(error).__name__}: {error}",
+                failure=failure,
             )
         else:
             self._set_status(plan.task_id, "completed", result=result)
@@ -591,6 +749,25 @@ class ExperimentTaskScheduler:
                 revision=snapshot.revision + 1,
             )
 
+    def _begin_attempt(self, task_id: uuid.UUID) -> None:
+        with self._lock:
+            snapshot = self._snapshots[task_id]
+            now = datetime.now(UTC)
+            attempt_number = snapshot.attempt_count + 1
+            attempt = ExperimentTaskAttempt(
+                attempt_number=attempt_number,
+                status="running",
+                started_at=now,
+            )
+            self._snapshots[task_id] = replace(
+                snapshot,
+                status="running",
+                updated_at=now,
+                attempt_count=attempt_number,
+                attempts=(*snapshot.attempts, attempt),
+                revision=snapshot.revision + 1,
+            )
+
     def _set_status(
         self,
         task_id: uuid.UUID,
@@ -598,15 +775,31 @@ class ExperimentTaskScheduler:
         *,
         result: ExperimentPipelineResult | None = None,
         error: str | None = None,
+        failure: ExperimentTaskFailure | None = None,
     ) -> None:
         with self._lock:
             snapshot = self._snapshots[task_id]
+            now = datetime.now(UTC)
+            attempts = snapshot.attempts
+            if attempts and status in {"completed", "failed", "cancelled"}:
+                attempts = (
+                    *attempts[:-1],
+                    replace(
+                        attempts[-1],
+                        status=cast(AttemptStatus, status),
+                        finished_at=now,
+                        stages=_stage_diagnostics(snapshot.events, updated_at=now),
+                        failure=failure,
+                    ),
+                )
             self._snapshots[task_id] = replace(
                 snapshot,
                 status=status,
-                updated_at=datetime.now(UTC),
+                updated_at=now,
                 result=result,
                 error=error,
+                failure=failure,
+                attempts=attempts,
                 revision=snapshot.revision + 1,
             )
 
@@ -638,6 +831,85 @@ def _emit_all(
         )
 
 
+def _stage_diagnostics(
+    events: tuple[ExperimentProgressEvent, ...],
+    *,
+    updated_at: datetime,
+) -> tuple[ExperimentStageDiagnostic, ...]:
+    diagnostics: list[ExperimentStageDiagnostic] = []
+    for stage in EXPERIMENT_STAGE_ORDER:
+        selected = tuple(item for item in events if item.stage_key == stage)
+        if not selected:
+            continue
+        statuses = {item.status for item in selected}
+        if "failed" in statuses:
+            status: ProgressStatus = "failed"
+        elif "cancelled" in statuses:
+            status = "cancelled"
+        elif "completed" in statuses:
+            status = "completed"
+        else:
+            status = "running"
+        started_at = min(item.updated_at for item in selected)
+        last_event_at = max(item.updated_at for item in selected)
+        effective_updated_at = updated_at if status == "running" else last_event_at
+        diagnostics.append(
+            ExperimentStageDiagnostic(
+                stage_key=stage,
+                status=status,
+                completed_units=max(item.completed_units for item in selected),
+                total_units=max(item.total_units for item in selected),
+                started_at=started_at,
+                updated_at=effective_updated_at,
+                elapsed_seconds=max(
+                    0.0,
+                    (effective_updated_at - started_at).total_seconds(),
+                ),
+            )
+        )
+    return tuple(diagnostics)
+
+
+def task_stage_diagnostics(
+    snapshot: ExperimentTaskSnapshot,
+) -> tuple[ExperimentStageDiagnostic, ...]:
+    """Expose the latest attempt without leaking runtime objects to the API."""
+
+    return _stage_diagnostics(snapshot.events, updated_at=snapshot.updated_at)
+
+
+def _classify_task_failure(error: Exception) -> ExperimentTaskFailure:
+    stage_error = error if isinstance(error, ExperimentStageError) else None
+    source = stage_error.cause if stage_error is not None else error
+    source_module = type(source).__module__
+    if isinstance(source, (TimeoutError, ConnectionError, OSError)) or source_module.startswith(
+        ("sqlalchemy", "psycopg")
+    ):
+        kind: FailureKind = "infrastructure"
+        retryable = True
+    elif isinstance(source, (ValueError, LookupError, KeyError)):
+        kind = "contract_validation"
+        retryable = False
+    elif isinstance(source, RuntimeError):
+        kind = "runtime"
+        retryable = False
+    else:
+        kind = "internal"
+        retryable = False
+    return ExperimentTaskFailure(
+        kind=kind,
+        retryable=retryable,
+        stage_key=stage_error.stage_key if stage_error is not None else None,
+        last_completed_stage=(
+            stage_error.last_completed_stage if stage_error is not None else None
+        ),
+        run_context_id=stage_error.run_context_id if stage_error is not None else None,
+        error_type=type(source).__name__,
+        summary=f"{type(source).__name__}: {source}"[:1000],
+        occurred_at=datetime.now(UTC),
+    )
+
+
 __all__ = [
     "ExperimentBranchRequest",
     "ExperimentCancelled",
@@ -647,10 +919,15 @@ __all__ = [
     "ExperimentProgressEvent",
     "ExperimentRuntime",
     "ExperimentRuntimeError",
+    "ExperimentStageDiagnostic",
+    "ExperimentStageError",
+    "ExperimentTaskAttempt",
+    "ExperimentTaskFailure",
     "EXPERIMENT_STAGE_ORDER",
     "ExperimentTaskScheduler",
     "ExperimentTaskSnapshot",
     "ProgressStatus",
     "StageKey",
     "TaskStatus",
+    "task_stage_diagnostics",
 ]

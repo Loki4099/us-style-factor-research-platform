@@ -14,8 +14,11 @@ import hashlib
 import json
 import os
 import tempfile
+from collections import OrderedDict
+from collections.abc import Callable, MutableMapping
 from datetime import date
 from pathlib import Path
+from threading import RLock
 from typing import Literal, Self, cast
 
 import pandas as pd
@@ -27,6 +30,7 @@ from style_rotation.factor.library_contracts import StrictModel
 FactorDatasetKey = Literal["factor_value_daily", "factor_context_value_daily"]
 FactorDomain = FactorDatasetKey
 FactorSubjectIdentity = Literal["security_sid", "factor_definition_id"]
+FACTOR_SECURITY_BUCKET_COUNT = 8
 
 
 class FactorDefinitionRevisionBinding(StrictModel):
@@ -160,7 +164,7 @@ def publish_factor_partitions(
     dataset_key: FactorDatasetKey,
     frame: pd.DataFrame,
     source_fingerprints: tuple[str, ...],
-    maximum_securities_per_bucket: int = 32,
+    security_bucket_count: int = FACTOR_SECURITY_BUCKET_COUNT,
     reused_partitions: tuple[FactorRevisionPartition, ...] = (),
 ) -> tuple[FactorRevisionPartition, ...]:
     """Write canonical long-form rows and return immutable partition metadata."""
@@ -168,16 +172,16 @@ def publish_factor_partitions(
     _validate_factor_frame(frame, dataset_key=dataset_key)
     if source_fingerprints != tuple(sorted(set(source_fingerprints))):
         raise ValueError("Factor source fingerprints must be canonical")
-    if maximum_securities_per_bucket < 1:
-        raise ValueError("Factor Security bucket size must be positive")
+    if security_bucket_count < 1:
+        raise ValueError("Factor Security bucket count must be positive")
     object_root.mkdir(parents=True, exist_ok=True)
     result = list(reused_partitions)
     reused_keys = {item.partition_key for item in reused_partitions}
     years = pd.DatetimeIndex(frame["session_date"]).year
     if dataset_key == "factor_value_daily":
         security_ids = tuple(sorted(set(frame["security_sid"].astype(str))))
-        buckets = _stable_buckets(
-            security_ids, maximum_subjects_per_bucket=maximum_securities_per_bucket
+        buckets = stable_factor_subject_buckets(
+            security_ids, bucket_count=security_bucket_count
         )
         scopes = tuple(sorted(set(buckets.values())))
     else:
@@ -242,30 +246,97 @@ def publish_factor_partitions(
 
 
 def resolve_factor_revision(
-    *, object_root: Path, manifest: FactorDatasetRevisionManifest
+    *,
+    object_root: Path,
+    manifest: FactorDatasetRevisionManifest,
+    start: date | None = None,
+    end: date | None = None,
+    verifier: Callable[[Path, FactorRevisionPartition], None] | None = None,
+    decoded_partitions: MutableMapping[tuple[str, str], pd.DataFrame] | None = None,
 ) -> pd.DataFrame:
+    requested_start = start or manifest.coverage_start
+    requested_end = end or manifest.coverage_end
+    if requested_start < manifest.coverage_start or requested_end > manifest.coverage_end:
+        raise ValueError("Factor read window escapes revision coverage")
+    if requested_end < requested_start:
+        raise ValueError("Factor read window is reversed")
     frames: list[pd.DataFrame] = []
-    for partition in manifest.partitions:
+    selected = tuple(
+        item
+        for item in manifest.partitions
+        if item.coverage_start <= requested_end and item.coverage_end >= requested_start
+    )
+    for partition in selected:
         path = object_root / partition.relative_object_path
-        if (
-            not path.is_file()
-            or path.stat().st_size != partition.byte_count
-            or _file_sha256(path) != partition.payload_hash
-        ):
-            raise ValueError(f"Factor partition failed verification: {partition.partition_key}")
-        payload = pd.read_parquet(path)
-        if len(payload) != partition.row_count:
-            raise ValueError("Factor partition row count failed verification")
-        _validate_factor_frame(payload, dataset_key=manifest.dataset_key)
-        frames.append(payload)
+        if verifier is None:
+            _verify_factor_object(path, partition)
+        else:
+            verifier(path, partition)
+        cache_key = (str(path.resolve()), partition.payload_hash)
+        payload = decoded_partitions.get(cache_key) if decoded_partitions is not None else None
+        if payload is None:
+            payload = pd.read_parquet(path)
+            if len(payload) != partition.row_count:
+                raise ValueError("Factor partition row count failed verification")
+            _validate_factor_frame(payload, dataset_key=manifest.dataset_key)
+            if decoded_partitions is not None:
+                decoded_partitions[cache_key] = payload
+        sessions = pd.to_datetime(payload["session_date"], errors="raise").dt.date
+        local = payload.loc[
+            (sessions >= requested_start) & (sessions <= requested_end)
+        ]
+        if not local.empty:
+            frames.append(local)
     if not frames:
-        raise ValueError("Factor revision has no partitions")
+        raise ValueError("Factor revision has no rows in the requested window")
     combined = pd.concat(frames, ignore_index=True)
     _validate_factor_frame(combined, dataset_key=manifest.dataset_key)
-    if len(combined) != manifest.row_count:
+    if start is None and end is None and len(combined) != manifest.row_count:
         raise ValueError("Factor revision row count failed verification")
     sort_columns = list(_primary_key(manifest.dataset_key))
     return combined.sort_values(sort_columns, kind="mergesort").reset_index(drop=True)
+
+
+def verify_factor_revision_objects(
+    *,
+    object_root: Path,
+    manifest: FactorDatasetRevisionManifest,
+    verifier: Callable[[Path, FactorRevisionPartition], None] | None = None,
+) -> None:
+    for partition in manifest.partitions:
+        path = object_root / partition.relative_object_path
+        if verifier is None:
+            _verify_factor_object(path, partition)
+        else:
+            verifier(path, partition)
+
+
+class FactorObjectVerifier:
+    """Bounded stat-aware hash cache for immutable Factor Parquet objects."""
+
+    def __init__(self, *, maximum_verified_objects: int = 2_048) -> None:
+        if maximum_verified_objects < 1:
+            raise ValueError("Verified Factor object cache must be positive")
+        self._maximum_verified_objects = maximum_verified_objects
+        self._verified: OrderedDict[tuple[str, int, int, str], None] = OrderedDict()
+        self._lock = RLock()
+
+    def verify(self, path: Path, partition: FactorRevisionPartition) -> None:
+        if not path.is_file() or path.stat().st_size != partition.byte_count:
+            raise ValueError(f"Factor partition failed verification: {partition.partition_key}")
+        stat = path.stat()
+        key = (str(path.resolve()), stat.st_size, stat.st_mtime_ns, partition.payload_hash)
+        with self._lock:
+            if key in self._verified:
+                self._verified.move_to_end(key)
+                return
+        if _file_sha256(path) != partition.payload_hash:
+            raise ValueError(f"Factor partition failed verification: {partition.partition_key}")
+        with self._lock:
+            self._verified[key] = None
+            self._verified.move_to_end(key)
+            while len(self._verified) > self._maximum_verified_objects:
+                self._verified.popitem(last=False)
 
 
 def write_factor_manifest(path: Path, manifest: FactorDatasetRevisionManifest) -> None:
@@ -339,24 +410,44 @@ def _primary_key(dataset_key: FactorDatasetKey) -> tuple[str, ...]:
     return ("factor_definition_id", "session_date")
 
 
-def _stable_buckets(
-    subjects: tuple[str, ...], *, maximum_subjects_per_bucket: int
+def stable_factor_subject_buckets(
+    subjects: tuple[str, ...], *, bucket_count: int = FACTOR_SECURITY_BUCKET_COUNT
 ) -> dict[str, int]:
     if not subjects or subjects != tuple(sorted(set(subjects))):
         raise ValueError("Factor bucket assignment requires canonical subjects")
-    bucket_count = max(
-        1,
-        (len(subjects) + maximum_subjects_per_bucket - 1) // maximum_subjects_per_bucket,
+    if bucket_count < 1:
+        raise ValueError("Factor bucket count must be positive")
+    return {
+        subject: int(hashlib.sha256(subject.encode("utf-8")).hexdigest(), 16) % bucket_count
+        for subject in subjects
+    }
+
+
+def factor_manifest_uses_bucket_policy(
+    manifest: FactorDatasetRevisionManifest,
+    *,
+    bucket_count: int = FACTOR_SECURITY_BUCKET_COUNT,
+) -> bool:
+    if manifest.dataset_key == "factor_context_value_daily":
+        return True
+    subjects = tuple(
+        sorted({subject for item in manifest.partitions for subject in item.subject_keys})
     )
-    while True:
-        result = {
-            subject: int(hashlib.sha256(subject.encode("utf-8")).hexdigest(), 16) % bucket_count
-            for subject in subjects
-        }
-        counts = [tuple(result.values()).count(bucket) for bucket in set(result.values())]
-        if max(counts) <= maximum_subjects_per_bucket:
-            return result
-        bucket_count += 1
+    expected = stable_factor_subject_buckets(subjects, bucket_count=bucket_count)
+    return all(
+        expected[subject] == item.subject_bucket
+        for item in manifest.partitions
+        for subject in item.subject_keys
+    )
+
+
+def _verify_factor_object(path: Path, partition: FactorRevisionPartition) -> None:
+    if (
+        not path.is_file()
+        or path.stat().st_size != partition.byte_count
+        or _file_sha256(path) != partition.payload_hash
+    ):
+        raise ValueError(f"Factor partition failed verification: {partition.partition_key}")
 
 
 def _temporary_parquet(frame: pd.DataFrame, root: Path) -> Path:
@@ -386,13 +477,18 @@ def manifest_document(path: Path) -> dict[str, object]:
 
 
 __all__ = [
+    "FACTOR_SECURITY_BUCKET_COUNT",
     "FactorDatasetKey",
     "FactorDatasetRevisionManifest",
     "FactorDefinitionRevisionBinding",
     "FactorRevisionPartition",
+    "FactorObjectVerifier",
     "load_factor_manifest",
     "manifest_document",
     "publish_factor_partitions",
     "resolve_factor_revision",
+    "factor_manifest_uses_bucket_policy",
+    "stable_factor_subject_buckets",
+    "verify_factor_revision_objects",
     "write_factor_manifest",
 ]

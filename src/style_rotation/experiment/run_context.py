@@ -8,11 +8,14 @@ frequency-independent run context and reloads every frame through the same
 
 from __future__ import annotations
 
+import threading
 import uuid
-from collections.abc import Mapping
+from collections import OrderedDict
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from datetime import date, datetime
 from pathlib import Path
+from time import perf_counter
 from typing import Protocol
 
 import pandas as pd
@@ -501,6 +504,26 @@ class ResolvedRunInputs:
         return rebound
 
 
+@dataclass(frozen=True, slots=True)
+class RunInputLoadDiagnostic:
+    """One exact input-bundle load observation for runtime diagnostics."""
+
+    run_context_id: str
+    reused: bool
+    loaded_role_count: int
+    total_role_count: int
+    elapsed_seconds: float
+
+
+@dataclass(frozen=True, slots=True)
+class RunInputLoadResult:
+    inputs: ResolvedRunInputs
+    diagnostic: RunInputLoadDiagnostic
+
+
+InputLoadProgress = Callable[[int, int], None]
+
+
 class RunContextService:
     """Resolve and load the sole v0.24 input context for downstream execution."""
 
@@ -510,10 +533,16 @@ class RunContextService:
         *,
         project_root: Path,
         data_root: Path,
+        maximum_cached_input_bundles: int = 1,
     ) -> None:
+        if maximum_cached_input_bundles < 1:
+            raise ValueError("maximum_cached_input_bundles_must_be_positive")
         self._asset_pool = asset_pool
         self._project_root = project_root.resolve()
         self._data_root = data_root.resolve()
+        self._maximum_cached_input_bundles = maximum_cached_input_bundles
+        self._input_cache: OrderedDict[str, ResolvedRunInputs] = OrderedDict()
+        self._input_cache_lock = threading.RLock()
 
     @classmethod
     def from_asset_pool_service(
@@ -522,10 +551,16 @@ class RunContextService:
         *,
         project_root: Path,
         data_root: Path,
+        maximum_cached_input_bundles: int = 1,
     ) -> RunContextService:
         """Name the only production data gateway explicitly at construction."""
 
-        return cls(asset_pool, project_root=project_root, data_root=data_root)
+        return cls(
+            asset_pool,
+            project_root=project_root,
+            data_root=data_root,
+            maximum_cached_input_bundles=maximum_cached_input_bundles,
+        )
 
     def resolve(self, request: RunContextRequest) -> ResolvedRunContext:
         current = current_release_manifest()
@@ -593,6 +628,76 @@ class RunContextService:
     def load_required_inputs(self, context: ResolvedRunContext) -> ResolvedRunInputs:
         """Re-pin the release and load every role bound by the exact Asset Pool."""
 
+        return self.load_required_inputs_with_diagnostic(context).inputs
+
+    def load_required_inputs_with_diagnostic(
+        self,
+        context: ResolvedRunContext,
+        *,
+        on_progress: InputLoadProgress | None = None,
+    ) -> RunInputLoadResult:
+        """Load or reuse an exact immutable bundle and expose role-level progress.
+
+        The cache key is the complete ``run_context_id`` rather than a date or
+        frequency shortcut.  Holding the lock through the first load is an
+        intentional single-flight boundary: two callers can never build two
+        mutable copies for the same frozen lineage.
+        """
+
+        callback = on_progress or (lambda _completed, _total: None)
+        total_roles = len(context.dataset_bindings)
+        started = perf_counter()
+        with self._input_cache_lock:
+            cached = self._input_cache.get(context.run_context_id)
+            if cached is not None:
+                if cached.context != context:
+                    raise RunContextError("run_input_cache_identity_collision")
+                self._input_cache.move_to_end(context.run_context_id)
+                callback(total_roles, total_roles)
+                return RunInputLoadResult(
+                    inputs=cached,
+                    diagnostic=RunInputLoadDiagnostic(
+                        run_context_id=context.run_context_id,
+                        reused=True,
+                        loaded_role_count=total_roles,
+                        total_role_count=total_roles,
+                        elapsed_seconds=perf_counter() - started,
+                    ),
+                )
+
+            inputs = self._load_required_inputs_uncached(
+                context,
+                on_progress=callback,
+            )
+            self._input_cache[context.run_context_id] = inputs
+            self._input_cache.move_to_end(context.run_context_id)
+            while len(self._input_cache) > self._maximum_cached_input_bundles:
+                self._input_cache.popitem(last=False)
+            return RunInputLoadResult(
+                inputs=inputs,
+                diagnostic=RunInputLoadDiagnostic(
+                    run_context_id=context.run_context_id,
+                    reused=False,
+                    loaded_role_count=total_roles,
+                    total_role_count=total_roles,
+                    elapsed_seconds=perf_counter() - started,
+                ),
+            )
+
+    def evict_required_inputs(self, run_context_id: str) -> bool:
+        """Release a transient input bundle with its owning experiment session."""
+
+        with self._input_cache_lock:
+            return self._input_cache.pop(run_context_id, None) is not None
+
+    def _load_required_inputs_uncached(
+        self,
+        context: ResolvedRunContext,
+        *,
+        on_progress: InputLoadProgress,
+    ) -> ResolvedRunInputs:
+        """Re-pin and load one exact bundle without exposing a second reader path."""
+
         pool = self._asset_pool.resolve(
             profile=context.profile,
             activation_channel=context.activation_channel,
@@ -601,7 +706,11 @@ class RunContextService:
         _require_same_pool(context, pool)
         frames: dict[str, pd.DataFrame] = {}
         execution_market: pd.DataFrame | None = None
-        for role in (item.dataset_role for item in context.dataset_bindings):
+        total_roles = len(context.dataset_bindings)
+        for ordinal, role in enumerate(
+            (item.dataset_role for item in context.dataset_bindings),
+            start=1,
+        ):
             if role == "valuation_market":
                 valuation = self._asset_pool.load_valuation_views(
                     pool,
@@ -619,6 +728,7 @@ class RunContextService:
                     role="execution_market",
                     context=context,
                 )
+                on_progress(ordinal, total_roles)
                 continue
             frames[role] = _slice_frame(
                 self._asset_pool.load_dataset(
@@ -632,6 +742,7 @@ class RunContextService:
                 role=role,
                 context=context,
             )
+            on_progress(ordinal, total_roles)
         if execution_market is None:
             raise RunContextError("run_context_execution_market_was_not_loaded")
         return ResolvedRunInputs(

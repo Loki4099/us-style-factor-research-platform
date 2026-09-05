@@ -143,6 +143,7 @@ def _production_runtime(
             asset_pools,
             project_root=project_root,
             data_root=data_root,
+            maximum_cached_input_bundles=settings.experiment_input_cache_maximum_bundles,
         ),
         factors=FactorMaterializationService.from_engine(
             engine,
@@ -154,6 +155,7 @@ def _production_runtime(
         ExperimentTaskScheduler(
             runtime,
             maximum_concurrent_tasks=settings.experiment_maximum_concurrent_tasks,
+            maximum_attempts=settings.experiment_maximum_attempts,
         )
     )
     return (
@@ -638,6 +640,20 @@ def create_app(
         actor_key = require_actor_role(actor_context, required_role="researcher")
         return experiment_task_response(
             task_control().cancel(task_id, actor_key=actor_key),
+            context=context(),
+        )
+
+    @app.post(
+        "/api/v2/current/experiment-tasks/{task_id}/retry",
+        response_model=CurrentExperimentTaskResponse,
+        status_code=202,
+        tags=["experiment-current"],
+    )
+    def retry_current_experiment_task(task_id: uuid.UUID) -> CurrentExperimentTaskResponse:
+        require_research_mutation()
+        actor_key = require_actor_role(actor_context, required_role="researcher")
+        return experiment_task_response(
+            task_control().retry(task_id, actor_key=actor_key),
             context=context(),
         )
 

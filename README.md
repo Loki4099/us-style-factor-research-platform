@@ -140,6 +140,14 @@ then advances a profile/channel-specific head only after validation. Request A f
 reuses A byte-for-byte and computes only B; shorter experiments crop an existing covering Series.
 The global Registry, Feature Pack, request range, and weekly/monthly schedule are not Series identity.
 
+WP4.3-WP4.6 add revision-aware append/correction planning, fixed 8-bucket Security partitions,
+shared expression-DAG execution, bounded input reads, object verification, stage diagnostics, retry
+classification, cancellation, and exact repeated-run reuse. The final local acceptance keeps one
+active 1,937,606-row Factor Series and one signal cache; the retired request-combination manifest,
+its unreferenced Dataset revision, and obsolete signal caches have been removed. The only retained
+predecessor is the immutable parent required by the active Factor/Dataset lineage and is never used
+as a directory-scanned runtime entry point.
+
 ### Layered factor research
 
 - A persistent Workspace captures the exact asset universe, processing selections, aggregation
@@ -162,25 +170,27 @@ The global Registry, Feature Pack, request range, and weekly/monthly schedule ar
 
 ### Reproducible experiments
 
-- Review and compile validate the graph before an experiment can launch.
-- A controlled launch creates independent weekly and monthly Suites from the same source revision;
-  the two frequencies never share a leaderboard.
-- Durable workers persist progress outside the browser and reuse compatible upstream calculations.
-- Each Portfolio Cell publishes its frozen configuration, typed metrics, data-quality evidence,
-  element diagnostics, and lineage.
-- Results rank within one exact comparison cohort by Sharpe, CAGR, excess CAGR, or maximum drawdown.
-- Detail pages show strategy NAV versus SPY, excess NAV, drawdown, core metrics, exact factors/model/
-  strategy, and immutable evidence links.
+- Review and server-side compile validate the exact asset, factor, signal, model, strategy, cost, and
+  window selection before an experiment can launch.
+- Weekly and monthly are schedule branches of one shared daily upstream run; Factor, Signal, and Model
+  work is not recomputed merely because decision frequency changes.
+- One process-local serial scheduler keeps progress alive across browser navigation. It exposes exact
+  stage timings, safe cancellation, bounded retries for transient infrastructure failures, and a
+  session-scoped exact Run Input cache.
+- Experiment drafts, intermediate state, and results are ephemeral until explicitly released or the
+  API process ends; v0.24 does not present them as a durable experiment-history database.
+- Session results expose strategy NAV versus SPY, drawdown, core metrics, lineage identities, and
+  weekly/monthly cost-sensitivity branches.
 
 ### Research-to-Product boundary
 
-- One accepted Portfolio Cell can be promoted without promoting the rest of its Suite.
+- A later Product implementation may atomically promote one accepted experiment branch; it must copy
+  the required immutable evidence into Product ownership rather than point at ephemeral session state.
 - Product identity pins the originating result evidence and preserves free-data quality warnings.
-- Sample-out monitoring remains separate from the frozen historical test and fails closed when a
-  required input has not been published.
-- v0.22 currently exposes **no defense** as the supported research baseline. Earlier fixed-allocation
-  and moving-average defense prototypes were retired; future defense research will use a new
-  versioned contract rather than silently changing v0.22 results.
+- Production recommendations and sample-out monitoring remain separate from frozen historical tests
+  and fail closed when a required production input has not been published.
+- The current research defense option is the frozen RSP/SPY63 relative-strength defense with DGS3MO
+  reserve-rate evidence; retired prototype names are rejected rather than silently reinterpreted.
 
 ## Free-data limitations
 
@@ -206,7 +216,7 @@ publishing an independently obtained data baseline under the same contracts.
 | Persistence | PostgreSQL 16, Alembic, append-only immutable identities |
 | Analytics | NumPy, pandas, PyArrow/Parquet, scikit-learn, LightGBM, XGBoost |
 | Frontend | React 19, TypeScript, Vite, TanStack Query, bilingual UI |
-| Runtime | Durable Suite, asset-export, Product, and GC workers with readiness/telemetry |
+| Runtime | One API process with session-scoped serial research tasks; Product workers remain inactive until rebuilt |
 | Local infrastructure | Docker Compose and controlled PowerShell service scripts |
 | Evidence | Content fingerprints, manifests, configuration snapshots, and lineage DAGs |
 
@@ -244,7 +254,7 @@ powershell -ExecutionPolicy Bypass -File scripts/start-services.ps1
 ```
 
 The current launcher validates the byte-bound v0.24 contract release, builds the frontend, and starts
-the PostgreSQL-backed WP3 research API. Its only research path is `AssetPoolService -> Factor ->
+the PostgreSQL-backed v0.24 research API. Its only research path is `AssetPoolService -> Factor ->
 Signal -> Model -> Schedule -> Strategy -> Backtest -> Evaluation`; experiment drafts, progress, and
 results remain session-scoped. WP2.1 and WP2.2 activate separate canonical US member-stock and ETF
 research Asset Pools, while WP2.3-WP2.4 activate the independently gated ETF and current-stock

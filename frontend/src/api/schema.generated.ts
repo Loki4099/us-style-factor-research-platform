@@ -124,6 +124,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/current/experiment-tasks/{task_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry Current Experiment Task */
+        post: operations["retry_current_experiment_task_api_v2_current_experiment_tasks__task_id__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/current/experiment-window-choices": {
         parameters: {
             query?: never;
@@ -1027,6 +1044,35 @@ export interface components {
             /** Transforms */
             transforms: (components["schemas"]["CrossSectionalRankStep"] | components["schemas"]["CrossSectionalZScoreStep"] | components["schemas"]["SignedViewStep"] | components["schemas"]["ThresholdStateStep"] | components["schemas"]["CrossEventStep"])[];
         };
+        /** CurrentExperimentStageDiagnostic */
+        CurrentExperimentStageDiagnostic: {
+            /** Completed Units */
+            completed_units: number;
+            /** Elapsed Seconds */
+            elapsed_seconds: number;
+            /**
+             * Stage Key
+             * @enum {string}
+             */
+            stage_key: "resolve_inputs" | "resolve_window" | "resolve_or_materialize_factors" | "materialize_signals" | "assemble_training_context" | "train_and_score_daily_model" | "sample_decision_schedule" | "build_strategy_targets" | "simulate_backtest" | "evaluate_results";
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "running" | "completed" | "failed" | "cancelled";
+            /** Total Units */
+            total_units: number;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
         /** CurrentExperimentStrategyDraft */
         CurrentExperimentStrategyDraft: {
             /**
@@ -1051,8 +1097,57 @@ export interface components {
             /** Strategy Variant Key */
             strategy_variant_key: string;
         };
+        /** CurrentExperimentTaskAttempt */
+        CurrentExperimentTaskAttempt: {
+            /** Attempt Number */
+            attempt_number: number;
+            failure: components["schemas"]["CurrentExperimentTaskFailure"] | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** Stages */
+            stages?: components["schemas"]["CurrentExperimentStageDiagnostic"][];
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "running" | "completed" | "failed" | "cancelled";
+        };
+        /** CurrentExperimentTaskFailure */
+        CurrentExperimentTaskFailure: {
+            /** Error Type */
+            error_type: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "contract_validation" | "infrastructure" | "runtime" | "internal";
+            /** Last Completed Stage */
+            last_completed_stage: ("resolve_inputs" | "resolve_window" | "resolve_or_materialize_factors" | "materialize_signals" | "assemble_training_context" | "train_and_score_daily_model" | "sample_decision_schedule" | "build_strategy_targets" | "simulate_backtest" | "evaluate_results") | null;
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+            /** Retryable */
+            retryable: boolean;
+            /** Stage Key */
+            stage_key: ("resolve_inputs" | "resolve_window" | "resolve_or_materialize_factors" | "materialize_signals" | "assemble_training_context" | "train_and_score_daily_model" | "sample_decision_schedule" | "build_strategy_targets" | "simulate_backtest" | "evaluate_results") | null;
+            /** Summary */
+            summary: string;
+        };
         /** CurrentExperimentTaskResponse */
         CurrentExperimentTaskResponse: {
+            /** Attempt Count */
+            attempt_count: number;
+            /** Attempts */
+            attempts?: components["schemas"]["CurrentExperimentTaskAttempt"][];
+            /** Cancellation Requested */
+            cancellation_requested: boolean;
             /** Completed Stage Count */
             completed_stage_count: number;
             context: components["schemas"]["ApiContext"];
@@ -1068,13 +1163,24 @@ export interface components {
             error_summary?: string | null;
             /** Events */
             events?: components["schemas"]["CurrentExperimentProgressEvent"][];
+            failure?: components["schemas"]["CurrentExperimentTaskFailure"] | null;
+            /** Input Bundle Reused */
+            input_bundle_reused?: boolean | null;
+            /** Input Load Elapsed Seconds */
+            input_load_elapsed_seconds?: number | null;
+            /** Maximum Attempts */
+            maximum_attempts: number;
             /** Plan Fingerprint */
             plan_fingerprint: string;
             quality: components["schemas"]["QualitySummary"];
             /** Result Available */
             result_available: boolean;
+            /** Retry Available */
+            retry_available: boolean;
             /** Revision */
             revision: number;
+            /** Stage Diagnostics */
+            stage_diagnostics?: components["schemas"]["CurrentExperimentStageDiagnostic"][];
             /**
              * Status
              * @enum {string}
@@ -2117,6 +2223,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CurrentExperimentResultResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retry_current_experiment_task_api_v2_current_experiment_tasks__task_id__retry_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentExperimentTaskResponse"];
                 };
             };
             /** @description Validation Error */

@@ -97,3 +97,14 @@ Series。WP4.2 会构建新产物，WP4.6 在逐行等价验证和唯一引用�
 - 发布失败不改变研究或生产 head；
 - 新旧实现在典型因子、长历史因子、横截面因子、Context 因子、缺口、暖机和资格变更上逐行等价；
 - 旧 manifest、小文件、父 revision 目录扫描与请求组合身份实现最终为零。
+
+## 8. 完成状态
+
+WP4.1-WP4.6 已完成。最终激活、逐行差异分类、旧请求组合清退、真实 weekly/monthly 四分支复跑和
+机器可读证据见 `WP4_6_FINAL_ACCEPTANCE.md` 与
+`reports/v0.24/wp4-final-acceptance.v0.24.json`。
+
+最终比较发现旧请求组合基准本身有 260 行违反冻结暖机规则：13 只证券在 eligibility interval 开始
+后的前 20 个交易日被提前赋予 `core.total_return.w20` 值。活动结果将这些行纠正为
+`insufficient_history`；其余 1,937,346 行完全一致且 value-to-value 漂移为零。该差异按已有契约纠错
+处理，不把错误旧值恢复为兼容行为。

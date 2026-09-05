@@ -29,6 +29,10 @@ from style_rotation.factor.materialization import (
     FactorMaterializationService,
     load_factor_dataset,
 )
+from style_rotation.factor.revision import (
+    FACTOR_SECURITY_BUCKET_COUNT,
+    stable_factor_subject_buckets,
+)
 from style_rotation.factor.series import (
     MemoryFactorSeriesRepository,
     factor_definition_semantic_fingerprint,
@@ -166,6 +170,163 @@ def test_shorter_window_reads_a_compatible_long_series_without_recomputation(
     assert payload["session_date"].max().date() == date(2007, 1, 8)
 
 
+def test_short_cold_materialization_trims_runtime_history_without_changing_rows(
+    tmp_path: Path,
+) -> None:
+    inputs = _inputs()
+    full = FactorMaterializationService(
+        _Publisher(), factor_root=tmp_path / "full"
+    ).materialize(
+        inputs,
+        FactorMaterializationRequest(
+            definition_ids=("core.total_return.w5",),
+            materialization_start=date(2007, 1, 2),
+            materialization_end=date(2007, 1, 10),
+        ),
+    )
+    trimmed = FactorMaterializationService(
+        _Publisher(), factor_root=tmp_path / "trimmed"
+    ).materialize(
+        inputs,
+        FactorMaterializationRequest(
+            definition_ids=("core.total_return.w5",),
+            materialization_start=date(2007, 1, 8),
+            materialization_end=date(2007, 1, 10),
+        ),
+    )
+
+    expected = load_factor_dataset(full, "factor_value_daily")
+    expected = expected.loc[
+        pd.to_datetime(expected["session_date"]).dt.date >= date(2007, 1, 8)
+    ].reset_index(drop=True)
+    pd.testing.assert_frame_equal(
+        load_factor_dataset(trimmed, "factor_value_daily"), expected
+    )
+    assert full.evaluation_stats is not None
+    assert trimmed.evaluation_stats is not None
+    assert trimmed.evaluation_stats.evaluated_rows < full.evaluation_stats.evaluated_rows
+
+
+def test_factor_read_session_decodes_each_selected_parquet_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    result = FactorMaterializationService(
+        _Publisher(), factor_root=tmp_path / "factors"
+    ).materialize(
+        _inputs(),
+        FactorMaterializationRequest(definition_ids=("core.total_return.w5",)),
+    )
+    original = pd.read_parquet
+    reads: list[Path] = []
+
+    def counted(path: object, *args: object, **kwargs: object) -> pd.DataFrame:
+        reads.append(Path(path))  # type: ignore[arg-type]
+        return original(path, *args, **kwargs)
+
+    monkeypatch.setattr(pd, "read_parquet", counted)
+    first = load_factor_dataset(result, "factor_value_daily")
+    first_read_count = len(reads)
+    second = load_factor_dataset(result, "factor_value_daily")
+
+    assert first_read_count == result.dataset("factor_value_daily").partition_count
+    assert len(reads) == first_read_count
+    pd.testing.assert_frame_equal(first, second)
+
+
+def test_factor_security_buckets_do_not_move_when_request_population_changes() -> None:
+    original = tuple(f"security-{index:04d}" for index in range(623))
+    expanded = tuple(sorted((*original, "security-9999")))
+
+    original_buckets = stable_factor_subject_buckets(original)
+    expanded_buckets = stable_factor_subject_buckets(expanded)
+
+    assert FACTOR_SECURITY_BUCKET_COUNT == 8
+    assert {key: expanded_buckets[key] for key in original} == original_buckets
+
+
+def test_old_bucket_parent_is_rebuilt_once_instead_of_mixing_partition_policies(
+    tmp_path: Path,
+) -> None:
+    series = MemoryFactorSeriesRepository()
+    root = tmp_path / "factors"
+    first = FactorMaterializationService(
+        _Publisher(),
+        factor_root=root,
+        security_bucket_count=1,
+        series_repository=series,
+    ).materialize(
+        _inputs(),
+        FactorMaterializationRequest(
+            definition_ids=("core.total_return.w5",),
+            materialization_start=date(2007, 1, 2),
+            materialization_end=date(2007, 1, 5),
+        ),
+    )
+    migrated = FactorMaterializationService(
+        _Publisher(),
+        factor_root=root,
+        series_repository=series,
+    ).materialize(
+        _inputs(),
+        FactorMaterializationRequest(
+            definition_ids=("core.total_return.w5",),
+            materialization_start=date(2007, 1, 2),
+            materialization_end=date(2007, 1, 10),
+        ),
+    )
+
+    assert first.dataset("factor_value_daily").partition_count == 1
+    assert migrated.dataset("factor_value_daily").impact_mode == "full_rebuild"
+    assert migrated.dataset("factor_value_daily").reused_partition_count == 0
+    assert migrated.dataset("factor_value_daily").impact_plan_path is not None
+    plan = json.loads(
+        migrated.dataset("factor_value_daily").impact_plan_path.read_text(encoding="utf-8")
+    )
+    assert plan["reason_codes"] == ["physical_partition_policy_changed"]
+
+
+def test_same_coverage_old_bucket_revision_is_migrated_then_reused(tmp_path: Path) -> None:
+    series = MemoryFactorSeriesRepository()
+    root = tmp_path / "factors"
+    request = FactorMaterializationRequest(
+        definition_ids=("core.total_return.w5",),
+        materialization_start=date(2007, 1, 2),
+        materialization_end=date(2007, 1, 5),
+    )
+    old = FactorMaterializationService(
+        _Publisher(),
+        factor_root=root,
+        security_bucket_count=1,
+        series_repository=series,
+    ).materialize(_inputs(), request)
+    service = FactorMaterializationService(
+        _Publisher(),
+        factor_root=root,
+        series_repository=series,
+    )
+
+    migrated = service.materialize(_inputs(), request)
+    reused = service.materialize(_inputs(), request)
+
+    assert old.dataset("factor_value_daily").partition_count == 1
+    assert migrated.dataset("factor_value_daily").factor_series_revision_id != (
+        old.dataset("factor_value_daily").factor_series_revision_id
+    )
+    assert migrated.dataset("factor_value_daily").impact_mode == "full_rebuild"
+    assert migrated.dataset("factor_value_daily").reused_partition_count == 0
+    assert migrated.dataset("factor_value_daily").impact_plan_path is not None
+    plan = json.loads(
+        migrated.dataset("factor_value_daily").impact_plan_path.read_text(
+            encoding="utf-8"
+        )
+    )
+    assert plan["reason_codes"] == ["physical_partition_policy_changed"]
+    assert reused.dataset("factor_value_daily").factor_series_revision_id == (
+        migrated.dataset("factor_value_daily").factor_series_revision_id
+    )
+    assert reused.dataset("factor_value_daily").impact_mode == "cache_reuse"
+
+
 def test_coverage_extension_publishes_an_auditable_incremental_plan(tmp_path: Path) -> None:
     publisher = _Publisher()
     service = FactorMaterializationService(publisher, factor_root=tmp_path / "factors")
@@ -190,7 +351,7 @@ def test_coverage_extension_publishes_an_auditable_incremental_plan(tmp_path: Pa
     extended_dataset = extended.dataset("factor_value_daily")
     assert first_dataset.impact_mode == "full_rebuild"
     assert extended_dataset.impact_mode == "append"
-    assert extended_dataset.recomputed_partition_count == 1
+    assert extended_dataset.recomputed_partition_count == extended_dataset.partition_count
     assert extended_dataset.reused_partition_count == 0
     assert extended_dataset.impact_plan_path is not None
     document = json.loads(extended_dataset.impact_plan_path.read_text(encoding="utf-8"))
@@ -292,6 +453,8 @@ def test_security_panel_uses_eligibility_intervals_not_observed_price_bounds(
     selected = payload.loc[payload["security_sid"] == str(delayed.security_sid)]
     assert selected["session_date"].min().date() == date(2007, 1, 3)
     assert selected["session_date"].max().date() == date(2007, 1, 5)
+    assert selected["value"].isna().all()
+    assert set(selected["missing_reason"]) == {"insufficient_history"}
 
 
 def test_unbound_context_source_fails_closed_instead_of_using_old_readers(

@@ -16,6 +16,9 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual(settings.data_root, "data/v024")
         self.assertEqual(settings.factor_cache_directory, "data/v024/factor-cache")
         self.assertEqual(settings.signal_cache_directory, "data/v024/signal-cache")
+        self.assertEqual(settings.experiment_maximum_concurrent_tasks, 1)
+        self.assertEqual(settings.experiment_maximum_attempts, 2)
+        self.assertEqual(settings.experiment_input_cache_maximum_bundles, 1)
         self.assertFalse(settings.maintenance_read_only)
         self.assertEqual(
             settings.database_url,

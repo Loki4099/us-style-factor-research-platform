@@ -1477,6 +1477,74 @@
         "title": "CurrentExperimentSignalDraft",
         "type": "object"
       },
+      "CurrentExperimentStageDiagnostic": {
+        "additionalProperties": false,
+        "properties": {
+          "completed_units": {
+            "minimum": 0.0,
+            "title": "Completed Units",
+            "type": "integer"
+          },
+          "elapsed_seconds": {
+            "minimum": 0.0,
+            "title": "Elapsed Seconds",
+            "type": "number"
+          },
+          "stage_key": {
+            "enum": [
+              "resolve_inputs",
+              "resolve_window",
+              "resolve_or_materialize_factors",
+              "materialize_signals",
+              "assemble_training_context",
+              "train_and_score_daily_model",
+              "sample_decision_schedule",
+              "build_strategy_targets",
+              "simulate_backtest",
+              "evaluate_results"
+            ],
+            "title": "Stage Key",
+            "type": "string"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "running",
+              "completed",
+              "failed",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "total_units": {
+            "minimum": 1.0,
+            "title": "Total Units",
+            "type": "integer"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "stage_key",
+          "status",
+          "completed_units",
+          "total_units",
+          "started_at",
+          "updated_at",
+          "elapsed_seconds"
+        ],
+        "title": "CurrentExperimentStageDiagnostic",
+        "type": "object"
+      },
       "CurrentExperimentStrategyDraft": {
         "additionalProperties": false,
         "properties": {
@@ -1542,9 +1610,177 @@
         "title": "CurrentExperimentStrategyDraft",
         "type": "object"
       },
+      "CurrentExperimentTaskAttempt": {
+        "additionalProperties": false,
+        "properties": {
+          "attempt_number": {
+            "minimum": 1.0,
+            "title": "Attempt Number",
+            "type": "integer"
+          },
+          "failure": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CurrentExperimentTaskFailure"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "stages": {
+            "items": {
+              "$ref": "#/components/schemas/CurrentExperimentStageDiagnostic"
+            },
+            "title": "Stages",
+            "type": "array"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "running",
+              "completed",
+              "failed",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "attempt_number",
+          "status",
+          "started_at",
+          "finished_at",
+          "failure"
+        ],
+        "title": "CurrentExperimentTaskAttempt",
+        "type": "object"
+      },
+      "CurrentExperimentTaskFailure": {
+        "additionalProperties": false,
+        "properties": {
+          "error_type": {
+            "title": "Error Type",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "contract_validation",
+              "infrastructure",
+              "runtime",
+              "internal"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "last_completed_stage": {
+            "anyOf": [
+              {
+                "enum": [
+                  "resolve_inputs",
+                  "resolve_window",
+                  "resolve_or_materialize_factors",
+                  "materialize_signals",
+                  "assemble_training_context",
+                  "train_and_score_daily_model",
+                  "sample_decision_schedule",
+                  "build_strategy_targets",
+                  "simulate_backtest",
+                  "evaluate_results"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Completed Stage"
+          },
+          "occurred_at": {
+            "format": "date-time",
+            "title": "Occurred At",
+            "type": "string"
+          },
+          "retryable": {
+            "title": "Retryable",
+            "type": "boolean"
+          },
+          "stage_key": {
+            "anyOf": [
+              {
+                "enum": [
+                  "resolve_inputs",
+                  "resolve_window",
+                  "resolve_or_materialize_factors",
+                  "materialize_signals",
+                  "assemble_training_context",
+                  "train_and_score_daily_model",
+                  "sample_decision_schedule",
+                  "build_strategy_targets",
+                  "simulate_backtest",
+                  "evaluate_results"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage Key"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "retryable",
+          "stage_key",
+          "last_completed_stage",
+          "error_type",
+          "summary",
+          "occurred_at"
+        ],
+        "title": "CurrentExperimentTaskFailure",
+        "type": "object"
+      },
       "CurrentExperimentTaskResponse": {
         "additionalProperties": false,
         "properties": {
+          "attempt_count": {
+            "minimum": 0.0,
+            "title": "Attempt Count",
+            "type": "integer"
+          },
+          "attempts": {
+            "items": {
+              "$ref": "#/components/schemas/CurrentExperimentTaskAttempt"
+            },
+            "title": "Attempts",
+            "type": "array"
+          },
+          "cancellation_requested": {
+            "title": "Cancellation Requested",
+            "type": "boolean"
+          },
           "completed_stage_count": {
             "maximum": 10.0,
             "minimum": 0.0,
@@ -1601,6 +1837,45 @@
             "title": "Events",
             "type": "array"
           },
+          "failure": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CurrentExperimentTaskFailure"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "input_bundle_reused": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Bundle Reused"
+          },
+          "input_load_elapsed_seconds": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Load Elapsed Seconds"
+          },
+          "maximum_attempts": {
+            "maximum": 3.0,
+            "minimum": 1.0,
+            "title": "Maximum Attempts",
+            "type": "integer"
+          },
           "plan_fingerprint": {
             "pattern": "^[0-9a-f]{64}$",
             "title": "Plan Fingerprint",
@@ -1613,10 +1888,21 @@
             "title": "Result Available",
             "type": "boolean"
           },
+          "retry_available": {
+            "title": "Retry Available",
+            "type": "boolean"
+          },
           "revision": {
             "minimum": 0.0,
             "title": "Revision",
             "type": "integer"
+          },
+          "stage_diagnostics": {
+            "items": {
+              "$ref": "#/components/schemas/CurrentExperimentStageDiagnostic"
+            },
+            "title": "Stage Diagnostics",
+            "type": "array"
           },
           "status": {
             "enum": [
@@ -1662,7 +1948,11 @@
           "current_stage",
           "completed_stage_count",
           "total_stage_count",
-          "result_available"
+          "result_available",
+          "attempt_count",
+          "maximum_attempts",
+          "cancellation_requested",
+          "retry_available"
         ],
         "title": "CurrentExperimentTaskResponse",
         "type": "object"
@@ -3948,6 +4238,49 @@
           }
         },
         "summary": "Current Experiment Task Result",
+        "tags": [
+          "experiment-current"
+        ]
+      }
+    },
+    "/api/v2/current/experiment-tasks/{task_id}/retry": {
+      "post": {
+        "operationId": "retry_current_experiment_task_api_v2_current_experiment_tasks__task_id__retry_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrentExperimentTaskResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Retry Current Experiment Task",
         "tags": [
           "experiment-current"
         ]

@@ -82,7 +82,11 @@ class _Publisher:
         return uuid.uuid5(uuid.NAMESPACE_URL, f"benchmark-factor:{manifest.revision_fingerprint}")
 
 
-def _pool(*, assets: int, coverage_start: date, coverage_end: date) -> ResolvedAssetPool:
+def _pool(
+    *, assets: int, coverage_start: date, coverage_end: date, etf_count: int = 0
+) -> ResolvedAssetPool:
+    if etf_count < 0 or etf_count > assets:
+        raise ValueError("benchmark ETF count escaped the asset population")
     securities = tuple(
         uuid.uuid5(uuid.NAMESPACE_URL, f"model-benchmark-security:{ordinal}")
         for ordinal in range(assets)
@@ -110,7 +114,9 @@ def _pool(*, assets: int, coverage_start: date, coverage_end: date) -> ResolvedA
             security_key=f"benchmark-security-{ordinal:04d}",
             name=f"Benchmark Security {ordinal}",
             asset_class="equity",
-            instrument_type="common_stock",
+            instrument_type=(
+                "ETF" if ordinal >= assets - etf_count else "common_stock"
+            ),
             venue_mic="XNYS",
             currency="USD",
             calendar_key="XNYS",
@@ -136,13 +142,17 @@ def _pool(*, assets: int, coverage_start: date, coverage_end: date) -> ResolvedA
         knowledge_cutoff_at=datetime(2026, 9, 3, tzinfo=UTC),
         coverage_start=coverage_start,
         coverage_end=coverage_end,
-        release_fingerprint=sha256_hexdigest({"fixture": "model-benchmark", "assets": assets}),
+        release_fingerprint=sha256_hexdigest(
+            {"fixture": "model-benchmark", "assets": assets, "etfs": etf_count}
+        ),
         bindings=bindings,
         eligibility=eligibility,
     )
 
 
-def _inputs(*, session_count: int, asset_count: int) -> ResolvedRunInputs:
+def _inputs(
+    *, session_count: int, asset_count: int, etf_count: int = 0
+) -> ResolvedRunInputs:
     sessions = pd.bdate_range("2010-01-04", periods=session_count)
     first_factor_ready = 120
     first_prediction = max(300, first_factor_ready + 160)
@@ -152,6 +162,7 @@ def _inputs(*, session_count: int, asset_count: int) -> ResolvedRunInputs:
         assets=asset_count,
         coverage_start=sessions[0].date(),
         coverage_end=sessions[-1].date(),
+        etf_count=etf_count,
     )
     window = ResolvedRunWindow(
         requested_start=sessions[first_prediction].date(),
@@ -207,7 +218,14 @@ def _inputs(*, session_count: int, asset_count: int) -> ResolvedRunInputs:
         context=context,
         frames={
             "benchmark_market": benchmark,
-            "calendar": pd.DataFrame({"calendar_key": "XNYS", "session_date": sessions}),
+            "calendar": pd.DataFrame(
+                {
+                    "calendar_key": "XNYS",
+                    "session_date": sessions,
+                    "close_at_utc": pd.to_datetime(sessions).tz_localize("UTC")
+                    + pd.Timedelta(hours=21),
+                }
+            ),
             "valuation_market": market,
         },
     )

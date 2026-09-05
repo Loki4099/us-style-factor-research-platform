@@ -161,7 +161,7 @@ class MemoryFactorSeriesRepository:
             if item.coverage_start <= required_start and item.coverage_end >= required_end
         ]
         return min(
-            matches,
+            reversed(matches),
             key=lambda item: (
                 (item.coverage_end - item.coverage_start).days,
                 -item.coverage_start.toordinal(),
@@ -315,7 +315,11 @@ class PostgresFactorSeriesRepository:
             statement = (
                 select(_REVISION)
                 .where(*predicates, _REVISION.c.coverage_end >= required_end)
-                .order_by(_REVISION.c.coverage_end.asc(), _REVISION.c.coverage_start.desc())
+                .order_by(
+                    _REVISION.c.coverage_end.asc(),
+                    _REVISION.c.coverage_start.desc(),
+                    _REVISION.c.published_at.desc(),
+                )
                 .limit(1)
             )
         else:

@@ -35,8 +35,9 @@ fingerprint 同时绑定该 plan fingerprint，所以一个已发布 child revis
 
 ## 3. 安全传播规则
 
-- 普通数据修订从受影响上游时间段开始，向后传播该因子的
-  `required_history_sessions` 个已完成交易日；
+- 有界窗口算子的普通数据修订从受影响上游时间段开始，向后传播该因子的
+  `required_history_sessions` 个已完成交易日；`EMAWithSMASeed`、`WilderRSI` 等递推算子没有
+  有限影响终点，WP4.4 已补充为从受影响点传播到 revision 末尾；
 - Calendar 修订可能改变窗口的 session ordinal，因此从最早受影响时间一直传播到 revision 末尾；
 - 当前 Dataset 的年分区只提供年级别的不可变差异证据，所以一个年分区变化会重建对应完整 Factor
   年分区；不会用日级猜测缩短范围；

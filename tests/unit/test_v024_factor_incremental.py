@@ -161,6 +161,52 @@ def test_calendar_history_revision_invalidates_every_later_partition() -> None:
     assert "year=2022" in plan.reusable_partition_keys[0]
 
 
+def test_recursive_factor_historical_revision_propagates_to_revision_end() -> None:
+    _, identity, parent, manifest = _parent_fixture(years=(2022, 2023, 2024, 2025))
+    definition = next(
+        item
+        for item in load_factor_registry().definitions
+        if item.definition_id == "core.rsi.w14"
+    )
+    previous = parent.dependencies[1]
+    current = FactorDependency(
+        role=previous.role,
+        dataset_revision_id=uuid.uuid5(uuid.NAMESPACE_URL, "dataset:rsi:new"),
+        revision_fingerprint=sha256_hexdigest({"dataset": "rsi:new"}),
+    )
+    source = _ImpactSource(
+        {
+            "valuation_market": DependencyRevisionImpact(
+                role="valuation_market",
+                previous_dataset_revision_id=previous.dataset_revision_id,
+                current_dataset_revision_id=current.dataset_revision_id,
+                change_kind="historical_revision",
+                affected_ranges=(ImpactRange(date(2023, 6, 1), date(2023, 6, 1)),),
+                changed_partition_keys=("domain=market_daily_bar/year=2023",),
+            )
+        }
+    )
+
+    plan = plan_factor_impact(
+        factor_series_id=identity.factor_series_id,
+        definition=definition,
+        requested_start=date(2022, 1, 3),
+        requested_end=date(2025, 12, 31),
+        current_asset_pool_revision_id=parent.asset_pool_revision_id,
+        current_dependencies=(parent.dependencies[0], current),
+        parent=parent,
+        parent_manifest=manifest,
+        trading_sessions=_sessions(2022, 2025),
+        usage_profile="research_backtest",
+        impact_source=source,
+        requires_full_history=True,
+    )
+
+    assert plan.affected_ranges == (ImpactRange(date(2023, 6, 1), date(2025, 12, 31)),)
+    assert plan.computation_end == date(2025, 12, 31)
+    assert "recursive_history_propagated_to_revision_end" in plan.reason_codes
+
+
 def test_unproven_population_change_fails_closed_to_full_rebuild() -> None:
     definition, identity, parent, manifest = _parent_fixture(years=(2022, 2023))
     plan = plan_factor_impact(

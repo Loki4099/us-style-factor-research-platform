@@ -170,6 +170,10 @@ export const api = {
     `/api/v2/current/experiment-tasks/${encodeURIComponent(taskId)}/cancel`,
     { method: "POST" },
   ),
+  retryCurrentExperimentTask: (taskId: string) => requestJson<CurrentExperimentTask>(
+    `/api/v2/current/experiment-tasks/${encodeURIComponent(taskId)}/retry`,
+    { method: "POST" },
+  ),
   releaseCurrentExperimentTask: (taskId: string) => requestJson<void>(
     `/api/v2/current/experiment-tasks/${encodeURIComponent(taskId)}`,
     { method: "DELETE" },

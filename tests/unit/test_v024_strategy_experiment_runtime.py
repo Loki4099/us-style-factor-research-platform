@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import threading
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -27,14 +29,18 @@ from style_rotation.experiment.run_context import (
     ResolvedRunWindow,
     RunContextRequest,
     RunContextService,
+    RunInputLoadDiagnostic,
+    RunInputLoadResult,
 )
 from style_rotation.experiment.runtime import (
     ExperimentBranchRequest,
     ExperimentCancelled,
+    ExperimentPipelineResult,
     ExperimentPlan,
     ExperimentProgressEvent,
     ExperimentRuntime,
     ExperimentRuntimeError,
+    ExperimentStageError,
     ExperimentTaskScheduler,
 )
 from style_rotation.experiment.schedule import DecisionScheduleService, ScheduleKey
@@ -354,6 +360,88 @@ def test_scheduler_rejects_competing_execution_lanes(tmp_path: Path) -> None:
     runtime, *_ = _pipeline_fixture(tmp_path)
     with pytest.raises(ValueError, match="serial execution lane"):
         ExperimentTaskScheduler(runtime, maximum_concurrent_tasks=2)
+
+
+def test_scheduler_retries_only_bounded_transient_failures_with_same_plan(
+    tmp_path: Path,
+) -> None:
+    _, plan, *_ = _pipeline_fixture(tmp_path)
+    runtime = _InjectedFailureRuntime(
+        ExperimentStageError(
+            stage_key="resolve_inputs",
+            last_completed_stage=None,
+            run_context_id="a" * 64,
+            cause=TimeoutError("database read timed out"),
+        )
+    )
+    scheduler = ExperimentTaskScheduler(cast(ExperimentRuntime, runtime))
+    try:
+        scheduler.submit(plan)
+        failed = scheduler.wait(plan.task_id, timeout=10.0)
+        assert failed.status == "failed"
+        assert failed.attempt_count == 1
+        assert failed.retry_available is True
+        assert failed.failure is not None
+        assert failed.failure.kind == "infrastructure"
+        assert failed.failure.stage_key == "resolve_inputs"
+
+        scheduler.retry(plan.task_id)
+        completed = scheduler.wait(plan.task_id, timeout=10.0)
+        assert completed.status == "completed"
+        assert completed.attempt_count == completed.maximum_attempts == 2
+        assert completed.retry_available is False
+        assert [item.status for item in completed.attempts] == ["failed", "completed"]
+        assert runtime.plan_fingerprints == [plan.fingerprint, plan.fingerprint]
+    finally:
+        scheduler.close()
+
+
+def test_scheduler_rejects_retry_for_contract_failure(tmp_path: Path) -> None:
+    _, plan, *_ = _pipeline_fixture(tmp_path)
+    runtime = _InjectedFailureRuntime(
+        ExperimentStageError(
+            stage_key="resolve_or_materialize_factors",
+            last_completed_stage="resolve_window",
+            run_context_id="b" * 64,
+            cause=ValueError("monthly_input_contract_failed"),
+        )
+    )
+    scheduler = ExperimentTaskScheduler(cast(ExperimentRuntime, runtime))
+    try:
+        scheduler.submit(plan)
+        failed = scheduler.wait(plan.task_id, timeout=10.0)
+        assert failed.failure is not None
+        assert failed.failure.kind == "contract_validation"
+        assert failed.failure.retryable is False
+        assert failed.failure.last_completed_stage == "resolve_window"
+        with pytest.raises(ExperimentRuntimeError, match="retry_is_not_available"):
+            scheduler.retry(plan.task_id)
+    finally:
+        scheduler.close()
+
+
+def test_scheduler_cancels_queued_work_without_starting_an_attempt(tmp_path: Path) -> None:
+    _, first_plan, *_ = _pipeline_fixture(tmp_path)
+    second_plan = replace(first_plan, task_id=uuid.uuid4())
+    runtime = _BlockingRuntime()
+    scheduler = ExperimentTaskScheduler(cast(ExperimentRuntime, runtime))
+    try:
+        scheduler.submit(first_plan)
+        assert runtime.started.wait(timeout=2.0)
+        scheduler.submit(second_plan)
+        cancelled = scheduler.cancel(second_plan.task_id)
+        assert cancelled.status == "cancelled"
+        assert cancelled.cancellation_requested is True
+        assert cancelled.attempt_count == 0
+        assert cancelled.retry_available is True
+
+        runtime.release.set()
+        assert scheduler.wait(first_plan.task_id, timeout=10.0).status == "completed"
+        scheduler.retry(second_plan.task_id)
+        assert scheduler.wait(second_plan.task_id, timeout=10.0).status == "completed"
+    finally:
+        runtime.release.set()
+        scheduler.close()
 
 
 def test_task_control_owns_compiled_plan_and_idempotent_task_by_actor(
@@ -700,6 +788,65 @@ class _RunContexts:
 
     def load_required_inputs(self, _: object) -> ResolvedRunInputs:
         return self.inputs
+
+    def load_required_inputs_with_diagnostic(
+        self,
+        _: object,
+        *,
+        on_progress: Callable[[int, int], None] | None = None,
+    ) -> RunInputLoadResult:
+        if on_progress is not None:
+            on_progress(len(self.inputs.roles), len(self.inputs.roles))
+        return RunInputLoadResult(
+            inputs=self.inputs,
+            diagnostic=RunInputLoadDiagnostic(
+                run_context_id=self.inputs.context.run_context_id,
+                reused=False,
+                loaded_role_count=len(self.inputs.roles),
+                total_role_count=len(self.inputs.roles),
+                elapsed_seconds=0.0,
+            ),
+        )
+
+    def evict_required_inputs(self, _: str) -> bool:
+        return False
+
+
+class _InjectedFailureRuntime:
+    def __init__(self, failure: Exception) -> None:
+        self.failure = failure
+        self.plan_fingerprints: list[str] = []
+
+    def run(
+        self,
+        plan: ExperimentPlan,
+        **_: object,
+    ) -> ExperimentPipelineResult:
+        self.plan_fingerprints.append(plan.fingerprint)
+        if len(self.plan_fingerprints) == 1:
+            raise self.failure
+        return cast(ExperimentPipelineResult, object())
+
+    def evict_inputs(self, _: str) -> bool:
+        return False
+
+
+class _BlockingRuntime:
+    def __init__(self) -> None:
+        self.started = threading.Event()
+        self.release = threading.Event()
+        self.calls = 0
+
+    def run(self, _: ExperimentPlan, **__: object) -> ExperimentPipelineResult:
+        self.calls += 1
+        if self.calls == 1:
+            self.started.set()
+            if not self.release.wait(timeout=10.0):
+                raise TimeoutError("blocking runtime test timed out")
+        return cast(ExperimentPipelineResult, object())
+
+    def evict_inputs(self, _: str) -> bool:
+        return False
 
 
 class _FactorStage:
