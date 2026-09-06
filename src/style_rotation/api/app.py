@@ -1,7 +1,8 @@
 from __future__ import annotations
 
+import logging
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Literal, Protocol
@@ -9,17 +10,23 @@ from typing import Annotated, Literal, Protocol
 from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
-from fastapi.staticfiles import StaticFiles
 from sqlalchemy import Engine
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from style_rotation import __version__
 from style_rotation.api.actor_context import (
-    ActorClaimMismatch,
     ActorContext,
     ActorRoleDenied,
     TrustedLocalActorContext,
-    require_actor_claim,
     require_actor_role,
+)
+from style_rotation.api.errors import (
+    REQUEST_ID_HEADER,
+    domain_error_code,
+    error_response,
+    public_error_code,
+    request_id,
+    status_error_code,
 )
 from style_rotation.api.experiment_compilation import (
     experiment_compilation_response,
@@ -27,7 +34,10 @@ from style_rotation.api.experiment_compilation import (
     experiment_window_choices_response,
 )
 from style_rotation.api.experiment_results import experiment_result_response
-from style_rotation.api.experiment_tasks import experiment_task_response
+from style_rotation.api.experiment_tasks import (
+    experiment_task_response,
+    experiment_task_summary_response,
+)
 from style_rotation.api.schemas import (
     ApiContext,
     ApiError,
@@ -39,9 +49,15 @@ from style_rotation.api.schemas import (
     CurrentExperimentResultResponse,
     CurrentExperimentTaskResponse,
     CurrentExperimentTaskSubmitRequest,
+    CurrentExperimentTaskSummaryResponse,
     CurrentExperimentWindowChoicesRequest,
     CurrentExperimentWindowChoicesResponse,
+    CurrentResearchDefenseMethod,
     CurrentResearchMethodCatalogResponse,
+    CurrentResearchMethods,
+    CurrentResearchModelMethod,
+    CurrentResearchStrategyMethod,
+    CurrentResearchStrategyPreset,
     CurrentRuntimeStatusResponse,
     DomainCapability,
     HealthResponse,
@@ -69,6 +85,8 @@ from style_rotation.factor.library_api import (
     FactorDefinitionDetail,
     FactorLibraryFacets,
     FactorLibraryPage,
+    FactorSelectionResolution,
+    FactorSelectionResolveRequest,
     FeaturePackCatalog,
     FeaturePackCompileRequest,
     Namespace,
@@ -82,6 +100,7 @@ from style_rotation.factor.library_api import (
     feature_pack_catalog,
     operator_catalog,
     operator_detail,
+    resolve_factor_selection,
 )
 from style_rotation.factor.library_contracts import OperatorSpec
 from style_rotation.factor.materialization import FactorMaterializationService
@@ -96,6 +115,7 @@ from style_rotation.signal.views import (
 )
 
 DEFAULT_STATIC_DIR = Path(__file__).parents[3] / "frontend" / "dist"
+LOGGER = logging.getLogger(__name__)
 INTERFACE_STATES = (
     "loading",
     "empty",
@@ -215,14 +235,11 @@ def create_app(
                 detail="current_runtime_maintenance_read_only",
             )
 
-    def authenticated_actor(claimed_actor: str) -> str:
-        return require_actor_claim(actor_context, claimed_actor)
-
     def task_control() -> ExperimentTaskControl:
         if experiment_tasks is None:
             raise HTTPException(
                 status_code=503,
-                detail="MigratoryBird v0.24 experiment task runtime is unavailable",
+                detail={"code": "experiment_task_runtime_unavailable"},
             )
         return experiment_tasks
 
@@ -230,7 +247,7 @@ def create_app(
         if experiment_compiler is None:
             raise HTTPException(
                 status_code=503,
-                detail="MigratoryBird v0.24 experiment compiler is unavailable",
+                detail={"code": "experiment_compiler_unavailable"},
             )
         return experiment_compiler
 
@@ -249,101 +266,130 @@ def create_app(
         version=__version__,
         description=(
             "The sole v0.24 Asset Pool, Factor, Research Method and ephemeral "
-            "Experiment interface. Product runtime remains outside WP3."
+            "Experiment interface. Product operations are unavailable in v0.24 "
+            "and remain fail-closed."
         ),
         docs_url="/api/v2/docs",
         redoc_url=None,
         openapi_url="/api/v2/openapi.json",
         lifespan=lifespan,
+        responses={
+            400: {"model": ApiError, "description": "Invalid request"},
+            403: {"model": ApiError, "description": "Forbidden"},
+            404: {"model": ApiError, "description": "Not found"},
+            409: {"model": ApiError, "description": "Conflict"},
+            422: {"model": ApiError, "description": "Validation failed"},
+            423: {"model": ApiError, "description": "Maintenance read-only"},
+            500: {"model": ApiError, "description": "Internal server error"},
+            503: {"model": ApiError, "description": "Service unavailable"},
+        },
     )
     app.state.asset_pools = asset_pools
     app.state.experiment_tasks = experiment_tasks
     app.state.experiment_compiler = experiment_compiler
 
+    @app.middleware("http")
+    async def correlate_request(
+        request: Request,
+        call_next: Callable[[Request], Awaitable[Response]],
+    ) -> Response:
+        request.state.request_id = uuid.uuid4().hex
+        response = await call_next(request)
+        response.headers[REQUEST_ID_HEADER] = request_id(request)
+        return response
+
     @app.exception_handler(RequestValidationError)
-    async def validation_error(_request: Request, error: RequestValidationError) -> JSONResponse:
-        return JSONResponse(
+    async def validation_error(request: Request, error: RequestValidationError) -> JSONResponse:
+        issues = [
+            {
+                "location": ".".join(str(part) for part in item.get("loc", ())),
+                "type": str(item.get("type", "validation_error")),
+            }
+            for item in error.errors()
+        ]
+        return error_response(
+            request,
             status_code=422,
-            content=ApiError(code="invalid_request", message=str(error)).model_dump(),
+            code="invalid_request",
+            details={"issues": issues},
         )
 
-    @app.exception_handler(HTTPException)
-    async def http_error(_request: Request, error: HTTPException) -> JSONResponse:
+    @app.exception_handler(StarletteHTTPException)
+    async def http_error(request: Request, error: StarletteHTTPException) -> JSONResponse:
         detail = error.detail
+        fallback = status_error_code(error.status_code)
         if isinstance(detail, dict):
-            code = str(detail.get("code", "invalid_request"))
-            message = str(detail.get("message", code))
-            details: dict[str, object] = {
-                key: value
-                for key, value in detail.items()
-                if key not in {"code", "message"}
-            }
+            code = public_error_code(detail.get("code"), fallback=fallback)
         else:
-            code = "invalid_request"
-            message = str(detail)
-            details = {}
-        return JSONResponse(
+            code = fallback
+        return error_response(
+            request,
             status_code=error.status_code,
-            content=ApiError(code=code, message=message, details=details).model_dump(),
+            code=code,
             headers=error.headers,
         )
 
     @app.exception_handler(LookupError)
-    async def lookup_error(_request: Request, error: LookupError) -> JSONResponse:
-        return JSONResponse(
+    async def lookup_error(request: Request, _error: LookupError) -> JSONResponse:
+        return error_response(
+            request,
             status_code=404,
-            content=ApiError(code="not_found", message=str(error)).model_dump(),
-        )
-
-    @app.exception_handler(ActorClaimMismatch)
-    async def actor_claim_mismatch(_request: Request, error: ActorClaimMismatch) -> JSONResponse:
-        return JSONResponse(
-            status_code=403,
-            content=ApiError(
-                code="actor_claim_mismatch",
-                message=str(error),
-                details={"authenticated_actor": error.authenticated_actor},
-            ).model_dump(),
+            code="not_found",
         )
 
     @app.exception_handler(ActorRoleDenied)
-    async def actor_role_denied(_request: Request, error: ActorRoleDenied) -> JSONResponse:
-        return JSONResponse(
+    async def actor_role_denied(request: Request, error: ActorRoleDenied) -> JSONResponse:
+        return error_response(
+            request,
             status_code=403,
-            content=ApiError(
-                code="actor_role_denied",
-                message=str(error),
-                details={"required_role": error.required_role},
-            ).model_dump(),
+            code="actor_role_denied",
+            details={"required_role": error.required_role},
         )
 
     @app.exception_handler(ExperimentRuntimeError)
     async def experiment_runtime_error(
-        _request: Request, error: ExperimentRuntimeError
+        request: Request, error: ExperimentRuntimeError
     ) -> JSONResponse:
-        return JSONResponse(
+        return error_response(
+            request,
             status_code=409,
-            content=ApiError(code="experiment_runtime_conflict", message=str(error)).model_dump(),
+            code=domain_error_code(error, fallback="experiment_runtime_conflict"),
+            message_key="experiment_runtime_conflict",
         )
 
     @app.exception_handler(ExperimentCompilationError)
     async def experiment_compilation_error(
-        _request: Request, error: ExperimentCompilationError
+        request: Request, error: ExperimentCompilationError
     ) -> JSONResponse:
         stale = str(error) == "experiment_window_choice_is_invalid_or_stale"
-        return JSONResponse(
+        return error_response(
+            request,
             status_code=409 if stale else 422,
-            content=ApiError(
-                code="experiment_window_choice_stale" if stale else "experiment_draft_invalid",
-                message=str(error),
-            ).model_dump(),
+            code=(
+                "experiment_window_choice_stale"
+                if stale
+                else domain_error_code(error, fallback="experiment_draft_invalid")
+            ),
+            message_key=(
+                "experiment_window_choice_stale" if stale else "experiment_draft_invalid"
+            ),
         )
 
     @app.exception_handler(ValueError)
-    async def value_error(_request: Request, error: ValueError) -> JSONResponse:
-        return JSONResponse(
+    async def value_error(request: Request, _error: ValueError) -> JSONResponse:
+        return error_response(
+            request,
             status_code=422,
-            content=ApiError(code="invalid_request", message=str(error)).model_dump(),
+            code="invalid_request",
+        )
+
+    @app.exception_handler(Exception)
+    async def unexpected_error(request: Request, error: Exception) -> JSONResponse:
+        LOGGER.exception("Unhandled API error request_id=%s", request_id(request), exc_info=error)
+        return error_response(
+            request,
+            status_code=500,
+            code="internal_error",
         )
 
     @app.get("/api/v2/health", response_model=HealthResponse, tags=["system"])
@@ -396,7 +442,9 @@ def create_app(
                     key=item.key,
                     purpose=item.purpose,
                     upstream=list(item.upstream),
-                    delivery_milestone=item.delivery_milestone,
+                    delivery_milestone=(
+                        "not_scheduled" if item.key == "product" else item.delivery_milestone
+                    ),
                     availability="available" if item.key in available else "planned",
                 )
                 for item in DOMAIN_BOUNDARIES
@@ -425,7 +473,10 @@ def create_app(
         profile: Annotated[AssetPoolProfile, Query()] = "research_backtest",
     ) -> CurrentAssetPoolCatalogResponse:
         if asset_pools is None:
-            raise HTTPException(status_code=503, detail="v0.24 Asset Pool catalog unavailable")
+            raise HTTPException(
+                status_code=503,
+                detail={"code": "asset_pool_catalog_unavailable"},
+            )
         items = asset_pools.list_active(profile=profile)
         return CurrentAssetPoolCatalogResponse(
             context=context(),
@@ -449,7 +500,24 @@ def create_app(
         return CurrentResearchMethodCatalogResponse(
             context=context(),
             quality=QualitySummary(state="ok"),
-            methods=methods.model_dump(mode="json"),
+            methods=CurrentResearchMethods(
+                models=[
+                    CurrentResearchModelMethod.model_validate(item, from_attributes=True)
+                    for item in methods.models
+                ],
+                strategies=[
+                    CurrentResearchStrategyMethod.model_validate(item, from_attributes=True)
+                    for item in methods.strategies
+                ],
+                strategy_presets=[
+                    CurrentResearchStrategyPreset.model_validate(item, from_attributes=True)
+                    for item in methods.strategy_presets
+                ],
+                defenses=[
+                    CurrentResearchDefenseMethod.model_validate(item, from_attributes=True)
+                    for item in methods.defenses
+                ],
+            ),
         )
 
     @app.get(
@@ -483,6 +551,16 @@ def create_app(
         asset_type: Annotated[Literal["stock", "adr", "etf", "etp"] | None, Query()] = None,
     ) -> FactorLibraryFacets:
         return factor_library_facets(asset_type=asset_type)
+
+    @app.post(
+        "/api/v2/current/factor-selections/resolve",
+        response_model=FactorSelectionResolution,
+        tags=["factor-current"],
+    )
+    def current_factor_selection(
+        request: FactorSelectionResolveRequest,
+    ) -> FactorSelectionResolution:
+        return resolve_factor_selection(request)
 
     @app.get(
         "/api/v2/current/factor-library/{definition_id}",
@@ -562,7 +640,7 @@ def create_app(
     def current_experiment_window_choices(
         request: CurrentExperimentWindowChoicesRequest,
     ) -> CurrentExperimentWindowChoicesResponse:
-        authenticated_actor(request.researcher_id)
+        require_actor_role(actor_context, required_role="researcher")
         choices = compilation_service().window_choices(experiment_draft_selection(request.draft))
         return experiment_window_choices_response(choices, context=context())
 
@@ -575,7 +653,7 @@ def create_app(
     def compile_current_experiment(
         request: CurrentExperimentCompileRequest,
     ) -> CurrentExperimentCompilationResponse:
-        actor_key = authenticated_actor(request.researcher_id)
+        actor_key = require_actor_role(actor_context, required_role="researcher")
         require_research_mutation()
         compiled = compilation_service().compile(
             experiment_draft_selection(request.draft),
@@ -586,28 +664,70 @@ def create_app(
 
     @app.post(
         "/api/v2/current/experiment-tasks",
-        response_model=CurrentExperimentTaskResponse,
+        response_model=CurrentExperimentTaskSummaryResponse,
         status_code=202,
         tags=["experiment-current"],
     )
     def submit_current_experiment_task(
         request: CurrentExperimentTaskSubmitRequest,
-    ) -> CurrentExperimentTaskResponse:
-        actor_key = authenticated_actor(request.researcher_id)
+    ) -> CurrentExperimentTaskSummaryResponse:
+        actor_key = require_actor_role(actor_context, required_role="researcher")
         require_research_mutation()
         snapshot = task_control().submit(
             request.compiled_experiment_id,
             actor_key=actor_key,
             idempotency_key=request.idempotency_key,
         )
-        return experiment_task_response(snapshot, context=context())
+        return experiment_task_summary_response(snapshot, context=context())
 
     @app.get(
         "/api/v2/current/experiment-tasks/{task_id}",
+        response_model=CurrentExperimentTaskSummaryResponse,
+        responses={
+            200: {
+                "headers": {
+                    "ETag": {
+                        "description": "Revision identity for conditional polling.",
+                        "schema": {"type": "string"},
+                    }
+                }
+            },
+            304: {
+                "description": "The task revision has not changed.",
+                "headers": {
+                    "ETag": {
+                        "description": "The unchanged task revision identity.",
+                        "schema": {"type": "string"},
+                    }
+                },
+            },
+        },
+        tags=["experiment-current"],
+    )
+    def current_experiment_task_status(
+        task_id: uuid.UUID,
+        request: Request,
+    ) -> CurrentExperimentTaskSummaryResponse | Response:
+        actor_key = require_actor_role(actor_context, required_role="researcher")
+        snapshot = task_control().get(task_id, actor_key=actor_key)
+        etag = f'"revision-{snapshot.revision}"'
+        if request.headers.get("if-none-match") == etag:
+            return Response(
+                status_code=304,
+                headers={"ETag": etag, "Cache-Control": "private, no-cache"},
+            )
+        response = experiment_task_summary_response(snapshot, context=context())
+        return JSONResponse(
+            content=response.model_dump(mode="json"),
+            headers={"ETag": etag, "Cache-Control": "private, no-cache"},
+        )
+
+    @app.get(
+        "/api/v2/current/experiment-tasks/{task_id}/detail",
         response_model=CurrentExperimentTaskResponse,
         tags=["experiment-current"],
     )
-    def current_experiment_task_status(task_id: uuid.UUID) -> CurrentExperimentTaskResponse:
+    def current_experiment_task_detail(task_id: uuid.UUID) -> CurrentExperimentTaskResponse:
         actor_key = require_actor_role(actor_context, required_role="researcher")
         return experiment_task_response(
             task_control().get(task_id, actor_key=actor_key),
@@ -632,27 +752,30 @@ def create_app(
 
     @app.post(
         "/api/v2/current/experiment-tasks/{task_id}/cancel",
-        response_model=CurrentExperimentTaskResponse,
+        response_model=CurrentExperimentTaskSummaryResponse,
         tags=["experiment-current"],
     )
-    def cancel_current_experiment_task(task_id: uuid.UUID) -> CurrentExperimentTaskResponse:
-        require_research_mutation()
+    def cancel_current_experiment_task(
+        task_id: uuid.UUID,
+    ) -> CurrentExperimentTaskSummaryResponse:
         actor_key = require_actor_role(actor_context, required_role="researcher")
-        return experiment_task_response(
+        return experiment_task_summary_response(
             task_control().cancel(task_id, actor_key=actor_key),
             context=context(),
         )
 
     @app.post(
         "/api/v2/current/experiment-tasks/{task_id}/retry",
-        response_model=CurrentExperimentTaskResponse,
+        response_model=CurrentExperimentTaskSummaryResponse,
         status_code=202,
         tags=["experiment-current"],
     )
-    def retry_current_experiment_task(task_id: uuid.UUID) -> CurrentExperimentTaskResponse:
+    def retry_current_experiment_task(
+        task_id: uuid.UUID,
+    ) -> CurrentExperimentTaskSummaryResponse:
         require_research_mutation()
         actor_key = require_actor_role(actor_context, required_role="researcher")
-        return experiment_task_response(
+        return experiment_task_summary_response(
             task_control().retry(task_id, actor_key=actor_key),
             context=context(),
         )
@@ -663,7 +786,6 @@ def create_app(
         tags=["experiment-current"],
     )
     def release_current_experiment_task(task_id: uuid.UUID) -> Response:
-        require_research_mutation()
         actor_key = require_actor_role(actor_context, required_role="researcher")
         task_control().release(task_id, actor_key=actor_key)
         return Response(status_code=204)
@@ -672,15 +794,47 @@ def create_app(
     if static_dir.exists():
         assets_dir = static_dir / "assets"
         if assets_dir.exists():
-            app.mount("/assets", StaticFiles(directory=assets_dir), name="assets")
+            resolved_assets_dir = assets_dir.resolve()
+
+            @app.get("/assets/{asset_path:path}", include_in_schema=False)
+            def static_asset(asset_path: str) -> FileResponse:
+                target = (resolved_assets_dir / asset_path).resolve()
+                try:
+                    target.relative_to(resolved_assets_dir)
+                except ValueError as error:
+                    raise HTTPException(
+                        status_code=404,
+                        detail={"code": "static_resource_not_found"},
+                    ) from error
+                if not target.is_file():
+                    raise HTTPException(
+                        status_code=404,
+                        detail={"code": "static_resource_not_found"},
+                    )
+                return FileResponse(target)
 
         @app.get("/favicon.ico", include_in_schema=False)
         def favicon() -> FileResponse:
-            return FileResponse(static_dir / "favicon.ico")
+            target = static_dir / "favicon.ico"
+            if not target.is_file():
+                raise HTTPException(
+                    status_code=404,
+                    detail={"code": "static_resource_not_found"},
+                )
+            return FileResponse(target)
 
         @app.get("/{frontend_path:path}", include_in_schema=False)
         def frontend(frontend_path: str) -> FileResponse:
-            del frontend_path
+            if frontend_path == "api" or frontend_path.startswith("api/"):
+                raise HTTPException(
+                    status_code=404,
+                    detail={"code": "api_route_not_found"},
+                )
+            if Path(frontend_path).suffix:
+                raise HTTPException(
+                    status_code=404,
+                    detail={"code": "static_resource_not_found"},
+                )
             return FileResponse(static_dir / "index.html")
 
     return app

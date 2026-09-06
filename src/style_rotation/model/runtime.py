@@ -11,8 +11,9 @@ from __future__ import annotations
 import importlib
 import uuid
 from collections.abc import Mapping
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from time import perf_counter
 from typing import Protocol, cast
@@ -23,16 +24,21 @@ import pandas as pd
 
 from style_rotation.catalog.research_methods import current_research_method_registry
 from style_rotation.core.canonical import sha256_hexdigest
-from style_rotation.experiment.run_context import ResolvedRunContext, ResolvedRunInputs
+from style_rotation.experiment.run_context import (
+    ResolvedRunContext,
+    ResolvedRunInputs,
+    RunLifecycleEvent,
+)
 from style_rotation.runtime.trainable_aggregation import FeatureSchema, FittedRegressionModel
 from style_rotation.signal.materialization import (
     SignalMaterializationResult,
-    load_signal_rows,
+    load_signal_axes,
 )
 
 _DETERMINISTIC_FAMILIES = frozenset(
     {"single_signal_identity", "flat_equal_weight_mean", "hierarchical_weighted_mean"}
 )
+_MODEL_FOLD_WORKERS = 2
 _MISSING_PRIORITY = {
     "quality_rejected": 0,
     "invalid_input": 1,
@@ -117,6 +123,8 @@ class ColumnarTrainingContext:
     feature_missing_reasons: npt.NDArray[np.object_]
     target_values: npt.NDArray[np.float64] | None
     target_exit_ordinals: npt.NDArray[np.int64] | None
+    target_missing_reasons: npt.NDArray[np.object_] | None = None
+    target_maturity_ordinals: npt.NDArray[np.int64] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -130,6 +138,13 @@ class ModelExecutionStats:
     fitted_row_count: int
     predicted_row_count: int
     shared_batch_reused: bool
+    validation_seconds: float = 0.0
+    validated_row_count: int = 0
+    fold_planning_seconds: float = 0.0
+    batch_preparation_seconds: float = 0.0
+    ranking_seconds: float = 0.0
+    score_frame_seconds: float = 0.0
+    fold_execution_wall_seconds: float = 0.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -141,6 +156,8 @@ class ModelStateSummary:
     adapter_version: str
     fold_id: str
     train_row_count: int
+    validation_row_count: int
+    validation_mean_squared_error: float | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -170,6 +187,24 @@ class PreparedModelRun:
     cached_result: ModelRuntimeResult | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class _FoldExecutionResult:
+    fold: ColumnarWalkForwardFold
+    state: ModelStateSummary
+    prediction_row_start: int
+    prediction_row_stop: int
+    scored_rows: npt.NDArray[np.int64]
+    scored_values: npt.NDArray[np.float64]
+    train_row_count: int
+    validation_row_count: int
+    predicted_row_count: int
+    fit_seconds: float
+    validation_seconds: float
+    prediction_seconds: float
+    batch_preparation_seconds: float
+    ranking_seconds: float
+
+
 class ModelRuntime:
     """One experiment-scoped runtime with exact in-memory context/score reuse."""
 
@@ -177,6 +212,8 @@ class ModelRuntime:
         self._shared_batches: dict[str, ColumnarTrainingContext] = {}
         self._contexts: dict[str, ColumnarTrainingContext] = {}
         self._results: dict[str, ModelRuntimeResult] = {}
+        self._batch_run_contexts: dict[str, str] = {}
+        self._request_run_contexts: dict[str, str] = {}
 
     def run(
         self,
@@ -225,10 +262,12 @@ class ModelRuntime:
             if shared is None:
                 context = assemble_training_context(inputs, signals, request)
                 self._shared_batches[batch_key] = context
+                self._batch_run_contexts[batch_key] = inputs.context.run_context_id
             else:
                 context = _bind_training_context(shared, signals, request)
                 shared_batch_reused = True
             self._contexts[cache_key] = context
+            self._request_run_contexts[cache_key] = inputs.context.run_context_id
         else:
             shared_batch_reused = True
         assembly_seconds = perf_counter() - assembly_started
@@ -278,6 +317,28 @@ class ModelRuntime:
             )
         self._results[prepared.cache_key] = result
         return result
+
+    def evict_run_context(self, run_context_id: str) -> bool:
+        """Release every Model array and result owned by one experiment context."""
+
+        request_keys = tuple(
+            key
+            for key, owner in self._request_run_contexts.items()
+            if owner == run_context_id
+        )
+        batch_keys = tuple(
+            key
+            for key, owner in self._batch_run_contexts.items()
+            if owner == run_context_id
+        )
+        for key in request_keys:
+            self._results.pop(key, None)
+            self._contexts.pop(key, None)
+            self._request_run_contexts.pop(key, None)
+        for key in batch_keys:
+            self._shared_batches.pop(key, None)
+            self._batch_run_contexts.pop(key, None)
+        return bool(request_keys or batch_keys)
 
 
 def _validate_request(request: ModelRunRequest) -> None:
@@ -329,19 +390,31 @@ def _training_context_identity(
     feature_schema_id: str,
     population_policy_id: str,
 ) -> dict[str, object]:
-    return {
+    supervised = request.target_key is not None
+    valuation_binding = context.binding("valuation_market")
+    input_revision_ids = (
+        str(signals.dataset_id),
+        *(str(value) for value in signals.source_factor_dataset_ids),
+        *((str(valuation_binding.dataset_revision_id),) if supervised else ()),
+    )
+    target_outcome_evidence_fingerprints = (
+        (
+            valuation_binding.revision_fingerprint,
+            *(item.evidence_fingerprint for item in context.lifecycle_events),
+        )
+        if supervised
+        else ()
+    )
+    identity = {
         "model_member_id": request.model_member_id,
         "feature_schema_id": feature_schema_id,
         "target_definition_id": request.target_key or "deterministic_no_target",
         "population_policy_id": population_policy_id,
         "asset_pool_revision_id": context.asset_pool_revision_id,
-        "input_revision_ids": (
-            str(signals.dataset_id),
-            *(str(value) for value in signals.source_factor_dataset_ids),
-        ),
+        "input_revision_ids": input_revision_ids,
         "fold_policy_id": (
             "daily_expanding_126_21_21_v1"
-            if request.target_key is not None
+            if supervised
             else "deterministic_no_folds"
         ),
         "training_window": (
@@ -349,7 +422,14 @@ def _training_context_identity(
             context.window.first_model_prediction_session,
             sessions[-1],
         ),
+        "target_outcome_evidence_fingerprints": target_outcome_evidence_fingerprints,
     }
+    policy = current_research_method_registry().runtime_identity_policy
+    if set(identity) != set(policy.training_context_identity_fields):
+        raise ModelRuntimeError("training_context_identity_fields_differ_from_contract")
+    if set(identity) & set(policy.training_context_forbidden_fields):
+        raise ModelRuntimeError("training_context_identity_contains_forbidden_field")
+    return identity
 
 
 def _bind_training_context(
@@ -397,54 +477,54 @@ def assemble_training_context(
     if not set(requested).issubset(signals.signal_definition_ids):
         raise ModelRuntimeError("model_signal_dataset_lacks_a_requested_feature")
 
-    sessions = _calendar_sessions(inputs._frame_view("calendar"), context=context)
+    calendar = inputs._frame_view("calendar")
+    sessions = _calendar_sessions(calendar, context=context)
+    session_close_times = _calendar_close_times(calendar, sessions=sessions)
     row_sessions, row_security_sids = _eligible_grid(context, sessions)
     row_session_ordinals = np.searchsorted(
         np.asarray(sessions, dtype="datetime64[D]"), row_sessions
     ).astype(np.int32)
-    row_index = pd.MultiIndex.from_arrays(
-        [pd.to_datetime(row_sessions), row_security_sids.astype(str)],
-        names=["session_date", "security_sid"],
-    )
-    row_count = len(row_index)
+    row_count = len(row_sessions)
     features = np.full((row_count, len(requested)), np.nan, dtype=np.float64)
     # Only the row-wise maximum availability and highest-priority missing reason
     # cross the Model boundary. Keeping a second row-by-feature object matrix
     # used hundreds of MB on the full S&P 500 history for no semantic benefit.
     known_max = np.full(row_count, np.iinfo(np.int64).min, dtype=np.int64)
     reason_priority = np.full(row_count, len(_MISSING_PRIORITY), dtype=np.int8)
-    security_rows = load_signal_rows(signals, axis="security_panel")
-    context_rows = load_signal_rows(signals, axis="global_context")
-    security_ids = set(security_rows.get("signal_definition_id", pd.Series(dtype=str)).astype(str))
-    context_ids = set(context_rows.get("signal_definition_id", pd.Series(dtype=str)).astype(str))
+    signal_rows = load_signal_axes(signals)
+    security_rows = signal_rows["security_panel"]
+    context_rows = signal_rows["global_context"]
+    security_ids = {
+        str(value)
+        for value in security_rows.get(
+            "signal_definition_id", pd.Series(dtype=str)
+        ).unique()
+    }
+    context_ids = {
+        str(value)
+        for value in context_rows.get(
+            "signal_definition_id", pd.Series(dtype=str)
+        ).unique()
+    }
 
     for column, signal_id in enumerate(requested):
         if signal_id in security_ids:
-            local = security_rows.loc[security_rows["signal_definition_id"] == signal_id].copy()
-            local["security_sid"] = local["security_sid"].astype(str).str.lower()
-            local["session_date"] = pd.to_datetime(local["session_date"], errors="raise")
-            indexed = local.set_index(["session_date", "security_sid"])
-            if indexed.index.has_duplicates:
-                raise ModelRuntimeError("model_signal_feature_has_duplicate_rows")
-            aligned = indexed.reindex(row_index)
+            values, parsed_known, reasons = _aligned_security_signal(
+                security_rows,
+                signal_id=signal_id,
+                row_sessions=row_sessions,
+                row_security_sids=row_security_sids,
+            )
         elif signal_id in context_ids:
-            local = context_rows.loc[context_rows["signal_definition_id"] == signal_id].copy()
-            local["session_date"] = pd.to_datetime(local["session_date"], errors="raise")
-            indexed = local.set_index("session_date")
-            if indexed.index.has_duplicates:
-                raise ModelRuntimeError("model_context_signal_has_duplicate_sessions")
-            # This is the only Context-to-Security broadcast in the research path.
-            aligned = indexed.reindex(pd.to_datetime(row_sessions)).reset_index(drop=True)
-            aligned.index = row_index
+            values, parsed_known, reasons = _broadcast_context_signal(
+                context_rows,
+                signal_id=signal_id,
+                sessions=sessions,
+                row_session_ordinals=row_session_ordinals,
+            )
         else:
             raise ModelRuntimeError(f"model_signal_feature_is_absent:{signal_id}")
-        values = pd.to_numeric(aligned["value"], errors="coerce").to_numpy(dtype=np.float64)
         features[:, column] = values
-        parsed_known = (
-            pd.to_datetime(aligned["known_at"], utc=True, errors="coerce")
-            .dt.tz_localize(None)
-            .to_numpy(dtype="datetime64[ns]")
-        )
         finite = np.isfinite(values)
         if np.any(finite & pd.isna(parsed_known)):
             raise ModelRuntimeError("model_signal_feature_has_no_known_at")
@@ -452,7 +532,7 @@ def assemble_training_context(
         _merge_missing_reasons(
             reason_priority,
             finite=finite,
-            reasons=aligned["missing_reason"].to_numpy(dtype=object),
+            reasons=reasons,
         )
 
     complete = np.isfinite(features).all(axis=1)
@@ -484,13 +564,23 @@ def assemble_training_context(
     )
     target_values: npt.NDArray[np.float64] | None = None
     target_exit_ordinals: npt.NDArray[np.int64] | None = None
+    target_missing_reasons: npt.NDArray[np.object_] | None = None
+    target_maturity_ordinals: npt.NDArray[np.int64] | None = None
     if request.target_key is not None:
         horizon = _target_horizon(request.target_key)
-        target_values, target_exit_ordinals = _target_arrays(
-            inputs._frame_view("valuation_market"),
+        (
+            target_values,
+            target_exit_ordinals,
+            target_missing_reasons,
+            target_maturity_ordinals,
+        ) = _target_arrays(
+            inputs._execution_market_view(),
             sessions=sessions,
-            row_index=row_index,
+            row_session_ordinals=row_session_ordinals,
+            row_security_sids=row_security_sids,
             horizon=horizon,
+            lifecycle_events=context.lifecycle_events,
+            session_close_times=session_close_times,
         )
     identity = _training_context_identity(
         context=context,
@@ -514,6 +604,8 @@ def assemble_training_context(
         feature_missing_reasons,
         target_values,
         target_exit_ordinals,
+        target_missing_reasons,
+        target_maturity_ordinals,
     ):
         if array is not None:
             array.setflags(write=False)
@@ -535,6 +627,8 @@ def assemble_training_context(
         feature_missing_reasons=feature_missing_reasons,
         target_values=target_values,
         target_exit_ordinals=target_exit_ordinals,
+        target_missing_reasons=target_missing_reasons,
+        target_maturity_ordinals=target_maturity_ordinals,
     )
 
 
@@ -587,6 +681,137 @@ def _eligible_grid(
     )
 
 
+def _calendar_close_times(
+    frame: pd.DataFrame,
+    *,
+    sessions: tuple[date, ...],
+) -> npt.NDArray[np.datetime64]:
+    required = {"session_date", "close_at_utc"}
+    if not required.issubset(frame.columns):
+        raise ModelRuntimeError("model_calendar_has_no_session_close")
+    local = frame.loc[:, ["session_date", "close_at_utc"]].copy()
+    local["session_date"] = pd.to_datetime(local["session_date"], errors="raise").dt.date
+    local["close_at_utc"] = pd.to_datetime(local["close_at_utc"], utc=True, errors="raise")
+    if local.duplicated("session_date").any():
+        raise ModelRuntimeError("model_calendar_has_duplicate_session_close")
+    indexed = local.set_index("session_date")["close_at_utc"].reindex(sessions)
+    if indexed.isna().any():
+        raise ModelRuntimeError("model_calendar_session_close_is_incomplete")
+    return cast(
+        npt.NDArray[np.datetime64],
+        indexed.dt.tz_localize(None).to_numpy(dtype="datetime64[ns]"),
+    )
+
+
+def _aligned_security_signal(
+    frame: pd.DataFrame,
+    *,
+    signal_id: str,
+    row_sessions: npt.NDArray[np.datetime64],
+    row_security_sids: npt.NDArray[np.object_],
+) -> tuple[
+    npt.NDArray[np.float64],
+    npt.NDArray[np.datetime64],
+    npt.NDArray[np.object_],
+]:
+    """Align one Security Signal, with a zero-index-build canonical fast path."""
+
+    required = {
+        "signal_definition_id",
+        "security_sid",
+        "session_date",
+        "value",
+        "known_at",
+        "missing_reason",
+    }
+    if not required.issubset(frame.columns):
+        raise ModelRuntimeError("model_signal_feature_schema_is_incomplete")
+    local = frame.loc[
+        frame["signal_definition_id"].astype(str).eq(signal_id),
+        ["session_date", "security_sid", "value", "known_at", "missing_reason"],
+    ]
+    local_sessions = pd.to_datetime(local["session_date"], errors="raise").to_numpy(
+        dtype="datetime64[D]"
+    )
+    local_security = local["security_sid"].astype(str).str.lower().to_numpy(dtype=object)
+    if (
+        len(local) == len(row_sessions)
+        and np.array_equal(local_sessions, row_sessions)
+        and np.array_equal(local_security, row_security_sids)
+    ):
+        return (
+            pd.to_numeric(local["value"], errors="coerce").to_numpy(dtype=np.float64),
+            _known_at_array(local["known_at"]),
+            local["missing_reason"].to_numpy(dtype=object),
+        )
+
+    local_index = pd.MultiIndex.from_arrays(
+        [pd.to_datetime(local_sessions), local_security],
+        names=["session_date", "security_sid"],
+    )
+    if local_index.has_duplicates:
+        raise ModelRuntimeError("model_signal_feature_has_duplicate_rows")
+    row_index = pd.MultiIndex.from_arrays(
+        [pd.to_datetime(row_sessions), row_security_sids.astype(str)],
+        names=local_index.names,
+    )
+    aligned = local.set_axis(local_index).reindex(row_index)
+    return (
+        pd.to_numeric(aligned["value"], errors="coerce").to_numpy(dtype=np.float64),
+        _known_at_array(aligned["known_at"]),
+        aligned["missing_reason"].to_numpy(dtype=object),
+    )
+
+
+def _broadcast_context_signal(
+    frame: pd.DataFrame,
+    *,
+    signal_id: str,
+    sessions: tuple[date, ...],
+    row_session_ordinals: npt.NDArray[np.int32],
+) -> tuple[
+    npt.NDArray[np.float64],
+    npt.NDArray[np.datetime64],
+    npt.NDArray[np.object_],
+]:
+    """Align once at session grain, then broadcast by integer gather."""
+
+    required = {
+        "signal_definition_id",
+        "session_date",
+        "value",
+        "known_at",
+        "missing_reason",
+    }
+    if not required.issubset(frame.columns):
+        raise ModelRuntimeError("model_context_signal_schema_is_incomplete")
+    local = frame.loc[
+        frame["signal_definition_id"].astype(str).eq(signal_id),
+        ["session_date", "value", "known_at", "missing_reason"],
+    ].copy()
+    local["session_date"] = pd.to_datetime(local["session_date"], errors="raise")
+    if local["session_date"].duplicated().any():
+        raise ModelRuntimeError("model_context_signal_has_duplicate_sessions")
+    aligned = local.set_index("session_date").reindex(pd.to_datetime(sessions))
+    values = pd.to_numeric(aligned["value"], errors="coerce").to_numpy(dtype=np.float64)
+    known = _known_at_array(aligned["known_at"])
+    reasons = aligned["missing_reason"].to_numpy(dtype=object)
+    return (
+        values[row_session_ordinals],
+        known[row_session_ordinals],
+        reasons[row_session_ordinals],
+    )
+
+
+def _known_at_array(values: pd.Series) -> npt.NDArray[np.datetime64]:
+    return cast(
+        npt.NDArray[np.datetime64],
+        pd.to_datetime(values, utc=True, errors="coerce")
+        .dt.tz_localize(None)
+        .to_numpy(dtype="datetime64[ns]"),
+    )
+
+
 def _merge_missing_reasons(
     priorities: npt.NDArray[np.int8],
     *,
@@ -621,49 +846,279 @@ def _target_arrays(
     market: pd.DataFrame,
     *,
     sessions: tuple[date, ...],
-    row_index: pd.MultiIndex,
+    row_session_ordinals: npt.NDArray[np.int32],
+    row_security_sids: npt.NDArray[np.object_],
     horizon: int,
-) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.int64]]:
+    lifecycle_events: tuple[RunLifecycleEvent, ...],
+    session_close_times: npt.NDArray[np.datetime64],
+) -> tuple[
+    npt.NDArray[np.float64],
+    npt.NDArray[np.int64],
+    npt.NDArray[np.object_],
+    npt.NDArray[np.int64],
+]:
     required = {"security_sid", "session_date", "open_adj"}
     if not required.issubset(market.columns):
         raise ModelRuntimeError("model_target_market_schema_is_incomplete")
-    local = market.loc[:, list(required)].copy()
+    projected = tuple(
+        column
+        for column in ("security_sid", "session_date", "open_adj", "close_adj", "close_as_traded")
+        if column in market.columns
+    )
+    local = market.loc[:, list(projected)].copy()
     local["security_sid"] = local["security_sid"].astype(str).str.lower()
     local["session_date"] = pd.to_datetime(local["session_date"], errors="raise")
     if local.duplicated(["security_sid", "session_date"]).any():
         raise ModelRuntimeError("model_target_has_multiple_listings_per_security_session")
-    security_ids = tuple(sorted(set(row_index.get_level_values("security_sid").astype(str))))
+    security_ids = tuple(sorted({str(value) for value in row_security_sids}))
     opens = local.pivot(index="session_date", columns="security_sid", values="open_adj")
     opens = opens.reindex(index=pd.to_datetime(sessions), columns=security_ids)
     opens = opens.apply(pd.to_numeric, errors="coerce").astype("float64")
     opens = opens.where(np.isfinite(opens) & (opens > 0))
-    raw = opens.shift(-(horizon + 1)) / opens.shift(-1) - 1.0
+    entry = opens.shift(-1)
+    outcome = opens.shift(-(horizon + 1))
+    raw = outcome / entry - 1.0
+    lifecycle_maturity: dict[tuple[pd.Timestamp, str], int] = {}
+    if lifecycle_events:
+        indexed_market = local.set_index(["session_date", "security_sid"])
+        ordinal_by_day = {day: ordinal for ordinal, day in enumerate(sessions)}
+        session_array = np.asarray(sessions, dtype="datetime64[D]")
+        for event in lifecycle_events:
+            source_sid = str(event.security_sid).lower()
+            if source_sid not in raw.columns:
+                continue
+            for decision_timestamp in raw.index[
+                raw[source_sid].isna() & entry[source_sid].notna()
+            ]:
+                decision_day = decision_timestamp.date()
+                decision_ordinal = ordinal_by_day[decision_day]
+                exit_ordinal = decision_ordinal + horizon + 1
+                if exit_ordinal >= len(sessions):
+                    continue
+                entry_day = sessions[decision_ordinal + 1]
+                exit_day = sessions[exit_ordinal]
+                resolved = _complete_lifecycle_target_return(
+                    event,
+                    market=indexed_market,
+                    entry_day=entry_day,
+                    exit_day=exit_day,
+                    entry_open=float(entry.at[decision_timestamp, source_sid]),
+                )
+                if resolved is None:
+                    continue
+                value, evidence_known_at = resolved
+                raw.at[decision_timestamp, source_sid] = value
+                known_ordinal = int(
+                    np.searchsorted(
+                        session_close_times,
+                        np.datetime64(
+                            evidence_known_at.astimezone(UTC).replace(tzinfo=None), "ns"
+                        ),
+                        side="left",
+                    )
+                )
+                settlement = event.settlement_session
+                if settlement is None:
+                    raise ModelRuntimeError("model_lifecycle_settlement_disappeared")
+                settlement_ordinal = int(
+                    np.searchsorted(
+                        session_array, np.datetime64(settlement, "D"), side="left"
+                    )
+                )
+                lifecycle_maturity[(decision_timestamp, source_sid)] = max(
+                    exit_ordinal,
+                    known_ordinal,
+                    settlement_ordinal,
+                )
     ranks = raw.rank(axis=1, method="average", na_option="keep")
     counts = raw.notna().sum(axis=1).astype("float64")
     centered = ranks.sub(1.0).mul(2.0).div(counts.sub(1.0), axis=0).sub(1.0)
     centered = centered.where(counts >= 2, np.nan)
-    long = centered.stack(future_stack=True)
-    long.index.names = ["session_date", "security_sid"]
-    values = long.reindex(row_index).to_numpy(dtype=np.float64, copy=True)
-    ordinal_by_session = {day: index for index, day in enumerate(sessions)}
-    row_ordinals = np.fromiter(
-        (
-            ordinal_by_session[pd.Timestamp(value).date()]
-            for value in row_index.get_level_values("session_date")
-        ),
-        dtype=np.int64,
-        count=len(row_index),
-    )
+    row_ordinals = row_session_ordinals.astype(np.int64, copy=False)
+    column_ordinals = opens.columns.get_indexer(row_security_sids.astype(str))
+    if np.any(column_ordinals < 0):
+        raise ModelRuntimeError("model_target_security_is_not_in_market_projection")
+    values = centered.to_numpy(dtype=np.float64, copy=False)[
+        row_ordinals, column_ordinals
+    ].copy()
     exit_ordinals = row_ordinals + horizon + 1
-    values[exit_ordinals >= len(sessions)] = np.nan
-    return values, exit_ordinals
+    maturity_ordinals = exit_ordinals.copy()
+    if lifecycle_maturity:
+        for (decision_timestamp, security_sid), maturity_ordinal in lifecycle_maturity.items():
+            decision_ordinal = int(
+                np.searchsorted(
+                    session_array,
+                    np.datetime64(decision_timestamp.date(), "D"),
+                )
+            )
+            start = int(np.searchsorted(row_ordinals, decision_ordinal, side="left"))
+            stop = int(np.searchsorted(row_ordinals, decision_ordinal, side="right"))
+            security_position = int(
+                np.searchsorted(row_security_sids[start:stop].astype(str), security_sid)
+            )
+            position = start + security_position
+            if (
+                position >= stop
+                or str(row_security_sids[position]) != security_sid
+            ):
+                raise ModelRuntimeError(
+                    "model_lifecycle_target_is_outside_observation_cohort"
+                )
+            maturity_ordinals[position] = maturity_ordinal
+    reasons = np.full(len(row_ordinals), None, dtype=object)
+    tail = exit_ordinals >= len(sessions)
+    values[tail] = np.nan
+    reasons[tail] = "target_horizon_incomplete"
+
+    open_values = opens.to_numpy(dtype=np.float64, copy=False)
+    entry_values = np.full(len(row_ordinals), np.nan, dtype=np.float64)
+    entry_in_window = row_ordinals + 1 < len(sessions)
+    entry_values[entry_in_window] = open_values[
+        row_ordinals[entry_in_window] + 1,
+        column_ordinals[entry_in_window],
+    ]
+    outcome_values = np.full(len(row_ordinals), np.nan, dtype=np.float64)
+    in_window = exit_ordinals < len(sessions)
+    outcome_values[in_window] = open_values[
+        exit_ordinals[in_window], column_ordinals[in_window]
+    ]
+    missing = ~np.isfinite(values) & ~tail
+    entry_missing = missing & ~np.isfinite(entry_values)
+    outcome_missing = missing & np.isfinite(entry_values) & ~np.isfinite(outcome_values)
+    reasons[entry_missing] = "target_entry_price_missing"
+    reasons[outcome_missing] = "target_outcome_incomplete"
+    cross_section_missing = missing & pd.isna(reasons)
+    reasons[cross_section_missing] = "target_cross_section_too_small"
+    if np.any(np.isfinite(values) == pd.notna(reasons)):
+        raise ModelRuntimeError("model_target_value_xor_missing_reason_failed")
+    return values, exit_ordinals, reasons, maturity_ordinals
+
+
+def _complete_lifecycle_target_return(
+    event: RunLifecycleEvent,
+    *,
+    market: pd.DataFrame,
+    entry_day: date,
+    exit_day: date,
+    entry_open: float,
+) -> tuple[float, datetime] | None:
+    """Resolve one exact-horizon label from complete terminal settlement evidence."""
+
+    last_trade = event.last_trading_session
+    settlement = event.settlement_session
+    document = event.settlement_document
+    if (
+        last_trade is None
+        or settlement is None
+        or not isinstance(document, dict)
+        or entry_day > last_trade
+        or settlement > exit_day
+        or not np.isfinite(entry_open)
+        or entry_open <= 0
+    ):
+        return None
+    legs = document.get("settlement_legs")
+    if not isinstance(legs, list) or not legs:
+        return None
+    declared_count = document.get("settlement_leg_count")
+    if declared_count is not None and declared_count != len(legs):
+        return None
+
+    source_sid = str(event.security_sid).lower()
+    source_close_adj = _target_market_price(market, last_trade, source_sid, "close_adj")
+    source_close_traded = _target_market_price(
+        market, last_trade, source_sid, "close_as_traded"
+    )
+    if source_close_adj is None or source_close_traded is None:
+        return None
+    settlement_multiple = 0.0
+    for leg in legs:
+        if not isinstance(leg, dict):
+            return None
+        kind = leg.get("leg_kind")
+        if kind == "cash":
+            if (
+                leg.get("valuation_policy") != "fixed_cash"
+                or leg.get("currency") != "USD"
+                or leg.get("target_security_id") is not None
+                or leg.get("quantity_per_source_share") is not None
+            ):
+                return None
+            amount = _target_positive_float(leg.get("cash_amount_per_source_share"))
+            if amount is None:
+                return None
+            settlement_multiple += amount / source_close_traded
+            continue
+        if kind != "successor_security":
+            return None
+        target_value = leg.get("target_security_id")
+        if (
+            leg.get("valuation_policy") != "successor_market_value"
+            or target_value is None
+            or leg.get("cash_amount_per_source_share") is not None
+        ):
+            return None
+        quantity = _target_positive_float(leg.get("quantity_per_source_share"))
+        if quantity is None:
+            return None
+        target_sid = str(target_value).lower()
+        target_close_traded = _target_market_price(
+            market, settlement, target_sid, "close_as_traded"
+        )
+        target_close_adj = _target_market_price(market, settlement, target_sid, "close_adj")
+        if target_close_traded is None or target_close_adj is None:
+            return None
+        if exit_day == settlement:
+            successor_growth = 1.0
+        else:
+            target_exit_open = _target_market_price(market, exit_day, target_sid, "open_adj")
+            if target_exit_open is None:
+                return None
+            successor_growth = target_exit_open / target_close_adj
+        settlement_multiple += (
+            quantity * target_close_traded / source_close_traded * successor_growth
+        )
+    value = source_close_adj / entry_open * settlement_multiple - 1.0
+    if not np.isfinite(value):
+        return None
+    return float(value), event.known_at
+
+
+def _target_market_price(
+    market: pd.DataFrame,
+    session: date,
+    security_sid: str,
+    field: str,
+) -> float | None:
+    if field not in market.columns:
+        return None
+    try:
+        value = market.at[(pd.Timestamp(session), security_sid), field]
+    except KeyError:
+        return None
+    if isinstance(value, pd.Series):
+        return None
+    result = _target_positive_float(value)
+    return result
+
+
+def _target_positive_float(value: object) -> float | None:
+    try:
+        result = float(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return None
+    return result if np.isfinite(result) and result > 0 else None
 
 
 def _build_folds(
     run_context: ResolvedRunContext,
     context: ColumnarTrainingContext,
 ) -> tuple[ColumnarWalkForwardFold, ...]:
-    if context.target_values is None or context.target_exit_ordinals is None:
+    if (
+        context.target_values is None
+        or context.target_exit_ordinals is None
+        or context.target_maturity_ordinals is None
+    ):
         raise ModelRuntimeError("supervised_model_context_has_no_target")
     policy = current_research_method_registry().fold_policies[0]
     ordinal_by_session = {day: index for index, day in enumerate(context.sessions)}
@@ -680,32 +1135,38 @@ def _build_folds(
     # scanning the complete Security panel once for every session.
     unique_ordinals, starts = np.unique(context.row_session_ordinals, return_index=True)
     target_counts = np.zeros(len(context.sessions), dtype=np.int32)
-    maximum_exit = np.full(len(context.sessions), len(context.sessions), dtype=np.int64)
+    maximum_maturity = np.full(len(context.sessions), len(context.sessions), dtype=np.int64)
     target_counts[unique_ordinals] = np.add.reduceat(
         np.isfinite(context.target_values).astype(np.int32), starts
     )
-    maximum_exit[unique_ordinals] = np.maximum.reduceat(context.target_exit_ordinals, starts)
+    maximum_maturity[unique_ordinals] = np.maximum.reduceat(
+        context.target_maturity_ordinals, starts
+    )
+    session_ordinals = np.arange(len(context.sessions), dtype=np.int64)
 
     folds: list[ColumnarWalkForwardFold] = []
     block_size = policy.prediction_groups
     for start in range(0, len(prediction_sessions), block_size):
         prediction = prediction_sessions[start : start + block_size]
         prediction_ordinal = ordinal_by_session[prediction[0]]
-        mature = [
-            context.sessions[ordinal]
-            for ordinal in range(prediction_ordinal)
-            if target_counts[ordinal] >= 2 and maximum_exit[ordinal] <= prediction_ordinal
-        ]
+        mature_ordinals = np.flatnonzero(
+            (session_ordinals < prediction_ordinal)
+            & (target_counts >= 2)
+            & (maximum_maturity <= prediction_ordinal)
+        )
         if policy.embargo_groups:
-            mature = mature[: -policy.embargo_groups]
-        if len(mature) <= policy.validation_groups:
+            mature_ordinals = mature_ordinals[: -policy.embargo_groups]
+        if len(mature_ordinals) <= policy.validation_groups:
             raise ModelRuntimeError("model_fold_lacks_validation_history")
-        validation = tuple(mature[-policy.validation_groups :])
-        validation_ordinal = ordinal_by_session[validation[0]]
+        validation_ordinals = mature_ordinals[-policy.validation_groups :]
+        validation = tuple(context.sessions[value] for value in validation_ordinals)
+        validation_ordinal = int(validation_ordinals[0])
+        candidate_train_ordinals = mature_ordinals[: -policy.validation_groups]
+        train_ordinals = candidate_train_ordinals[
+            maximum_maturity[candidate_train_ordinals] <= validation_ordinal
+        ]
         train = tuple(
-            day
-            for day in mature[: -policy.validation_groups]
-            if maximum_exit[ordinal_by_session[day]] <= validation_ordinal
+            context.sessions[value] for value in train_ordinals
         )
         if len(train) < policy.minimum_train_groups:
             raise ModelRuntimeError("model_fold_lacks_mature_training_history")
@@ -769,6 +1230,7 @@ def _run_deterministic(
         }
     )
     prediction_mask = _prediction_mask(run_context, context.row_sessions)
+    score_frame_started = perf_counter()
     frame = _score_frame(
         run_context,
         context,
@@ -777,6 +1239,7 @@ def _run_deterministic(
         fold_ids=np.full(len(scores), "deterministic", dtype=object),
         state_ids=np.full(len(scores), state_fingerprint, dtype=object),
     )
+    score_frame_seconds = perf_counter() - score_frame_started
     score_id, score_fingerprint = _score_identity(
         context,
         model_state_ids=(state_fingerprint,),
@@ -802,6 +1265,7 @@ def _run_deterministic(
             fitted_row_count=0,
             predicted_row_count=int(np.isfinite(frame["score"]).sum()),
             shared_batch_reused=shared_batch_reused,
+            score_frame_seconds=score_frame_seconds,
         ),
     )
 
@@ -823,17 +1287,24 @@ def _run_supervised(
     if not isinstance(adapter_path, str) or "." not in adapter_path:
         raise ModelRuntimeError("model_adapter_path_is_invalid")
     adapter = _load_adapter(adapter_path)
+    expected_adapter_version = preset.semantics.get("adapter_version")
+    if (
+        adapter.adapter_key != request.family_key
+        or adapter.adapter_version != expected_adapter_version
+    ):
+        raise ModelRuntimeError("model_adapter_identity_differs_from_training_preset")
     feature_schema = FeatureSchema(
         ordered_feature_keys=context.ordered_signal_definition_ids,
         version_number=2,
     )
+    fold_planning_started = perf_counter()
     folds = _build_folds(run_context, context)
+    fold_planning_seconds = perf_counter() - fold_planning_started
     features = context.features
     targets = context.target_values
     if targets is None or context.target_exit_ordinals is None:
         raise ModelRuntimeError("supervised_model_context_has_no_target")
     ordinal_by_session = {day: index for index, day in enumerate(context.sessions)}
-    row_ordinals = context.row_session_ordinals
     finite_features = np.isfinite(features).all(axis=1)
     scores = np.full(len(features), np.nan, dtype=np.float64)
     fold_ids = np.full(len(features), None, dtype=object)
@@ -841,9 +1312,13 @@ def _run_supervised(
     states: list[ModelStateSummary] = []
     state_identifiers: list[str] = []
     fitted_rows = 0
+    validated_rows = 0
     predicted_rows = 0
     fit_seconds = 0.0
+    validation_seconds = 0.0
     prediction_seconds = 0.0
+    batch_preparation_seconds = 0.0
+    ranking_seconds = 0.0
     hyperparameters = _numeric_hyperparameters(
         cast(Mapping[str, object], preset.semantics.get("hyperparameters", {}))
     )
@@ -851,67 +1326,46 @@ def _run_supervised(
     if isinstance(seed, bool) or not isinstance(seed, int):
         raise ModelRuntimeError("model_training_seed_is_invalid")
 
-    for fold in folds:
-        train_session_mask = np.zeros(len(context.sessions), dtype=np.bool_)
-        train_session_mask[
-            np.fromiter(
-                (ordinal_by_session[day] for day in fold.train_sessions),
-                dtype=np.int32,
-                count=len(fold.train_sessions),
-            )
-        ] = True
-        train_mask = train_session_mask[row_ordinals] & finite_features & np.isfinite(targets)
-        prediction_start = ordinal_by_session[fold.prediction_sessions[0]]
-        prediction_end = ordinal_by_session[fold.prediction_sessions[-1]]
-        prediction_mask = (row_ordinals >= prediction_start) & (row_ordinals <= prediction_end)
-        predictable = prediction_mask & finite_features
-        train_features = np.ascontiguousarray(features[train_mask], dtype=np.float64)
-        train_targets = np.ascontiguousarray(targets[train_mask], dtype=np.float64)
-        if len(train_features) < 2:
-            raise ModelRuntimeError("model_fold_has_fewer_than_two_training_rows")
-        fit_started = perf_counter()
-        state = adapter.fit_dense(
-            train_features,
-            train_targets,
+    def execute_fold(fold: ColumnarWalkForwardFold) -> _FoldExecutionResult:
+        return _execute_supervised_fold(
+            adapter_path=adapter_path,
+            fold=fold,
+            context=context,
             feature_schema=feature_schema,
-            seed=seed,
             hyperparameters=hyperparameters,
+            seed=seed,
+            ordinal_by_session=ordinal_by_session,
+            finite_features=finite_features,
         )
-        fit_seconds += perf_counter() - fit_started
-        states.append(
-            ModelStateSummary(
-                model_state_id=state.model_fingerprint,
-                adapter_key=state.adapter_key,
-                adapter_version=state.adapter_version,
-                fold_id=fold.fold_id,
-                train_row_count=len(train_features),
-            )
-        )
-        state_identifiers.append(state.model_fingerprint)
-        fitted_rows += len(train_features)
-        fold_ids[prediction_mask] = fold.fold_id
-        state_ids[prediction_mask] = state.model_fingerprint
-        if predictable.any():
-            prediction_features = np.ascontiguousarray(features[predictable], dtype=np.float64)
-            prediction_started = perf_counter()
-            raw = np.asarray(adapter.predict_array(state, prediction_features), dtype=np.float64)
-            prediction_seconds += perf_counter() - prediction_started
-            if raw.shape != (int(predictable.sum()),) or not np.isfinite(raw).all():
-                raise ModelRuntimeError("model_adapter_prediction_is_malformed")
-            raw_rows = np.flatnonzero(predictable)
-            for day in fold.prediction_sessions:
-                day_ordinal = ordinal_by_session[day]
-                raw_positions = np.flatnonzero(row_ordinals[raw_rows] == day_ordinal)
-                dated = raw_rows[raw_positions]
-                if len(dated) < 2:
-                    continue
-                dated_raw = raw[raw_positions]
-                scores[dated] = _centered_rank(dated_raw)
-            predicted_rows += int(np.isfinite(scores[prediction_mask]).sum())
+
+    fold_execution_started = perf_counter()
+    with ThreadPoolExecutor(
+        max_workers=min(_MODEL_FOLD_WORKERS, len(folds)),
+        thread_name_prefix="migratorybird-v024-model-fold",
+    ) as executor:
+        fold_results = tuple(executor.map(execute_fold, folds))
+    fold_execution_wall_seconds = perf_counter() - fold_execution_started
+    for result in fold_results:
+        fold = result.fold
+        prediction_rows = slice(result.prediction_row_start, result.prediction_row_stop)
+        fold_ids[prediction_rows] = fold.fold_id
+        state_ids[prediction_rows] = result.state.model_state_id
+        scores[result.scored_rows] = result.scored_values
+        states.append(result.state)
+        state_identifiers.append(result.state.model_state_id)
+        fitted_rows += result.train_row_count
+        validated_rows += result.validation_row_count
+        predicted_rows += result.predicted_row_count
+        fit_seconds += result.fit_seconds
+        validation_seconds += result.validation_seconds
+        prediction_seconds += result.prediction_seconds
+        batch_preparation_seconds += result.batch_preparation_seconds
+        ranking_seconds += result.ranking_seconds
 
     requested_prediction_mask = _prediction_mask(run_context, context.row_sessions)
     if np.any(requested_prediction_mask & pd.isna(fold_ids)):
         raise ModelRuntimeError("model_folds_do_not_cover_prediction_window")
+    score_frame_started = perf_counter()
     frame = _score_frame(
         run_context,
         context,
@@ -920,6 +1374,7 @@ def _run_supervised(
         fold_ids=fold_ids,
         state_ids=state_ids,
     )
+    score_frame_seconds = perf_counter() - score_frame_started
     score_id, score_fingerprint = _score_identity(
         context,
         model_state_ids=tuple(state_identifiers),
@@ -945,7 +1400,171 @@ def _run_supervised(
             fitted_row_count=fitted_rows,
             predicted_row_count=predicted_rows,
             shared_batch_reused=shared_batch_reused,
+            validation_seconds=validation_seconds,
+            validated_row_count=validated_rows,
+            fold_planning_seconds=fold_planning_seconds,
+            batch_preparation_seconds=batch_preparation_seconds,
+            ranking_seconds=ranking_seconds,
+            score_frame_seconds=score_frame_seconds,
+            fold_execution_wall_seconds=fold_execution_wall_seconds,
         ),
+    )
+
+
+def _execute_supervised_fold(
+    *,
+    adapter_path: str,
+    fold: ColumnarWalkForwardFold,
+    context: ColumnarTrainingContext,
+    feature_schema: FeatureSchema,
+    hyperparameters: Mapping[str, object],
+    seed: int,
+    ordinal_by_session: Mapping[date, int],
+    finite_features: npt.NDArray[np.bool_],
+) -> _FoldExecutionResult:
+    """Fit and score one independent Fold with its own single-threaded adapter."""
+
+    features = context.features
+    targets = context.target_values
+    if targets is None:
+        raise ModelRuntimeError("supervised_model_context_has_no_target")
+    row_ordinals = context.row_session_ordinals
+    preparation_seconds = 0.0
+    preparation_started = perf_counter()
+    train_session_mask = np.zeros(len(context.sessions), dtype=np.bool_)
+    train_session_mask[
+        np.fromiter(
+            (ordinal_by_session[day] for day in fold.train_sessions),
+            dtype=np.int32,
+            count=len(fold.train_sessions),
+        )
+    ] = True
+    train_last_ordinal = ordinal_by_session[fold.train_sessions[-1]]
+    train_row_stop = int(np.searchsorted(row_ordinals, train_last_ordinal, side="right"))
+    train_rows = slice(0, train_row_stop)
+    train_mask = (
+        train_session_mask[row_ordinals[train_rows]]
+        & finite_features[train_rows]
+        & np.isfinite(targets[train_rows])
+    )
+    validation_start = ordinal_by_session[fold.validation_sessions[0]]
+    validation_end = ordinal_by_session[fold.validation_sessions[-1]]
+    validation_row_start = int(np.searchsorted(row_ordinals, validation_start, side="left"))
+    validation_row_stop = int(np.searchsorted(row_ordinals, validation_end, side="right"))
+    validation_rows = slice(validation_row_start, validation_row_stop)
+    validation_mask = finite_features[validation_rows] & np.isfinite(
+        targets[validation_rows]
+    )
+    prediction_start = ordinal_by_session[fold.prediction_sessions[0]]
+    prediction_end = ordinal_by_session[fold.prediction_sessions[-1]]
+    prediction_row_start = int(np.searchsorted(row_ordinals, prediction_start, side="left"))
+    prediction_row_stop = int(np.searchsorted(row_ordinals, prediction_end, side="right"))
+    prediction_rows = slice(prediction_row_start, prediction_row_stop)
+    predictable = finite_features[prediction_rows]
+    train_features = np.ascontiguousarray(
+        features[train_rows][train_mask], dtype=np.float64
+    )
+    train_targets = np.ascontiguousarray(
+        targets[train_rows][train_mask], dtype=np.float64
+    )
+    preparation_seconds += perf_counter() - preparation_started
+    if len(train_features) < 2:
+        raise ModelRuntimeError("model_fold_has_fewer_than_two_training_rows")
+
+    adapter = _load_adapter(adapter_path)
+    fit_started = perf_counter()
+    fitted = adapter.fit_dense(
+        train_features,
+        train_targets,
+        feature_schema=feature_schema,
+        seed=seed,
+        hyperparameters=hyperparameters,
+    )
+    fit_seconds = perf_counter() - fit_started
+
+    validation_count = int(validation_mask.sum())
+    validation_mse: float | None = None
+    validation_seconds = 0.0
+    if validation_count:
+        preparation_started = perf_counter()
+        validation_features = np.ascontiguousarray(
+            features[validation_rows][validation_mask], dtype=np.float64
+        )
+        validation_targets = targets[validation_rows][validation_mask]
+        preparation_seconds += perf_counter() - preparation_started
+        validation_started = perf_counter()
+        validation_predictions = np.asarray(
+            adapter.predict_array(fitted, validation_features), dtype=np.float64
+        )
+        validation_seconds = perf_counter() - validation_started
+        if (
+            validation_predictions.shape != (validation_count,)
+            or not np.isfinite(validation_predictions).all()
+        ):
+            raise ModelRuntimeError("model_adapter_validation_prediction_is_malformed")
+        validation_errors = validation_predictions - validation_targets
+        validation_mse = float(np.mean(validation_errors * validation_errors))
+
+    prediction_seconds = 0.0
+    ranking_seconds = 0.0
+    scored_rows: list[npt.NDArray[np.int64]] = []
+    scored_values: list[npt.NDArray[np.float64]] = []
+    if predictable.any():
+        preparation_started = perf_counter()
+        prediction_features = np.ascontiguousarray(
+            features[prediction_rows][predictable], dtype=np.float64
+        )
+        preparation_seconds += perf_counter() - preparation_started
+        prediction_started = perf_counter()
+        raw = np.asarray(adapter.predict_array(fitted, prediction_features), dtype=np.float64)
+        prediction_seconds = perf_counter() - prediction_started
+        if raw.shape != (int(predictable.sum()),) or not np.isfinite(raw).all():
+            raise ModelRuntimeError("model_adapter_prediction_is_malformed")
+        raw_rows = prediction_row_start + np.flatnonzero(predictable)
+        ranking_started = perf_counter()
+        for day in fold.prediction_sessions:
+            day_ordinal = ordinal_by_session[day]
+            raw_positions = np.flatnonzero(row_ordinals[raw_rows] == day_ordinal)
+            dated = raw_rows[raw_positions]
+            if len(dated) < 2:
+                continue
+            scored_rows.append(dated.astype(np.int64, copy=False))
+            scored_values.append(_centered_rank(raw[raw_positions]))
+        ranking_seconds = perf_counter() - ranking_started
+
+    combined_rows = (
+        np.concatenate(scored_rows)
+        if scored_rows
+        else np.empty(0, dtype=np.int64)
+    )
+    combined_values = (
+        np.concatenate(scored_values)
+        if scored_values
+        else np.empty(0, dtype=np.float64)
+    )
+    return _FoldExecutionResult(
+        fold=fold,
+        state=ModelStateSummary(
+            model_state_id=fitted.model_fingerprint,
+            adapter_key=fitted.adapter_key,
+            adapter_version=fitted.adapter_version,
+            fold_id=fold.fold_id,
+            train_row_count=len(train_features),
+            validation_row_count=validation_count,
+            validation_mean_squared_error=validation_mse,
+        ),
+        prediction_row_start=prediction_row_start,
+        prediction_row_stop=prediction_row_stop,
+        scored_rows=combined_rows,
+        scored_values=combined_values,
+        train_row_count=len(train_features),
+        validation_row_count=validation_count,
+        predicted_row_count=len(combined_rows),
+        fit_seconds=fit_seconds,
+        validation_seconds=validation_seconds,
+        prediction_seconds=prediction_seconds,
+        batch_preparation_seconds=preparation_seconds,
+        ranking_seconds=ranking_seconds,
     )
 
 
@@ -1051,9 +1670,11 @@ def _score_frame(
         raise ModelRuntimeError("model_score_xor_missing_reason_failed")
     if frame.duplicated(["model_member_id", "security_sid", "session_date"]).any():
         raise ModelRuntimeError("model_score_primary_key_is_duplicated")
-    return frame.sort_values(["session_date", "security_sid"], kind="mergesort").reset_index(
-        drop=True
-    )
+    # The eligible grid is constructed session-major with canonical Security
+    # order and boolean selection preserves that order. Re-sorting nearly two
+    # million already-canonical score rows only repeated work after the primary
+    # key check.
+    return frame
 
 
 def _score_identity(

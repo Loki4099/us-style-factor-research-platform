@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.factor.documentation import (
@@ -60,6 +60,26 @@ class FactorLibraryPage(StrictModel):
     offset: int
     limit: int
     items: tuple[FactorDefinitionSummary, ...]
+    library_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
+class FactorSelectionResolveRequest(StrictModel):
+    asset_type: AssetType
+    definition_ids: tuple[str, ...] = Field(max_length=256)
+
+    @model_validator(mode="after")
+    def validate_unique_definition_ids(self) -> FactorSelectionResolveRequest:
+        if len(set(self.definition_ids)) != len(self.definition_ids):
+            raise ValueError("Factor selection definition ids must be unique")
+        return self
+
+
+class FactorSelectionResolution(StrictModel):
+    catalog_version: Literal["0.24.0"] = "0.24.0"
+    asset_type: AssetType
+    requested_definition_ids: tuple[str, ...]
+    items: tuple[FactorDefinitionSummary, ...]
+    missing_definition_ids: tuple[str, ...]
     library_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
 
 
@@ -223,23 +243,7 @@ def factor_library_page(
         and (not query or _definition_matches_query(item, query))
     )
     items = tuple(
-        FactorDefinitionSummary(
-            definition_id=item.definition_id,
-            display_name=item.display_name,
-            namespace=item.namespace,
-            family_key=item.family_key,
-            applicable_asset_types=item.applicable_asset_types,
-            entity_axis=item.entity_axis,
-            numeric_contract=item.numeric_contract,
-            known_at=item.known_at,
-            required_history_sessions=item.history.required_history_sessions,
-            research_status=item.status.research_status,
-            direction=item.direction,
-            pack_keys=tuple(pack_membership[item.definition_id]),
-            expression_fingerprint=item.expression_fingerprint,
-            definition_kind=("market_context" if item.namespace == "context" else "asset_factor"),
-            taxonomy=research_taxonomy(item),
-        )
+        _factor_summary(item, pack_membership)
         for item in definitions[offset : offset + limit]
     )
     return FactorLibraryPage(
@@ -260,6 +264,72 @@ def factor_library_page(
                 ),
             }
         ),
+    )
+
+
+def resolve_factor_selection(
+    request: FactorSelectionResolveRequest,
+) -> FactorSelectionResolution:
+    """Resolve only selected summaries without loading the full Factor catalog."""
+
+    manifest = load_factor_registry()
+    definitions = {item.definition_id: item for item in manifest.definitions}
+    pack_membership: dict[str, list[str]] = defaultdict(list)
+    for pack in build_feature_packs():
+        for definition_id in pack.ordered_definition_ids:
+            pack_membership[definition_id].append(pack.pack_key)
+    resolved: list[FactorDefinitionSummary] = []
+    missing: list[str] = []
+    for definition_id in request.definition_ids:
+        item = definitions.get(definition_id)
+        if item is None or (
+            item.namespace != "context"
+            and request.asset_type not in item.applicable_asset_types
+        ):
+            missing.append(definition_id)
+            continue
+        resolved.append(_factor_summary(item, pack_membership))
+    return FactorSelectionResolution(
+        asset_type=request.asset_type,
+        requested_definition_ids=request.definition_ids,
+        items=tuple(resolved),
+        missing_definition_ids=tuple(missing),
+        library_fingerprint=sha256_hexdigest(
+            {
+                "catalog_version": manifest.contract_version,
+                "definition_ids": tuple(item.definition_id for item in manifest.definitions),
+                "expression_fingerprints": tuple(
+                    item.expression_fingerprint for item in manifest.definitions
+                ),
+                "documentation_fingerprints": tuple(
+                    research_taxonomy(item).documentation_fingerprint
+                    for item in manifest.definitions
+                ),
+            }
+        ),
+    )
+
+
+def _factor_summary(
+    item: FactorDefinition,
+    pack_membership: dict[str, list[str]],
+) -> FactorDefinitionSummary:
+    return FactorDefinitionSummary(
+        definition_id=item.definition_id,
+        display_name=item.display_name,
+        namespace=item.namespace,
+        family_key=item.family_key,
+        applicable_asset_types=item.applicable_asset_types,
+        entity_axis=item.entity_axis,
+        numeric_contract=item.numeric_contract,
+        known_at=item.known_at,
+        required_history_sessions=item.history.required_history_sessions,
+        research_status=item.status.research_status,
+        direction=item.direction,
+        pack_keys=tuple(pack_membership[item.definition_id]),
+        expression_fingerprint=item.expression_fingerprint,
+        definition_kind=("market_context" if item.namespace == "context" else "asset_factor"),
+        taxonomy=research_taxonomy(item),
     )
 
 

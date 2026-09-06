@@ -1,0 +1,549 @@
+{
+  "acceptance_gates": {
+    "exact_repeat_below_five_seconds": true,
+    "healthy_complete_task_allows_product_promotion": true,
+    "incomplete_branch_isolation_unit_gate": true,
+    "material_tail_improvement_retained": true,
+    "material_total_improvement_retained": true,
+    "progress_event_count_not_above_sixty": true,
+    "session_status_reads_are_non_mutating": true,
+    "three_fresh_workers_are_deterministic": true
+  },
+  "accepted_at": "2026-09-06T05:43:08.135446+00:00",
+  "exact_repeat": {
+    "attempt_count": 1,
+    "branch_count": 4,
+    "cell_request_ids": [
+      "6268d44b-3c17-5bc3-8d8e-063e2cabbe71",
+      "b3b95d70-8bce-5a19-ae32-4ed8c7b653fa",
+      "e55e53c6-4a65-5af1-943f-768f77b0b33b",
+      "f0fd7951-f400-565e-8c5b-1fd4cb34c893"
+    ],
+    "elapsed_seconds": 0.622,
+    "event_count": 46,
+    "experiment_run_ids": [
+      "3e26cc29-165c-5c29-97eb-66c1bb39da40",
+      "a19c3397-5fc7-5308-938b-61ee04ccdcf8",
+      "e4282f98-d7b9-50f5-b7c4-2354daa8bd93",
+      "f464458d-e052-521a-8339-e70c31615e68"
+    ],
+    "failed_branch_count": 0,
+    "input_bundle_reused": true,
+    "input_load_elapsed_seconds": 0.0007956000044941902,
+    "maximum_attempts": 2,
+    "plan_fingerprint": "191b5bbc701c89776c214630cfa934a2adddda1f9b405b2065e57502b0e4e1b1",
+    "product_promotion_allowed": true,
+    "result_fingerprint": "0ada739d380b3900ccc9105eee4dde7f7578015cba6a90a55ba38b16a1d54d9c",
+    "revision": 48,
+    "schedules": [
+      "monthly",
+      "weekly"
+    ],
+    "stage_diagnostics": [
+      {
+        "completed_units": 5,
+        "elapsed_seconds": 0.179148,
+        "stage_key": "resolve_inputs",
+        "started_at": "2026-09-06T05:43:06.414257Z",
+        "status": "completed",
+        "total_units": 5,
+        "updated_at": "2026-09-06T05:43:06.593405Z"
+      },
+      {
+        "completed_units": 1,
+        "elapsed_seconds": 0.0,
+        "stage_key": "resolve_window",
+        "started_at": "2026-09-06T05:43:06.593405Z",
+        "status": "completed",
+        "total_units": 1,
+        "updated_at": "2026-09-06T05:43:06.593405Z"
+      },
+      {
+        "completed_units": 1,
+        "elapsed_seconds": 0.224412,
+        "stage_key": "resolve_or_materialize_factors",
+        "started_at": "2026-09-06T05:43:06.593405Z",
+        "status": "completed",
+        "total_units": 1,
+        "updated_at": "2026-09-06T05:43:06.817817Z"
+      },
+      {
+        "completed_units": 1,
+        "elapsed_seconds": 0.010434,
+        "stage_key": "materialize_signals",
+        "started_at": "2026-09-06T05:43:06.817817Z",
+        "status": "completed",
+        "total_units": 1,
+        "updated_at": "2026-09-06T05:43:06.828251Z"
+      },
+      {
+        "completed_units": 1,
+        "elapsed_seconds": 0.0,
+        "stage_key": "assemble_training_context",
+        "started_at": "2026-09-06T05:43:06.828251Z",
+        "status": "completed",
+        "total_units": 1,
+        "updated_at": "2026-09-06T05:43:06.828251Z"
+      },
+      {
+        "completed_units": 1,
+        "elapsed_seconds": 0.0,
+        "stage_key": "train_and_score_daily_model",
+        "started_at": "2026-09-06T05:43:06.828251Z",
+        "status": "completed",
+        "total_units": 1,
+        "updated_at": "2026-09-06T05:43:06.828251Z"
+      },
+      {
+        "completed_units": 2,
+        "elapsed_seconds": 0.004002,
+        "stage_key": "sample_decision_schedule",
+        "started_at": "2026-09-06T05:43:06.828251Z",
+        "status": "completed",
+        "total_units": 2,
+        "updated_at": "2026-09-06T05:43:06.832253Z"
+      },
+      {
+        "completed_units": 4,
+        "elapsed_seconds": 0.094388,
+        "stage_key": "build_strategy_targets",
+        "started_at": "2026-09-06T05:43:06.832253Z",
+        "status": "completed",
+        "total_units": 4,
+        "updated_at": "2026-09-06T05:43:06.926641Z"
+      },
+      {
+        "completed_units": 4,
+        "elapsed_seconds": 0.003129,
+        "stage_key": "simulate_backtest",
+        "started_at": "2026-09-06T05:43:06.926641Z",
+        "status": "completed",
+        "total_units": 4,
+        "updated_at": "2026-09-06T05:43:06.929770Z"
+      },
+      {
+        "completed_units": 4,
+        "elapsed_seconds": 0.000521,
+        "stage_key": "evaluate_results",
+        "started_at": "2026-09-06T05:43:06.929770Z",
+        "status": "completed",
+        "total_units": 4,
+        "updated_at": "2026-09-06T05:43:06.930291Z"
+      }
+    ],
+    "status": "completed",
+    "successful_branch_count": 4,
+    "task_id": "425449e5-7f4b-57c9-9022-1e4c31cd8786"
+  },
+  "fresh_worker_runs": [
+    {
+      "attempt_count": 1,
+      "branch_count": 4,
+      "cell_request_ids": [
+        "6268d44b-3c17-5bc3-8d8e-063e2cabbe71",
+        "b3b95d70-8bce-5a19-ae32-4ed8c7b653fa",
+        "e55e53c6-4a65-5af1-943f-768f77b0b33b",
+        "f0fd7951-f400-565e-8c5b-1fd4cb34c893"
+      ],
+      "elapsed_seconds": 39.118,
+      "event_count": 50,
+      "experiment_run_ids": [
+        "3e26cc29-165c-5c29-97eb-66c1bb39da40",
+        "a19c3397-5fc7-5308-938b-61ee04ccdcf8",
+        "e4282f98-d7b9-50f5-b7c4-2354daa8bd93",
+        "f464458d-e052-521a-8339-e70c31615e68"
+      ],
+      "failed_branch_count": 0,
+      "input_bundle_reused": false,
+      "input_load_elapsed_seconds": 19.834960200008936,
+      "maximum_attempts": 2,
+      "plan_fingerprint": "191b5bbc701c89776c214630cfa934a2adddda1f9b405b2065e57502b0e4e1b1",
+      "product_promotion_allowed": true,
+      "result_fingerprint": "0ada739d380b3900ccc9105eee4dde7f7578015cba6a90a55ba38b16a1d54d9c",
+      "revision": 52,
+      "schedules": [
+        "monthly",
+        "weekly"
+      ],
+      "stage_diagnostics": [
+        {
+          "completed_units": 5,
+          "elapsed_seconds": 19.980442,
+          "stage_key": "resolve_inputs",
+          "started_at": "2026-09-06T05:41:03.282844Z",
+          "status": "completed",
+          "total_units": 5,
+          "updated_at": "2026-09-06T05:41:23.263286Z"
+        },
+        {
+          "completed_units": 1,
+          "elapsed_seconds": 0.0,
+          "stage_key": "resolve_window",
+          "started_at": "2026-09-06T05:41:23.263286Z",
+          "status": "completed",
+          "total_units": 1,
+          "updated_at": "2026-09-06T05:41:23.263286Z"
+        },
+        {
+          "completed_units": 1,
+          "elapsed_seconds": 0.45203,
+          "stage_key": "resolve_or_materialize_factors",
+          "started_at": "2026-09-06T05:41:23.263286Z",
+          "status": "completed",
+          "total_units": 1,
+          "updated_at": "2026-09-06T05:41:23.715316Z"
+        },
+        {
+          "completed_units": 1,
+          "elapsed_seconds": 0.011171,
+          "stage_key": "materialize_signals",
+          "started_at": "2026-09-06T05:41:23.715316Z",
+          "status": "completed",
+          "total_units": 1,
+          "updated_at": "2026-09-06T05:41:23.726487Z"
+        },
+        {
+          "completed_units": 1,
+          "elapsed_seconds": 3.499303,
+          "stage_key": "assemble_training_context",
+          "started_at": "2026-09-06T05:41:23.726487Z",
+          "status": "completed",
+          "total_units": 1,
+          "updated_at": "2026-09-06T05:41:27.225790Z"
+        },
+        {
+          "completed_units": 1,
+          "elapsed_seconds": 6.931715,
+          "stage_key": "train_and_score_daily_model",
+          "started_at": "2026-09-06T05:41:27.225790Z",
+          "status": "completed",
+          "total_units": 1,
+          "updated_at": "2026-09-06T05:41:34.157505Z"
+        },
+        {
+          "completed_units": 2,
+          "elapsed_seconds": 1.480846,
+          "stage_key": "sample_decision_schedule",
+          "started_at": "2026-09-06T05:41:34.157505Z",
+          "status": "completed",
+          "total_units": 2,
+          "updated_at": "2026-09-06T05:41:35.638351Z"
+        },
+        {
+          "completed_units": 4,
+          "elapsed_seconds": 4.392477,
+          "stage_key": "build_strategy_targets",
+          "started_at": "2026-09-06T05:41:35.638351Z",
+          "status": "completed",
+          "total_units": 4,
+          "updated_at": "2026-09-06T05:41:40.030828Z"
+        },
+        {
+          "completed_units": 4,
+          "elapsed_seconds": 2.268338,
+          "stage_key": "simulate_backtest",
+          "started_at": "2026-09-06T05:41:40.030828Z",
+          "status": "completed",
+          "total_units": 4,
+          "updated_at": "2026-09-06T05:41:42.299166Z"
+        },
+        {
+          "completed_units": 4,
+          "elapsed_seconds": 0.065799,
+          "stage_key": "evaluate_results",
+          "started_at": "2026-09-06T05:41:42.299166Z",
+          "status": "completed",
+          "total_units": 4,
+          "updated_at": "2026-09-06T05:41:42.364965Z"
+        }
+      ],
+      "status": "completed",
+      "successful_branch_count": 4,
+      "task_id": "b15f142c-5600-5c19-8263-57e92264410e"
+    },
+    {
+      "attempt_count": 1,
+      "branch_count": 4,
+      "cell_request_ids": [
+        "6268d44b-3c17-5bc3-8d8e-063e2cabbe71",
+        "b3b95d70-8bce-5a19-ae32-4ed8c7b653fa",
+        "e55e53c6-4a65-5af1-943f-768f77b0b33b",
+        "f0fd7951-f400-565e-8c5b-1fd4cb34c893"
+      ],
+      "elapsed_seconds": 38.026,
+      "event_count": 50,
+      "experiment_run_ids": [
+        "3e26cc29-165c-5c29-97eb-66c1bb39da40",
+        "a19c3397-5fc7-5308-938b-61ee04ccdcf8",
+        "e4282f98-d7b9-50f5-b7c4-2354daa8bd93",
+        "f464458d-e052-521a-8339-e70c31615e68"
+      ],
+      "failed_branch_count": 0,
+      "input_bundle_reused": false,
+      "input_load_elapsed_seconds": 19.36732010002015,
+      "maximum_attempts": 2,
+      "plan_fingerprint": "191b5bbc701c89776c214630cfa934a2adddda1f9b405b2065e57502b0e4e1b1",
+      "product_promotion_allowed": true,
+      "result_fingerprint": "0ada739d380b3900ccc9105eee4dde7f7578015cba6a90a55ba38b16a1d54d9c",
+      "revision": 52,
+      "schedules": [
+        "monthly",
+        "weekly"
+      ],
+      "stage_diagnostics": [
+        {
+          "completed_units": 5,
+          "elapsed_seconds": 19.520999,
+          "stage_key": "resolve_inputs",
+          "started_at": "2026-09-06T05:41:46.195779Z",
+          "status": "completed",
+          "total_units": 5,
+          "updated_at": "2026-09-06T05:42:05.716778Z"
+        },
+        {
+          "completed_units": 1,
+          "elapsed_seconds": 0.0,
+          "stage_key": "resolve_window",
+          "started_at": "2026-09-06T05:42:05.716778Z",
+          "status": "completed",
+          "total_units": 1,
+          "updated_at": "2026-09-06T05:42:05.716778Z"
+        },
+        {
+          "completed_units": 1,
+          "elapsed_seconds": 0.437819,
+          "stage_key": "resolve_or_materialize_factors",
+          "started_at": "2026-09-06T05:42:05.716778Z",
+          "status": "completed",
+          "total_units": 1,
+          "updated_at": "2026-09-06T05:42:06.154597Z"
+        },
+        {
+          "completed_units": 1,
+          "elapsed_seconds": 0.011647,
+          "stage_key": "materialize_signals",
+          "started_at": "2026-09-06T05:42:06.154597Z",
+          "status": "completed",
+          "total_units": 1,
+          "updated_at": "2026-09-06T05:42:06.166244Z"
+        },
+        {
+          "completed_units": 1,
+          "elapsed_seconds": 3.47456,
+          "stage_key": "assemble_training_context",
+          "started_at": "2026-09-06T05:42:06.166244Z",
+          "status": "completed",
+          "total_units": 1,
+          "updated_at": "2026-09-06T05:42:09.640804Z"
+        },
+        {
+          "completed_units": 1,
+          "elapsed_seconds": 6.763054,
+          "stage_key": "train_and_score_daily_model",
+          "started_at": "2026-09-06T05:42:09.640804Z",
+          "status": "completed",
+          "total_units": 1,
+          "updated_at": "2026-09-06T05:42:16.403858Z"
+        },
+        {
+          "completed_units": 2,
+          "elapsed_seconds": 1.459918,
+          "stage_key": "sample_decision_schedule",
+          "started_at": "2026-09-06T05:42:16.403858Z",
+          "status": "completed",
+          "total_units": 2,
+          "updated_at": "2026-09-06T05:42:17.863776Z"
+        },
+        {
+          "completed_units": 4,
+          "elapsed_seconds": 4.327717,
+          "stage_key": "build_strategy_targets",
+          "started_at": "2026-09-06T05:42:17.863776Z",
+          "status": "completed",
+          "total_units": 4,
+          "updated_at": "2026-09-06T05:42:22.191493Z"
+        },
+        {
+          "completed_units": 4,
+          "elapsed_seconds": 1.891368,
+          "stage_key": "simulate_backtest",
+          "started_at": "2026-09-06T05:42:22.191493Z",
+          "status": "completed",
+          "total_units": 4,
+          "updated_at": "2026-09-06T05:42:24.082861Z"
+        },
+        {
+          "completed_units": 4,
+          "elapsed_seconds": 0.065193,
+          "stage_key": "evaluate_results",
+          "started_at": "2026-09-06T05:42:24.082861Z",
+          "status": "completed",
+          "total_units": 4,
+          "updated_at": "2026-09-06T05:42:24.148054Z"
+        }
+      ],
+      "status": "completed",
+      "successful_branch_count": 4,
+      "task_id": "ef003d5a-688f-593e-bd18-93b8caa3611e"
+    },
+    {
+      "attempt_count": 1,
+      "branch_count": 4,
+      "cell_request_ids": [
+        "6268d44b-3c17-5bc3-8d8e-063e2cabbe71",
+        "b3b95d70-8bce-5a19-ae32-4ed8c7b653fa",
+        "e55e53c6-4a65-5af1-943f-768f77b0b33b",
+        "f0fd7951-f400-565e-8c5b-1fd4cb34c893"
+      ],
+      "elapsed_seconds": 38.489,
+      "event_count": 50,
+      "experiment_run_ids": [
+        "3e26cc29-165c-5c29-97eb-66c1bb39da40",
+        "a19c3397-5fc7-5308-938b-61ee04ccdcf8",
+        "e4282f98-d7b9-50f5-b7c4-2354daa8bd93",
+        "f464458d-e052-521a-8339-e70c31615e68"
+      ],
+      "failed_branch_count": 0,
+      "input_bundle_reused": false,
+      "input_load_elapsed_seconds": 19.288090399990324,
+      "maximum_attempts": 2,
+      "plan_fingerprint": "191b5bbc701c89776c214630cfa934a2adddda1f9b405b2065e57502b0e4e1b1",
+      "product_promotion_allowed": true,
+      "result_fingerprint": "0ada739d380b3900ccc9105eee4dde7f7578015cba6a90a55ba38b16a1d54d9c",
+      "revision": 52,
+      "schedules": [
+        "monthly",
+        "weekly"
+      ],
+      "stage_diagnostics": [
+        {
+          "completed_units": 5,
+          "elapsed_seconds": 19.451959,
+          "stage_key": "resolve_inputs",
+          "started_at": "2026-09-06T05:42:27.921579Z",
+          "status": "completed",
+          "total_units": 5,
+          "updated_at": "2026-09-06T05:42:47.373538Z"
+        },
+        {
+          "completed_units": 1,
+          "elapsed_seconds": 0.0,
+          "stage_key": "resolve_window",
+          "started_at": "2026-09-06T05:42:47.373538Z",
+          "status": "completed",
+          "total_units": 1,
+          "updated_at": "2026-09-06T05:42:47.373538Z"
+        },
+        {
+          "completed_units": 1,
+          "elapsed_seconds": 0.441542,
+          "stage_key": "resolve_or_materialize_factors",
+          "started_at": "2026-09-06T05:42:47.373538Z",
+          "status": "completed",
+          "total_units": 1,
+          "updated_at": "2026-09-06T05:42:47.815080Z"
+        },
+        {
+          "completed_units": 1,
+          "elapsed_seconds": 0.011815,
+          "stage_key": "materialize_signals",
+          "started_at": "2026-09-06T05:42:47.815080Z",
+          "status": "completed",
+          "total_units": 1,
+          "updated_at": "2026-09-06T05:42:47.826895Z"
+        },
+        {
+          "completed_units": 1,
+          "elapsed_seconds": 3.431072,
+          "stage_key": "assemble_training_context",
+          "started_at": "2026-09-06T05:42:47.826895Z",
+          "status": "completed",
+          "total_units": 1,
+          "updated_at": "2026-09-06T05:42:51.257967Z"
+        },
+        {
+          "completed_units": 1,
+          "elapsed_seconds": 6.880776,
+          "stage_key": "train_and_score_daily_model",
+          "started_at": "2026-09-06T05:42:51.257967Z",
+          "status": "completed",
+          "total_units": 1,
+          "updated_at": "2026-09-06T05:42:58.138743Z"
+        },
+        {
+          "completed_units": 2,
+          "elapsed_seconds": 1.48624,
+          "stage_key": "sample_decision_schedule",
+          "started_at": "2026-09-06T05:42:58.138743Z",
+          "status": "completed",
+          "total_units": 2,
+          "updated_at": "2026-09-06T05:42:59.624983Z"
+        },
+        {
+          "completed_units": 4,
+          "elapsed_seconds": 4.332689,
+          "stage_key": "build_strategy_targets",
+          "started_at": "2026-09-06T05:42:59.624983Z",
+          "status": "completed",
+          "total_units": 4,
+          "updated_at": "2026-09-06T05:43:03.957672Z"
+        },
+        {
+          "completed_units": 4,
+          "elapsed_seconds": 2.110676,
+          "stage_key": "simulate_backtest",
+          "started_at": "2026-09-06T05:43:03.957672Z",
+          "status": "completed",
+          "total_units": 4,
+          "updated_at": "2026-09-06T05:43:06.068348Z"
+        },
+        {
+          "completed_units": 4,
+          "elapsed_seconds": 0.086731,
+          "stage_key": "evaluate_results",
+          "started_at": "2026-09-06T05:43:06.068348Z",
+          "status": "completed",
+          "total_units": 4,
+          "updated_at": "2026-09-06T05:43:06.155079Z"
+        }
+      ],
+      "status": "completed",
+      "successful_branch_count": 4,
+      "task_id": "3f1a12bf-ed21-55ed-8b7c-6dfa216eafe3"
+    }
+  ],
+  "identity": {
+    "compile_time_field": "cell_request_id",
+    "experiment_run_ids": [
+      "3e26cc29-165c-5c29-97eb-66c1bb39da40",
+      "a19c3397-5fc7-5308-938b-61ee04ccdcf8",
+      "e4282f98-d7b9-50f5-b7c4-2354daa8bd93",
+      "f464458d-e052-521a-8339-e70c31615e68"
+    ],
+    "final_run_identity_is_late_bound": true,
+    "plan_fingerprint": "191b5bbc701c89776c214630cfa934a2adddda1f9b405b2065e57502b0e4e1b1",
+    "result_fingerprint": "0ada739d380b3900ccc9105eee4dde7f7578015cba6a90a55ba38b16a1d54d9c"
+  },
+  "median": {
+    "cold_total_seconds": 38.489,
+    "stage_seconds": {
+      "assemble_training_context": 3.47456,
+      "build_strategy_targets": 4.332689,
+      "evaluate_results": 0.065799,
+      "materialize_signals": 0.011647,
+      "resolve_inputs": 19.520999,
+      "resolve_or_materialize_factors": 0.441542,
+      "resolve_window": 0.0,
+      "sample_decision_schedule": 1.480846,
+      "simulate_backtest": 2.110676,
+      "train_and_score_daily_model": 6.880776
+    },
+    "strategy_backtest_evaluation_seconds": 6.509164
+  },
+  "release_key": "MigratoryBird-v0.24",
+  "released_task_count": 4,
+  "schema": "migratory_bird.wp5_6_task_session_progress_acceptance.v0.24",
+  "scope": "late-bound Experiment Run identity, branch-isolated task completion, session-owned backend state, non-multiplying progress, three fresh workers, and one exact repeat",
+  "status": "passed",
+  "work_package": "WP5.6"
+}

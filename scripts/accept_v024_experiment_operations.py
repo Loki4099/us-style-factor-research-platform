@@ -21,7 +21,6 @@ DEFAULT_OUTPUT = ROOT / "reports" / "v0.24" / "wp4-experiment-operations.v0.24.j
 def _run_one(
     client: TestClient,
     *,
-    actor: str,
     compiled_experiment_id: str,
     timeout_seconds: float,
 ) -> dict[str, Any]:
@@ -29,7 +28,6 @@ def _run_one(
     submitted = client.post(
         "/api/v2/current/experiment-tasks",
         json={
-            "researcher_id": actor,
             "compiled_experiment_id": compiled_experiment_id,
             "idempotency_key": str(uuid.uuid4()),
         },
@@ -41,7 +39,7 @@ def _run_one(
         response = client.get(f"/api/v2/current/experiment-tasks/{task_id}")
         response.raise_for_status()
         snapshot = response.json()
-        if snapshot["status"] in {"completed", "failed", "cancelled"}:
+        if snapshot["status"] in {"completed", "incomplete", "failed", "cancelled"}:
             break
         if time.monotonic() >= deadline:
             raise TimeoutError(f"v0.24 WP4.5 acceptance timed out for task {task_id}")
@@ -51,6 +49,11 @@ def _run_one(
             f"v0.24 WP4.5 task ended as {snapshot['status']}: "
             f"{snapshot.get('error_summary')}"
         )
+    detail_response = client.get(
+        f"/api/v2/current/experiment-tasks/{task_id}/detail"
+    )
+    detail_response.raise_for_status()
+    detail = detail_response.json()
     result_response = client.get(
         f"/api/v2/current/experiment-tasks/{task_id}/result?max_points=16"
     )
@@ -59,7 +62,7 @@ def _run_one(
     schedules = sorted({branch["schedule_key"] for branch in result["branches"]})
     if schedules != ["monthly", "weekly"] or len(result["branches"]) != 4:
         raise RuntimeError("WP4.5 acceptance lost a schedule or cost branch")
-    if len(snapshot["stage_diagnostics"]) != 10:
+    if len(detail["stage_diagnostics"]) != 10:
         raise RuntimeError("WP4.5 acceptance did not expose all stage diagnostics")
     return {
         "task_id": task_id,
@@ -72,12 +75,12 @@ def _run_one(
                 separators=(",", ":"),
             ).encode("utf-8")
         ).hexdigest(),
-        "input_bundle_reused": snapshot["input_bundle_reused"],
-        "input_load_elapsed_seconds": snapshot["input_load_elapsed_seconds"],
+        "input_bundle_reused": detail["input_bundle_reused"],
+        "input_load_elapsed_seconds": detail["input_load_elapsed_seconds"],
         "attempt_count": snapshot["attempt_count"],
         "maximum_attempts": snapshot["maximum_attempts"],
         "revision": snapshot["revision"],
-        "stage_diagnostics": snapshot["stage_diagnostics"],
+        "stage_diagnostics": detail["stage_diagnostics"],
         "schedules": schedules,
         "branch_count": len(result["branches"]),
     }
@@ -86,18 +89,16 @@ def _run_one(
 def run_acceptance(*, timeout_seconds: float) -> dict[str, Any]:
     task_ids: list[str] = []
     with TestClient(create_app()) as client:
-        actor = client.get("/api/v2/session").json()["actor_key"]
         draft = _draft()
         choices = client.post(
             "/api/v2/current/experiment-window-choices",
-            json={"researcher_id": actor, "draft": draft},
+            json={"draft": draft},
         )
         choices.raise_for_status()
         choice = next(item for item in choices.json()["choices"] if item["is_default"])
         compilation = client.post(
             "/api/v2/current/experiment-compilations",
             json={
-                "researcher_id": actor,
                 "draft": draft,
                 "window_choice_id": choice["choice_id"],
             },
@@ -109,7 +110,6 @@ def run_acceptance(*, timeout_seconds: float) -> dict[str, Any]:
             for _ in range(2):
                 run = _run_one(
                     client,
-                    actor=actor,
                     compiled_experiment_id=compiled_experiment_id,
                     timeout_seconds=timeout_seconds,
                 )

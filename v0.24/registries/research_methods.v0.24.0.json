@@ -105,6 +105,8 @@
       "random_split": false,
       "target_maturity_rule": "target_known_at_not_after_fold_cutoff",
       "validation_role": "diagnostic_only_never_refit_or_select_on_prediction_rows",
+      "validation_publication_rule": "publish_diagnostics_without_mutating_preset_or_model_state",
+      "refit_rule": "never_refit_on_validation_or_prediction_rows",
       "prediction_rule": "strict_out_of_fold"
     }
   ],
@@ -148,7 +150,9 @@
       "updated_at"
     ],
     "navigation_policy": "frontend_navigation_must_not_delete_backend_run_state",
-    "stage_failure_policy": "terminal_failed_with_reason_and_last_completed_stage"
+    "branch_graph_rule": "shared_upstream_nodes_execute_once_then_schedule_and_cost_branches_use_exact_parent_ids",
+    "stage_failure_policy": "continue_independent_siblings_block_descendants_and_mark_task_incomplete",
+    "incomplete_task_result_policy": "successful_branches_remain_visible_but_product_promotion_is_forbidden"
   },
   "experiment_retention": {
     "draft_retention": "current_browser_session_only",
@@ -168,7 +172,8 @@
       "asset_pool_revision_id",
       "input_revision_ids",
       "fold_policy_id",
-      "training_window"
+      "training_window",
+      "target_outcome_evidence_fingerprints"
     ],
     "training_context_forbidden_fields": [
       "frequency",
@@ -186,6 +191,24 @@
       "decision_session_range",
       "execution_rule"
     ],
+    "compiled_cell_request_rule": "compile_time_cell_request_id_is_not_an_experiment_run_id",
+    "strategy_target_identity_fields": [
+      "contract_release_sha256",
+      "asset_pool_revision_id",
+      "source_score_dataset_id",
+      "strategy_definition_and_preset",
+      "decision_schedule_id",
+      "resolved_window",
+      "execution_market_data_binding_id",
+      "lifecycle_evidence_fingerprints"
+    ],
+    "strategy_target_forbidden_fields": [
+      "cell_request_id",
+      "experiment_run_id",
+      "cost_profile_key"
+    ],
+    "experiment_run_identity_resolution": "create_only_after_all_exact_upstream_and_execution_bindings_resolve",
+    "cost_branch_rule": "cost_profiles_share_one_cost_neutral_strategy_target_then_create_distinct_experiment_runs",
     "frequency_reuse_rule": "same_training_context_and_daily_score_different_decision_schedule_only",
     "training_batch_publication_rule": "experiment_local_columnar_not_lineage_artifact"
   },
@@ -196,6 +219,11 @@
       "description": "open_adj return over five complete sessions, transformed to a centered cross-sectional rank.",
       "version_number": 1,
       "price_field_ref": {"dataset_key": "market_daily_bar", "field_name": "open_adj"},
+      "observation_cohort_rule": "eligibility_is_frozen_at_observation_session",
+      "outcome_projection_rule": "project_same_pinned_market_revision_beyond_membership_exit_without_feature_exposure",
+      "terminal_outcome_rule": "use_legal_post_membership_price_or_complete_lifecycle_settlement_evidence",
+      "incomplete_outcome_rule": "exclude_row_with_explicit_reason_never_impute_or_shift_horizon",
+      "feature_leakage_rule": "future_membership_price_and_lifecycle_evidence_are_label_only",
       "semantics": {
         "horizon_sessions": 5,
         "observation_grid": "xnys_completed_session_daily",
@@ -210,6 +238,11 @@
       "description": "open_adj return over ten complete sessions, transformed to a centered cross-sectional rank.",
       "version_number": 1,
       "price_field_ref": {"dataset_key": "market_daily_bar", "field_name": "open_adj"},
+      "observation_cohort_rule": "eligibility_is_frozen_at_observation_session",
+      "outcome_projection_rule": "project_same_pinned_market_revision_beyond_membership_exit_without_feature_exposure",
+      "terminal_outcome_rule": "use_legal_post_membership_price_or_complete_lifecycle_settlement_evidence",
+      "incomplete_outcome_rule": "exclude_row_with_explicit_reason_never_impute_or_shift_horizon",
+      "feature_leakage_rule": "future_membership_price_and_lifecycle_evidence_are_label_only",
       "semantics": {
         "horizon_sessions": 10,
         "observation_grid": "xnys_completed_session_daily",
@@ -224,6 +257,11 @@
       "description": "open_adj return over twenty-one complete sessions, transformed to a centered cross-sectional rank.",
       "version_number": 1,
       "price_field_ref": {"dataset_key": "market_daily_bar", "field_name": "open_adj"},
+      "observation_cohort_rule": "eligibility_is_frozen_at_observation_session",
+      "outcome_projection_rule": "project_same_pinned_market_revision_beyond_membership_exit_without_feature_exposure",
+      "terminal_outcome_rule": "use_legal_post_membership_price_or_complete_lifecycle_settlement_evidence",
+      "incomplete_outcome_rule": "exclude_row_with_explicit_reason_never_impute_or_shift_horizon",
+      "feature_leakage_rule": "future_membership_price_and_lifecycle_evidence_are_label_only",
       "semantics": {
         "horizon_sessions": 21,
         "observation_grid": "xnys_completed_session_daily",
@@ -780,6 +818,11 @@
     "untradeable_new_selection_rule": "walk_frozen_decision_ranking_then_leave_unfilled_slots_in_cash",
     "defense_constraint_rule": "preserve_frozen_exposure_and_move_tradable_sleeve_as_close_as_possible",
     "lifecycle_settlement_rule": "apply_complete_evidence_on_actual_settlement_session_else_fail",
+    "strategy_target_consumption_rule": "consume_declared_positions_slot_shares_and_candidate_priority_without_top_k_reselection",
+    "selection_buffer_state_rule": "resolve_half_k_retention_from_actual_pretrade_holdings_not_prior_target_intent",
+    "boundary_tie_execution_rule": "preserve_declared_fractional_slot_shares_at_selection_boundary",
+    "result_path_initialization": "emit_decision_close_baseline_row_at_wealth_one_before_first_execution",
+    "first_execution_return_policy": "apply_initial_trade_cost_and_open_to_close_return_on_following_execution_session",
     "turnover_formula": "one_way_is_half_sum_absolute_weight_change",
     "cost_profiles": [
       {
@@ -820,11 +863,14 @@
       "factor_dataset_ids",
       "signal_fingerprints",
       "training_context_id",
+      "model_score_dataset_id",
       "model_definition_and_preset",
       "strategy_definition_and_preset",
+      "strategy_target_id",
       "defense_definition_and_factor",
       "decision_schedule_id",
       "resolved_window",
+      "backtest_policy_key",
       "benchmark_data_binding_id",
       "cost_profile_key",
       "reserve_rate_data_binding_id",
@@ -836,6 +882,8 @@
     "as_of_basis": "source_result_effective_end",
     "source_path_basis": "complete_strategy_and_benchmark_nav",
     "risk_free_basis": "reserve_balance_accrual_intervals",
+    "risk_free_interval_rule": "latest_dgs3mo_available_at_interval_start_with_act_365_simple_accrual",
+    "sharpe_excess_return_rule": "daily_net_nav_return_minus_same_interval_reserve_return",
     "input_dataset_field_refs": [
       {"dataset_key": "backtest_result", "field_name": "session_date"},
       {"dataset_key": "backtest_result", "field_name": "net_nav"},

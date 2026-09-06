@@ -23,7 +23,7 @@
     {
       "kind": "data_contracts",
       "path": "catalogs/data_contracts.v0.24.0.json",
-      "sha256": "e515d5c9f02d044aa044d87c41982b51edb0a59626caf5d77d8049a02e9d187e",
+      "sha256": "973a41653d281b78c6ff7f64566f17826eeb8ca52f21175f045ca547922c5a3f",
       "depends_on": []
     },
     {
@@ -41,7 +41,7 @@
     {
       "kind": "research_methods",
       "path": "registries/research_methods.v0.24.0.json",
-      "sha256": "9def9487e622e58d549085924a6a56b08b57735fd4e8a0ede733fae2e952d219",
+      "sha256": "90ba91d41a89d20e12ea724aabd2240585a4354be4b1d3280963d728233d3571",
       "depends_on": ["data_contracts", "assets", "factors"]
     },
     {

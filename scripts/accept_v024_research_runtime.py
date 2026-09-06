@@ -54,11 +54,10 @@ def run_acceptance(*, timeout_seconds: float) -> dict[str, Any]:
     observed: list[dict[str, Any]] = []
     task_id = ""
     with TestClient(create_app()) as client:
-        actor = client.get("/api/v2/session").json()["actor_key"]
         draft = _draft()
         window_response = client.post(
             "/api/v2/current/experiment-window-choices",
-            json={"researcher_id": actor, "draft": draft},
+            json={"draft": draft},
         )
         window_response.raise_for_status()
         choice = next(
@@ -67,7 +66,6 @@ def run_acceptance(*, timeout_seconds: float) -> dict[str, Any]:
         compiled_response = client.post(
             "/api/v2/current/experiment-compilations",
             json={
-                "researcher_id": actor,
                 "draft": draft,
                 "window_choice_id": choice["choice_id"],
             },
@@ -77,7 +75,6 @@ def run_acceptance(*, timeout_seconds: float) -> dict[str, Any]:
         task_response = client.post(
             "/api/v2/current/experiment-tasks",
             json={
-                "researcher_id": actor,
                 "compiled_experiment_id": compiled["compiled_experiment_id"],
                 "idempotency_key": str(uuid.uuid4()),
             },
@@ -104,7 +101,7 @@ def run_acceptance(*, timeout_seconds: float) -> dict[str, Any]:
                 )
                 print(json.dumps(observed[-1], sort_keys=True), flush=True)
                 last_revision = snapshot["revision"]
-            if snapshot["status"] in {"completed", "failed", "cancelled"}:
+            if snapshot["status"] in {"completed", "incomplete", "failed", "cancelled"}:
                 break
             if time.monotonic() >= deadline:
                 raise TimeoutError(f"v0.24 acceptance timed out for task {task_id}")

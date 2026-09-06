@@ -5,6 +5,7 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass, replace
 from datetime import date
+from time import perf_counter
 
 import numpy as np
 import pandas as pd
@@ -23,6 +24,15 @@ class EvaluationRuntimeError(ValueError):
 
 
 @dataclass(frozen=True, slots=True)
+class EvaluationExecutionStats:
+    window_count: int
+    eligible_window_count: int
+    risk_free_curve_reused: bool
+    path_validation_seconds: float
+    metric_seconds: float
+
+
+@dataclass(frozen=True, slots=True)
 class EvaluationRuntimeResult:
     evaluation_id: uuid.UUID
     evaluation_fingerprint: str
@@ -31,12 +41,23 @@ class EvaluationRuntimeResult:
     windows: pd.DataFrame
     metrics: pd.DataFrame
     quality_status: str
+    stats: EvaluationExecutionStats
     reused: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class _RateCurve:
+    available_days: np.ndarray
+    observation_days: np.ndarray
+    annual_rate_percent: np.ndarray
 
 
 class EvaluationRuntime:
     def __init__(self) -> None:
         self._cache: dict[str, EvaluationRuntimeResult] = {}
+        self._rate_curves: dict[str, _RateCurve] = {}
+        self._evaluation_keys_by_context: dict[str, set[str]] = {}
+        self._rate_keys_by_context: dict[str, set[str]] = {}
 
     def evaluate(
         self,
@@ -65,6 +86,8 @@ class EvaluationRuntime:
             ),
         }
         fingerprint = sha256_hexdigest(identity)
+        context_id = inputs.context.run_context_id
+        self._evaluation_keys_by_context.setdefault(context_id, set()).add(fingerprint)
         cached = self._cache.get(fingerprint)
         if cached is not None:
             return replace(
@@ -73,9 +96,24 @@ class EvaluationRuntime:
                 windows=cached.windows.copy(deep=True),
                 metrics=cached.metrics.copy(deep=True),
             )
+        rate_curve: _RateCurve | None = None
+        rate_curve_reused = False
+        if rate_role is not None:
+            rate_key = str(inputs.context.binding(rate_role).dataset_revision_id)
+            rate_curve = self._rate_curves.get(rate_key)
+            rate_curve_reused = rate_curve is not None
+            if rate_curve is None:
+                if rate_frame is None:
+                    raise EvaluationRuntimeError("evaluation_risk_free_binding_is_unavailable")
+                rate_curve = _rate_curve(rate_frame)
+                self._rate_curves[rate_key] = rate_curve
+            self._rate_keys_by_context.setdefault(context_id, set()).add(rate_key)
+        path_started = perf_counter()
         path = _validated_path(backtest.daily_path)
+        path_validation_seconds = perf_counter() - path_started
         window_rows: list[dict[str, object]] = []
         metric_rows: list[dict[str, object]] = []
+        metric_started = perf_counter()
         for window in sorted(policy.windows, key=lambda item: item.ordinal):
             resolved = _resolve_window(
                 path,
@@ -93,7 +131,7 @@ class EvaluationRuntime:
             metrics = _metrics(
                 sliced,
                 baseline_date=baseline_date,
-                rate_frame=rate_frame,
+                rate_curve=rate_curve,
             )
             metric_rows.extend(
                 {
@@ -106,6 +144,7 @@ class EvaluationRuntime:
                 }
                 for scope, key, value, reason in metrics
             )
+        metric_seconds = perf_counter() - metric_started
         windows = pd.DataFrame(window_rows)
         metrics = pd.DataFrame(metric_rows)
         quality = (
@@ -124,6 +163,15 @@ class EvaluationRuntime:
             windows=windows,
             metrics=metrics,
             quality_status=quality,
+            stats=EvaluationExecutionStats(
+                window_count=len(window_rows),
+                eligible_window_count=sum(
+                    item["availability_status"] == "eligible" for item in window_rows
+                ),
+                risk_free_curve_reused=rate_curve_reused,
+                path_validation_seconds=path_validation_seconds,
+                metric_seconds=metric_seconds,
+            ),
         )
         self._cache[fingerprint] = result
         return replace(
@@ -131,6 +179,16 @@ class EvaluationRuntime:
             windows=result.windows.copy(deep=True),
             metrics=result.metrics.copy(deep=True),
         )
+
+    def evict_run_context(self, run_context_id: str) -> bool:
+        """Release result metrics and normalized rate axes owned by one task."""
+
+        removed = False
+        for key in self._evaluation_keys_by_context.pop(run_context_id, ()):
+            removed = self._cache.pop(key, None) is not None or removed
+        for key in self._rate_keys_by_context.pop(run_context_id, ()):
+            removed = self._rate_curves.pop(key, None) is not None or removed
+        return removed
 
 
 def _validated_path(path: pd.DataFrame) -> pd.DataFrame:
@@ -212,14 +270,18 @@ def _metrics(
     path: pd.DataFrame,
     *,
     baseline_date: date,
-    rate_frame: pd.DataFrame | None,
+    rate_curve: _RateCurve | None,
 ) -> tuple[tuple[str, str, float | None, str | None], ...]:
     net_returns = _returns(path["net_nav"].to_numpy(dtype=np.float64))
     elapsed = (path["session_date"].iloc[-1] - baseline_date).days / _CALENDAR_DAYS
     strategy_cagr = _cagr(float(path["net_nav"].iloc[-1]), elapsed)
     benchmark_cagr = _cagr(float(path["benchmark_nav"].iloc[-1]), elapsed)
     drawdown = _maximum_drawdown(path["net_nav"].to_numpy(dtype=np.float64))
-    risk_free, risk_free_reason = _risk_free_returns(path["session_date"], rate_frame)
+    risk_free, risk_free_reason = _risk_free_returns(
+        path["session_date"],
+        rate_curve,
+        baseline_date=baseline_date,
+    )
     if risk_free is None:
         sharpe = None
         sharpe_reason = risk_free_reason
@@ -258,30 +320,75 @@ def _maximum_drawdown(nav: np.ndarray) -> float:
     return float(np.min(wealth / peaks - 1.0))
 
 
-def _risk_free_returns(
-    sessions: pd.Series,
-    frame: pd.DataFrame | None,
-) -> tuple[np.ndarray | None, str | None]:
-    if frame is None:
-        return None, "risk_free_dataset_not_bound"
+def _rate_curve(frame: pd.DataFrame) -> _RateCurve:
     required = {"series_key", "observation_date", "available_date", "annual_rate_percent"}
     if not required.issubset(frame.columns):
         raise EvaluationRuntimeError("evaluation_risk_free_schema_is_incomplete")
-    rates = frame.loc[frame["series_key"].astype(str).eq("dgs3mo_daily")].copy()
-    rates["observation_date"] = pd.to_datetime(rates["observation_date"], errors="raise").dt.date
-    rates["available_date"] = pd.to_datetime(rates["available_date"], errors="raise").dt.date
+    rates = frame.loc[
+        frame["series_key"].astype(str).eq("dgs3mo_daily"),
+        ["observation_date", "available_date", "annual_rate_percent"],
+    ].copy()
+    rates["observation_date"] = pd.to_datetime(
+        rates["observation_date"], errors="raise"
+    ).dt.normalize()
+    rates["available_date"] = pd.to_datetime(
+        rates["available_date"], errors="raise"
+    ).dt.normalize()
     rates["annual_rate_percent"] = pd.to_numeric(
         rates["annual_rate_percent"], errors="coerce"
     )
-    rates = rates.dropna(subset=["annual_rate_percent"]).sort_values("available_date")
-    output: list[float] = []
-    for session in sessions:
-        known = rates.loc[rates["available_date"].le(session)]
-        if known.empty:
-            return None, "risk_free_observation_not_available"
-        annual = float(known.iloc[-1]["annual_rate_percent"]) / 100.0
-        output.append((1.0 + annual) ** (1.0 / _CALENDAR_DAYS) - 1.0)
-    values = np.asarray(output, dtype=np.float64)
+    rates = rates.dropna(subset=["annual_rate_percent"]).sort_values(
+        ["available_date", "observation_date"], kind="mergesort"
+    )
+    return _RateCurve(
+        available_days=rates["available_date"]
+        .to_numpy(dtype="datetime64[D]")
+        .astype(np.int64),
+        observation_days=rates["observation_date"]
+        .to_numpy(dtype="datetime64[D]")
+        .astype(np.int64),
+        annual_rate_percent=rates["annual_rate_percent"].to_numpy(dtype=np.float64),
+    )
+
+
+def _risk_free_returns(
+    sessions: pd.Series,
+    curve: _RateCurve | None,
+    *,
+    baseline_date: date,
+) -> tuple[np.ndarray | None, str | None]:
+    if curve is None:
+        return None, "risk_free_dataset_not_bound"
+    if not len(curve.available_days):
+        return None, "risk_free_observation_not_available"
+    interval_ends = pd.to_datetime(sessions, errors="raise").to_numpy(
+        dtype="datetime64[D]"
+    ).astype(np.int64)
+    if not len(interval_ends):
+        return np.array([], dtype=np.float64), None
+    baseline_day = int(np.datetime64(baseline_date, "D").astype(np.int64))
+    interval_starts = np.concatenate(
+        (np.array([baseline_day], dtype=np.int64), interval_ends[:-1])
+    )
+    calendar_days = interval_ends - interval_starts
+    if bool((calendar_days < 0).any()):
+        raise EvaluationRuntimeError("evaluation_risk_free_intervals_are_invalid")
+    rate_indices = np.searchsorted(
+        curve.available_days,
+        interval_starts,
+        side="right",
+    ) - 1
+    if bool((rate_indices < 0).any()):
+        return None, "risk_free_observation_not_available"
+    staleness_days = interval_starts - curve.available_days[rate_indices]
+    if bool((staleness_days > 10).any()):
+        raise EvaluationRuntimeError("evaluation_risk_free_rate_is_stale")
+    values = (
+        curve.annual_rate_percent[rate_indices]
+        / 100.0
+        * calendar_days.astype(np.float64)
+        / 365.0
+    )
     if not np.isfinite(values).all():
         raise EvaluationRuntimeError("evaluation_risk_free_return_is_invalid")
     return values, None
@@ -295,6 +402,7 @@ def _subtract_years(value: date, years: int) -> date:
 
 
 __all__ = [
+    "EvaluationExecutionStats",
     "EvaluationRuntime",
     "EvaluationRuntimeError",
     "EvaluationRuntimeResult",

@@ -7,7 +7,6 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from scripts.import_v024_qualified_asset_metadata import _provider_symbol_hint_rows
 from style_rotation.data.production import (
     ProductionRefreshPlan,
     ProductionRefreshSubject,
@@ -165,35 +164,3 @@ def test_history_requirement_and_safe_close_are_contract_derived() -> None:
         )
         == date(2026, 7, 2)
     )
-
-
-def test_reviewed_provider_symbol_is_only_an_acquisition_hint() -> None:
-    subject = _subject()
-    identities = pd.DataFrame(
-        [
-            {
-                "security_sid": str(subject.security_sid),
-                "listing_sid": str(subject.listing_sid),
-                "provider_symbol": "SPY",
-            }
-        ]
-    )
-    evidence = pd.DataFrame(
-        [
-            {
-                "security_sid": str(subject.security_sid),
-                "provider_scope": "yahoo_yfinance",
-                "identifier_type": "provider_symbol",
-                "identifier_value": "SPY",
-            }
-        ]
-    )
-    rows = _provider_symbol_hint_rows(
-        identities,
-        evidence,
-        {str(subject.listing_sid): (date(1993, 1, 29), date(2026, 8, 27))},
-        evidence_object_hash="a" * 64,
-    )
-    assert rows[0]["identifier_type"] == "acquisition_symbol_hint"
-    assert rows[0]["valid_from"] is None
-    assert rows[0]["valid_to"] is None

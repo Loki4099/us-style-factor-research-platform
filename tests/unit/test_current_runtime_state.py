@@ -1,7 +1,6 @@
 from fastapi.testclient import TestClient
 
 from style_rotation.api.app import create_app
-from style_rotation.config.settings import get_settings
 from style_rotation.runtime.current_state import ConfiguredCurrentRuntimeState
 
 
@@ -35,14 +34,13 @@ def test_missing_experiment_composition_fails_closed_without_restoring_old_runti
     response = client.post(
         "/api/v2/current/experiment-tasks",
         json={
-            "researcher_id": get_settings().api_actor_key,
             "compiled_experiment_id": "00000000-0000-4000-8000-000000000000",
             "idempotency_key": "00000000-0000-4000-8000-000000000001",
         },
     )
 
     assert response.status_code == 503
-    assert "v0.24 experiment task runtime is unavailable" in response.json()["message"]
+    assert response.json()["code"] == "experiment_task_runtime_unavailable"
 
 
 def test_current_maintenance_mode_is_explicit_and_fail_closed() -> None:

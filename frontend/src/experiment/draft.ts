@@ -2,7 +2,11 @@ import type {
   CurrentExperimentDraft,
   ResearchMethods,
 } from "../api/client";
-import type { ResearchWorkspaceState } from "../research/ResearchWorkspaceContext";
+import {
+  selectedAssetType,
+  strategyAssetType,
+  type ResearchWorkspaceState,
+} from "../research/workspaceState";
 
 export interface ExperimentFactorChoice {
   definition_id: string;
@@ -32,15 +36,41 @@ export function buildCurrentExperimentDraft(
     return factor;
   });
   const signalKeys = factors.map((_, index) => `signal_${index + 1}`);
+  if (model.execution_mode === "supervised") {
+    if (state.targetKey === null || !model.target_keys.includes(state.targetKey)) {
+      throw new Error("current_experiment_model_target_is_not_supported");
+    }
+    if (
+      state.trainingPresetKey === null
+      || !model.training_preset_keys.includes(state.trainingPresetKey)
+    ) {
+      throw new Error("current_experiment_training_preset_is_not_supported");
+    }
+  }
   const strategy = methods.strategies.find(
     (item) => item.variant_key === state.strategyVariantKey,
   );
   if (!strategy) throw new Error("current_experiment_strategy_is_unknown");
+  if (strategyAssetType(strategy.variant_key) !== selectedAssetType(state.activationChannel)) {
+    throw new Error("current_experiment_strategy_asset_type_is_not_supported");
+  }
+  if (!methods.strategy_presets.some((item) => (
+    item.strategy_variant_key === strategy.variant_key
+    && item.preset_key === state.strategyPresetKey
+  ))) {
+    throw new Error("current_experiment_strategy_preset_is_not_supported");
+  }
   const unsupportedSchedules = state.schedules.filter(
     (key) => !strategy.decision_schedule_keys.includes(key),
   );
   if (!state.schedules.length || unsupportedSchedules.length) {
     throw new Error("current_experiment_strategy_schedule_is_not_supported");
+  }
+  if (
+    state.defenseVariantKey !== "none"
+    && !methods.defenses.some((item) => item.variant_key === state.defenseVariantKey)
+  ) {
+    throw new Error("current_experiment_defense_is_unknown");
   }
 
   return {

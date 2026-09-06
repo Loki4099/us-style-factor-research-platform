@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from datetime import date
+from time import perf_counter
 from typing import Literal
 
 import numpy as np
@@ -16,6 +18,13 @@ from style_rotation.catalog.research_methods import (
     current_research_method_registry,
 )
 from style_rotation.core.canonical import sha256_hexdigest
+from style_rotation.experiment.execution_constraints import (
+    ExecutionConstraintIndex,
+    ExecutionConstraintInvariantError,
+    build_execution_constraint_index,
+    has_frozen_evidence,
+    is_tradable,
+)
 from style_rotation.experiment.run_context import ResolvedRunContext, RunSecurityEligibility
 from style_rotation.experiment.schedule import DecisionSchedule
 from style_rotation.model.runtime import ModelRunRequest, ModelRuntimeResult
@@ -30,7 +39,7 @@ class StrategyRuntimeError(ValueError):
 
 @dataclass(frozen=True, slots=True)
 class StrategyRunRequest:
-    experiment_run_id: uuid.UUID
+    cell_request_id: uuid.UUID
     strategy_member_id: str
     model_member_id: str
     variant_key: str
@@ -83,6 +92,16 @@ class StrategyTargetDecision:
 
 
 @dataclass(frozen=True, slots=True)
+class StrategyExecutionStats:
+    decision_count: int
+    target_row_count: int
+    score_slice_reused: bool
+    score_validation_seconds: float
+    decision_build_seconds: float
+    target_frame_seconds: float
+
+
+@dataclass(frozen=True, slots=True)
 class StrategyRuntimeResult:
     strategy_id: str
     run_context_id: str
@@ -97,6 +116,7 @@ class StrategyRuntimeResult:
     request: StrategyRunRequest
     decisions: tuple[StrategyTargetDecision, ...]
     targets: pd.DataFrame
+    stats: StrategyExecutionStats
     reused: bool = False
 
 
@@ -108,6 +128,13 @@ class StrategyRuntime:
         self._score_session_axes: dict[str, pd.Series] = {}
         self._scheduled_scores: dict[str, pd.DataFrame] = {}
         self._scores_by_decision_session: dict[str, dict[date, pd.DataFrame]] = {}
+        self._eligible_by_decision_session: dict[
+            str, dict[date, frozenset[uuid.UUID]]
+        ] = {}
+        self._target_run_contexts: dict[str, str] = {}
+        self._score_run_contexts: dict[str, str] = {}
+        self._slice_run_contexts: dict[str, str] = {}
+        self._eligibility_run_contexts: dict[str, str] = {}
 
     def build_targets(
         self,
@@ -116,6 +143,7 @@ class StrategyRuntime:
         schedule: DecisionSchedule,
         request: StrategyRunRequest,
     ) -> StrategyRuntimeResult:
+        validation_started = perf_counter()
         definition, preset = _resolve_strategy(request, schedule=schedule)
         if request.model_member_id != model.training_context.model_member_id:
             raise StrategyRuntimeError("strategy_model_member_differs_from_score_dataset")
@@ -124,6 +152,7 @@ class StrategyRuntime:
         if "session_date" not in model.scores.columns:
             raise StrategyRuntimeError("strategy_score_schema_is_incomplete")
         identity = _target_identity(
+            context=context,
             request=request,
             definition=definition,
             preset=preset,
@@ -144,6 +173,7 @@ class StrategyRuntime:
             }
         )
         scores = self._scheduled_scores.get(score_slice_key)
+        score_slice_reused = scores is not None
         if scores is None:
             session_axis = self._score_session_axes.get(model.score_fingerprint)
             if session_axis is None:
@@ -152,6 +182,7 @@ class StrategyRuntime:
                     errors="raise",
                 )
                 self._score_session_axes[model.score_fingerprint] = session_axis
+                self._score_run_contexts[model.score_fingerprint] = context.run_context_id
             scores = _validated_scores(
                 model.scores,
                 context=context,
@@ -159,6 +190,7 @@ class StrategyRuntime:
                 session_axis=session_axis,
             )
             self._scheduled_scores[score_slice_key] = scores
+            self._slice_run_contexts[score_slice_key] = context.run_context_id
         scores_by_session = self._scores_by_decision_session.get(score_slice_key)
         if scores_by_session is None:
             scores_by_session = {
@@ -166,9 +198,44 @@ class StrategyRuntime:
                 for session, frame in scores.groupby("session_date", sort=False)
             }
             self._scores_by_decision_session[score_slice_key] = scores_by_session
-        previous: frozenset[uuid.UUID] = frozenset()
+        eligibility_key = sha256_hexdigest(
+            {
+                "run_context_id": context.run_context_id,
+                "schedule_fingerprint": schedule.schedule_fingerprint,
+                "variant_key": request.variant_key,
+            }
+        )
+        eligible_by_session = self._eligible_by_decision_session.get(eligibility_key)
+        if eligible_by_session is None:
+            eligible_by_session = _eligible_for_schedule(
+                context,
+                schedule,
+                variant_key=request.variant_key,
+            )
+            self._eligible_by_decision_session[eligibility_key] = eligible_by_session
+            self._eligibility_run_contexts[eligibility_key] = context.run_context_id
+        score_validation_seconds = perf_counter() - validation_started
+        execution_index = build_execution_constraint_index(context)
+        actual_holding_sids: set[str] = set()
+        last_execution_session: date | None = None
         decisions: list[StrategyTargetDecision] = []
-        rows: list[dict[str, object]] = []
+        columns: dict[str, list[object]] = {
+            "strategy_target_id": [],
+            "strategy_id": [],
+            "decision_schedule_id": [],
+            "decision_session": [],
+            "security_sid": [],
+            "source_score_dataset_id": [],
+            "score": [],
+            "rank": [],
+            "candidate_priority": [],
+            "selected_at_decision": [],
+            "slot_share": [],
+            "target_weight": [],
+            "retained_by_buffer": [],
+            "known_at": [],
+            "execution_session": [],
+        }
         target_k_value = preset.parameters["target_k"]
         if isinstance(target_k_value, bool) or not isinstance(target_k_value, int):
             raise StrategyRuntimeError("strategy_target_k_is_not_an_integer")
@@ -179,21 +246,41 @@ class StrategyRuntime:
             uuid.NAMESPACE_URL,
             f"migratorybird:v0.24:strategy-target:{fingerprint}",
         )
+        target_id_text = str(target_dataset_id)
+        score_id_text = str(model.score_dataset_id)
+        schedule_id_text = str(schedule.schedule_id)
+        security_by_text = {
+            str(item.security_sid): item.security_sid for item in context.security_eligibility
+        }
+        security_text = {value: key for key, value in security_by_text.items()}
+        decision_build_started = perf_counter()
         for point in schedule.decisions:
-            eligible = _eligible_at(
-                context,
-                point.decision_session,
-                variant_key=request.variant_key,
+            actual_holding_sids = _apply_holding_identity_settlements(
+                actual_holding_sids,
+                index=execution_index,
+                after=last_execution_session,
+                through=point.decision_session,
             )
+            actual_previous = frozenset(
+                security_by_text[value]
+                for value in actual_holding_sids
+                if value in security_by_text
+            )
+            eligible = eligible_by_session[point.decision_session]
             try:
                 session_scores = scores_by_session[point.decision_session]
             except KeyError as error:
                 raise StrategyRuntimeError(
                     "strategy_score_lacks_a_decision_session"
                 ) from error
-            decision_scores = session_scores.loc[
-                session_scores["security_sid"].isin({str(value) for value in eligible})
-            ].copy()
+            eligible_text = {security_text[value] for value in eligible}
+            score_security = session_scores["security_sid"].to_numpy(dtype=str)
+            eligible_mask = np.fromiter(
+                (value in eligible_text for value in score_security),
+                dtype=np.bool_,
+                count=len(score_security),
+            )
+            decision_scores = session_scores.iloc[np.flatnonzero(eligible_mask)]
             if len(decision_scores) != len(eligible):
                 raise StrategyRuntimeError("strategy_score_rows_do_not_cover_eligible_population")
             if bool((decision_scores["known_at"] > point.cutoff_at).any()):
@@ -201,39 +288,62 @@ class StrategyRuntime:
             decision = _build_decision(
                 decision_scores,
                 eligible=eligible,
-                previous=previous,
+                previous=actual_previous,
                 variant_key=request.variant_key,
                 target_k=target_k,
                 research_mode=request.research_mode,
                 selection_buffer=selection_buffer,
                 decision_session=point.decision_session,
                 execution_session=point.execution_session,
+                security_by_text=security_by_text,
             )
             decisions.append(decision)
-            previous = frozenset(item.security_sid for item in decision.positions)
+            actual_holding_sids = _project_executed_holding_identities(
+                decision,
+                current=actual_holding_sids,
+                execution_session=point.execution_session,
+                index=execution_index,
+            )
+            actual_holding_sids = _apply_holding_identity_settlements(
+                actual_holding_sids,
+                index=execution_index,
+                after=point.decision_session,
+                through=point.execution_session,
+            )
+            last_execution_session = point.execution_session
             selected = {item.security_sid: item for item in decision.positions}
-            for candidate in decision.candidates:
-                position = selected.get(candidate.security_sid)
-                rows.append(
-                    {
-                        "experiment_run_id": str(request.experiment_run_id),
-                        "strategy_id": strategy_id,
-                        "decision_session": point.decision_session,
-                        "security_sid": str(candidate.security_sid),
-                        "source_score_dataset_id": str(model.score_dataset_id),
-                        "score": candidate.score,
-                        "rank": candidate.rank,
-                        "candidate_priority": candidate.priority,
-                        "selected_at_decision": position is not None,
-                        "slot_share": 0.0 if position is None else position.slot_share,
-                        "target_weight": 0.0 if position is None else position.target_weight,
-                        "retained_by_buffer": candidate.retained_by_buffer,
-                        "known_at": point.cutoff_at,
-                        "execution_session": point.execution_session,
-                    }
-                )
-        frame = pd.DataFrame(rows)
+            candidate_count = len(decision.candidates)
+            positions = tuple(selected.get(item.security_sid) for item in decision.candidates)
+            columns["strategy_target_id"].extend([target_id_text] * candidate_count)
+            columns["strategy_id"].extend([strategy_id] * candidate_count)
+            columns["decision_schedule_id"].extend([schedule_id_text] * candidate_count)
+            columns["decision_session"].extend([point.decision_session] * candidate_count)
+            columns["security_sid"].extend(
+                security_text[item.security_sid] for item in decision.candidates
+            )
+            columns["source_score_dataset_id"].extend([score_id_text] * candidate_count)
+            columns["score"].extend(item.score for item in decision.candidates)
+            columns["rank"].extend(item.rank for item in decision.candidates)
+            columns["candidate_priority"].extend(
+                item.priority for item in decision.candidates
+            )
+            columns["selected_at_decision"].extend(item is not None for item in positions)
+            columns["slot_share"].extend(
+                0.0 if item is None else item.slot_share for item in positions
+            )
+            columns["target_weight"].extend(
+                0.0 if item is None else item.target_weight for item in positions
+            )
+            columns["retained_by_buffer"].extend(
+                item.retained_by_buffer for item in decision.candidates
+            )
+            columns["known_at"].extend([point.cutoff_at] * candidate_count)
+            columns["execution_session"].extend([point.execution_session] * candidate_count)
+        decision_build_seconds = perf_counter() - decision_build_started
+        target_frame_started = perf_counter()
+        frame = pd.DataFrame(columns)
         _validate_target_frame(frame, expected_decisions=len(schedule.decisions))
+        target_frame_seconds = perf_counter() - target_frame_started
         result = StrategyRuntimeResult(
             strategy_id=strategy_id,
             run_context_id=context.run_context_id,
@@ -248,49 +358,73 @@ class StrategyRuntime:
             request=request,
             decisions=tuple(decisions),
             targets=frame,
+            stats=StrategyExecutionStats(
+                decision_count=len(decisions),
+                target_row_count=len(frame),
+                score_slice_reused=score_slice_reused,
+                score_validation_seconds=score_validation_seconds,
+                decision_build_seconds=decision_build_seconds,
+                target_frame_seconds=target_frame_seconds,
+            ),
         )
         self._cache[fingerprint] = result
+        self._target_run_contexts[fingerprint] = context.run_context_id
         return replace(result, targets=result.targets.copy(deep=True))
 
-    def rebind_experiment(
+    def rebind_cell(
         self,
         result: StrategyRuntimeResult,
         *,
-        experiment_run_id: uuid.UUID,
+        cell_request_id: uuid.UUID,
     ) -> StrategyRuntimeResult:
-        """Give one cost-neutral target result the identity of a sibling cost branch."""
+        """Bind a cost branch without changing the cost-neutral Strategy Target."""
 
-        request = replace(result.request, experiment_run_id=experiment_run_id)
-        definition, preset = _resolve_strategy(request, schedule=result.schedule)
-        fingerprint = sha256_hexdigest(
-            _target_identity(
-                request=request,
-                definition=definition,
-                preset=preset,
-                source_score_dataset_id=result.source_score_dataset_id,
-                source_score_fingerprint=result.source_score_fingerprint,
-                schedule=result.schedule,
-            )
-        )
-        cached = self._cache.get(fingerprint)
-        if cached is not None:
-            return replace(cached, reused=True, targets=cached.targets.copy(deep=True))
-        target_dataset_id = uuid.uuid5(
-            uuid.NAMESPACE_URL,
-            f"migratorybird:v0.24:strategy-target:{fingerprint}",
-        )
-        targets = result.targets.copy(deep=True)
-        targets["experiment_run_id"] = str(experiment_run_id)
-        rebound = replace(
+        request = replace(result.request, cell_request_id=cell_request_id)
+        _resolve_strategy(request, schedule=result.schedule)
+        return replace(
             result,
-            target_dataset_id=target_dataset_id,
-            target_fingerprint=fingerprint,
             request=request,
-            targets=targets,
             reused=True,
+            targets=result.targets.copy(deep=True),
         )
-        self._cache[fingerprint] = rebound
-        return replace(rebound, targets=rebound.targets.copy(deep=True))
+
+    def evict_run_context(self, run_context_id: str) -> bool:
+        """Release target, score-axis, and schedule-slice state for one experiment."""
+
+        target_keys = tuple(
+            key
+            for key, owner in self._target_run_contexts.items()
+            if owner == run_context_id
+        )
+        score_keys = tuple(
+            key
+            for key, owner in self._score_run_contexts.items()
+            if owner == run_context_id
+        )
+        slice_keys = tuple(
+            key
+            for key, owner in self._slice_run_contexts.items()
+            if owner == run_context_id
+        )
+        eligibility_keys = tuple(
+            key
+            for key, owner in self._eligibility_run_contexts.items()
+            if owner == run_context_id
+        )
+        for key in target_keys:
+            self._cache.pop(key, None)
+            self._target_run_contexts.pop(key, None)
+        for key in score_keys:
+            self._score_session_axes.pop(key, None)
+            self._score_run_contexts.pop(key, None)
+        for key in slice_keys:
+            self._scheduled_scores.pop(key, None)
+            self._scores_by_decision_session.pop(key, None)
+            self._slice_run_contexts.pop(key, None)
+        for key in eligibility_keys:
+            self._eligible_by_decision_session.pop(key, None)
+            self._eligibility_run_contexts.pop(key, None)
+        return bool(target_keys or score_keys or slice_keys or eligibility_keys)
 
 
 def _resolve_strategy(
@@ -324,6 +458,7 @@ def _resolve_strategy(
 
 def _target_identity(
     *,
+    context: ResolvedRunContext,
     request: StrategyRunRequest,
     definition: ResearchStrategySeed,
     preset: StrategyParameterPresetSeed,
@@ -331,20 +466,37 @@ def _target_identity(
     source_score_fingerprint: str,
     schedule: DecisionSchedule,
 ) -> dict[str, object]:
-    return {
-        "schema": "migratory_bird.strategy_target.v0.24",
-        "experiment_run_id": request.experiment_run_id,
-        "strategy_member_id": request.strategy_member_id,
-        "model_member_id": request.model_member_id,
-        "strategy_definition": (definition.variant_key, definition.version_number),
-        "strategy_preset": (preset.preset_key, preset.version_number, preset.parameters),
-        "research_mode": request.research_mode,
-        "defense_variant_key": request.defense_variant_key,
+    identity = {
+        "contract_release_sha256": context.contract_release_sha256,
+        "asset_pool_revision_id": context.asset_pool_revision_id,
         "source_score_dataset_id": source_score_dataset_id,
-        "source_score_fingerprint": source_score_fingerprint,
-        "schedule_id": schedule.schedule_id,
-        "schedule_fingerprint": schedule.schedule_fingerprint,
+        "strategy_definition_and_preset": {
+            "strategy_member_id": request.strategy_member_id,
+            "model_member_id": request.model_member_id,
+            "variant_key": definition.variant_key,
+            "variant_version": definition.version_number,
+            "preset_key": preset.preset_key,
+            "preset_version": preset.version_number,
+            "parameters": preset.parameters,
+            "research_mode": request.research_mode,
+            "defense_variant_key": request.defense_variant_key,
+            "source_score_fingerprint": source_score_fingerprint,
+        },
+        "decision_schedule_id": schedule.schedule_id,
+        "resolved_window": context.window.identity_document(),
+        "execution_market_data_binding_id": context.binding(
+            "valuation_market"
+        ).dataset_revision_id,
+        "lifecycle_evidence_fingerprints": tuple(
+            item.evidence_fingerprint for item in context.lifecycle_events
+        ),
     }
+    policy = current_research_method_registry().runtime_identity_policy
+    if set(identity) != set(policy.strategy_target_identity_fields):
+        raise StrategyRuntimeError("strategy_target_identity_fields_differ_from_contract")
+    if set(identity) & set(policy.strategy_target_forbidden_fields):
+        raise StrategyRuntimeError("strategy_target_identity_contains_forbidden_field")
+    return identity
 
 
 def _single_score_dataset_id(scores: pd.DataFrame) -> uuid.UUID:
@@ -389,28 +541,46 @@ def _validated_scores(
     return frame
 
 
-def _eligible_at(
+def _eligible_for_schedule(
     context: ResolvedRunContext,
-    session: date,
+    schedule: DecisionSchedule,
     *,
     variant_key: str,
-) -> frozenset[uuid.UUID]:
-    eligible = {
-        item.security_sid
-        for item in context.security_eligibility
-        if item.selection_eligible
-        and _inside(item, session)
-        and _instrument_matches(item, variant_key)
-    }
-    if not eligible:
-        raise StrategyRuntimeError("strategy_has_no_eligible_security_on_decision")
-    return frozenset(eligible)
+) -> dict[date, frozenset[uuid.UUID]]:
+    """Project interval eligibility once over an immutable Decision Schedule."""
 
-
-def _inside(item: RunSecurityEligibility, session: date) -> bool:
-    return (item.effective_from is None or item.effective_from <= session) and (
-        item.effective_to is None or session < item.effective_to
-    )
+    decision_dates = tuple(item.decision_session for item in schedule.decisions)
+    decision_axis = np.asarray(decision_dates, dtype="datetime64[D]")
+    projected = [set[uuid.UUID]() for _ in decision_dates]
+    for item in context.security_eligibility:
+        if not item.selection_eligible or not _instrument_matches(item, variant_key):
+            continue
+        start = (
+            0
+            if item.effective_from is None
+            else int(
+                np.searchsorted(
+                    decision_axis, np.datetime64(item.effective_from, "D"), side="left"
+                )
+            )
+        )
+        stop = (
+            len(decision_dates)
+            if item.effective_to is None
+            else int(
+                np.searchsorted(
+                    decision_axis, np.datetime64(item.effective_to, "D"), side="left"
+                )
+            )
+        )
+        for ordinal in range(start, stop):
+            projected[ordinal].add(item.security_sid)
+    result: dict[date, frozenset[uuid.UUID]] = {}
+    for session, eligible in zip(decision_dates, projected, strict=True):
+        if not eligible:
+            raise StrategyRuntimeError("strategy_has_no_eligible_security_on_decision")
+        result[session] = frozenset(eligible)
+    return result
 
 
 def _instrument_matches(item: RunSecurityEligibility, variant_key: str) -> bool:
@@ -420,6 +590,178 @@ def _instrument_matches(item: RunSecurityEligibility, variant_key: str) -> bool:
     if variant_key == "cross_section_rank_top_k_large_cap":
         return normalized in {"stock", "common_stock", "adr", "common_stock_or_adr"}
     raise StrategyRuntimeError(f"strategy_variant_is_unknown:{variant_key}")
+
+
+def _project_executed_holding_identities(
+    decision: StrategyTargetDecision,
+    *,
+    current: set[str],
+    execution_session: date,
+    index: ExecutionConstraintIndex,
+) -> set[str]:
+    frozen = {
+        security_sid
+        for security_sid in current
+        if not _strategy_is_tradable(index, security_sid, execution_session)
+    }
+    for security_sid in frozen:
+        _strategy_require_frozen_evidence(index, security_sid, execution_session)
+
+    def available(security_sid: str) -> bool:
+        tradable = _strategy_is_tradable(index, security_sid, execution_session)
+        if not tradable:
+            _strategy_require_frozen_evidence(index, security_sid, execution_session)
+        return tradable
+
+    shares, _skipped, _shortfall = _candidate_execution_slot_shares(
+        decision,
+        frozen_sids=frozen,
+        available=available,
+    )
+    return frozen | set(shares)
+
+
+def _candidate_execution_slot_shares(
+    decision: StrategyTargetDecision,
+    *,
+    frozen_sids: set[str],
+    available: Callable[[str], bool],
+) -> tuple[dict[str, float], int, int]:
+    """Walk one frozen priority and preserve fractional boundary-tie slots."""
+
+    remaining = float(max(0, decision.target_k - len(frozen_sids)))
+    selected: dict[str, float] = {}
+    skipped = 0
+    start = 0
+    candidates = decision.candidates
+    while remaining > 0 and start < len(candidates):
+        first = candidates[start]
+        stop = start + 1
+        while (
+            stop < len(candidates)
+            and candidates[stop].retained_by_buffer == first.retained_by_buffer
+            and candidates[stop].score == first.score
+        ):
+            stop += 1
+        group: list[str] = []
+        for candidate in candidates[start:stop]:
+            security_sid = str(candidate.security_sid)
+            if security_sid in frozen_sids:
+                continue
+            if not available(security_sid):
+                skipped += 1
+                continue
+            group.append(security_sid)
+        if group:
+            slots = min(remaining, float(len(group)))
+            share = slots / float(len(group))
+            selected.update({security_sid: share for security_sid in group})
+            remaining -= slots
+        start = stop
+    if abs(remaining - round(remaining)) > 1e-12:
+        raise StrategyRuntimeError("strategy_execution_slot_shortfall_is_fractional")
+    return selected, skipped, int(round(remaining))
+
+
+def _strategy_is_tradable(
+    index: ExecutionConstraintIndex,
+    security_sid: str,
+    session: date,
+) -> bool:
+    try:
+        return is_tradable(index, security_sid, session)
+    except ExecutionConstraintInvariantError as error:
+        raise StrategyRuntimeError(f"strategy_{error}") from error
+
+
+def _strategy_require_frozen_evidence(
+    index: ExecutionConstraintIndex,
+    security_sid: str,
+    session: date,
+) -> None:
+    if not has_frozen_evidence(index, security_sid, session):
+        raise StrategyRuntimeError(
+            f"strategy_untradeability_lacks_evidence:{security_sid}:{session}"
+        )
+
+
+def _apply_holding_identity_settlements(
+    holdings: set[str],
+    *,
+    index: ExecutionConstraintIndex,
+    after: date | None,
+    through: date,
+) -> set[str]:
+    result = set(holdings)
+    for session in sorted(index.settlements_by_session):
+        if (after is not None and session <= after) or session > through:
+            continue
+        events = index.settlements_by_session[session]
+        sources = tuple(str(item.security_sid) for item in events)
+        if len(sources) != len(set(sources)):
+            raise StrategyRuntimeError("strategy_lifecycle_settlement_source_is_duplicated")
+        for event in events:
+            source_sid = str(event.security_sid)
+            if source_sid not in result:
+                continue
+            document = event.settlement_document
+            if not isinstance(document, dict):
+                raise StrategyRuntimeError("strategy_lifecycle_settlement_is_incomplete")
+            legs = document.get("settlement_legs")
+            if not isinstance(legs, list) or not legs:
+                raise StrategyRuntimeError("strategy_lifecycle_settlement_legs_are_incomplete")
+            declared_count = document.get("settlement_leg_count")
+            if declared_count is not None and declared_count != len(legs):
+                raise StrategyRuntimeError(
+                    "strategy_lifecycle_settlement_leg_count_differs"
+                )
+            successors: set[str] = set()
+            for leg in legs:
+                if not isinstance(leg, dict):
+                    raise StrategyRuntimeError("strategy_lifecycle_settlement_leg_is_invalid")
+                kind = leg.get("leg_kind")
+                if kind == "cash":
+                    try:
+                        amount = float(str(leg.get("cash_amount_per_source_share")))
+                    except (TypeError, ValueError) as error:
+                        raise StrategyRuntimeError(
+                            "strategy_lifecycle_cash_amount_is_invalid"
+                        ) from error
+                    if (
+                        leg.get("valuation_policy") != "fixed_cash"
+                        or leg.get("currency") != "USD"
+                        or leg.get("target_security_id") is not None
+                        or leg.get("quantity_per_source_share") is not None
+                        or not np.isfinite(amount)
+                        or amount <= 0
+                    ):
+                        raise StrategyRuntimeError("strategy_lifecycle_cash_leg_is_invalid")
+                    continue
+                if kind != "successor_security":
+                    raise StrategyRuntimeError(
+                        "strategy_lifecycle_settlement_leg_kind_is_unknown"
+                    )
+                target = leg.get("target_security_id")
+                try:
+                    quantity = float(str(leg.get("quantity_per_source_share")))
+                except (TypeError, ValueError) as error:
+                    raise StrategyRuntimeError(
+                        "strategy_lifecycle_successor_quantity_is_invalid"
+                    ) from error
+                if (
+                    leg.get("valuation_policy") != "successor_market_value"
+                    or target is None
+                    or leg.get("cash_amount_per_source_share") is not None
+                    or not np.isfinite(quantity)
+                    or quantity <= 0
+                ):
+                    raise StrategyRuntimeError(
+                        "strategy_lifecycle_successor_leg_is_invalid"
+                    )
+                successors.add(str(target))
+            result.remove(source_sid)
+            result.update(successors)
+    return result
 
 
 def _build_decision(
@@ -433,13 +775,15 @@ def _build_decision(
     selection_buffer: str,
     decision_session: date,
     execution_session: date,
+    security_by_text: Mapping[str, uuid.UUID],
 ) -> StrategyTargetDecision:
     values = pd.to_numeric(scores["score"], errors="coerce").to_numpy(dtype=np.float64)
     missing = scores["missing_reason"].notna().to_numpy()
     rankable_mask = np.isfinite(values) & ~missing
-    rankable = scores.loc[rankable_mask, ["security_sid", "score"]].copy()
     eligible_count = len(eligible)
-    rankable_count = len(rankable)
+    rankable_values = values[rankable_mask]
+    rankable_sids = scores["security_sid"].to_numpy(dtype=str)[rankable_mask]
+    rankable_count = len(rankable_values)
     coverage = rankable_count / eligible_count
     minimum = 2 if variant_key.endswith("_etf") else (100 if research_mode == "formal" else 50)
     if eligible_count < minimum:
@@ -451,57 +795,91 @@ def _build_decision(
     if variant_key.endswith("_etf") and target_k > rankable_count // 2:
         raise StrategyRuntimeError("strategy_etf_k_exceeds_half_rankable")
 
-    rankable["security_sid"] = rankable["security_sid"].astype(str)
-    rankable["score"] = pd.to_numeric(rankable["score"], errors="raise").astype(float)
-    rankable = rankable.sort_values(
-        ["score", "security_sid"], ascending=[False, True], kind="mergesort"
-    ).reset_index(drop=True)
-    rankable["rank"] = rankable["score"].rank(method="min", ascending=False).astype("int64")
+    # Canonical score-descending / Security-ascending order. NumPy arrays avoid
+    # constructing one Pandas Series for every candidate in every decision.
+    score_order = np.lexsort((rankable_sids, -rankable_values))
+    ordered_sids = rankable_sids[score_order]
+    ordered_scores = rankable_values[score_order]
+    ordinal_ranks = np.arange(1, rankable_count + 1, dtype=np.int64)
+    group_starts = np.empty(rankable_count, dtype=np.bool_)
+    group_starts[0] = True
+    group_starts[1:] = ordered_scores[1:] != ordered_scores[:-1]
+    ranks = np.maximum.accumulate(np.where(group_starts, ordinal_ranks, 0))
     previous_text = {str(value) for value in previous}
     buffer_limit = target_k + target_k // 2
-    rankable["retained"] = (
-        rankable["security_sid"].isin(previous_text)
-        & rankable["rank"].le(buffer_limit)
+    retained = (
+        np.fromiter(
+            (security_sid in previous_text for security_sid in ordered_sids),
+            dtype=np.bool_,
+            count=rankable_count,
+        )
+        & (ranks <= buffer_limit)
         & (selection_buffer == "half_k")
     )
-    priority = rankable.sort_values(
-        ["retained", "score", "security_sid"],
-        ascending=[False, False, True],
-        kind="mergesort",
+    priority_order = np.concatenate(
+        (np.flatnonzero(retained), np.flatnonzero(~retained))
     )
+    priority_sids = ordered_sids[priority_order]
+    priority_scores = ordered_scores[priority_order]
+    priority_ranks = ranks[priority_order]
+    priority_retained = retained[priority_order]
+    try:
+        priority_security_ids = tuple(
+            security_by_text[str(security_sid)] for security_sid in priority_sids
+        )
+    except KeyError as error:
+        raise StrategyRuntimeError("strategy_score_security_is_not_in_run_context") from error
     candidates = tuple(
         StrategyRankedCandidate(
-            security_sid=uuid.UUID(str(row["security_sid"])),
-            score=float(row["score"]),
-            rank=int(row["rank"]),
+            security_sid=security_sid,
+            score=float(score),
+            rank=int(rank),
             priority=ordinal,
-            retained_by_buffer=bool(row["retained"]),
+            retained_by_buffer=bool(is_retained),
         )
-        for ordinal, (_, row) in enumerate(priority.iterrows(), start=1)
+        for ordinal, (security_sid, score, rank, is_retained) in enumerate(
+            zip(
+                priority_security_ids,
+                priority_scores,
+                priority_ranks,
+                priority_retained,
+                strict=True,
+            ),
+            start=1,
+        )
     )
-    allocations: list[tuple[pd.Series, float]] = []
+    slot_shares = np.zeros(rankable_count, dtype=np.float64)
     remaining = float(target_k)
-    for (_, _), group in priority.groupby(["retained", "score"], sort=False, dropna=False):
-        if remaining <= 0:
-            break
-        slots = min(remaining, float(len(group)))
-        share = slots / float(len(group))
-        allocations.extend((row, share) for _, row in group.iterrows())
+    start = 0
+    while remaining > 0 and start < rankable_count:
+        stop = start + 1
+        while (
+            stop < rankable_count
+            and priority_retained[stop] == priority_retained[start]
+            and priority_scores[stop] == priority_scores[start]
+        ):
+            stop += 1
+        group_count = stop - start
+        slots = min(remaining, float(group_count))
+        share = slots / float(group_count)
+        slot_shares[start:stop] = share
         remaining -= slots
+        start = stop
     if abs(remaining) > 1e-12:
         raise StrategyRuntimeError("strategy_target_slots_are_not_filled")
+    selected = np.flatnonzero(slot_shares > 0)
     positions = tuple(
         sorted(
             (
                 StrategyTargetPosition(
-                    security_sid=uuid.UUID(str(row["security_sid"])),
-                    score=float(row["score"]),
-                    rank=int(row["rank"]),
-                    slot_share=share,
-                    target_weight=share / float(target_k),
-                    retained_by_buffer=bool(row["retained"]),
+                    security_sid=priority_security_ids[index],
+                    score=float(priority_scores[index]),
+                    rank=int(priority_ranks[index]),
+                    slot_share=float(slot_shares[index]),
+                    target_weight=float(slot_shares[index] / float(target_k)),
+                    retained_by_buffer=bool(priority_retained[index]),
                 )
-                for row, share in allocations
+                for index in selected
             ),
             key=lambda item: str(item.security_sid),
         )
@@ -525,7 +903,7 @@ def _build_decision(
 def _validate_target_frame(frame: pd.DataFrame, *, expected_decisions: int) -> None:
     if frame.empty:
         raise StrategyRuntimeError("strategy_target_dataset_is_empty")
-    key = ["experiment_run_id", "strategy_id", "decision_session", "security_sid"]
+    key = ["strategy_target_id", "decision_session", "security_sid"]
     if frame.duplicated(key).any():
         raise StrategyRuntimeError("strategy_target_primary_key_is_duplicated")
     if frame["decision_session"].nunique() != expected_decisions:
@@ -539,6 +917,7 @@ __all__ = [
     "ResearchMode",
     "DefenseVariantKey",
     "StrategyRunRequest",
+    "StrategyExecutionStats",
     "StrategyRuntime",
     "StrategyRuntimeError",
     "StrategyRuntimeResult",

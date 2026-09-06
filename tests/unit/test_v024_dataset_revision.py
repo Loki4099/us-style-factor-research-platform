@@ -12,7 +12,6 @@ from style_rotation.data.revision.contracts import (
     revision_diff,
     stable_subject_buckets,
 )
-from style_rotation.data.revision.identity import unique_active_listing_sids
 
 SECURITY_SIDS = {
     key: uuid.uuid5(uuid.NAMESPACE_URL, f"test-security:{key}") for key in ("a", "b", "c")
@@ -111,18 +110,4 @@ def test_revision_rejects_ambiguous_listing_to_security_mapping(tmp_path: Path) 
             tmp_path,
             rows.set_index(["listing_sid", "session_date"]),
             "e",
-        )
-
-
-def test_active_listing_resolution_fails_closed_on_one_to_many_catalog_rows() -> None:
-    security_sid = uuid.uuid4()
-    rows = (
-        {"security_sid": security_sid, "listing_sid": uuid.uuid4()},
-        {"security_sid": security_sid, "listing_sid": uuid.uuid4()},
-    )
-
-    with pytest.raises(ValueError, match="multiple active Listing SIDs"):
-        unique_active_listing_sids(
-            requested_security_sids=(security_sid,),
-            rows=rows,
         )

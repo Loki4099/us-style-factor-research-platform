@@ -1,0 +1,74 @@
+{
+  "acceptance_gates": {
+    "all_owned_frozen_cases_are_bound_and_pass": true,
+    "cached_result_survives_route_round_trip_without_refetch": true,
+    "decimation_preserves_endpoints_and_primary_risk_extrema": true,
+    "incomplete_result_cannot_be_product_evidence": true,
+    "incomplete_result_keeps_success_and_sanitized_failure": true,
+    "result_series_are_rendered_not_downloaded_and_discarded": true,
+    "runtime_openapi_matches_generated_contract": true
+  },
+  "accepted_at": "2026-09-06T10:54:49.006996+00:00",
+  "frozen_cases": {
+    "additional_evidence": [
+      "tests/unit/test_v024_experiment_task_api.py::test_completed_experiment_exposes_a_compact_session_owned_result",
+      "tests/unit/test_v024_experiment_task_api.py::test_running_experiment_result_is_not_readable",
+      "frontend/src/test/ExperimentResults.test.tsx::cached result survives a route round trip"
+    ],
+    "case_evidence": {
+      "incomplete_task_keeps_successful_results_and_failures": "tests/unit/test_v024_experiment_task_api.py::test_incomplete_result_keeps_successful_branch_and_sanitized_failure; frontend/src/test/ExperimentResults.test.tsx::incomplete task renders successful result, sanitized failure, and Product prohibition together",
+      "result_decimation_preserves_endpoints_and_risk_extrema": "tests/unit/test_v024_experiment_task_api.py::test_result_decimation_preserves_endpoints_nav_peak_and_drawdown_trough"
+    },
+    "fixture": "tests/fixtures/v024/wp6_api_frontend_acceptance_cases.v0.24.json",
+    "fixture_sha256": "6d1e833d97ff2507ca57d2394052aed6ca1118aa428f44d94b40bdbde84fb7c6"
+  },
+  "release_key": "MigratoryBird-v0.24",
+  "result_page": {
+    "all_evaluation_windows": true,
+    "execution_reuse_diagnostics": true,
+    "incomplete_success_and_failure_co_rendering": true,
+    "product_boundary": "unavailable_and_fail_closed_in_v0.24",
+    "route_round_trip_result_refetch_count": 0,
+    "selected_branch_nav_and_drawdown_charts": true,
+    "successful_branch_selector": true
+  },
+  "result_projection": {
+    "allowed_max_points": [
+      2,
+      2000
+    ],
+    "default_max_points_per_branch": 600,
+    "failure_summary": "one_sanitized_public_line_max_500_characters",
+    "mandatory_priority_when_capacity_allows": [
+      "first_point",
+      "last_point",
+      "net_nav_peak",
+      "deepest_net_drawdown",
+      "gross_nav_peak",
+      "benchmark_nav_peak",
+      "nav_troughs"
+    ],
+    "remaining_capacity": "chronological_uniform_coverage"
+  },
+  "schema": "migratory_bird.wp6_5_run_results_acceptance.v0.24",
+  "source_sha256": {
+    "frontend/src/api/client.ts": "21c463f64b669f9325539206ebdf895c7c20ebfc426840e300e18f5f789da770",
+    "frontend/src/pages/ExperimentsPage.tsx": "63a2fe40a3389348ec4b02404e0865972b5bd6100657f224344bd9fe69f63c2c",
+    "frontend/src/styles.css": "d3b40265498b58ec25c63e454f8f61fb975d0b5cc1783a37d73679492a9c7e24",
+    "frontend/src/test/ExperimentResults.test.tsx": "c3d91f1f460dfb00833e009483993390e1c37caa99511b17c75bbfa8ee4d0302",
+    "src/style_rotation/api/errors.py": "c1e4e3de87172da51a1657b8d57d42d14364e20cb4227cdadc0f834f284222b9",
+    "src/style_rotation/api/experiment_results.py": "41f4bf6a09be300ebdfafa53636887cf026f04577c8d5b4154bdb6aaf83fa07d",
+    "src/style_rotation/api/experiment_tasks.py": "21dd8a2ee640e7da017fbb0533dba868064fb4e9b229dcf445e0d05741bff843",
+    "tests/unit/test_v024_experiment_task_api.py": "4f3fb7e8be01e259c23943a68e9f4c6329ba382f462787a8fe8b2f8a1e3aa20f"
+  },
+  "status": "passed",
+  "verification": {
+    "eslint": "passed",
+    "openapi_sha256": "d70ae33fac980c6e0ae472bedcb5ce9bfd40375188f8ddfc966daf191d5e98d0",
+    "production_build": "vite v8.2.0 building client environment for production...\n\u001b[2K\ntransforming...\u2713 114 modules transformed.\nrendering chunks...\ncomputing gzip size...\nfrontend/dist/index.html                   0.51 kB \u2502 gzip:   0.32 kB\nfrontend/dist/assets/index-CpfLqxKx.css  126.35 kB \u2502 gzip:  21.30 kB\nfrontend/dist/assets/index-0SFtYBpA.js   413.36 kB \u2502 gzip: 130.22 kB\n\n\u2713 built in 167ms",
+    "pytest": ".................                                                        [100%]\n============================== warnings summary ===============================\n.venv\\Lib\\site-packages\\fastapi\\testclient.py:1\n  C:\\Users\\17866\\OneDrive\\\ufffd\ufffd\ufffd\ufffd\\Ltq\\\ufffd\ufffd\u05b0\\\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\u05b0\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\.venv\\Lib\\site-packages\\fastapi\\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n17 passed, 1 warning in 2.95s",
+    "typescript": "passed",
+    "vitest": "RUN  v4.1.10 C:/Users/17866/OneDrive/\u684c\u9762/Ltq/\u6c42\u804c/\u6fb3\u6d32\u6c42\u804c/quantanalysis_intelligence_system/SignalAnalysis(American)/frontend\n\n\n Test Files  7 passed (7)\n      Tests  23 passed (23)\n   Start at  18:54:40\n   Duration  3.09s (transform 805ms, setup 1.97s, import 1.49s, tests 2.56s, environment 6.89s)"
+  },
+  "work_package": "WP6.5"
+}

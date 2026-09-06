@@ -1,0 +1,136 @@
+from __future__ import annotations
+
+from typing import Any, cast
+
+from fastapi.testclient import TestClient
+
+from style_rotation.api.app import create_app
+
+
+class _Reader:
+    def database_revision(self) -> str:
+        return "v024-wp6-factor-catalog"
+
+
+def _catalog_ids(
+    client: TestClient,
+    *,
+    asset_type: str,
+    scope: str,
+    limit: int,
+) -> tuple[list[str], int]:
+    offset = 0
+    collected: list[str] = []
+    expected_total: int | None = None
+    while expected_total is None or offset < expected_total:
+        response = client.get(
+            "/api/v2/current/factor-library",
+            params={
+                "asset_type": asset_type,
+                "scope": scope,
+                "offset": offset,
+                "limit": limit,
+            },
+        )
+        assert response.status_code == 200
+        page = cast(dict[str, Any], response.json())
+        assert page["offset"] == offset
+        assert page["limit"] == limit
+        total = cast(int, page["total_count"])
+        if expected_total is None:
+            expected_total = total
+        assert total == expected_total
+        items = cast(list[dict[str, Any]], page["items"])
+        assert items or offset >= total
+        collected.extend(cast(str, item["definition_id"]) for item in items)
+        offset += len(items)
+    assert expected_total is not None
+    return collected, expected_total
+
+
+def test_factor_catalog_pagination_reaches_every_definition() -> None:
+    with TestClient(create_app(_Reader())) as client:
+        asset_ids, asset_total = _catalog_ids(
+            client,
+            asset_type="stock",
+            scope="asset",
+            limit=37,
+        )
+        context_ids, context_total = _catalog_ids(
+            client,
+            asset_type="stock",
+            scope="context",
+            limit=7,
+        )
+        facets = client.get(
+            "/api/v2/current/factor-library/facets",
+            params={"asset_type": "stock"},
+        ).json()
+
+    assert asset_total > 37
+    assert context_total > 7
+    assert len(asset_ids) == asset_total == facets["scope_counts"]["asset"]
+    assert len(context_ids) == context_total == facets["scope_counts"]["context"]
+    assert len(set(asset_ids)) == len(asset_ids)
+    assert len(set(context_ids)) == len(context_ids)
+    assert set(asset_ids).isdisjoint(context_ids)
+
+
+def test_factor_selection_resolution_is_ordered_exact_and_asset_aware() -> None:
+    with TestClient(create_app(_Reader())) as client:
+        stock_ids, _ = _catalog_ids(
+            client,
+            asset_type="stock",
+            scope="asset",
+            limit=200,
+        )
+        etf_ids, _ = _catalog_ids(
+            client,
+            asset_type="etf",
+            scope="asset",
+            limit=200,
+        )
+        context_ids, _ = _catalog_ids(
+            client,
+            asset_type="etf",
+            scope="context",
+            limit=200,
+        )
+        shared = next(definition_id for definition_id in stock_ids if definition_id in etf_ids)
+        stock_only = next(
+            definition_id for definition_id in stock_ids if definition_id not in etf_ids
+        )
+        context = context_ids[0]
+        requested = [context, stock_only, shared, "not.a.real.factor"]
+        response = client.post(
+            "/api/v2/current/factor-selections/resolve",
+            json={"asset_type": "etf", "definition_ids": requested},
+        )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["requested_definition_ids"] == requested
+    assert [item["definition_id"] for item in payload["items"]] == [context, shared]
+    assert payload["missing_definition_ids"] == [stock_only, "not.a.real.factor"]
+    assert len(payload["library_fingerprint"]) == 64
+
+
+def test_factor_catalog_server_search_and_namespace_filters_compose() -> None:
+    with TestClient(create_app(_Reader())) as client:
+        response = client.get(
+            "/api/v2/current/factor-library",
+            params={
+                "asset_type": "stock",
+                "scope": "asset",
+                "namespace": "core",
+                "search": "momentum",
+                "offset": 0,
+                "limit": 5,
+            },
+        )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["total_count"] >= len(payload["items"])
+    assert len(payload["items"]) <= 5
+    assert all(item["namespace"] == "core" for item in payload["items"])

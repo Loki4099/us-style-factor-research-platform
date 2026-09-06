@@ -38,13 +38,6 @@ class TrustedLocalActorContext:
         return self._actor
 
 
-class ActorClaimMismatch(PermissionError):
-    def __init__(self, *, claimed_actor: str, authenticated_actor: str) -> None:
-        self.claimed_actor = claimed_actor
-        self.authenticated_actor = authenticated_actor
-        super().__init__("Request actor claim does not match the authenticated actor context")
-
-
 class ActorRoleDenied(PermissionError):
     def __init__(self, *, actor_key: str, required_role: ActorRole) -> None:
         self.actor_key = actor_key
@@ -52,30 +45,12 @@ class ActorRoleDenied(PermissionError):
         super().__init__(f"Authenticated actor lacks required role: {required_role}")
 
 
-def require_actor_claim(
-    context: ActorContext | None,
-    claimed_actor: str,
-    *,
-    required_role: ActorRole = "researcher",
-) -> str:
-    """Return the server actor, treating legacy request fields only as assertions."""
-
-    if context is None:
-        return claimed_actor
-    actor = context.current()
-    if claimed_actor != actor.actor_key:
-        raise ActorClaimMismatch(
-            claimed_actor=claimed_actor, authenticated_actor=actor.actor_key
-        )
-    return require_actor_role(context, required_role=required_role)
-
-
 def require_actor_role(
     context: ActorContext,
     *,
     required_role: ActorRole,
 ) -> str:
-    """Require a role when the caller has no legacy actor assertion field."""
+    """Return the server-configured actor after enforcing its trusted role."""
 
     actor = context.current()
     if required_role not in actor.roles:

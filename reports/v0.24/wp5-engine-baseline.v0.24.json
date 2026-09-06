@@ -1,0 +1,72 @@
+{
+  "schema": "migratory_bird.wp5_engine_baseline.v0.24",
+  "release_key": "MigratoryBird-v0.24",
+  "work_package": "WP5.0",
+  "frozen_at": "2026-09-06T00:00:00+08:00",
+  "measurement_status": "observed_not_inferred",
+  "full_engine_baseline": {
+    "source_path": "reports/v0.24/wp4-experiment-operations.v0.24.json",
+    "source_sha256": "789dc804d45c4839624bb739ddd5a36d426c44849e2e548863ca24e77b2fef4f",
+    "source_byte_count": 7817,
+    "workload": {
+      "window": "full_cycle_2007",
+      "activation_channel": "research_us_stock_sp500_historical",
+      "signal": "core.total_return.w20:signed_view:+1",
+      "target": "forward_rank_h21",
+      "model": "ridge_cross_sectional_regression:expanding_daily_ridge_alpha1_standardized_v2",
+      "strategy": "cross_section_rank_top_k_large_cap:k10",
+      "defense": "none",
+      "schedules": ["monthly", "weekly"],
+      "cost_profiles": ["standard_10bps_per_side", "stress_20bps_per_side"],
+      "result_branch_count": 4
+    },
+    "cold_run": {
+      "elapsed_seconds": 201.885,
+      "input_bundle_reused": false,
+      "result_fingerprint": "b7d44ba8b5f7dc2db6f06155b8535b8face96f2a9199a9db44a9bd436b4668f9",
+      "stage_seconds": {
+        "resolve_inputs": 100.777071,
+        "resolve_window": 0.0,
+        "resolve_or_materialize_factors": 0.487738,
+        "materialize_signals": 0.012893,
+        "assemble_training_context": 7.142758,
+        "train_and_score_daily_model": 10.007931,
+        "sample_decision_schedule": 3.007068,
+        "build_strategy_targets": 27.551942,
+        "simulate_backtest": 38.352798,
+        "evaluate_results": 14.266623
+      },
+      "strategy_backtest_evaluation_seconds": 80.171363
+    },
+    "exact_repeat": {
+      "elapsed_seconds": 3.429,
+      "input_bundle_reused": true,
+      "result_fingerprint": "b7d44ba8b5f7dc2db6f06155b8535b8face96f2a9199a9db44a9bd436b4668f9"
+    }
+  },
+  "all_model_fixture_baseline": {
+    "source_path": "reports/v0.24/wp3-model-runtime.v0.24.json",
+    "source_sha256": "980a142e625ecc844883b96242e58208a438116952e007e34b8dc578c8681a4f",
+    "source_byte_count": 12175,
+    "scope": "40_assets_x_504_sessions_x_8_features",
+    "status": "correctness_and_relative_model_coverage_only_not_full_history_scale_evidence"
+  },
+  "acceptance_policy": {
+    "correctness_and_identity_gates": "mandatory_no_waiver_for_performance",
+    "comparison_method": "same_machine_same_database_same_contract_workload_and_result_semantics",
+    "post_change_sampling": "median_of_three_fresh_worker_runs_plus_one_exact_repeat",
+    "material_improvement_rule": "cold_total_not_above_80_percent_of_baseline_or_strategy_backtest_evaluation_not_above_50_percent_of_baseline_with_no_unjustified_stage_regression_above_10_percent",
+    "material_thresholds": {
+      "cold_total_seconds": 161.508,
+      "strategy_backtest_evaluation_seconds": 40.0856815,
+      "exact_repeat_seconds": 5.0
+    },
+    "aspirational_targets_not_release_blockers": {
+      "cold_total_seconds": 90.0,
+      "build_strategy_targets_seconds": 5.0,
+      "simulate_backtest_seconds": 10.0,
+      "evaluate_results_seconds": 1.0,
+      "exact_repeat_seconds": 5.0
+    }
+  }
+}

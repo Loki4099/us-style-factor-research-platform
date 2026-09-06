@@ -6,6 +6,7 @@ import uuid
 from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
+from time import perf_counter
 
 import numpy as np
 import pandas as pd
@@ -13,14 +14,21 @@ import pandas as pd
 from style_rotation.catalog.research_methods import current_research_method_registry
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.data.reserve import AvailableRate, calculate_reserve_intervals
+from style_rotation.experiment.execution_constraints import (
+    ExecutionConstraintIndex,
+    ExecutionConstraintInvariantError,
+    build_execution_constraint_index,
+    has_frozen_evidence,
+    is_tradable,
+)
 from style_rotation.experiment.run_context import (
     ResolvedRunContext,
     ResolvedRunInputs,
-    RunLifecycleEvent,
-    RunSecurityEligibility,
 )
 from style_rotation.strategy.defense import RelativeStrengthDefenseResult
 from style_rotation.strategy.runtime import StrategyRuntimeResult
+
+_EPOCH_DAY = date(1970, 1, 1)
 
 
 class BacktestRuntimeError(ValueError):
@@ -45,6 +53,10 @@ class BacktestExecutionStats:
     unique_traded_security_count: int
     input_panel_reused: bool
     gross_path_reused: bool
+    identity_seconds: float
+    panel_seconds: float
+    simulation_seconds: float
+    cost_application_seconds: float
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,19 +71,20 @@ class BacktestRuntimeResult:
     reused: bool = False
 
 
+_BacktestContextIndex = ExecutionConstraintIndex
+
+
 @dataclass(frozen=True, slots=True)
-class _BacktestContextIndex:
-    """Process-local lookup index for the immutable run context.
+class _SecurityPriceSeries:
+    session_days: np.ndarray
+    open_adj: np.ndarray
+    close_adj: np.ndarray
+    close_as_traded: np.ndarray | None
 
-    Eligibility and lifecycle evidence are interval records.  Scanning their
-    full tuples for every held security on every session makes a long-history
-    backtest quadratic in practice, even though the evidence never changes
-    during a run.
-    """
 
-    eligibility_by_security: dict[str, tuple[RunSecurityEligibility, ...]]
-    lifecycle_by_security: dict[str, tuple[RunLifecycleEvent, ...]]
-    settlements_by_session: dict[date, tuple[RunLifecycleEvent, ...]]
+@dataclass(frozen=True, slots=True)
+class _MarketPriceIndex:
+    by_security: dict[str, _SecurityPriceSeries]
 
 
 class BacktestRuntime:
@@ -79,9 +92,12 @@ class BacktestRuntime:
 
     def __init__(self) -> None:
         self._cache: dict[str, BacktestRuntimeResult] = {}
-        self._market_panels: dict[str, pd.DataFrame] = {}
-        self._benchmark_panels: dict[str, pd.DataFrame] = {}
+        self._market_panels: dict[str, _MarketPriceIndex] = {}
+        self._benchmark_panels: dict[str, _SecurityPriceSeries] = {}
         self._gross_simulations: dict[str, tuple[pd.DataFrame, pd.DataFrame]] = {}
+        self._result_keys_by_context: dict[str, set[str]] = {}
+        self._panel_keys_by_context: dict[str, set[str]] = {}
+        self._gross_keys_by_context: dict[str, set[str]] = {}
 
     def run(
         self,
@@ -90,11 +106,10 @@ class BacktestRuntime:
         request: BacktestRunRequest,
         defense: RelativeStrengthDefenseResult | None = None,
     ) -> BacktestRuntimeResult:
+        identity_started = perf_counter()
         context = inputs.context
         if not context.factor_dataset_ids or strategy.run_context_id != context.run_context_id:
             raise BacktestRuntimeError("backtest_run_context_differs_from_strategy")
-        if request.experiment_run_id != strategy.request.experiment_run_id:
-            raise BacktestRuntimeError("backtest_experiment_identity_differs_from_strategy")
         if (defense is None) != (strategy.request.defense_variant_key == "none"):
             raise BacktestRuntimeError("backtest_defense_binding_differs_from_strategy")
         if (
@@ -138,6 +153,10 @@ class BacktestRuntime:
             "experiment_run_id": request.experiment_run_id,
         }
         fingerprint = sha256_hexdigest(identity)
+        identity_seconds = perf_counter() - identity_started
+        self._result_keys_by_context.setdefault(context.run_context_id, set()).add(
+            fingerprint
+        )
         cached = self._cache.get(fingerprint)
         if cached is not None:
             return replace(
@@ -146,6 +165,7 @@ class BacktestRuntime:
                 daily_path=cached.daily_path.copy(deep=True),
                 trades=cached.trades.copy(deep=True),
             )
+        panel_started = perf_counter()
         sessions = _result_sessions(
             inputs._frame_view("calendar"), context=context, strategy=strategy
         )
@@ -171,27 +191,32 @@ class BacktestRuntime:
             )
             self._market_panels[panel_key] = market
             self._benchmark_panels[panel_key] = benchmark
+        self._panel_keys_by_context.setdefault(context.run_context_id, set()).add(panel_key)
+        panel_seconds = perf_counter() - panel_started
         result_id = uuid.uuid5(
             uuid.NAMESPACE_URL,
             f"migratorybird:v0.24:backtest-result:{fingerprint}",
         )
+        gross_identity_started = perf_counter()
         gross_key = sha256_hexdigest(
             {
                 "schema": "migratory_bird.cost_neutral_backtest_trace.v0.24",
                 "run_context_id": context.run_context_id,
-                "strategy_id": strategy.strategy_id,
-                "source_score_fingerprint": strategy.source_score_fingerprint,
-                "schedule_fingerprint": strategy.schedule.schedule_fingerprint,
-                "decisions": strategy.decisions,
+                "strategy_target_dataset_id": strategy.target_dataset_id,
+                "strategy_target_fingerprint": strategy.target_fingerprint,
                 "defense_result_fingerprint": (
                     None if defense is None else defense.result_fingerprint
                 ),
                 "result_sessions": sessions,
             }
         )
+        identity_seconds += perf_counter() - gross_identity_started
+        self._gross_keys_by_context.setdefault(context.run_context_id, set()).add(gross_key)
         cached_gross = self._gross_simulations.get(gross_key)
         gross_path_reused = cached_gross is not None
+        simulation_seconds = 0.0
         if cached_gross is None:
+            simulation_started = perf_counter()
             base_path, base_trades = _simulate(
                 context=context,
                 strategy=strategy,
@@ -207,6 +232,7 @@ class BacktestRuntime:
                     else _reserve_rates(inputs._frame_view("treasury_3mo"))
                 ),
             )
+            simulation_seconds = perf_counter() - simulation_started
             self._gross_simulations[gross_key] = (
                 base_path.copy(deep=True),
                 base_trades.copy(deep=True),
@@ -218,11 +244,14 @@ class BacktestRuntime:
         base_path["experiment_run_id"] = str(request.experiment_run_id)
         if not base_trades.empty:
             base_trades["experiment_run_id"] = str(request.experiment_run_id)
+        cost_started = perf_counter()
         daily_path = _apply_cost_profile(
             base_path,
             cost_bps=cost_bps,
             experiment_run_id=request.experiment_run_id,
+            strategy_target_id=strategy.target_dataset_id,
         )
+        cost_application_seconds = perf_counter() - cost_started
         trades = base_trades
         result = BacktestRuntimeResult(
             result_id=result_id,
@@ -240,6 +269,10 @@ class BacktestRuntime:
                 else 0,
                 input_panel_reused=panel_reused,
                 gross_path_reused=gross_path_reused,
+                identity_seconds=identity_seconds,
+                panel_seconds=panel_seconds,
+                simulation_seconds=simulation_seconds,
+                cost_application_seconds=cost_application_seconds,
             ),
         )
         self._cache[fingerprint] = result
@@ -248,6 +281,19 @@ class BacktestRuntime:
             daily_path=result.daily_path.copy(deep=True),
             trades=result.trades.copy(deep=True),
         )
+
+    def evict_run_context(self, run_context_id: str) -> bool:
+        """Release cost branches, price axes, and gross paths owned by one task."""
+
+        removed = False
+        for key in self._result_keys_by_context.pop(run_context_id, ()):
+            removed = self._cache.pop(key, None) is not None or removed
+        for key in self._panel_keys_by_context.pop(run_context_id, ()):
+            removed = self._market_panels.pop(key, None) is not None or removed
+            removed = self._benchmark_panels.pop(key, None) is not None or removed
+        for key in self._gross_keys_by_context.pop(run_context_id, ()):
+            removed = self._gross_simulations.pop(key, None) is not None or removed
+        return removed
 
 
 def _cost_basis_points(profile_key: str) -> float:
@@ -266,6 +312,7 @@ def _apply_cost_profile(
     *,
     cost_bps: float,
     experiment_run_id: uuid.UUID,
+    strategy_target_id: uuid.UUID,
 ) -> pd.DataFrame:
     result = gross_path.copy(deep=True)
     cost = result["gross_traded_fraction"].to_numpy(dtype=np.float64) * (
@@ -277,7 +324,11 @@ def _apply_cost_profile(
     result["net_nav"] = result["gross_nav"].to_numpy(dtype=np.float64) * np.cumprod(
         1.0 - cost
     )
-    _validate_result(result, expected_id=experiment_run_id)
+    _validate_result(
+        result,
+        expected_id=experiment_run_id,
+        expected_strategy_target_id=strategy_target_id,
+    )
     return result
 
 
@@ -299,16 +350,20 @@ def _result_sessions(
         session
         for session, count in counts.items()
         if count == len(context.calendar_keys)
-        and strategy.decisions[0].execution_session
+        and strategy.decisions[0].decision_session
         <= session
         <= context.window.result_end_session
     )
-    if not common or common[-1] != context.window.result_end_session:
+    if (
+        not common
+        or common[0] != strategy.decisions[0].decision_session
+        or common[-1] != context.window.result_end_session
+    ):
         raise BacktestRuntimeError("backtest_result_window_is_not_covered_by_calendar")
     return common
 
 
-def _market_panel(frame: pd.DataFrame) -> pd.DataFrame:
+def _market_panel(frame: pd.DataFrame) -> _MarketPriceIndex:
     required = {"security_sid", "session_date", "open_adj", "close_adj"}
     if not required.issubset(frame.columns):
         raise BacktestRuntimeError("backtest_market_schema_is_incomplete")
@@ -324,33 +379,64 @@ def _market_panel(frame: pd.DataFrame) -> pd.DataFrame:
         panel["close_as_traded"] = pd.to_numeric(
             panel["close_as_traded"], errors="raise"
         ).astype(float)
-    if panel.duplicated(["security_sid", "session_date"]).any():
-        raise BacktestRuntimeError("backtest_market_security_session_is_duplicated")
     numeric_fields = ["open_adj", "close_adj"]
     if "close_as_traded" in panel:
         numeric_fields.append("close_as_traded")
     numeric = panel[numeric_fields].to_numpy(dtype=np.float64)
     if not np.isfinite(numeric).all() or bool((numeric <= 0).any()):
         raise BacktestRuntimeError("backtest_market_price_is_invalid")
-    return panel.set_index(["security_sid", "session_date"]).sort_index()
+    panel = panel.sort_values(["security_sid", "session_date"], kind="mergesort")
+    security_sids = panel["security_sid"].to_numpy(dtype=object)
+    session_days = panel["session_date"].to_numpy(dtype="datetime64[D]").astype(np.int64)
+    if len(panel) > 1:
+        duplicated = (security_sids[1:] == security_sids[:-1]) & (
+            session_days[1:] == session_days[:-1]
+        )
+        if bool(duplicated.any()):
+            raise BacktestRuntimeError("backtest_market_security_session_is_duplicated")
+    open_adj = panel["open_adj"].to_numpy(dtype=np.float64)
+    close_adj = panel["close_adj"].to_numpy(dtype=np.float64)
+    close_as_traded = (
+        panel["close_as_traded"].to_numpy(dtype=np.float64)
+        if "close_as_traded" in panel
+        else None
+    )
+    if not len(panel):
+        return _MarketPriceIndex({})
+    boundaries = np.flatnonzero(security_sids[1:] != security_sids[:-1]) + 1
+    starts = np.concatenate((np.array([0]), boundaries))
+    ends = np.concatenate((boundaries, np.array([len(panel)])))
+    by_security: dict[str, _SecurityPriceSeries] = {}
+    for start, end in zip(starts, ends, strict=True):
+        by_security[str(security_sids[start])] = _SecurityPriceSeries(
+            session_days=session_days[start:end].copy(),
+            open_adj=open_adj[start:end].copy(),
+            close_adj=close_adj[start:end].copy(),
+            close_as_traded=(
+                None if close_as_traded is None else close_as_traded[start:end].copy()
+            ),
+        )
+    return _MarketPriceIndex(by_security)
 
 
-def _benchmark_panel(frame: pd.DataFrame, *, context: ResolvedRunContext) -> pd.DataFrame:
-    panel = _market_panel(frame).reset_index()
+def _benchmark_panel(
+    frame: pd.DataFrame, *, context: ResolvedRunContext
+) -> _SecurityPriceSeries:
+    panel = _market_panel(frame)
     candidates = {
         str(item.security_sid)
         for item in context.security_eligibility
         if item.security_key.lower() in {"spy", "v024:spy"}
     }
-    available = set(panel["security_sid"])
+    available = set(panel.by_security)
     matches = candidates & available
     if len(matches) == 1:
         selected = matches.pop()
-    elif panel["security_sid"].nunique() == 1:
-        selected = str(panel["security_sid"].iloc[0])
+    elif len(available) == 1:
+        selected = next(iter(available))
     else:
         raise BacktestRuntimeError("backtest_spy_benchmark_cannot_be_resolved_exactly_once")
-    return panel.loc[panel["security_sid"].eq(selected)].set_index("session_date").sort_index()
+    return panel.by_security[selected]
 
 
 def _simulate(
@@ -358,8 +444,8 @@ def _simulate(
     context: ResolvedRunContext,
     strategy: StrategyRuntimeResult,
     sessions: tuple[date, ...],
-    market: pd.DataFrame,
-    benchmark: pd.DataFrame,
+    market: _MarketPriceIndex,
+    benchmark: _SecurityPriceSeries,
     cost_bps: float,
     experiment_run_id: uuid.UUID,
     defense: RelativeStrengthDefenseResult | None,
@@ -543,17 +629,14 @@ def _simulate(
         budget = sum(close_weights.values(), reserve_weight)
         if not np.isclose(budget, 1.0, rtol=0.0, atol=1e-12):
             raise BacktestRuntimeError("backtest_close_weights_do_not_sum_to_one")
-        if previous_session is None:
-            benchmark_nav = _price_by_date(benchmark, session, "close_adj") / _price_by_date(
-                benchmark, session, "open_adj"
-            )
-        else:
+        if previous_session is not None:
             benchmark_nav *= _price_by_date(
                 benchmark, session, "close_adj"
             ) / _price_by_date(benchmark, previous_session, "close_adj")
         path_rows.append(
             {
                 "experiment_run_id": str(experiment_run_id),
+                "strategy_target_id": str(strategy.target_dataset_id),
                 "session_date": session,
                 "gross_nav": gross_nav,
                 "net_nav": net_nav,
@@ -583,21 +666,28 @@ def _simulate(
         previous_session = session
     path = pd.DataFrame(path_rows)
     trades = pd.DataFrame(trade_rows)
-    _validate_result(path, expected_id=experiment_run_id)
+    _validate_result(
+        path,
+        expected_id=experiment_run_id,
+        expected_strategy_target_id=strategy.target_dataset_id,
+    )
     return path, trades
 
 
 def _strategy_execution_target(
     *,
     context: ResolvedRunContext,
-    market: pd.DataFrame,
+    market: _MarketPriceIndex,
     session: date,
     decision: object,
     pretrade_weights: dict[str, float],
     target_risk_weight: float,
     context_index: _BacktestContextIndex | None = None,
 ) -> tuple[dict[str, float], int, tuple[str, ...]]:
-    from style_rotation.strategy.runtime import StrategyTargetDecision
+    from style_rotation.strategy.runtime import (
+        StrategyTargetDecision,
+        _candidate_execution_slot_shares,
+    )
 
     if not isinstance(decision, StrategyTargetDecision):
         raise TypeError("strategy execution decision has an invalid type")
@@ -612,17 +702,40 @@ def _strategy_execution_target(
     frozen_count = len(frozen)
     remaining_slots = max(0, decision.target_k - frozen_count)
     desired_tradable_risk = max(0.0, target_risk_weight - sum(frozen.values()))
-    per_slot = desired_tradable_risk / remaining_slots if remaining_slots else 0.0
-    selected: list[str] = []
-    skipped = 0
-    for candidate in (() if remaining_slots == 0 else decision.candidates):
-        security_sid = str(candidate.security_sid)
-        if security_sid in frozen:
-            continue
-        if not _is_tradable(context, security_sid, session, index=context_index):
+
+    def available(security_sid: str) -> bool:
+        tradable = _is_tradable(context, security_sid, session, index=context_index)
+        if not tradable:
             _require_frozen_evidence(context, security_sid, session, index=context_index)
-            skipped += 1
-            continue
+        return tradable
+
+    declared = {
+        str(position.security_sid): position.slot_share
+        for position in decision.positions
+    }
+    if (
+        not frozen
+        and declared
+        and np.isclose(
+            sum(declared.values()),
+            float(decision.target_k),
+            rtol=0.0,
+            atol=1e-12,
+        )
+        and all(available(security_sid) for security_sid in declared)
+    ):
+        # The ordinary path consumes the Strategy's declared fractional slots
+        # directly. Candidate priority is consulted only when an execution
+        # constraint makes the declared target impossible.
+        slot_shares = declared
+        skipped = shortfall = 0
+    else:
+        slot_shares, skipped, shortfall = _candidate_execution_slot_shares(
+            decision,
+            frozen_sids=set(frozen),
+            available=available,
+        )
+    for security_sid in slot_shares:
         try:
             _price(market, security_sid, session, "open_adj")
             _price(market, security_sid, session, "close_adj")
@@ -630,12 +743,14 @@ def _strategy_execution_target(
             # A selectable/tradable candidate with no execution price is an
             # upstream data-quality defect, never a reason to skip silently.
             raise
-        selected.append(security_sid)
-        if len(selected) == remaining_slots:
-            break
     target = dict(frozen)
-    target.update({security_sid: per_slot for security_sid in selected})
-    shortfall = max(0, remaining_slots - len(selected))
+    slot_weight = desired_tradable_risk / remaining_slots if remaining_slots else 0.0
+    target.update(
+        {
+            security_sid: share * slot_weight
+            for security_sid, share in slot_shares.items()
+        }
+    )
     reasons: list[str] = []
     if frozen_count:
         reasons.append("frozen_holding_occupies_strategy_slot")
@@ -683,24 +798,7 @@ def _defense_execution_target(
 
 
 def _index_context(context: ResolvedRunContext) -> _BacktestContextIndex:
-    eligibility: dict[str, list[RunSecurityEligibility]] = {}
-    lifecycle: dict[str, list[RunLifecycleEvent]] = {}
-    settlements: dict[date, list[RunLifecycleEvent]] = {}
-    for eligibility_item in context.security_eligibility:
-        eligibility.setdefault(str(eligibility_item.security_sid), []).append(
-            eligibility_item
-        )
-    for lifecycle_item in context.lifecycle_events:
-        lifecycle.setdefault(str(lifecycle_item.security_sid), []).append(lifecycle_item)
-        if lifecycle_item.settlement_session is not None:
-            settlements.setdefault(lifecycle_item.settlement_session, []).append(
-                lifecycle_item
-            )
-    return _BacktestContextIndex(
-        eligibility_by_security={key: tuple(value) for key, value in eligibility.items()},
-        lifecycle_by_security={key: tuple(value) for key, value in lifecycle.items()},
-        settlements_by_session={key: tuple(value) for key, value in settlements.items()},
-    )
+    return build_execution_constraint_index(context)
 
 
 def _is_tradable(
@@ -711,25 +809,10 @@ def _is_tradable(
     index: _BacktestContextIndex | None = None,
 ) -> bool:
     lookup = index or _index_context(context)
-    terminal = tuple(
-        item
-        for item in lookup.lifecycle_by_security.get(security_sid, ())
-        if item.last_trading_session is not None
-        and session > item.last_trading_session
-    )
-    if terminal:
-        return False
-    matches = tuple(
-        item
-        for item in lookup.eligibility_by_security.get(security_sid, ())
-        if (item.effective_from is None or item.effective_from <= session)
-        and (item.effective_to is None or session < item.effective_to)
-    )
-    if len(matches) > 1:
-        raise BacktestRuntimeError("backtest_trading_state_intervals_overlap")
-    if matches:
-        return matches[0].is_tradable
-    return True
+    try:
+        return is_tradable(lookup, security_sid, session)
+    except ExecutionConstraintInvariantError as error:
+        raise BacktestRuntimeError(f"backtest_{error}") from error
 
 
 def _require_frozen_evidence(
@@ -740,26 +823,7 @@ def _require_frozen_evidence(
     index: _BacktestContextIndex | None = None,
 ) -> None:
     lookup = index or _index_context(context)
-    states = tuple(
-        item
-        for item in lookup.eligibility_by_security.get(security_sid, ())
-        if (item.effective_from is None or item.effective_from <= session)
-        and (item.effective_to is None or session < item.effective_to)
-        and not item.is_tradable
-    )
-    lifecycle = tuple(
-        item
-        for item in lookup.lifecycle_by_security.get(security_sid, ())
-        if item.last_trading_session is not None
-        and session > item.last_trading_session
-        and item.settlement_session is not None
-        and session <= item.settlement_session
-    )
-    if states:
-        state = states[0]
-        if state.reason_codes and state.valuation_state:
-            return
-    if lifecycle:
+    if has_frozen_evidence(lookup, security_sid, session):
         return
     raise BacktestRuntimeError(
         f"backtest_untradeability_lacks_evidence:{security_sid}:{session}"
@@ -769,7 +833,7 @@ def _require_frozen_evidence(
 def _apply_lifecycle_settlements(
     *,
     context: ResolvedRunContext,
-    market: pd.DataFrame,
+    market: _MarketPriceIndex,
     session: date,
     close_notionals: dict[str, float],
     reserve_notional: float,
@@ -922,33 +986,78 @@ def _reserve_factors(
     }
 
 
-def _price(panel: pd.DataFrame, security_sid: str, session: date, field: str) -> float:
-    try:
-        value = float(panel.at[(security_sid, pd.Timestamp(session)), field])
-    except KeyError as error:
+def _price(
+    panel: _MarketPriceIndex,
+    security_sid: str,
+    session: date,
+    field: str,
+) -> float:
+    series = panel.by_security.get(security_sid)
+    if series is None:
         raise BacktestRuntimeError(
             f"backtest_held_or_traded_security_is_unpriced:{security_sid}:{session}"
-        ) from error
-    if not np.isfinite(value) or value <= 0:
-        raise BacktestRuntimeError("backtest_held_or_traded_security_price_is_invalid")
-    return value
+        )
+    values = _price_values(series, field)
+    session_day = _session_day(session)
+    index = int(np.searchsorted(series.session_days, session_day))
+    if index >= len(series.session_days) or int(series.session_days[index]) != session_day:
+        raise BacktestRuntimeError(
+            f"backtest_held_or_traded_security_is_unpriced:{security_sid}:{session}"
+        )
+    return float(values[index])
 
 
-def _price_by_date(panel: pd.DataFrame, session: date, field: str) -> float:
-    try:
-        value = float(panel.at[pd.Timestamp(session), field])
-    except KeyError as error:
-        raise BacktestRuntimeError(f"backtest_benchmark_is_unpriced:{session}") from error
-    if not np.isfinite(value) or value <= 0:
-        raise BacktestRuntimeError("backtest_benchmark_price_is_invalid")
-    return value
+def _price_by_date(panel: _SecurityPriceSeries, session: date, field: str) -> float:
+    values = _price_values(panel, field)
+    session_day = _session_day(session)
+    index = int(np.searchsorted(panel.session_days, session_day))
+    if index >= len(panel.session_days) or int(panel.session_days[index]) != session_day:
+        raise BacktestRuntimeError(f"backtest_benchmark_is_unpriced:{session}")
+    return float(values[index])
 
 
-def _validate_result(path: pd.DataFrame, *, expected_id: uuid.UUID) -> None:
+def _price_values(panel: _SecurityPriceSeries, field: str) -> np.ndarray:
+    if field == "open_adj":
+        return panel.open_adj
+    if field == "close_adj":
+        return panel.close_adj
+    if field == "close_as_traded" and panel.close_as_traded is not None:
+        return panel.close_as_traded
+    raise BacktestRuntimeError("backtest_held_or_traded_security_price_is_invalid")
+
+
+def _session_day(session: date) -> int:
+    return (session - _EPOCH_DAY).days
+
+
+def _validate_result(
+    path: pd.DataFrame,
+    *,
+    expected_id: uuid.UUID,
+    expected_strategy_target_id: uuid.UUID,
+) -> None:
     if path.empty or path.duplicated(["experiment_run_id", "session_date"]).any():
         raise BacktestRuntimeError("backtest_result_primary_key_is_empty_or_duplicated")
     if set(path["experiment_run_id"]) != {str(expected_id)}:
         raise BacktestRuntimeError("backtest_result_identity_differs_from_rows")
+    if set(path["strategy_target_id"]) != {str(expected_strategy_target_id)}:
+        raise BacktestRuntimeError("backtest_strategy_target_identity_differs_from_rows")
+    initial = path.iloc[0]
+    if not all(
+        float(initial[column]) == 1.0
+        for column in ("gross_nav", "net_nav", "benchmark_nav")
+    ):
+        raise BacktestRuntimeError("backtest_result_does_not_start_at_wealth_one")
+    if not all(
+        float(initial[column]) == 0.0
+        for column in (
+            "buy_notional_fraction",
+            "sell_notional_fraction",
+            "gross_traded_fraction",
+            "transaction_cost_fraction",
+        )
+    ):
+        raise BacktestRuntimeError("backtest_baseline_row_contains_execution")
     numeric = path[
         [
             "gross_nav",

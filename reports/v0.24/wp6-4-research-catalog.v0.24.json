@@ -1,0 +1,62 @@
+{
+  "acceptance_gates": {
+    "all_owned_frozen_cases_are_bound_and_pass": true,
+    "every_factor_is_reachable_across_pages": true,
+    "non_factor_route_overfetch_is_removed": true,
+    "page_boundaries_have_no_duplicates": true,
+    "runtime_openapi_matches_generated_contract": true,
+    "search_namespace_and_scope_filters_are_server_owned": true,
+    "selected_factors_do_not_depend_on_visible_page": true
+  },
+  "accepted_at": "2026-09-06T10:09:54.079079+00:00",
+  "catalog": {
+    "baseline_single_factor_response_bytes": 236671,
+    "first_page_item_count": 40,
+    "initial_factor_route_catalog_bytes": 55314,
+    "page_size": 40,
+    "reduction_percent": 76.628,
+    "selected_resolution_bytes": 1398,
+    "stock_asset_definition_count": 196,
+    "stock_context_definition_count": 20
+  },
+  "frozen_cases": {
+    "additional_evidence": [
+      "tests/unit/test_v024_wp6_factor_catalog.py::test_factor_selection_resolution_is_ordered_exact_and_asset_aware",
+      "tests/unit/test_v024_wp6_factor_catalog.py::test_factor_catalog_server_search_and_namespace_filters_compose",
+      "frontend/src/test/FactorCatalogFlow.test.tsx::Asset Pool route does not eagerly fetch method or Factor catalogs"
+    ],
+    "case_evidence": {
+      "factor_catalog_pagination_reaches_every_definition": "tests/unit/test_v024_wp6_factor_catalog.py::test_factor_catalog_pagination_reaches_every_definition; frontend/src/test/FactorCatalogFlow.test.tsx::mounted Factor catalog reaches every unique definition across pages"
+    },
+    "fixture": "tests/fixtures/v024/wp6_api_frontend_acceptance_cases.v0.24.json",
+    "fixture_sha256": "6d1e833d97ff2507ca57d2394052aed6ca1118aa428f44d94b40bdbde84fb7c6"
+  },
+  "release_key": "MigratoryBird-v0.24",
+  "request_policy": {
+    "asset_pool_route": "asset_pools_only",
+    "factor_route": "selected_resolution_plus_facets_plus_current_page",
+    "off_page_selection_preserved": true,
+    "other_research_routes": "selected_resolution_plus_required_method_catalog",
+    "selected_factor_validation": "ordered_exact_batch_max_256"
+  },
+  "schema": "migratory_bird.wp6_4_research_catalog_acceptance.v0.24",
+  "source_sha256": {
+    "frontend/src/api/client.ts": "21c463f64b669f9325539206ebdf895c7c20ebfc426840e300e18f5f789da770",
+    "frontend/src/pages/ResearchWorkspacePage.tsx": "b68ff4e339abc099a643bd05fb4446142720a4d77fb1233ca6eb59d35fe619aa",
+    "frontend/src/research/FactorCatalog.tsx": "4b1f4af6e1f65c4f2ea03414941f3223a3904e980724ea693f544fb9374eb34a",
+    "frontend/src/test/FactorCatalogFlow.test.tsx": "5c239b4a66e737f75885cf1c19a5a1f0755325041823426e968160a02ae2be8c",
+    "src/style_rotation/api/app.py": "6fe06163cc0963230a00d367385ec12689f739c52c3434f3073b420272f6596e",
+    "src/style_rotation/factor/library_api.py": "eb86d06d34d64d65d0c640c66ca9abda78277f35258f6e8811c4f0779d063c83",
+    "tests/unit/test_v024_wp6_factor_catalog.py": "ba94e1ae93330626a11a920eb29766f2e01efb79fcf301067f91db2bcb673611"
+  },
+  "status": "passed",
+  "verification": {
+    "eslint": "passed",
+    "openapi_sha256": "d70ae33fac980c6e0ae472bedcb5ce9bfd40375188f8ddfc966daf191d5e98d0",
+    "production_build": "vite v8.2.0 building client environment for production...\n\u001b[2K\ntransforming...\u2713 114 modules transformed.\nrendering chunks...\ncomputing gzip size...\nfrontend/dist/index.html                   0.51 kB \u2502 gzip:   0.32 kB\nfrontend/dist/assets/index-DF5NktkC.css  122.36 kB \u2502 gzip:  20.76 kB\nfrontend/dist/assets/index-D_1zEpVa.js   406.02 kB \u2502 gzip: 128.17 kB\n\n\u2713 built in 152ms",
+    "pytest": ".........                                                                [100%]\n============================== warnings summary ===============================\n.venv\\Lib\\site-packages\\fastapi\\testclient.py:1\n  C:\\Users\\17866\\OneDrive\\\ufffd\ufffd\ufffd\ufffd\\Ltq\\\ufffd\ufffd\u05b0\\\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\u05b0\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\.venv\\Lib\\site-packages\\fastapi\\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n9 passed, 1 warning in 2.29s",
+    "typescript": "passed",
+    "vitest": "RUN  v4.1.10 C:/Users/17866/OneDrive/\u684c\u9762/Ltq/\u6c42\u804c/\u6fb3\u6d32\u6c42\u804c/quantanalysis_intelligence_system/SignalAnalysis(American)/frontend\n\n\n Test Files  6 passed (6)\n      Tests  22 passed (22)\n   Start at  18:09:45\n   Duration  3.04s (transform 544ms, setup 1.69s, import 1.08s, tests 2.23s, environment 5.54s)"
+  },
+  "work_package": "WP6.4"
+}

@@ -13,6 +13,9 @@ ROOT = Path(__file__).resolve().parents[1]
 PYTHON_ROOT = ROOT / "src" / "style_rotation"
 FRONTEND_ROOT = ROOT / "frontend" / "src"
 OUTPUT = ROOT / "reports" / "v0.24" / "wp3-current-runtime-inventory.v0.24.json"
+RESEARCH_METHOD_REGISTRY = (
+    ROOT / "v0.24" / "registries" / "research_methods.v0.24.0.json"
+)
 
 PYTHON_ENTRYPOINTS = {
     "api": "style_rotation.api.app",
@@ -87,6 +90,21 @@ def _closure(root: str, edges: dict[str, set[str]]) -> set[str]:
         visited.add(module)
         pending.extend(sorted(edges[module] - visited))
     return visited
+
+
+def _registry_dynamic_modules(known: set[str]) -> set[str]:
+    """Resolve modules loaded from the frozen model adapter registry."""
+
+    document = json.loads(RESEARCH_METHOD_REGISTRY.read_text(encoding="utf-8"))
+    modules: set[str] = set()
+    for preset in document.get("training_presets", []):
+        adapter_key = preset.get("semantics", {}).get("adapter_key")
+        if not isinstance(adapter_key, str) or "." not in adapter_key:
+            continue
+        module, _, _class_name = adapter_key.rpartition(".")
+        if module in known:
+            modules.add(module)
+    return modules
 
 
 def _api_routes(tree: ast.AST) -> list[dict[str, object]]:
@@ -267,16 +285,23 @@ def _build_inventory() -> dict[str, object]:
         trees[module] = tree
         edges[module] = _imports(module, tree, known)
 
+    dynamic_modules = _registry_dynamic_modules(known)
     entrypoints: dict[str, object] = {}
     all_reachable: set[str] = set()
     for name, module in PYTHON_ENTRYPOINTS.items():
         reachable = _closure(module, edges)
+        active_dynamic_modules: set[str] = set()
+        if "style_rotation.model.runtime" in reachable:
+            active_dynamic_modules = dynamic_modules
+            for dynamic_module in active_dynamic_modules:
+                reachable.update(_closure(dynamic_module, edges))
         all_reachable.update(reachable)
         entrypoints[name] = {
             "module": module,
             "source": str(modules[module].relative_to(ROOT)).replace("\\", "/"),
             "reachable_module_count": len(reachable),
             "reachable_modules": sorted(reachable),
+            "registry_dynamic_modules": sorted(active_dynamic_modules),
             "database_tables": sorted(
                 {table for item in reachable for table in TABLE_PATTERN.findall(texts[item])}
             ),

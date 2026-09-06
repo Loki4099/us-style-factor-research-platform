@@ -1,0 +1,48 @@
+{
+  "schema": "migratory_bird.wp5_correctness_cases.v0.24",
+  "release_key": "MigratoryBird-v0.24",
+  "cases": [
+    {
+      "case_key": "label_crosses_membership_exit",
+      "owner_work_package": "WP5.1",
+      "invariant": "observation cohort is frozen at observation while legal outcome prices may cross membership exit",
+      "expected": "label uses the exact horizon price or complete lifecycle outcome without exposing either to features"
+    },
+    {
+      "case_key": "boundary_tie_positions_are_consumed",
+      "owner_work_package": "WP5.3",
+      "invariant": "fractional slot shares declared for a boundary score tie survive execution",
+      "expected": "backtest consumes declared positions and never replaces them with security-id Top-K reselection"
+    },
+    {
+      "case_key": "half_k_buffer_uses_actual_holdings",
+      "owner_work_package": "WP5.3",
+      "invariant": "buffer membership is based on actual pre-trade holdings after frozen and lifecycle events",
+      "expected": "an unexecuted prior target cannot receive incumbent retention"
+    },
+    {
+      "case_key": "result_path_starts_at_one",
+      "owner_work_package": "WP5.3",
+      "invariant": "strategy and SPY begin on one common decision-close baseline row",
+      "expected": "all NAV values equal one on the baseline row and first trade cost and return occur on the following execution session"
+    },
+    {
+      "case_key": "sharpe_uses_reserve_intervals",
+      "owner_work_package": "WP5.4",
+      "invariant": "Sharpe and reserve cash use the same causally available DGS3MO interval return",
+      "expected": "latest rate available at interval start is converted with ACT/365 simple accrual exactly once"
+    },
+    {
+      "case_key": "final_run_identity_is_late_bound",
+      "owner_work_package": "WP5.5",
+      "invariant": "compile-time cell identity and final Experiment Run identity are distinct",
+      "expected": "experiment_run_id is created only after exact upstream, schedule, policy, data and evidence identities resolve"
+    },
+    {
+      "case_key": "failed_branch_preserves_independent_siblings",
+      "owner_work_package": "WP5.5",
+      "invariant": "one failed branch blocks only its descendants",
+      "expected": "independent successful branches remain visible, task is incomplete, and Product promotion is forbidden"
+    }
+  ]
+}

@@ -1,0 +1,336 @@
+{
+  "acceptance_gates": {
+    "backtest_below_ten_seconds": true,
+    "cost_siblings_share_gross_paths": true,
+    "decision_close_baseline_is_exact": true,
+    "evaluation_below_one_second": true,
+    "exact_repeat_below_five_seconds": true,
+    "first_execution_occurs_after_baseline": true,
+    "risk_free_is_causal_act_365_simple": true,
+    "strategy_target_identity_is_present": true
+  },
+  "accepted_at": "2026-09-06T04:54:49.822258+00:00",
+  "accepted_cold_run": {
+    "artifacts": [
+      {
+        "backtest_result_fingerprint": "0be65b973c2935ca1a1f7faf6346a65aed1f5a0c010cfa08101a54489b4d1529",
+        "backtest_result_id": "7a1239e7-26da-5ffd-b926-b82f582c0ad1",
+        "backtest_reused": false,
+        "backtest_stats": {
+          "cost_application_seconds": 0.007360399991739541,
+          "decision_count": 224,
+          "gross_path_reused": false,
+          "identity_seconds": 0.0054216000135056674,
+          "input_panel_reused": true,
+          "panel_seconds": 0.006103799969423562,
+          "session_count": 4694,
+          "simulation_seconds": 0.6503764999797568,
+          "trade_count": 4241,
+          "unique_traded_security_count": 490
+        },
+        "cost_profile_key": "standard_10bps_per_side",
+        "evaluation_fingerprint": "f4bc735478cd5cc2b4517db829e0045b0a66ff914b091cdd2e06a7d6b58fec86",
+        "evaluation_id": "30495e7e-e00b-51b8-8ea5-b7a81e938320",
+        "evaluation_reused": false,
+        "evaluation_stats": {
+          "eligible_window_count": 4,
+          "metric_seconds": 0.013125900004524738,
+          "path_validation_seconds": 0.0029189999913796782,
+          "risk_free_curve_reused": true,
+          "window_count": 4
+        },
+        "metrics_sha256": "6b363dc6a5ba3a89804e2c7b6b91b0d082259cad22b064b5085e9f5c41824335",
+        "path_sha256": "434d3b67c8b73e185dedd8da27bbee950a91415392c3a61bf48733485c8e86dd",
+        "schedule_key": "monthly",
+        "trades_sha256": "5e5b7fbc9c9de3394a52d83ea1d702b1bf332d8a86165efccbefc2f9854c3b33",
+        "windows_sha256": "be08270ade2fe37e7387cd9256cbf7d889dad018239578c0eb4971008a974749"
+      },
+      {
+        "backtest_result_fingerprint": "205e63721d853f4982f286fe93fb72455280a96483ddc64db7cb965fda3702bf",
+        "backtest_result_id": "5fbcca6f-c1b7-5302-a727-2b0cff0775fc",
+        "backtest_reused": false,
+        "backtest_stats": {
+          "cost_application_seconds": 0.007160699984524399,
+          "decision_count": 224,
+          "gross_path_reused": true,
+          "identity_seconds": 0.005306400009430945,
+          "input_panel_reused": true,
+          "panel_seconds": 0.006717799988109618,
+          "session_count": 4694,
+          "simulation_seconds": 0.0,
+          "trade_count": 4241,
+          "unique_traded_security_count": 490
+        },
+        "cost_profile_key": "stress_20bps_per_side",
+        "evaluation_fingerprint": "81bceb910f8d5788b4bff29c2340422b9bf65421e5d25a5f913bd0650f41b9aa",
+        "evaluation_id": "aef19f2c-f71b-5cae-a1d4-a6c5370978d7",
+        "evaluation_reused": false,
+        "evaluation_stats": {
+          "eligible_window_count": 4,
+          "metric_seconds": 0.013208899996243417,
+          "path_validation_seconds": 0.0024497999693267047,
+          "risk_free_curve_reused": true,
+          "window_count": 4
+        },
+        "metrics_sha256": "275640a6172f0c61abd1cc1ef5f2a6ddb40fe8094ffcb9fe38492eab84a0cc99",
+        "path_sha256": "d45891aa0cddfdbc7ac14ab16c5ea00ecbe6a661562b92f9a2357b03980884a8",
+        "schedule_key": "monthly",
+        "trades_sha256": "c69958d86d9a3f36263c360766b854242a60dbff00f440744e8d58e77a42d752",
+        "windows_sha256": "be08270ade2fe37e7387cd9256cbf7d889dad018239578c0eb4971008a974749"
+      },
+      {
+        "backtest_result_fingerprint": "9166be8e8ba0ab0952084c36c64a71c6e2c55f2e2ab1afdfdc64ddd490a506e0",
+        "backtest_result_id": "1487dc25-d99a-5e7b-a328-5b59d5334cdb",
+        "backtest_reused": false,
+        "backtest_stats": {
+          "cost_application_seconds": 0.008351300028152764,
+          "decision_count": 974,
+          "gross_path_reused": false,
+          "identity_seconds": 0.005260100006125867,
+          "input_panel_reused": false,
+          "panel_seconds": 0.460454199986998,
+          "session_count": 4692,
+          "simulation_seconds": 0.7714357000077143,
+          "trade_count": 13929,
+          "unique_traded_security_count": 557
+        },
+        "cost_profile_key": "standard_10bps_per_side",
+        "evaluation_fingerprint": "e0af95acca0c0aaae6c47d6881c822f29bbcdac7234af065d185de18039e8576",
+        "evaluation_id": "dc62d2d9-e033-515a-a8f7-6de695299c06",
+        "evaluation_reused": false,
+        "evaluation_stats": {
+          "eligible_window_count": 4,
+          "metric_seconds": 0.013166299962904304,
+          "path_validation_seconds": 0.002467299986165017,
+          "risk_free_curve_reused": false,
+          "window_count": 4
+        },
+        "metrics_sha256": "1ad03d17b0a3bfce9b9ce9f60da52abd46ccb820d9a461006cf95821f4e84683",
+        "path_sha256": "64b47478743912a7a85fe359457f3b327eec5f24b2dd074402b016d5973c9d0e",
+        "schedule_key": "weekly",
+        "trades_sha256": "9738704129fda308c2b33b38febf401780c5fd9db03da0b05601199bfa0422e9",
+        "windows_sha256": "4e17eeacebcf31f63ad3fa672747c18d14eb28884cd883a23e078e0a7934cc53"
+      },
+      {
+        "backtest_result_fingerprint": "43e0bd9f48936d2eb516a629a2cfd73e957a5768725f1bb0b84102df0e16b880",
+        "backtest_result_id": "4980e8ad-afb2-5b82-a9f6-2009acd2d3ce",
+        "backtest_reused": false,
+        "backtest_stats": {
+          "cost_application_seconds": 0.007800699968356639,
+          "decision_count": 974,
+          "gross_path_reused": true,
+          "identity_seconds": 0.005385899974498898,
+          "input_panel_reused": true,
+          "panel_seconds": 0.006387400033418089,
+          "session_count": 4692,
+          "simulation_seconds": 0.0,
+          "trade_count": 13929,
+          "unique_traded_security_count": 557
+        },
+        "cost_profile_key": "stress_20bps_per_side",
+        "evaluation_fingerprint": "fb1ff5c878162180eed686bd92c0b18096649b10e13f00c6244f54e11694e4c7",
+        "evaluation_id": "5226cd51-4161-53f5-9091-3345f6e3378f",
+        "evaluation_reused": false,
+        "evaluation_stats": {
+          "eligible_window_count": 4,
+          "metric_seconds": 0.01250190002610907,
+          "path_validation_seconds": 0.0020380999776534736,
+          "risk_free_curve_reused": true,
+          "window_count": 4
+        },
+        "metrics_sha256": "f6679890c463a447b77c333bbd30a5878a7cbda680ece6bd00659ce1ac30ed4c",
+        "path_sha256": "c9b3b34073563b73a2fe059fcbe36a2de4ede222f9e6956363369226070a32ca",
+        "schedule_key": "weekly",
+        "trades_sha256": "a5578dbb18c217fe0a280aa3ae500429646d9f238ce866bebbc1ee0431f742fc",
+        "windows_sha256": "4e17eeacebcf31f63ad3fa672747c18d14eb28884cd883a23e078e0a7934cc53"
+      }
+    ],
+    "elapsed_seconds": 37.764,
+    "input_bundle_reused": false,
+    "plan_fingerprint": "e522d6b6623954ed7badb0fe18aa850ec00da64b1cdf28290dd06fffb270d7fa",
+    "result_fingerprint": "9c6c081d10303696fbc34ee504d3375d0d597b2e3d9c0118c73bb41bf44a09e5",
+    "stage_seconds": {
+      "assemble_training_context": 3.375567,
+      "build_strategy_targets": 4.506391,
+      "evaluate_results": 0.074431,
+      "materialize_signals": 0.011561,
+      "resolve_inputs": 19.317358,
+      "resolve_or_materialize_factors": 0.359794,
+      "resolve_window": 0.0,
+      "sample_decision_schedule": 1.53598,
+      "simulate_backtest": 1.962257,
+      "train_and_score_daily_model": 6.528292
+    }
+  },
+  "accepted_exact_repeat": {
+    "artifacts": [
+      {
+        "backtest_result_fingerprint": "0be65b973c2935ca1a1f7faf6346a65aed1f5a0c010cfa08101a54489b4d1529",
+        "backtest_result_id": "7a1239e7-26da-5ffd-b926-b82f582c0ad1",
+        "backtest_reused": true,
+        "backtest_stats": {
+          "cost_application_seconds": 0.007360399991739541,
+          "decision_count": 224,
+          "gross_path_reused": false,
+          "identity_seconds": 0.0054216000135056674,
+          "input_panel_reused": true,
+          "panel_seconds": 0.006103799969423562,
+          "session_count": 4694,
+          "simulation_seconds": 0.6503764999797568,
+          "trade_count": 4241,
+          "unique_traded_security_count": 490
+        },
+        "cost_profile_key": "standard_10bps_per_side",
+        "evaluation_fingerprint": "f4bc735478cd5cc2b4517db829e0045b0a66ff914b091cdd2e06a7d6b58fec86",
+        "evaluation_id": "30495e7e-e00b-51b8-8ea5-b7a81e938320",
+        "evaluation_reused": true,
+        "evaluation_stats": {
+          "eligible_window_count": 4,
+          "metric_seconds": 0.013125900004524738,
+          "path_validation_seconds": 0.0029189999913796782,
+          "risk_free_curve_reused": true,
+          "window_count": 4
+        },
+        "metrics_sha256": "6b363dc6a5ba3a89804e2c7b6b91b0d082259cad22b064b5085e9f5c41824335",
+        "path_sha256": "434d3b67c8b73e185dedd8da27bbee950a91415392c3a61bf48733485c8e86dd",
+        "schedule_key": "monthly",
+        "trades_sha256": "5e5b7fbc9c9de3394a52d83ea1d702b1bf332d8a86165efccbefc2f9854c3b33",
+        "windows_sha256": "be08270ade2fe37e7387cd9256cbf7d889dad018239578c0eb4971008a974749"
+      },
+      {
+        "backtest_result_fingerprint": "205e63721d853f4982f286fe93fb72455280a96483ddc64db7cb965fda3702bf",
+        "backtest_result_id": "5fbcca6f-c1b7-5302-a727-2b0cff0775fc",
+        "backtest_reused": true,
+        "backtest_stats": {
+          "cost_application_seconds": 0.007160699984524399,
+          "decision_count": 224,
+          "gross_path_reused": true,
+          "identity_seconds": 0.005306400009430945,
+          "input_panel_reused": true,
+          "panel_seconds": 0.006717799988109618,
+          "session_count": 4694,
+          "simulation_seconds": 0.0,
+          "trade_count": 4241,
+          "unique_traded_security_count": 490
+        },
+        "cost_profile_key": "stress_20bps_per_side",
+        "evaluation_fingerprint": "81bceb910f8d5788b4bff29c2340422b9bf65421e5d25a5f913bd0650f41b9aa",
+        "evaluation_id": "aef19f2c-f71b-5cae-a1d4-a6c5370978d7",
+        "evaluation_reused": true,
+        "evaluation_stats": {
+          "eligible_window_count": 4,
+          "metric_seconds": 0.013208899996243417,
+          "path_validation_seconds": 0.0024497999693267047,
+          "risk_free_curve_reused": true,
+          "window_count": 4
+        },
+        "metrics_sha256": "275640a6172f0c61abd1cc1ef5f2a6ddb40fe8094ffcb9fe38492eab84a0cc99",
+        "path_sha256": "d45891aa0cddfdbc7ac14ab16c5ea00ecbe6a661562b92f9a2357b03980884a8",
+        "schedule_key": "monthly",
+        "trades_sha256": "c69958d86d9a3f36263c360766b854242a60dbff00f440744e8d58e77a42d752",
+        "windows_sha256": "be08270ade2fe37e7387cd9256cbf7d889dad018239578c0eb4971008a974749"
+      },
+      {
+        "backtest_result_fingerprint": "9166be8e8ba0ab0952084c36c64a71c6e2c55f2e2ab1afdfdc64ddd490a506e0",
+        "backtest_result_id": "1487dc25-d99a-5e7b-a328-5b59d5334cdb",
+        "backtest_reused": true,
+        "backtest_stats": {
+          "cost_application_seconds": 0.008351300028152764,
+          "decision_count": 974,
+          "gross_path_reused": false,
+          "identity_seconds": 0.005260100006125867,
+          "input_panel_reused": false,
+          "panel_seconds": 0.460454199986998,
+          "session_count": 4692,
+          "simulation_seconds": 0.7714357000077143,
+          "trade_count": 13929,
+          "unique_traded_security_count": 557
+        },
+        "cost_profile_key": "standard_10bps_per_side",
+        "evaluation_fingerprint": "e0af95acca0c0aaae6c47d6881c822f29bbcdac7234af065d185de18039e8576",
+        "evaluation_id": "dc62d2d9-e033-515a-a8f7-6de695299c06",
+        "evaluation_reused": true,
+        "evaluation_stats": {
+          "eligible_window_count": 4,
+          "metric_seconds": 0.013166299962904304,
+          "path_validation_seconds": 0.002467299986165017,
+          "risk_free_curve_reused": false,
+          "window_count": 4
+        },
+        "metrics_sha256": "1ad03d17b0a3bfce9b9ce9f60da52abd46ccb820d9a461006cf95821f4e84683",
+        "path_sha256": "64b47478743912a7a85fe359457f3b327eec5f24b2dd074402b016d5973c9d0e",
+        "schedule_key": "weekly",
+        "trades_sha256": "9738704129fda308c2b33b38febf401780c5fd9db03da0b05601199bfa0422e9",
+        "windows_sha256": "4e17eeacebcf31f63ad3fa672747c18d14eb28884cd883a23e078e0a7934cc53"
+      },
+      {
+        "backtest_result_fingerprint": "43e0bd9f48936d2eb516a629a2cfd73e957a5768725f1bb0b84102df0e16b880",
+        "backtest_result_id": "4980e8ad-afb2-5b82-a9f6-2009acd2d3ce",
+        "backtest_reused": true,
+        "backtest_stats": {
+          "cost_application_seconds": 0.007800699968356639,
+          "decision_count": 974,
+          "gross_path_reused": true,
+          "identity_seconds": 0.005385899974498898,
+          "input_panel_reused": true,
+          "panel_seconds": 0.006387400033418089,
+          "session_count": 4692,
+          "simulation_seconds": 0.0,
+          "trade_count": 13929,
+          "unique_traded_security_count": 557
+        },
+        "cost_profile_key": "stress_20bps_per_side",
+        "evaluation_fingerprint": "fb1ff5c878162180eed686bd92c0b18096649b10e13f00c6244f54e11694e4c7",
+        "evaluation_id": "5226cd51-4161-53f5-9091-3345f6e3378f",
+        "evaluation_reused": true,
+        "evaluation_stats": {
+          "eligible_window_count": 4,
+          "metric_seconds": 0.01250190002610907,
+          "path_validation_seconds": 0.0020380999776534736,
+          "risk_free_curve_reused": true,
+          "window_count": 4
+        },
+        "metrics_sha256": "f6679890c463a447b77c333bbd30a5878a7cbda680ece6bd00659ce1ac30ed4c",
+        "path_sha256": "c9b3b34073563b73a2fe059fcbe36a2de4ede222f9e6956363369226070a32ca",
+        "schedule_key": "weekly",
+        "trades_sha256": "a5578dbb18c217fe0a280aa3ae500429646d9f238ce866bebbc1ee0431f742fc",
+        "windows_sha256": "4e17eeacebcf31f63ad3fa672747c18d14eb28884cd883a23e078e0a7934cc53"
+      }
+    ],
+    "elapsed_seconds": 0.859,
+    "input_bundle_reused": true,
+    "result_fingerprint": "9c6c081d10303696fbc34ee504d3375d0d597b2e3d9c0118c73bb41bf44a09e5",
+    "stage_seconds": {
+      "assemble_training_context": 0.0,
+      "build_strategy_targets": 0.091732,
+      "evaluate_results": 0.0,
+      "materialize_signals": 0.010742,
+      "resolve_inputs": 0.174128,
+      "resolve_or_materialize_factors": 0.433477,
+      "resolve_window": 0.0,
+      "sample_decision_schedule": 0.003996,
+      "simulate_backtest": 0.003033,
+      "train_and_score_daily_model": 0.001008
+    }
+  },
+  "comparison": {
+    "backtest_improvement_percent": 94.92,
+    "evaluation_improvement_percent": 99.5,
+    "exact_repeat_identity_unchanged": true,
+    "identity_change": "the result now starts at the decision-close wealth-one baseline and Sharpe uses the frozen causal ACT/365 simple reserve intervals",
+    "plan_identity_unchanged": true
+  },
+  "frozen_reference": {
+    "backtest_seconds": 38.602701,
+    "evaluation_seconds": 14.839459,
+    "plan_fingerprint": "e522d6b6623954ed7badb0fe18aa850ec00da64b1cdf28290dd06fffb270d7fa",
+    "superseded_result_fingerprint": "7205d84e0cd475b9ac39da564820b31e7b70cf573bd31bb18fb21a6e9332ef78",
+    "wp5_4_report": "reports/v0.24/wp5-4-strategy-engine.v0.24.json"
+  },
+  "release_key": "MigratoryBird-v0.24",
+  "schema": "migratory_bird.wp5_5_backtest_evaluation_acceptance.v0.24",
+  "scope": "daily self-financing Backtest execution, decision-close baseline, cost-neutral gross-path reuse, causal DGS3MO Evaluation, exact reuse, and task-scoped cache release",
+  "status": "passed",
+  "task_release_count": 2,
+  "work_package": "WP5.5"
+}

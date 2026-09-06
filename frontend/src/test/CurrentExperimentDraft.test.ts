@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 
 import type { ResearchMethods } from "../api/client";
 import { buildCurrentExperimentDraft } from "../experiment/draft";
-import type { ResearchWorkspaceState } from "../research/ResearchWorkspaceContext";
+import type { ResearchWorkspaceState } from "../research/workspaceState";
 
 const state: ResearchWorkspaceState = {
   schemaVersion: 1,
@@ -29,15 +29,18 @@ const methods: ResearchMethods = {
     target_keys: ["forward_rank_h21"],
     training_preset_keys: ["expanding_daily_ridge_alpha1_standardized_v2"],
   }],
-  model_parameter_presets: [],
-  training_presets: [],
   strategies: [{
     variant_key: "cross_section_rank_top_k_large_cap",
     family_key: "cross_section_rank_top_k",
     name: "Large cap top-k",
     decision_schedule_keys: ["weekly", "monthly"],
   }],
-  strategy_presets: [],
+  strategy_presets: [{
+    strategy_variant_key: "cross_section_rank_top_k_large_cap",
+    preset_key: "k10",
+    name: "Top 10",
+    description: "Top ten eligible stocks",
+  }],
   defenses: [],
 };
 
@@ -62,4 +65,40 @@ test("unknown factor identity fails closed", () => {
   expect(() => buildCurrentExperimentDraft(state, methods, [])).toThrow(
     "current_experiment_factor_is_unknown:core.total_return.w20",
   );
+});
+
+test.each([
+  [
+    { targetKey: "unknown_target" },
+    "current_experiment_model_target_is_not_supported",
+  ],
+  [
+    { trainingPresetKey: "unknown_training" },
+    "current_experiment_training_preset_is_not_supported",
+  ],
+  [
+    { strategyPresetKey: "unknown_preset" },
+    "current_experiment_strategy_preset_is_not_supported",
+  ],
+  [
+    { activationChannel: "research_us_etf_exact20" },
+    "current_experiment_strategy_asset_type_is_not_supported",
+  ],
+] as const)("stale downstream selection fails closed: %s", (patch, error) => {
+  expect(() => buildCurrentExperimentDraft({ ...state, ...patch }, methods, [{
+    definition_id: "core.total_return.w20",
+    definition_kind: "asset_factor",
+    taxonomy: { primary_dimension_key: "trend_momentum" },
+  }])).toThrow(error);
+});
+
+test("unknown defense fails closed", () => {
+  expect(() => buildCurrentExperimentDraft({
+    ...state,
+    defenseVariantKey: "rsp_spy63_relative_strength_defense",
+  }, methods, [{
+    definition_id: "core.total_return.w20",
+    definition_kind: "asset_factor",
+    taxonomy: { primary_dimension_key: "trend_momentum" },
+  }])).toThrow("current_experiment_defense_is_unknown");
 });

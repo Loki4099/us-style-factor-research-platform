@@ -80,6 +80,11 @@ class DecisionScheduleService:
 
     def __init__(self) -> None:
         self._cache: dict[str, DecisionSchedule] = {}
+        self._calendar_axes: dict[
+            str, tuple[tuple[date, ...], dict[date, datetime]]
+        ] = {}
+        self._schedule_run_contexts: dict[str, str] = {}
+        self._calendar_run_contexts: dict[str, str] = {}
 
     def build(
         self,
@@ -89,9 +94,21 @@ class DecisionScheduleService:
     ) -> DecisionSchedule:
         context = inputs.context
         policy = _schedule_policy(schedule_key)
-        sessions, close_by_session = _common_sessions(
-            inputs._frame_view("calendar"), context=context
+        calendar_key = sha256_hexdigest(
+            {
+                "run_context_id": context.run_context_id,
+                "calendar_revision_id": context.calendar_revision_id,
+                "calendar_keys": context.calendar_keys,
+            }
         )
+        calendar_axis = self._calendar_axes.get(calendar_key)
+        if calendar_axis is None:
+            calendar_axis = _common_sessions(
+                inputs._frame_view("calendar"), context=context
+            )
+            self._calendar_axes[calendar_key] = calendar_axis
+            self._calendar_run_contexts[calendar_key] = context.run_context_id
+        sessions, close_by_session = calendar_axis
         candidates = _sample_decisions(sessions, schedule_key=schedule_key)
         session_index = {session: ordinal for ordinal, session in enumerate(sessions)}
         decisions: list[DecisionPoint] = []
@@ -142,7 +159,29 @@ class DecisionScheduleService:
             decisions=frozen,
         )
         self._cache[fingerprint] = result
+        self._schedule_run_contexts[fingerprint] = context.run_context_id
         return result
+
+    def evict_run_context(self, run_context_id: str) -> bool:
+        """Release schedules and parsed calendar axes owned by one experiment."""
+
+        schedule_keys = tuple(
+            key
+            for key, owner in self._schedule_run_contexts.items()
+            if owner == run_context_id
+        )
+        calendar_keys = tuple(
+            key
+            for key, owner in self._calendar_run_contexts.items()
+            if owner == run_context_id
+        )
+        for key in schedule_keys:
+            self._cache.pop(key, None)
+            self._schedule_run_contexts.pop(key, None)
+        for key in calendar_keys:
+            self._calendar_axes.pop(key, None)
+            self._calendar_run_contexts.pop(key, None)
+        return bool(schedule_keys or calendar_keys)
 
 
 def _schedule_policy(schedule_key: ScheduleKey) -> DecisionScheduleSeed:

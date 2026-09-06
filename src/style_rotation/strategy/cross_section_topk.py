@@ -15,9 +15,6 @@ StrategyVariant = Literal[
     "cross_section_rank_top_k_etf",
     "cross_section_rank_top_k_large_cap",
 ]
-DefenseVariant = Literal["none", "fixed20_defense", "ma200_tiered_defense"]
-
-
 @dataclass(frozen=True, slots=True)
 class RankedAsset:
     asset_key: str
@@ -273,9 +270,8 @@ def build_cross_section_topk_decision(
 ) -> TopKDecision:
     """Execute the published current cross-sectional Strategy contract.
 
-    This implementation intentionally owns its ranking and allocation code.  The
-    v0.21 calculator is an Oracle used while producing migration Evidence, not a
-    runtime dependency of the new Strategy layer.
+    This implementation intentionally owns its ranking and allocation code and
+    publishes the deterministic v0.24 Strategy target required by the registry.
     """
 
     if research_mode not in {"formal", "exploratory"}:
@@ -433,28 +429,6 @@ def build_cross_section_topk_decision(
         risk_budget=risk_budget,
         defense_budget=defense_budget,
     )
-
-
-def resolve_defense_budget(
-    variant_key: DefenseVariant,
-    *,
-    spy_close: Decimal | None = None,
-    spy_sma200: Decimal | None = None,
-) -> Decimal:
-    if variant_key == "none":
-        return Decimal(0)
-    if variant_key == "fixed20_defense":
-        return Decimal("0.2")
-    if variant_key != "ma200_tiered_defense":
-        raise ValueError(f"Unknown v0.22 Defense Variant: {variant_key}")
-    if spy_close is None or spy_sma200 is None or spy_sma200 <= 0:
-        raise ValueError("ma200_tiered_defense requires SPY and SMA200")
-    distance = spy_close / spy_sma200 - Decimal(1)
-    if distance > Decimal("0.02"):
-        return Decimal(0)
-    if distance < Decimal("-0.02"):
-        return Decimal("0.4")
-    return Decimal("0.2")
 
 
 def _failed_decision(

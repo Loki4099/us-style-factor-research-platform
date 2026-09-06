@@ -1,0 +1,470 @@
+{
+  "acceptance_policy": {
+    "case_inventory_rule": "append_only_until_wp6_7_every_case_bound_to_executable_evidence",
+    "contract_rule": "openapi_generated_types_are_the_only_frontend_server_contract_source",
+    "correctness_cases": "mandatory_no_waiver_for_visual_or_performance_improvement",
+    "performance_comparison": {
+      "bundle_regression_limit_fraction": 0.1,
+      "bundle_rule": "production JS and CSS gzip bytes may not grow by more than ten percent without an itemized and accepted reason",
+      "catalog_payload_rule": "initial research workspace payload bytes must materially decrease or any non-decrease must be justified by required visible information",
+      "task_poll_rule": "unchanged polls must not transfer full task history"
+    },
+    "product_boundary": "Product operations stay explicit and fail-closed; WP6 does not implement them.",
+    "session_rule": "one_versioned_canonical_browser_session_owner_with_explicit_migration"
+  },
+  "api": {
+    "observed_get_responses": [
+      {
+        "byte_count": 166,
+        "content_type": "application/json",
+        "elapsed_milliseconds": 35.339,
+        "endpoint": "/api/v2/health",
+        "status_code": 200
+      },
+      {
+        "byte_count": 372,
+        "content_type": "application/json",
+        "elapsed_milliseconds": 1.235,
+        "endpoint": "/api/v2/runtime-status",
+        "status_code": 200
+      },
+      {
+        "byte_count": 2244,
+        "content_type": "application/json",
+        "elapsed_milliseconds": 1.156,
+        "endpoint": "/api/v2/capabilities",
+        "status_code": 200
+      },
+      {
+        "byte_count": 42630,
+        "content_type": "application/json",
+        "elapsed_milliseconds": 1.698,
+        "endpoint": "/api/v2/current/research-methods",
+        "status_code": 200
+      },
+      {
+        "byte_count": 236671,
+        "content_type": "application/json",
+        "elapsed_milliseconds": 49.308,
+        "endpoint": "/api/v2/current/factor-library?asset_type=stock&scope=asset&limit=200",
+        "status_code": 200
+      },
+      {
+        "byte_count": 21,
+        "content_type": "text/plain; charset=utf-8",
+        "elapsed_milliseconds": 25.719,
+        "endpoint": "/favicon.ico",
+        "status_code": 500
+      },
+      {
+        "byte_count": 518,
+        "content_type": "text/html; charset=utf-8",
+        "elapsed_milliseconds": 2.096,
+        "endpoint": "/",
+        "status_code": 200
+      }
+    ],
+    "openapi": {
+      "canonical_sha256": "a5a2a188246142220e3e2878b47f34590674d62bc60f53f873dbb19c1d4e4f49",
+      "generated_json_canonical_sha256": "a5a2a188246142220e3e2878b47f34590674d62bc60f53f873dbb19c1d4e4f49",
+      "generated_json_sha256": "0594eb762409e67cc22a00ebc14a45190e3574017af6e48b7c66aa88ef58ae62",
+      "operation_count": 24,
+      "operations": [
+        "DELETE /api/v2/current/experiment-tasks/{task_id}",
+        "GET /api/v2/capabilities",
+        "GET /api/v2/current/asset-pools",
+        "GET /api/v2/current/experiment-tasks/{task_id}",
+        "GET /api/v2/current/experiment-tasks/{task_id}/result",
+        "GET /api/v2/current/factor-library",
+        "GET /api/v2/current/factor-library/facets",
+        "GET /api/v2/current/factor-library/{definition_id}",
+        "GET /api/v2/current/factor-library/{definition_id}/construction",
+        "GET /api/v2/current/feature-packs",
+        "GET /api/v2/current/operators",
+        "GET /api/v2/current/operators/{operator_key}",
+        "GET /api/v2/current/research-methods",
+        "GET /api/v2/health",
+        "GET /api/v2/runtime-status",
+        "GET /api/v2/session",
+        "POST /api/v2/current/experiment-compilations",
+        "POST /api/v2/current/experiment-tasks",
+        "POST /api/v2/current/experiment-tasks/{task_id}/cancel",
+        "POST /api/v2/current/experiment-tasks/{task_id}/retry",
+        "POST /api/v2/current/experiment-window-choices",
+        "POST /api/v2/current/factor-selections/closure-preview",
+        "POST /api/v2/current/feature-packs/compile-preview",
+        "POST /api/v2/current/signal-views/compile-preview"
+      ],
+      "path_count": 23,
+      "research_methods_schema_is_untyped_map": true,
+      "runtime_matches_generated_json": true,
+      "schema_count": 71
+    },
+    "response_timing_policy": "Single local observations describe this baseline only and are not a release latency promise; payload bytes and status codes are deterministic comparison evidence."
+  },
+  "baseline_defects": [
+    {
+      "defect_key": "experiment_progress_loses_canonical_owner",
+      "evidence": "One scalar task id plus split draft/task/query state; no mounted route or refresh coverage.",
+      "must_be_closed_by": "WP6.2",
+      "severity": "release_blocking"
+    },
+    {
+      "defect_key": "experiment_launch_skips_window_confirmation",
+      "evidence": "Launch chooses the default or first legal window and submits without a user selection step.",
+      "must_be_closed_by": "WP6.3",
+      "severity": "release_blocking"
+    },
+    {
+      "defect_key": "frontend_and_openapi_contracts_drift",
+      "evidence": "research-methods is an untyped OpenAPI map and six matching interfaces are handwritten in client.ts.",
+      "must_be_closed_by": "WP6.1",
+      "severity": "release_blocking"
+    },
+    {
+      "defect_key": "task_poll_retransfers_full_history",
+      "evidence": "The page polls each second while the only status response includes attempts, diagnostics, events and branch failures.",
+      "must_be_closed_by": "WP6.2",
+      "severity": "performance"
+    },
+    {
+      "defect_key": "catalog_flow_is_capped_and_overfetches",
+      "evidence": "Factor requests hard-code limit=200 and workspace routes eagerly fetch asset factors, context factors and research methods.",
+      "must_be_closed_by": "WP6.4",
+      "severity": "correctness_and_performance"
+    },
+    {
+      "defect_key": "result_path_can_hide_risk_extrema",
+      "evidence": "Uniform result-series sampling does not guarantee preservation of NAV peaks or drawdown troughs.",
+      "must_be_closed_by": "WP6.5",
+      "severity": "correctness"
+    },
+    {
+      "defect_key": "error_contract_is_unstable_and_uncorrelated",
+      "evidence": "Several error classes expose exception text or collapse to invalid_request and no request id is returned.",
+      "must_be_closed_by": "WP6.1",
+      "severity": "operability"
+    },
+    {
+      "defect_key": "maintenance_blocks_task_cleanup",
+      "evidence": "The same mutation gate blocks compile, submit, retry, cancel and release.",
+      "must_be_closed_by": "WP6.2",
+      "severity": "operability"
+    },
+    {
+      "defect_key": "static_favicon_route_returns_server_error",
+      "evidence": "The route is registered from dist existence, but the built dist has no favicon.",
+      "must_be_closed_by": "WP6.1",
+      "severity": "quality"
+    },
+    {
+      "defect_key": "frontend_has_no_mounted_flow_coverage",
+      "evidence": "Existing frontend tests cover pure draft and session helpers only.",
+      "must_be_closed_by": "WP6.6",
+      "severity": "quality"
+    },
+    {
+      "defect_key": "frontend_contains_retired_ui_assets_and_copy",
+      "evidence": "The stylesheet and translation catalog retain selectors and copy for removed ranking, compare and detail surfaces.",
+      "must_be_closed_by": "WP6.7",
+      "severity": "maintainability"
+    }
+  ],
+  "frontend": {
+    "debt": {
+      "hard_coded_factor_page_limit_200": true,
+      "manual_research_contract_interfaces": [
+        "ResearchModelDefinition",
+        "ResearchNamedPreset",
+        "ResearchStrategyDefinition",
+        "ResearchDefenseDefinition",
+        "ResearchMethods",
+        "CurrentResearchMethodCatalog"
+      ],
+      "one_second_full_task_poll": true,
+      "research_workspace": {
+        "byte_count": 16614,
+        "line_count": 330,
+        "path": "frontend/src/pages/ResearchWorkspacePage.tsx",
+        "sha256": "3fcc6e1c4544b9221028c99f88929fbebce5ef37c3a0318629aa30a031633ce6"
+      },
+      "single_scalar_current_task_storage": true,
+      "stale_css_markers_present": [
+        ".experiment-detail-strip",
+        ".product-ranking",
+        ".compare-selector",
+        ".decision-assets",
+        ".workspace-control-strip",
+        ".signal-card",
+        ".model-card"
+      ],
+      "styles": {
+        "byte_count": 136129,
+        "line_count": 1525,
+        "path": "frontend/src/styles.css",
+        "sha256": "bc851c4081b6a55c3e819f79c475969a10f3f0e50772ddc434f3bb1c885c422c"
+      },
+      "translations": {
+        "byte_count": 30600,
+        "line_count": 76,
+        "path": "frontend/src/i18n.ts",
+        "sha256": "26f04ba0ffcd69cf209c84098caa6898ea704a74526e8aeb8781e7dafb4780f3"
+      }
+    },
+    "production_build": {
+      "artifact_count": 3,
+      "artifacts": [
+        {
+          "byte_count": 119601,
+          "gzip_byte_count": 20149,
+          "path": "frontend/dist/assets/index-C6fBeD78.css",
+          "sha256": "7ca64a035c312165c6cf55d94b7c0e80e7b9a942d08f6526f4e0f0f7be1edaa8"
+        },
+        {
+          "byte_count": 380849,
+          "gzip_byte_count": 120043,
+          "path": "frontend/dist/assets/index-CsQ9w-Cu.js",
+          "sha256": "8b0d156b6d6113327319e3ee67f0a8f791d7d2f78159a60e41793c3b725a28a4"
+        },
+        {
+          "byte_count": 518,
+          "gzip_byte_count": 326,
+          "path": "frontend/dist/index.html",
+          "sha256": "2a6219fd15926018d5e4cf26647442cf971fc1230eee4bfeea0ec66b1b5b8894"
+        }
+      ],
+      "build_directory_exists": true,
+      "byte_count": 500968,
+      "gzip_byte_count": 140518
+    },
+    "source_tests": {
+      "file_count": 2,
+      "files": [
+        {
+          "path": "frontend/src/test/CurrentExperimentDraft.test.ts",
+          "sha256": "ba37ccea3c4ca7e6bdb24f9684ed06116e7fb8cb88c70daa72ae7d44a819df65",
+          "test_case_count": 2
+        },
+        {
+          "path": "frontend/src/test/ExperimentSession.test.ts",
+          "sha256": "c37799d59df399e40d5f4a341c0df3cd1a49d30802a84ad8d5560cec1bcec590",
+          "test_case_count": 4
+        }
+      ],
+      "mounted_component_test_file_count": 0,
+      "test_case_count": 6
+    }
+  },
+  "frozen_at": "2026-09-06T06:55:22.213939+00:00",
+  "measurement_status": "observed_not_inferred",
+  "release_key": "MigratoryBird-v0.24",
+  "schema": "migratory_bird.wp6_api_frontend_baseline.v0.24",
+  "source": {
+    "acceptance_cases_path": "tests/fixtures/v024/wp6_api_frontend_acceptance_cases.v0.24.json",
+    "acceptance_cases_sha256": "6d1e833d97ff2507ca57d2394052aed6ca1118aa428f44d94b40bdbde84fb7c6",
+    "git_head": "5e498218304580df2a5840d4cb7bd46382a302bc",
+    "source_snapshot": {
+      "aggregate_sha256": "9dc69d28ce6ca52829cc1bc71f316e5a1639c47b9abb3c532aa2e57d40e439b5",
+      "byte_count": 619722,
+      "file_count": 32,
+      "files": [
+        {
+          "byte_count": 1079,
+          "line_count": 39,
+          "path": "frontend/package.json",
+          "sha256": "c0508beeca53232128f1b8bb3bb7bbef427bb5f142091f9eebf63c52dcae6954"
+        },
+        {
+          "byte_count": 92528,
+          "line_count": 2727,
+          "path": "frontend/pnpm-lock.yaml",
+          "sha256": "9c19409b6416ba760075c237cb88dd2a4a9ff756214f8905204f84ca11405b4f"
+        },
+        {
+          "byte_count": 6247,
+          "line_count": 181,
+          "path": "frontend/src/api/client.ts",
+          "sha256": "236433687797b671d6b2bb10e2dff2541879329bd8f2883e23e8ef28114dbb62"
+        },
+        {
+          "byte_count": 143351,
+          "line_count": 5047,
+          "path": "frontend/src/api/openapi.generated.json",
+          "sha256": "0594eb762409e67cc22a00ebc14a45190e3574017af6e48b7c66aa88ef58ae62"
+        },
+        {
+          "byte_count": 89266,
+          "line_count": 2733,
+          "path": "frontend/src/api/schema.generated.ts",
+          "sha256": "0500310361a33aac4f4ee9566c9bdd5a47e35c771a43fd56077bb6a41df8c950"
+        },
+        {
+          "byte_count": 2012,
+          "line_count": 41,
+          "path": "frontend/src/App.tsx",
+          "sha256": "55d34996a934d65d5eafcd91564d714c32adb801e97904589cd0ca0c0874d90b"
+        },
+        {
+          "byte_count": 809,
+          "line_count": 10,
+          "path": "frontend/src/assets/fledgling-logo.svg",
+          "sha256": "edca1712ffe7fafc09402d2120d4d24ad15bec363da1fc45be4ffedb61c8ffe2"
+        },
+        {
+          "byte_count": 4853,
+          "line_count": 132,
+          "path": "frontend/src/components/AppShell.tsx",
+          "sha256": "398587ea19da32f7ac934e0a5160467cad91fd659520dd8410106980b3b8c07f"
+        },
+        {
+          "byte_count": 1046,
+          "line_count": 27,
+          "path": "frontend/src/components/QueryState.tsx",
+          "sha256": "9027f842a5e0aa2c267ca6cc223147fbcda0daeab0e18f4eec1ff318e92dcdc9"
+        },
+        {
+          "byte_count": 3172,
+          "line_count": 81,
+          "path": "frontend/src/experiment/draft.ts",
+          "sha256": "c85c38f77229dbb27eaeefbd88366d8aaa2602d42b923cf8a5edfe7b3b0c4ad1"
+        },
+        {
+          "byte_count": 4334,
+          "line_count": 116,
+          "path": "frontend/src/experiment/session.ts",
+          "sha256": "5974beeb155fcde77f87eb7e55ce22e9c86ebdc9e05b3e707e7e6c7fa5113d7d"
+        },
+        {
+          "byte_count": 400,
+          "line_count": 9,
+          "path": "frontend/src/factorSearchAliases.ts",
+          "sha256": "8dc9c3b855b975c8f4e0ea26417ddac38b659c6010c894fe170d769360b0912e"
+        },
+        {
+          "byte_count": 30600,
+          "line_count": 76,
+          "path": "frontend/src/i18n.ts",
+          "sha256": "26f04ba0ffcd69cf209c84098caa6898ea704a74526e8aeb8781e7dafb4780f3"
+        },
+        {
+          "byte_count": 237,
+          "line_count": 8,
+          "path": "frontend/src/main.tsx",
+          "sha256": "820ec626f67c6e4116f4a48a2ce00858010cc00eb8c3eb32702a8eeeb2459cbd"
+        },
+        {
+          "byte_count": 2339,
+          "line_count": 62,
+          "path": "frontend/src/methodInputs.ts",
+          "sha256": "3c34542d0a7876e514e36c4c2641f18099a18ec83ef75d83461a5ff355cffb96"
+        },
+        {
+          "byte_count": 1461,
+          "line_count": 16,
+          "path": "frontend/src/pages/ApiPage.tsx",
+          "sha256": "ef335877eabe90657cb42bf715358ee0f01a752502cb449f2d0b7a92ae44da74"
+        },
+        {
+          "byte_count": 17036,
+          "line_count": 281,
+          "path": "frontend/src/pages/ExperimentsPage.tsx",
+          "sha256": "56293f506da2599bb73b23db87ffd8bcd426fddd135a3098b42b9a7a7ce049d4"
+        },
+        {
+          "byte_count": 521,
+          "line_count": 14,
+          "path": "frontend/src/pages/PlannedPage.tsx",
+          "sha256": "e1e915ea74374e9cab06ec159772d160898de86873f1dcb6c7107b3d57736439"
+        },
+        {
+          "byte_count": 16614,
+          "line_count": 330,
+          "path": "frontend/src/pages/ResearchWorkspacePage.tsx",
+          "sha256": "3fcc6e1c4544b9221028c99f88929fbebce5ef37c3a0318629aa30a031633ce6"
+        },
+        {
+          "byte_count": 3168,
+          "line_count": 98,
+          "path": "frontend/src/research/ResearchWorkspaceContext.tsx",
+          "sha256": "7ce341b011b9a6dabfd64716db106d96a44ec7677d632f64f73b0e64674251e3"
+        },
+        {
+          "byte_count": 246,
+          "line_count": 7,
+          "path": "frontend/src/research/ResearchWorkspaceRoute.tsx",
+          "sha256": "614d0a6c80925120f6660bcc5ce867f4370c925213dbaecb17938befb7cf9368"
+        },
+        {
+          "byte_count": 424,
+          "line_count": 17,
+          "path": "frontend/src/runtime/useCurrentRuntimeStatus.ts",
+          "sha256": "7fff5686962c2349a20c34efd6dd3c6467f999ed7b8db925c16d2153419f147b"
+        },
+        {
+          "byte_count": 136129,
+          "line_count": 1525,
+          "path": "frontend/src/styles.css",
+          "sha256": "bc851c4081b6a55c3e819f79c475969a10f3f0e50772ddc434f3bb1c885c422c"
+        },
+        {
+          "byte_count": 2347,
+          "line_count": 65,
+          "path": "frontend/src/test/CurrentExperimentDraft.test.ts",
+          "sha256": "ba37ccea3c4ca7e6bdb24f9684ed06116e7fb8cb88c70daa72ae7d44a819df65"
+        },
+        {
+          "byte_count": 3281,
+          "line_count": 93,
+          "path": "frontend/src/test/ExperimentSession.test.ts",
+          "sha256": "c37799d59df399e40d5f4a341c0df3cd1a49d30802a84ad8d5560cec1bcec590"
+        },
+        {
+          "byte_count": 193,
+          "line_count": 8,
+          "path": "frontend/src/test/setup.ts",
+          "sha256": "83f89be74add8cdf901824b09629c8204ea87cb277e30f3dcf76d0a2d8189649"
+        },
+        {
+          "byte_count": 38,
+          "line_count": 1,
+          "path": "frontend/src/vite-env.d.ts",
+          "sha256": "65996936fbb042915f7b74a200fcdde7e410f32a669b1ab9597cfaa4b0faddb5"
+        },
+        {
+          "byte_count": 2722,
+          "line_count": 83,
+          "path": "src/style_rotation/api/actor_context.py",
+          "sha256": "c17cbd204d11e009a7500e17cada2732a2a47870472c4af6b0841e3512c6e903"
+        },
+        {
+          "byte_count": 25651,
+          "line_count": 686,
+          "path": "src/style_rotation/api/app.py",
+          "sha256": "3cc47f76da28e7d19918514f9a6c4251e893f6c80bd10223ac96f49f3c088ffb"
+        },
+        {
+          "byte_count": 8498,
+          "line_count": 220,
+          "path": "src/style_rotation/api/experiment_results.py",
+          "sha256": "5c3695af9d70aa218162caa0931bedd722c9f9f6cdd575b42ac25cb56745c903"
+        },
+        {
+          "byte_count": 6688,
+          "line_count": 196,
+          "path": "src/style_rotation/api/experiment_tasks.py",
+          "sha256": "3188f5751ae2b903385792bbe6898bd94e504cc85e2d94aa93ecbfdd3817802e"
+        },
+        {
+          "byte_count": 12432,
+          "line_count": 369,
+          "path": "src/style_rotation/api/schemas.py",
+          "sha256": "b3b08559a0b7f62fe27e99bdcd5bdbe7342a56f4000f0441acec37bfba29b94a"
+        }
+      ],
+      "line_count": 15298
+    },
+    "working_tree_note": "WP5 is intentionally present as uncommitted predecessor work; source_snapshot binds the exact API/frontend bytes audited by WP6.0."
+  },
+  "status": "frozen",
+  "work_package": "WP6.0"
+}

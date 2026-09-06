@@ -2,21 +2,24 @@
 
 from __future__ import annotations
 
-import re
 from typing import cast
 
+from style_rotation.api.errors import public_diagnostic_summary
 from style_rotation.api.schemas import (
     ApiContext,
+    CurrentExperimentBranchFailure,
     CurrentExperimentProgressEvent,
     CurrentExperimentStageDiagnostic,
     CurrentExperimentTaskAttempt,
     CurrentExperimentTaskFailure,
     CurrentExperimentTaskResponse,
+    CurrentExperimentTaskSummaryResponse,
     QualityState,
     QualitySummary,
 )
 from style_rotation.experiment.runtime import (
     EXPERIMENT_STAGE_ORDER,
+    ExperimentBranchFailure,
     ExperimentStageDiagnostic,
     ExperimentTaskAttempt,
     ExperimentTaskFailure,
@@ -24,8 +27,55 @@ from style_rotation.experiment.runtime import (
     task_stage_diagnostics,
 )
 
-_INTERNAL_ERROR_MARKERS = ("Traceback", 'File "', "/src/")
-_WINDOWS_PATH = re.compile(r"[A-Za-z]:\\")
+
+def experiment_task_summary_response(
+    snapshot: ExperimentTaskSnapshot,
+    *,
+    context: ApiContext,
+) -> CurrentExperimentTaskSummaryResponse:
+    quality_state = _quality_state(snapshot)
+    diagnostics = task_stage_diagnostics(snapshot)
+    completed_stages = {item.stage_key for item in diagnostics if item.status == "completed"}
+    current = diagnostics[-1] if diagnostics else None
+    return CurrentExperimentTaskSummaryResponse(
+        context=context,
+        quality=QualitySummary(
+            state=quality_state,
+            codes=(
+                [f"experiment.task_{snapshot.status}"]
+                if snapshot.status in {"incomplete", "failed", "cancelled"}
+                else []
+            ),
+        ),
+        task_id=snapshot.task_id,
+        plan_fingerprint=snapshot.plan_fingerprint,
+        status=snapshot.status,
+        submitted_at=snapshot.submitted_at,
+        updated_at=snapshot.updated_at,
+        revision=snapshot.revision,
+        current_stage=current.stage_key if current is not None else None,
+        current_stage_completed_units=current.completed_units if current is not None else 0,
+        current_stage_total_units=current.total_units if current is not None else 0,
+        current_stage_elapsed_seconds=current.elapsed_seconds if current is not None else None,
+        completed_stage_count=len(completed_stages),
+        total_stage_count=len(EXPERIMENT_STAGE_ORDER),
+        result_available=bool(snapshot.result is not None and snapshot.result.cells),
+        successful_branch_count=(
+            len(snapshot.result.cells) if snapshot.result is not None else 0
+        ),
+        failed_branch_count=(
+            len(snapshot.result.branch_failures) if snapshot.result is not None else 0
+        ),
+        product_promotion_allowed=snapshot.promotion_allowed,
+        attempt_count=snapshot.attempt_count,
+        maximum_attempts=snapshot.maximum_attempts,
+        cancellation_requested=snapshot.cancellation_requested,
+        retry_available=snapshot.retry_available,
+        failure=_failure_response(snapshot.failure),
+        error_summary=public_diagnostic_summary(
+            snapshot.failure.summary if snapshot.failure is not None else snapshot.error
+        ),
+    )
 
 
 def experiment_task_response(
@@ -33,19 +83,12 @@ def experiment_task_response(
     *,
     context: ApiContext,
 ) -> CurrentExperimentTaskResponse:
-    quality_state = cast(
-        QualityState,
-        {
-            "queued": "partial",
-            "running": "partial",
-            "completed": "ok",
-            "failed": "error",
-            "cancelled": "warning",
-        }[snapshot.status],
-    )
-    completed_stages = {item.stage_key for item in snapshot.events if item.status == "completed"}
-    current_stage = snapshot.events[-1].stage_key if snapshot.events else None
+    quality_state = _quality_state(snapshot)
     current_diagnostics = task_stage_diagnostics(snapshot)
+    completed_stages = {
+        item.stage_key for item in current_diagnostics if item.status == "completed"
+    }
+    current_stage = snapshot.events[-1].stage_key if snapshot.events else None
     input_load = (
         getattr(snapshot.result, "input_load_diagnostic", None)
         if snapshot.result is not None
@@ -57,7 +100,7 @@ def experiment_task_response(
             state=quality_state,
             codes=(
                 [f"experiment.task_{snapshot.status}"]
-                if snapshot.status in {"failed", "cancelled"}
+                if snapshot.status in {"incomplete", "failed", "cancelled"}
                 else []
             ),
         ),
@@ -70,7 +113,14 @@ def experiment_task_response(
         current_stage=current_stage,
         completed_stage_count=len(completed_stages),
         total_stage_count=len(EXPERIMENT_STAGE_ORDER),
-        result_available=snapshot.result is not None,
+        result_available=bool(snapshot.result is not None and snapshot.result.cells),
+        successful_branch_count=(
+            len(snapshot.result.cells) if snapshot.result is not None else 0
+        ),
+        failed_branch_count=(
+            len(snapshot.result.branch_failures) if snapshot.result is not None else 0
+        ),
+        product_promotion_allowed=snapshot.promotion_allowed,
         attempt_count=snapshot.attempt_count,
         maximum_attempts=snapshot.maximum_attempts,
         cancellation_requested=snapshot.cancellation_requested,
@@ -80,7 +130,7 @@ def experiment_task_response(
             input_load.elapsed_seconds if input_load is not None else None
         ),
         failure=_failure_response(snapshot.failure),
-        error_summary=_public_error(
+        error_summary=public_diagnostic_summary(
             snapshot.failure.summary if snapshot.failure is not None else snapshot.error
         ),
         stage_diagnostics=[_stage_response(item) for item in current_diagnostics],
@@ -106,6 +156,26 @@ def experiment_task_response(
             )
             for item in snapshot.events
         ],
+        branch_failures=[
+            _branch_failure_response(item)
+            for item in (
+                snapshot.result.branch_failures if snapshot.result is not None else ()
+            )
+        ],
+    )
+
+
+def _quality_state(snapshot: ExperimentTaskSnapshot) -> QualityState:
+    return cast(
+        QualityState,
+        {
+            "queued": "partial",
+            "running": "partial",
+            "completed": "ok",
+            "incomplete": "warning",
+            "failed": "error",
+            "cancelled": "warning",
+        }[snapshot.status],
     )
 
 
@@ -130,7 +200,22 @@ def _failure_response(item: ExperimentTaskFailure | None) -> CurrentExperimentTa
         stage_key=item.stage_key,
         last_completed_stage=item.last_completed_stage,
         error_type=item.error_type,
-        summary=_public_error(item.summary) or "The experiment runtime recorded an error.",
+        summary=public_diagnostic_summary(item.summary)
+        or "The experiment runtime recorded an error.",
+        occurred_at=item.occurred_at,
+    )
+
+
+def _branch_failure_response(
+    item: ExperimentBranchFailure,
+) -> CurrentExperimentBranchFailure:
+    return CurrentExperimentBranchFailure(
+        cell_request_id=item.cell_request_id,
+        experiment_run_id=item.experiment_run_id,
+        stage_key=item.stage_key,
+        blocked_stages=list(item.blocked_stages),
+        error_type=item.error_type,
+        summary=public_diagnostic_summary(item.summary) or "An experiment branch failed.",
         occurred_at=item.occurred_at,
     )
 
@@ -150,15 +235,7 @@ def _attempt_response(
     )
 
 
-def _public_error(error: str | None) -> str | None:
-    if not error:
-        return None
-    first_line = error.splitlines()[0].strip()
-    if any(marker in first_line for marker in _INTERNAL_ERROR_MARKERS) or _WINDOWS_PATH.search(
-        first_line
-    ):
-        return "The experiment runtime recorded an internal error."
-    return first_line[:500]
-
-
-__all__ = ["experiment_task_response"]
+__all__ = [
+    "experiment_task_response",
+    "experiment_task_summary_response",
+]

@@ -54,11 +54,15 @@ def parse_yahoo_reference_payload(
         assert numeric["high"] is not None
         assert numeric["low"] is not None
         assert numeric["close"] is not None
-        if min(numeric[name] for name in ("open", "high", "low", "close")) <= 0:
+        open_value = numeric["open"]
+        high_value = numeric["high"]
+        low_value = numeric["low"]
+        close_value = numeric["close"]
+        if min(open_value, high_value, low_value, close_value) <= 0:
             raise ValueError("Yahoo reference OHLC must be positive")
-        if numeric["high"] < max(numeric["open"], numeric["low"], numeric["close"]):
+        if high_value < max(open_value, low_value, close_value):
             raise ValueError("Yahoo reference high is invalid")
-        if numeric["low"] > min(numeric["open"], numeric["high"], numeric["close"]):
+        if low_value > min(open_value, high_value, close_value):
             raise ValueError("Yahoo reference low is invalid")
         if numeric["volume"] is not None and numeric["volume"] < 0:
             raise ValueError("Yahoo reference volume must be nonnegative")

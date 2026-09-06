@@ -41,5 +41,5 @@ style-rotation db reset --confirm-database style_rotation_v024_test
 ```
 
 Reset remains restricted to a local/test environment, a project-scoped database
-name, and an exact confirmation.  Never point it at the retained v0.23 source
-database while its reviewed history is still being exported.
+name, and an exact confirmation. The migration source database has been retired;
+never point this command at a non-v0.24 database.

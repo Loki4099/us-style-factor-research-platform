@@ -19,7 +19,7 @@ function workspaceNavigation() {
       items: researchItems,
     },
     {
-      label: "nav.products",
+      label: "nav.execution",
       items: [
         ["nav.strategies", "/strategy-configuration"],
         ["nav.experiments", "/experiments"],
@@ -34,6 +34,10 @@ function workspaceNavigation() {
 }
 
 const neutralNavigation = [
+  {
+    label: "nav.execution",
+    items: [["nav.experiments", "/experiments"]],
+  },
   {
     label: "nav.system",
     items: [["nav.api", "/api"]],
@@ -78,7 +82,7 @@ export function AppShell() {
       <aside className={`sidebar${navigationOpen ? " nav-open" : ""}`}>
         <div className="brand-lockup">
           <img className="brand-mark" src={fledglingLogo} alt="" aria-hidden="true" />
-          <div><strong>{t("brand.name")}</strong><small>{language === "zh-CN" ? "研究与产品工作台 · v0.24" : "Research and product workspace · v0.24"}</small></div>
+          <div><strong>{t("brand.name")}</strong><small>{language === "zh-CN" ? "研究工作台 · v0.24" : "Research workspace · v0.24"}</small></div>
         </div>
         <button
           className="mobile-nav-toggle"

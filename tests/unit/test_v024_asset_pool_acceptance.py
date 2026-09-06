@@ -1,13 +1,18 @@
 from __future__ import annotations
 
 import uuid
+from dataclasses import replace
 from datetime import UTC, date, datetime
 
 import pandas as pd
 import pytest
 
 from style_rotation.data.acceptance import validate_eligible_market_frame
-from style_rotation.data.asset_pool import AssetPoolEligibility, ResolvedAssetPool
+from style_rotation.data.asset_pool import (
+    AssetPoolEligibility,
+    ResolvedAssetPool,
+    _apply_eligibility,
+)
 
 
 def test_eligible_market_acceptance_uses_quality_not_a_fixed_inventory_count() -> None:
@@ -55,6 +60,69 @@ def test_eligible_market_acceptance_allows_only_machine_precision_geometry_drift
     frame.loc[0, "high_adj"] = frame.loc[0, "close_adj"] - 1e-6
     with pytest.raises(ValueError, match="adjusted high"):
         validate_eligible_market_frame(pool, frame)
+
+
+@pytest.mark.parametrize("session_axis", ["column", "index"])
+def test_research_eligibility_applies_half_open_pit_intervals_per_security(
+    session_axis: str,
+) -> None:
+    security_a = uuid.uuid4()
+    security_b = uuid.uuid4()
+    listing_a = uuid.uuid4()
+    listing_b = uuid.uuid4()
+    base = _pool(security_sid=security_a, listing_sid=listing_a)
+    interval = base.eligibility[0]
+    pool = replace(
+        base,
+        profile="research_backtest",
+        membership_mode="point_in_time_interval",
+        eligibility=(
+            replace(
+                interval,
+                effective_from=date(2026, 1, 3),
+                effective_to=date(2026, 1, 5),
+                observed_at=None,
+            ),
+            replace(
+                interval,
+                effective_from=date(2026, 1, 6),
+                effective_to=None,
+                observed_at=None,
+            ),
+            replace(
+                interval,
+                security_sid=security_b,
+                listing_sid=listing_b,
+                security_key="fixture-b",
+                effective_from=date(2026, 1, 1),
+                effective_to=None,
+                observed_at=None,
+                eligible=False,
+            ),
+        ),
+    )
+    frame = pd.DataFrame(
+        {
+            "security_sid": [
+                str(security_a),
+                str(security_b),
+                str(security_a),
+                str(security_a),
+                str(security_a),
+            ],
+            "session_date": pd.to_datetime(
+                ["2026-01-06", "2026-01-04", "2026-01-05", "2026-01-03", "2026-01-02"]
+            ),
+            "value": [6, 104, 5, 3, 2],
+        },
+        index=[40, 10, 30, 20, 50],
+    )
+    if session_axis == "index":
+        frame = frame.set_index("session_date", append=True)
+
+    selected = _apply_eligibility(pool, frame)
+
+    assert selected["value"].tolist() == [3, 6]
 
 
 def _pool(*, security_sid: uuid.UUID, listing_sid: uuid.UUID) -> ResolvedAssetPool:

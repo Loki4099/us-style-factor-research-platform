@@ -272,6 +272,38 @@ def load_signal_rows(
     manifest = _verified_manifest(result.cache_directory, expected_id=result.materialization_id)
     if manifest is None or str(manifest.get("dataset_id")) != str(result.dataset_id):
         raise SignalMaterializationError("signal_result_cache_failed_verification")
+    return _load_signal_axis(result, manifest=manifest, axis=axis)
+
+
+def load_signal_axes(
+    result: SignalMaterializationResult,
+) -> dict[SignalAxis, pd.DataFrame]:
+    """Load both Signal axes after one fail-closed cache verification.
+
+    Model assembly always needs to resolve both possible feature axes.  Verifying
+    the complete immutable cache once here avoids hashing every Parquet payload
+    twice without weakening the byte-integrity gate.
+    """
+
+    manifest = _verified_manifest(result.cache_directory, expected_id=result.materialization_id)
+    if manifest is None or str(manifest.get("dataset_id")) != str(result.dataset_id):
+        raise SignalMaterializationError("signal_result_cache_failed_verification")
+    return {
+        "security_panel": _load_signal_axis(
+            result, manifest=manifest, axis="security_panel"
+        ),
+        "global_context": _load_signal_axis(
+            result, manifest=manifest, axis="global_context"
+        ),
+    }
+
+
+def _load_signal_axis(
+    result: SignalMaterializationResult,
+    *,
+    manifest: dict[str, object],
+    axis: SignalAxis,
+) -> pd.DataFrame:
     payloads = cast(list[dict[str, object]], manifest["payloads"])
     matches = [item for item in payloads if item["axis"] == axis]
     columns = _ROW_COLUMNS if axis == "security_panel" else _CONTEXT_COLUMNS

@@ -17,12 +17,22 @@ from style_rotation.experiment.backtest_runtime import (
     _require_frozen_evidence,
     _strategy_execution_target,
 )
+from style_rotation.experiment.execution_constraints import (
+    build_execution_constraint_index,
+)
 from style_rotation.experiment.run_context import RunLifecycleEvent, RunSecurityEligibility
 from style_rotation.strategy.defense import (
     RelativeStrengthWeeklyScore,
     evaluate_relative_strength_path,
 )
-from style_rotation.strategy.runtime import StrategyRankedCandidate, StrategyTargetDecision
+from style_rotation.strategy.runtime import (
+    StrategyRankedCandidate,
+    StrategyTargetDecision,
+    StrategyTargetPosition,
+    _apply_holding_identity_settlements,
+    _build_decision,
+    _project_executed_holding_identities,
+)
 
 
 def test_relative_strength_defense_uses_pre_year_history_and_half_risk_budget() -> None:
@@ -119,6 +129,133 @@ def test_execution_keeps_frozen_slot_and_walks_frozen_candidate_order() -> None:
     }
 
 
+def test_execution_preserves_declared_fractional_boundary_tie_slots() -> None:
+    first, tied_a, tied_b, fallback = (uuid.uuid4() for _ in range(4))
+    session = date(2024, 2, 1)
+    context = SimpleNamespace(
+        security_eligibility=tuple(
+            _eligibility(security_sid)
+            for security_sid in (first, tied_a, tied_b, fallback)
+        ),
+        lifecycle_events=(),
+    )
+    candidates = (
+        StrategyRankedCandidate(first, 3.0, 1, 1, False),
+        StrategyRankedCandidate(tied_a, 2.0, 2, 2, False),
+        StrategyRankedCandidate(tied_b, 2.0, 2, 3, False),
+        StrategyRankedCandidate(fallback, 1.0, 4, 4, False),
+    )
+    positions = (
+        StrategyTargetPosition(first, 3.0, 1, 1.0, 0.5, False),
+        StrategyTargetPosition(tied_a, 2.0, 2, 0.5, 0.25, False),
+        StrategyTargetPosition(tied_b, 2.0, 2, 0.5, 0.25, False),
+    )
+    decision = StrategyTargetDecision(
+        decision_session=date(2024, 1, 31),
+        execution_session=session,
+        eligible_count=4,
+        rankable_count=4,
+        coverage_ratio=1.0,
+        target_k=2,
+        candidates=candidates,
+        positions=positions,
+        reserve_target_weight=0.0,
+    )
+    market = _market_panel(
+        pd.DataFrame(
+            {
+                "security_sid": [str(item) for item in (first, tied_a, tied_b, fallback)],
+                "session_date": [session] * 4,
+                "open_adj": [1.0] * 4,
+                "close_adj": [1.0] * 4,
+            }
+        )
+    )
+
+    target, shortfall, reasons = _strategy_execution_target(
+        context=cast(object, context),  # type: ignore[arg-type]
+        market=market,
+        session=session,
+        decision=decision,
+        pretrade_weights={},
+        target_risk_weight=1.0,
+    )
+
+    assert target == {
+        str(first): 0.5,
+        str(tied_a): 0.25,
+        str(tied_b): 0.25,
+    }
+    assert shortfall == 0
+    assert reasons == ()
+
+
+def test_half_k_buffer_uses_executed_holdings_not_an_unfilled_prior_target() -> None:
+    unavailable, leader, challenger, fallback = (uuid.uuid4() for _ in range(4))
+    execution_session = date(2024, 2, 1)
+    context = SimpleNamespace(
+        security_eligibility=(
+            _eligibility(
+                unavailable,
+                is_tradable=False,
+                reason_codes=("temporary_halt",),
+                valuation_state="frozen_last_legal_close",
+            ),
+            _eligibility(leader),
+            _eligibility(challenger),
+            _eligibility(fallback),
+        ),
+        lifecycle_events=(),
+    )
+    index = build_execution_constraint_index(cast(object, context))  # type: ignore[arg-type]
+    desired_but_unfilled = StrategyTargetDecision(
+        decision_session=date(2024, 1, 31),
+        execution_session=execution_session,
+        eligible_count=4,
+        rankable_count=4,
+        coverage_ratio=1.0,
+        target_k=1,
+        candidates=(StrategyRankedCandidate(unavailable, 1.0, 1, 1, False),),
+        positions=(StrategyTargetPosition(unavailable, 1.0, 1, 1.0, 1.0, False),),
+        reserve_target_weight=0.0,
+    )
+
+    actual = _project_executed_holding_identities(
+        desired_but_unfilled,
+        current=set(),
+        execution_session=execution_session,
+        index=index,
+    )
+    assert actual == set()
+
+    securities = (leader, challenger, unavailable, fallback)
+    decision = _build_decision(
+        pd.DataFrame(
+            {
+                "security_sid": [str(item) for item in securities],
+                "score": [4.0, 3.0, 2.0, 1.0],
+                "missing_reason": [None] * 4,
+            }
+        ),
+        eligible=frozenset(securities),
+        previous=frozenset(uuid.UUID(value) for value in actual),
+        variant_key="cross_section_rank_top_k_etf",
+        target_k=2,
+        research_mode="formal",
+        selection_buffer="half_k",
+        decision_session=execution_session,
+        execution_session=date(2024, 2, 2),
+        security_by_text={str(item): item for item in securities},
+    )
+
+    assert {item.security_sid for item in decision.positions} == {leader, challenger}
+    unavailable_candidate = next(
+        item for item in decision.candidates if item.security_sid == unavailable
+    )
+    assert unavailable_candidate.rank == 3
+    assert unavailable_candidate.retained_by_buffer is False
+
+
 def test_lifecycle_terms_replace_source_on_actual_settlement_session() -> None:
     source_sid = uuid.uuid4()
     successor_sid = uuid.uuid4()
@@ -157,6 +294,13 @@ def test_lifecycle_terms_replace_source_on_actual_settlement_session() -> None:
         evidence_fingerprint="a" * 64,
     )
     context = SimpleNamespace(security_eligibility=(), lifecycle_events=(event,))
+    projected_holdings = _apply_holding_identity_settlements(
+        {str(source_sid)},
+        index=build_execution_constraint_index(cast(object, context)),  # type: ignore[arg-type]
+        after=last_trading,
+        through=settlement,
+    )
+    assert projected_holdings == {str(successor_sid)}
     market = _market_panel(
         pd.DataFrame(
             {

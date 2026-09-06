@@ -1,0 +1,177 @@
+{
+  "acceptance_gates": {
+    "exact_repeat_below_five_seconds": true,
+    "material_performance_improvement": true,
+    "no_stage_regression_above_ten_percent": true,
+    "only_one_active_research_runtime_closure": true,
+    "registry_dynamic_adapters_are_not_misclassified": true,
+    "seven_correctness_cases_pass": true,
+    "superseded_orphan_paths_are_absent": true,
+    "three_fresh_workers_are_deterministic": true,
+    "wp5_1_through_wp5_6_pass": true
+  },
+  "accepted_at": "2026-09-06T06:16:22.331591+00:00",
+  "correctness": {
+    "all_frozen_cases_bound_and_passed": true,
+    "case_tests": {
+      "boundary_tie_positions_are_consumed": "tests/unit/test_v024_defense_and_execution_constraints.py::test_execution_preserves_declared_fractional_boundary_tie_slots",
+      "failed_branch_preserves_independent_siblings": "tests/unit/test_v024_strategy_experiment_runtime.py::test_failed_branch_preserves_independent_siblings_and_forbids_promotion",
+      "final_run_identity_is_late_bound": "tests/unit/test_v024_strategy_experiment_runtime.py::test_final_run_identity_is_late_bound_and_not_a_compile_time_cell_id",
+      "half_k_buffer_uses_actual_holdings": "tests/unit/test_v024_defense_and_execution_constraints.py::test_half_k_buffer_uses_executed_holdings_not_an_unfilled_prior_target",
+      "label_crosses_membership_exit": "tests/unit/test_v024_signal_model_runtime.py::test_target_cohort_is_frozen_but_outcome_can_cross_membership_exit",
+      "result_path_starts_at_one": "tests/unit/test_v024_strategy_experiment_runtime.py::test_cost_sensitivity_reuses_gross_path_semantics",
+      "sharpe_uses_reserve_intervals": "tests/unit/test_v024_strategy_experiment_runtime.py::test_sharpe_rate_axis_uses_interval_start_and_act_365_simple_accrual"
+    },
+    "fixture": "tests/fixtures/v024/wp5_correctness_cases.v0.24.json",
+    "fixture_sha256": "b1f02a62b1294e7d7e8d7b6b18bd73c90691da9f276e579ab9a175c537a55cd4",
+    "pytest": ".......                                                                  [100%]\n7 passed in 2.16s"
+  },
+  "performance": {
+    "all_stage_regressions_not_above_ten_percent": true,
+    "baseline_strategy_backtest_evaluation_seconds": 80.171363,
+    "baseline_total_seconds": 201.885,
+    "exact_repeat_seconds": 0.622,
+    "fresh_worker_count": 3,
+    "material_tail_gate": true,
+    "material_total_gate": true,
+    "median_strategy_backtest_evaluation_seconds": 6.509164,
+    "median_total_seconds": 38.489,
+    "plan_fingerprint": "191b5bbc701c89776c214630cfa934a2adddda1f9b405b2065e57502b0e4e1b1",
+    "result_fingerprint": "0ada739d380b3900ccc9105eee4dde7f7578015cba6a90a55ba38b16a1d54d9c",
+    "stage_regression_fraction": {
+      "assemble_training_context": -0.5135548481412922,
+      "build_strategy_targets": -0.8427446965444396,
+      "evaluate_results": -0.9953879064442931,
+      "materialize_signals": -0.09664158845885373,
+      "resolve_inputs": -0.8062952335655796,
+      "resolve_or_materialize_factors": -0.094714785397078,
+      "resolve_window": 0.0,
+      "sample_decision_schedule": -0.5075448909036975,
+      "simulate_backtest": -0.9449668313639072,
+      "train_and_score_daily_model": -0.31246768188149976
+    },
+    "tail_improvement_percent": 91.88093633882713,
+    "total_improvement_percent": 80.9351858731456
+  },
+  "release_key": "MigratoryBird-v0.24",
+  "runtime_closure": {
+    "active_research_modules": [
+      "style_rotation.experiment.backtest_runtime",
+      "style_rotation.experiment.compilation",
+      "style_rotation.experiment.evaluation_runtime",
+      "style_rotation.experiment.execution_constraints",
+      "style_rotation.experiment.run_context",
+      "style_rotation.experiment.runtime",
+      "style_rotation.experiment.schedule",
+      "style_rotation.experiment.session",
+      "style_rotation.model.runtime",
+      "style_rotation.runtime.current_state",
+      "style_rotation.runtime.lightgbm_trainable_aggregation",
+      "style_rotation.runtime.linear_trainable_aggregation",
+      "style_rotation.runtime.trainable_aggregation",
+      "style_rotation.runtime.tree_trainable_aggregation",
+      "style_rotation.runtime.xgboost_trainable_aggregation",
+      "style_rotation.strategy.defense",
+      "style_rotation.strategy.runtime"
+    ],
+    "deferred_product_boundary": "unreachable from current API and retained for the dedicated Product rebuild; not an alternative WP5 research runtime",
+    "deferred_product_modules": [
+      "style_rotation.ops.backup",
+      "style_rotation.ops.environment",
+      "style_rotation.ops.execution_runtime",
+      "style_rotation.ops.idempotency",
+      "style_rotation.ops.maintenance",
+      "style_rotation.ops.models",
+      "style_rotation.ops.work_queue",
+      "style_rotation.ops.worker",
+      "style_rotation.product.alert_service",
+      "style_rotation.product.current_recommendation",
+      "style_rotation.product.evidence",
+      "style_rotation.product.lifecycle_service",
+      "style_rotation.product.monitoring",
+      "style_rotation.product.monitoring_runtime",
+      "style_rotation.product.monitoring_service",
+      "style_rotation.product.promotion",
+      "style_rotation.product.qualification",
+      "style_rotation.product.recommendation",
+      "style_rotation.product.review_service",
+      "style_rotation.runtime.product_candidate",
+      "style_rotation.runtime.product_data_disclosure",
+      "style_rotation.runtime.product_decision_worker",
+      "style_rotation.runtime.product_deletion",
+      "style_rotation.runtime.product_enrollment_command",
+      "style_rotation.runtime.product_ensemble_state",
+      "style_rotation.runtime.product_identity",
+      "style_rotation.runtime.product_input_refresh",
+      "style_rotation.runtime.product_input_snapshot",
+      "style_rotation.runtime.product_monitoring",
+      "style_rotation.runtime.product_promotion",
+      "style_rotation.runtime.product_recommendation_worker",
+      "style_rotation.runtime.product_runtime",
+      "style_rotation.runtime.product_runtime_execution",
+      "style_rotation.runtime.product_runtime_pipeline",
+      "style_rotation.runtime.product_runtime_worker"
+    ],
+    "inventory": "reports/v0.24/wp5-7-runtime-inventory-after.v0.24.json",
+    "inventory_sha256": "5f2c071cf5ec158c47a81ac55111682bbefe1848c8b23a7581988c3cf45f78b7",
+    "registry_dynamic_model_modules": [
+      "style_rotation.runtime.lightgbm_trainable_aggregation",
+      "style_rotation.runtime.linear_trainable_aggregation",
+      "style_rotation.runtime.tree_trainable_aggregation",
+      "style_rotation.runtime.xgboost_trainable_aggregation"
+    ],
+    "retired_paths": [
+      "reports/v0.24/wp5-7-runtime-inventory-before.v0.24.json",
+      "src/style_rotation/experiment/benchmark.py",
+      "src/style_rotation/experiment/compare.py",
+      "src/style_rotation/experiment/comparison.py",
+      "src/style_rotation/experiment/diagnostics/__init__.py",
+      "src/style_rotation/experiment/diagnostics/settings.py",
+      "src/style_rotation/experiment/ranking.py",
+      "src/style_rotation/strategy/calculator.py",
+      "src/style_rotation/strategy/product_service.py",
+      "tests/unit/test_experiment_benchmark.py",
+      "tests/unit/test_experiment_compare.py",
+      "tests/unit/test_experiment_ranking.py",
+      "tests/unit/test_processing_diagnostic_settings.py",
+      "tests/unit/test_strategy_calculator.py"
+    ],
+    "retired_paths_absent": true
+  },
+  "schema": "migratory_bird.wp5_7_final_acceptance.v0.24",
+  "scope": "WP5.0 correctness gates, WP5.1-WP5.6 acceptance closure, frozen performance comparison, active runtime reachability, and superseded orphan cleanup",
+  "status": "passed",
+  "work_package": "WP5.7",
+  "work_package_evidence": {
+    "WP5.1": {
+      "accepted_at": "2026-09-06T02:15:50Z",
+      "path": "reports/v0.24/wp5-1-experiment-flow.v0.24.json",
+      "sha256": "42086d28896ca37572550eab4b8d327132b7a6643e7043781af7435745dd1df4"
+    },
+    "WP5.2": {
+      "accepted_at": "2026-09-06T02:42:14.048040+00:00",
+      "path": "reports/v0.24/wp5-2-run-data-plane.v0.24.json",
+      "sha256": "658d8207b3e7452ba0ba42925e1708987d11bd55225043a20136a670ea009892"
+    },
+    "WP5.3": {
+      "accepted_at": "2026-09-06T03:45:40.402214+00:00",
+      "path": "reports/v0.24/wp5-3-model-engine.v0.24.json",
+      "sha256": "db5025a410f29cab6f3dad396321059a7295b2882d38f2d194fbd15a619b8541"
+    },
+    "WP5.4": {
+      "accepted_at": "2026-09-06T04:28:03.986983+00:00",
+      "path": "reports/v0.24/wp5-4-strategy-engine.v0.24.json",
+      "sha256": "cedbda93d47b9afc4fb64560805fb40d213d12797eb2380dbbd6b5a6d74d3a2f"
+    },
+    "WP5.5": {
+      "accepted_at": "2026-09-06T04:54:49.822258+00:00",
+      "path": "reports/v0.24/wp5-5-backtest-evaluation.v0.24.json",
+      "sha256": "a57788630042ff322ed03bd94ea324ebe2a5a738cac7ebb30cd0efd255129169"
+    },
+    "WP5.6": {
+      "accepted_at": "2026-09-06T05:43:08.135446+00:00",
+      "path": "reports/v0.24/wp5-6-task-session-progress.v0.24.json",
+      "sha256": "fe9b384e568cada0d361d96faaf5f1384f87bbaf677c1a0a8b282b70ce4f9fa3"
+    }
+  }
+}

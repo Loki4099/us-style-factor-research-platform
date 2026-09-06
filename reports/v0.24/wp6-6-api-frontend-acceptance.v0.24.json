@@ -1,0 +1,491 @@
+{
+  "acceptance_gates": {
+    "all_16_frozen_cases_are_bound_once_and_pass": true,
+    "catalog_pagination_and_lazy_loading_pass": true,
+    "compact_polling_and_result_risk_projection_pass": true,
+    "explicit_window_confirmation_and_state_reconciliation_pass": true,
+    "frontend_bundle_is_within_frozen_limit": true,
+    "maintenance_and_product_boundaries_remain_fail_closed": true,
+    "mounted_full_research_to_run_journey_passes": true,
+    "route_round_trip_and_refresh_recovery_pass": true,
+    "runtime_openapi_matches_generated_contract": true,
+    "wp6_7_cleanup_is_not_claimed_complete": true
+  },
+  "accepted_at": "2026-09-06T11:19:52.164019+00:00",
+  "api": {
+    "openapi": "frontend/src/api/openapi.generated.json",
+    "openapi_sha256": "d70ae33fac980c6e0ae472bedcb5ce9bfd40375188f8ddfc966daf191d5e98d0",
+    "operation_count": 26,
+    "operations": [
+      "DELETE /api/v2/current/experiment-tasks/{task_id}",
+      "GET /api/v2/capabilities",
+      "GET /api/v2/current/asset-pools",
+      "GET /api/v2/current/experiment-tasks/{task_id}",
+      "GET /api/v2/current/experiment-tasks/{task_id}/detail",
+      "GET /api/v2/current/experiment-tasks/{task_id}/result",
+      "GET /api/v2/current/factor-library",
+      "GET /api/v2/current/factor-library/facets",
+      "GET /api/v2/current/factor-library/{definition_id}",
+      "GET /api/v2/current/factor-library/{definition_id}/construction",
+      "GET /api/v2/current/feature-packs",
+      "GET /api/v2/current/operators",
+      "GET /api/v2/current/operators/{operator_key}",
+      "GET /api/v2/current/research-methods",
+      "GET /api/v2/health",
+      "GET /api/v2/runtime-status",
+      "GET /api/v2/session",
+      "POST /api/v2/current/experiment-compilations",
+      "POST /api/v2/current/experiment-tasks",
+      "POST /api/v2/current/experiment-tasks/{task_id}/cancel",
+      "POST /api/v2/current/experiment-tasks/{task_id}/retry",
+      "POST /api/v2/current/experiment-window-choices",
+      "POST /api/v2/current/factor-selections/closure-preview",
+      "POST /api/v2/current/factor-selections/resolve",
+      "POST /api/v2/current/feature-packs/compile-preview",
+      "POST /api/v2/current/signal-views/compile-preview"
+    ],
+    "path_count": 25,
+    "product_boundary": {
+      "availability": "planned",
+      "delivery_milestone": "not_scheduled",
+      "operations_allowed": false
+    },
+    "runtime_matches_generated_openapi": true,
+    "schema_count": 78,
+    "smoke_responses": [
+      {
+        "byte_count": 166,
+        "endpoint": "/api/v2/health",
+        "status_code": 200
+      },
+      {
+        "byte_count": 372,
+        "endpoint": "/api/v2/runtime-status",
+        "status_code": 200
+      },
+      {
+        "byte_count": 2255,
+        "endpoint": "/api/v2/capabilities",
+        "status_code": 200
+      },
+      {
+        "byte_count": 4068,
+        "endpoint": "/api/v2/current/research-methods",
+        "status_code": 200
+      },
+      {
+        "byte_count": 155,
+        "endpoint": "/favicon.ico",
+        "status_code": 404
+      },
+      {
+        "byte_count": 518,
+        "endpoint": "/",
+        "status_code": 200
+      }
+    ]
+  },
+  "baseline_defect_closure": {
+    "closed_before_or_in_wp6_6": [
+      "experiment_progress_loses_canonical_owner",
+      "experiment_launch_skips_window_confirmation",
+      "frontend_and_openapi_contracts_drift",
+      "task_poll_retransfers_full_history",
+      "catalog_flow_is_capped_and_overfetches",
+      "result_path_can_hide_risk_extrema",
+      "error_contract_is_unstable_and_uncorrelated",
+      "maintenance_blocks_task_cleanup",
+      "static_favicon_route_returns_server_error",
+      "frontend_has_no_mounted_flow_coverage"
+    ],
+    "closed_count": 10,
+    "deferred_to_wp6_7": [
+      "frontend_contains_retired_ui_assets_and_copy"
+    ],
+    "wp6_6_owned_defect": "frontend_has_no_mounted_flow_coverage",
+    "wp6_6_owned_defect_closed": true
+  },
+  "frontend_bundle": {
+    "accepted_gzip_byte_count": 150000,
+    "baseline_gzip_byte_count": 140518,
+    "change_percent": 6.748,
+    "regression_limit_percent": 10.0,
+    "snapshot": {
+      "artifact_count": 3,
+      "artifacts": [
+        {
+          "byte_count": 413364,
+          "gzip_byte_count": 128592,
+          "path": "frontend/dist/assets/index-0SFtYBpA.js",
+          "sha256": "ea374b369639e2d8a7ac958dc5b704ca971457fcca2340736ee15c6d4ac768b5"
+        },
+        {
+          "byte_count": 126351,
+          "gzip_byte_count": 21081,
+          "path": "frontend/dist/assets/index-CpfLqxKx.css",
+          "sha256": "6170ef0cbee734d8ceec70311ed427babc860bbb217100a941051e49ee4ce5de"
+        },
+        {
+          "byte_count": 518,
+          "gzip_byte_count": 327,
+          "path": "frontend/dist/index.html",
+          "sha256": "f78053351f5dfe95e343132d4476e93c5e8708e39506add2b5ea5e1b999c6430"
+        }
+      ],
+      "byte_count": 540233,
+      "gzip_byte_count": 150000
+    },
+    "within_frozen_regression_limit": true
+  },
+  "frozen_cases": {
+    "all_cases_have_exactly_one_owner_and_executable_evidence": true,
+    "case_count": 16,
+    "combined_case_evidence": {
+      "browser_refresh_restores_same_running_task": "frontend/src/test/ExperimentTaskRecovery.test.tsx::browser remount restores the session task without submitting another run",
+      "factor_catalog_pagination_reaches_every_definition": "tests/unit/test_v024_wp6_factor_catalog.py::test_factor_catalog_pagination_reaches_every_definition; frontend/src/test/FactorCatalogFlow.test.tsx::mounted Factor catalog reaches every unique definition across pages",
+      "incomplete_task_keeps_successful_results_and_failures": "tests/unit/test_v024_experiment_task_api.py::test_incomplete_result_keeps_successful_branch_and_sanitized_failure; frontend/src/test/ExperimentResults.test.tsx::incomplete task renders successful result, sanitized failure, and Product prohibition together",
+      "legal_window_is_explicitly_selected_before_submit": "frontend/src/test/ResearchLaunchFlow.test.tsx::a legal window is rendered but compilation waits for explicit confirmation",
+      "maintenance_mode_allows_cancel_and_release_only": "tests/unit/test_v024_experiment_task_api.py::test_maintenance_mode_allows_task_observation_cancel_and_release_only",
+      "new_submission_never_silently_orphans_prior_task": "frontend/src/test/ExperimentSession.test.ts::a new submission preserves prior tasks and removing one preserves the rest",
+      "openapi_is_only_frontend_contract_source": "tests/unit/test_v024_wp6_api_contract.py::test_openapi_is_current_and_is_the_only_frontend_server_type_source",
+      "product_runtime_remains_explicitly_fail_closed": "tests/unit/test_v024_wp6_api_contract.py::test_product_boundary_is_explicitly_unavailable_without_stale_milestones",
+      "public_api_errors_are_stable_sanitized_and_correlated": "tests/unit/test_v024_wp6_api_contract.py::test_public_errors_are_stable_sanitized_and_correlated",
+      "result_decimation_preserves_endpoints_and_risk_extrema": "tests/unit/test_v024_experiment_task_api.py::test_result_decimation_preserves_endpoints_nav_peak_and_drawdown_trough",
+      "route_round_trip_restores_same_running_task": "frontend/src/test/ExperimentTaskRecovery.test.tsx::mounted navigation round trip restores the same advancing task",
+      "stale_task_removal_preserves_other_session_tasks": "frontend/src/test/ExperimentSession.test.ts::a new submission preserves prior tasks and removing one preserves the rest",
+      "static_shell_and_favicon_never_return_server_error": "tests/unit/test_v024_wp6_api_contract.py::test_static_shell_and_missing_resources_have_explicit_boundaries",
+      "unchanged_task_poll_avoids_full_history_transfer": "tests/unit/test_v024_experiment_task_api.py::test_current_experiment_task_api_exposes_ephemeral_task_lifecycle",
+      "upstream_change_reconciles_downstream_selection": "frontend/src/test/ResearchWorkspaceState.test.ts::an Asset Pool change preserves shared factors and clears incompatible downstream state; frontend/src/test/ResearchLaunchFlow.test.tsx::an incompatible Asset Pool change is reconciled across routes and blocks launch",
+      "workspace_epoch_invalidates_incompatible_client_state": "frontend/src/test/ExperimentSession.test.ts::workspace epoch invalidates an incompatible browser session"
+    },
+    "fixture": "tests/fixtures/v024/wp6_api_frontend_acceptance_cases.v0.24.json",
+    "fixture_sha256": "6d1e833d97ff2507ca57d2394052aed6ca1118aa428f44d94b40bdbde84fb7c6"
+  },
+  "mounted_integration": {
+    "covered_route_sequence": [
+      "/research-context",
+      "/factor-selection",
+      "/model-setup",
+      "/strategy-setup",
+      "/experiment-launch",
+      "/experiments"
+    ],
+    "frontend_tests": {
+      "file_count": 7,
+      "files": [
+        {
+          "path": "frontend/src/test/CurrentExperimentDraft.test.ts",
+          "sha256": "3d20b428cf14594f1d5950ab603f9102c3b832e363e65265f515b1eedf90249d"
+        },
+        {
+          "path": "frontend/src/test/ExperimentSession.test.ts",
+          "sha256": "ec92101be225e1e20e71aca5f736fd3379673856cd22f673006e9bd6eb82039f"
+        },
+        {
+          "path": "frontend/src/test/ResearchWorkspaceState.test.ts",
+          "sha256": "99067c3b5ea6f899a3040b204c02088b253d17466e2d0499328d4db3099883c4"
+        },
+        {
+          "path": "frontend/src/test/ExperimentResults.test.tsx",
+          "sha256": "c3d91f1f460dfb00833e009483993390e1c37caa99511b17c75bbfa8ee4d0302"
+        },
+        {
+          "path": "frontend/src/test/ExperimentTaskRecovery.test.tsx",
+          "sha256": "86e7df78c03180ec83bde2c3bfa33a85430fe12c9bb9f609f3851564b2fd57dc"
+        },
+        {
+          "path": "frontend/src/test/FactorCatalogFlow.test.tsx",
+          "sha256": "5c239b4a66e737f75885cf1c19a5a1f0755325041823426e968160a02ae2be8c"
+        },
+        {
+          "path": "frontend/src/test/ResearchLaunchFlow.test.tsx",
+          "sha256": "5c2ddb180b433393b8864eba67f6ca1ee6293f994d0ca58c8dd35bac990c4409"
+        }
+      ],
+      "mounted_component_test_file_count": 4,
+      "mounted_component_test_files": [
+        "frontend/src/test/ExperimentResults.test.tsx",
+        "frontend/src/test/ExperimentTaskRecovery.test.tsx",
+        "frontend/src/test/FactorCatalogFlow.test.tsx",
+        "frontend/src/test/ResearchLaunchFlow.test.tsx"
+      ],
+      "source_case_count": 21
+    },
+    "main_journey": "frontend/src/test/ResearchLaunchFlow.test.tsx::mounted main journey crosses every research step and hands one task to the run page",
+    "single_compile_and_submit_handoff_proven": true
+  },
+  "release_key": "MigratoryBird-v0.24",
+  "schema": "migratory_bird.wp6_6_api_frontend_acceptance.v0.24",
+  "scope": "Integrated API/frontend acceptance through research configuration, explicit launch, task recovery, progress, results, maintenance, and Product boundaries",
+  "source": {
+    "aggregate_sha256": "b78fef183a5c7e0b193f8ea70dfe44bb0ef6f7ec3e9ce24b3d64c5ed8eea3953",
+    "byte_count": 804214,
+    "file_count": 40,
+    "files": [
+      {
+        "byte_count": 6815,
+        "path": "frontend/src/api/client.ts",
+        "sha256": "21c463f64b669f9325539206ebdf895c7c20ebfc426840e300e18f5f789da770"
+      },
+      {
+        "byte_count": 212221,
+        "path": "frontend/src/api/openapi.generated.json",
+        "sha256": "d70ae33fac980c6e0ae472bedcb5ce9bfd40375188f8ddfc966daf191d5e98d0"
+      },
+      {
+        "byte_count": 153881,
+        "path": "frontend/src/api/schema.generated.ts",
+        "sha256": "ea6123766cc043c21be639ed157ab2195ed57cb554d51f8af992737b2add68dd"
+      },
+      {
+        "byte_count": 2684,
+        "path": "frontend/src/App.tsx",
+        "sha256": "77ce01cb9aea83840f3658a314a93ef9c77f2dfbe36e8dc26fb86634065d3193"
+      },
+      {
+        "byte_count": 809,
+        "path": "frontend/src/assets/fledgling-logo.svg",
+        "sha256": "edca1712ffe7fafc09402d2120d4d24ad15bec363da1fc45be4ffedb61c8ffe2"
+      },
+      {
+        "byte_count": 4939,
+        "path": "frontend/src/components/AppShell.tsx",
+        "sha256": "d55e8ca13419d568cd50d076e92dd09821755f136f1561071a0da7becf93e183"
+      },
+      {
+        "byte_count": 1046,
+        "path": "frontend/src/components/QueryState.tsx",
+        "sha256": "9027f842a5e0aa2c267ca6cc223147fbcda0daeab0e18f4eec1ff318e92dcdc9"
+      },
+      {
+        "byte_count": 4261,
+        "path": "frontend/src/experiment/draft.ts",
+        "sha256": "212140e57f9496341d304c210386e112d391d0f0fb3ac68cff9ff815dee1f17e"
+      },
+      {
+        "byte_count": 11717,
+        "path": "frontend/src/experiment/session.ts",
+        "sha256": "7947aa2ca3a8dcf0990d3d3eebf34e59953ceb708800386f2a42eed88111805a"
+      },
+      {
+        "byte_count": 400,
+        "path": "frontend/src/factorSearchAliases.ts",
+        "sha256": "8dc9c3b855b975c8f4e0ea26417ddac38b659c6010c894fe170d769360b0912e"
+      },
+      {
+        "byte_count": 30600,
+        "path": "frontend/src/i18n.ts",
+        "sha256": "26f04ba0ffcd69cf209c84098caa6898ea704a74526e8aeb8781e7dafb4780f3"
+      },
+      {
+        "byte_count": 237,
+        "path": "frontend/src/main.tsx",
+        "sha256": "820ec626f67c6e4116f4a48a2ce00858010cc00eb8c3eb32702a8eeeb2459cbd"
+      },
+      {
+        "byte_count": 2339,
+        "path": "frontend/src/methodInputs.ts",
+        "sha256": "3c34542d0a7876e514e36c4c2641f18099a18ec83ef75d83461a5ff355cffb96"
+      },
+      {
+        "byte_count": 723,
+        "path": "frontend/src/pages/ApiPage.tsx",
+        "sha256": "f4bb9f808c21df17f10a9be03442875dd419946a66f4502c74432b5fecc7e910"
+      },
+      {
+        "byte_count": 30422,
+        "path": "frontend/src/pages/ExperimentsPage.tsx",
+        "sha256": "63a2fe40a3389348ec4b02404e0865972b5bd6100657f224344bd9fe69f63c2c"
+      },
+      {
+        "byte_count": 521,
+        "path": "frontend/src/pages/PlannedPage.tsx",
+        "sha256": "e1e915ea74374e9cab06ec159772d160898de86873f1dcb6c7107b3d57736439"
+      },
+      {
+        "byte_count": 24698,
+        "path": "frontend/src/pages/ResearchWorkspacePage.tsx",
+        "sha256": "b68ff4e339abc099a643bd05fb4446142720a4d77fb1233ca6eb59d35fe619aa"
+      },
+      {
+        "byte_count": 9452,
+        "path": "frontend/src/research/FactorCatalog.tsx",
+        "sha256": "4b1f4af6e1f65c4f2ea03414941f3223a3904e980724ea693f544fb9374eb34a"
+      },
+      {
+        "byte_count": 3985,
+        "path": "frontend/src/research/ResearchWorkspaceContext.tsx",
+        "sha256": "0502a6ccdf56c264bf6d705c9bdd10ccb3d6220dc955f2a2472c9f05064166cb"
+      },
+      {
+        "byte_count": 246,
+        "path": "frontend/src/research/ResearchWorkspaceRoute.tsx",
+        "sha256": "614d0a6c80925120f6660bcc5ce867f4370c925213dbaecb17938befb7cf9368"
+      },
+      {
+        "byte_count": 581,
+        "path": "frontend/src/research/routes.ts",
+        "sha256": "607b7d2e6e97e69f1f0271dbd97b83afdf3185a931ae126a95d6fa862be95665"
+      },
+      {
+        "byte_count": 11339,
+        "path": "frontend/src/research/workspaceState.ts",
+        "sha256": "2732d838b4770f0cfc175907e784ad004091e5613ae9c502fdc110955bb69dc5"
+      },
+      {
+        "byte_count": 424,
+        "path": "frontend/src/runtime/useCurrentRuntimeStatus.ts",
+        "sha256": "7fff5686962c2349a20c34efd6dd3c6467f999ed7b8db925c16d2153419f147b"
+      },
+      {
+        "byte_count": 143626,
+        "path": "frontend/src/styles.css",
+        "sha256": "d3b40265498b58ec25c63e454f8f61fb975d0b5cc1783a37d73679492a9c7e24"
+      },
+      {
+        "byte_count": 3617,
+        "path": "frontend/src/test/CurrentExperimentDraft.test.ts",
+        "sha256": "3d20b428cf14594f1d5950ab603f9102c3b832e363e65265f515b1eedf90249d"
+      },
+      {
+        "byte_count": 7469,
+        "path": "frontend/src/test/ExperimentResults.test.tsx",
+        "sha256": "c3d91f1f460dfb00833e009483993390e1c37caa99511b17c75bbfa8ee4d0302"
+      },
+      {
+        "byte_count": 5170,
+        "path": "frontend/src/test/ExperimentSession.test.ts",
+        "sha256": "ec92101be225e1e20e71aca5f736fd3379673856cd22f673006e9bd6eb82039f"
+      },
+      {
+        "byte_count": 4794,
+        "path": "frontend/src/test/ExperimentTaskRecovery.test.tsx",
+        "sha256": "86e7df78c03180ec83bde2c3bfa33a85430fe12c9bb9f609f3851564b2fd57dc"
+      },
+      {
+        "byte_count": 7887,
+        "path": "frontend/src/test/FactorCatalogFlow.test.tsx",
+        "sha256": "5c239b4a66e737f75885cf1c19a5a1f0755325041823426e968160a02ae2be8c"
+      },
+      {
+        "byte_count": 13345,
+        "path": "frontend/src/test/ResearchLaunchFlow.test.tsx",
+        "sha256": "5c2ddb180b433393b8864eba67f6ca1ee6293f994d0ca58c8dd35bac990c4409"
+      },
+      {
+        "byte_count": 4722,
+        "path": "frontend/src/test/ResearchWorkspaceState.test.ts",
+        "sha256": "99067c3b5ea6f899a3040b204c02088b253d17466e2d0499328d4db3099883c4"
+      },
+      {
+        "byte_count": 193,
+        "path": "frontend/src/test/setup.ts",
+        "sha256": "83f89be74add8cdf901824b09629c8204ea87cb277e30f3dcf76d0a2d8189649"
+      },
+      {
+        "byte_count": 38,
+        "path": "frontend/src/vite-env.d.ts",
+        "sha256": "65996936fbb042915f7b74a200fcdde7e410f32a669b1ab9597cfaa4b0faddb5"
+      },
+      {
+        "byte_count": 1857,
+        "path": "src/style_rotation/api/actor_context.py",
+        "sha256": "7f530a84c7c73ae43b88a9c7e11a230e61a6879cbc3ec037dc8d756c8463541c"
+      },
+      {
+        "byte_count": 31395,
+        "path": "src/style_rotation/api/app.py",
+        "sha256": "6fe06163cc0963230a00d367385ec12689f739c52c3434f3073b420272f6596e"
+      },
+      {
+        "byte_count": 4548,
+        "path": "src/style_rotation/api/errors.py",
+        "sha256": "c1e4e3de87172da51a1657b8d57d42d14364e20cb4227cdadc0f834f284222b9"
+      },
+      {
+        "byte_count": 9556,
+        "path": "src/style_rotation/api/experiment_results.py",
+        "sha256": "b9d56f95f3b841aa768bc7f8ee3638224c78bcef6d0db31ae993f817d72d623b"
+      },
+      {
+        "byte_count": 8773,
+        "path": "src/style_rotation/api/experiment_tasks.py",
+        "sha256": "21dd8a2ee640e7da017fbb0533dba868064fb4e9b229dcf445e0d05741bff843"
+      },
+      {
+        "byte_count": 14771,
+        "path": "src/style_rotation/api/schemas.py",
+        "sha256": "6b3acba276f6bf1eced88851ca94a008344747ebb96c81d48453b9355e86db03"
+      },
+      {
+        "byte_count": 28113,
+        "path": "src/style_rotation/factor/library_api.py",
+        "sha256": "eb86d06d34d64d65d0c640c66ca9abda78277f35258f6e8811c4f0779d063c83"
+      }
+    ]
+  },
+  "status": "passed",
+  "verification": {
+    "eslint": "passed",
+    "mypy_current_api_closure": "Success: no issues found in 6 source files",
+    "production_build": "vite v8.2.0 building client environment for production...\n\u001b[2K\ntransforming...\u2713 114 modules transformed.\nrendering chunks...\ncomputing gzip size...\nfrontend/dist/index.html                   0.51 kB \u2502 gzip:   0.32 kB\nfrontend/dist/assets/index-CpfLqxKx.css  126.35 kB \u2502 gzip:  21.30 kB\nfrontend/dist/assets/index-0SFtYBpA.js   413.36 kB \u2502 gzip: 130.22 kB\n\n\u2713 built in 142ms",
+    "pytest": "........................................................................ [ 19%]\n........................................................................ [ 39%]\n........................................................................ [ 59%]\n........................................................................ [ 79%]\n........................................................................ [ 99%]\n..                                                                       [100%]\n============================== warnings summary ===============================\n.venv\\Lib\\site-packages\\fastapi\\testclient.py:1\n  C:\\Users\\17866\\OneDrive\\\ufffd\ufffd\ufffd\ufffd\\Ltq\\\ufffd\ufffd\u05b0\\\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\u05b0\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\.venv\\Lib\\site-packages\\fastapi\\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n362 passed, 1 warning in 67.92s (0:01:07)",
+    "ruff": "All checks passed!",
+    "typescript": "passed",
+    "vitest": "RUN  v4.1.10 C:/Users/17866/OneDrive/\u684c\u9762/Ltq/\u6c42\u804c/\u6fb3\u6d32\u6c42\u804c/quantanalysis_intelligence_system/SignalAnalysis(American)/frontend\n\n\n Test Files  7 passed (7)\n      Tests  24 passed (24)\n   Start at  19:19:43\n   Duration  3.05s (transform 723ms, setup 1.95s, import 1.40s, tests 2.80s, environment 6.84s)"
+  },
+  "work_package": "WP6.6",
+  "work_package_evidence": {
+    "WP6.1": {
+      "accepted_at": "2026-09-06T07:27:39.438965+00:00",
+      "case_keys": [
+        "openapi_is_only_frontend_contract_source",
+        "product_runtime_remains_explicitly_fail_closed",
+        "public_api_errors_are_stable_sanitized_and_correlated",
+        "static_shell_and_favicon_never_return_server_error"
+      ],
+      "path": "reports/v0.24/wp6-1-api-contract.v0.24.json",
+      "sha256": "f1725149769df14ea746711c6ff0ba26286640ead1d76f09d05a0d81e7557a3e"
+    },
+    "WP6.2": {
+      "accepted_at": "2026-09-06T08:05:15.717903+00:00",
+      "case_keys": [
+        "browser_refresh_restores_same_running_task",
+        "maintenance_mode_allows_cancel_and_release_only",
+        "new_submission_never_silently_orphans_prior_task",
+        "route_round_trip_restores_same_running_task",
+        "stale_task_removal_preserves_other_session_tasks",
+        "unchanged_task_poll_avoids_full_history_transfer",
+        "workspace_epoch_invalidates_incompatible_client_state"
+      ],
+      "path": "reports/v0.24/wp6-2-session-progress.v0.24.json",
+      "sha256": "5c511496656af2385e223ea97d3f011ce58730aa3824c23a3a55596e5721d088"
+    },
+    "WP6.3": {
+      "accepted_at": "2026-09-06T09:43:52.970806+00:00",
+      "case_keys": [
+        "legal_window_is_explicitly_selected_before_submit",
+        "upstream_change_reconciles_downstream_selection"
+      ],
+      "path": "reports/v0.24/wp6-3-frontend-state-routing.v0.24.json",
+      "sha256": "9fd32fc82ad33c4e3206c1331bb238c295d88b0adc18af8ad5017c35ba80cbb9"
+    },
+    "WP6.4": {
+      "accepted_at": "2026-09-06T10:09:54.079079+00:00",
+      "case_keys": [
+        "factor_catalog_pagination_reaches_every_definition"
+      ],
+      "path": "reports/v0.24/wp6-4-research-catalog.v0.24.json",
+      "sha256": "f6b9095fbb392e980f1ce7c116a1e11c4f5e49cc4a4a78228fbb4f2aef6b294c"
+    },
+    "WP6.5": {
+      "accepted_at": "2026-09-06T10:54:49.006996+00:00",
+      "case_keys": [
+        "incomplete_task_keeps_successful_results_and_failures",
+        "result_decimation_preserves_endpoints_and_risk_extrema"
+      ],
+      "path": "reports/v0.24/wp6-5-run-results.v0.24.json",
+      "sha256": "f9c9d8f0efce608f092c8e8e6bf411f2c6f4b1f72f0106a83ed5fd17e5d35707"
+    }
+  }
+}

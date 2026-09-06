@@ -518,9 +518,9 @@ class ExperimentCompiler:
                     }
                     branches.append(
                         ExperimentBranchRequest(
-                            experiment_run_id=uuid.uuid5(
+                            cell_request_id=uuid.uuid5(
                                 uuid.NAMESPACE_URL,
-                                "migratorybird:v0.24:experiment-run:"
+                                "migratorybird:v0.24:experiment-cell-request:"
                                 f"{sha256_hexdigest(identity)}",
                             ),
                             model_member_id=model_member_id,

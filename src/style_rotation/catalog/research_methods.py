@@ -166,6 +166,10 @@ class FoldPolicySeed(StrictModel):
     random_split: Literal[False]
     target_maturity_rule: Literal["target_known_at_not_after_fold_cutoff"]
     validation_role: Literal["diagnostic_only_never_refit_or_select_on_prediction_rows"]
+    validation_publication_rule: Literal[
+        "publish_diagnostics_without_mutating_preset_or_model_state"
+    ]
+    refit_rule: Literal["never_refit_on_validation_or_prediction_rows"]
     prediction_rule: Literal["strict_out_of_fold"]
 
 
@@ -179,7 +183,15 @@ class ResearchRunPipelineSeed(StrictModel):
     progress_source: Literal["backend_run_state"]
     progress_event_fields: tuple[str, ...]
     navigation_policy: Literal["frontend_navigation_must_not_delete_backend_run_state"]
-    stage_failure_policy: Literal["terminal_failed_with_reason_and_last_completed_stage"]
+    branch_graph_rule: Literal[
+        "shared_upstream_nodes_execute_once_then_schedule_and_cost_branches_use_exact_parent_ids"
+    ]
+    stage_failure_policy: Literal[
+        "continue_independent_siblings_block_descendants_and_mark_task_incomplete"
+    ]
+    incomplete_task_result_policy: Literal[
+        "successful_branches_remain_visible_but_product_promotion_is_forbidden"
+    ]
 
     @model_validator(mode="after")
     def validate_pipeline(self) -> ResearchRunPipelineSeed:
@@ -228,6 +240,17 @@ class ResearchRuntimeIdentityPolicySeed(StrictModel):
     training_context_forbidden_fields: tuple[str, ...] = Field(min_length=1)
     model_score_identity_fields: tuple[str, ...] = Field(min_length=1)
     decision_schedule_identity_fields: tuple[str, ...] = Field(min_length=1)
+    compiled_cell_request_rule: Literal[
+        "compile_time_cell_request_id_is_not_an_experiment_run_id"
+    ]
+    strategy_target_identity_fields: tuple[str, ...] = Field(min_length=1)
+    strategy_target_forbidden_fields: tuple[str, ...] = Field(min_length=1)
+    experiment_run_identity_resolution: Literal[
+        "create_only_after_all_exact_upstream_and_execution_bindings_resolve"
+    ]
+    cost_branch_rule: Literal[
+        "cost_profiles_share_one_cost_neutral_strategy_target_then_create_distinct_experiment_runs"
+    ]
     frequency_reuse_rule: Literal[
         "same_training_context_and_daily_score_different_decision_schedule_only"
     ]
@@ -241,6 +264,28 @@ class ResearchRuntimeIdentityPolicySeed(StrictModel):
             raise ValueError("Decision frequency cannot identify model training")
         if "frequency" not in self.decision_schedule_identity_fields:
             raise ValueError("Decision frequency must belong to schedule identity")
+        required_target_identity = {
+            "contract_release_sha256",
+            "asset_pool_revision_id",
+            "source_score_dataset_id",
+            "strategy_definition_and_preset",
+            "decision_schedule_id",
+            "resolved_window",
+            "execution_market_data_binding_id",
+            "lifecycle_evidence_fingerprints",
+        }
+        if set(self.strategy_target_identity_fields) != required_target_identity:
+            raise ValueError("Strategy Target identity is incomplete")
+        if set(self.strategy_target_forbidden_fields) != {
+            "cell_request_id",
+            "experiment_run_id",
+            "cost_profile_key",
+        }:
+            raise ValueError("Strategy Target forbidden identity fields are incomplete")
+        if set(self.strategy_target_identity_fields) & set(
+            self.strategy_target_forbidden_fields
+        ):
+            raise ValueError("Strategy Target identity includes a forbidden branch field")
         return self
 
 
@@ -299,6 +344,21 @@ class BacktestPolicySeed(StrictModel):
     lifecycle_settlement_rule: Literal[
         "apply_complete_evidence_on_actual_settlement_session_else_fail"
     ]
+    strategy_target_consumption_rule: Literal[
+        "consume_declared_positions_slot_shares_and_candidate_priority_without_top_k_reselection"
+    ]
+    selection_buffer_state_rule: Literal[
+        "resolve_half_k_retention_from_actual_pretrade_holdings_not_prior_target_intent"
+    ]
+    boundary_tie_execution_rule: Literal[
+        "preserve_declared_fractional_slot_shares_at_selection_boundary"
+    ]
+    result_path_initialization: Literal[
+        "emit_decision_close_baseline_row_at_wealth_one_before_first_execution"
+    ]
+    first_execution_return_policy: Literal[
+        "apply_initial_trade_cost_and_open_to_close_return_on_following_execution_session"
+    ]
     turnover_formula: Literal["one_way_is_half_sum_absolute_weight_change"]
     cost_profiles: tuple[TransactionCostProfileSeed, ...]
     primary_cost_profile_key: Literal["standard_10bps_per_side"]
@@ -342,11 +402,14 @@ class BacktestPolicySeed(StrictModel):
             "factor_dataset_ids",
             "signal_fingerprints",
             "training_context_id",
+            "model_score_dataset_id",
             "model_definition_and_preset",
             "strategy_definition_and_preset",
+            "strategy_target_id",
             "defense_definition_and_factor",
             "decision_schedule_id",
             "resolved_window",
+            "backtest_policy_key",
             "benchmark_data_binding_id",
             "cost_profile_key",
             "reserve_rate_data_binding_id",
@@ -397,6 +460,19 @@ class OwnedPresetSeed(PresetSeed):
 
 class SharedTargetSeed(TargetSeed):
     price_field_ref: DatasetFieldRefSeed
+    observation_cohort_rule: Literal["eligibility_is_frozen_at_observation_session"]
+    outcome_projection_rule: Literal[
+        "project_same_pinned_market_revision_beyond_membership_exit_without_feature_exposure"
+    ]
+    terminal_outcome_rule: Literal[
+        "use_legal_post_membership_price_or_complete_lifecycle_settlement_evidence"
+    ]
+    incomplete_outcome_rule: Literal[
+        "exclude_row_with_explicit_reason_never_impute_or_shift_horizon"
+    ]
+    feature_leakage_rule: Literal[
+        "future_membership_price_and_lifecycle_evidence_are_label_only"
+    ]
 
 
 class ResultEvaluationWindowSeed(StrictModel):
@@ -430,6 +506,12 @@ class ResultEvaluationPolicySeed(StrictModel):
     as_of_basis: Literal["source_result_effective_end"]
     source_path_basis: Literal["complete_strategy_and_benchmark_nav"]
     risk_free_basis: Literal["reserve_balance_accrual_intervals"]
+    risk_free_interval_rule: Literal[
+        "latest_dgs3mo_available_at_interval_start_with_act_365_simple_accrual"
+    ]
+    sharpe_excess_return_rule: Literal[
+        "daily_net_nav_return_minus_same_interval_reserve_return"
+    ]
     input_dataset_field_refs: tuple[DatasetFieldRefSeed, ...] = Field(min_length=1)
     annualization_calendar_days: Literal["365.2425"]
     annualization_trading_sessions: Literal[252]

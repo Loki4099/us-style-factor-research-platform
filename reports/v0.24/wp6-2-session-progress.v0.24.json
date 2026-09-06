@@ -1,0 +1,60 @@
+{
+  "acceptance_gates": {
+    "all_owned_frozen_cases_are_bound_and_pass": true,
+    "full_diagnostics_are_on_demand": true,
+    "maintenance_cleanup_remains_available": true,
+    "new_submission_preserves_prior_tasks": true,
+    "route_and_refresh_restore_the_same_task": true,
+    "unchanged_poll_transfers_no_body": true,
+    "workspace_epoch_is_fail_closed": true
+  },
+  "accepted_at": "2026-09-06T08:05:15.717903+00:00",
+  "browser_session": {
+    "duplicate_session_owners": [],
+    "multiple_task_summaries": true,
+    "owner": "frontend/src/experiment/session.ts",
+    "schema_version": 2,
+    "selective_task_removal": true,
+    "workspace_epoch_bound": true
+  },
+  "frozen_cases": {
+    "case_evidence": {
+      "browser_refresh_restores_same_running_task": "frontend/src/test/ExperimentTaskRecovery.test.tsx::browser remount restores the session task without submitting another run",
+      "maintenance_mode_allows_cancel_and_release_only": "tests/unit/test_v024_experiment_task_api.py::test_maintenance_mode_allows_task_observation_cancel_and_release_only",
+      "new_submission_never_silently_orphans_prior_task": "frontend/src/test/ExperimentSession.test.ts::a new submission preserves prior tasks and removing one preserves the rest",
+      "route_round_trip_restores_same_running_task": "frontend/src/test/ExperimentTaskRecovery.test.tsx::mounted navigation round trip restores the same advancing task",
+      "stale_task_removal_preserves_other_session_tasks": "frontend/src/test/ExperimentSession.test.ts::a new submission preserves prior tasks and removing one preserves the rest",
+      "unchanged_task_poll_avoids_full_history_transfer": "tests/unit/test_v024_experiment_task_api.py::test_current_experiment_task_api_exposes_ephemeral_task_lifecycle",
+      "workspace_epoch_invalidates_incompatible_client_state": "frontend/src/test/ExperimentSession.test.ts::workspace epoch invalidates an incompatible browser session"
+    },
+    "fixture": "tests/fixtures/v024/wp6_api_frontend_acceptance_cases.v0.24.json",
+    "fixture_sha256": "6d1e833d97ff2507ca57d2394052aed6ca1118aa428f44d94b40bdbde84fb7c6"
+  },
+  "maintenance_policy": {
+    "cancel": "allowed",
+    "compile": "blocked",
+    "observe": "allowed",
+    "release": "allowed",
+    "retry": "blocked",
+    "submit": "blocked"
+  },
+  "release_key": "MigratoryBird-v0.24",
+  "schema": "migratory_bird.wp6_2_session_progress_acceptance.v0.24",
+  "status": "passed",
+  "task_protocol": {
+    "conditional_header": "If-None-Match",
+    "detail_endpoint": "GET /api/v2/current/experiment-tasks/{task_id}/detail",
+    "detail_field_count": 28,
+    "poll_endpoint": "GET /api/v2/current/experiment-tasks/{task_id}",
+    "summary_field_count": 25,
+    "unchanged_status": 304
+  },
+  "verification": {
+    "eslint": "passed",
+    "openapi_sha256": "bb9bb4401ea71c77c20f74e9b1de5e2c835225378e91bb5ae0f6c81082d45712",
+    "pytest": "..                                                                       [100%]\n============================== warnings summary ===============================\n.venv\\Lib\\site-packages\\fastapi\\testclient.py:1\n  C:\\Users\\17866\\OneDrive\\\u684c\u9762\\Ltq\\\u6c42\u804c\\\u6fb3\u6d32\u6c42\u804c\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\.venv\\Lib\\site-packages\\fastapi\\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n2 passed, 1 warning in 1.44s",
+    "typescript": "passed",
+    "vitest": "RUN  v4.1.10 C:/Users/17866/OneDrive/\u5997\u5c84\u6f70/Ltq/\u59f9\u509d\u4eb4/\u5a62\u866b\u5e8a\u59f9\u509d\u4eb4/quantanalysis_intelligence_system/SignalAnalysis(American)/frontend\n\n\n Test Files  3 passed (3)\n      Tests  10 passed (10)\n   Start at  16:05:08\n   Duration  2.77s (transform 221ms, setup 752ms, import 423ms, tests 1.29s, environment 2.48s)"
+  },
+  "work_package": "WP6.2"
+}

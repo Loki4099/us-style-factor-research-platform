@@ -18,6 +18,7 @@ from style_rotation.experiment.compilation import (
 )
 from style_rotation.experiment.run_context import ResolvedRunWindow
 from style_rotation.experiment.runtime import (
+    ExperimentBranchFailure,
     ExperimentProgressEvent,
     ExperimentTaskSnapshot,
 )
@@ -97,15 +98,21 @@ class _Tasks:
     def close(self) -> None:
         self.closed = True
 
-    def complete_with_result(self) -> None:
-        path = pd.DataFrame(
-            {
-                "session_date": pd.bdate_range("2020-01-02", periods=5),
-                "gross_nav": [1.0, 1.01, 1.02, 1.03, 1.04],
-                "net_nav": [1.0, 1.005, 1.015, 1.01, 1.03],
-                "benchmark_nav": [1.0, 1.002, 1.004, 1.003, 1.01],
-            }
-        )
+    def complete_with_result(
+        self,
+        *,
+        path: pd.DataFrame | None = None,
+        branch_failure_summary: str | None = None,
+    ) -> None:
+        if path is None:
+            path = pd.DataFrame(
+                {
+                    "session_date": pd.bdate_range("2020-01-02", periods=5),
+                    "gross_nav": [1.0, 1.01, 1.02, 1.03, 1.04],
+                    "net_nav": [1.0, 1.005, 1.015, 1.01, 1.03],
+                    "benchmark_nav": [1.0, 1.002, 1.004, 1.003, 1.01],
+                }
+            )
         evaluation = SimpleNamespace(
             evaluation_id=uuid.uuid4(),
             quality_status="warning_risk_free_not_bound",
@@ -130,7 +137,7 @@ class _Tasks:
                         "metric_key": "cagr",
                         "value": 0.12,
                         "reason_code": None,
-                        "observation_count": 5,
+                        "observation_count": len(path),
                     },
                     {
                         "window_key": "full_history",
@@ -138,7 +145,7 @@ class _Tasks:
                         "metric_key": "sharpe_ratio",
                         "value": None,
                         "reason_code": "risk_free_dataset_not_bound",
-                        "observation_count": 5,
+                        "observation_count": len(path),
                     },
                 ]
             ),
@@ -178,15 +185,32 @@ class _Tasks:
                 requested_end=date(2020, 1, 8),
             ),
         )
+        branch_failures = (
+            (
+                ExperimentBranchFailure(
+                    cell_request_id=uuid.uuid4(),
+                    experiment_run_id=uuid.uuid4(),
+                    stage_key="simulate_backtest",
+                    blocked_stages=("evaluate_results",),
+                    error_type="PrivateRuntimeError",
+                    summary=branch_failure_summary,
+                    occurred_at=datetime.now(UTC),
+                ),
+            )
+            if branch_failure_summary is not None
+            else ()
+        )
         result = SimpleNamespace(
             task_id=self.snapshot.task_id,
             plan_fingerprint=self.snapshot.plan_fingerprint,
             context=context,
             cells=(cell,),
+            branch_failures=branch_failures,
+            promotion_allowed=not branch_failures,
         )
         self.snapshot = replace(
             self.snapshot,
-            status="completed",
+            status="incomplete" if branch_failures else "completed",
             result=result,  # type: ignore[arg-type]
             revision=self.snapshot.revision + 1,
         )
@@ -296,7 +320,6 @@ def test_current_experiment_task_api_exposes_ephemeral_task_lifecycle() -> None:
             json={
                 "compiled_experiment_id": str(tasks.compiled_experiment_id),
                 "idempotency_key": str(uuid.uuid4()),
-                "researcher_id": "local",
             },
         )
         assert submitted.status_code == 202
@@ -313,13 +336,28 @@ def test_current_experiment_task_api_exposes_ephemeral_task_lifecycle() -> None:
         assert payload["maximum_attempts"] == 2
         assert payload["cancellation_requested"] is False
         assert payload["retry_available"] is False
-        assert payload["stage_diagnostics"][0]["stage_key"] == "resolve_inputs"
+        assert payload["current_stage_completed_units"] == 1
+        assert payload["current_stage_total_units"] == 1
+        assert "stage_diagnostics" not in payload
         assert "result" not in payload
         assert payload["context"]["read_only"] is False
 
         status = client.get(f"/api/v2/current/experiment-tasks/{tasks.snapshot.task_id}")
         assert status.status_code == 200
         assert status.json()["task_id"] == str(tasks.snapshot.task_id)
+        assert status.headers["ETag"] == '"revision-2"'
+        unchanged = client.get(
+            f"/api/v2/current/experiment-tasks/{tasks.snapshot.task_id}",
+            headers={"If-None-Match": status.headers["ETag"]},
+        )
+        assert unchanged.status_code == 304
+        assert unchanged.content == b""
+        detail = client.get(
+            f"/api/v2/current/experiment-tasks/{tasks.snapshot.task_id}/detail"
+        )
+        assert detail.status_code == 200
+        assert detail.json()["stage_diagnostics"][0]["stage_key"] == "resolve_inputs"
+        assert len(status.content) < len(detail.content)
 
         cancelled = client.post(f"/api/v2/current/experiment-tasks/{tasks.snapshot.task_id}/cancel")
         assert cancelled.status_code == 200
@@ -348,7 +386,50 @@ def test_current_experiment_task_api_stays_fail_closed_without_runtime() -> None
     )
     response = client.get(f"/api/v2/current/experiment-tasks/{uuid.uuid4()}")
     assert response.status_code == 503
-    assert "v0.24 experiment task runtime is unavailable" in response.json()["message"]
+    assert response.json()["code"] == "experiment_task_runtime_unavailable"
+
+
+def test_maintenance_mode_allows_task_observation_cancel_and_release_only() -> None:
+    tasks = _Tasks()
+    app = create_app(
+        _Reader(),  # type: ignore[arg-type]
+        current_runtime_state=ConfiguredCurrentRuntimeState(mode="maintenance_read_only"),
+        experiment_tasks=tasks,  # type: ignore[arg-type]
+    )
+    with TestClient(app) as client:
+        compile_response = client.post(
+            "/api/v2/current/experiment-compilations",
+            json={
+                "draft": _draft_payload(),
+                "window_choice_id": "a" * 64,
+            },
+        )
+        submitted = client.post(
+            "/api/v2/current/experiment-tasks",
+            json={
+                "compiled_experiment_id": str(tasks.compiled_experiment_id),
+                "idempotency_key": str(uuid.uuid4()),
+            },
+        )
+        status = client.get(f"/api/v2/current/experiment-tasks/{tasks.snapshot.task_id}")
+        cancelled = client.post(
+            f"/api/v2/current/experiment-tasks/{tasks.snapshot.task_id}/cancel"
+        )
+        retry = client.post(
+            f"/api/v2/current/experiment-tasks/{tasks.snapshot.task_id}/retry"
+        )
+        released = client.delete(
+            f"/api/v2/current/experiment-tasks/{tasks.snapshot.task_id}"
+        )
+
+    assert compile_response.status_code == 423
+    assert submitted.status_code == 423
+    assert status.status_code == 200
+    assert cancelled.status_code == 200
+    assert retry.status_code == 423
+    assert retry.json()["code"] == "maintenance_read_only"
+    assert released.status_code == 204
+    assert tasks.released is True
 
 
 def test_completed_experiment_exposes_a_compact_session_owned_result() -> None:
@@ -399,8 +480,82 @@ def test_running_experiment_result_is_not_readable() -> None:
         )
 
     assert response.status_code == 409
-    assert response.json()["code"] == "experiment_runtime_conflict"
-    assert response.json()["message"] == "experiment_result_is_not_available"
+    assert response.json()["code"] == "experiment_result_is_not_available"
+    assert response.json()["message"] == (
+        "The experiment operation conflicts with current state."
+    )
+
+
+def test_result_decimation_preserves_endpoints_nav_peak_and_drawdown_trough() -> None:
+    tasks = _Tasks()
+    path = pd.DataFrame(
+        {
+            "session_date": pd.bdate_range("2020-01-02", periods=11),
+            "gross_nav": [1.0, 1.02, 1.01, 1.03, 2.0, 1.5, 1.7, 0.9, 1.4, 1.5, 1.6],
+            "net_nav": [1.0, 1.02, 1.01, 1.03, 2.0, 1.5, 1.7, 0.9, 1.4, 1.5, 1.6],
+            "benchmark_nav": [1.0 + index / 100 for index in range(11)],
+        }
+    )
+    tasks.complete_with_result(path=path)
+    app = create_app(
+        _Reader(),  # type: ignore[arg-type]
+        current_runtime_state=ConfiguredCurrentRuntimeState(mode="active"),
+        experiment_tasks=tasks,  # type: ignore[arg-type]
+    )
+
+    with TestClient(app) as client:
+        response = client.get(
+            f"/api/v2/current/experiment-tasks/{tasks.snapshot.task_id}/result",
+            params={"max_points": 4},
+        )
+
+    assert response.status_code == 200
+    series = response.json()["branches"][0]["series"]
+    assert len(series) == 4
+    assert [item["session_date"] for item in series] == [
+        str(path.iloc[index]["session_date"].date()) for index in (0, 4, 7, 10)
+    ]
+    assert max(item["net_nav"] for item in series) == 2.0
+    assert min(item["drawdown"] for item in series) == -0.55
+
+
+def test_incomplete_result_keeps_successful_branch_and_sanitized_failure() -> None:
+    tasks = _Tasks()
+    tasks.complete_with_result(
+        branch_failure_summary=(
+            'Traceback File "C:\\private\\strategy.py", password=never-publish'
+        )
+    )
+    app = create_app(
+        _Reader(),  # type: ignore[arg-type]
+        current_runtime_state=ConfiguredCurrentRuntimeState(mode="active"),
+        experiment_tasks=tasks,  # type: ignore[arg-type]
+    )
+
+    with TestClient(app) as client:
+        summary_response = client.get(
+            f"/api/v2/current/experiment-tasks/{tasks.snapshot.task_id}"
+        )
+        result_response = client.get(
+            f"/api/v2/current/experiment-tasks/{tasks.snapshot.task_id}/result"
+        )
+
+    assert summary_response.status_code == 200
+    summary = summary_response.json()
+    assert summary["status"] == "incomplete"
+    assert summary["successful_branch_count"] == 1
+    assert summary["failed_branch_count"] == 1
+    assert summary["product_promotion_allowed"] is False
+
+    assert result_response.status_code == 200
+    payload = result_response.json()
+    assert payload["task_status"] == "incomplete"
+    assert payload["product_promotion_allowed"] is False
+    assert len(payload["branches"]) == 1
+    assert len(payload["branch_failures"]) == 1
+    public_summary = payload["branch_failures"][0]["summary"]
+    assert public_summary == "The experiment runtime recorded an internal error."
+    assert "password" not in str(payload)
 
 
 def test_current_experiment_compiler_resolves_window_then_registers_server_plan() -> None:
@@ -413,7 +568,7 @@ def test_current_experiment_compiler_resolves_window_then_registers_server_plan(
     with TestClient(app) as client:
         window_response = client.post(
             "/api/v2/current/experiment-window-choices",
-            json={"researcher_id": "local", "draft": _draft_payload()},
+            json={"draft": _draft_payload()},
         )
         assert window_response.status_code == 200
         choice = window_response.json()["choices"][0]
@@ -424,7 +579,6 @@ def test_current_experiment_compiler_resolves_window_then_registers_server_plan(
         compile_response = client.post(
             "/api/v2/current/experiment-compilations",
             json={
-                "researcher_id": "local",
                 "draft": _draft_payload(),
                 "window_choice_id": choice["choice_id"],
             },
@@ -448,10 +602,10 @@ def test_current_experiment_compiler_stays_fail_closed_without_service() -> None
     )
     response = client.post(
         "/api/v2/current/experiment-window-choices",
-        json={"researcher_id": "local", "draft": _draft_payload()},
+        json={"draft": _draft_payload()},
     )
     assert response.status_code == 503
-    assert "v0.24 experiment compiler is unavailable" in response.json()["message"]
+    assert response.json()["code"] == "experiment_compiler_unavailable"
 
 
 def test_current_experiment_draft_rejects_client_owned_pool_and_window_fields() -> None:
@@ -469,7 +623,7 @@ def test_current_experiment_draft_rejects_client_owned_pool_and_window_fields() 
 
     response = client.post(
         "/api/v2/current/experiment-window-choices",
-        json={"researcher_id": "local", "draft": forged},
+        json={"draft": forged},
     )
 
     assert response.status_code == 422
@@ -502,7 +656,6 @@ def test_current_experiment_compile_reports_a_stale_window_as_conflict() -> None
     response = client.post(
         "/api/v2/current/experiment-compilations",
         json={
-            "researcher_id": "local",
             "draft": _draft_payload(),
             "window_choice_id": compiler.choice.choice_id,
         },

@@ -1,0 +1,67 @@
+{
+  "accepted_at": "2026-09-06T02:42:14.048040+00:00",
+  "accepted_cold_run": {
+    "branch_count": 4,
+    "elapsed_seconds": 122.283,
+    "input_bundle_reused": false,
+    "input_load_elapsed_seconds": 19.18578629998956,
+    "plan_fingerprint": "e522d6b6623954ed7badb0fe18aa850ec00da64b1cdf28290dd06fffb270d7fa",
+    "result_fingerprint": "7d91d9d8021df26675854d36b30e9cf2496b868097dd2ddde71a43690fbafbe1",
+    "schedules": [
+      "monthly",
+      "weekly"
+    ],
+    "stage_seconds": {
+      "assemble_training_context": 7.285079,
+      "build_strategy_targets": 26.276868,
+      "evaluate_results": 15.317627,
+      "materialize_signals": 0.011674,
+      "resolve_inputs": 19.33086,
+      "resolve_or_materialize_factors": 0.440826,
+      "resolve_window": 0.0,
+      "sample_decision_schedule": 2.901507,
+      "simulate_backtest": 40.249253,
+      "train_and_score_daily_model": 10.219379
+    }
+  },
+  "accepted_exact_repeat": {
+    "elapsed_seconds": 3.981,
+    "input_bundle_reused": true,
+    "input_load_elapsed_seconds": 0.0009149000397883356,
+    "result_fingerprint": "7d91d9d8021df26675854d36b30e9cf2496b868097dd2ddde71a43690fbafbe1",
+    "stage_seconds": {
+      "assemble_training_context": 0.0,
+      "build_strategy_targets": 0.093103,
+      "evaluate_results": 0.0,
+      "materialize_signals": 0.011639,
+      "resolve_inputs": 0.175996,
+      "resolve_or_materialize_factors": 0.516227,
+      "resolve_window": 0.0,
+      "sample_decision_schedule": 2.89427,
+      "simulate_backtest": 0.003218,
+      "train_and_score_daily_model": 0.0
+    }
+  },
+  "comparison": {
+    "cold_total_improvement_percent": 39.43,
+    "exact_repeat_below_five_seconds": true,
+    "plan_identity_unchanged": true,
+    "resolve_inputs_below_half_baseline": true,
+    "resolve_inputs_improvement_percent": 80.82,
+    "result_identity_unchanged": true
+  },
+  "frozen_reference": {
+    "baseline_report": "reports/v0.24/wp5-engine-baseline.v0.24.json",
+    "cold_input_seconds": 100.777071,
+    "cold_total_seconds": 201.885,
+    "plan_fingerprint": "e522d6b6623954ed7badb0fe18aa850ec00da64b1cdf28290dd06fffb270d7fa",
+    "result_fingerprint": "7d91d9d8021df26675854d36b30e9cf2496b868097dd2ddde71a43690fbafbe1",
+    "wp5_1_report": "reports/v0.24/wp5-1-experiment-flow.v0.24.json"
+  },
+  "release_key": "MigratoryBird-v0.24",
+  "schema": "migratory_bird.wp5_2_run_data_plane_acceptance.v0.24",
+  "scope": "exact revision reads, PIT Asset Pool projection, canonical Run Input bundle, and process-local exact-identity reuse",
+  "status": "passed",
+  "task_release_count": 2,
+  "work_package": "WP5.2"
+}

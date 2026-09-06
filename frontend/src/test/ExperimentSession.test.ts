@@ -3,13 +3,16 @@ import { beforeEach, expect, test } from "vitest";
 import type { CurrentExperimentDraft } from "../api/client";
 import { buildNavigationSearch } from "../components/AppShell";
 import {
-  CURRENT_EXPERIMENT_DRAFT_KEY,
+  CURRENT_BROWSER_SESSION_KEY,
   clearCurrentExperimentDraft,
   currentExperimentSubmissionKey,
-  readCurrentExperimentTaskId,
   readCurrentExperimentDraft,
-  storeCurrentExperimentTaskId,
+  readCurrentExperimentTaskId,
+  readCurrentExperimentTasks,
+  reconcileCurrentBrowserSessionEpoch,
+  removeCurrentExperimentTask,
   storeCurrentExperimentDraft,
+  storeCurrentExperimentTask,
 } from "../experiment/session";
 
 const draft: CurrentExperimentDraft = {
@@ -58,16 +61,13 @@ test("experiment draft stays in the current browser session with server identiti
 });
 
 test("invalid or obsolete session draft is discarded fail-closed", () => {
-  window.sessionStorage.setItem(CURRENT_EXPERIMENT_DRAFT_KEY, JSON.stringify({
+  window.sessionStorage.setItem(CURRENT_BROWSER_SESSION_KEY, JSON.stringify({
     schemaVersion: 0,
-    draft,
-    windowChoiceId: "not-a-window",
-    compiledExperimentId: null,
     updatedAt: new Date().toISOString(),
   }));
 
   expect(readCurrentExperimentDraft()).toBeNull();
-  expect(window.sessionStorage.getItem(CURRENT_EXPERIMENT_DRAFT_KEY)).toBeNull();
+  expect(window.sessionStorage.getItem(CURRENT_BROWSER_SESSION_KEY)).toBeNull();
 });
 
 test("a compiled experiment reuses one submission idempotency key in the session", () => {
@@ -82,7 +82,7 @@ test("a compiled experiment reuses one submission idempotency key in the session
 
 test("experiment navigation restores the same backend task after visiting another page", () => {
   const taskId = "55555555-5555-4555-8555-555555555555";
-  expect(storeCurrentExperimentTaskId(taskId)).toBe(true);
+  expect(storeCurrentExperimentTask(taskId, { status: "running", revision: 3 })).toBe(true);
 
   const otherPage = buildNavigationSearch("?lang=zh-CN", "zh-CN", "weekly", "/factors");
   expect(new URLSearchParams(otherPage).has("experiment_task")).toBe(false);
@@ -90,4 +90,38 @@ test("experiment navigation restores the same backend task after visiting anothe
 
   const experimentPage = buildNavigationSearch(otherPage, "zh-CN", "weekly", "/experiments");
   expect(new URLSearchParams(experimentPage).get("experiment_task")).toBe(taskId);
+});
+
+test("a new submission preserves prior tasks and removing one preserves the rest", () => {
+  const first = "55555555-5555-4555-8555-555555555555";
+  const second = "66666666-6666-4666-8666-666666666666";
+  const firstCompilation = "77777777-7777-4777-8777-777777777777";
+  const secondCompilation = "88888888-8888-4888-8888-888888888888";
+  storeCurrentExperimentDraft(draft);
+  const firstSubmission = currentExperimentSubmissionKey(firstCompilation);
+  const secondSubmission = currentExperimentSubmissionKey(secondCompilation);
+  storeCurrentExperimentTask(first, { status: "running", revision: 2 });
+  storeCurrentExperimentTask(second, { status: "queued", revision: 0 });
+
+  expect(readCurrentExperimentTasks().map((item) => item.taskId)).toEqual([second, first]);
+  expect(readCurrentExperimentTaskId()).toBe(second);
+
+  expect(removeCurrentExperimentTask(second)).toBe(first);
+  expect(readCurrentExperimentTasks().map((item) => item.taskId)).toEqual([first]);
+  expect(readCurrentExperimentDraft()?.draft).toEqual(draft);
+  expect(currentExperimentSubmissionKey(firstCompilation)).toBe(firstSubmission);
+  expect(currentExperimentSubmissionKey(secondCompilation)).toBe(secondSubmission);
+});
+
+test("workspace epoch invalidates an incompatible browser session", () => {
+  const taskId = "55555555-5555-4555-8555-555555555555";
+  expect(reconcileCurrentBrowserSessionEpoch("epoch-a")).toBe("initialized");
+  storeCurrentExperimentTask(taskId, { status: "running", revision: 1 });
+  storeCurrentExperimentDraft(draft);
+
+  expect(reconcileCurrentBrowserSessionEpoch("epoch-a")).toBe("matched");
+  expect(readCurrentExperimentTaskId()).toBe(taskId);
+  expect(reconcileCurrentBrowserSessionEpoch("epoch-b")).toBe("invalidated");
+  expect(readCurrentExperimentTaskId()).toBeNull();
+  expect(readCurrentExperimentDraft()).toBeNull();
 });

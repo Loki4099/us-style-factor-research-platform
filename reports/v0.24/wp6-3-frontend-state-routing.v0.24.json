@@ -1,0 +1,58 @@
+{
+  "acceptance_gates": {
+    "all_owned_frozen_cases_are_bound_and_pass": true,
+    "canonical_route_inventory_is_unique": true,
+    "compatible_downstream_state_is_preserved": true,
+    "incompatible_downstream_state_is_explained_and_cleared": true,
+    "stale_configuration_cannot_resolve_or_submit_a_window": true,
+    "window_selection_is_never_implicit": true,
+    "workspace_transitions_are_typed": true
+  },
+  "accepted_at": "2026-09-06T09:43:52.970806+00:00",
+  "frontend_state": {
+    "app_and_navigation_share_route_owner": true,
+    "arbitrary_workspace_patch_owners": [],
+    "draft_builder_policy": "independent_fail_closed_boundary",
+    "invalid_configuration_policy": "block_before_window_resolution",
+    "route_count": 5,
+    "route_owner": "frontend/src/research/routes.ts",
+    "source_sha256": {
+      "frontend/src/App.tsx": "77ce01cb9aea83840f3658a314a93ef9c77f2dfbe36e8dc26fb86634065d3193",
+      "frontend/src/experiment/draft.ts": "212140e57f9496341d304c210386e112d391d0f0fb3ac68cff9ff815dee1f17e",
+      "frontend/src/pages/ResearchWorkspacePage.tsx": "57f29dcb19b63a3b64e460f38496b9d66e6d7f23c491e08cf1dcb1a32cbd7cfc",
+      "frontend/src/research/ResearchWorkspaceContext.tsx": "0502a6ccdf56c264bf6d705c9bdd10ccb3d6220dc955f2a2472c9f05064166cb",
+      "frontend/src/research/routes.ts": "607b7d2e6e97e69f1f0271dbd97b83afdf3185a931ae126a95d6fa862be95665",
+      "frontend/src/research/workspaceState.ts": "2732d838b4770f0cfc175907e784ad004091e5613ae9c502fdc110955bb69dc5",
+      "frontend/src/test/CurrentExperimentDraft.test.ts": "3d20b428cf14594f1d5950ab603f9102c3b832e363e65265f515b1eedf90249d",
+      "frontend/src/test/ResearchLaunchFlow.test.tsx": "b47f1391b51cbedd7ace347c0746195aad9bfe18d45bdefa74991aba53707be2",
+      "frontend/src/test/ResearchWorkspaceState.test.ts": "99067c3b5ea6f899a3040b204c02088b253d17466e2d0499328d4db3099883c4"
+    },
+    "state_machine": "frontend/src/research/workspaceState.ts",
+    "upstream_reconciliation": "preserve_compatible_clear_incompatible_with_notice",
+    "window_auto_selection_absent": true
+  },
+  "frozen_cases": {
+    "case_evidence": {
+      "legal_window_is_explicitly_selected_before_submit": "frontend/src/test/ResearchLaunchFlow.test.tsx::a legal window is rendered but compilation waits for explicit confirmation",
+      "upstream_change_reconciles_downstream_selection": "frontend/src/test/ResearchWorkspaceState.test.ts::an Asset Pool change preserves shared factors and clears incompatible downstream state; frontend/src/test/ResearchLaunchFlow.test.tsx::an incompatible Asset Pool change is reconciled across routes and blocks launch"
+    },
+    "fixture": "tests/fixtures/v024/wp6_api_frontend_acceptance_cases.v0.24.json",
+    "fixture_sha256": "6d1e833d97ff2507ca57d2394052aed6ca1118aa428f44d94b40bdbde84fb7c6"
+  },
+  "release_key": "MigratoryBird-v0.24",
+  "schema": "migratory_bird.wp6_3_frontend_state_routing_acceptance.v0.24",
+  "status": "passed",
+  "verification": {
+    "eslint": "passed",
+    "production_build": "vite v8.2.0 building client environment for production...\n\u001b[2K\ntransforming...\u2713 113 modules transformed.\nrendering chunks...\ncomputing gzip size...\nfrontend/dist/index.html                   0.51 kB \u2502 gzip:   0.32 kB\nfrontend/dist/assets/index-D1TWagNZ.css  121.35 kB \u2502 gzip:  20.63 kB\nfrontend/dist/assets/index-Dzp7Qpeg.js   398.84 kB \u2502 gzip: 126.29 kB\n\n\u2713 built in 148ms",
+    "typescript": "passed",
+    "vitest": "RUN  v4.1.10 C:/Users/17866/OneDrive/\u684c\u9762/Ltq/\u6c42\u804c/\u6fb3\u6d32\u6c42\u804c/quantanalysis_intelligence_system/SignalAnalysis(American)/frontend\n\n\n Test Files  5 passed (5)\n      Tests  20 passed (20)\n   Start at  17:43:44\n   Duration  3.01s (transform 536ms, setup 1.52s, import 843ms, tests 1.59s, environment 4.69s)"
+  },
+  "window_selection": {
+    "authority": "server_returned_legal_choices",
+    "compile_before_confirmation": false,
+    "confirmation": "explicit_researcher_selection",
+    "submitted_identity": "exact_confirmed_choice_id"
+  },
+  "work_package": "WP6.3"
+}

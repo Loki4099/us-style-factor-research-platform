@@ -155,7 +155,7 @@ class EligibilityPublicationService:
                 "trading_calendar",
             }
             if set(by_role) != expected_roles:
-                raise ValueError("Data bundle does not contain the required v0.2 member roles")
+                raise ValueError("Data bundle does not contain the required v0.24 member roles")
             calendar_sessions = connection.execute(
                 text(
                     "SELECT session_date FROM catalog.calendar_session "

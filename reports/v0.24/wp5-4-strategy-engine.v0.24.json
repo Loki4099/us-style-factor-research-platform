@@ -1,0 +1,132 @@
+{
+  "acceptance_gates": {
+    "actual_holdings_drive_buffer": true,
+    "cost_branches_share_strategy_target": true,
+    "exact_repeat_below_five_seconds": true,
+    "fractional_boundary_slots_survive_execution": true,
+    "schedule_below_two_seconds": true,
+    "strategy_reduction_at_least_75_percent": true,
+    "strategy_target_below_five_seconds": true,
+    "target_schema_matches_contract": true
+  },
+  "accepted_at": "2026-09-06T04:28:03.986983+00:00",
+  "accepted_cold_run": {
+    "elapsed_seconds": 88.244,
+    "input_bundle_reused": false,
+    "plan_fingerprint": "e522d6b6623954ed7badb0fe18aa850ec00da64b1cdf28290dd06fffb270d7fa",
+    "result_fingerprint": "7205d84e0cd475b9ac39da564820b31e7b70cf573bd31bb18fb21a6e9332ef78",
+    "stage_seconds": {
+      "assemble_training_context": 3.364996,
+      "build_strategy_targets": 4.418345,
+      "evaluate_results": 14.839459,
+      "materialize_signals": 0.013136,
+      "resolve_inputs": 18.54319,
+      "resolve_or_materialize_factors": 0.431756,
+      "resolve_window": 0.0,
+      "sample_decision_schedule": 1.436579,
+      "simulate_backtest": 38.602701,
+      "train_and_score_daily_model": 6.480144
+    },
+    "targets": [
+      {
+        "decision_count": 224,
+        "schedule_key": "monthly",
+        "stats": {
+          "decision_build_seconds": 0.5769625000539236,
+          "decision_count": 224,
+          "score_slice_reused": false,
+          "score_validation_seconds": 0.19410189997870475,
+          "target_frame_seconds": 0.09819929994409904,
+          "target_row_count": 89401
+        },
+        "strategy_target_id": "e837d886-952e-5327-b742-13d6646136ad",
+        "target_fingerprint": "e2b6ae1989dab86677b32732c0f6e16fe80fecf1db93c2467f4dbdbfa75a112a",
+        "target_row_count": 89401
+      },
+      {
+        "decision_count": 974,
+        "schedule_key": "weekly",
+        "stats": {
+          "decision_build_seconds": 2.34883540001465,
+          "decision_count": 974,
+          "score_slice_reused": false,
+          "score_validation_seconds": 0.7561551000108011,
+          "target_frame_seconds": 0.41610199998831376,
+          "target_row_count": 389159
+        },
+        "strategy_target_id": "2687bf7d-28ca-580b-b6bf-6bab6eff7b35",
+        "target_fingerprint": "b134b396ad3b9b726f83ab0346323f5ede5dae8b10fad01de4af37d4a969775e",
+        "target_row_count": 389159
+      }
+    ]
+  },
+  "accepted_exact_repeat": {
+    "elapsed_seconds": 0.796,
+    "input_bundle_reused": true,
+    "result_fingerprint": "7205d84e0cd475b9ac39da564820b31e7b70cf573bd31bb18fb21a6e9332ef78",
+    "stage_seconds": {
+      "assemble_training_context": 0.0,
+      "build_strategy_targets": 0.09939,
+      "evaluate_results": 0.0,
+      "materialize_signals": 0.011505,
+      "resolve_inputs": 0.186025,
+      "resolve_or_materialize_factors": 0.25319,
+      "resolve_window": 0.0,
+      "sample_decision_schedule": 0.003834,
+      "simulate_backtest": 0.003292,
+      "train_and_score_daily_model": 0.001005
+    },
+    "targets": [
+      {
+        "decision_count": 224,
+        "schedule_key": "monthly",
+        "stats": {
+          "decision_build_seconds": 0.5769625000539236,
+          "decision_count": 224,
+          "score_slice_reused": false,
+          "score_validation_seconds": 0.19410189997870475,
+          "target_frame_seconds": 0.09819929994409904,
+          "target_row_count": 89401
+        },
+        "strategy_target_id": "e837d886-952e-5327-b742-13d6646136ad",
+        "target_fingerprint": "e2b6ae1989dab86677b32732c0f6e16fe80fecf1db93c2467f4dbdbfa75a112a",
+        "target_row_count": 89401
+      },
+      {
+        "decision_count": 974,
+        "schedule_key": "weekly",
+        "stats": {
+          "decision_build_seconds": 2.34883540001465,
+          "decision_count": 974,
+          "score_slice_reused": false,
+          "score_validation_seconds": 0.7561551000108011,
+          "target_frame_seconds": 0.41610199998831376,
+          "target_row_count": 389159
+        },
+        "strategy_target_id": "2687bf7d-28ca-580b-b6bf-6bab6eff7b35",
+        "target_fingerprint": "b134b396ad3b9b726f83ab0346323f5ede5dae8b10fad01de4af37d4a969775e",
+        "target_row_count": 389159
+      }
+    ]
+  },
+  "comparison": {
+    "exact_repeat_identity_unchanged": true,
+    "identity_change": "Strategy Target now uses its cost-neutral contract identity; the superseded result encoded forbidden experiment_run_id state",
+    "plan_identity_unchanged": true,
+    "schedule_improvement_percent": 52.13,
+    "strategy_improvement_percent": 84.55
+  },
+  "frozen_reference": {
+    "plan_fingerprint": "e522d6b6623954ed7badb0fe18aa850ec00da64b1cdf28290dd06fffb270d7fa",
+    "schedule_seconds": 3.000909,
+    "strategy_seconds": 28.603946,
+    "superseded_result_fingerprint": "7d91d9d8021df26675854d36b30e9cf2496b868097dd2ddde71a43690fbafbe1",
+    "wp5_3_report": "reports/v0.24/wp5-3-model-engine.v0.24.json"
+  },
+  "release_key": "MigratoryBird-v0.24",
+  "schema": "migratory_bird.wp5_4_strategy_engine_acceptance.v0.24",
+  "scope": "Decision Schedule sampling, cost-neutral Strategy Target identity, actual-holding buffer state, fractional execution slots, exact reuse, and task-scoped cache release",
+  "status": "passed",
+  "task_release_count": 2,
+  "work_package": "WP5.4"
+}

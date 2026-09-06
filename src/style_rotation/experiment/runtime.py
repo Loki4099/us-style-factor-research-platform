@@ -77,8 +77,8 @@ StageKey = Literal[
     "evaluate_results",
 ]
 ProgressStatus = Literal["pending", "running", "completed", "failed", "cancelled"]
-TaskStatus = Literal["queued", "running", "completed", "failed", "cancelled"]
-AttemptStatus = Literal["running", "completed", "failed", "cancelled"]
+TaskStatus = Literal["queued", "running", "completed", "incomplete", "failed", "cancelled"]
+AttemptStatus = Literal["running", "completed", "incomplete", "failed", "cancelled"]
 FailureKind = Literal["contract_validation", "infrastructure", "runtime", "internal"]
 EXPERIMENT_STAGE_ORDER: tuple[StageKey, ...] = (
     "resolve_inputs",
@@ -124,7 +124,7 @@ class ExperimentStageError(ExperimentRuntimeError):
 
 @dataclass(frozen=True, slots=True)
 class ExperimentBranchRequest:
-    experiment_run_id: uuid.UUID
+    cell_request_id: uuid.UUID
     model_member_id: str
     strategy_member_id: str
     schedule_key: ScheduleKey
@@ -157,13 +157,13 @@ class ExperimentPlan:
 
     def __post_init__(self) -> None:
         model_ids = tuple(item.model_member_id for item in self.model_requests)
-        run_ids = tuple(item.experiment_run_id for item in self.branches)
+        cell_ids = tuple(item.cell_request_id for item in self.branches)
         if not self.signal_views or not self.model_requests or not self.branches:
             raise ExperimentRuntimeError("experiment_plan_has_an_empty_stage")
         if len(model_ids) != len(set(model_ids)):
             raise ExperimentRuntimeError("experiment_plan_model_members_are_duplicated")
-        if len(run_ids) != len(set(run_ids)):
-            raise ExperimentRuntimeError("experiment_plan_run_ids_are_duplicated")
+        if len(cell_ids) != len(set(cell_ids)):
+            raise ExperimentRuntimeError("experiment_plan_cell_request_ids_are_duplicated")
         if not {item.model_member_id for item in self.branches}.issubset(model_ids):
             raise ExperimentRuntimeError("experiment_branch_references_unknown_model_member")
         policy = current_research_method_registry().backtest_policy
@@ -207,7 +207,7 @@ class ExperimentPlan:
 
 @dataclass(frozen=True, slots=True)
 class ExperimentProgressEvent:
-    experiment_run_id: uuid.UUID
+    experiment_run_id: uuid.UUID | None
     stage_key: StageKey
     completed_units: int
     total_units: int
@@ -232,6 +232,24 @@ class ExperimentCellResult:
 
 
 @dataclass(frozen=True, slots=True)
+class ExperimentBranchFailure:
+    cell_request_id: uuid.UUID
+    experiment_run_id: uuid.UUID | None
+    stage_key: StageKey
+    blocked_stages: tuple[StageKey, ...]
+    error_type: str
+    summary: str
+    occurred_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class ResolvedExperimentBranch:
+    request: ExperimentBranchRequest
+    experiment_run_id: uuid.UUID
+    experiment_run_fingerprint: str
+
+
+@dataclass(frozen=True, slots=True)
 class ExperimentPipelineResult:
     task_id: uuid.UUID
     plan_fingerprint: str
@@ -243,6 +261,11 @@ class ExperimentPipelineResult:
     models: tuple[ModelRuntimeResult, ...]
     schedules: tuple[DecisionSchedule, ...]
     cells: tuple[ExperimentCellResult, ...]
+    branch_failures: tuple[ExperimentBranchFailure, ...] = ()
+
+    @property
+    def promotion_allowed(self) -> bool:
+        return bool(self.cells) and not self.branch_failures
 
 
 @dataclass(frozen=True, slots=True)
@@ -309,9 +332,22 @@ class ExperimentRuntime:
         self._evaluations = evaluations or EvaluationRuntime()
 
     def evict_inputs(self, run_context_id: str) -> bool:
-        """Release the process-local exact input bundle owned by a session task."""
+        """Release process-local state owned by one browser-session task."""
 
-        return self._run_contexts.evict_required_inputs(run_context_id)
+        strategy_evicted = self._strategies.evict_run_context(run_context_id)
+        schedule_evicted = self._schedules.evict_run_context(run_context_id)
+        model_evicted = self._models.evict_run_context(run_context_id)
+        backtest_evicted = self._backtests.evict_run_context(run_context_id)
+        evaluation_evicted = self._evaluations.evict_run_context(run_context_id)
+        input_evicted = self._run_contexts.evict_required_inputs(run_context_id)
+        return (
+            strategy_evicted
+            or schedule_evicted
+            or model_evicted
+            or backtest_evicted
+            or evaluation_evicted
+            or input_evicted
+        )
 
     def run(
         self,
@@ -322,49 +358,80 @@ class ExperimentRuntime:
     ) -> ExperimentPipelineResult:
         callback = on_progress or (lambda _: None)
         cancelled = cancellation_requested or (lambda: False)
-        branch_ids = tuple(item.experiment_run_id for item in plan.branches)
         current_stage: StageKey = "resolve_inputs"
         completed_stage: StageKey | None = None
         run_context_id: str | None = None
+        branch_failures: dict[uuid.UUID, ExperimentBranchFailure] = {}
+
+        def fail_branch(
+            branch: ExperimentBranchRequest,
+            stage: StageKey,
+            error: Exception,
+            *,
+            experiment_run_id: uuid.UUID | None = None,
+        ) -> None:
+            if branch.cell_request_id in branch_failures:
+                return
+            branch_failures[branch.cell_request_id] = ExperimentBranchFailure(
+                cell_request_id=branch.cell_request_id,
+                experiment_run_id=experiment_run_id,
+                stage_key=stage,
+                blocked_stages=_descendant_stages(stage),
+                error_type=type(error).__name__,
+                summary=f"{type(error).__name__}: {error}"[:1000],
+                occurred_at=datetime.now(UTC),
+            )
+
+        def active(branch: ExperimentBranchRequest) -> bool:
+            return branch.cell_request_id not in branch_failures
+
+        def finish_branch_stage(stage: StageKey, total: int, failures_before: int) -> None:
+            nonlocal completed_stage
+            has_blocked_branch = any(
+                stage in failure.blocked_stages
+                for failure in branch_failures.values()
+            )
+            status: ProgressStatus = (
+                "failed"
+                if len(branch_failures) > failures_before or has_blocked_branch
+                else "completed"
+            )
+            _emit(callback, None, stage, total, total, status)
+            if status == "completed":
+                completed_stage = stage
+
         try:
             _check_cancelled(cancelled)
-            _emit_all(callback, branch_ids, current_stage, 0, 1, "running")
+            _emit(callback, None, current_stage, 0, 1, "running")
             context = self._run_contexts.resolve(plan.run_context_request)
             run_context_id = context.run_context_id
             input_total = len(context.dataset_bindings)
             if input_total != 1:
-                _emit_all(callback, branch_ids, current_stage, 0, input_total, "running")
+                _emit(callback, None, current_stage, 0, input_total, "running")
 
             def input_progress(completed: int, total: int) -> None:
                 _check_cancelled(cancelled)
-                _emit_all(callback, branch_ids, current_stage, completed, total, "running")
+                _emit(callback, None, current_stage, completed, total, "running")
 
             input_load = self._run_contexts.load_required_inputs_with_diagnostic(
                 context,
                 on_progress=input_progress,
             )
             inputs = input_load.inputs
-            _emit_all(
-                callback,
-                branch_ids,
-                current_stage,
-                input_total,
-                input_total,
-                "completed",
-            )
+            _emit(callback, None, current_stage, input_total, input_total, "completed")
             completed_stage = current_stage
 
             current_stage = "resolve_window"
             _check_cancelled(cancelled)
-            _emit_all(callback, branch_ids, current_stage, 0, 1, "running")
+            _emit(callback, None, current_stage, 0, 1, "running")
             if context.window != plan.run_context_request.window:
                 raise ExperimentRuntimeError("experiment_resolved_window_differs_from_request")
-            _emit_all(callback, branch_ids, current_stage, 1, 1, "completed")
+            _emit(callback, None, current_stage, 1, 1, "completed")
             completed_stage = current_stage
 
             current_stage = "resolve_or_materialize_factors"
             _check_cancelled(cancelled)
-            _emit_all(callback, branch_ids, current_stage, 0, 1, "running")
+            _emit(callback, None, current_stage, 0, 1, "running")
             required_factor_ids = set(plan.factor_request.definition_ids)
             if any(item.defense_variant_key == DEFENSE_VARIANT_KEY for item in plan.branches):
                 required_factor_ids.add(SOURCE_FACTOR_DEFINITION_ID)
@@ -374,41 +441,53 @@ class ExperimentRuntime:
             )
             factor_result = self._factors.materialize(inputs, factor_request)
             bound_inputs = inputs.bind_factor_context(factor_result.context)
-            _emit_all(callback, branch_ids, current_stage, 1, 1, "completed")
+            _emit(callback, None, current_stage, 1, 1, "completed")
             completed_stage = current_stage
 
             current_stage = "materialize_signals"
             _check_cancelled(cancelled)
-            _emit_all(callback, branch_ids, current_stage, 0, 1, "running")
+            _emit(callback, None, current_stage, 0, 1, "running")
             signal_result = self._signals.materialize(
                 factor_result,
                 signal_views=plan.signal_views,
             )
-            _emit_all(callback, branch_ids, current_stage, 1, 1, "completed")
+            _emit(callback, None, current_stage, 1, 1, "completed")
             completed_stage = current_stage
 
             current_stage = "assemble_training_context"
             _check_cancelled(cancelled)
             model_total = len(plan.model_requests)
-            _emit_all(callback, branch_ids, current_stage, 0, model_total, "running")
+            _emit(callback, None, current_stage, 0, model_total, "running")
+            failures_before = len(branch_failures)
             prepared_models: list[PreparedModelRun] = []
             for ordinal, request in enumerate(plan.model_requests, start=1):
                 _check_cancelled(cancelled)
-                prepared_models.append(self._models.prepare(bound_inputs, signal_result, request))
-                _emit_all(callback, branch_ids, current_stage, ordinal, model_total, "running")
-            _emit_all(callback, branch_ids, current_stage, model_total, model_total, "completed")
-            completed_stage = current_stage
+                try:
+                    prepared_models.append(
+                        self._models.prepare(bound_inputs, signal_result, request)
+                    )
+                except Exception as error:
+                    for branch in plan.branches:
+                        if branch.model_member_id == request.model_member_id:
+                            fail_branch(branch, current_stage, error)
+                _emit(callback, None, current_stage, ordinal, model_total, "running")
+            finish_branch_stage(current_stage, model_total, failures_before)
 
             current_stage = "train_and_score_daily_model"
             _check_cancelled(cancelled)
-            _emit_all(callback, branch_ids, current_stage, 0, model_total, "running")
+            _emit(callback, None, current_stage, 0, model_total, "running")
+            failures_before = len(branch_failures)
             model_results: list[ModelRuntimeResult] = []
             for ordinal, prepared in enumerate(prepared_models, start=1):
                 _check_cancelled(cancelled)
-                model_results.append(self._models.run_prepared(signal_result, prepared))
-                _emit_all(callback, branch_ids, current_stage, ordinal, model_total, "running")
-            _emit_all(callback, branch_ids, current_stage, model_total, model_total, "completed")
-            completed_stage = current_stage
+                try:
+                    model_results.append(self._models.run_prepared(signal_result, prepared))
+                except Exception as error:
+                    for branch in plan.branches:
+                        if branch.model_member_id == prepared.request.model_member_id:
+                            fail_branch(branch, current_stage, error)
+                _emit(callback, None, current_stage, ordinal, model_total, "running")
+            finish_branch_stage(current_stage, model_total, failures_before)
             model_by_member = {
                 item.training_context.model_member_id: item for item in model_results
             }
@@ -419,46 +498,52 @@ class ExperimentRuntime:
             if any(item.defense_variant_key != "none" for item in plan.branches):
                 schedule_key_set.add("weekly")
             schedule_keys = tuple(sorted(schedule_key_set))
-            _emit_all(callback, branch_ids, current_stage, 0, len(schedule_keys), "running")
+            schedule_total = len(schedule_keys)
+            _emit(callback, None, current_stage, 0, schedule_total, "running")
+            failures_before = len(branch_failures)
             schedule_results: list[DecisionSchedule] = []
             for ordinal, key in enumerate(schedule_keys, start=1):
                 _check_cancelled(cancelled)
-                schedule_results.append(self._schedules.build(bound_inputs, schedule_key=key))
-                _emit_all(
-                    callback,
-                    branch_ids,
-                    current_stage,
-                    ordinal,
-                    len(schedule_keys),
-                    "running",
-                )
-            _emit_all(
-                callback,
-                branch_ids,
-                current_stage,
-                len(schedule_keys),
-                len(schedule_keys),
-                "completed",
-            )
-            completed_stage = current_stage
+                try:
+                    schedule_results.append(
+                        self._schedules.build(bound_inputs, schedule_key=key)
+                    )
+                except Exception as error:
+                    for branch in plan.branches:
+                        depends_on_key = branch.schedule_key == key or (
+                            key == "weekly" and branch.defense_variant_key != "none"
+                        )
+                        if depends_on_key:
+                            fail_branch(branch, current_stage, error)
+                _emit(callback, None, current_stage, ordinal, schedule_total, "running")
+            finish_branch_stage(current_stage, schedule_total, failures_before)
             schedule_by_key = {item.schedule_key: item for item in schedule_results}
 
-            defense_result: RelativeStrengthDefenseResult | None = None
-            if any(item.defense_variant_key == DEFENSE_VARIANT_KEY for item in plan.branches):
-                defense_result = build_relative_strength_defense(
-                    load_factor_dataset(factor_result, "factor_context_value_daily"),
-                    schedule_by_key["weekly"],
-                    source_factor_materialization_id=factor_result.materialization_id,
-                )
-
-            strategy_results: dict[uuid.UUID, StrategyRuntimeResult] = {}
-            cost_neutral_targets: dict[tuple[object, ...], StrategyRuntimeResult] = {}
             current_stage = "build_strategy_targets"
             _check_cancelled(cancelled)
             branch_total = len(plan.branches)
-            _emit_all(callback, branch_ids, current_stage, 0, branch_total, "running")
+            _emit(callback, None, current_stage, 0, branch_total, "running")
+            failures_before = len(branch_failures)
+            defense_result: RelativeStrengthDefenseResult | None = None
+            if any(item.defense_variant_key == DEFENSE_VARIANT_KEY for item in plan.branches):
+                try:
+                    defense_result = build_relative_strength_defense(
+                        load_factor_dataset(factor_result, "factor_context_value_daily"),
+                        schedule_by_key["weekly"],
+                        source_factor_materialization_id=factor_result.materialization_id,
+                    )
+                except Exception as error:
+                    for branch in plan.branches:
+                        if branch.defense_variant_key == DEFENSE_VARIANT_KEY:
+                            fail_branch(branch, "build_strategy_targets", error)
+
+            strategy_results: dict[uuid.UUID, StrategyRuntimeResult] = {}
+            cost_neutral_targets: dict[tuple[object, ...], StrategyRuntimeResult] = {}
             for ordinal, branch in enumerate(plan.branches, start=1):
                 _check_cancelled(cancelled)
+                if not active(branch):
+                    _emit(callback, None, current_stage, ordinal, branch_total, "running")
+                    continue
                 target_key = (
                     branch.model_member_id,
                     branch.strategy_member_id,
@@ -468,70 +553,155 @@ class ExperimentRuntime:
                     branch.research_mode,
                     branch.defense_variant_key,
                 )
-                cost_neutral = cost_neutral_targets.get(target_key)
-                if cost_neutral is None:
-                    strategy = self._strategies.build_targets(
-                        bound_inputs.context,
-                        model_by_member[branch.model_member_id],
-                        schedule_by_key[branch.schedule_key],
-                        StrategyRunRequest(
-                            experiment_run_id=branch.experiment_run_id,
-                            strategy_member_id=branch.strategy_member_id,
-                            model_member_id=branch.model_member_id,
-                            variant_key=branch.strategy_variant_key,
-                            preset_key=branch.strategy_preset_key,
-                            research_mode=branch.research_mode,
-                            defense_variant_key=branch.defense_variant_key,
+                try:
+                    cost_neutral = cost_neutral_targets.get(target_key)
+                    if cost_neutral is None:
+                        strategy = self._strategies.build_targets(
+                            bound_inputs.context,
+                            model_by_member[branch.model_member_id],
+                            schedule_by_key[branch.schedule_key],
+                            StrategyRunRequest(
+                                cell_request_id=branch.cell_request_id,
+                                strategy_member_id=branch.strategy_member_id,
+                                model_member_id=branch.model_member_id,
+                                variant_key=branch.strategy_variant_key,
+                                preset_key=branch.strategy_preset_key,
+                                research_mode=branch.research_mode,
+                                defense_variant_key=branch.defense_variant_key,
+                            ),
+                        )
+                        cost_neutral_targets[target_key] = strategy
+                    else:
+                        strategy = self._strategies.rebind_cell(
+                            cost_neutral,
+                            cell_request_id=branch.cell_request_id,
+                        )
+                    strategy_results[branch.cell_request_id] = strategy
+                except Exception as error:
+                    fail_branch(branch, current_stage, error)
+                _emit(callback, None, current_stage, ordinal, branch_total, "running")
+
+            resolved_branches: dict[uuid.UUID, ResolvedExperimentBranch] = {}
+            for branch in plan.branches:
+                if not active(branch):
+                    continue
+                try:
+                    resolved_branches[branch.cell_request_id] = _resolve_experiment_branch(
+                        context=bound_inputs.context,
+                        plan=plan,
+                        branch=branch,
+                        model=model_by_member[branch.model_member_id],
+                        strategy=strategy_results[branch.cell_request_id],
+                        defense=(
+                            defense_result
+                            if branch.defense_variant_key == DEFENSE_VARIANT_KEY
+                            else None
                         ),
                     )
-                    cost_neutral_targets[target_key] = strategy
-                else:
-                    strategy = self._strategies.rebind_experiment(
-                        cost_neutral,
-                        experiment_run_id=branch.experiment_run_id,
-                    )
-                strategy_results[branch.experiment_run_id] = strategy
-                _emit_all(callback, branch_ids, current_stage, ordinal, branch_total, "running")
-            _emit_all(callback, branch_ids, current_stage, branch_total, branch_total, "completed")
-            completed_stage = current_stage
+                except Exception as error:
+                    fail_branch(branch, current_stage, error)
+            finish_branch_stage(current_stage, branch_total, failures_before)
 
             current_stage = "simulate_backtest"
             _check_cancelled(cancelled)
-            _emit_all(callback, branch_ids, current_stage, 0, branch_total, "running")
+            _emit(callback, None, current_stage, 0, branch_total, "running")
+            failures_before = len(branch_failures)
             backtest_results: dict[uuid.UUID, BacktestRuntimeResult] = {}
             for ordinal, branch in enumerate(plan.branches, start=1):
                 _check_cancelled(cancelled)
-                backtest_results[branch.experiment_run_id] = self._backtests.run(
-                    bound_inputs,
-                    strategy_results[branch.experiment_run_id],
-                    BacktestRunRequest(branch.experiment_run_id, branch.cost_profile_key),
-                    (
-                        defense_result
-                        if branch.defense_variant_key == DEFENSE_VARIANT_KEY
-                        else None
-                    ),
-                )
-                _emit_all(callback, branch_ids, current_stage, ordinal, branch_total, "running")
-            _emit_all(callback, branch_ids, current_stage, branch_total, branch_total, "completed")
-            completed_stage = current_stage
+                resolved = resolved_branches.get(branch.cell_request_id)
+                if not active(branch) or resolved is None:
+                    _emit(callback, None, current_stage, ordinal, branch_total, "running")
+                    continue
+                try:
+                    backtest_results[branch.cell_request_id] = self._backtests.run(
+                        bound_inputs,
+                        strategy_results[branch.cell_request_id],
+                        BacktestRunRequest(
+                            resolved.experiment_run_id,
+                            branch.cost_profile_key,
+                        ),
+                        (
+                            defense_result
+                            if branch.defense_variant_key == DEFENSE_VARIANT_KEY
+                            else None
+                        ),
+                    )
+                except Exception as error:
+                    fail_branch(
+                        branch,
+                        current_stage,
+                        error,
+                        experiment_run_id=resolved.experiment_run_id,
+                    )
+                    _emit(
+                        callback,
+                        resolved.experiment_run_id,
+                        current_stage,
+                        0,
+                        1,
+                        "failed",
+                    )
+                else:
+                    _emit(
+                        callback,
+                        resolved.experiment_run_id,
+                        current_stage,
+                        1,
+                        1,
+                        "completed",
+                    )
+                _emit(callback, None, current_stage, ordinal, branch_total, "running")
+            finish_branch_stage(current_stage, branch_total, failures_before)
 
             current_stage = "evaluate_results"
             _check_cancelled(cancelled)
-            _emit_all(callback, branch_ids, current_stage, 0, branch_total, "running")
+            _emit(callback, None, current_stage, 0, branch_total, "running")
+            failures_before = len(branch_failures)
             cells: list[ExperimentCellResult] = []
             for ordinal, branch in enumerate(plan.branches, start=1):
                 _check_cancelled(cancelled)
-                backtest = backtest_results[branch.experiment_run_id]
-                cells.append(
-                    ExperimentCellResult(
-                        experiment_run_id=branch.experiment_run_id,
-                        strategy=strategy_results[branch.experiment_run_id],
-                        backtest=backtest,
-                        evaluation=self._evaluations.evaluate(bound_inputs, backtest),
+                resolved = resolved_branches.get(branch.cell_request_id)
+                backtest = backtest_results.get(branch.cell_request_id)
+                if not active(branch) or resolved is None or backtest is None:
+                    _emit(callback, None, current_stage, ordinal, branch_total, "running")
+                    continue
+                try:
+                    evaluation = self._evaluations.evaluate(bound_inputs, backtest)
+                except Exception as error:
+                    fail_branch(
+                        branch,
+                        current_stage,
+                        error,
+                        experiment_run_id=resolved.experiment_run_id,
                     )
-                )
-                _emit_all(callback, branch_ids, current_stage, ordinal, branch_total, "running")
-            _emit_all(callback, branch_ids, current_stage, branch_total, branch_total, "completed")
+                    _emit(
+                        callback,
+                        resolved.experiment_run_id,
+                        current_stage,
+                        0,
+                        1,
+                        "failed",
+                    )
+                else:
+                    cells.append(
+                        ExperimentCellResult(
+                            experiment_run_id=resolved.experiment_run_id,
+                            strategy=strategy_results[branch.cell_request_id],
+                            backtest=backtest,
+                            evaluation=evaluation,
+                        )
+                    )
+                    _emit(
+                        callback,
+                        resolved.experiment_run_id,
+                        current_stage,
+                        1,
+                        1,
+                        "completed",
+                    )
+                _emit(callback, None, current_stage, ordinal, branch_total, "running")
+            finish_branch_stage(current_stage, branch_total, failures_before)
             return ExperimentPipelineResult(
                 task_id=plan.task_id,
                 plan_fingerprint=plan.fingerprint,
@@ -543,12 +713,17 @@ class ExperimentRuntime:
                 models=tuple(model_results),
                 schedules=tuple(schedule_results),
                 cells=tuple(cells),
+                branch_failures=tuple(
+                    branch_failures[item.cell_request_id]
+                    for item in plan.branches
+                    if item.cell_request_id in branch_failures
+                ),
             )
         except ExperimentCancelled:
-            _emit_all(callback, branch_ids, current_stage, 0, 1, "cancelled")
+            _emit(callback, None, current_stage, 0, 1, "cancelled")
             raise
         except Exception as error:
-            _emit_all(callback, branch_ids, current_stage, 0, 1, "failed")
+            _emit(callback, None, current_stage, 0, 1, "failed")
             raise ExperimentStageError(
                 stage_key=current_stage,
                 last_completed_stage=completed_stage,
@@ -581,6 +756,14 @@ class ExperimentTaskSnapshot:
         if self.status == "cancelled":
             return True
         return self.status == "failed" and self.failure is not None and self.failure.retryable
+
+    @property
+    def promotion_allowed(self) -> bool:
+        return (
+            self.status == "completed"
+            and self.result is not None
+            and self.result.promotion_allowed
+        )
 
 
 class ExperimentTaskScheduler:
@@ -647,7 +830,7 @@ class ExperimentTaskScheduler:
     def cancel(self, task_id: uuid.UUID) -> ExperimentTaskSnapshot:
         with self._lock:
             snapshot = self.get(task_id)
-            if snapshot.status in {"completed", "failed", "cancelled"}:
+            if snapshot.status in {"completed", "incomplete", "failed", "cancelled"}:
                 return snapshot
             self._cancel[task_id].set()
             requested = replace(
@@ -704,7 +887,7 @@ class ExperimentTaskScheduler:
 
         with self._lock:
             snapshot = self.get(task_id)
-            if snapshot.status not in {"completed", "failed", "cancelled"}:
+            if snapshot.status not in {"completed", "incomplete", "failed", "cancelled"}:
                 raise ExperimentRuntimeError("running_experiment_task_cannot_be_released")
             self._snapshots.pop(task_id)
             self._cancel.pop(task_id, None)
@@ -737,7 +920,8 @@ class ExperimentTaskScheduler:
                 failure=failure,
             )
         else:
-            self._set_status(plan.task_id, "completed", result=result)
+            status: TaskStatus = "incomplete" if result.branch_failures else "completed"
+            self._set_status(plan.task_id, status, result=result)
 
     def _record(self, task_id: uuid.UUID, event: ExperimentProgressEvent) -> None:
         with self._lock:
@@ -781,7 +965,7 @@ class ExperimentTaskScheduler:
             snapshot = self._snapshots[task_id]
             now = datetime.now(UTC)
             attempts = snapshot.attempts
-            if attempts and status in {"completed", "failed", "cancelled"}:
+            if attempts and status in {"completed", "incomplete", "failed", "cancelled"}:
                 attempts = (
                     *attempts[:-1],
                     replace(
@@ -809,26 +993,104 @@ def _check_cancelled(check: CancellationCheck) -> None:
         raise ExperimentCancelled("experiment_cancelled_at_stage_boundary")
 
 
-def _emit_all(
+def _emit(
     callback: ProgressCallback,
-    run_ids: tuple[uuid.UUID, ...],
+    experiment_run_id: uuid.UUID | None,
     stage: StageKey,
     completed: int,
     total: int,
     status: ProgressStatus,
 ) -> None:
-    now = datetime.now(UTC)
-    for run_id in run_ids:
-        callback(
-            ExperimentProgressEvent(
-                experiment_run_id=run_id,
-                stage_key=stage,
-                completed_units=completed,
-                total_units=total,
-                status=status,
-                updated_at=now,
-            )
+    callback(
+        ExperimentProgressEvent(
+            experiment_run_id=experiment_run_id,
+            stage_key=stage,
+            completed_units=completed,
+            total_units=total,
+            status=status,
+            updated_at=datetime.now(UTC),
         )
+    )
+
+
+def _descendant_stages(stage: StageKey) -> tuple[StageKey, ...]:
+    index = EXPERIMENT_STAGE_ORDER.index(stage)
+    return EXPERIMENT_STAGE_ORDER[index + 1 :]
+
+
+def _resolve_experiment_branch(
+    *,
+    context: ResolvedRunContext,
+    plan: ExperimentPlan,
+    branch: ExperimentBranchRequest,
+    model: ModelRuntimeResult,
+    strategy: StrategyRuntimeResult,
+    defense: RelativeStrengthDefenseResult | None,
+) -> ResolvedExperimentBranch:
+    """Late-bind the final Run identity from every exact execution input."""
+
+    policy = current_research_method_registry().backtest_policy
+    identity = {
+        "contract_release_sha256": context.contract_release_sha256,
+        "asset_pool_revision_id": context.asset_pool_revision_id,
+        "factor_dataset_ids": context.factor_dataset_ids,
+        "signal_fingerprints": tuple(
+            sorted(item.signal_fingerprint for item in plan.signal_views)
+        ),
+        "training_context_id": model.training_context.training_context_id,
+        "model_score_dataset_id": model.score_dataset_id,
+        "model_definition_and_preset": model.request,
+        "strategy_definition_and_preset": {
+            "strategy_member_id": branch.strategy_member_id,
+            "model_member_id": branch.model_member_id,
+            "variant_key": branch.strategy_variant_key,
+            "preset_key": branch.strategy_preset_key,
+            "research_mode": branch.research_mode,
+            "defense_variant_key": branch.defense_variant_key,
+        },
+        "strategy_target_id": strategy.target_dataset_id,
+        "defense_definition_and_factor": (
+            None
+            if defense is None
+            else (
+                defense.defense_variant_key,
+                defense.source_factor_definition_id,
+                defense.source_factor_materialization_id,
+                defense.result_fingerprint,
+            )
+        ),
+        "decision_schedule_id": strategy.schedule.schedule_id,
+        "resolved_window": context.window.identity_document(),
+        "backtest_policy_key": policy.policy_key,
+        "benchmark_data_binding_id": context.binding(
+            "benchmark_market"
+        ).dataset_revision_id,
+        "cost_profile_key": branch.cost_profile_key,
+        "reserve_rate_data_binding_id": next(
+            (
+                item.dataset_revision_id
+                for item in context.dataset_bindings
+                if item.dataset_role == "treasury_3mo"
+            ),
+            None,
+        ),
+        "lifecycle_evidence_fingerprints": tuple(
+            item.evidence_fingerprint for item in context.lifecycle_events
+        ),
+    }
+    if set(identity) != set(policy.experiment_identity_fields):
+        raise ExperimentRuntimeError(
+            "experiment_run_identity_fields_differ_from_contract"
+        )
+    fingerprint = sha256_hexdigest(identity)
+    return ResolvedExperimentBranch(
+        request=branch,
+        experiment_run_id=uuid.uuid5(
+            uuid.NAMESPACE_URL,
+            f"migratorybird:v0.24:experiment-run:{fingerprint}",
+        ),
+        experiment_run_fingerprint=fingerprint,
+    )
 
 
 def _stage_diagnostics(
@@ -911,6 +1173,7 @@ def _classify_task_failure(error: Exception) -> ExperimentTaskFailure:
 
 
 __all__ = [
+    "ExperimentBranchFailure",
     "ExperimentBranchRequest",
     "ExperimentCancelled",
     "ExperimentCellResult",
@@ -927,6 +1190,7 @@ __all__ = [
     "ExperimentTaskScheduler",
     "ExperimentTaskSnapshot",
     "ProgressStatus",
+    "ResolvedExperimentBranch",
     "StageKey",
     "TaskStatus",
     "task_stage_diagnostics",

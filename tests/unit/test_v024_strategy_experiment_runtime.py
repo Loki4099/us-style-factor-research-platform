@@ -6,6 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from typing import cast
 
 import numpy as np
@@ -22,8 +23,13 @@ from style_rotation.experiment.backtest_runtime import (
     BacktestRunRequest,
     BacktestRuntime,
     BacktestRuntimeError,
+    BacktestRuntimeResult,
 )
-from style_rotation.experiment.evaluation_runtime import EvaluationRuntime
+from style_rotation.experiment.evaluation_runtime import (
+    EvaluationRuntime,
+    _rate_curve,
+    _risk_free_returns,
+)
 from style_rotation.experiment.run_context import (
     ResolvedRunInputs,
     ResolvedRunWindow,
@@ -62,6 +68,7 @@ from style_rotation.strategy.runtime import (
     StrategyRunRequest,
     StrategyRuntime,
     StrategyRuntimeError,
+    StrategyRuntimeResult,
 )
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -107,7 +114,7 @@ def test_weekly_and_monthly_share_one_daily_model_result_and_complete_backtests(
         inputs,
         weekly_target,
         BacktestRunRequest(
-            weekly_target.request.experiment_run_id,
+            weekly_target.request.cell_request_id,
             "standard_10bps_per_side",
         ),
     )
@@ -115,7 +122,7 @@ def test_weekly_and_monthly_share_one_daily_model_result_and_complete_backtests(
         inputs,
         monthly_target,
         BacktestRunRequest(
-            monthly_target.request.experiment_run_id,
+            monthly_target.request.cell_request_id,
             "standard_10bps_per_side",
         ),
     )
@@ -126,7 +133,8 @@ def test_weekly_and_monthly_share_one_daily_model_result_and_complete_backtests(
         monthly_result.daily_path["session_date"].iloc[-1]
         == inputs.context.window.result_end_session
     )
-    evaluation = EvaluationRuntime().evaluate(inputs, monthly_result)
+    evaluations = EvaluationRuntime()
+    evaluation = evaluations.evaluate(inputs, monthly_result)
     assert evaluation.quality_status == "warning_risk_free_not_bound"
     full_metrics = evaluation.metrics.loc[evaluation.metrics["window_key"].eq("full_history")]
     assert set(full_metrics["metric_key"]) == {
@@ -137,6 +145,9 @@ def test_weekly_and_monthly_share_one_daily_model_result_and_complete_backtests(
     }
     sharpe = full_metrics.loc[full_metrics["metric_key"].eq("sharpe_ratio")].iloc[0]
     assert sharpe["reason_code"] == "risk_free_dataset_not_bound"
+    assert evaluations.evaluate(inputs, monthly_result).reused is True
+    assert evaluations.evict_run_context(inputs.context.run_context_id)
+    assert evaluations.evaluate(inputs, monthly_result).reused is False
 
 
 def test_cost_sensitivity_reuses_gross_path_semantics() -> None:
@@ -152,12 +163,12 @@ def test_cost_sensitivity_reuses_gross_path_semantics() -> None:
     standard = runtime.run(
         inputs,
         target,
-        BacktestRunRequest(target.request.experiment_run_id, "standard_10bps_per_side"),
+        BacktestRunRequest(target.request.cell_request_id, "standard_10bps_per_side"),
     )
     stress = runtime.run(
         inputs,
         target,
-        BacktestRunRequest(target.request.experiment_run_id, "stress_20bps_per_side"),
+        BacktestRunRequest(target.request.cell_request_id, "stress_20bps_per_side"),
     )
     assert np.allclose(standard.daily_path["gross_nav"], stress.daily_path["gross_nav"])
     assert stress.daily_path["net_nav"].iloc[-1] < standard.daily_path["net_nav"].iloc[-1]
@@ -165,6 +176,57 @@ def test_cost_sensitivity_reuses_gross_path_semantics() -> None:
     assert stress.stats.input_panel_reused is True
     assert standard.stats.gross_path_reused is False
     assert stress.stats.gross_path_reused is True
+    baseline = standard.daily_path.iloc[0]
+    assert baseline["session_date"] == target.decisions[0].decision_session
+    assert baseline[["gross_nav", "net_nav", "benchmark_nav"]].tolist() == [
+        1.0,
+        1.0,
+        1.0,
+    ]
+    assert baseline[
+        [
+            "buy_notional_fraction",
+            "sell_notional_fraction",
+            "gross_traded_fraction",
+            "transaction_cost_fraction",
+        ]
+    ].tolist() == [0.0, 0.0, 0.0, 0.0]
+    assert set(standard.daily_path["strategy_target_id"]) == {
+        str(target.target_dataset_id)
+    }
+    assert standard.trades["execution_session"].min() == target.decisions[0].execution_session
+
+    assert runtime.evict_run_context(inputs.context.run_context_id)
+    rebuilt = runtime.run(
+        inputs,
+        target,
+        BacktestRunRequest(target.request.cell_request_id, "standard_10bps_per_side"),
+    )
+    assert rebuilt.reused is False
+    assert rebuilt.stats.input_panel_reused is False
+    assert rebuilt.stats.gross_path_reused is False
+
+
+def test_sharpe_rate_axis_uses_interval_start_and_act_365_simple_accrual() -> None:
+    frame = pd.DataFrame(
+        {
+            "series_key": ["dgs3mo_daily", "dgs3mo_daily"],
+            "observation_date": [date(2024, 1, 1), date(2024, 1, 3)],
+            "available_date": [date(2024, 1, 2), date(2024, 1, 4)],
+            "annual_rate_percent": [3.65, 7.30],
+        }
+    )
+    sessions = pd.Series([date(2024, 1, 2), date(2024, 1, 3), date(2024, 1, 8)])
+
+    returns, reason = _risk_free_returns(
+        sessions,
+        _rate_curve(frame),
+        baseline_date=date(2024, 1, 2),
+    )
+
+    assert reason is None
+    assert returns is not None
+    assert returns.tolist() == pytest.approx([0.0, 0.0001, 0.0005])
 
 
 def test_backtest_requires_bars_only_for_held_or_traded_securities() -> None:
@@ -204,7 +266,7 @@ def test_backtest_requires_bars_only_for_held_or_traded_securities() -> None:
     result = BacktestRuntime().run(
         sparse_inputs,
         target,
-        BacktestRunRequest(target.request.experiment_run_id, "standard_10bps_per_side"),
+        BacktestRunRequest(target.request.cell_request_id, "standard_10bps_per_side"),
     )
     assert not result.daily_path.empty
 
@@ -243,7 +305,7 @@ def test_backtest_fails_closed_when_a_held_security_loses_valuation() -> None:
         BacktestRuntime().run(
             broken,
             target,
-            BacktestRunRequest(target.request.experiment_run_id, "standard_10bps_per_side"),
+            BacktestRunRequest(target.request.cell_request_id, "standard_10bps_per_side"),
         )
 
 
@@ -271,7 +333,7 @@ def test_removed_member_is_not_selectable_but_can_be_valued_and_sold() -> None:
     result = BacktestRuntime().run(
         inputs,
         target,
-        BacktestRunRequest(target.request.experiment_run_id, "standard_10bps_per_side"),
+        BacktestRunRequest(target.request.cell_request_id, "standard_10bps_per_side"),
     )
     exits = result.trades.loc[
         result.trades["security_sid"].eq(str(removed.security_sid))
@@ -285,7 +347,7 @@ def test_strategy_accepts_the_only_v024_defense_and_has_no_stop_axes() -> None:
     fields = set(StrategyRunRequest.__dataclass_fields__)
     assert not {"stop_loss", "take_profit", "trailing_stop"} & fields
     enabled = StrategyRunRequest(
-        experiment_run_id=uuid.uuid4(),
+        cell_request_id=uuid.uuid4(),
         strategy_member_id="strategy",
         model_member_id="model",
         variant_key="cross_section_rank_top_k_etf",
@@ -296,7 +358,7 @@ def test_strategy_accepts_the_only_v024_defense_and_has_no_stop_axes() -> None:
     assert enabled.defense_variant_key == "rsp_spy63_relative_strength_defense"
     with pytest.raises(StrategyRuntimeError, match="defense"):
         StrategyRunRequest(
-            experiment_run_id=uuid.uuid4(),
+            cell_request_id=uuid.uuid4(),
             strategy_member_id="strategy",
             model_member_id="model",
             variant_key="cross_section_rank_top_k_etf",
@@ -324,6 +386,25 @@ def test_unified_runtime_runs_shared_upstream_once_before_schedule_branches(
     }
     assert sum(item.strategy.reused for item in result.cells) == 2
     assert sum(item.backtest.stats.gross_path_reused for item in result.cells) == 2
+    for schedule_key in ("weekly", "monthly"):
+        siblings = tuple(
+            item.strategy
+            for item in result.cells
+            if item.strategy.schedule.schedule_key == schedule_key
+        )
+        assert len({item.target_dataset_id for item in siblings}) == 1
+        assert len({item.target_fingerprint for item in siblings}) == 1
+        assert all("experiment_run_id" not in item.targets for item in siblings)
+        assert all(
+            set(item.targets["strategy_target_id"].astype(str))
+            == {str(item.target_dataset_id)}
+            for item in siblings
+        )
+        assert all(
+            set(item.targets["decision_schedule_id"].astype(str))
+            == {str(item.schedule.schedule_id)}
+            for item in siblings
+        )
     completed = [item.stage_key for item in events if item.status == "completed"]
     assert completed[-2:] == ["evaluate_results", "evaluate_results"]
     assert not [item for item in events if item.status == "failed"]
@@ -335,6 +416,56 @@ def test_unified_runtime_runs_shared_upstream_once_before_schedule_branches(
         "status",
         "updated_at",
     }
+
+
+def test_final_run_identity_is_late_bound_and_not_a_compile_time_cell_id(
+    tmp_path: Path,
+) -> None:
+    runtime, plan, *_ = _pipeline_fixture(tmp_path)
+    events: list[ExperimentProgressEvent] = []
+
+    assert "cell_request_id" in ExperimentBranchRequest.__dataclass_fields__
+    assert "experiment_run_id" not in ExperimentBranchRequest.__dataclass_fields__
+    result = runtime.run(plan, on_progress=events.append)
+
+    cell_request_ids = {item.cell_request_id for item in plan.branches}
+    experiment_run_ids = {item.experiment_run_id for item in result.cells}
+    assert len(experiment_run_ids) == len(plan.branches)
+    assert not experiment_run_ids & cell_request_ids
+    assert all(
+        item.experiment_run_id is None
+        for item in events
+        if item.stage_key not in {"simulate_backtest", "evaluate_results"}
+    )
+
+
+def test_failed_branch_preserves_independent_siblings_and_forbids_promotion(
+    tmp_path: Path,
+) -> None:
+    runtime, plan, *_ = _pipeline_fixture(
+        tmp_path,
+        backtests=_OneBranchFailureBacktest(),
+    )
+    scheduler = ExperimentTaskScheduler(runtime)
+    try:
+        scheduler.submit(plan)
+        snapshot = scheduler.wait(plan.task_id, timeout=10.0)
+        assert snapshot.status == "incomplete"
+        assert snapshot.result is not None
+        assert len(snapshot.result.cells) == len(plan.branches) - 1
+        assert len(snapshot.result.branch_failures) == 1
+        failure = snapshot.result.branch_failures[0]
+        assert failure.stage_key == "simulate_backtest"
+        assert failure.blocked_stages == ("evaluate_results",)
+        assert failure.experiment_run_id is not None
+        assert snapshot.promotion_allowed is False
+        assert snapshot.retry_available is False
+        assert {item.backtest.request.cost_profile_key for item in snapshot.result.cells} >= {
+            "standard_10bps_per_side",
+            "stress_20bps_per_side",
+        }
+    finally:
+        scheduler.close()
 
 
 def test_scheduler_retains_backend_state_until_session_release(tmp_path: Path) -> None:
@@ -527,7 +658,7 @@ def test_experiment_plan_requires_primary_and_stress_costs(tmp_path: Path) -> No
 
 def _strategy_request(schedule: str) -> StrategyRunRequest:
     return StrategyRunRequest(
-        experiment_run_id=uuid.uuid5(uuid.NAMESPACE_URL, f"experiment:{schedule}"),
+        cell_request_id=uuid.uuid5(uuid.NAMESPACE_URL, f"experiment:{schedule}"),
         strategy_member_id=f"strategy:{schedule}",
         model_member_id="shared-model",
         variant_key="cross_section_rank_top_k_etf",
@@ -722,7 +853,7 @@ def _pool(start: date, end: date) -> ResolvedAssetPool:
 
 def _branch(schedule: str, cost: str) -> ExperimentBranchRequest:
     return ExperimentBranchRequest(
-        experiment_run_id=uuid.uuid5(uuid.NAMESPACE_URL, f"pipeline:{schedule}:{cost}"),
+        cell_request_id=uuid.uuid5(uuid.NAMESPACE_URL, f"pipeline:{schedule}:{cost}"),
         model_member_id="shared-model",
         strategy_member_id=f"pipeline-strategy:{schedule}",
         schedule_key=cast(ScheduleKey, schedule),
@@ -735,6 +866,8 @@ def _branch(schedule: str, cost: str) -> ExperimentBranchRequest:
 
 def _pipeline_fixture(
     tmp_path: Path,
+    *,
+    backtests: object | None = None,
 ) -> tuple[ExperimentRuntime, ExperimentPlan, _FactorStage, _SignalStage, _ModelStage]:
     inputs, model = _fixture()
     factors = _FactorStage(inputs)
@@ -745,6 +878,11 @@ def _pipeline_fixture(
         factors=cast(object, factors),  # type: ignore[arg-type]
         signals=cast(object, signals),  # type: ignore[arg-type]
         models=cast(object, models),  # type: ignore[arg-type]
+        backtests=(
+            cast(object, backtests)  # type: ignore[arg-type]
+            if backtests is not None
+            else None
+        ),
     )
     plan = ExperimentPlan(
         task_id=uuid.uuid5(uuid.NAMESPACE_URL, "shared-experiment-task"),
@@ -825,7 +963,7 @@ class _InjectedFailureRuntime:
         self.plan_fingerprints.append(plan.fingerprint)
         if len(self.plan_fingerprints) == 1:
             raise self.failure
-        return cast(ExperimentPipelineResult, object())
+        return cast(ExperimentPipelineResult, SimpleNamespace(branch_failures=()))
 
     def evict_inputs(self, _: str) -> bool:
         return False
@@ -843,10 +981,37 @@ class _BlockingRuntime:
             self.started.set()
             if not self.release.wait(timeout=10.0):
                 raise TimeoutError("blocking runtime test timed out")
-        return cast(ExperimentPipelineResult, object())
+        return cast(ExperimentPipelineResult, SimpleNamespace(branch_failures=()))
 
     def evict_inputs(self, _: str) -> bool:
         return False
+
+
+class _OneBranchFailureBacktest:
+    def __init__(self) -> None:
+        self.delegate = BacktestRuntime()
+
+    def run(
+        self,
+        inputs: ResolvedRunInputs,
+        strategy: StrategyRuntimeResult,
+        request: BacktestRunRequest,
+        defense: object = None,
+    ) -> BacktestRuntimeResult:
+        if (
+            request.cost_profile_key == "stress_20bps_per_side"
+            and strategy.schedule.schedule_key == "monthly"
+        ):
+            raise BacktestRuntimeError("injected_monthly_stress_branch_failure")
+        return self.delegate.run(
+            inputs,
+            strategy,
+            request,
+            cast(object, defense),  # type: ignore[arg-type]
+        )
+
+    def evict_run_context(self, run_context_id: str) -> bool:
+        return self.delegate.evict_run_context(run_context_id)
 
 
 class _FactorStage:
@@ -917,3 +1082,6 @@ class _ModelStage:
 
     def run_prepared(self, *_: object) -> ModelRuntimeResult:
         return self.result
+
+    def evict_run_context(self, _: str) -> bool:
+        return False

@@ -8,6 +8,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Literal
 
+import numpy as np
 import pandas as pd
 from sqlalchemy import Engine, and_, select
 from sqlalchemy.engine import Connection
@@ -136,7 +137,9 @@ class AssetPoolValuationViews:
     the only view exposed to Factor, Signal, Model and Strategy computation.
     ``execution`` contains rows for every Security that is eligible at any
     point in the pinned pool, so an already-held Security can still be valued
-    and sold after it leaves the selectable universe.
+    and sold after it leaves the selectable universe. The Model target builder
+    may also read this projection for outcome prices only; it never turns those
+    post-membership rows into features or selectable observations.
     """
 
     selection: pd.DataFrame
@@ -658,23 +661,38 @@ def _apply_eligibility(pool: ResolvedAssetPool, frame: pd.DataFrame) -> pd.DataF
         eligible = {str(value) for value in pool.eligible_security_sids}
         return frame.loc[frame["security_sid"].astype(str).isin(eligible)].sort_index()
     if "session_date" in frame.columns:
-        sessions = pd.to_datetime(frame["session_date"], errors="raise").dt.date
+        session_source = frame["session_date"]
     elif "session_date" in frame.index.names:
-        sessions = pd.Index(
-            pd.to_datetime(frame.index.get_level_values("session_date"), errors="raise").date
-        )
+        session_source = frame.index.get_level_values("session_date")
     else:
         raise ValueError("research valuation Dataset lacks session_date")
-    security = frame["security_sid"].astype(str)
-    mask = pd.Series(False, index=frame.index)
+
+    # Partition the frame once by Security, then evaluate only the rows that can
+    # belong to each PIT interval.  The former implementation compared every
+    # interval with the complete valuation table (O(rows * intervals)); the
+    # Asset Pool already supplies exact Security intervals, so that repeated
+    # full-table scan carried no additional quality or identity guarantee.
+    sessions = pd.to_datetime(session_source, errors="raise").to_numpy(
+        dtype="datetime64[D]"
+    )
+    security = frame["security_sid"].astype(str).to_numpy(copy=False)
+    positions = pd.Series(
+        np.arange(len(frame), dtype=np.int64),
+        copy=False,
+    ).groupby(security, sort=False).indices
+    mask = np.zeros(len(frame), dtype=bool)
     for item in pool.eligibility:
         if not item.selection_eligible or item.effective_from is None:
             continue
-        interval = (security == str(item.security_sid)) & (sessions >= item.effective_from)
+        security_positions = positions.get(str(item.security_sid))
+        if security_positions is None:
+            continue
+        interval_sessions = sessions[security_positions]
+        interval = interval_sessions >= np.datetime64(item.effective_from, "D")
         if item.effective_to is not None:
-            interval &= sessions < item.effective_to
-        mask |= interval
-    return frame.loc[mask].sort_index()
+            interval &= interval_sessions < np.datetime64(item.effective_to, "D")
+        mask[security_positions] |= interval
+    return frame.iloc[np.flatnonzero(mask)].sort_index()
 
 
 def _apply_pool_population(pool: ResolvedAssetPool, frame: pd.DataFrame) -> pd.DataFrame:

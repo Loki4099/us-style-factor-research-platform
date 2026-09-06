@@ -1,0 +1,758 @@
+{
+  "elapsed_seconds": 136.554561,
+  "plan_fingerprint": "e522d6b6623954ed7badb0fe18aa850ec00da64b1cdf28290dd06fffb270d7fa",
+  "profiles": [
+    {
+      "decision_count": 974,
+      "schedule_key": "weekly",
+      "target_fingerprint": "9ec6863c20def6b0267c04a10e65f4ef256c6ededb09e8fe46023f4f87e86cb6",
+      "target_row_count": 389159,
+      "top_cumulative_functions": [
+        {
+          "cumulative_seconds": 33.3134056,
+          "file": "src/style_rotation/strategy/runtime.py",
+          "function": "_build_decision",
+          "line": 425,
+          "own_seconds": 0.2306068,
+          "primitive_calls": 974,
+          "total_calls": 974
+        },
+        {
+          "cumulative_seconds": 25.1514983,
+          "file": "src/style_rotation/strategy/runtime.py",
+          "function": "<genexpr>",
+          "line": 472,
+          "own_seconds": 1.2247346000000001,
+          "primitive_calls": 390133,
+          "total_calls": 390133
+        },
+        {
+          "cumulative_seconds": 22.835962900000002,
+          "file": "C:\\Users\\17866\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\python\\Lib\\asyncio\\base_events.py",
+          "function": "call_soon_threadsafe",
+          "line": 842,
+          "own_seconds": 0.305865,
+          "primitive_calls": 620,
+          "total_calls": 636
+        },
+        {
+          "cumulative_seconds": 21.278583700000002,
+          "file": "src/style_rotation/strategy/runtime.py",
+          "function": "build_targets",
+          "line": 112,
+          "own_seconds": 0.30774270000000004,
+          "primitive_calls": 1,
+          "total_calls": 2
+        },
+        {
+          "cumulative_seconds": 18.7893914,
+          "file": ".venv/Lib/site-packages/pandas/core/frame.py",
+          "function": "iterrows",
+          "line": 1538,
+          "own_seconds": 0.6628081,
+          "primitive_calls": 409613,
+          "total_calls": 409613
+        },
+        {
+          "cumulative_seconds": 15.414293,
+          "file": ".venv/Lib/site-packages/pandas/core/series.py",
+          "function": "__init__",
+          "line": 369,
+          "own_seconds": 1.7052989,
+          "primitive_calls": 408652,
+          "total_calls": 408652
+        },
+        {
+          "cumulative_seconds": 6.1363664,
+          "file": ".venv/Lib/site-packages/pandas/core/series.py",
+          "function": "isin",
+          "line": 6002,
+          "own_seconds": 0.0315772,
+          "primitive_calls": 1949,
+          "total_calls": 1949
+        },
+        {
+          "cumulative_seconds": 6.0183176000000005,
+          "file": ".venv/Lib/site-packages/pandas/core/construction.py",
+          "function": "sanitize_array",
+          "line": 531,
+          "own_seconds": 2.8259816,
+          "primitive_calls": 425231,
+          "total_calls": 425231
+        },
+        {
+          "cumulative_seconds": 5.9750605000000006,
+          "file": ".venv/Lib/site-packages/pandas/core/series.py",
+          "function": "__getitem__",
+          "line": 945,
+          "own_seconds": 1.2842707,
+          "primitive_calls": 1595597,
+          "total_calls": 1595597
+        },
+        {
+          "cumulative_seconds": 3.5818691,
+          "file": ".venv/Lib/site-packages/pandas/core/algorithms.py",
+          "function": "isin",
+          "line": 493,
+          "own_seconds": 0.0365578,
+          "primitive_calls": 1949,
+          "total_calls": 1950
+        },
+        {
+          "cumulative_seconds": 3.1324909,
+          "file": "~",
+          "function": "<built-in method builtins.isinstance>",
+          "line": 0,
+          "own_seconds": 2.2706157,
+          "primitive_calls": 23069692,
+          "total_calls": 23093437
+        },
+        {
+          "cumulative_seconds": 2.8766653,
+          "file": ".venv/Lib/site-packages/starlette/testclient.py",
+          "function": "get",
+          "line": 471,
+          "own_seconds": 0.0011685,
+          "primitive_calls": 159,
+          "total_calls": 159
+        },
+        {
+          "cumulative_seconds": 2.853702,
+          "file": ".venv/Lib/site-packages/pandas/core/frame.py",
+          "function": "sort_values",
+          "line": 8130,
+          "own_seconds": 0.0340478,
+          "primitive_calls": 1948,
+          "total_calls": 1948
+        },
+        {
+          "cumulative_seconds": 2.7297589,
+          "file": ".venv/Lib/site-packages/pandas/core/series.py",
+          "function": "_get_value",
+          "line": 1029,
+          "own_seconds": 0.9752493000000001,
+          "primitive_calls": 1595596,
+          "total_calls": 1595596
+        },
+        {
+          "cumulative_seconds": 2.7027378,
+          "file": ".venv/Lib/site-packages/httpx/_client.py",
+          "function": "get",
+          "line": 1036,
+          "own_seconds": 0.0011331000000000002,
+          "primitive_calls": 159,
+          "total_calls": 159
+        },
+        {
+          "cumulative_seconds": 2.6708613000000003,
+          "file": ".venv/Lib/site-packages/starlette/testclient.py",
+          "function": "request",
+          "line": 430,
+          "own_seconds": 0.001196,
+          "primitive_calls": 159,
+          "total_calls": 159
+        },
+        {
+          "cumulative_seconds": 2.6121748,
+          "file": "~",
+          "function": "<method 'extend' of 'list' objects>",
+          "line": 0,
+          "own_seconds": 0.0127764,
+          "primitive_calls": 10044,
+          "total_calls": 10063
+        },
+        {
+          "cumulative_seconds": 2.5948988,
+          "file": "src/style_rotation/strategy/runtime.py",
+          "function": "<genexpr>",
+          "line": 489,
+          "own_seconds": 0.0141741,
+          "primitive_calls": 19480,
+          "total_calls": 19480
+        },
+        {
+          "cumulative_seconds": 2.4104136,
+          "file": ".venv/Lib/site-packages/pandas/core/generic.py",
+          "function": "__setattr__",
+          "line": 6196,
+          "own_seconds": 0.5219485,
+          "primitive_calls": 450615,
+          "total_calls": 450615
+        },
+        {
+          "cumulative_seconds": 2.3009039000000002,
+          "file": ".venv/Lib/site-packages/httpx/_client.py",
+          "function": "request",
+          "line": 771,
+          "own_seconds": 0.0010409,
+          "primitive_calls": 159,
+          "total_calls": 159
+        },
+        {
+          "cumulative_seconds": 2.2702432000000003,
+          "file": ".venv/Lib/site-packages/pandas/core/internals/managers.py",
+          "function": "from_array",
+          "line": 2053,
+          "own_seconds": 0.6149948000000001,
+          "primitive_calls": 408651,
+          "total_calls": 408651
+        },
+        {
+          "cumulative_seconds": 2.1757412,
+          "file": "C:\\Users\\17866\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\python\\Lib\\asyncio\\base_events.py",
+          "function": "_run_once",
+          "line": 1922,
+          "own_seconds": 0.048914700000000005,
+          "primitive_calls": 2224,
+          "total_calls": 2224
+        },
+        {
+          "cumulative_seconds": 2.053313,
+          "file": ".venv/Lib/site-packages/httpx/_client.py",
+          "function": "send",
+          "line": 879,
+          "own_seconds": 0.0012778000000000002,
+          "primitive_calls": 159,
+          "total_calls": 159
+        },
+        {
+          "cumulative_seconds": 2.0262773000000003,
+          "file": ".venv/Lib/site-packages/httpx/_client.py",
+          "function": "_send_handling_auth",
+          "line": 930,
+          "own_seconds": 0.0014957000000000002,
+          "primitive_calls": 159,
+          "total_calls": 159
+        },
+        {
+          "cumulative_seconds": 2.0191715,
+          "file": ".venv/Lib/site-packages/pandas/core/sorting.py",
+          "function": "lexsort_indexer",
+          "line": 302,
+          "own_seconds": 0.1116694,
+          "primitive_calls": 1948,
+          "total_calls": 1948
+        },
+        {
+          "cumulative_seconds": 1.9822309,
+          "file": ".venv/Lib/site-packages/httpx/_client.py",
+          "function": "_send_handling_redirects",
+          "line": 964,
+          "own_seconds": 0.0019521,
+          "primitive_calls": 159,
+          "total_calls": 159
+        },
+        {
+          "cumulative_seconds": 1.8872198000000002,
+          "file": ".venv/Lib/site-packages/pandas/core/arrays/categorical.py",
+          "function": "__init__",
+          "line": 387,
+          "own_seconds": 0.056781500000000006,
+          "primitive_calls": 4870,
+          "total_calls": 4870
+        },
+        {
+          "cumulative_seconds": 1.863458,
+          "file": ".venv/Lib/site-packages/pandas/core/arrays/string_arrow.py",
+          "function": "isin",
+          "line": 307,
+          "own_seconds": 1.6127285,
+          "primitive_calls": 1948,
+          "total_calls": 1948
+        },
+        {
+          "cumulative_seconds": 1.8586233,
+          "file": ".venv/Lib/site-packages/pandas/core/indexing.py",
+          "function": "__getitem__",
+          "line": 1192,
+          "own_seconds": 0.06525120000000001,
+          "primitive_calls": 1950,
+          "total_calls": 3899
+        },
+        {
+          "cumulative_seconds": 1.8250762,
+          "file": "~",
+          "function": "<built-in method builtins.len>",
+          "line": 0,
+          "own_seconds": 1.2610737,
+          "primitive_calls": 4021357,
+          "total_calls": 7489259
+        },
+        {
+          "cumulative_seconds": 1.7479936,
+          "file": ".venv/Lib/site-packages/httpx/_client.py",
+          "function": "_send_single_request",
+          "line": 1001,
+          "own_seconds": 0.003950100000000001,
+          "primitive_calls": 159,
+          "total_calls": 159
+        },
+        {
+          "cumulative_seconds": 1.7403815,
+          "file": ".venv/Lib/site-packages/pandas/core/groupby/ops.py",
+          "function": "get_iterator",
+          "line": 615,
+          "own_seconds": 0.0174115,
+          "primitive_calls": 12663,
+          "total_calls": 12663
+        },
+        {
+          "cumulative_seconds": 1.6979149,
+          "file": ".venv/Lib/site-packages/pandas/core/frame.py",
+          "function": "values",
+          "line": 16609,
+          "own_seconds": 0.0103707,
+          "primitive_calls": 10714,
+          "total_calls": 10714
+        },
+        {
+          "cumulative_seconds": 1.6265069,
+          "file": ".venv/Lib/site-packages/pandas/core/indexing.py",
+          "function": "_getitem_axis",
+          "line": 1415,
+          "own_seconds": 0.0144562,
+          "primitive_calls": 2924,
+          "total_calls": 2924
+        },
+        {
+          "cumulative_seconds": 1.5804401000000001,
+          "file": ".venv/Lib/site-packages/starlette/testclient.py",
+          "function": "handle_request",
+          "line": 225,
+          "own_seconds": 0.0063501,
+          "primitive_calls": 159,
+          "total_calls": 159
+        },
+        {
+          "cumulative_seconds": 1.4495944,
+          "file": ".venv/Lib/site-packages/pandas/core/generic.py",
+          "function": "__finalize__",
+          "line": 6119,
+          "own_seconds": 0.9923398000000001,
+          "primitive_calls": 453496,
+          "total_calls": 453496
+        },
+        {
+          "cumulative_seconds": 1.3761647000000001,
+          "file": ".venv/Lib/site-packages/pandas/core/algorithms.py",
+          "function": "factorize",
+          "line": 652,
+          "own_seconds": 0.0432349,
+          "primitive_calls": 6827,
+          "total_calls": 6827
+        },
+        {
+          "cumulative_seconds": 1.3414953,
+          "file": ".venv/Lib/site-packages/pandas/core/indexing.py",
+          "function": "_getitem_tuple",
+          "line": 1383,
+          "own_seconds": 0.020655100000000003,
+          "primitive_calls": 974,
+          "total_calls": 2922
+        },
+        {
+          "cumulative_seconds": 1.3243500000000001,
+          "file": ".venv/Lib/site-packages/pandas/core/indexing.py",
+          "function": "_getitem_lowerdim",
+          "line": 1058,
+          "own_seconds": 0.028111900000000002,
+          "primitive_calls": 974,
+          "total_calls": 2922
+        },
+        {
+          "cumulative_seconds": 1.3219286000000001,
+          "file": ".venv/Lib/site-packages/pandas/core/series.py",
+          "function": "name",
+          "line": 741,
+          "own_seconds": 0.5541136,
+          "primitive_calls": 412548,
+          "total_calls": 412548
+        }
+      ]
+    },
+    {
+      "decision_count": 224,
+      "schedule_key": "monthly",
+      "target_fingerprint": "4da60d3550628e3e3bf6e24c1b4203abf5fde99637be21ef662925ccef8bf738",
+      "target_row_count": 89401,
+      "top_cumulative_functions": [
+        {
+          "cumulative_seconds": 9.8228501,
+          "file": "src/style_rotation/strategy/runtime.py",
+          "function": "build_targets",
+          "line": 112,
+          "own_seconds": 0.13312390000000002,
+          "primitive_calls": 1,
+          "total_calls": 2
+        },
+        {
+          "cumulative_seconds": 7.5522391,
+          "file": "src/style_rotation/strategy/runtime.py",
+          "function": "_build_decision",
+          "line": 425,
+          "own_seconds": 0.052246900000000006,
+          "primitive_calls": 224,
+          "total_calls": 224
+        },
+        {
+          "cumulative_seconds": 5.7149198000000005,
+          "file": "src/style_rotation/strategy/runtime.py",
+          "function": "<genexpr>",
+          "line": 472,
+          "own_seconds": 0.2776923,
+          "primitive_calls": 89625,
+          "total_calls": 89625
+        },
+        {
+          "cumulative_seconds": 4.198508,
+          "file": ".venv/Lib/site-packages/pandas/core/frame.py",
+          "function": "iterrows",
+          "line": 1538,
+          "own_seconds": 0.1517601,
+          "primitive_calls": 94105,
+          "total_calls": 94105
+        },
+        {
+          "cumulative_seconds": 3.4772698,
+          "file": ".venv/Lib/site-packages/pandas/core/series.py",
+          "function": "__init__",
+          "line": 369,
+          "own_seconds": 0.3953065,
+          "primitive_calls": 93890,
+          "total_calls": 93890
+        },
+        {
+          "cumulative_seconds": 1.5050270000000001,
+          "file": ".venv/Lib/site-packages/pandas/core/series.py",
+          "function": "isin",
+          "line": 6002,
+          "own_seconds": 0.0069341,
+          "primitive_calls": 449,
+          "total_calls": 449
+        },
+        {
+          "cumulative_seconds": 1.3906899000000001,
+          "file": ".venv/Lib/site-packages/pandas/core/series.py",
+          "function": "__getitem__",
+          "line": 945,
+          "own_seconds": 0.2938586,
+          "primitive_calls": 366565,
+          "total_calls": 366565
+        },
+        {
+          "cumulative_seconds": 1.3730813000000002,
+          "file": ".venv/Lib/site-packages/pandas/core/construction.py",
+          "function": "sanitize_array",
+          "line": 531,
+          "own_seconds": 0.6389012000000001,
+          "primitive_calls": 97717,
+          "total_calls": 97717
+        },
+        {
+          "cumulative_seconds": 0.9576883,
+          "file": ".venv/Lib/site-packages/pandas/core/algorithms.py",
+          "function": "isin",
+          "line": 493,
+          "own_seconds": 0.0142719,
+          "primitive_calls": 449,
+          "total_calls": 450
+        },
+        {
+          "cumulative_seconds": 0.8370752,
+          "file": ".venv/Lib/site-packages/starlette/testclient.py",
+          "function": "get",
+          "line": 471,
+          "own_seconds": 0.0001811,
+          "primitive_calls": 36,
+          "total_calls": 36
+        },
+        {
+          "cumulative_seconds": 0.8152301000000001,
+          "file": ".venv/Lib/site-packages/httpx/_client.py",
+          "function": "get",
+          "line": 1036,
+          "own_seconds": 0.0004216,
+          "primitive_calls": 36,
+          "total_calls": 36
+        },
+        {
+          "cumulative_seconds": 0.8072773000000001,
+          "file": ".venv/Lib/site-packages/starlette/testclient.py",
+          "function": "request",
+          "line": 430,
+          "own_seconds": 0.00022070000000000002,
+          "primitive_calls": 36,
+          "total_calls": 36
+        },
+        {
+          "cumulative_seconds": 0.7256829,
+          "file": "~",
+          "function": "<built-in method builtins.isinstance>",
+          "line": 0,
+          "own_seconds": 0.5270488,
+          "primitive_calls": 5301338,
+          "total_calls": 5306822
+        },
+        {
+          "cumulative_seconds": 0.6399885000000001,
+          "file": ".venv/Lib/site-packages/pandas/core/frame.py",
+          "function": "sort_values",
+          "line": 8130,
+          "own_seconds": 0.0073742,
+          "primitive_calls": 448,
+          "total_calls": 448
+        },
+        {
+          "cumulative_seconds": 0.6194740000000001,
+          "file": ".venv/Lib/site-packages/pandas/core/series.py",
+          "function": "_get_value",
+          "line": 1029,
+          "own_seconds": 0.21797770000000002,
+          "primitive_calls": 366564,
+          "total_calls": 366564
+        },
+        {
+          "cumulative_seconds": 0.600095,
+          "file": "C:\\Users\\17866\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\python\\Lib\\asyncio\\base_events.py",
+          "function": "_run_once",
+          "line": 1922,
+          "own_seconds": 0.012313500000000002,
+          "primitive_calls": 503,
+          "total_calls": 503
+        },
+        {
+          "cumulative_seconds": 0.5543210000000001,
+          "file": "~",
+          "function": "<method 'extend' of 'list' objects>",
+          "line": 0,
+          "own_seconds": 0.0028398,
+          "primitive_calls": 2315,
+          "total_calls": 2317
+        },
+        {
+          "cumulative_seconds": 0.5503414,
+          "file": "src/style_rotation/strategy/runtime.py",
+          "function": "<genexpr>",
+          "line": 489,
+          "own_seconds": 0.0031861000000000003,
+          "primitive_calls": 4480,
+          "total_calls": 4480
+        },
+        {
+          "cumulative_seconds": 0.5266008,
+          "file": ".venv/Lib/site-packages/httpx/_client.py",
+          "function": "request",
+          "line": 771,
+          "own_seconds": 0.00021390000000000002,
+          "primitive_calls": 36,
+          "total_calls": 36
+        },
+        {
+          "cumulative_seconds": 0.5196799000000001,
+          "file": ".venv/Lib/site-packages/pandas/core/internals/managers.py",
+          "function": "from_array",
+          "line": 2053,
+          "own_seconds": 0.14068750000000002,
+          "primitive_calls": 93890,
+          "total_calls": 93890
+        },
+        {
+          "cumulative_seconds": 0.5010906,
+          "file": ".venv/Lib/site-packages/httpx/_client.py",
+          "function": "send",
+          "line": 879,
+          "own_seconds": 0.0002964,
+          "primitive_calls": 36,
+          "total_calls": 36
+        },
+        {
+          "cumulative_seconds": 0.496771,
+          "file": ".venv/Lib/site-packages/pandas/core/generic.py",
+          "function": "__setattr__",
+          "line": 6196,
+          "own_seconds": 0.11826510000000001,
+          "primitive_calls": 103601,
+          "total_calls": 103601
+        },
+        {
+          "cumulative_seconds": 0.49561990000000006,
+          "file": ".venv/Lib/site-packages/httpx/_client.py",
+          "function": "_send_handling_auth",
+          "line": 930,
+          "own_seconds": 0.015041800000000001,
+          "primitive_calls": 36,
+          "total_calls": 36
+        },
+        {
+          "cumulative_seconds": 0.45720710000000003,
+          "file": ".venv/Lib/site-packages/pandas/core/sorting.py",
+          "function": "lexsort_indexer",
+          "line": 302,
+          "own_seconds": 0.0252706,
+          "primitive_calls": 448,
+          "total_calls": 448
+        },
+        {
+          "cumulative_seconds": 0.43067340000000004,
+          "file": ".venv/Lib/site-packages/httpx/_client.py",
+          "function": "_send_handling_redirects",
+          "line": 964,
+          "own_seconds": 0.00040060000000000003,
+          "primitive_calls": 36,
+          "total_calls": 36
+        },
+        {
+          "cumulative_seconds": 0.4267964,
+          "file": ".venv/Lib/site-packages/pandas/core/indexing.py",
+          "function": "__getitem__",
+          "line": 1192,
+          "own_seconds": 0.0038053,
+          "primitive_calls": 450,
+          "total_calls": 898
+        },
+        {
+          "cumulative_seconds": 0.4224719,
+          "file": ".venv/Lib/site-packages/pandas/core/arrays/categorical.py",
+          "function": "__init__",
+          "line": 387,
+          "own_seconds": 0.0127828,
+          "primitive_calls": 1120,
+          "total_calls": 1120
+        },
+        {
+          "cumulative_seconds": 0.4206867,
+          "file": ".venv/Lib/site-packages/pandas/core/arrays/string_arrow.py",
+          "function": "isin",
+          "line": 307,
+          "own_seconds": 0.3629472,
+          "primitive_calls": 448,
+          "total_calls": 448
+        },
+        {
+          "cumulative_seconds": 0.42043620000000004,
+          "file": ".venv/Lib/site-packages/httpx/_client.py",
+          "function": "_send_single_request",
+          "line": 1001,
+          "own_seconds": 0.0009546000000000001,
+          "primitive_calls": 36,
+          "total_calls": 36
+        },
+        {
+          "cumulative_seconds": 0.4164992,
+          "file": "~",
+          "function": "<built-in method builtins.len>",
+          "line": 0,
+          "own_seconds": 0.2888194,
+          "primitive_calls": 922832,
+          "total_calls": 1719225
+        },
+        {
+          "cumulative_seconds": 0.40771080000000004,
+          "file": ".venv/Lib/site-packages/pandas/core/groupby/ops.py",
+          "function": "get_iterator",
+          "line": 615,
+          "own_seconds": 0.0043377,
+          "primitive_calls": 2913,
+          "total_calls": 2913
+        },
+        {
+          "cumulative_seconds": 0.39024440000000005,
+          "file": ".venv/Lib/site-packages/starlette/testclient.py",
+          "function": "handle_request",
+          "line": 225,
+          "own_seconds": 0.0013591,
+          "primitive_calls": 36,
+          "total_calls": 36
+        },
+        {
+          "cumulative_seconds": 0.37956080000000003,
+          "file": ".venv/Lib/site-packages/pandas/core/indexing.py",
+          "function": "_getitem_axis",
+          "line": 1415,
+          "own_seconds": 0.003088,
+          "primitive_calls": 674,
+          "total_calls": 674
+        },
+        {
+          "cumulative_seconds": 0.33276100000000003,
+          "file": ".venv/Lib/site-packages/pandas/core/generic.py",
+          "function": "__finalize__",
+          "line": 6119,
+          "own_seconds": 0.22681530000000003,
+          "primitive_calls": 104236,
+          "total_calls": 104236
+        },
+        {
+          "cumulative_seconds": 0.3310909,
+          "file": ".venv/Lib/site-packages/pandas/core/frame.py",
+          "function": "values",
+          "line": 16609,
+          "own_seconds": 0.0023769,
+          "primitive_calls": 2464,
+          "total_calls": 2464
+        },
+        {
+          "cumulative_seconds": 0.3178516,
+          "file": ".venv/Lib/site-packages/pandas/core/indexing.py",
+          "function": "_getitem_tuple",
+          "line": 1383,
+          "own_seconds": 0.0043614000000000005,
+          "primitive_calls": 224,
+          "total_calls": 672
+        },
+        {
+          "cumulative_seconds": 0.3155004,
+          "file": ".venv/Lib/site-packages/pandas/core/indexing.py",
+          "function": "_getitem_lowerdim",
+          "line": 1058,
+          "own_seconds": 0.0061504,
+          "primitive_calls": 224,
+          "total_calls": 672
+        },
+        {
+          "cumulative_seconds": 0.2992503,
+          "file": ".venv/Lib/site-packages/pandas/core/algorithms.py",
+          "function": "factorize",
+          "line": 652,
+          "own_seconds": 0.0096936,
+          "primitive_calls": 1577,
+          "total_calls": 1577
+        },
+        {
+          "cumulative_seconds": 0.2984337,
+          "file": "C:\\Users\\17866\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\python\\Lib\\asyncio\\events.py",
+          "function": "_run",
+          "line": 86,
+          "own_seconds": 0.0010494,
+          "primitive_calls": 648,
+          "total_calls": 648
+        },
+        {
+          "cumulative_seconds": 0.2887093,
+          "file": ".venv/Lib/site-packages/pandas/core/generic.py",
+          "function": "_set_axis",
+          "line": 747,
+          "own_seconds": 0.046851300000000005,
+          "primitive_calls": 94115,
+          "total_calls": 94115
+        }
+      ]
+    }
+  ],
+  "recorded_at": "2026-09-06T03:58:14.946148+00:00",
+  "release_key": "MigratoryBird-v0.24",
+  "result_fingerprint": "7d91d9d8021df26675854d36b30e9cf2496b868097dd2ddde71a43690fbafbe1",
+  "schema": "migratory_bird.wp5_4_strategy_engine_profile.v0.24",
+  "stage_seconds": {
+    "assemble_training_context": 3.603197,
+    "build_strategy_targets": 54.5382,
+    "evaluate_results": 15.209666,
+    "materialize_signals": 0.011398,
+    "resolve_inputs": 19.45518,
+    "resolve_or_materialize_factors": 0.499342,
+    "resolve_window": 0.0,
+    "sample_decision_schedule": 3.055487,
+    "simulate_backtest": 33.158287,
+    "train_and_score_daily_model": 6.913712
+  }
+}

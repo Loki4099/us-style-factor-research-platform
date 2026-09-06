@@ -9,8 +9,10 @@ from typing import Any, cast
 import numpy as np
 import pandas as pd
 
+from style_rotation.api.errors import public_diagnostic_summary
 from style_rotation.api.schemas import (
     ApiContext,
+    CurrentExperimentBranchFailure,
     CurrentExperimentBranchResult,
     CurrentExperimentExecutionStats,
     CurrentExperimentResultMetric,
@@ -20,6 +22,7 @@ from style_rotation.api.schemas import (
     QualitySummary,
 )
 from style_rotation.experiment.runtime import (
+    ExperimentBranchFailure,
     ExperimentCellResult,
     ExperimentRuntimeError,
     ExperimentTaskSnapshot,
@@ -35,7 +38,7 @@ def experiment_result_response(
     """Map only stable result evidence; runtime objects never cross the API boundary."""
 
     result = snapshot.result
-    if snapshot.status != "completed" or result is None:
+    if snapshot.status not in {"completed", "incomplete"} or result is None:
         raise ExperimentRuntimeError("experiment_result_is_not_available")
     branches = [_branch_result(cell, max_points=max_points) for cell in result.cells]
     if not branches:
@@ -50,16 +53,39 @@ def experiment_result_response(
     return CurrentExperimentResultResponse(
         context=context,
         quality=QualitySummary(
-            state="warning" if warning_codes else "ok",
-            codes=warning_codes,
+            state="warning" if warning_codes or result.branch_failures else "ok",
+            codes=(
+                ["experiment.task_incomplete", *warning_codes]
+                if result.branch_failures
+                else warning_codes
+            ),
         ),
         task_id=result.task_id,
+        task_status=cast(Any, snapshot.status),
+        product_promotion_allowed=snapshot.promotion_allowed,
         plan_fingerprint=result.plan_fingerprint,
         run_context_id=result.context.run_context_id,
         asset_pool_revision_id=result.context.asset_pool_revision_id,
         requested_start=result.context.window.requested_start,
         requested_end=result.context.window.requested_end,
         branches=branches,
+        branch_failures=[
+            _branch_failure_result(item) for item in result.branch_failures
+        ],
+    )
+
+
+def _branch_failure_result(
+    item: ExperimentBranchFailure,
+) -> CurrentExperimentBranchFailure:
+    return CurrentExperimentBranchFailure(
+        cell_request_id=item.cell_request_id,
+        experiment_run_id=item.experiment_run_id,
+        stage_key=item.stage_key,
+        blocked_stages=list(item.blocked_stages),
+        error_type=item.error_type,
+        summary=public_diagnostic_summary(item.summary) or "An experiment branch failed.",
+        occurred_at=item.occurred_at,
     )
 
 
@@ -163,8 +189,32 @@ def _validated_path(frame: pd.DataFrame) -> pd.DataFrame:
 def _sample_path(frame: pd.DataFrame, *, max_points: int) -> pd.DataFrame:
     if len(frame) <= max_points:
         return frame
-    positions = np.linspace(0, len(frame) - 1, num=max_points, dtype=np.int64)
-    return frame.iloc[np.unique(positions)].reset_index(drop=True)
+    positions: set[int] = {0, len(frame) - 1}
+    risk_extrema = (
+        int(frame["net_nav"].to_numpy(dtype=np.float64).argmax()),
+        int(frame["drawdown"].to_numpy(dtype=np.float64).argmin()),
+        int(frame["gross_nav"].to_numpy(dtype=np.float64).argmax()),
+        int(frame["benchmark_nav"].to_numpy(dtype=np.float64).argmax()),
+        int(frame["net_nav"].to_numpy(dtype=np.float64).argmin()),
+        int(frame["gross_nav"].to_numpy(dtype=np.float64).argmin()),
+        int(frame["benchmark_nav"].to_numpy(dtype=np.float64).argmin()),
+    )
+    for position in risk_extrema:
+        if len(positions) >= max_points:
+            break
+        positions.add(position)
+    if len(positions) < max_points:
+        uniform_positions = np.linspace(
+            0,
+            len(frame) - 1,
+            num=max_points,
+            dtype=np.int64,
+        )
+        for uniform_position in uniform_positions:
+            if len(positions) >= max_points:
+                break
+            positions.add(int(uniform_position))
+    return frame.iloc[sorted(positions)].reset_index(drop=True)
 
 
 def _date(value: object) -> date:

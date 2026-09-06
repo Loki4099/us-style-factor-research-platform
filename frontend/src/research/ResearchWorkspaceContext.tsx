@@ -1,87 +1,121 @@
 import {
   createContext,
   type ReactNode,
+  useCallback,
   useContext,
+  useEffect,
   useMemo,
-  useState,
+  useReducer,
 } from "react";
 
-const STORAGE_KEY = "MigratoryBird-v0.24:research-workspace";
-
-export type ScheduleKey = "weekly" | "monthly";
-
-export interface ResearchWorkspaceState {
-  schemaVersion: 1;
-  activationChannel: string;
-  selectedFactorIds: string[];
-  modelFamilyKey: string;
-  targetKey: string | null;
-  trainingPresetKey: string | null;
-  strategyVariantKey: string;
-  strategyPresetKey: string;
-  schedules: ScheduleKey[];
-  defenseVariantKey: "none" | "rsp_spy63_relative_strength_defense";
-}
+import {
+  readResearchWorkspaceState,
+  storeResearchWorkspaceState,
+} from "../experiment/session";
+import {
+  applyResearchWorkspaceAction,
+  DEFAULT_RESEARCH_WORKSPACE_STATE,
+  reconcileResearchWorkspace,
+  transitionResearchWorkspace,
+  type ResearchWorkspaceAction,
+  type ResearchWorkspaceCatalog,
+  type ResearchWorkspaceChange,
+  type ResearchWorkspaceState,
+} from "./workspaceState";
 
 interface ResearchWorkspaceContextValue {
   state: ResearchWorkspaceState;
-  update: (patch: Partial<Omit<ResearchWorkspaceState, "schemaVersion">>) => void;
+  notices: ResearchWorkspaceChange[];
+  pendingReconciliation: boolean;
+  transition: (
+    action: ResearchWorkspaceAction,
+    catalog?: ResearchWorkspaceCatalog,
+  ) => void;
+  reconcile: (catalog: ResearchWorkspaceCatalog) => void;
+  dismissNotices: () => void;
   reset: () => void;
 }
 
-const DEFAULT_STATE: ResearchWorkspaceState = {
-  schemaVersion: 1,
-  activationChannel: "research_us_stock_sp500_historical",
-  selectedFactorIds: ["core.total_return.w20"],
-  modelFamilyKey: "ridge_cross_sectional_regression",
-  targetKey: "forward_rank_h21",
-  trainingPresetKey: "expanding_daily_ridge_alpha1_standardized_v2",
-  strategyVariantKey: "cross_section_rank_top_k_large_cap",
-  strategyPresetKey: "k10",
-  schedules: ["weekly", "monthly"],
-  defenseVariantKey: "none",
-};
+interface ResearchWorkspaceStore {
+  state: ResearchWorkspaceState;
+  notices: ResearchWorkspaceChange[];
+  pendingReconciliation: boolean;
+}
+
+type StoreAction =
+  | {
+    type: "transition";
+    action: ResearchWorkspaceAction;
+    catalog?: ResearchWorkspaceCatalog;
+  }
+  | { type: "reconcile"; catalog: ResearchWorkspaceCatalog }
+  | { type: "dismiss_notices" }
+  | { type: "reset" };
 
 const Context = createContext<ResearchWorkspaceContextValue | null>(null);
 
-function readState(): ResearchWorkspaceState {
-  try {
-    const raw = window.sessionStorage.getItem(STORAGE_KEY);
-    if (!raw) return DEFAULT_STATE;
-    const value = JSON.parse(raw) as Partial<ResearchWorkspaceState>;
-    if (
-      value.schemaVersion !== 1
-      || typeof value.activationChannel !== "string"
-      || !Array.isArray(value.selectedFactorIds)
-      || typeof value.modelFamilyKey !== "string"
-      || typeof value.strategyVariantKey !== "string"
-      || typeof value.strategyPresetKey !== "string"
-      || !Array.isArray(value.schedules)
-    ) {
-      window.sessionStorage.removeItem(STORAGE_KEY);
-      return DEFAULT_STATE;
+function reducer(
+  store: ResearchWorkspaceStore,
+  action: StoreAction,
+): ResearchWorkspaceStore {
+  if (action.type === "dismiss_notices") return { ...store, notices: [] };
+  if (action.type === "reset") return {
+    state: DEFAULT_RESEARCH_WORKSPACE_STATE,
+    notices: [],
+    pendingReconciliation: false,
+  };
+  if (action.type === "transition") {
+    if (action.catalog) {
+      const result = transitionResearchWorkspace(store.state, action.action, action.catalog);
+      return {
+        state: result.state,
+        notices: result.changes,
+        pendingReconciliation: false,
+      };
     }
-    return value as ResearchWorkspaceState;
-  } catch {
-    window.sessionStorage.removeItem(STORAGE_KEY);
-    return DEFAULT_STATE;
+    return {
+      state: applyResearchWorkspaceAction(store.state, action.action),
+      notices: [{ code: "catalog_revalidation_pending", field: "activationChannel" }],
+      pendingReconciliation: true,
+    };
   }
+  const result = reconcileResearchWorkspace(store.state, action.catalog);
+  if (!result.changes.length && !store.pendingReconciliation) return store;
+  return {
+    state: result.state,
+    notices: result.changes,
+    pendingReconciliation: false,
+  };
 }
 
 export function ResearchWorkspaceProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<ResearchWorkspaceState>(readState);
+  const [store, dispatch] = useReducer(reducer, undefined, () => ({
+    state: readResearchWorkspaceState(DEFAULT_RESEARCH_WORKSPACE_STATE),
+    notices: [],
+    pendingReconciliation: false,
+  }));
+  useEffect(() => {
+    storeResearchWorkspaceState(store.state);
+  }, [store.state]);
+  const transition = useCallback((
+    action: ResearchWorkspaceAction,
+    catalog?: ResearchWorkspaceCatalog,
+  ) => dispatch({ type: "transition", action, catalog }), []);
+  const reconcile = useCallback(
+    (catalog: ResearchWorkspaceCatalog) => dispatch({ type: "reconcile", catalog }),
+    [],
+  );
+  const dismissNotices = useCallback(() => dispatch({ type: "dismiss_notices" }), []);
+  const reset = useCallback(() => dispatch({ type: "reset" }), []);
   const value = useMemo<ResearchWorkspaceContextValue>(() => ({
-    state,
-    update: (patch) => setState((current) => {
-      const next = { ...current, ...patch };
-      window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-      return next;
-    }),
-    reset: () => {
-      window.sessionStorage.removeItem(STORAGE_KEY);
-      setState(DEFAULT_STATE);
-    },
-  }), [state]);
+    state: store.state,
+    notices: store.notices,
+    pendingReconciliation: store.pendingReconciliation,
+    transition,
+    reconcile,
+    dismissNotices,
+    reset,
+  }), [dismissNotices, reconcile, reset, store, transition]);
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
 
@@ -91,8 +125,5 @@ export function useResearchWorkspace(): ResearchWorkspaceContextValue {
   return value;
 }
 
-export function selectedAssetType(activationChannel: string): "stock" | "etf" {
-  return activationChannel.includes("etf") ? "etf" : "stock";
-}
-
-export { STORAGE_KEY as RESEARCH_WORKSPACE_STORAGE_KEY };
+export type { ResearchWorkspaceState, ScheduleKey } from "./workspaceState";
+export { selectedAssetType } from "./workspaceState";

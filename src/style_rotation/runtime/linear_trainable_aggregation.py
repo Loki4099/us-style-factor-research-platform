@@ -423,15 +423,32 @@ class StandardizedRidgeRegressionAdapter:
         hyperparameters: Mapping[str, object],
     ) -> FittedRegressionModel:
         alpha = _ridge_alpha(hyperparameters)
-        standardized, target, means, scales, constants = _standardized_dense_training_data(
-            features, target, feature_schema
-        )
-        design = np.column_stack((np.ones(len(standardized), dtype=np.float64), standardized))
-        penalty = np.eye(design.shape[1], dtype=np.float64)
-        penalty[0, 0] = 0.0
+        raw, target = _validate_dense_training_data(features, target, feature_schema)
+        means = np.mean(raw, axis=0, dtype=np.float64)
+        raw_scales = np.std(raw, axis=0, ddof=0, dtype=np.float64)
+        constants = raw_scales == 0.0
+        scales = raw_scales.copy()
+        scales[constants] = 1.0
+        # The standardized columns have a zero mean by construction, so the
+        # unpenalized intercept is the target mean and the Ridge solve needs no
+        # materialized all-ones design matrix. This removes one full training
+        # matrix allocation from every expanding fold while retaining the same
+        # closed-form objective.
+        standardized = raw - means
+        standardized /= scales
+        standardized[:, constants] = 0.0
+        if not np.isfinite(standardized).all():
+            raise TrainableAggregationError("Standardized regression inputs must be finite")
+        penalty = np.eye(standardized.shape[1], dtype=np.float64)
         coefficients = np.asarray(
-            np.linalg.solve(design.T @ design + alpha * penalty, design.T @ target),
+            np.linalg.solve(
+                standardized.T @ standardized + alpha * penalty,
+                standardized.T @ (target - np.mean(target, dtype=np.float64)),
+            ),
             dtype=np.float64,
+        )
+        coefficients = np.concatenate(
+            (np.asarray([np.mean(target, dtype=np.float64)]), coefficients)
         )
         return _fitted_standardized_model(
             self,
@@ -442,7 +459,10 @@ class StandardizedRidgeRegressionAdapter:
             constants=constants,
             seed=seed,
             hyperparameters={"alpha": _float_hex(alpha)},
-            fit_diagnostics={"solver": "closed_form_solve", "intercept_penalized": False},
+            fit_diagnostics={
+                "solver": "centered_closed_form_solve",
+                "intercept_penalized": False,
+            },
         )
 
     def predict_dense(

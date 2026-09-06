@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Any, Literal
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -30,7 +30,8 @@ class ApiContext(ApiModel):
 class ApiError(ApiModel):
     code: str
     message: str
-    details: dict[str, Any] = Field(default_factory=dict)
+    request_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    details: dict[str, object] = Field(default_factory=dict)
 
 
 class HealthResponse(ApiModel):
@@ -97,11 +98,52 @@ class CurrentAssetPoolCatalogResponse(ApiModel):
     items: list[CurrentAssetPoolSummary]
 
 
+class CurrentResearchModelMethod(ApiModel):
+    family_key: str
+    name: str
+    execution_mode: Literal["deterministic", "supervised"]
+    minimum_inputs: int = Field(ge=1)
+    maximum_inputs: int = Field(ge=1)
+    parameter_preset_keys: list[str]
+    target_keys: list[str]
+    training_preset_keys: list[str]
+
+
+class CurrentResearchStrategyMethod(ApiModel):
+    family_key: str
+    variant_key: str
+    name: str
+    decision_schedule_keys: list[Literal["weekly", "monthly"]] = Field(min_length=1)
+
+
+class CurrentResearchStrategyPreset(ApiModel):
+    strategy_variant_key: str
+    preset_key: str
+    name: str
+    description: str
+
+
+class CurrentResearchDefenseMethod(ApiModel):
+    variant_key: Literal["rsp_spy63_relative_strength_defense"]
+    name: str
+    research_status: Literal["exploratory", "formal"]
+
+
+class CurrentResearchMethods(ApiModel):
+    """Minimal public method choices; the internal registry remains authoritative."""
+
+    contract_version: Literal["0.24.0"] = "0.24.0"
+    models: list[CurrentResearchModelMethod] = Field(min_length=1)
+    strategies: list[CurrentResearchStrategyMethod] = Field(min_length=1)
+    strategy_presets: list[CurrentResearchStrategyPreset] = Field(min_length=1)
+    defenses: list[CurrentResearchDefenseMethod]
+
+
 class CurrentResearchMethodCatalogResponse(ApiModel):
     context: ApiContext
     quality: QualitySummary
     contract_version: Literal["0.24.0"] = "0.24.0"
-    methods: dict[str, Any]
+    methods: CurrentResearchMethods
 
 
 class CurrentExperimentSignalDraft(ApiModel):
@@ -141,7 +183,6 @@ class CurrentExperimentDraft(ApiModel):
 
 
 class CurrentExperimentWindowChoicesRequest(ApiModel):
-    researcher_id: str = Field(min_length=1, max_length=200)
     draft: CurrentExperimentDraft
 
 
@@ -176,7 +217,6 @@ class CurrentExperimentWindowChoicesResponse(ApiModel):
 
 
 class CurrentExperimentCompileRequest(ApiModel):
-    researcher_id: str = Field(min_length=1, max_length=200)
     draft: CurrentExperimentDraft
     window_choice_id: str = Field(pattern=r"^[0-9a-f]{64}$")
 
@@ -213,11 +253,10 @@ ExperimentStageKey = Literal[
 class CurrentExperimentTaskSubmitRequest(ApiModel):
     compiled_experiment_id: UUID
     idempotency_key: UUID
-    researcher_id: str = Field(min_length=1, max_length=200)
 
 
 class CurrentExperimentProgressEvent(ApiModel):
-    experiment_run_id: UUID
+    experiment_run_id: UUID | None
     stage_key: ExperimentStageKey
     completed_units: int = Field(ge=0)
     total_units: int = Field(ge=1)
@@ -247,11 +286,51 @@ class CurrentExperimentTaskFailure(ApiModel):
 
 class CurrentExperimentTaskAttempt(ApiModel):
     attempt_number: int = Field(ge=1)
-    status: Literal["running", "completed", "failed", "cancelled"]
+    status: Literal["running", "completed", "incomplete", "failed", "cancelled"]
     started_at: datetime
     finished_at: datetime | None
     stages: list[CurrentExperimentStageDiagnostic] = Field(default_factory=list)
     failure: CurrentExperimentTaskFailure | None
+
+
+class CurrentExperimentBranchFailure(ApiModel):
+    cell_request_id: UUID
+    experiment_run_id: UUID | None
+    stage_key: ExperimentStageKey
+    blocked_stages: list[ExperimentStageKey] = Field(default_factory=list)
+    error_type: str
+    summary: str
+    occurred_at: datetime
+
+
+class CurrentExperimentTaskSummaryResponse(ApiModel):
+    """Compact, revisioned task state used by the browser polling loop."""
+
+    context: ApiContext
+    quality: QualitySummary
+    contract_version: Literal["0.24.0"] = "0.24.0"
+    task_id: UUID
+    plan_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
+    status: Literal["queued", "running", "completed", "incomplete", "failed", "cancelled"]
+    submitted_at: datetime
+    updated_at: datetime
+    revision: int = Field(ge=0)
+    current_stage: ExperimentStageKey | None
+    current_stage_completed_units: int = Field(ge=0)
+    current_stage_total_units: int = Field(ge=0)
+    current_stage_elapsed_seconds: float | None = Field(default=None, ge=0)
+    completed_stage_count: int = Field(ge=0, le=10)
+    total_stage_count: int = Field(ge=1)
+    result_available: bool
+    successful_branch_count: int = Field(ge=0)
+    failed_branch_count: int = Field(ge=0)
+    product_promotion_allowed: bool
+    attempt_count: int = Field(ge=0)
+    maximum_attempts: int = Field(ge=1, le=3)
+    cancellation_requested: bool
+    retry_available: bool
+    failure: CurrentExperimentTaskFailure | None = None
+    error_summary: str | None = None
 
 
 class CurrentExperimentTaskResponse(ApiModel):
@@ -260,7 +339,7 @@ class CurrentExperimentTaskResponse(ApiModel):
     contract_version: Literal["0.24.0"] = "0.24.0"
     task_id: UUID
     plan_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
-    status: Literal["queued", "running", "completed", "failed", "cancelled"]
+    status: Literal["queued", "running", "completed", "incomplete", "failed", "cancelled"]
     submitted_at: datetime
     updated_at: datetime
     revision: int = Field(ge=0)
@@ -268,6 +347,9 @@ class CurrentExperimentTaskResponse(ApiModel):
     completed_stage_count: int = Field(ge=0, le=10)
     total_stage_count: int = Field(ge=1)
     result_available: bool
+    successful_branch_count: int = Field(ge=0)
+    failed_branch_count: int = Field(ge=0)
+    product_promotion_allowed: bool
     attempt_count: int = Field(ge=0)
     maximum_attempts: int = Field(ge=1, le=3)
     cancellation_requested: bool
@@ -279,6 +361,7 @@ class CurrentExperimentTaskResponse(ApiModel):
     stage_diagnostics: list[CurrentExperimentStageDiagnostic] = Field(default_factory=list)
     attempts: list[CurrentExperimentTaskAttempt] = Field(default_factory=list)
     events: list[CurrentExperimentProgressEvent] = Field(default_factory=list)
+    branch_failures: list[CurrentExperimentBranchFailure] = Field(default_factory=list)
 
 
 class CurrentExperimentResultMetric(ApiModel):
@@ -344,9 +427,12 @@ class CurrentExperimentResultResponse(ApiModel):
     quality: QualitySummary
     contract_version: Literal["0.24.0"] = "0.24.0"
     task_id: UUID
+    task_status: Literal["completed", "incomplete"]
+    product_promotion_allowed: bool
     plan_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
     run_context_id: str = Field(pattern=r"^[0-9a-f]{64}$")
     asset_pool_revision_id: UUID
     requested_start: date
     requested_end: date
     branches: list[CurrentExperimentBranchResult] = Field(min_length=1)
+    branch_failures: list[CurrentExperimentBranchFailure] = Field(default_factory=list)

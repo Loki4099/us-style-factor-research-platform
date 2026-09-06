@@ -1,0 +1,49 @@
+{
+  "elapsed_seconds": 115.943384,
+  "input_bundle_reused": false,
+  "models": [
+    {
+      "family_key": "ridge_cross_sectional_regression",
+      "model_member_id": "model.ca1650e4773eaeccc5f4acfa",
+      "score_fingerprint": "dd18c333a5355f52cea686beb68fcfb04234781912494a7a4f2cd7b1094c701f",
+      "score_row_count": 1881871,
+      "stats": {
+        "assembly_seconds": 3.5602367999963462,
+        "batch_preparation_seconds": 5.834762400190812,
+        "feature_count": 1,
+        "fit_seconds": 3.402382599597331,
+        "fitted_row_count": 198522844,
+        "fold_count": 224,
+        "fold_execution_wall_seconds": 5.260301999980584,
+        "fold_planning_seconds": 0.7049120999872684,
+        "predicted_row_count": 1875227,
+        "prediction_seconds": 0.04307579976739362,
+        "ranking_seconds": 0.9121183997485787,
+        "score_frame_seconds": 0.8420693000080064,
+        "shared_batch_reused": false,
+        "total_rows": 1937606,
+        "validated_row_count": 1871738,
+        "validation_seconds": 0.05693080008495599
+      },
+      "training_context_id": "a3cb688d-dba1-5341-bf89-3c02efb519a3",
+      "training_preset_key": "expanding_daily_ridge_alpha1_standardized_v2"
+    }
+  ],
+  "plan_fingerprint": "e522d6b6623954ed7badb0fe18aa850ec00da64b1cdf28290dd06fffb270d7fa",
+  "recorded_at": "2026-09-06T03:35:56.446159+00:00",
+  "release_key": "MigratoryBird-v0.24",
+  "result_fingerprint": "7d91d9d8021df26675854d36b30e9cf2496b868097dd2ddde71a43690fbafbe1",
+  "schema": "migratory_bird.wp5_3_model_engine_live_benchmark.v0.24",
+  "stage_seconds": {
+    "assemble_training_context": 3.560358,
+    "build_strategy_targets": 28.527835,
+    "evaluate_results": 14.968206,
+    "materialize_signals": 0.012704,
+    "resolve_inputs": 19.241551,
+    "resolve_or_materialize_factors": 0.468524,
+    "resolve_window": 0.000513,
+    "sample_decision_schedule": 2.964543,
+    "simulate_backtest": 39.160174,
+    "train_and_score_daily_model": 6.90116
+  }
+}

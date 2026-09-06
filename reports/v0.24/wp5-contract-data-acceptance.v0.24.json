@@ -1,0 +1,409 @@
+{
+  "accepted_at": "2026-09-06T00:53:33.743008+00:00",
+  "assertions": {
+    "authoritative_contract_release": "passed",
+    "eligibility_boundary": "passed",
+    "exact_active_head_set": "passed",
+    "exact_revision_lineage_and_payload_hashes": "passed",
+    "hard_coded_inventory_counts": "not_used",
+    "profile_isolation": "passed",
+    "single_v0.24_database_baseline": "passed",
+    "system_total_return_coordinate": "passed"
+  },
+  "contract_version": "0.24.0",
+  "database": {
+    "current_revision": "20260904_003_wp42_factor_series",
+    "database_name": "style_rotation_v024",
+    "head_revisions": [
+      "20260904_003_wp42_factor_series"
+    ],
+    "missing_schemas": [],
+    "present_schemas": [
+      "catalog",
+      "data",
+      "lineage",
+      "ops"
+    ]
+  },
+  "pools": [
+    {
+      "activation_channel": "research_us_stock_sp500_historical",
+      "asset_pool_revision_id": "8184efa5-3deb-5461-8e5a-8c560ea65873",
+      "bindings": [
+        {
+          "coverage_end": "2026-08-27",
+          "coverage_start": "1993-01-29",
+          "data_category": "daily_ohlcv_market_bar",
+          "dataset_key": "market_daily_bar",
+          "dataset_revision_id": "ebf71d43-d501-5a1d-9a92-bdbd28809045",
+          "dataset_role": "benchmark_market",
+          "lineage_inputs": {
+            "qualified_import_snapshot": 1
+          },
+          "payload_hash_verification": "passed",
+          "resolved_role_row_count": 8452,
+          "revision_fingerprint": "640dd98c630bd456cbf63bab71ed2f682e9166d3663f7f9f838ae66880d0d44f",
+          "row_count": 134365
+        },
+        {
+          "coverage_end": "2026-06-30",
+          "coverage_start": "2004-12-31",
+          "data_category": "trading_calendar_session",
+          "dataset_key": "calendar_session",
+          "dataset_revision_id": "6949d994-5953-560e-bd87-a7402b194efb",
+          "dataset_role": "calendar",
+          "lineage_inputs": {
+            "qualified_import_snapshot": 1
+          },
+          "payload_hash_verification": "passed",
+          "resolved_role_row_count": 5407,
+          "revision_fingerprint": "2d0d9365b22b07d11cf42f84aa1046a46b0fbf71e8ee16bda1e251647a1274c3",
+          "row_count": 5407
+        },
+        {
+          "coverage_end": "2026-08-27",
+          "coverage_start": "1993-01-29",
+          "data_category": "daily_ohlcv_market_bar",
+          "dataset_key": "market_daily_bar",
+          "dataset_revision_id": "ebf71d43-d501-5a1d-9a92-bdbd28809045",
+          "dataset_role": "equal_weight_benchmark",
+          "lineage_inputs": {
+            "qualified_import_snapshot": 1
+          },
+          "payload_hash_verification": "passed",
+          "resolved_role_row_count": null,
+          "revision_fingerprint": "640dd98c630bd456cbf63bab71ed2f682e9166d3663f7f9f838ae66880d0d44f",
+          "row_count": 134365
+        },
+        {
+          "coverage_end": "2026-09-02",
+          "coverage_start": "1981-09-01",
+          "data_category": "rate_observation",
+          "dataset_key": "reference_rate_observation",
+          "dataset_revision_id": "55ac3296-cb4c-5f31-bff9-167ce7fa74fd",
+          "dataset_role": "treasury_3mo",
+          "lineage_inputs": {
+            "qualified_import_snapshot": 1
+          },
+          "payload_hash_verification": "passed",
+          "resolved_role_row_count": 11742,
+          "revision_fingerprint": "fbd59bea6dc077af74660a32ed81d9125250b23b26eaafd8505cd673e770f9f8",
+          "row_count": 11742
+        },
+        {
+          "coverage_end": "2026-06-30",
+          "coverage_start": "2004-12-31",
+          "data_category": "daily_ohlcv_market_bar",
+          "dataset_key": "market_daily_bar",
+          "dataset_revision_id": "3c333f0a-e0c9-5ef7-badf-e058a2c6ac95",
+          "dataset_role": "valuation_market",
+          "lineage_inputs": {
+            "qualified_import_snapshot": 1
+          },
+          "payload_hash_verification": "passed",
+          "resolved_role_row_count": null,
+          "revision_fingerprint": "4462eac7e629c30d2790f596f8a181f7de9fc4e9108820423ed434ff9e736285",
+          "row_count": 3186375
+        }
+      ],
+      "coverage_end": "2026-06-30",
+      "coverage_start": "2007-01-03",
+      "eligibility_row_count": 640,
+      "eligible_security_count": 623,
+      "excluded_security_count": 0,
+      "head_generation": 4,
+      "knowledge_cutoff_at": "2026-09-04T06:04:42.923403+00:00",
+      "membership": {
+        "content_fingerprint": "3dd82f3de52d24559c22e449524124482ae1c7b11f256bd15315aacb14966ce7",
+        "interval_count": 1009,
+        "security_count": 974,
+        "source_artifact_count": 1
+      },
+      "membership_mode": "reconstructed",
+      "membership_revision_id": "23f9cba6-e58e-55ce-9a7e-7f7b5b02cdeb",
+      "profile": "research_backtest",
+      "release_fingerprint": "c3c42e63e5e93dd50e23ef7fd5a23869aed3c168573b592d0771851d745411d8",
+      "universe_key": "sp500_historical_free_research",
+      "valuation": {
+        "canonical_total_return_coordinate": true,
+        "first_session": "2007-01-03",
+        "identity_unique": true,
+        "last_session": "2026-06-30",
+        "ohlc_geometry_absolute_tolerance": 1e-12,
+        "ohlc_geometry_relative_tolerance": 1e-12,
+        "row_count": 1943381,
+        "security_count": 623
+      }
+    },
+    {
+      "activation_channel": "research_us_etf_exact20",
+      "asset_pool_revision_id": "9ace0345-7737-5faf-ad95-6dded745c2a2",
+      "bindings": [
+        {
+          "coverage_end": "2026-08-27",
+          "coverage_start": "1993-01-29",
+          "data_category": "daily_ohlcv_market_bar",
+          "dataset_key": "market_daily_bar",
+          "dataset_revision_id": "ebf71d43-d501-5a1d-9a92-bdbd28809045",
+          "dataset_role": "benchmark_market",
+          "lineage_inputs": {
+            "qualified_import_snapshot": 1
+          },
+          "payload_hash_verification": "passed",
+          "resolved_role_row_count": null,
+          "revision_fingerprint": "640dd98c630bd456cbf63bab71ed2f682e9166d3663f7f9f838ae66880d0d44f",
+          "row_count": 134365
+        },
+        {
+          "coverage_end": "2026-08-27",
+          "coverage_start": "1993-01-29",
+          "data_category": "trading_calendar_session",
+          "dataset_key": "calendar_session",
+          "dataset_revision_id": "f0935aad-85fb-5e78-b012-a351ec23ced1",
+          "dataset_role": "calendar",
+          "lineage_inputs": {
+            "qualified_import_snapshot": 1
+          },
+          "payload_hash_verification": "passed",
+          "resolved_role_row_count": 8452,
+          "revision_fingerprint": "831c00eeb9d6392c5c63f5c8175b2501f9e9316b764b0bfeabe8142e45059a06",
+          "row_count": 8452
+        },
+        {
+          "coverage_end": "2026-08-27",
+          "coverage_start": "1993-01-29",
+          "data_category": "daily_ohlcv_market_bar",
+          "dataset_key": "market_daily_bar",
+          "dataset_revision_id": "ebf71d43-d501-5a1d-9a92-bdbd28809045",
+          "dataset_role": "equal_weight_benchmark",
+          "lineage_inputs": {
+            "qualified_import_snapshot": 1
+          },
+          "payload_hash_verification": "passed",
+          "resolved_role_row_count": null,
+          "revision_fingerprint": "640dd98c630bd456cbf63bab71ed2f682e9166d3663f7f9f838ae66880d0d44f",
+          "row_count": 134365
+        },
+        {
+          "coverage_end": "2026-09-02",
+          "coverage_start": "1981-09-01",
+          "data_category": "rate_observation",
+          "dataset_key": "reference_rate_observation",
+          "dataset_revision_id": "55ac3296-cb4c-5f31-bff9-167ce7fa74fd",
+          "dataset_role": "treasury_3mo",
+          "lineage_inputs": {
+            "qualified_import_snapshot": 1
+          },
+          "payload_hash_verification": "passed",
+          "resolved_role_row_count": null,
+          "revision_fingerprint": "fbd59bea6dc077af74660a32ed81d9125250b23b26eaafd8505cd673e770f9f8",
+          "row_count": 11742
+        },
+        {
+          "coverage_end": "2026-08-27",
+          "coverage_start": "1993-01-29",
+          "data_category": "daily_ohlcv_market_bar",
+          "dataset_key": "market_daily_bar",
+          "dataset_revision_id": "ebf71d43-d501-5a1d-9a92-bdbd28809045",
+          "dataset_role": "valuation_market",
+          "lineage_inputs": {
+            "qualified_import_snapshot": 1
+          },
+          "payload_hash_verification": "passed",
+          "resolved_role_row_count": null,
+          "revision_fingerprint": "640dd98c630bd456cbf63bab71ed2f682e9166d3663f7f9f838ae66880d0d44f",
+          "row_count": 134365
+        }
+      ],
+      "coverage_end": "2026-08-27",
+      "coverage_start": "1994-01-26",
+      "eligibility_row_count": 20,
+      "eligible_security_count": 20,
+      "excluded_security_count": 0,
+      "head_generation": 2,
+      "knowledge_cutoff_at": "2026-09-04T06:04:42.923403+00:00",
+      "membership": {
+        "content_fingerprint": "fbaee0ae78810a2f342c78714f4c78917a23fa9f8fa233a124102c7c3c555b32",
+        "interval_count": 20,
+        "security_count": 20,
+        "source_artifact_count": 1
+      },
+      "membership_mode": "fixed_research_selection",
+      "membership_revision_id": "5e64c641-0531-51b6-a89f-f4d3e07663aa",
+      "profile": "research_backtest",
+      "release_fingerprint": "0a455b960a1e7ba435f23349b888f940f6d166c7374bc526e6b74978cb8b9204",
+      "universe_key": "us_etf_exact20_research",
+      "valuation": {
+        "canonical_total_return_coordinate": true,
+        "first_session": "1994-01-26",
+        "identity_unique": true,
+        "last_session": "2026-08-27",
+        "ohlc_geometry_absolute_tolerance": 1e-12,
+        "ohlc_geometry_relative_tolerance": 1e-12,
+        "row_count": 129345,
+        "security_count": 20
+      }
+    },
+    {
+      "activation_channel": "production_us_stock_sp500_current",
+      "asset_pool_revision_id": "bb3823b1-2f47-5e86-8b7b-fcfd97483f55",
+      "bindings": [
+        {
+          "coverage_end": "2026-09-02",
+          "coverage_start": "2021-08-24",
+          "data_category": "daily_ohlcv_market_bar",
+          "dataset_key": "market_daily_bar",
+          "dataset_revision_id": "37f830f6-90b1-5d96-a2fe-dd59897ba8b9",
+          "dataset_role": "benchmark_market",
+          "lineage_inputs": {
+            "source_snapshot": 20
+          },
+          "payload_hash_verification": "passed",
+          "resolved_role_row_count": 1262,
+          "revision_fingerprint": "5d312979d20b82d5b43838a39590494beee7ef25d73677fc5f979684a7184d15",
+          "row_count": 25225
+        },
+        {
+          "coverage_end": "2026-09-02",
+          "coverage_start": "2021-08-24",
+          "data_category": "trading_calendar_session",
+          "dataset_key": "calendar_session",
+          "dataset_revision_id": "1d7c973b-8d19-51cb-9e25-d72a712b7947",
+          "dataset_role": "calendar",
+          "lineage_inputs": {
+            "dataset_revision": 1
+          },
+          "payload_hash_verification": "passed",
+          "resolved_role_row_count": 1262,
+          "revision_fingerprint": "e9db3c594411f012eef62c51d1a504576ab3f2762ede161d4d96843ca9d80fc6",
+          "row_count": 1262
+        },
+        {
+          "coverage_end": "2026-09-02",
+          "coverage_start": "2021-08-10",
+          "data_category": "daily_ohlcv_market_bar",
+          "dataset_key": "market_daily_bar",
+          "dataset_revision_id": "27e54669-4201-5cf0-82ed-0a4ca011eedb",
+          "dataset_role": "valuation_market",
+          "lineage_inputs": {
+            "source_snapshot": 503
+          },
+          "payload_hash_verification": "passed",
+          "resolved_role_row_count": null,
+          "revision_fingerprint": "5fdb723aaa0938128797e5c2b009f14cd381f11f8e079bdf8bca681c05f4d6e6",
+          "row_count": 631590
+        }
+      ],
+      "coverage_end": "2026-09-02",
+      "coverage_start": "2021-08-10",
+      "eligibility_row_count": 503,
+      "eligible_security_count": 46,
+      "excluded_security_count": 457,
+      "head_generation": 1,
+      "knowledge_cutoff_at": "2026-09-03T11:21:34.429967+00:00",
+      "membership": {
+        "content_fingerprint": "808face7b4195e726ba157d2392266b58dab1264f9703d4ca094e886f6698ed4",
+        "interval_count": 503,
+        "security_count": 503,
+        "source_artifact_count": 3
+      },
+      "membership_mode": "current_snapshot",
+      "membership_revision_id": "b62c1d6e-0680-5a2c-814e-4cbdde67d50f",
+      "profile": "production_current",
+      "release_fingerprint": "b6163da8f58556d272cad85c0cce822150b250a8e98ac5227bcc9c49f7de587c",
+      "universe_key": "sp500_current_production",
+      "valuation": {
+        "canonical_total_return_coordinate": true,
+        "first_session": "2021-08-10",
+        "identity_unique": true,
+        "last_session": "2026-09-02",
+        "ohlc_geometry_absolute_tolerance": 1e-12,
+        "ohlc_geometry_relative_tolerance": 1e-12,
+        "row_count": 58512,
+        "security_count": 46
+      }
+    },
+    {
+      "activation_channel": "production_us_etf_exact20",
+      "asset_pool_revision_id": "964fa04a-b4e0-5ee6-948e-a33607232e87",
+      "bindings": [
+        {
+          "coverage_end": "2026-09-02",
+          "coverage_start": "2021-08-24",
+          "data_category": "daily_ohlcv_market_bar",
+          "dataset_key": "market_daily_bar",
+          "dataset_revision_id": "37f830f6-90b1-5d96-a2fe-dd59897ba8b9",
+          "dataset_role": "benchmark_market",
+          "lineage_inputs": {
+            "source_snapshot": 20
+          },
+          "payload_hash_verification": "passed",
+          "resolved_role_row_count": null,
+          "revision_fingerprint": "5d312979d20b82d5b43838a39590494beee7ef25d73677fc5f979684a7184d15",
+          "row_count": 25225
+        },
+        {
+          "coverage_end": "2026-09-02",
+          "coverage_start": "2021-08-24",
+          "data_category": "trading_calendar_session",
+          "dataset_key": "calendar_session",
+          "dataset_revision_id": "2dc7307c-4cce-542b-b4f5-857414688df5",
+          "dataset_role": "calendar",
+          "lineage_inputs": {
+            "dataset_revision": 1
+          },
+          "payload_hash_verification": "passed",
+          "resolved_role_row_count": 1262,
+          "revision_fingerprint": "993e672d6539ecc104feab7f6b7225c225ba67e08ca5ac6ae0941da759ff67e1",
+          "row_count": 1262
+        },
+        {
+          "coverage_end": "2026-09-02",
+          "coverage_start": "2021-08-24",
+          "data_category": "daily_ohlcv_market_bar",
+          "dataset_key": "market_daily_bar",
+          "dataset_revision_id": "37f830f6-90b1-5d96-a2fe-dd59897ba8b9",
+          "dataset_role": "valuation_market",
+          "lineage_inputs": {
+            "source_snapshot": 20
+          },
+          "payload_hash_verification": "passed",
+          "resolved_role_row_count": null,
+          "revision_fingerprint": "5d312979d20b82d5b43838a39590494beee7ef25d73677fc5f979684a7184d15",
+          "row_count": 25225
+        }
+      ],
+      "coverage_end": "2026-09-02",
+      "coverage_start": "2021-08-24",
+      "eligibility_row_count": 20,
+      "eligible_security_count": 5,
+      "excluded_security_count": 15,
+      "head_generation": 1,
+      "knowledge_cutoff_at": "2026-09-03T10:10:40.227141+00:00",
+      "membership": {
+        "content_fingerprint": "fbaee0ae78810a2f342c78714f4c78917a23fa9f8fa233a124102c7c3c555b32",
+        "interval_count": 20,
+        "security_count": 20,
+        "source_artifact_count": 1
+      },
+      "membership_mode": "fixed_research_selection",
+      "membership_revision_id": "5e64c641-0531-51b6-a89f-f4d3e07663aa",
+      "profile": "production_current",
+      "release_fingerprint": "7a6c48bfc7d8484c502624fd9e5af7d58f9e919091153993dd60bebce46a3ada",
+      "universe_key": "us_etf_exact20_research",
+      "valuation": {
+        "canonical_total_return_coordinate": true,
+        "first_session": "2021-08-24",
+        "identity_unique": true,
+        "last_session": "2026-09-02",
+        "ohlc_geometry_absolute_tolerance": 1e-12,
+        "ohlc_geometry_relative_tolerance": 1e-12,
+        "row_count": 6310,
+        "security_count": 5
+      }
+    }
+  ],
+  "release_key": "MigratoryBird-v0.24",
+  "schema_version": "v0.24.asset_pool_acceptance.v1",
+  "status": "passed"
+}

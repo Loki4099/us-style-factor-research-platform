@@ -428,11 +428,11 @@ class ResolvedRunContext:
 class ResolvedRunInputs:
     """Run-local views admitted through one exact Asset Pool boundary.
 
-    ``valuation_market`` is the selection view used by every upstream
+    ``valuation_market`` is the selection view used by every upstream feature
     computation. ``execution_market()`` is a second projection of that same
-    immutable Dataset revision and may only be consumed by portfolio
-    accounting. Keeping it outside ``roles`` prevents it from masquerading as
-    another bound Dataset.
+    immutable Dataset revision and may only be consumed by portfolio accounting
+    or by the Model target builder for outcome prices. Keeping it outside
+    ``roles`` prevents it from masquerading as another bound Dataset.
     """
 
     __slots__ = ("_context", "_execution_market", "_frames")
@@ -472,7 +472,7 @@ class ResolvedRunInputs:
             raise RunContextError(f"run_input_bundle_role_not_loaded:{role}") from error
 
     def execution_market(self) -> pd.DataFrame:
-        """Return the held/traded-Security valuation projection for Backtest only."""
+        """Return the held/traded-Security projection for Backtest or target outcomes."""
 
         return self._execution_market.copy(deep=True)
 
@@ -851,10 +851,10 @@ def _slice_frame(
     time_axis = "session_date" if "session_date" in frame.columns else "observation_date"
     if time_axis not in frame.columns:
         raise RunContextError(f"run_context_dataset_has_no_time_axis:{role}")
-    sessions = pd.to_datetime(frame[time_axis], errors="raise").dt.date
+    sessions = pd.to_datetime(frame[time_axis], errors="raise")
     selected = frame.loc[
-        (sessions >= context.window.input_history_start)
-        & (sessions <= context.window.result_end_session)
+        (sessions >= pd.Timestamp(context.window.input_history_start))
+        & (sessions <= pd.Timestamp(context.window.result_end_session))
     ].copy()
     if selected.empty:
         raise RunContextError(f"run_context_dataset_is_empty_in_window:{role}")

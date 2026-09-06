@@ -716,6 +716,10 @@
         "training_and_validation_rows_require_mature_target",
         "prediction_only_rows_may_omit_target",
         "target_known_at_must_not_exceed_fold_cutoff",
+        "target_observation_cohort_uses_observation_session_eligibility_only",
+        "target_outcome_projection_may_cross_membership_exit_in_the_same_pinned_market_revision",
+        "future_outcome_price_membership_and_lifecycle_evidence_are_label_only_never_features",
+        "missing_terminal_outcome_excludes_the_label_with_an_explicit_reason_and_never_shifts_horizon",
         "prediction_population_must_not_be_filtered_by_future_target_availability",
         "experiment_local_columnar_only_no_row_artifact_publication"
       ]
@@ -800,14 +804,15 @@
       "time_axis": "decision_session",
       "availability_axis": "known_at",
       "availability_class": "retrospective_research",
-      "primary_key": ["experiment_run_id", "strategy_id", "decision_session", "security_sid"],
+      "primary_key": ["strategy_target_id", "decision_session", "security_sid"],
       "source_series": [],
       "cleaning": [],
       "storage": "experiment_scoped_columnar",
-      "input_datasets": ["model_score_daily", "decision_schedule"],
+      "input_datasets": ["model_score_daily", "decision_schedule", "market_daily_bar"],
       "fields": [
-        {"name": "experiment_run_id", "data_type": "uuid", "nullable": false, "description": "Exact experiment run identity."},
+        {"name": "strategy_target_id", "data_type": "uuid", "nullable": false, "description": "Exact cost-neutral Strategy Target identity; it is resolved before cost-specific Experiment Run identities and never aliases a compile-time cell request."},
         {"name": "strategy_id", "data_type": "string", "nullable": false, "description": "Versioned strategy definition identity."},
+        {"name": "decision_schedule_id", "data_type": "uuid", "nullable": false, "description": "Exact Decision Schedule identity sampled by this target."},
         {"name": "decision_session", "data_type": "date", "nullable": false, "description": "Schedule session at which daily scores are sampled."},
         {"name": "security_sid", "data_type": "uuid", "nullable": false, "description": "Permanent Security identity."},
         {"name": "source_score_dataset_id", "data_type": "uuid", "nullable": false, "description": "Exact daily score dataset revision sampled by the strategy."},
@@ -817,14 +822,18 @@
         {"name": "selected_at_decision", "data_type": "boolean", "nullable": false, "description": "Whether the candidate belongs to the unconstrained strategy target at decision time."},
         {"name": "slot_share", "data_type": "float64", "nullable": false, "description": "Decision-time share of one cross-sectional slot; zero for nonselected fallback candidates."},
         {"name": "target_weight", "data_type": "float64", "nullable": false, "description": "Unconstrained decision-time strategy target weight; zero for fallback candidates."},
-        {"name": "retained_by_buffer", "data_type": "boolean", "nullable": false, "description": "Whether the selection buffer placed this candidate ahead of pure score order."},
+        {"name": "retained_by_buffer", "data_type": "boolean", "nullable": false, "description": "Whether half-K retention kept an actually held pre-trade position ahead of pure score order; prior intended targets never count as holdings."},
         {"name": "known_at", "data_type": "timestamp_utc", "nullable": false, "description": "Latest availability among the sampled score and strategy computation."},
         {"name": "execution_session", "data_type": "date", "nullable": false, "description": "Declared execution session inherited from the decision schedule."}
       ],
       "row_constraints": [
         "primary_key_unique",
+        "strategy_target_identity_binds_exact_score_strategy_schedule_window_asset_pool_contract_release_execution_market_and_lifecycle_evidence",
+        "cell_request_id_experiment_run_id_and_cost_profile_key_are_forbidden",
         "score_is_sampled_from_model_score_daily_on_decision_schedule",
         "complete_candidate_priority_is_frozen_at_decision_time",
+        "selection_buffer_uses_actual_pretrade_holdings_not_prior_target_intent",
+        "boundary_score_ties_preserve_declared_fractional_slot_shares_and_target_weights",
         "execution_fallback_walks_candidate_priority_without_reranking",
         "strategy_does_not_recompute_factor_signal_or_model",
         "known_at_must_not_exceed_schedule_cutoff"
@@ -847,6 +856,7 @@
       "input_datasets": ["strategy_target", "decision_schedule", "market_daily_bar", "reference_rate_observation"],
       "fields": [
         {"name": "experiment_run_id", "data_type": "uuid", "nullable": false, "description": "Exact experiment run identity whose config, registries, revisions, and schedule are frozen in run metadata."},
+        {"name": "strategy_target_id", "data_type": "uuid", "nullable": false, "description": "Exact cost-neutral Strategy Target consumed without reconstructing Top-K selections."},
         {"name": "session_date", "data_type": "date", "nullable": false, "description": "Completed session on the continuous daily result path."},
         {"name": "gross_nav", "data_type": "float64", "nullable": false, "description": "Daily gross net-asset value before trading costs."},
         {"name": "net_nav", "data_type": "float64", "nullable": false, "description": "Daily net net-asset value after declared costs."},
@@ -868,6 +878,9 @@
       "row_constraints": [
         "primary_key_unique",
         "one_daily_path_row_per_completed_session",
+        "first_row_is_the_decision_close_baseline_with_strategy_and_benchmark_nav_exactly_one",
+        "initial_trade_cost_and_open_to_close_return_begin_on_the_following_execution_session",
+        "backtest_consumes_declared_positions_slot_shares_and_candidate_priority_without_top_k_reselection",
         "positions_and_trades_if_materialized_use_security_sid",
         "returns_use_system_total_return_adjusted_price",
         "corporate_actions_are_not_applied_again_after_adjustment",

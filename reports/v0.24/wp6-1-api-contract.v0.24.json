@@ -1,0 +1,70 @@
+{
+  "acceptance_gates": {
+    "all_owned_frozen_cases_are_bound_and_pass": true,
+    "frontend_contract_types_are_generated": true,
+    "missing_static_resources_do_not_return_500": true,
+    "openapi_is_current": true,
+    "product_boundary_is_unchanged": true,
+    "public_errors_are_sanitized_and_correlated": true,
+    "server_identity_is_not_client_asserted": true
+  },
+  "accepted_at": "2026-09-06T07:27:39.438965+00:00",
+  "contract": {
+    "client_actor_assertion_fields_absent": true,
+    "manual_research_interfaces_absent": true,
+    "openapi": "frontend/src/api/openapi.generated.json",
+    "openapi_sha256": "8138d9574aa9e183445f98bb25bdeeac7088a5814829f2ff22a7e102b4290458",
+    "research_methods_typed_reference": "#/components/schemas/CurrentResearchMethods",
+    "runtime_matches_generated_openapi": true,
+    "typescript": "frontend/src/api/schema.generated.ts",
+    "typescript_sha256": "532bc1b4109135f7799a57f840f307f408791106de608b8c037e0f5d3bcbe2d2"
+  },
+  "errors_and_static": {
+    "api_error_required_fields": [
+      "code",
+      "message",
+      "request_id"
+    ],
+    "internal_exception_text_is_public": false,
+    "missing_favicon_code": "static_resource_not_found",
+    "missing_favicon_status": 404,
+    "response_header": "X-Request-ID"
+  },
+  "frontend_bundle": {
+    "accepted_gzip_byte_count": 140356,
+    "baseline_gzip_byte_count": 140518,
+    "change_percent": -0.115,
+    "within_frozen_regression_limit": true
+  },
+  "frozen_cases": {
+    "additional_gates": [
+      "tests/unit/test_v024_wp6_api_contract.py::test_research_methods_publish_a_minimal_strongly_typed_view",
+      "tests/unit/test_v024_wp6_api_contract.py::test_experiment_mutations_use_only_the_server_owned_actor"
+    ],
+    "case_tests": {
+      "openapi_is_only_frontend_contract_source": "tests/unit/test_v024_wp6_api_contract.py::test_openapi_is_current_and_is_the_only_frontend_server_type_source",
+      "product_runtime_remains_explicitly_fail_closed": "tests/unit/test_v024_wp6_api_contract.py::test_product_boundary_is_explicitly_unavailable_without_stale_milestones",
+      "public_api_errors_are_stable_sanitized_and_correlated": "tests/unit/test_v024_wp6_api_contract.py::test_public_errors_are_stable_sanitized_and_correlated",
+      "static_shell_and_favicon_never_return_server_error": "tests/unit/test_v024_wp6_api_contract.py::test_static_shell_and_missing_resources_have_explicit_boundaries"
+    },
+    "fixture": "tests/fixtures/v024/wp6_api_frontend_acceptance_cases.v0.24.json",
+    "fixture_sha256": "6d1e833d97ff2507ca57d2394052aed6ca1118aa428f44d94b40bdbde84fb7c6",
+    "pytest": "......                                                                   [100%]\n============================== warnings summary ===============================\n.venv\\Lib\\site-packages\\fastapi\\testclient.py:1\n  C:\\Users\\17866\\OneDrive\\\u684c\u9762\\Ltq\\\u6c42\u804c\\\u6fb3\u6d32\u6c42\u804c\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\.venv\\Lib\\site-packages\\fastapi\\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n6 passed, 1 warning in 1.84s"
+  },
+  "payload": {
+    "accepted_byte_count": 4068,
+    "baseline_byte_count": 42630,
+    "endpoint": "/api/v2/current/research-methods",
+    "reduction_percent": 90.457
+  },
+  "product_boundary": {
+    "capability_availability": "planned",
+    "delivery_milestone": "not_scheduled",
+    "operations_allowed": false,
+    "status": "explicitly_unavailable_and_fail_closed"
+  },
+  "release_key": "MigratoryBird-v0.24",
+  "schema": "migratory_bird.wp6_1_api_contract_acceptance.v0.24",
+  "status": "passed",
+  "work_package": "WP6.1"
+}

@@ -1,0 +1,120 @@
+{
+  "schema": "migratory_bird.wp6_api_frontend_acceptance_cases.v0.24",
+  "release_key": "MigratoryBird-v0.24",
+  "work_package": "WP6.0",
+  "policy": "Cases are append-only during WP6.1-WP6.7. A later work package must bind each owned case to executable evidence; passing by deleting or weakening a case is forbidden.",
+  "cases": [
+    {
+      "case_key": "route_round_trip_restores_same_running_task",
+      "owner": "WP6.2",
+      "invariant": "Leaving the experiment page and returning through application navigation restores the exact running task and its latest progress.",
+      "current_failure_evidence": "Only one scalar task id is stored and the existing navigation test exercises a query-string helper rather than mounted routes.",
+      "required_evidence": "A mounted-router test navigates away and back while a task advances, then verifies the same task id, revision, stage and progress are rendered."
+    },
+    {
+      "case_key": "browser_refresh_restores_same_running_task",
+      "owner": "WP6.2",
+      "invariant": "Refreshing a browser tab during a running task restores that task without starting, compiling or submitting another experiment.",
+      "current_failure_evidence": "Task recovery is split between a query parameter and a single sessionStorage scalar, with no end-to-end refresh test.",
+      "required_evidence": "A remount test restores the active task solely from the canonical session owner and proves that submit was not called."
+    },
+    {
+      "case_key": "new_submission_never_silently_orphans_prior_task",
+      "owner": "WP6.2",
+      "invariant": "Submitting another experiment cannot silently make an earlier running task unreachable from the browser session.",
+      "current_failure_evidence": "storeCurrentExperimentTaskId overwrites one scalar storage key.",
+      "required_evidence": "Session-store tests retain multiple task summaries or require an explicit release decision before replacement."
+    },
+    {
+      "case_key": "stale_task_removal_preserves_other_session_tasks",
+      "owner": "WP6.2",
+      "invariant": "Removing a completed, missing or released task never deletes unrelated tasks or the current editable draft.",
+      "current_failure_evidence": "Task, draft and per-compilation idempotency data use separate uncoordinated storage entries.",
+      "required_evidence": "Session migration and selective-removal tests cover two tasks, one draft and two idempotency identities."
+    },
+    {
+      "case_key": "workspace_epoch_invalidates_incompatible_client_state",
+      "owner": "WP6.2",
+      "invariant": "A workspace compatibility epoch change invalidates incompatible local session state fail-closed while preserving compatible state.",
+      "current_failure_evidence": "The runtime-status API returns workspace_compatibility_epoch but the frontend does not consume it for session migration.",
+      "required_evidence": "A versioned store migration test covers matching, older, malformed and future epochs."
+    },
+    {
+      "case_key": "legal_window_is_explicitly_selected_before_submit",
+      "owner": "WP6.3",
+      "invariant": "The experiment launch page displays server-authorized window choices and submits only the choice explicitly confirmed by the researcher.",
+      "current_failure_evidence": "The launch handler silently chooses the default or first returned window and immediately compiles and submits.",
+      "required_evidence": "A mounted launch-flow test verifies choices are rendered, no compile occurs before confirmation, and the confirmed choice id is submitted."
+    },
+    {
+      "case_key": "upstream_change_reconciles_downstream_selection",
+      "owner": "WP6.3",
+      "invariant": "Changing asset pool, factors or model either preserves compatible downstream choices or clears them with an explicit explanation; stale combinations cannot launch.",
+      "current_failure_evidence": "Asset-type and pool changes do not centrally reconcile factor, model and strategy selections.",
+      "required_evidence": "Reducer and mounted-flow tests cover compatible preservation, incompatible clearing and blocked launch."
+    },
+    {
+      "case_key": "factor_catalog_pagination_reaches_every_definition",
+      "owner": "WP6.4",
+      "invariant": "Every legal factor definition can be reached through pagination or filtering without an undocumented client-side cap.",
+      "current_failure_evidence": "The frontend hard-codes limit=200 and exposes neither cursor pagination nor catalog facets.",
+      "required_evidence": "API and UI tests traverse a catalog larger than one page and account for every unique definition id."
+    },
+    {
+      "case_key": "maintenance_mode_allows_cancel_and_release_only",
+      "owner": "WP6.2",
+      "invariant": "Maintenance read-only mode blocks new compilation, submission and retry but still permits an owner to cancel or release existing ephemeral work.",
+      "current_failure_evidence": "require_research_mutation currently gates cancel and release as well as creation and retry.",
+      "required_evidence": "HTTP contract tests exercise all five mutations in maintenance mode and verify the asymmetric policy."
+    },
+    {
+      "case_key": "incomplete_task_keeps_successful_results_and_failures",
+      "owner": "WP6.5",
+      "invariant": "An incomplete task exposes successful branch results and sanitized failed-branch diagnostics without allowing Product promotion.",
+      "current_failure_evidence": "The backend supports this state, but the frontend has no complete integration test proving partial-result rendering.",
+      "required_evidence": "API-to-page integration tests render successful branches, failure summaries and the promotion prohibition together."
+    },
+    {
+      "case_key": "result_decimation_preserves_endpoints_and_risk_extrema",
+      "owner": "WP6.5",
+      "invariant": "A decimated result series preserves the first and last points plus material NAV peaks and drawdown troughs needed to interpret risk.",
+      "current_failure_evidence": "Result sampling uses uniformly spaced indices and can omit extrema.",
+      "required_evidence": "Adversarial path tests place extrema between uniform sample positions and assert all required points survive within max_points."
+    },
+    {
+      "case_key": "public_api_errors_are_stable_sanitized_and_correlated",
+      "owner": "WP6.1",
+      "invariant": "Every public error has a stable semantic code and request correlation id and never exposes internal exception text.",
+      "current_failure_evidence": "Plain HTTPException details collapse to invalid_request, ValueError text is returned, and responses carry no request id.",
+      "required_evidence": "Parameterized HTTP tests cover validation, authorization, not-found, maintenance, unavailable and internal failures."
+    },
+    {
+      "case_key": "openapi_is_only_frontend_contract_source",
+      "owner": "WP6.1",
+      "invariant": "Frontend request and response types are generated from the current OpenAPI schema; handwritten duplicates of server models are forbidden.",
+      "current_failure_evidence": "research-methods is dict[str, Any] in Python and client.ts handwrites the nested model, preset, strategy and defense types.",
+      "required_evidence": "Regenerate-and-diff and static-import tests prove generated types are complete and no duplicate interfaces remain."
+    },
+    {
+      "case_key": "unchanged_task_poll_avoids_full_history_transfer",
+      "owner": "WP6.2",
+      "invariant": "Polling an unchanged task does not repeatedly transfer its full event, attempt and diagnostic history.",
+      "current_failure_evidence": "The page polls every second and the task endpoint always returns the full snapshot.",
+      "required_evidence": "Protocol tests demonstrate revision-aware not-modified or compact-summary responses and a separate detail/history path."
+    },
+    {
+      "case_key": "static_shell_and_favicon_never_return_server_error",
+      "owner": "WP6.1",
+      "invariant": "The built application shell and declared static resources return valid content or an explicit not-found response, never a server error.",
+      "current_failure_evidence": "The API registers /favicon.ico whenever dist exists even though the current build contains no favicon, producing HTTP 500.",
+      "required_evidence": "Production-static TestClient tests cover root, nested SPA routes, assets, favicon and missing resources."
+    },
+    {
+      "case_key": "product_runtime_remains_explicitly_fail_closed",
+      "owner": "WP6.1",
+      "invariant": "WP6 API and frontend cleanup cannot imply that Product operations exist; unavailable Product behavior remains explicit and fail-closed.",
+      "current_failure_evidence": "Product is intentionally unavailable, while some API and page copy still references obsolete WP3/Post-WP4 milestones.",
+      "required_evidence": "Capabilities, runtime-status and route tests agree on Product unavailability and contain no obsolete milestone promise."
+    }
+  ]
+}

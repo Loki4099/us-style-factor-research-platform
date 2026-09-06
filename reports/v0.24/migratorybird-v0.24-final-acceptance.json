@@ -1,0 +1,240 @@
+{
+  "acceptance_gates": {
+    "all_frontend_tests_types_lint_and_build_pass": true,
+    "all_registered_research_implementations_importable": true,
+    "complete_python_unit_suite_passes": true,
+    "postgresql_v024_baseline_passes": true,
+    "pre_v024_version_directories_absent": true,
+    "retired_frontend_assets_and_copy_absent": true,
+    "retired_runtime_clusters_absent": true,
+    "ruff_passes_for_source_tests_and_scripts": true,
+    "runtime_openapi_matches_frontend_contract": true,
+    "single_v024_contract_release": true,
+    "strict_mypy_passes_for_all_current_source": true,
+    "wp5_and_wp6_acceptance_remain_bound": true
+  },
+  "accepted_at": "2026-09-06T12:39:25.298496+00:00",
+  "cleanup": {
+    "retired_frontend_markers": [
+      "experiment-detail-strip",
+      "product-ranking",
+      "compare-selector",
+      "decision-assets",
+      "workspace-control-strip",
+      "signal-card",
+      "model-card"
+    ],
+    "retired_frontend_markers_absent": true,
+    "retired_paths": [
+      "v0.1",
+      "v0.2",
+      "v0.21",
+      "v0.22",
+      "v0.23",
+      "maintenance",
+      "src/style_rotation/compatibility",
+      "src/style_rotation/data/consumer",
+      "src/style_rotation/domain",
+      "src/style_rotation/multi_market",
+      "src/style_rotation/product",
+      "src/style_rotation/storage",
+      "src/style_rotation/v023",
+      "src/style_rotation/ops/backup.py",
+      "src/style_rotation/ops/worker.py",
+      "src/style_rotation/experiment/result_payload.py",
+      "src/style_rotation/factor/context_broadcast.py",
+      "src/style_rotation/strategy/topk.py",
+      "scripts/export_v024_qualified_history.py",
+      "scripts/import_v024_qualified_asset_metadata.py"
+    ],
+    "retired_paths_absent": true,
+    "retired_runtime_tokens": [
+      "v0.23.multi-market-data-plane",
+      "strategy.v022_strategy_parameter_fingerprint"
+    ],
+    "retired_runtime_tokens_absent": true,
+    "stylesheet": {
+      "byte_count": 25719,
+      "line_count": 292,
+      "path": "frontend/src/styles.css",
+      "sha256": "7fac7a618f50b02b91d6c6f77d87cc7e6e2d89edcf20786ec963595058e0024c"
+    },
+    "translations": {
+      "byte_count": 4385,
+      "path": "frontend/src/i18n.ts",
+      "sha256": "e5a31c0db2f5c48f2fd7d14a155b8495f0ce8ed3839d295e020e675bf0c8c390"
+    }
+  },
+  "contract_release_sha256": "a00fd1691d5953e8f1e91632c3958af66e3f4408aedf9497cce8a176d21c92df",
+  "frontend_bundle": {
+    "artifact_count": 3,
+    "artifacts": [
+      {
+        "byte_count": 388141,
+        "gzip_byte_count": 119098,
+        "path": "frontend/dist/assets/index-7Mhf-gP9.js",
+        "sha256": "c1fef59e50e9caab1393329d992f2bdcfd1604a1de609892eaa53eb0500ad365"
+      },
+      {
+        "byte_count": 22332,
+        "gzip_byte_count": 5122,
+        "path": "frontend/dist/assets/index-Bvr0EFJh.css",
+        "sha256": "cdd928a23fe7288a50f8a0e324b72c0002cc2e311f7496e88658f31f9c9ef621"
+      },
+      {
+        "byte_count": 518,
+        "gzip_byte_count": 327,
+        "path": "frontend/dist/index.html",
+        "sha256": "779d6f39896a1088318b07b3c37f370967045cd1fab080cd3c8fc0b35a5ccaec"
+      }
+    ],
+    "byte_count": 410991,
+    "gzip_byte_count": 124547
+  },
+  "openapi": {
+    "path": "frontend/src/api/openapi.generated.json",
+    "path_count": 25,
+    "runtime_matches_generated": true,
+    "sha256": "d70ae33fac980c6e0ae472bedcb5ce9bfd40375188f8ddfc966daf191d5e98d0"
+  },
+  "prior_acceptance": {
+    "WP5.7": {
+      "path": "reports/v0.24/wp5-7-final-acceptance.v0.24.json",
+      "sha256": "e375f0cec6f2be3c9a827f5dab02689b920a08e36ef7a4e3c8ea5d95dd3f28e6"
+    },
+    "WP6.6": {
+      "path": "reports/v0.24/wp6-6-api-frontend-acceptance.v0.24.json",
+      "sha256": "09f7fbca21d9c21b20a532fbd9e130d1deab88433e9bc85ec880e9d79ada264c"
+    }
+  },
+  "release_key": "MigratoryBird-v0.24",
+  "research_implementations": {
+    "all_importable": true,
+    "count": 12,
+    "implementation_keys": [
+      "style_rotation.runtime.aggregation_runtime.flat_equal_weight_mean",
+      "style_rotation.runtime.aggregation_runtime.hierarchical_weighted_mean",
+      "style_rotation.runtime.aggregation_runtime.single_signal_identity",
+      "style_rotation.runtime.lightgbm_trainable_aggregation.LightGbmRegressionAdapter",
+      "style_rotation.runtime.linear_trainable_aggregation.OrdinaryLeastSquaresAdapter",
+      "style_rotation.runtime.linear_trainable_aggregation.RidgeRegressionAdapter",
+      "style_rotation.runtime.tree_trainable_aggregation.RandomForestRegressionAdapter",
+      "style_rotation.runtime.xgboost_trainable_aggregation.XgBoostRegressionAdapter",
+      "style_rotation.strategy.cross_section_topk.build_unit_risk_topk_target",
+      "style_rotation.strategy.defense.apply_relative_strength_defense",
+      "style_rotation.strategy.defense.build_relative_strength_defense",
+      "style_rotation.strategy.defense.reserve_weight_from_risk_budget"
+    ]
+  },
+  "schema": "migratory_bird.final_acceptance.v0.24",
+  "scope": "WP0-WP6 accepted implementation, retired artifact cleanup, complete current-source validation, PostgreSQL baseline, generated OpenAPI, and production frontend bundle",
+  "status": "passed",
+  "system_version": "0.24.0",
+  "verification": {
+    "contract_release": {
+      "command": [
+        "C:\\Users\\17866\\OneDrive\\\u684c\u9762\\Ltq\\\u6c42\u804c\\\u6fb3\u6d32\u6c42\u804c\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\.venv\\Scripts\\python.exe",
+        "scripts/validate_current_contract_release.py"
+      ],
+      "elapsed_seconds": 0.396,
+      "output_tail": "{\"components\":[{\"kind\":\"data_contracts\",\"path\":\"catalogs/data_contracts.v0.24.0.json\",\"sha256\":\"973a41653d281b78c6ff7f64566f17826eeb8ca52f21175f045ca547922c5a3f\"},{\"kind\":\"assets\",\"path\":\"registries/assets.v0.24.0.json\",\"sha256\":\"b42e08729fbf0121df852ec38a193fc12ab7b0511d37deb03fe358d233a3cf41\"},{\"kind\":\"factors\",\"path\":\"registries/factors.v0.24.0.json\",\"sha256\":\"16d613ca0c58e642a2d9c2550b1d8655ba2a5f874650a40c165787a6fc22413b\"},{\"kind\":\"research_methods\",\"path\":\"registries/research_methods.v0.24.0.json\",\"sha256\":\"90ba91d41a89d20e12ea724aabd2240585a4354be4b1d3280963d728233d3571\"},{\"kind\":\"products\",\"path\":\"registries/products.v0.24.0.json\",\"sha256\":\"679e8d258afdb2b14f3756ddc861f3f2e294673b8d215baddc0cafe430472843\"}],\"contract_release_manifest\":\"v0.24/contract_release.v0.24.0.json\",\"contract_release_sha256\":\"a00fd1691d5953e8f1e91632c3958af66e3f4408aedf9497cce8a176d21c92df\",\"contract_version\":\"0.24.0\",\"database_transition\":\"v024_database_baseline_active\",\"release_key\":\"MigratoryBird-v0.24\",\"status\":\"validated\",\"workers\":[\"api\"]}",
+      "passed": true
+    },
+    "frontend_build": {
+      "command": [
+        "C:\\Users\\17866\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\bin\\fallback\\pnpm.CMD",
+        "run",
+        "build"
+      ],
+      "elapsed_seconds": 2.478,
+      "output_tail": "vite v8.2.0 building client environment for production...\n\u001b[2K\ntransforming...\u2713 114 modules transformed.\nrendering chunks...\ncomputing gzip size...\ndist/index.html                   0.51 kB \u2502 gzip:   0.32 kB\ndist/assets/index-Bvr0EFJh.css   22.33 kB \u2502 gzip:   5.17 kB\ndist/assets/index-7Mhf-gP9.js   388.14 kB \u2502 gzip: 120.51 kB\n\n\u2713 built in 229ms\n$ tsc -b && vite build",
+      "passed": true
+    },
+    "frontend_lint": {
+      "command": [
+        "C:\\Users\\17866\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\bin\\fallback\\pnpm.CMD",
+        "run",
+        "lint"
+      ],
+      "elapsed_seconds": 5.543,
+      "output_tail": "$ eslint .",
+      "passed": true
+    },
+    "frontend_tests": {
+      "command": [
+        "C:\\Users\\17866\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\bin\\fallback\\pnpm.CMD",
+        "run",
+        "test",
+        "--",
+        "--run"
+      ],
+      "elapsed_seconds": 6.054,
+      "output_tail": "RUN  v4.1.10 C:/Users/17866/OneDrive/\u684c\u9762/Ltq/\u6c42\u804c/\u6fb3\u6d32\u6c42\u804c/quantanalysis_intelligence_system/SignalAnalysis(American)/frontend\n\n\n Test Files  7 passed (7)\n      Tests  24 passed (24)\n   Start at  20:39:09\n   Duration  5.06s (transform 1.04s, setup 5.59s, import 1.95s, tests 3.36s, environment 15.85s)\n\n$ vitest run \"--\" \"--run\"",
+      "passed": true
+    },
+    "frontend_types": {
+      "command": [
+        "C:\\Users\\17866\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\bin\\fallback\\pnpm.CMD",
+        "run",
+        "typecheck"
+      ],
+      "elapsed_seconds": 2.114,
+      "output_tail": "$ tsc -b --pretty false",
+      "passed": true
+    },
+    "mypy": {
+      "command": [
+        "C:\\Users\\17866\\OneDrive\\\u684c\u9762\\Ltq\\\u6c42\u804c\\\u6fb3\u6d32\u6c42\u804c\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\.venv\\Scripts\\python.exe",
+        "-m",
+        "mypy",
+        "--no-incremental"
+      ],
+      "elapsed_seconds": 22.604,
+      "output_tail": "Success: no issues found in 143 source files",
+      "passed": true
+    },
+    "postgresql_baseline": {
+      "command": [
+        "C:\\Users\\17866\\OneDrive\\\u684c\u9762\\Ltq\\\u6c42\u804c\\\u6fb3\u6d32\u6c42\u804c\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\.venv\\Scripts\\python.exe",
+        "-m",
+        "pytest",
+        "tests/integration/test_v024_database_baseline.py",
+        "-q",
+        "-p",
+        "no:cacheprovider"
+      ],
+      "elapsed_seconds": 4.876,
+      "output_tail": ".                                                                        [100%]\n1 passed in 2.76s",
+      "passed": true
+    },
+    "python_unit": {
+      "command": [
+        "C:\\Users\\17866\\OneDrive\\\u684c\u9762\\Ltq\\\u6c42\u804c\\\u6fb3\u6d32\u6c42\u804c\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\.venv\\Scripts\\python.exe",
+        "-m",
+        "pytest",
+        "tests/unit",
+        "-q",
+        "-p",
+        "no:cacheprovider"
+      ],
+      "elapsed_seconds": 71.111,
+      "output_tail": "........................................................................ [ 21%]\n........................................................................ [ 43%]\n........................................................................ [ 65%]\n........................................................................ [ 87%]\n...........................................                              [100%]\n============================== warnings summary ===============================\n.venv\\Lib\\site-packages\\fastapi\\testclient.py:1\n  C:\\Users\\17866\\OneDrive\\\ufffd\ufffd\ufffd\ufffd\\Ltq\\\ufffd\ufffd\u05b0\\\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\u05b0\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\.venv\\Lib\\site-packages\\fastapi\\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n331 passed, 1 warning in 69.07s (0:01:09)",
+      "passed": true
+    },
+    "ruff": {
+      "command": [
+        "C:\\Users\\17866\\OneDrive\\\u684c\u9762\\Ltq\\\u6c42\u804c\\\u6fb3\u6d32\u6c42\u804c\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\.venv\\Scripts\\python.exe",
+        "-m",
+        "ruff",
+        "check",
+        "--no-cache",
+        "src",
+        "tests",
+        "scripts"
+      ],
+      "elapsed_seconds": 0.778,
+      "output_tail": "All checks passed!",
+      "passed": true
+    }
+  }
+}

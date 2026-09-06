@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { useState } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 
 import { AppShell } from "./components/AppShell";
@@ -7,6 +8,9 @@ import { ExperimentsPage } from "./pages/ExperimentsPage";
 import { PlannedPage } from "./pages/PlannedPage";
 import { ResearchWorkspacePage } from "./pages/ResearchWorkspacePage";
 import ResearchWorkspaceRoute from "./research/ResearchWorkspaceRoute";
+import { RESEARCH_WORKSPACE_ROUTES } from "./research/routes";
+import { reconcileCurrentBrowserSessionEpoch } from "./experiment/session";
+import { useCurrentRuntimeStatus } from "./runtime/useCurrentRuntimeStatus";
 
 function RedirectWithSearch({ pathname }: { pathname: string }) {
   const location = useLocation();
@@ -22,20 +26,44 @@ export function AppRoutes() {
     <Route element={<AppShell />}>
       <Route index element={<RedirectWithSearch pathname="/research-context" />} />
       <Route element={<ResearchWorkspaceRoute />}>
-        <Route path="research-context" element={<ResearchWorkspacePage view="context" />} />
-        <Route path="factors" element={<ResearchWorkspacePage view="factors" />} />
-        <Route path="aggregation" element={<ResearchWorkspacePage view="model" />} />
-        <Route path="strategy-configuration" element={<ResearchWorkspacePage view="strategy" />} />
-        <Route path="experiment-launch" element={<ResearchWorkspacePage view="launch" />} />
+        {RESEARCH_WORKSPACE_ROUTES.map((route) => <Route
+          key={route.path}
+          path={route.path.slice(1)}
+          element={<ResearchWorkspacePage view={route.view} />}
+        />)}
       </Route>
       <Route path="experiments" element={<ExperimentsPage />} />
-      <Route path="products" element={<PlannedPage titleKey="nav.products" milestone="Post-WP4" />} />
+      <Route path="products" element={<PlannedPage titleKey="nav.products" statusLabel="Unavailable in v0.24" />} />
       <Route path="api" element={<ApiPage />} />
-      <Route path="*" element={<PlannedPage titleKey="nav.dashboard" milestone="v0.24" />} />
+      <Route path="*" element={<PlannedPage titleKey="nav.unavailableRoute" statusLabel="v0.24" />} />
     </Route>
   </Routes>;
 }
 
+function EpochBoundRoutes({ epoch }: { epoch: string }) {
+  const [acceptedEpoch] = useState(() => {
+    reconcileCurrentBrowserSessionEpoch(epoch);
+    return epoch;
+  });
+  return <AppRoutes key={acceptedEpoch} />;
+}
+
+function RuntimeBoundRoutes() {
+  const runtime = useCurrentRuntimeStatus();
+  if (runtime.isLoading) {
+    return <div className="page" role="status">Validating v0.24 browser session…</div>;
+  }
+  if (runtime.data?.workspace_compatibility_epoch) {
+    return <EpochBoundRoutes
+      key={runtime.data.workspace_compatibility_epoch}
+      epoch={runtime.data.workspace_compatibility_epoch}
+    />;
+  }
+  return <AppRoutes />;
+}
+
 export default function App() {
-  return <QueryClientProvider client={queryClient}><BrowserRouter><AppRoutes /></BrowserRouter></QueryClientProvider>;
+  return <QueryClientProvider client={queryClient}>
+    <BrowserRouter><RuntimeBoundRoutes /></BrowserRouter>
+  </QueryClientProvider>;
 }

@@ -2,18 +2,21 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import fields
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import pytest
 
+import style_rotation.model.runtime as model_runtime
+import style_rotation.signal.materialization as signal_materialization
 from style_rotation.catalog.research_methods import current_research_method_registry
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.data.asset_pool import (
     AssetPoolDatasetBinding,
     AssetPoolEligibility,
+    AssetPoolLifecycleEvent,
     ResolvedAssetPool,
 )
 from style_rotation.experiment.run_context import (
@@ -21,12 +24,21 @@ from style_rotation.experiment.run_context import (
     ResolvedRunWindow,
     RunContextRequest,
     RunContextService,
+    RunLifecycleEvent,
 )
 from style_rotation.factor.materialization import (
     FactorMaterializationRequest,
     FactorMaterializationService,
 )
-from style_rotation.model.runtime import ModelRunRequest, ModelRuntime
+from style_rotation.model.runtime import (
+    ModelRunRequest,
+    ModelRuntime,
+    _complete_lifecycle_target_return,
+)
+from style_rotation.runtime.linear_trainable_aggregation import (
+    StandardizedRidgeRegressionAdapter,
+)
+from style_rotation.runtime.trainable_aggregation import FeatureSchema
 from style_rotation.signal.materialization import (
     SignalMaterializationResult,
     SignalMaterializationService,
@@ -187,6 +199,14 @@ def test_every_supervised_model_preset_uses_the_shared_columnar_daily_runtime(
     assert reused.reused is True
     assert first.score_dataset_id == reused.score_dataset_id
     assert first.stats.fold_count >= 1
+    assert first.stats.validated_row_count > 0
+    assert first.stats.validation_seconds >= 0
+    assert all(state.validation_row_count > 0 for state in first.fitted_states)
+    assert all(
+        state.validation_mean_squared_error is not None
+        and np.isfinite(state.validation_mean_squared_error)
+        for state in first.fitted_states
+    )
     assert first.stats.predicted_row_count > 0
     assert first.scores["score"].notna().any()
     assert (first.scores["score"].notna() ^ first.scores["missing_reason"].notna()).all()
@@ -258,6 +278,307 @@ def test_exact_feature_target_batch_is_shared_across_model_members(tmp_path: Pat
     assert ols.training_context.training_context_id != ridge.training_context.training_context_id
 
 
+def test_bounded_parallel_folds_are_exactly_equal_to_serial_execution(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    inputs, signals, signal_id = _security_signals(tmp_path)
+    request = ModelRunRequest(
+        "ridge.parallel-equivalence.v1",
+        "ridge_cross_sectional_regression",
+        (signal_id,),
+        target_key="forward_rank_h5",
+        training_preset_key="expanding_daily_ridge_alpha1_v1",
+    )
+
+    monkeypatch.setattr(model_runtime, "_MODEL_FOLD_WORKERS", 1)
+    serial = ModelRuntime().run(inputs, signals, request)
+    monkeypatch.setattr(model_runtime, "_MODEL_FOLD_WORKERS", 2)
+    parallel = ModelRuntime().run(inputs, signals, request)
+
+    assert parallel.training_context.training_context_fingerprint == (
+        serial.training_context.training_context_fingerprint
+    )
+    assert parallel.folds == serial.folds
+    assert parallel.fitted_states == serial.fitted_states
+    assert parallel.score_dataset_id == serial.score_dataset_id
+    assert parallel.score_fingerprint == serial.score_fingerprint
+    pd.testing.assert_frame_equal(parallel.scores, serial.scores)
+
+
+def test_model_runtime_evicts_all_arrays_owned_by_one_run_context(tmp_path: Path) -> None:
+    inputs, signals, signal_id = _security_signals(tmp_path)
+    request = ModelRunRequest(
+        "ridge.eviction.v1",
+        "ridge_cross_sectional_regression",
+        (signal_id,),
+        target_key="forward_rank_h5",
+        training_preset_key="expanding_daily_ridge_alpha1_v1",
+    )
+    runtime = ModelRuntime()
+
+    first = runtime.run(inputs, signals, request)
+    assert runtime.run(inputs, signals, request).reused is True
+    assert runtime.evict_run_context(inputs.context.run_context_id) is True
+
+    rebuilt = runtime.run(inputs, signals, request)
+    assert rebuilt.reused is False
+    assert rebuilt.stats.shared_batch_reused is False
+    assert rebuilt.training_context.training_context_fingerprint == (
+        first.training_context.training_context_fingerprint
+    )
+    assert rebuilt.score_fingerprint == first.score_fingerprint
+    assert runtime.evict_run_context("absent-run-context") is False
+
+
+def test_model_assembly_verifies_one_signal_cache_only_once(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    inputs, signals, signal_id = _security_signals(tmp_path)
+    original = signal_materialization._verified_manifest
+    calls = 0
+
+    def counted(*args: object, **kwargs: object) -> dict[str, object] | None:
+        nonlocal calls
+        calls += 1
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(signal_materialization, "_verified_manifest", counted)
+    ModelRuntime().run(
+        inputs,
+        signals,
+        ModelRunRequest("identity.verify-once.v1", "single_signal_identity", (signal_id,)),
+    )
+
+    assert calls == 1
+
+
+def test_target_cohort_is_frozen_but_outcome_can_cross_membership_exit(
+    tmp_path: Path,
+) -> None:
+    inputs = _inputs(member_exit_ordinal=103)
+    inputs, signals, signal_id = _security_signals(tmp_path, inputs=inputs)
+    result = ModelRuntime().run(
+        inputs,
+        signals,
+        ModelRunRequest(
+            "ridge.membership-exit.v1",
+            "ridge_cross_sectional_regression",
+            (signal_id,),
+            target_key="forward_rank_h5",
+            training_preset_key="expanding_daily_ridge_alpha1_v1",
+        ),
+    )
+    context = result.training_context
+    assert context.target_values is not None
+    assert context.target_missing_reasons is not None
+    exiting_item = next(
+        item
+        for item in inputs.context.security_eligibility
+        if item.effective_to is not None
+    )
+    exiting = str(exiting_item.security_sid)
+    assert exiting_item.effective_to is not None
+    membership_exit_ordinal = context.sessions.index(exiting_item.effective_to)
+    observation_ordinal = membership_exit_ordinal - 3
+    exiting_observation = (
+        (context.row_session_ordinals == observation_ordinal)
+        & (context.row_security_sids.astype(str) == exiting)
+    )
+    assert exiting_observation.sum() == 1
+    assert np.isfinite(context.target_values[exiting_observation]).all()
+    assert pd.isna(context.target_missing_reasons[exiting_observation]).all()
+    assert not (
+        (context.row_session_ordinals == membership_exit_ordinal)
+        & (context.row_security_sids.astype(str) == exiting)
+    ).any()
+
+    exit_session = context.sessions[observation_ordinal + 6]
+    selection = inputs.frame("valuation_market")
+    execution = inputs.execution_market()
+    assert selection.loc[
+        selection["security_sid"].astype(str).eq(exiting)
+        & pd.to_datetime(selection["session_date"]).dt.date.eq(exit_session)
+    ].empty
+    assert not execution.loc[
+        execution["security_sid"].astype(str).eq(exiting)
+        & pd.to_datetime(execution["session_date"]).dt.date.eq(exit_session)
+    ].empty
+
+    finite = np.isfinite(context.target_values)
+    assert (finite ^ pd.notna(context.target_missing_reasons)).all()
+
+
+def test_missing_post_exit_price_uses_complete_lifecycle_outcome_only(
+    tmp_path: Path,
+) -> None:
+    inputs = _inputs(member_exit_ordinal=103, cash_lifecycle=True)
+    inputs, signals, signal_id = _security_signals(tmp_path, inputs=inputs)
+    result = ModelRuntime().run(
+        inputs,
+        signals,
+        ModelRunRequest(
+            "ridge.lifecycle-outcome.v1",
+            "ridge_cross_sectional_regression",
+            (signal_id,),
+            target_key="forward_rank_h5",
+            training_preset_key="expanding_daily_ridge_alpha1_v1",
+        ),
+    )
+    context = result.training_context
+    assert context.target_values is not None
+    assert context.target_missing_reasons is not None
+    assert context.target_maturity_ordinals is not None
+    event = inputs.context.lifecycle_events[0]
+    membership_exit_ordinal = context.sessions.index(event.effective_session)
+    observation_ordinal = membership_exit_ordinal - 3
+    selected = (
+        (context.row_session_ordinals == observation_ordinal)
+        & (context.row_security_sids.astype(str) == str(event.security_sid))
+    )
+
+    assert selected.sum() == 1
+    assert np.isfinite(context.target_values[selected]).all()
+    assert pd.isna(context.target_missing_reasons[selected]).all()
+    assert context.target_maturity_ordinals[selected].item() > context.target_exit_ordinals[
+        selected
+    ].item()
+    exact_exit = context.sessions[context.target_exit_ordinals[selected].item()]
+    execution = inputs.execution_market()
+    assert execution.loc[
+        execution["security_sid"].astype(str).eq(str(event.security_sid))
+        & pd.to_datetime(execution["session_date"]).dt.date.eq(exact_exit)
+    ].empty
+
+
+def test_incomplete_post_exit_outcome_is_excluded_without_horizon_shift(
+    tmp_path: Path,
+) -> None:
+    inputs = _inputs(member_exit_ordinal=103, drop_post_exit=True)
+    inputs, signals, signal_id = _security_signals(tmp_path, inputs=inputs)
+    context = ModelRuntime().run(
+        inputs,
+        signals,
+        ModelRunRequest(
+            "ridge.incomplete-outcome.v1",
+            "ridge_cross_sectional_regression",
+            (signal_id,),
+            target_key="forward_rank_h5",
+            training_preset_key="expanding_daily_ridge_alpha1_v1",
+        ),
+    ).training_context
+    exiting_item = next(
+        item for item in inputs.context.security_eligibility if item.effective_to is not None
+    )
+    assert exiting_item.effective_to is not None
+    membership_exit_ordinal = context.sessions.index(exiting_item.effective_to)
+    observation_ordinal = membership_exit_ordinal - 3
+    selected = (
+        (context.row_session_ordinals == observation_ordinal)
+        & (context.row_security_sids.astype(str) == str(exiting_item.security_sid))
+    )
+
+    assert np.isnan(context.target_values[selected]).all()
+    assert context.target_missing_reasons[selected].item() == "target_outcome_incomplete"
+    assert context.target_exit_ordinals[selected].item() == observation_ordinal + 6
+
+
+def test_standardized_ridge_centered_solve_matches_explicit_design() -> None:
+    generator = np.random.default_rng(24)
+    features = generator.normal(size=(4096, 4)).astype(np.float64)
+    features[:, 3] = 7.0
+    target = generator.normal(size=4096).astype(np.float64)
+    schema = FeatureSchema(("a", "b", "c", "constant"), version_number=2)
+    adapter = StandardizedRidgeRegressionAdapter()
+    state = adapter.fit_dense(
+        features,
+        target,
+        feature_schema=schema,
+        seed=24,
+        hyperparameters={"alpha": 1},
+    )
+
+    means = features.mean(axis=0)
+    scales = features.std(axis=0)
+    scales[scales == 0.0] = 1.0
+    standardized = (features - means) / scales
+    standardized[:, features.std(axis=0) == 0.0] = 0.0
+    design = np.column_stack((np.ones(len(features)), standardized))
+    penalty = np.eye(design.shape[1])
+    penalty[0, 0] = 0.0
+    reference = np.linalg.solve(design.T @ design + penalty, design.T @ target)
+    expected = design @ reference
+    actual = adapter.predict_array(state, features)
+
+    np.testing.assert_allclose(actual, expected, rtol=1e-12, atol=1e-12)
+
+
+def test_mixed_cash_and_successor_lifecycle_target_matches_settlement_value() -> None:
+    source_sid = uuid.uuid4()
+    successor_sid = uuid.uuid4()
+    last_trade = date(2024, 1, 2)
+    settlement = date(2024, 1, 3)
+    exit_day = date(2024, 1, 5)
+    event = RunLifecycleEvent(
+        lifecycle_event_id=uuid.uuid4(),
+        lifecycle_revision_id=uuid.uuid4(),
+        security_sid=source_sid,
+        event_type="stock_and_cash_merger",
+        known_at=datetime(2024, 1, 4, 20, tzinfo=UTC),
+        effective_session=settlement,
+        last_trading_session=last_trade,
+        settlement_session=settlement,
+        settlement_document={
+            "settlement_leg_count": 2,
+            "settlement_legs": [
+                {
+                    "leg_kind": "cash",
+                    "currency": "USD",
+                    "valuation_policy": "fixed_cash",
+                    "target_security_id": None,
+                    "quantity_per_source_share": None,
+                    "cash_amount_per_source_share": "50",
+                },
+                {
+                    "leg_kind": "successor_security",
+                    "currency": None,
+                    "valuation_policy": "successor_market_value",
+                    "target_security_id": str(successor_sid),
+                    "quantity_per_source_share": "0.5",
+                    "cash_amount_per_source_share": None,
+                },
+            ],
+        },
+        evidence_fingerprint="a" * 64,
+    )
+    market = pd.DataFrame(
+        {
+            "session_date": [last_trade, settlement, exit_day],
+            "security_sid": [str(source_sid), str(successor_sid), str(successor_sid)],
+            "open_adj": [108.0, 118.0, 132.0],
+            "close_adj": [110.0, 120.0, 133.0],
+            "close_as_traded": [100.0, 120.0, 133.0],
+        }
+    )
+    market["session_date"] = pd.to_datetime(market["session_date"])
+    indexed = market.set_index(["session_date", "security_sid"])
+
+    resolved = _complete_lifecycle_target_return(
+        event,
+        market=indexed,
+        entry_day=date(2024, 1, 1),
+        exit_day=exit_day,
+        entry_open=100.0,
+    )
+
+    assert resolved is not None
+    value, known_at = resolved
+    expected = 110.0 / 100.0 * (50.0 / 100.0 + 0.5 * 120.0 / 100.0 * 132.0 / 120.0) - 1.0
+    assert value == pytest.approx(expected)
+    assert known_at == event.known_at
+
+
 def test_h5_target_and_fold_maturity_follow_next_open_semantics(tmp_path: Path) -> None:
     inputs, signals, signal_id = _security_signals(tmp_path)
     result = ModelRuntime().run(
@@ -305,8 +626,10 @@ def test_h5_target_and_fold_maturity_follow_next_open_semantics(tmp_path: Path) 
 
 def _security_signals(
     tmp_path: Path,
+    *,
+    inputs: ResolvedRunInputs | None = None,
 ) -> tuple[ResolvedRunInputs, SignalMaterializationResult, str]:
-    inputs = _inputs()
+    inputs = inputs or _inputs()
     factors = FactorMaterializationService(
         _Publisher(), factor_root=tmp_path / "factors"
     ).materialize(
@@ -335,9 +658,22 @@ def _security_signals(
     return inputs, signals, view.signal_view_id
 
 
-def _inputs() -> ResolvedRunInputs:
+def _inputs(
+    *,
+    member_exit_ordinal: int | None = None,
+    cash_lifecycle: bool = False,
+    drop_post_exit: bool = False,
+) -> ResolvedRunInputs:
     sessions = pd.bdate_range("2024-01-02", periods=230)
-    pool = _pool(sessions[0].date(), sessions[-1].date())
+    member_exit = (
+        sessions[member_exit_ordinal].date() if member_exit_ordinal is not None else None
+    )
+    pool = _pool(
+        sessions[0].date(),
+        sessions[-1].date(),
+        member_exit=member_exit,
+        cash_lifecycle=cash_lifecycle,
+    )
     window = ResolvedRunWindow(
         requested_start=sessions[180].date(),
         requested_end=sessions[-1].date(),
@@ -374,6 +710,7 @@ def _inputs() -> ResolvedRunInputs:
                     "session_date": sessions,
                     "open_adj": close * (0.998 + security_offset * 0.0001),
                     "close_adj": close,
+                    "close_as_traded": close,
                     "adjustment_factor": 1.0,
                     "volume_provider_split_normalized": 1_000_000.0 + ordinal * 20,
                     "source_as_of_at": source_as_of,
@@ -381,7 +718,39 @@ def _inputs() -> ResolvedRunInputs:
             )
         )
     market = pd.concat(valuation, ignore_index=True)
+    if cash_lifecycle or drop_post_exit:
+        source_sid = (
+            pool.lifecycle_events[0].security_sid
+            if cash_lifecycle
+            else next(
+                item.security_sid for item in pool.eligibility if item.effective_to is not None
+            )
+        )
+        if member_exit is None:
+            raise AssertionError("post-exit gap fixture requires a membership exit")
+        market = market.loc[
+            ~(
+                market["security_sid"].astype(str).eq(str(source_sid))
+                & (
+                    pd.to_datetime(market["session_date"]).dt.date
+                    >= member_exit
+                )
+            )
+        ].copy()
     benchmark = market.loc[market["security_sid"] == str(context.eligible_security_sids[0])].copy()
+    selection = market
+    if member_exit is not None:
+        exiting = next(
+            str(item.security_sid)
+            for item in context.security_eligibility
+            if item.effective_to is not None
+        )
+        selection = market.loc[
+            ~(
+                market["security_sid"].astype(str).eq(exiting)
+                & (pd.to_datetime(market["session_date"]).dt.date >= member_exit)
+            )
+        ].copy()
     return ResolvedRunInputs(
         context=context,
         frames={
@@ -394,12 +763,19 @@ def _inputs() -> ResolvedRunInputs:
                     + pd.Timedelta(hours=21),
                 }
             ),
-            "valuation_market": market,
+            "valuation_market": selection,
         },
+        execution_market=market,
     )
 
 
-def _pool(coverage_start: date, coverage_end: date) -> ResolvedAssetPool:
+def _pool(
+    coverage_start: date,
+    coverage_end: date,
+    *,
+    member_exit: date | None = None,
+    cash_lifecycle: bool = False,
+) -> ResolvedAssetPool:
     securities = tuple(
         uuid.uuid5(uuid.NAMESPACE_URL, f"model-runtime-security:{index}") for index in range(8)
     )
@@ -430,13 +806,47 @@ def _pool(coverage_start: date, coverage_end: date) -> ResolvedAssetPool:
             currency="USD",
             calendar_key="XNYS",
             effective_from=coverage_start,
-            effective_to=None,
+            effective_to=member_exit if index == 0 else None,
             observed_at=None,
             eligible=True,
             reason_codes=(),
         )
         for index, security_sid in enumerate(securities)
     )
+    lifecycle_events: tuple[AssetPoolLifecycleEvent, ...] = ()
+    if cash_lifecycle:
+        if member_exit is None:
+            raise AssertionError("cash lifecycle fixture requires a membership exit")
+        last_trading = pd.bdate_range(end=member_exit, periods=2)[0].date()
+        lifecycle_events = (
+            AssetPoolLifecycleEvent(
+                lifecycle_event_id=uuid.uuid5(uuid.NAMESPACE_URL, "model-cash-event"),
+                lifecycle_revision_id=uuid.uuid5(uuid.NAMESPACE_URL, "model-lifecycle-revision"),
+                security_sid=securities[0],
+                event_type="cash_merger",
+                known_at=(
+                    datetime.combine(member_exit, datetime.min.time(), tzinfo=UTC)
+                    + timedelta(days=10, hours=23)
+                ),
+                effective_session=member_exit,
+                last_trading_session=last_trading,
+                settlement_session=member_exit,
+                settlement_document={
+                    "settlement_leg_count": 1,
+                    "settlement_legs": [
+                        {
+                            "leg_kind": "cash",
+                            "currency": "USD",
+                            "valuation_policy": "fixed_cash",
+                            "target_security_id": None,
+                            "quantity_per_source_share": None,
+                            "cash_amount_per_source_share": "60",
+                        }
+                    ],
+                },
+                evidence_fingerprint=sha256_hexdigest({"event": "cash-merger"}),
+            ),
+        )
     return ResolvedAssetPool(
         asset_pool_revision_id=uuid.uuid5(uuid.NAMESPACE_URL, "model-asset-pool"),
         profile="research_backtest",
@@ -454,4 +864,5 @@ def _pool(coverage_start: date, coverage_end: date) -> ResolvedAssetPool:
         release_fingerprint=sha256_hexdigest({"asset_pool": "model"}),
         bindings=bindings,
         eligibility=eligibility,
+        lifecycle_events=lifecycle_events,
     )

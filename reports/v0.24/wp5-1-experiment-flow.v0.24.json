@@ -1,0 +1,89 @@
+{
+  "schema": "migratory_bird.wp5_1_experiment_flow_acceptance.v0.24",
+  "release_key": "MigratoryBird-v0.24",
+  "work_package": "WP5.1",
+  "status": "passed",
+  "accepted_at": "2026-09-06T02:15:50Z",
+  "scope": "frequency-neutral target assembly, training context, validation diagnostics, supervised fit and daily model scoring",
+  "correctness_gates": {
+    "label_crosses_membership_exit": "passed_with_exact_execution_revision_price",
+    "complete_lifecycle_outcome_fallback": "passed",
+    "incomplete_outcome_excluded_without_horizon_shift": "passed",
+    "target_value_xor_missing_reason": "passed",
+    "target_maturity_used_by_fold_purge": "passed",
+    "validation_diagnostic_never_selects_or_refits": "passed",
+    "weekly_monthly_absent_from_shared_upstream_identity": "passed",
+    "training_identity_matches_frozen_contract_fields": "passed",
+    "signal_cache_verified_once_per_assembly": "passed"
+  },
+  "verification": {
+    "unit_tests": "354_passed",
+    "postgres_database_baseline_integration": "1_passed",
+    "ruff": "passed",
+    "mypy_changed_source_files": "passed",
+    "current_contract_release_validation": "passed"
+  },
+  "implementation": {
+    "target_observation_view": "selection_eligible_grid_frozen_at_observation",
+    "target_outcome_view": "same_pinned_execution_market_revision",
+    "lifecycle_rule": "complete_cash_or_successor_settlement_only_else_explicit_exclusion",
+    "validation_metric": "fold_out_of_sample_mean_squared_error_diagnostic_only",
+    "performance_changes": [
+      "one_manifest_and_payload_hash_verification_for_both_signal_axes",
+      "direct_numpy_target_gather_without_long_dataframe_expansion",
+      "fold_local_train_validation_prediction_row_slices",
+      "standardized_ridge_centered_closed_form_without_intercept_design_matrix"
+    ]
+  },
+  "frozen_baseline": {
+    "source": "reports/v0.24/wp5-engine-baseline.v0.24.json",
+    "cold_total_seconds": 201.885,
+    "assemble_training_context_seconds": 7.142758,
+    "train_and_score_daily_model_seconds": 10.007931,
+    "model_assembly_and_score_seconds": 17.150689,
+    "exact_repeat_seconds": 3.429
+  },
+  "accepted_real_run": {
+    "workload": "full_cycle_2007_ridge_weekly_monthly_10_20_bps_four_branches",
+    "cold_total_seconds": 210.302,
+    "input_bundle_reused": false,
+    "stage_seconds": {
+      "resolve_inputs": 105.395977,
+      "resolve_window": 0.0,
+      "resolve_or_materialize_factors": 0.424707,
+      "materialize_signals": 0.010874,
+      "assemble_training_context": 7.576197,
+      "train_and_score_daily_model": 9.902758,
+      "sample_decision_schedule": 2.84426,
+      "build_strategy_targets": 28.259942,
+      "simulate_backtest": 40.3369,
+      "evaluate_results": 15.484009
+    },
+    "model_assembly_and_score_seconds": 17.478955,
+    "schedule_keys": [
+      "monthly",
+      "weekly"
+    ],
+    "cost_profile_count": 2,
+    "branch_count": 4,
+    "plan_fingerprint": "e522d6b6623954ed7badb0fe18aa850ec00da64b1cdf28290dd06fffb270d7fa",
+    "result_fingerprint": "7d91d9d8021df26675854d36b30e9cf2496b868097dd2ddde71a43690fbafbe1"
+  },
+  "accepted_exact_repeat": {
+    "elapsed_seconds": 3.833,
+    "input_bundle_reused": true,
+    "assemble_training_context_seconds": 0.0,
+    "train_and_score_daily_model_seconds": 0.0,
+    "branch_count": 4,
+    "result_fingerprint": "7d91d9d8021df26675854d36b30e9cf2496b868097dd2ddde71a43690fbafbe1"
+  },
+  "comparison": {
+    "cold_total_change_percent": 4.17,
+    "assemble_training_context_change_percent": 6.07,
+    "train_and_score_daily_model_change_percent": -1.05,
+    "model_assembly_and_score_change_percent": 1.91,
+    "exact_repeat_below_five_seconds": true,
+    "wp5_overall_material_improvement_reached": false,
+    "interpretation": "WP5.1 adds the frozen target and validation semantics with a 1.91 percent combined model-stage increase, inside the 10 percent no-unjustified-regression gate, while Ridge fit and scoring is 1.05 percent faster. The overall WP5 performance target depends on later strategy, backtest and evaluation work packages."
+  }
+}

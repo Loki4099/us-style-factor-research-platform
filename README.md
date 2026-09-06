@@ -49,19 +49,18 @@ Long-only cross-sectional Top-K strategy
         ↓
 Weekly and monthly frozen experiments
         ↓
-Leaderboard, diagnostics, charts, lineage, and Product promotion
+Session results, diagnostics, charts, and lineage
 ```
 
 The UI explains each selected input's financial meaning, formula, parameters, output semantics,
 and upstream/downstream lineage. Calculations are performed by the backend and are never recomputed
 in the browser.
 
-## Historical capability inventory
+## MigratoryBird v0.24 capability inventory
 
-The following sections describe the capability set that existed before the v0.24 cleanup. They
-are retained as migration requirements, not as claims about the currently executable v0.24
-runtime. Each capability must be deliberately accepted, adapted to the v0.24 contracts, and
-verified in WP2-WP6 before it is exposed again.
+The following sections describe the accepted v0.24 implementation. Product persistence and live
+recommendations remain outside this release and fail closed rather than falling back to retired
+implementations.
 
 ### Governed research data
 
@@ -203,7 +202,8 @@ licensed institutional point-in-time database**.
 - Some unavailable or irreparable former constituents are excluded, so residual survivorship and
   data-availability bias remain possible.
 - Extreme adjusted daily returns above 50% are retained for review when they cannot be proven wrong.
-- Product pages inherit these warnings; the software is not intended for capital deployment.
+- Any future Product implementation must inherit these warnings; this software is not intended for
+  capital deployment.
 
 A fresh clone can run the code and tests, but reproducing the full local research database requires
 publishing an independently obtained data baseline under the same contracts.
@@ -216,18 +216,17 @@ publishing an independently obtained data baseline under the same contracts.
 | Persistence | PostgreSQL 16, Alembic, append-only immutable identities |
 | Analytics | NumPy, pandas, PyArrow/Parquet, scikit-learn, LightGBM, XGBoost |
 | Frontend | React 19, TypeScript, Vite, TanStack Query, bilingual UI |
-| Runtime | One API process with session-scoped serial research tasks; Product workers remain inactive until rebuilt |
+| Runtime | One API process with session-scoped serial research tasks; Product execution is unavailable and fail closed |
 | Local infrastructure | Docker Compose and controlled PowerShell service scripts |
 | Evidence | Content fingerprints, manifests, configuration snapshots, and lineage DAGs |
 
 ```text
-src/style_rotation/       Backend implementation and quarantined migration inventory
+src/style_rotation/       Current backend implementation
 frontend/                 React research workspace and result UI
-migrations/               PostgreSQL/Alembic schema history
+migrations/               Current v0.24 PostgreSQL/Alembic schema
 v0.24/                    The only executable contract release
-v0.2-v0.23/               Historical plans, reports, and non-authoritative evidence only
 tests/                    Unit and PostgreSQL integration tests
-scripts/                  Publication, services, backup, recovery, and migration tools
+scripts/                  Current publication, services, backup, recovery, and acceptance tools
 ```
 
 ## Local development
@@ -279,12 +278,12 @@ Open <http://127.0.0.1:8000>. The runtime-status and capabilities endpoints desc
 contract and research runtime; the launcher uses the existing v0.24 PostgreSQL baseline and starts no
 legacy worker.
 
-The retained historical database is a read-only migration source. Its reviewed identity,
-membership, lifecycle, price, and corporate-action evidence is exported into a content-addressed
-qualified import. WP2.1 recomputes the active canonical member-stock prices from split-normalized
-OHLC plus distributions; old provider `Adj Close` values remain comparison evidence and never enter
-the canonical v0.24 schema. WP2.2 applies the same coordinate to ETF history without requiring every
-ETF to share one artificial start date.
+The reviewed identity, membership, lifecycle, price, and corporate-action evidence imported during
+WP2 is now represented by the content-addressed v0.24 baseline. Migration-only readers and legacy
+version directories have been retired. WP2.1 recomputes canonical member-stock prices from
+split-normalized OHLC plus distributions; provider `Adj Close` values are comparison evidence and
+never enter the canonical coordinate. WP2.2 applies the same coordinate to ETF history without
+requiring every ETF to share one artificial start date.
 
 ## Verification
 
@@ -300,10 +299,10 @@ pnpm run test
 pnpm run build
 ```
 
-Legacy runtime and PostgreSQL integration tests are historical migration inventory and are not the
-current acceptance suite. The v0.24 database integration test builds the replacement baseline,
-verifies immutable qualified imports and profile-specific quality gates, and exercises
-compare-and-swap asset-pool activation.
+The v0.24 database integration test verifies the current baseline, immutable qualified imports,
+profile-specific quality gates, and compare-and-swap Asset Pool activation. The final acceptance
+also validates the complete current source tree, OpenAPI/frontend binding, and browser-session
+experiment journey.
 
 ## Documentation
 
@@ -311,19 +310,7 @@ Current authority:
 
 - [v0.24 total data contract](v0.24/CONTRACTS.md)
 - [v0.24 contract release manifest](v0.24/contract_release.v0.24.0.json)
-
-Historical archives below explain past decisions but are not executable contracts or compatibility
-surfaces:
-
-- [v0.22 implemented release status](v0.22/RELEASE.md)
-- [Original frozen v0.22 documentation index](v0.22/README.md)
-- [Frozen v0.22 development plan](v0.22/候鸟v0.22最终开发计划.md)
-- [Workspace information architecture](v0.22/候鸟v0.22_Workspace前端信息架构与交互协议.md)
-- [Physical schema and compiler contracts](v0.22/候鸟v0.22物理Schema_编译契约与Workspace_API协议.md)
-- [Historical S&P 500 and frozen experiment environment](v0.22/v0.22历史标普数据_统一实验环境与实验结果前端更新计划.md)
-- [Post-freeze amendments](v0.22/post-freeze-amendments/README.md)
-- [M8 release runbook](v0.22/m8/M8_RELEASE_RUNBOOK.md)
-- [Local operation and frontend acceptance](v0.22/v0.22本地运行与前端验收手册.md)
+- [v0.24 final acceptance](v0.24/FINAL_ACCEPTANCE.md)
 
 ## Disclaimer
 
