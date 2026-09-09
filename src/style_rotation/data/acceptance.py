@@ -33,7 +33,7 @@ _MEMBERSHIP_REVISION = V024_METADATA.tables["data.membership_revision"]
 _MEMBERSHIP_INTERVAL = V024_METADATA.tables["data.universe_membership_interval"]
 _ARTIFACT_DEPENDENCY = V024_METADATA.tables["lineage.artifact_dependency"]
 
-_EXPECTED_DATABASE_REVISION = "20260909_015_asset_information"
+_EXPECTED_DATABASE_REVISION = "20260909_017_release_freeze"
 _DATA_CONTRACT_SHA256 = current_contract_component_sha256("data_contracts")
 _EXPECTED_SCHEMAS = ("catalog", "data", "lineage", "product", "ops")
 _BASE_BINDINGS = {

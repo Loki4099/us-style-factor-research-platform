@@ -42,7 +42,7 @@
       "as_of": "2026-08-24",
       "source_name": "datasets/s-and-p-500-companies",
       "source_snapshot_sha256": "3c102bb1c000463e3702e922e1d389f0f806314cf904d39ff8713bd9d07e9736",
-      "imported_content_sha256": "29300545fd3845b420f2a362f0bee4b479804d9f337451fa6a9e69260ba8f056",
+      "imported_content_sha256": "7d2240408ca6852b485c0ad0f37bc8db22c24aed35cf80b28cda71ddcf208c84",
       "evidence_role": "dated_company_description_only_not_membership_or_pit_authority"
     }
   ],

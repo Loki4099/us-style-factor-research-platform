@@ -14,7 +14,7 @@
     "strict_mypy_passes_for_all_current_source": true,
     "wp5_and_wp6_acceptance_remain_bound": true
   },
-  "accepted_at": "2026-09-09T04:09:16.585579+00:00",
+  "accepted_at": "2026-09-09T09:22:07.279068+00:00",
   "cleanup": {
     "retired_frontend_markers": [
       "experiment-detail-strip",
@@ -93,16 +93,10 @@
       "sha256": "b96cd43f4b189ed42e6800485b28711a370ee52869ba54146445ffa746a04072"
     }
   },
-  "contract_release_sha256": "9a6db1af72bb156c124623d4b1d11fcf52da0bf328c0a386f7d7229bc5944655",
+  "contract_release_sha256": "1543f949cea493aa91b63d7be809c20b3ef12fc0500f3349d710ccfcca54a230",
   "frontend_bundle": {
     "artifact_count": 3,
     "artifacts": [
-      {
-        "byte_count": 441863,
-        "gzip_byte_count": 132115,
-        "path": "frontend/dist/assets/index-4ZvOclKX.js",
-        "sha256": "470ce69bc8cdc4287ce50bd6b5af777651bad17ce921e50db2cf69fef70f9e13"
-      },
       {
         "byte_count": 42009,
         "gzip_byte_count": 8015,
@@ -110,20 +104,26 @@
         "sha256": "8c4785f8d872ceb2e0ba9bb9da26046f034a1360a01935690e932434e4c76138"
       },
       {
+        "byte_count": 441741,
+        "gzip_byte_count": 132123,
+        "path": "frontend/dist/assets/index-CtwpmDaL.js",
+        "sha256": "954ea2760fcc837cb092da8334095ec5febad4cf728d97c0dd0443f7995267f1"
+      },
+      {
         "byte_count": 518,
-        "gzip_byte_count": 329,
+        "gzip_byte_count": 324,
         "path": "frontend/dist/index.html",
-        "sha256": "75a42d123c5f619e1e57e3213a18e918e3b969b1ffba84ec31f9ae90d10a2a33"
+        "sha256": "61ecf1d028883523d04f8415019714430c839d38d81b47420a9b2ca4e51229b4"
       }
     ],
-    "byte_count": 484390,
-    "gzip_byte_count": 140459
+    "byte_count": 484268,
+    "gzip_byte_count": 140462
   },
   "openapi": {
     "path": "frontend/src/api/openapi.generated.json",
-    "path_count": 33,
+    "path_count": 34,
     "runtime_matches_generated": true,
-    "sha256": "35b2286693f79b26151c82d006e0e463d44a5e6ace3d2c961f700eb5037ef6dc"
+    "sha256": "09d708ce458285b476dce3e10870e380ab7750fe0523b9334474e60582ab4893"
   },
   "prior_acceptance": {
     "WP5.7": {
@@ -164,8 +164,8 @@
         "C:\\Users\\17866\\OneDrive\\\u684c\u9762\\Ltq\\\u6c42\u804c\\\u6fb3\u6d32\u6c42\u804c\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\.venv\\Scripts\\python.exe",
         "scripts/validate_current_contract_release.py"
       ],
-      "elapsed_seconds": 0.446,
-      "output_tail": "{\"components\":[{\"kind\":\"data_contracts\",\"path\":\"catalogs/data_contracts.v0.24.0.json\",\"sha256\":\"bb8053095f32e7a8cfede8b8330e3943342f1bfded0159181663189c12664bc5\"},{\"kind\":\"assets\",\"path\":\"registries/assets.v0.24.0.json\",\"sha256\":\"653e2cf53bd3368505c1b148fd214e91d1c3453aa191c6fb4b96577b57694a37\"},{\"kind\":\"factors\",\"path\":\"registries/factors.v0.24.0.json\",\"sha256\":\"0b1f4c9b60529b8701f7141e672dadcb374823109bc545271b75eee938fa481a\"},{\"kind\":\"research_methods\",\"path\":\"registries/research_methods.v0.24.0.json\",\"sha256\":\"7b52096957229822bf9ed34dfe208d5551cfcab61e604accc84dccc4337d91d0\"},{\"kind\":\"products\",\"path\":\"registries/products.v0.24.0.json\",\"sha256\":\"5e82443cdefd3ab123a98bfb3949fadab6ed52350de4839c90a3964dadcc07de\"}],\"contract_release_manifest\":\"v0.24/contract_release.v0.24.0.json\",\"contract_release_sha256\":\"9a6db1af72bb156c124623d4b1d11fcf52da0bf328c0a386f7d7229bc5944655\",\"contract_version\":\"0.24.0\",\"database_transition\":\"v024_database_baseline_active\",\"release_key\":\"MigratoryBird-v0.24\",\"status\":\"validated\",\"workers\":[\"api\"]}",
+      "elapsed_seconds": 0.392,
+      "output_tail": "{\"components\":[{\"kind\":\"data_contracts\",\"path\":\"catalogs/data_contracts.v0.24.0.json\",\"sha256\":\"bb8053095f32e7a8cfede8b8330e3943342f1bfded0159181663189c12664bc5\"},{\"kind\":\"assets\",\"path\":\"registries/assets.v0.24.0.json\",\"sha256\":\"653e2cf53bd3368505c1b148fd214e91d1c3453aa191c6fb4b96577b57694a37\"},{\"kind\":\"factors\",\"path\":\"registries/factors.v0.24.0.json\",\"sha256\":\"fc8ddf3de37e4c42850789a6c17eb7410daa79670ee6fefdb795cacfac93f912\"},{\"kind\":\"research_methods\",\"path\":\"registries/research_methods.v0.24.0.json\",\"sha256\":\"f5a6f5b20a04402406a2dad585c30203332ffe4fbd70791ddac383141d82cb1f\"},{\"kind\":\"products\",\"path\":\"registries/products.v0.24.0.json\",\"sha256\":\"5e82443cdefd3ab123a98bfb3949fadab6ed52350de4839c90a3964dadcc07de\"}],\"contract_release_manifest\":\"v0.24/contract_release.v0.24.0.json\",\"contract_release_sha256\":\"1543f949cea493aa91b63d7be809c20b3ef12fc0500f3349d710ccfcca54a230\",\"contract_version\":\"0.24.0\",\"database_transition\":\"v024_database_baseline_active\",\"release_key\":\"MigratoryBird-v0.24\",\"status\":\"validated\",\"workers\":[\"api\"]}",
       "passed": true
     },
     "frontend_build": {
@@ -174,8 +174,8 @@
         "run",
         "build"
       ],
-      "elapsed_seconds": 3.275,
-      "output_tail": "vite v8.2.0 building client environment for production...\n\u001b[2K\ntransforming...\u2713 115 modules transformed.\nrendering chunks...\ncomputing gzip size...\ndist/index.html                   0.51 kB \u2502 gzip:   0.32 kB\ndist/assets/index-CMteRpY7.css   42.00 kB \u2502 gzip:   8.09 kB\ndist/assets/index-4ZvOclKX.js   441.86 kB \u2502 gzip: 133.82 kB\n\n\u2713 built in 163ms\n$ tsc -b && vite build",
+      "elapsed_seconds": 2.986,
+      "output_tail": "vite v8.2.0 building client environment for production...\n\u001b[2K\ntransforming...\u2713 115 modules transformed.\nrendering chunks...\ncomputing gzip size...\ndist/index.html                   0.51 kB \u2502 gzip:   0.32 kB\ndist/assets/index-CMteRpY7.css   42.00 kB \u2502 gzip:   8.09 kB\ndist/assets/index-CtwpmDaL.js   441.74 kB \u2502 gzip: 133.83 kB\n\n\u2713 built in 246ms\n$ tsc -b && vite build",
       "passed": true
     },
     "frontend_lint": {
@@ -184,7 +184,7 @@
         "run",
         "lint"
       ],
-      "elapsed_seconds": 5.608,
+      "elapsed_seconds": 6.424,
       "output_tail": "$ eslint .",
       "passed": true
     },
@@ -196,8 +196,8 @@
         "--",
         "--run"
       ],
-      "elapsed_seconds": 7.232,
-      "output_tail": "RUN  v4.1.10 C:/Users/17866/OneDrive/\u684c\u9762/Ltq/\u6c42\u804c/\u6fb3\u6d32\u6c42\u804c/quantanalysis_intelligence_system/SignalAnalysis(American)/frontend\n\n\n Test Files  8 passed (8)\n      Tests  34 passed (34)\n   Start at  12:08:58\n   Duration  6.24s (transform 1.82s, setup 9.51s, import 2.85s, tests 5.80s, environment 22.81s)\n\n$ vitest run \"--\" \"--run\"",
+      "elapsed_seconds": 7.48,
+      "output_tail": "RUN  v4.1.10 C:/Users/17866/OneDrive/\u684c\u9762/Ltq/\u6c42\u804c/\u6fb3\u6d32\u6c42\u804c/quantanalysis_intelligence_system/SignalAnalysis(American)/frontend\n\n\n Test Files  8 passed (8)\n      Tests  34 passed (34)\n   Start at  17:21:49\n   Duration  5.38s (transform 1.40s, setup 7.09s, import 2.35s, tests 4.29s, environment 20.33s)\n\n$ vitest run \"--\" \"--run\"",
       "passed": true
     },
     "frontend_types": {
@@ -206,7 +206,7 @@
         "run",
         "typecheck"
       ],
-      "elapsed_seconds": 2.771,
+      "elapsed_seconds": 2.634,
       "output_tail": "$ tsc -b --pretty false",
       "passed": true
     },
@@ -217,8 +217,8 @@
         "mypy",
         "--no-incremental"
       ],
-      "elapsed_seconds": 27.897,
-      "output_tail": "Success: no issues found in 120 source files",
+      "elapsed_seconds": 20.677,
+      "output_tail": "Success: no issues found in 121 source files",
       "passed": true
     },
     "postgresql_baseline": {
@@ -231,8 +231,8 @@
         "-p",
         "no:cacheprovider"
       ],
-      "elapsed_seconds": 6.923,
-      "output_tail": ".                                                                        [100%]\n1 passed in 4.81s",
+      "elapsed_seconds": 4.971,
+      "output_tail": ".                                                                        [100%]\n1 passed in 3.81s",
       "passed": true
     },
     "python_unit": {
@@ -245,8 +245,8 @@
         "-p",
         "no:cacheprovider"
       ],
-      "elapsed_seconds": 87.236,
-      "output_tail": "........................................................................ [ 19%]\n........................................................................ [ 38%]\n........................................................................ [ 57%]\n........................................................................ [ 77%]\n........................................................................ [ 96%]\n..............                                                           [100%]\n============================== warnings summary ===============================\n.venv\\Lib\\site-packages\\fastapi\\testclient.py:1\n  C:\\Users\\17866\\OneDrive\\\ufffd\ufffd\ufffd\ufffd\\Ltq\\\ufffd\ufffd\u05b0\\\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\u05b0\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\.venv\\Lib\\site-packages\\fastapi\\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n374 passed, 1 warning in 84.45s (0:01:24)",
+      "elapsed_seconds": 71.11,
+      "output_tail": "........................................................................ [ 19%]\n........................................................................ [ 38%]\n........................................................................ [ 57%]\n........................................................................ [ 76%]\n........................................................................ [ 95%]\n.................                                                        [100%]\n============================== warnings summary ===============================\n.venv\\Lib\\site-packages\\fastapi\\testclient.py:1\n  C:\\Users\\17866\\OneDrive\\\ufffd\ufffd\ufffd\ufffd\\Ltq\\\ufffd\ufffd\u05b0\\\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\u05b0\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\.venv\\Lib\\site-packages\\fastapi\\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n377 passed, 1 warning in 69.20s (0:01:09)",
       "passed": true
     },
     "ruff": {
@@ -260,7 +260,7 @@
         "tests",
         "scripts"
       ],
-      "elapsed_seconds": 0.907,
+      "elapsed_seconds": 0.817,
       "output_tail": "All checks passed!",
       "passed": true
     }

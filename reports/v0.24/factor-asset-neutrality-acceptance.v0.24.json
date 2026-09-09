@@ -1,0 +1,54 @@
+{
+  "accepted_at": "2026-09-09T06:47:16.105139+00:00",
+  "cases": [
+    {
+      "activation_channel": "research_us_stock_sp500_historical",
+      "asset_count": 637,
+      "branch_count": 4,
+      "case_key": "us_sp500_stock",
+      "elapsed_seconds": 42.085,
+      "factor_definition_id": "xs.XS003_MOM_12_7",
+      "legal_window_end": "2026-06-30",
+      "legal_window_start": "2006-11-10",
+      "market_execution_environment_key": "us_sp500_stock_v1",
+      "schedules": [
+        "monthly",
+        "weekly"
+      ]
+    },
+    {
+      "activation_channel": "research_us_etf_exact20",
+      "asset_count": 20,
+      "branch_count": 4,
+      "case_key": "us_etf",
+      "elapsed_seconds": 10.333,
+      "factor_definition_id": "xs.XS003_MOM_12_7",
+      "legal_window_end": "2026-08-27",
+      "legal_window_start": "1999-12-22",
+      "market_execution_environment_key": "us_etf_v1",
+      "schedules": [
+        "monthly",
+        "weekly"
+      ]
+    },
+    {
+      "activation_channel": "research_cn_etf_style9_plus_star1",
+      "asset_count": 10,
+      "branch_count": 4,
+      "case_key": "cn_etf",
+      "elapsed_seconds": 5.164,
+      "factor_definition_id": "xs.XS003_MOM_12_7",
+      "legal_window_end": "2026-08-27",
+      "legal_window_start": "2012-12-21",
+      "market_execution_environment_key": "cn_domestic_equity_etf_v1",
+      "schedules": [
+        "monthly",
+        "weekly"
+      ]
+    }
+  ],
+  "elapsed_seconds": 57.902,
+  "factor_definition_id": "xs.XS003_MOM_12_7",
+  "schema": "migratory_bird.factor_asset_neutrality_acceptance.v0.24",
+  "status": "passed"
+}

@@ -26,7 +26,7 @@ market execution environment.
 
 ## Deployment
 
-1. Apply migration head `20260909_015_asset_information`.
+1. Apply the current migration head (currently `20260909_017_release_freeze`).
 2. Run `python scripts/publish_v024_asset_information.py`.
 3. Run `python scripts/accept_v024_asset_information.py`.
 

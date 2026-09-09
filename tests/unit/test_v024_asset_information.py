@@ -130,7 +130,7 @@ def test_catalog_rejects_any_attempt_to_make_information_operational() -> None:
 
 class _Reader:
     def database_revision(self) -> str:
-        return "20260909_015_asset_information"
+        return "20260909_017_release_freeze"
 
 
 class _AssetPools:

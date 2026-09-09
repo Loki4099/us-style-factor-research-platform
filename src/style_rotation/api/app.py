@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import logging
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -34,6 +35,7 @@ from style_rotation.api.experiment_compilation import (
     experiment_draft_selection,
     experiment_window_choices_response,
 )
+from style_rotation.api.experiment_evidence import experiment_evidence_archive
 from style_rotation.api.experiment_results import experiment_result_response
 from style_rotation.api.experiment_tasks import (
     experiment_task_response,
@@ -1100,6 +1102,36 @@ def create_app(
             task_control().get(task_id, actor_key=actor_key),
             context=context(),
             max_points=max_points,
+        )
+
+    @app.get(
+        "/api/v2/current/experiment-tasks/{task_id}/evidence",
+        response_class=Response,
+        responses={
+            200: {
+                "content": {"application/zip": {}},
+                "description": "Complete immutable experiment evidence archive.",
+            }
+        },
+        tags=["experiment-current"],
+    )
+    def current_experiment_task_evidence(task_id: uuid.UUID) -> Response:
+        actor_key = require_actor_role(actor_context, required_role="researcher")
+        archive, manifest_fingerprint = experiment_evidence_archive(
+            task_control().get(task_id, actor_key=actor_key)
+        )
+        archive_sha256 = hashlib.sha256(archive).hexdigest()
+        return Response(
+            content=archive,
+            media_type="application/zip",
+            headers={
+                "Content-Disposition": (
+                    f'attachment; filename="experiment-{task_id}-evidence.zip"'
+                ),
+                "X-Evidence-Manifest-SHA256": manifest_fingerprint,
+                "X-Archive-SHA256": archive_sha256,
+                "Cache-Control": "private, no-store",
+            },
         )
 
     @app.post(

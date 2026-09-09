@@ -290,9 +290,9 @@ function installApi() {
         library_fingerprint: "a".repeat(64),
       });
     }
-    if (url.startsWith("/api/v2/current/factor-library/facets?")) {
+    if (url.startsWith("/api/v2/current/factor-library/facets")) {
       return Response.json({
-        asset_type: "stock",
+        asset_type: null,
         scope_counts: { asset: assetFactors.length, context: contextFactors.length },
         namespace_counts: { core: assetFactors.length, context: contextFactors.length },
         family_counts: { test_factor: assetFactors.length + contextFactors.length },

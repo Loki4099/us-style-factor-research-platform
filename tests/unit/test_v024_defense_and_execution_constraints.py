@@ -316,7 +316,7 @@ def test_cn_pending_target_is_retried_on_the_next_completed_session() -> None:
     market = _market_panel(market_frame)
     benchmark = _benchmark_panel(market_frame)
 
-    path, trades = _simulate(
+    path, trades, holdings = _simulate(
         context=cast(object, context),  # type: ignore[arg-type]
         strategy=cast(object, strategy),  # type: ignore[arg-type]
         sessions=(blocked_session, retry_session, final_session),
@@ -334,6 +334,8 @@ def test_cn_pending_target_is_retried_on_the_next_completed_session() -> None:
     assert "pending_buy_order" in path.iloc[0]["execution_constraint_reason"]
     assert path.iloc[0]["reserve_weight"] == pytest.approx(1.0)
     assert path.iloc[1]["reserve_weight"] == pytest.approx(0.0)
+    assert holdings["session_date"].tolist() == [retry_session, final_session]
+    assert holdings["security_sid"].tolist() == [str(selected_sid), str(selected_sid)]
 
 
 def test_execution_preserves_declared_fractional_boundary_tie_slots() -> None:

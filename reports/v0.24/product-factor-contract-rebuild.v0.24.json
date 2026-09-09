@@ -1,0 +1,39 @@
+{
+  "elapsed_seconds": 478.83,
+  "products": [
+    {
+      "contract_release_sha256": "066f1ef5e99d82501b3aab6c8ab154277108f84bb945b614f31f48a081a806cc",
+      "decision_schedule_key": "weekly",
+      "elapsed_seconds": 69.87,
+      "product_key": "sp500_mom12_7_raw_defense",
+      "product_version_id": "a5c58db5-7797-5c93-865a-9c8f38302c37",
+      "recommendation_decision_session": "2026-09-04",
+      "recommendation_reused": false,
+      "version_number": 3
+    },
+    {
+      "contract_release_sha256": "066f1ef5e99d82501b3aab6c8ab154277108f84bb945b614f31f48a081a806cc",
+      "decision_schedule_key": "weekly",
+      "elapsed_seconds": 128.268,
+      "product_key": "sp500_mom12_7_ridge_h5_defense",
+      "product_version_id": "704d7453-124b-51ad-8449-3310f25601fa",
+      "recommendation_decision_session": "2026-09-04",
+      "recommendation_reused": false,
+      "version_number": 2
+    },
+    {
+      "contract_release_sha256": "066f1ef5e99d82501b3aab6c8ab154277108f84bb945b614f31f48a081a806cc",
+      "decision_schedule_key": "monthly",
+      "elapsed_seconds": 280.39,
+      "product_key": "sp500_sumd30_tr252_lgbm_h10_defense",
+      "product_version_id": "5102ca78-59cf-54dc-9eb7-41dec2c40fa9",
+      "recommendation_decision_session": "2026-08-31",
+      "recommendation_reused": false,
+      "version_number": 2
+    }
+  ],
+  "rebuilt_at": "2026-09-09T06:26:17.701682+00:00",
+  "recommendation_validation_input": "last_admitted_production_head",
+  "schema": "migratory_bird.product_factor_contract_rebuild.v0.24",
+  "status": "passed"
+}

@@ -32,6 +32,7 @@ def _state(
     venue_mic: str = "XNYS",
     currency: str = "USD",
     calendar_key: str = "XNYS",
+    is_tradable: bool = True,
 ) -> AssetPoolAssetState:
     security_sid = _sid(key)
     return AssetPoolAssetState(
@@ -49,6 +50,7 @@ def _state(
         observed_at=None,
         data_admitted=True,
         reason_codes=(),
+        is_tradable=is_tradable,
     )
 
 
@@ -208,7 +210,7 @@ def test_strict_subset_rejects_a_whitelist_smaller_than_the_strategy() -> None:
         )
 
 
-def test_temporary_unavailable_session_does_not_erase_factor_history() -> None:
+def test_missing_market_session_resets_contiguous_factor_history() -> None:
     sessions = tuple(date(2020, 1, day) for day in range(1, 7))
     states = (
         _state("A", effective_from=sessions[0], effective_to=sessions[2]),
@@ -226,8 +228,36 @@ def test_temporary_unavailable_session_does_not_erase_factor_history() -> None:
     )
 
     assert timeline.active_counts == (1, 1, 0, 1, 1, 1)
+    assert timeline.factor_ready_counts == (0, 1, 0, 0, 1, 1)
+    assert timeline.start_qualified == (False, True, False, False, True, True)
+
+
+def test_compiler_population_excludes_suspended_security_without_erasing_history() -> None:
+    sessions = tuple(date(2020, 1, day) for day in range(1, 7))
+    states = (
+        _state("A", effective_from=sessions[0], effective_to=sessions[2]),
+        _state(
+            "A",
+            effective_from=sessions[2],
+            effective_to=sessions[3],
+            is_tradable=False,
+        ),
+        _state("A", effective_from=sessions[3]),
+    )
+
+    timeline = build_strict_subset_eligibility(
+        _pool(states),
+        sessions=sessions,
+        security_sids=(_sid("A"),),
+        factor_history_sessions=1,
+        model_readiness_sessions=0,
+        minimum_strategy_population=1,
+        minimum_factor_coverage_ratio=1.0,
+    )
+
+    assert timeline.active_counts == (1, 1, 0, 1, 1, 1)
     assert timeline.factor_ready_counts == (0, 1, 0, 1, 1, 1)
-    assert timeline.start_qualified == (False, True, False, True, True, True)
+    assert timeline.decision_qualified == (False, True, False, True, True, True)
 
 
 def test_asset_runtime_scope_supports_a_cn_etf_pool_without_descriptive_taxonomy() -> None:

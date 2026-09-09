@@ -4,7 +4,7 @@
 
 机器可读验收报告：
 `reports/v0.24/migratorybird-v0.24-final-acceptance.json`
-最终报告 SHA-256：`fcec565c173b6c64b995a0130bf718c0d7d84ad431610b34ec46120cc5879caa`
+最终报告 SHA-256：`2cc6c547dce928c3e68823f4323f272c6b1ee330958d7dc4e5689a763871e1cf`
 
 ## 验收范围
 
@@ -39,15 +39,15 @@ v0.24 原生数据。当前数据库没有旧表簇，只有 v0.24 的 42 张业
 
 ## 自动化门禁结果
 
-- Python 单元测试：`374 passed`
+- Python 单元测试：`377 passed`
 - PostgreSQL 空库迁移与集成：`1 passed`
 - Ruff：通过
-- strict mypy：120 个当前源码文件，0 问题
+- strict mypy：121 个当前源码文件，0 问题
 - 前端：8 个测试文件、34 条测试全部通过
 - TypeScript、ESLint、Vite 生产构建：通过
 - FastAPI 运行时与前端 OpenAPI：33 条路径完全一致
 - 注册表动态实现：12 个全部可导入
-- 主库迁移版本：`20260909_015_asset_information`
+- 主库迁移版本：`20260909_017_release_freeze`
 
 ## 真实运行验收
 

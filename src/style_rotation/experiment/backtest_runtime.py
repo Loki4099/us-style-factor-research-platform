@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import Decimal
 from time import perf_counter
@@ -71,6 +71,7 @@ class BacktestRuntimeResult:
     daily_path: pd.DataFrame
     trades: pd.DataFrame
     stats: BacktestExecutionStats
+    holdings: pd.DataFrame = field(default_factory=pd.DataFrame)
     reused: bool = False
 
 
@@ -97,7 +98,9 @@ class BacktestRuntime:
         self._cache: dict[str, BacktestRuntimeResult] = {}
         self._market_panels: dict[str, _MarketPriceIndex] = {}
         self._benchmark_panels: dict[str, _SecurityPriceSeries] = {}
-        self._gross_simulations: dict[str, tuple[pd.DataFrame, pd.DataFrame]] = {}
+        self._gross_simulations: dict[
+            str, tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]
+        ] = {}
         self._result_keys_by_context: dict[str, set[str]] = {}
         self._panel_keys_by_context: dict[str, set[str]] = {}
         self._gross_keys_by_context: dict[str, set[str]] = {}
@@ -182,6 +185,7 @@ class BacktestRuntime:
                 reused=True,
                 daily_path=cached.daily_path.copy(deep=True),
                 trades=cached.trades.copy(deep=True),
+                holdings=cached.holdings.copy(deep=True),
             )
         panel_started = perf_counter()
         sessions = _result_sessions(
@@ -235,7 +239,7 @@ class BacktestRuntime:
         simulation_seconds = 0.0
         if cached_gross is None:
             simulation_started = perf_counter()
-            base_path, base_trades = _simulate(
+            base_path, base_trades, base_holdings = _simulate(
                 context=context,
                 strategy=strategy,
                 sessions=sessions,
@@ -258,14 +262,18 @@ class BacktestRuntime:
             self._gross_simulations[gross_key] = (
                 base_path.copy(deep=True),
                 base_trades.copy(deep=True),
+                base_holdings.copy(deep=True),
             )
         else:
-            base_path, base_trades = cached_gross
+            base_path, base_trades, base_holdings = cached_gross
             base_path = base_path.copy(deep=True)
             base_trades = base_trades.copy(deep=True)
+            base_holdings = base_holdings.copy(deep=True)
         base_path["experiment_run_id"] = str(request.experiment_run_id)
         if not base_trades.empty:
             base_trades["experiment_run_id"] = str(request.experiment_run_id)
+        if not base_holdings.empty:
+            base_holdings["experiment_run_id"] = str(request.experiment_run_id)
         cost_started = perf_counter()
         daily_path = _apply_cost_profile(
             base_path,
@@ -282,6 +290,7 @@ class BacktestRuntime:
             strategy=strategy,
             daily_path=daily_path,
             trades=trades,
+            holdings=base_holdings,
             stats=BacktestExecutionStats(
                 session_count=len(daily_path),
                 decision_count=len(strategy.decisions),
@@ -302,6 +311,7 @@ class BacktestRuntime:
             result,
             daily_path=result.daily_path.copy(deep=True),
             trades=result.trades.copy(deep=True),
+            holdings=result.holdings.copy(deep=True),
         )
 
     def evict_run_context(self, run_context_id: str) -> bool:
@@ -462,7 +472,7 @@ def _simulate(
     defense: RelativeStrengthDefenseResult | None,
     reserve_rates: tuple[AvailableRate, ...] | None,
     settlement_currency: str,
-) -> tuple[pd.DataFrame, pd.DataFrame]:
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     context_index = _index_context(context)
     decision_by_execution = {item.execution_session: item for item in strategy.decisions}
     defense_by_execution = (
@@ -479,6 +489,7 @@ def _simulate(
     previous_session: date | None = None
     path_rows: list[dict[str, object]] = []
     trade_rows: list[dict[str, object]] = []
+    holding_rows: list[dict[str, object]] = []
     rate = cost_bps / 10_000.0
     target_risk_weight = 1.0
     pending_strategy_decision: StrategyTargetDecision | None = None
@@ -676,6 +687,15 @@ def _simulate(
         budget = sum(close_weights.values(), reserve_weight)
         if not np.isclose(budget, 1.0, rtol=0.0, atol=1e-12):
             raise BacktestRuntimeError("backtest_close_weights_do_not_sum_to_one")
+        for security_sid, weight in sorted(close_weights.items()):
+            holding_rows.append(
+                {
+                    "experiment_run_id": str(experiment_run_id),
+                    "session_date": session,
+                    "security_sid": security_sid,
+                    "close_weight": weight,
+                }
+            )
         if previous_session is not None:
             benchmark_nav *= _price_by_date(
                 benchmark, session, "close_adj"
@@ -695,7 +715,7 @@ def _simulate(
                 "transaction_cost_fraction": cost_fraction,
                 "target_risk_weight": target_risk_weight,
                 "achieved_risk_weight": sum(posttrade_weights.values()),
-                "reserve_weight": posttrade_reserve,
+                "reserve_weight": reserve_weight,
                 "frozen_position_count": sum(
                     not _is_tradable(
                         context, security_sid, session, index=context_index
@@ -716,12 +736,22 @@ def _simulate(
         previous_session = session
     path = pd.DataFrame(path_rows)
     trades = pd.DataFrame(trade_rows)
+    holdings = pd.DataFrame(
+        holding_rows,
+        columns=(
+            "experiment_run_id",
+            "session_date",
+            "security_sid",
+            "close_weight",
+        ),
+    )
     _validate_result(
         path,
         expected_id=experiment_run_id,
         expected_strategy_target_id=strategy.target_dataset_id,
     )
-    return path, trades
+    _validate_holdings(holdings, path=path, expected_id=experiment_run_id)
+    return path, trades, holdings
 
 
 def _strategy_execution_target(
@@ -1340,6 +1370,40 @@ def _validate_result(
         atol=1e-12,
     ):
         raise BacktestRuntimeError("backtest_gross_traded_fraction_does_not_reconcile")
+
+
+def _validate_holdings(
+    holdings: pd.DataFrame,
+    *,
+    path: pd.DataFrame,
+    expected_id: uuid.UUID,
+) -> None:
+    required = {
+        "experiment_run_id",
+        "session_date",
+        "security_sid",
+        "close_weight",
+    }
+    if set(holdings.columns) != required:
+        raise BacktestRuntimeError("backtest_holdings_schema_is_invalid")
+    if holdings.duplicated(["session_date", "security_sid"]).any():
+        raise BacktestRuntimeError("backtest_holdings_primary_key_is_duplicated")
+    if not holdings.empty:
+        if set(holdings["experiment_run_id"]) != {str(expected_id)}:
+            raise BacktestRuntimeError("backtest_holdings_identity_differs_from_rows")
+        weights = holdings["close_weight"].to_numpy(dtype=np.float64)
+        if not np.isfinite(weights).all() or bool((weights <= 0).any()):
+            raise BacktestRuntimeError("backtest_holdings_contain_invalid_weights")
+    observed = holdings.groupby("session_date")["close_weight"].sum()
+    observed_by_session = path["session_date"].map(observed).fillna(0.0)
+    expected_risk_weight = 1.0 - path["reserve_weight"].to_numpy(dtype=np.float64)
+    if not np.allclose(
+        observed_by_session.to_numpy(dtype=np.float64),
+        expected_risk_weight,
+        rtol=0.0,
+        atol=1e-12,
+    ):
+        raise BacktestRuntimeError("backtest_holdings_do_not_reconcile_with_reserve")
 
 
 __all__ = [

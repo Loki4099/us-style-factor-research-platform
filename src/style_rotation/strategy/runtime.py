@@ -797,9 +797,28 @@ def _build_decision(
         formal=research_mode == "formal",
     )
     if eligible_count < minimum:
-        raise StrategyRuntimeError("strategy_eligible_count_below_minimum")
-    if coverage < 0.9:
-        raise StrategyRuntimeError("strategy_rankable_coverage_below_90_percent")
+        raise StrategyRuntimeError(
+            "strategy_eligible_count_below_minimum:"
+            f"decision_session={decision_session.isoformat()}:"
+            f"eligible_count={eligible_count}:minimum={minimum}"
+        )
+    if research_mode == "formal" and rankable_count < minimum:
+        raise StrategyRuntimeError(
+            "strategy_rankable_count_below_formal_minimum:"
+            f"decision_session={decision_session.isoformat()}:"
+            f"rankable_count={rankable_count}:minimum={minimum}"
+        )
+    coverage_floor = (
+        definition.execution_policy.formal_population.minimum_rankable_fraction_of_eligible
+        if research_mode == "formal"
+        else 0.9
+    )
+    if coverage < coverage_floor:
+        raise StrategyRuntimeError(
+            "strategy_rankable_coverage_below_policy_minimum:"
+            f"decision_session={decision_session.isoformat()}:"
+            f"coverage={coverage}:minimum={coverage_floor}"
+        )
     if rankable_count < target_k:
         raise StrategyRuntimeError("strategy_rankable_count_below_k")
     if (

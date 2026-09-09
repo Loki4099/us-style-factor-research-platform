@@ -4,6 +4,12 @@ Factor information is a read-only research view over the frozen v0.24 Factor
 registry. It does not introduce another Factor definition store or duplicate
 runtime semantics in PostgreSQL.
 
+The information catalog is global and does not hide definitions when the
+current Experiment switches Asset Pools. All 196 Security-panel Factors share
+the same current daily-OHLCV Asset compatibility; runtime readiness is derived
+from their exact field, history, benchmark, reference-Series, and population
+requirements instead of their original research universe.
+
 ## Authority boundary
 
 - `v0.24/registries/factors.v0.24.0.json` remains the authority for Factor
@@ -15,6 +21,9 @@ runtime semantics in PostgreSQL.
   not a second editable catalog of Factor descriptions.
 - The information UI is read-only and cannot select, remove, transform, or
   otherwise change a Factor used by an Experiment.
+- Research validation scope and economic interpretation are documentation, not
+  hard data-admission rules. Fixed US reference Factors remain explicitly
+  named and are never silently replaced by a local-market benchmark.
 
 ## Current API
 

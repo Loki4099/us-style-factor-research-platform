@@ -43,12 +43,8 @@ export function FactorCatalog({
   const [informationDefinitionId, setInformationDefinitionId] = useState<string | null>(null);
   const deferredSearch = useDeferredValue(search.trim());
   const facets = useQuery({
-    queryKey: ["current", "factor-library", "facets", assetType],
-    queryFn: () => {
-      if (!assetType) throw new Error("asset_pool_runtime_identity_is_unavailable");
-      return api.factorFacets(assetType);
-    },
-    enabled: assetType !== undefined,
+    queryKey: ["current", "factor-library", "facets", "all-assets"],
+    queryFn: () => api.factorFacets(),
     retry: false,
   });
   const pages = useInfiniteQuery({
@@ -56,23 +52,18 @@ export function FactorCatalog({
       "current",
       "factor-library",
       "pages",
-      assetType,
+      "all-assets",
       scope,
       namespace,
       deferredSearch,
     ],
-    queryFn: ({ pageParam }) => {
-      if (!assetType) throw new Error("asset_pool_runtime_identity_is_unavailable");
-      return api.factorPage({
-        assetType,
-        scope,
-        namespace: scope === "asset" && namespace ? namespace : undefined,
-        search: deferredSearch,
-        offset: pageParam,
-        limit: PAGE_SIZE,
-      });
-    },
-    enabled: assetType !== undefined,
+    queryFn: ({ pageParam }) => api.factorPage({
+      scope,
+      namespace: scope === "asset" && namespace ? namespace : undefined,
+      search: deferredSearch,
+      offset: pageParam,
+      limit: PAGE_SIZE,
+    }),
     initialPageParam: 0,
     getNextPageParam: (lastPage) => {
       const next = lastPage.offset + lastPage.items.length;
@@ -177,7 +168,7 @@ export function FactorCatalog({
       </aside>
 
       <section className="factor-catalog-table">
-        <header><div><span className="eyebrow">CATALOG / {assetType?.toUpperCase() ?? "UNAVAILABLE"}</span>
+        <header><div><span className="eyebrow">CATALOG / ALL ASSETS · ACTIVE {assetType?.toUpperCase() ?? "UNAVAILABLE"}</span>
           <h2>{scope === "asset"
             ? (chinese ? "资产因子" : "Asset Factors")
             : (chinese ? "市场上下文" : "Market context")}</h2></div>

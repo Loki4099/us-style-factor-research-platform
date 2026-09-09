@@ -40,7 +40,12 @@ def test_registry_is_the_single_active_factor_and_pack_contract() -> None:
         "context": 20,
     }
     assert len(registry.operator_registry) == 53
-    assert len(registry.feature_packs) == 9
+    assert len(registry.feature_packs) == 8
+    assert all(
+        item.applicable_asset_types == ("stock", "adr", "etf", "etp")
+        for item in registry.definitions
+        if item.namespace != "context"
+    )
     assert lint_factor_registry(registry)["status"] == "passed"
 
 
@@ -101,6 +106,8 @@ def test_reference_inputs_declare_roles_and_subjects_without_restricting_factor_
     registry = load_factor_registry()
     bindings = {item.input_key: item for item in registry.input_contract.input_bindings}
 
+    assert bindings["market_benchmark.close_adj"].dataset_role == "benchmark_market"
+    assert bindings["market_benchmark.close_adj"].subject_security_key is None
     assert bindings["SPY.close_adj"].dataset_role == "benchmark_market"
     assert bindings["SPY.close_adj"].subject_security_key == "v024:spy"
     assert bindings["RSP.close_adj"].dataset_role == "equal_weight_benchmark"
@@ -172,8 +179,7 @@ def test_pack_order_references_and_existing_semantic_fingerprints_are_stable() -
         "alpha_price_rolling_115",
         "alpha_volume_rolling_30",
         "xs_market_11",
-        "etf_research_185",
-        "stock_research_196",
+        "ohlcv_research_196",
         "market_context_20",
     }
     assert all(set(item.ordered_definition_ids) <= definitions for item in packs.values())
@@ -183,6 +189,13 @@ def test_pack_order_references_and_existing_semantic_fingerprints_are_stable() -
     )
     assert packs["core_technical_28"].pack_fingerprint == (
         "3b8fa16b4a348d09003db37f4833058e1bfdf91890f5d28516568bd40645f900"
+    )
+    assert len(packs["ohlcv_research_196"].ordered_definition_ids) == 196
+    assert packs["xs_market_11"].applicable_asset_types == (
+        "stock",
+        "adr",
+        "etf",
+        "etp",
     )
 
 
@@ -218,6 +231,18 @@ def test_formula_direction_and_history_semantics_are_preserved() -> None:
     assert xs["XS007_ST_REV_21"].score_transform is not None
     assert xs["XS007_ST_REV_21"].score_transform.op == "Neg"
     assert xs["XS013_LOW_BETA_FP"].history.required_history_sessions == 1262
+    for definition_id in (
+        "XS008_SAME_MONTH_5Y",
+        "XS013_LOW_BETA_FP",
+        "XS019_PRICE_DELAY_52W",
+    ):
+        fields = {
+            node.params["field_key"]
+            for node in walk_expression(xs[definition_id].raw_expression)
+            if node.op == "Field"
+        }
+        assert "market_benchmark.close_adj" in fields
+        assert "SPY.close_adj" not in fields
     assert xs["XS008_SAME_MONTH_5Y"].history.required_calendar_history == (
         "60 calendar months"
     )

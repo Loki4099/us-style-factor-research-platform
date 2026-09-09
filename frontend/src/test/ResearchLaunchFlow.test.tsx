@@ -292,9 +292,9 @@ function installApi() {
         library_fingerprint: "e".repeat(64),
       });
     }
-    if (url.startsWith("/api/v2/current/factor-library/facets?")) {
+    if (url.startsWith("/api/v2/current/factor-library/facets")) {
       return Response.json({
-        asset_type: "stock",
+        asset_type: null,
         scope_counts: { asset: 1, context: 0 },
         namespace_counts: { core: 1 },
         family_counts: { total_return: 1 },
@@ -307,16 +307,11 @@ function installApi() {
     if (url.startsWith("/api/v2/current/factor-library?")) {
       const params = new URLSearchParams(url.split("?", 2)[1]);
       const isContext = params.get("scope") === "context";
-      const isEtf = params.get("asset_type") === "etf";
-      const item = isEtf ? {
-        ...factorDefinition,
-        definition_id: "etf.total_return.w20",
-      } : factorDefinition;
       return Response.json({
         total_count: isContext ? 0 : 1,
         offset: Number(params.get("offset") ?? 0),
         limit: Number(params.get("limit") ?? 40),
-        items: isContext ? [] : [item],
+        items: isContext ? [] : [factorDefinition],
         library_fingerprint: "e".repeat(64),
       });
     }

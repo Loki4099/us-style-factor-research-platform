@@ -682,7 +682,7 @@ def test_v024_manual_history_and_provider_tail_share_one_guarded_revision_lane(
             )
 
         status = database_status(DATABASE_URL)
-        assert status.current_revision == "20260909_015_asset_information"
+        assert status.current_revision == "20260909_017_release_freeze"
         assert status.present_schemas == ("catalog", "data", "lineage", "product", "ops")
         with psycopg.connect(psycopg_url) as connection:
             tables = {

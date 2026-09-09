@@ -168,9 +168,14 @@ class FactorInputBinding(StrictModel):
             value is not None
             for value in (self.subject_security_key, self.dataset_subject_key)
         )
-        if self.dataset_role == "valuation_market":
+        environment_resolved = self.subject_resolution == (
+            "registered_market_execution_environment_benchmark_resolved_to_security_sid"
+        )
+        if self.dataset_role == "valuation_market" or environment_resolved:
             if selectors:
-                raise ValueError("Valuation Factor input cannot select one reference subject")
+                raise ValueError(
+                    "Panel or environment-resolved Factor input cannot select a fixed subject"
+                )
         elif selectors != 1:
             raise ValueError("Reference Factor input must select exactly one subject")
         return self

@@ -1,5 +1,5 @@
 {
-  "accepted_at": "2026-09-09T03:43:25.229463+00:00",
+  "accepted_at": "2026-09-09T06:37:09.036598+00:00",
   "assertions": {
     "authoritative_contract_release": "passed",
     "exact_active_head_set": "passed",
@@ -12,10 +12,10 @@
   },
   "contract_version": "0.24.0",
   "database": {
-    "current_revision": "20260909_015_asset_information",
+    "current_revision": "20260909_016_factor_neutrality",
     "database_name": "style_rotation_v024",
     "head_revisions": [
-      "20260909_015_asset_information"
+      "20260909_016_factor_neutrality"
     ],
     "missing_schemas": [],
     "present_schemas": [
@@ -359,16 +359,16 @@
     },
     {
       "activation_channel": "production_us_etf_exact20",
-      "asset_pool_revision_id": "13d424a9-cd4f-5bf4-be03-58938a8319f7",
+      "asset_pool_revision_id": "551a9058-4f9c-59b2-84b7-3df8848c1db0",
       "asset_state_row_count": 20,
       "available_security_count": 20,
       "bindings": [
         {
-          "coverage_end": "2026-09-04",
-          "coverage_start": "2021-08-12",
+          "coverage_end": "2026-09-08",
+          "coverage_start": "2021-08-13",
           "data_category": "daily_ohlcv_market_bar",
           "dataset_key": "market_daily_bar",
-          "dataset_revision_id": "efe94350-0619-5409-8a15-a6b1f7dfc4d2",
+          "dataset_revision_id": "763d0539-7dd3-5ac3-9b1b-18d203399821",
           "dataset_role": "benchmark_market",
           "lineage_inputs": {
             "dataset_revision": 1,
@@ -376,30 +376,30 @@
           },
           "payload_hash_verification": "passed",
           "resolved_role_row_count": null,
-          "revision_fingerprint": "8b142c30dc0063b7feb18c745c4d7a69d5b92449f07022ace98b638493f3f178",
-          "row_count": 25424
+          "revision_fingerprint": "48822967384699f95fbaebebd08c75ea2322fbc0dd9a8f7c6f563febff42c2f6",
+          "row_count": 25426
         },
         {
-          "coverage_end": "2026-09-04",
-          "coverage_start": "2021-08-26",
+          "coverage_end": "2026-09-08",
+          "coverage_start": "2021-08-27",
           "data_category": "trading_calendar_session",
           "dataset_key": "calendar_session",
-          "dataset_revision_id": "7a7185db-8400-51e2-8418-0086999907d3",
+          "dataset_revision_id": "8d9b46c4-3ff4-5eb3-a029-38e0243c7ccb",
           "dataset_role": "calendar",
           "lineage_inputs": {
             "dataset_revision": 1
           },
           "payload_hash_verification": "passed",
           "resolved_role_row_count": 1262,
-          "revision_fingerprint": "9c31dc165593326d835f9a94b38241217cb7d100fd4e936b036c962b679d91fa",
+          "revision_fingerprint": "8ef8961227b53dea8cd837f11ba084510ff7bbecff9601fcf87a4ed3f11c39ec",
           "row_count": 1262
         },
         {
-          "coverage_end": "2026-09-04",
-          "coverage_start": "2021-08-12",
+          "coverage_end": "2026-09-08",
+          "coverage_start": "2021-08-13",
           "data_category": "daily_ohlcv_market_bar",
           "dataset_key": "market_daily_bar",
-          "dataset_revision_id": "efe94350-0619-5409-8a15-a6b1f7dfc4d2",
+          "dataset_revision_id": "763d0539-7dd3-5ac3-9b1b-18d203399821",
           "dataset_role": "equal_weight_benchmark",
           "lineage_inputs": {
             "dataset_revision": 1,
@@ -407,8 +407,8 @@
           },
           "payload_hash_verification": "passed",
           "resolved_role_row_count": null,
-          "revision_fingerprint": "8b142c30dc0063b7feb18c745c4d7a69d5b92449f07022ace98b638493f3f178",
-          "row_count": 25424
+          "revision_fingerprint": "48822967384699f95fbaebebd08c75ea2322fbc0dd9a8f7c6f563febff42c2f6",
+          "row_count": 25426
         },
         {
           "coverage_end": "2026-09-03",
@@ -426,11 +426,11 @@
           "row_count": 11743
         },
         {
-          "coverage_end": "2026-09-04",
-          "coverage_start": "2021-08-12",
+          "coverage_end": "2026-09-08",
+          "coverage_start": "2021-08-13",
           "data_category": "daily_ohlcv_market_bar",
           "dataset_key": "market_daily_bar",
-          "dataset_revision_id": "efe94350-0619-5409-8a15-a6b1f7dfc4d2",
+          "dataset_revision_id": "763d0539-7dd3-5ac3-9b1b-18d203399821",
           "dataset_role": "valuation_market",
           "lineage_inputs": {
             "dataset_revision": 1,
@@ -438,15 +438,15 @@
           },
           "payload_hash_verification": "passed",
           "resolved_role_row_count": null,
-          "revision_fingerprint": "8b142c30dc0063b7feb18c745c4d7a69d5b92449f07022ace98b638493f3f178",
-          "row_count": 25424
+          "revision_fingerprint": "48822967384699f95fbaebebd08c75ea2322fbc0dd9a8f7c6f563febff42c2f6",
+          "row_count": 25426
         }
       ],
       "blocked_security_count": 0,
-      "coverage_end": "2026-09-04",
-      "coverage_start": "2021-08-12",
-      "head_generation": 2,
-      "knowledge_cutoff_at": "2026-09-08T08:26:50.220968+00:00",
+      "coverage_end": "2026-09-08",
+      "coverage_start": "2021-08-13",
+      "head_generation": 3,
+      "knowledge_cutoff_at": "2026-09-09T06:05:03.638129+00:00",
       "membership": {
         "content_fingerprint": "fbaee0ae78810a2f342c78714f4c78917a23fa9f8fa233a124102c7c3c555b32",
         "interval_count": 20,
@@ -456,16 +456,16 @@
       "membership_mode": "fixed_research_selection",
       "membership_revision_id": "5e64c641-0531-51b6-a89f-f4d3e07663aa",
       "profile": "production_current",
-      "release_fingerprint": "7a0e6d8f955d8b2778caf70ed423ca72fd7a4d29dae95b814847e5c6bfb7269b",
+      "release_fingerprint": "c331b9666a7c8510aa72d758372bb6b0d7660b166aa145c2b59506b1bdb60988",
       "universe_key": "us_etf_exact20_research",
       "valuation": {
         "canonical_total_return_coordinate": true,
-        "first_session": "2021-08-12",
+        "first_session": "2021-08-13",
         "identity_unique": true,
-        "last_session": "2026-09-04",
+        "last_session": "2026-09-08",
         "ohlc_geometry_absolute_tolerance": 1e-12,
         "ohlc_geometry_relative_tolerance": 1e-12,
-        "row_count": 25424,
+        "row_count": 25426,
         "security_count": 20
       }
     },

@@ -24319,7 +24319,9 @@
     {
       "applicable_asset_types": [
         "stock",
-        "adr"
+        "adr",
+        "etf",
+        "etp"
       ],
       "definition_id": "xs.XS001_MOM_255_0",
       "direction": "higher",
@@ -24412,7 +24414,9 @@
     {
       "applicable_asset_types": [
         "stock",
-        "adr"
+        "adr",
+        "etf",
+        "etp"
       ],
       "definition_id": "xs.XS002_MOM_12_1",
       "direction": "higher",
@@ -24516,7 +24520,9 @@
     {
       "applicable_asset_types": [
         "stock",
-        "adr"
+        "adr",
+        "etf",
+        "etp"
       ],
       "definition_id": "xs.XS003_MOM_12_7",
       "direction": "higher",
@@ -24620,7 +24626,9 @@
     {
       "applicable_asset_types": [
         "stock",
-        "adr"
+        "adr",
+        "etf",
+        "etp"
       ],
       "definition_id": "xs.XS004_HIGH_52W",
       "direction": "higher",
@@ -24695,7 +24703,9 @@
     {
       "applicable_asset_types": [
         "stock",
-        "adr"
+        "adr",
+        "etf",
+        "etp"
       ],
       "definition_id": "xs.XS007_ST_REV_21",
       "direction": "higher",
@@ -24806,7 +24816,9 @@
     {
       "applicable_asset_types": [
         "stock",
-        "adr"
+        "adr",
+        "etf",
+        "etp"
       ],
       "definition_id": "xs.XS008_SAME_MONTH_5Y",
       "direction": "higher",
@@ -24816,7 +24828,7 @@
         "momentum_reversion.cross_sectional_alpha@2026-08-25",
         "migratorybird.xs_numeric_oracle@0.24.0"
       ],
-      "expression_fingerprint": "a897c77d1cfca59abd67d10cc2c2921a630eb78f0479b1ba0dcaa01cdcbd863e",
+      "expression_fingerprint": "8b2f6af8f9ea7b54469d285ed82de93e6dbe6527318650c2391faad2ce65711f",
       "family_key": "seasonality",
       "history": {
         "required_calendar_history": "60 calendar months",
@@ -24845,7 +24857,7 @@
                 "dtype": "float64",
                 "op": "Field",
                 "params": {
-                  "field_key": "SPY.close_adj"
+                  "field_key": "market_benchmark.close_adj"
                 },
                 "unit": "price"
               }
@@ -24887,7 +24899,9 @@
     {
       "applicable_asset_types": [
         "stock",
-        "adr"
+        "adr",
+        "etf",
+        "etp"
       ],
       "definition_id": "xs.XS013_LOW_BETA_FP",
       "direction": "higher",
@@ -24897,7 +24911,7 @@
         "momentum_reversion.cross_sectional_alpha@2026-08-25",
         "migratorybird.xs_numeric_oracle@0.24.0"
       ],
-      "expression_fingerprint": "3e39a49174ccc10712a91a03eb5cac379ad5fb6a5bbbb4e2b0699a510d3f0fd6",
+      "expression_fingerprint": "6b8068030e5f7ec1d526ccdbeabdf470b66c515287bc77e272c1b83956813489",
       "family_key": "low_beta",
       "history": {
         "required_calendar_history": null,
@@ -24939,7 +24953,7 @@
                     "dtype": "float64",
                     "op": "Field",
                     "params": {
-                      "field_key": "SPY.close_adj"
+                      "field_key": "market_benchmark.close_adj"
                     },
                     "unit": "price"
                   }
@@ -24990,7 +25004,7 @@
                     "dtype": "float64",
                     "op": "Field",
                     "params": {
-                      "field_key": "SPY.close_adj"
+                      "field_key": "market_benchmark.close_adj"
                     },
                     "unit": "price"
                   }
@@ -25093,7 +25107,9 @@
     {
       "applicable_asset_types": [
         "stock",
-        "adr"
+        "adr",
+        "etf",
+        "etp"
       ],
       "definition_id": "xs.XS015_MAX_21",
       "direction": "higher",
@@ -25178,7 +25194,9 @@
     {
       "applicable_asset_types": [
         "stock",
-        "adr"
+        "adr",
+        "etf",
+        "etp"
       ],
       "definition_id": "xs.XS018_AMIHUD_252",
       "direction": "higher",
@@ -25294,7 +25312,9 @@
     {
       "applicable_asset_types": [
         "stock",
-        "adr"
+        "adr",
+        "etf",
+        "etp"
       ],
       "definition_id": "xs.XS019_PRICE_DELAY_52W",
       "direction": "higher",
@@ -25304,7 +25324,7 @@
         "momentum_reversion.cross_sectional_alpha@2026-08-25",
         "migratorybird.xs_numeric_oracle@0.24.0"
       ],
-      "expression_fingerprint": "4c700f3379ea79e1616a1681e13fb4cd90dc2b7d3f9be732a56ab5e4478125a8",
+      "expression_fingerprint": "919a95dbde68ebdf32e1257bf2dd6c08c8695124f09a17633be30554b4773f2b",
       "family_key": "price_delay",
       "history": {
         "required_calendar_history": null,
@@ -25362,7 +25382,7 @@
                                 "dtype": "float64",
                                 "op": "Field",
                                 "params": {
-                                  "field_key": "SPY.close_adj"
+                                  "field_key": "market_benchmark.close_adj"
                                 },
                                 "unit": "price"
                               }
@@ -25428,7 +25448,7 @@
                                 "dtype": "float64",
                                 "op": "Field",
                                 "params": {
-                                  "field_key": "SPY.close_adj"
+                                  "field_key": "market_benchmark.close_adj"
                                 },
                                 "unit": "price"
                               }
@@ -25504,7 +25524,9 @@
     {
       "applicable_asset_types": [
         "stock",
-        "adr"
+        "adr",
+        "etf",
+        "etp"
       ],
       "definition_id": "xs.XS020_VOLUME_SHOCK_50D",
       "direction": "higher",
@@ -27862,7 +27884,9 @@
     {
       "applicable_asset_types": [
         "stock",
-        "adr"
+        "adr",
+        "etf",
+        "etp"
       ],
       "description": "UI/compiler macro that expands to ordered definitions with complete lineage.",
       "name": "Cross-sectional market 11",
@@ -27879,213 +27903,18 @@
         "xs.XS019_PRICE_DELAY_52W",
         "xs.XS020_VOLUME_SHOCK_50D"
       ],
-      "pack_fingerprint": "c56a1c538cdf00b0445125155cbbb118938b7c25dc22dbe49b6b378e210e844f",
+      "pack_fingerprint": "b933af0fc67e241c539ddceaac23e039a84c6e48eadeccfe3f526a369bf7ad2d",
       "pack_key": "xs_market_11"
     },
     {
       "applicable_asset_types": [
+        "stock",
+        "adr",
         "etf",
         "etp"
       ],
-      "description": "UI/compiler macro that expands to ordered definitions with complete lineage.",
-      "name": "ETF research 185",
-      "ordered_definition_ids": [
-        "core.total_return.w5",
-        "core.total_return.w20",
-        "core.total_return.w60",
-        "core.total_return.w120",
-        "core.total_return.w252",
-        "core.lagged_return.l120_s20",
-        "core.lagged_return.l252_s20",
-        "core.moving_average_ratio.s20_l60",
-        "core.moving_average_ratio.s60_l120",
-        "core.moving_average_ratio.s1_l50",
-        "core.moving_average_ratio.s1_l200",
-        "core.moving_average_ratio.s50_l200",
-        "core.rsi.w14",
-        "core.return_skewness.w60",
-        "core.return_skewness.w120",
-        "core.return_excess_kurtosis.w120",
-        "core.return_excess_kurtosis.w252",
-        "core.realized_volatility.w20",
-        "core.downside_deviation.w20",
-        "core.realized_volatility.w60",
-        "core.downside_deviation.w60",
-        "core.maximum_drawdown.w60",
-        "core.maximum_drawdown.w120",
-        "core.relative_dollar_volume.w20",
-        "core.amihud_illiquidity.w20",
-        "core.relative_dollar_volume.w60",
-        "core.amihud_illiquidity.w60",
-        "core.ppo_histogram.f12_s26_g9",
-        "qlib.v0_9_7.KMID",
-        "qlib.v0_9_7.KLEN",
-        "qlib.v0_9_7.KMID2",
-        "qlib.v0_9_7.KUP",
-        "qlib.v0_9_7.KUP2",
-        "qlib.v0_9_7.KLOW",
-        "qlib.v0_9_7.KLOW2",
-        "qlib.v0_9_7.KSFT",
-        "qlib.v0_9_7.KSFT2",
-        "qlib.v0_9_7.OPEN0",
-        "qlib.v0_9_7.HIGH0",
-        "qlib.v0_9_7.LOW0",
-        "qlib.v0_9_7.ROC5",
-        "qlib.v0_9_7.ROC10",
-        "qlib.v0_9_7.ROC20",
-        "qlib.v0_9_7.ROC30",
-        "qlib.v0_9_7.ROC60",
-        "qlib.v0_9_7.MA5",
-        "qlib.v0_9_7.MA10",
-        "qlib.v0_9_7.MA20",
-        "qlib.v0_9_7.MA30",
-        "qlib.v0_9_7.MA60",
-        "qlib.v0_9_7.STD5",
-        "qlib.v0_9_7.STD10",
-        "qlib.v0_9_7.STD20",
-        "qlib.v0_9_7.STD30",
-        "qlib.v0_9_7.STD60",
-        "qlib.v0_9_7.BETA5",
-        "qlib.v0_9_7.BETA10",
-        "qlib.v0_9_7.BETA20",
-        "qlib.v0_9_7.BETA30",
-        "qlib.v0_9_7.BETA60",
-        "qlib.v0_9_7.RSQR5",
-        "qlib.v0_9_7.RSQR10",
-        "qlib.v0_9_7.RSQR20",
-        "qlib.v0_9_7.RSQR30",
-        "qlib.v0_9_7.RSQR60",
-        "qlib.v0_9_7.RESI5",
-        "qlib.v0_9_7.RESI10",
-        "qlib.v0_9_7.RESI20",
-        "qlib.v0_9_7.RESI30",
-        "qlib.v0_9_7.RESI60",
-        "qlib.v0_9_7.MAX5",
-        "qlib.v0_9_7.MAX10",
-        "qlib.v0_9_7.MAX20",
-        "qlib.v0_9_7.MAX30",
-        "qlib.v0_9_7.MAX60",
-        "qlib.v0_9_7.MIN5",
-        "qlib.v0_9_7.MIN10",
-        "qlib.v0_9_7.MIN20",
-        "qlib.v0_9_7.MIN30",
-        "qlib.v0_9_7.MIN60",
-        "qlib.v0_9_7.QTLU5",
-        "qlib.v0_9_7.QTLU10",
-        "qlib.v0_9_7.QTLU20",
-        "qlib.v0_9_7.QTLU30",
-        "qlib.v0_9_7.QTLU60",
-        "qlib.v0_9_7.QTLD5",
-        "qlib.v0_9_7.QTLD10",
-        "qlib.v0_9_7.QTLD20",
-        "qlib.v0_9_7.QTLD30",
-        "qlib.v0_9_7.QTLD60",
-        "qlib.v0_9_7.RANK5",
-        "qlib.v0_9_7.RANK10",
-        "qlib.v0_9_7.RANK20",
-        "qlib.v0_9_7.RANK30",
-        "qlib.v0_9_7.RANK60",
-        "qlib.v0_9_7.RSV5",
-        "qlib.v0_9_7.RSV10",
-        "qlib.v0_9_7.RSV20",
-        "qlib.v0_9_7.RSV30",
-        "qlib.v0_9_7.RSV60",
-        "qlib.v0_9_7.IMAX5",
-        "qlib.v0_9_7.IMAX10",
-        "qlib.v0_9_7.IMAX20",
-        "qlib.v0_9_7.IMAX30",
-        "qlib.v0_9_7.IMAX60",
-        "qlib.v0_9_7.IMIN5",
-        "qlib.v0_9_7.IMIN10",
-        "qlib.v0_9_7.IMIN20",
-        "qlib.v0_9_7.IMIN30",
-        "qlib.v0_9_7.IMIN60",
-        "qlib.v0_9_7.IMXD5",
-        "qlib.v0_9_7.IMXD10",
-        "qlib.v0_9_7.IMXD20",
-        "qlib.v0_9_7.IMXD30",
-        "qlib.v0_9_7.IMXD60",
-        "qlib.v0_9_7.CORR5",
-        "qlib.v0_9_7.CORR10",
-        "qlib.v0_9_7.CORR20",
-        "qlib.v0_9_7.CORR30",
-        "qlib.v0_9_7.CORR60",
-        "qlib.v0_9_7.CORD5",
-        "qlib.v0_9_7.CORD10",
-        "qlib.v0_9_7.CORD20",
-        "qlib.v0_9_7.CORD30",
-        "qlib.v0_9_7.CORD60",
-        "qlib.v0_9_7.CNTP5",
-        "qlib.v0_9_7.CNTP10",
-        "qlib.v0_9_7.CNTP20",
-        "qlib.v0_9_7.CNTP30",
-        "qlib.v0_9_7.CNTP60",
-        "qlib.v0_9_7.CNTN5",
-        "qlib.v0_9_7.CNTN10",
-        "qlib.v0_9_7.CNTN20",
-        "qlib.v0_9_7.CNTN30",
-        "qlib.v0_9_7.CNTN60",
-        "qlib.v0_9_7.CNTD5",
-        "qlib.v0_9_7.CNTD10",
-        "qlib.v0_9_7.CNTD20",
-        "qlib.v0_9_7.CNTD30",
-        "qlib.v0_9_7.CNTD60",
-        "qlib.v0_9_7.SUMP5",
-        "qlib.v0_9_7.SUMP10",
-        "qlib.v0_9_7.SUMP20",
-        "qlib.v0_9_7.SUMP30",
-        "qlib.v0_9_7.SUMP60",
-        "qlib.v0_9_7.SUMN5",
-        "qlib.v0_9_7.SUMN10",
-        "qlib.v0_9_7.SUMN20",
-        "qlib.v0_9_7.SUMN30",
-        "qlib.v0_9_7.SUMN60",
-        "qlib.v0_9_7.SUMD5",
-        "qlib.v0_9_7.SUMD10",
-        "qlib.v0_9_7.SUMD20",
-        "qlib.v0_9_7.SUMD30",
-        "qlib.v0_9_7.SUMD60",
-        "qlib.v0_9_7.VMA5",
-        "qlib.v0_9_7.VMA10",
-        "qlib.v0_9_7.VMA20",
-        "qlib.v0_9_7.VMA30",
-        "qlib.v0_9_7.VMA60",
-        "qlib.v0_9_7.VSTD5",
-        "qlib.v0_9_7.VSTD10",
-        "qlib.v0_9_7.VSTD20",
-        "qlib.v0_9_7.VSTD30",
-        "qlib.v0_9_7.VSTD60",
-        "qlib.v0_9_7.WVMA5",
-        "qlib.v0_9_7.WVMA10",
-        "qlib.v0_9_7.WVMA20",
-        "qlib.v0_9_7.WVMA30",
-        "qlib.v0_9_7.WVMA60",
-        "qlib.v0_9_7.VSUMP5",
-        "qlib.v0_9_7.VSUMP10",
-        "qlib.v0_9_7.VSUMP20",
-        "qlib.v0_9_7.VSUMP30",
-        "qlib.v0_9_7.VSUMP60",
-        "qlib.v0_9_7.VSUMN5",
-        "qlib.v0_9_7.VSUMN10",
-        "qlib.v0_9_7.VSUMN20",
-        "qlib.v0_9_7.VSUMN30",
-        "qlib.v0_9_7.VSUMN60",
-        "qlib.v0_9_7.VSUMD5",
-        "qlib.v0_9_7.VSUMD10",
-        "qlib.v0_9_7.VSUMD20",
-        "qlib.v0_9_7.VSUMD30",
-        "qlib.v0_9_7.VSUMD60"
-      ],
-      "pack_fingerprint": "14ef67472fb42047c64e4addb2fae2dd85837eb9ccc0468cd4a0802a82eb997d",
-      "pack_key": "etf_research_185"
-    },
-    {
-      "applicable_asset_types": [
-        "stock",
-        "adr"
-      ],
-      "description": "UI/compiler macro that expands to ordered definitions with complete lineage.",
-      "name": "Stock research 196",
+      "description": "All current security-panel Factors whose exact input closure is admitted by the selected Asset Pool and market environment.",
+      "name": "Universal daily OHLCV research 196",
       "ordered_definition_ids": [
         "core.total_return.w5",
         "core.total_return.w20",
@@ -28284,8 +28113,8 @@
         "xs.XS019_PRICE_DELAY_52W",
         "xs.XS020_VOLUME_SHOCK_50D"
       ],
-      "pack_fingerprint": "113132086eadc504be5a97b5a19604dc97334049017d541fbe9ee3e0295877e1",
-      "pack_key": "stock_research_196"
+      "pack_fingerprint": "e03afd9673965f18a4e40daf8451d0d78934ca663faca973ac6d7cb97994a20b",
+      "pack_key": "ohlcv_research_196"
     },
     {
       "applicable_asset_types": [
@@ -28448,6 +28277,16 @@
         "field_name": "close_adj",
         "input_key": "eligible_universe.close_adj",
         "subject_resolution": "all_security_sids_eligible_on_the_session_in_the_bound_asset_pool_release",
+        "subject_security_key": null
+      },
+      {
+        "availability_rule": "completed_session_close_and_bound_source_as_of_not_after_known_at",
+        "dataset_key": "market_daily_bar",
+        "dataset_role": "benchmark_market",
+        "dataset_subject_key": null,
+        "field_name": "close_adj",
+        "input_key": "market_benchmark.close_adj",
+        "subject_resolution": "registered_market_execution_environment_benchmark_resolved_to_security_sid",
         "subject_security_key": null
       },
       {

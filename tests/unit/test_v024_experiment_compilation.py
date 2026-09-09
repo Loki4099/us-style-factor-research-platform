@@ -26,7 +26,7 @@ from style_rotation.experiment.compilation import (
 )
 from style_rotation.experiment.runtime import ExperimentPlan
 from style_rotation.experiment.session import CompiledExperimentPlan
-from style_rotation.signal.views import CrossSectionalRankStep
+from style_rotation.signal.views import CrossSectionalRankStep, SignedViewStep
 
 
 class _AssetPools:
@@ -292,6 +292,12 @@ def test_etf_subset_uses_the_operational_family_not_a_descriptive_subtype(
         stock_draft,
         activation_channel="research_test_etf",
         asset_selection=DraftAssetSelection(mode="subset", security_sids=selected),
+        signals=(
+            replace(
+                stock_draft.signals[0],
+                definition_id="xs.XS003_MOM_12_7",
+            ),
+        ),
         strategies=(
             DraftStrategySelection(
                 selection_key="top3",
@@ -322,6 +328,7 @@ def test_etf_subset_uses_the_operational_family_not_a_descriptive_subtype(
     assert choice.eligibility_algorithm_key == "strict_fixed_subset_v1"
     assert compiled.branch_count == 4
     assert plans.plan is not None
+    assert plans.plan.factor_request.definition_ids == ("xs.XS003_MOM_12_7",)
     assert plans.plan.run_context_request.selected_security_sids == selected
     assert (
         "market_execution_environment_key"
@@ -394,6 +401,12 @@ def test_cn_etf_pool_compiles_through_its_identity_selected_execution_environmen
     draft = replace(
         _ridge_draft(),
         activation_channel="research_test_cn_etf",
+        signals=(
+            replace(
+                _ridge_draft().signals[0],
+                definition_id="xs.XS019_PRICE_DELAY_52W",
+            ),
+        ),
         strategies=(
             DraftStrategySelection(
                 selection_key="top3",
@@ -422,6 +435,73 @@ def test_cn_etf_pool_compiles_through_its_identity_selected_execution_environmen
     assert compiled.branch_count == 4
     assert plans.plan is not None
     assert plans.plan.run_context_request.activation_channel == "research_test_cn_etf"
+    assert "benchmark_market" in plans.plan.run_context_request.history_dataset_roles
+
+
+def test_cn_etf_rejects_a_fixed_spy_context_until_spy_is_bound_separately(
+    tmp_path: Path,
+) -> None:
+    us_pool = _pool()
+    cn_pool = replace(
+        us_pool,
+        activation_channel="research_test_cn_etf",
+        universe_key="cn_domestic_equity_etf_research",
+        asset_states=tuple(
+            replace(
+                item,
+                market_key="CN",
+                instrument_family="etf",
+                venue_mic="XSHG",
+                currency="CNY",
+                calendar_key="XSHG",
+            )
+            for item in us_pool.asset_states
+        ),
+    )
+    base = _ridge_draft()
+    draft = replace(
+        base,
+        activation_channel=cn_pool.activation_channel,
+        signals=(
+            DraftSignalSelection(
+                selection_key="us_market_context",
+                definition_id="context.SPY_RET_21",
+                transforms=(SignedViewStep(direction=1),),
+                broadcast_context=True,
+            ),
+        ),
+        models=(
+            replace(
+                base.models[0],
+                ordered_signal_selection_keys=("us_market_context",),
+            ),
+        ),
+        strategies=(
+            DraftStrategySelection(
+                selection_key="top3",
+                model_selection_key="ridge",
+                strategy_variant_key="cross_section_rank_top_k_etf",
+                strategy_preset_key="k3",
+                schedules=("weekly",),
+                research_mode="exploratory",
+            ),
+        ),
+    )
+
+    compiler = ExperimentCompiler(
+        _AssetPools(cn_pool, _calendar("XSHG")),
+        _Plans(),
+        data_root=tmp_path,
+    )
+
+    with pytest.raises(
+        ExperimentCompilationError,
+        match=(
+            "experiment_fixed_reference_is_not_bound_to_asset_pool:"
+            "context.SPY_RET_21:SPY.close_adj:v024:spy"
+        ),
+    ):
+        compiler.window_choices(draft)
 
 
 def test_window_uses_selected_factor_history_instead_of_a_fixed_warmup(

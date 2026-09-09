@@ -925,7 +925,7 @@
       "input_dataset_field_ref": {"dataset_key": "model_score_daily", "field_name": "score"},
       "output_dataset_field_ref": {"dataset_key": "strategy_target", "field_name": "target_weight"},
       "decision_schedule_keys": ["weekly", "monthly"],
-      "execution_policy": {"long_only": true, "weighting": "equal_selected_assets", "missing_decision": "fail", "formal_population": {"minimum_eligible_count": 2, "minimum_eligible_multiple_of_target_k": 2, "maximum_target_fraction_of_rankable": 0.5}}
+      "execution_policy": {"long_only": true, "weighting": "equal_selected_assets", "missing_decision": "fail", "formal_population": {"minimum_eligible_count": 4, "minimum_eligible_multiple_of_target_k": 1, "maximum_target_fraction_of_rankable": 0.75, "minimum_rankable_fraction_of_eligible": 0.0}}
     },
     {
       "family_key": "cross_section_rank_top_k",
@@ -940,7 +940,7 @@
       "input_dataset_field_ref": {"dataset_key": "model_score_daily", "field_name": "score"},
       "output_dataset_field_ref": {"dataset_key": "strategy_target", "field_name": "target_weight"},
       "decision_schedule_keys": ["weekly", "monthly"],
-      "execution_policy": {"long_only": true, "weighting": "equal_selected_assets_with_boundary_tie_sharing", "missing_decision": "fail", "selection_buffer": "half_k", "formal_population": {"minimum_eligible_count": 100, "minimum_eligible_multiple_of_target_k": 1, "maximum_target_fraction_of_rankable": 1.0}}
+      "execution_policy": {"long_only": true, "weighting": "equal_selected_assets_with_boundary_tie_sharing", "missing_decision": "fail", "selection_buffer": "half_k", "formal_population": {"minimum_eligible_count": 100, "minimum_eligible_multiple_of_target_k": 1, "maximum_target_fraction_of_rankable": 1.0, "minimum_rankable_fraction_of_eligible": 0.9}}
     }
   ],
   "strategy_presets": [

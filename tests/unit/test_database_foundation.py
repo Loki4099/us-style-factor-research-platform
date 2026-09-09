@@ -45,7 +45,7 @@ class DatabaseFoundationUnitTests(unittest.TestCase):
     def test_clean_database_migration_has_one_v024_root_and_head(self) -> None:
         self.assertEqual(
             head_revisions(LOCAL_TEST_URL),
-            ("20260909_015_asset_information",),
+            ("20260909_017_release_freeze",),
         )
 
     def test_only_v024_revision_ids_are_active_and_fit_alembic(self) -> None:
@@ -78,6 +78,12 @@ class DatabaseFoundationUnitTests(unittest.TestCase):
                 "20260908_013_model_candidate_presets.py": "20260908_013_model_presets",
                 "20260908_014_lifecycle_aliases.py": "20260908_014_lifecycle_alias",
                 "20260909_015_asset_information.py": "20260909_015_asset_information",
+                "20260909_016_factor_asset_neutrality.py": (
+                    "20260909_016_factor_neutrality"
+                ),
+                "20260909_017_final_contract_freeze.py": (
+                    "20260909_017_release_freeze"
+                ),
             },
         )
         self.assertTrue(all(len(revision) <= 32 for revision in revisions.values()))

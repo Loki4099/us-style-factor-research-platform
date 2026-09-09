@@ -118,6 +118,39 @@ def test_exploratory_top_k_accepts_an_exact_k_custom_asset_subset() -> None:
     assert len(decision.positions) == 10
 
 
+def test_formal_etf_rule_accepts_four_rankable_assets_out_of_six_for_top3() -> None:
+    security_sids = tuple(uuid.uuid4() for _ in range(6))
+    scores = pd.DataFrame(
+        {
+            "security_sid": [str(item) for item in security_sids],
+            "score": [6.0, 5.0, 4.0, 3.0, np.nan, np.nan],
+            "missing_reason": [None, None, None, None, "division_by_zero", "missing_input"],
+        }
+    )
+
+    decision = _build_decision(
+        scores,
+        eligible=frozenset(security_sids),
+        previous=frozenset(),
+        definition=next(
+            item
+            for item in current_research_method_registry().strategies
+            if item.variant_key == "cross_section_rank_top_k_etf"
+        ),
+        target_k=3,
+        research_mode="formal",
+        selection_buffer="none",
+        decision_session=date(2026, 1, 2),
+        execution_session=date(2026, 1, 5),
+        security_by_text={str(item): item for item in security_sids},
+    )
+
+    assert decision.eligible_count == 6
+    assert decision.rankable_count == 4
+    assert decision.coverage_ratio == pytest.approx(4 / 6)
+    assert len(decision.positions) == 3
+
+
 def test_dynamic_ranking_population_waits_for_new_member_factor_history() -> None:
     ready, pending = uuid.uuid4(), uuid.uuid4()
     scores = pd.DataFrame(
@@ -903,13 +936,14 @@ def _fixture() -> tuple[ResolvedRunInputs, ModelRuntimeResult]:
             )
         )
         for session in active_sessions[active_sessions >= sessions[2]]:
+            base_score = 100.0 if item.effective_to is not None else float(offset)
             score_rows.append(
                 {
                     "score_dataset_id": str(score_dataset_id),
                     "model_member_id": "shared-model",
                     "security_sid": str(security_sid),
                     "session_date": session,
-                    "score": float(offset) + float(session.dayofyear) / 10000.0,
+                    "score": base_score + float(session.dayofyear) / 10000.0,
                     "missing_reason": None,
                     "known_at": session.tz_localize("UTC") + pd.Timedelta(hours=21),
                 }
@@ -981,7 +1015,7 @@ def _fixture() -> tuple[ResolvedRunInputs, ModelRuntimeResult]:
 
 
 def _pool(start: date, end: date) -> ResolvedAssetPool:
-    sids = tuple(uuid.uuid5(uuid.NAMESPACE_URL, f"strategy-etf:{index}") for index in range(4))
+    sids = tuple(uuid.uuid5(uuid.NAMESPACE_URL, f"strategy-etf:{index}") for index in range(5))
     bindings = tuple(
         AssetPoolDatasetBinding(
             dataset_role=role,
@@ -1008,8 +1042,8 @@ def _pool(start: date, end: date) -> ResolvedAssetPool:
             venue_mic="XNYS",
             currency="USD",
             calendar_key="XNYS",
-            effective_from=(start if index < 3 else pd.bdate_range(start, periods=21)[-1].date()),
-            effective_to=(start + timedelta(days=65) if index == 3 else None),
+            effective_from=start,
+            effective_to=(start + timedelta(days=65) if index == 4 else None),
             observed_at=None,
             data_admitted=True,
             reason_codes=(),

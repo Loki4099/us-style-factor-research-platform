@@ -1021,6 +1021,16 @@ def _required_dataset_roles(
                 raise ExperimentCompilationError(
                     f"experiment_factor_input_is_not_bound:{definition_id}:{key}"
                 )
+            if (
+                binding.dataset_role == environment.benchmark_dataset_role
+                and binding.subject_security_key is not None
+                and binding.subject_security_key
+                != environment.benchmark_subject_security_key
+            ):
+                raise ExperimentCompilationError(
+                    "experiment_fixed_reference_is_not_bound_to_asset_pool:"
+                    f"{definition_id}:{key}:{binding.subject_security_key}"
+                )
             factor_roles.add(binding.dataset_role)
     history_roles = {
         environment.calendar_dataset_role,

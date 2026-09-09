@@ -1,54 +1,68 @@
 {
-  "schema_version": "migratory_bird.contract_release.v2",
-  "contract_kind": "contract_release",
-  "release_key": "MigratoryBird-v0.24",
-  "contract_version": "0.24.0",
-  "governance": {
-    "component_count": 5,
-    "inheritance": "forbidden",
-    "overlays": "forbidden",
-    "runtime_string_rewrite": "forbidden",
-    "compatibility_aliases": "forbidden",
-    "unlisted_contract_json": "forbidden",
-    "obsolete_contract_retention": "direct_delete",
-    "legacy_identity_relabeling": "forbidden",
-    "replacement_sequence": "build_validate_activate_delete",
-    "product_contract": "canonical_v0.24_component",
-    "cross_module_audit": "wp0.6_complete",
-    "freeze_status": "frozen_for_implementation",
-    "change_control": "reopen_only_for_demonstrable_contract_error_then_revalidate_all_components",
-    "implementation_conformance": "database_and_modules_must_conform_without_local_overlays"
-  },
   "components": [
     {
+      "depends_on": [],
       "kind": "data_contracts",
       "path": "catalogs/data_contracts.v0.24.0.json",
-      "sha256": "bb8053095f32e7a8cfede8b8330e3943342f1bfded0159181663189c12664bc5",
-      "depends_on": []
+      "sha256": "bb8053095f32e7a8cfede8b8330e3943342f1bfded0159181663189c12664bc5"
     },
     {
+      "depends_on": [
+        "data_contracts"
+      ],
       "kind": "assets",
       "path": "registries/assets.v0.24.0.json",
-      "sha256": "653e2cf53bd3368505c1b148fd214e91d1c3453aa191c6fb4b96577b57694a37",
-      "depends_on": ["data_contracts"]
+      "sha256": "653e2cf53bd3368505c1b148fd214e91d1c3453aa191c6fb4b96577b57694a37"
     },
     {
+      "depends_on": [
+        "data_contracts",
+        "assets"
+      ],
       "kind": "factors",
       "path": "registries/factors.v0.24.0.json",
-      "sha256": "0b1f4c9b60529b8701f7141e672dadcb374823109bc545271b75eee938fa481a",
-      "depends_on": ["data_contracts", "assets"]
+      "sha256": "fc8ddf3de37e4c42850789a6c17eb7410daa79670ee6fefdb795cacfac93f912"
     },
     {
+      "depends_on": [
+        "data_contracts",
+        "assets",
+        "factors"
+      ],
       "kind": "research_methods",
       "path": "registries/research_methods.v0.24.0.json",
-      "sha256": "7b52096957229822bf9ed34dfe208d5551cfcab61e604accc84dccc4337d91d0",
-      "depends_on": ["data_contracts", "assets", "factors"]
+      "sha256": "f5a6f5b20a04402406a2dad585c30203332ffe4fbd70791ddac383141d82cb1f"
     },
     {
+      "depends_on": [
+        "data_contracts",
+        "assets",
+        "factors",
+        "research_methods"
+      ],
       "kind": "products",
       "path": "registries/products.v0.24.0.json",
-      "sha256": "5e82443cdefd3ab123a98bfb3949fadab6ed52350de4839c90a3964dadcc07de",
-      "depends_on": ["data_contracts", "assets", "factors", "research_methods"]
+      "sha256": "5e82443cdefd3ab123a98bfb3949fadab6ed52350de4839c90a3964dadcc07de"
     }
-  ]
+  ],
+  "contract_kind": "contract_release",
+  "contract_version": "0.24.0",
+  "governance": {
+    "change_control": "reopen_only_for_demonstrable_contract_error_then_revalidate_all_components",
+    "compatibility_aliases": "forbidden",
+    "component_count": 5,
+    "cross_module_audit": "wp0.6_complete",
+    "freeze_status": "frozen_for_implementation",
+    "implementation_conformance": "database_and_modules_must_conform_without_local_overlays",
+    "inheritance": "forbidden",
+    "legacy_identity_relabeling": "forbidden",
+    "obsolete_contract_retention": "direct_delete",
+    "overlays": "forbidden",
+    "product_contract": "canonical_v0.24_component",
+    "replacement_sequence": "build_validate_activate_delete",
+    "runtime_string_rewrite": "forbidden",
+    "unlisted_contract_json": "forbidden"
+  },
+  "release_key": "MigratoryBird-v0.24",
+  "schema_version": "migratory_bird.contract_release.v2"
 }

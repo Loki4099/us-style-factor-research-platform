@@ -81,7 +81,7 @@ def test_factor_catalog_pagination_reaches_every_definition() -> None:
     assert set(asset_ids).isdisjoint(context_ids)
 
 
-def test_factor_selection_resolution_is_ordered_exact_and_asset_aware() -> None:
+def test_factor_selection_resolution_is_ordered_exact_and_asset_neutral() -> None:
     with TestClient(create_app(_Reader())) as client:
         stock_ids, _ = _catalog_ids(
             client,
@@ -101,12 +101,13 @@ def test_factor_selection_resolution_is_ordered_exact_and_asset_aware() -> None:
             scope="context",
             limit=200,
         )
-        shared = next(definition_id for definition_id in stock_ids if definition_id in etf_ids)
-        stock_only = next(
-            definition_id for definition_id in stock_ids if definition_id not in etf_ids
+        assert stock_ids == etf_ids
+        momentum = "xs.XS003_MOM_12_7"
+        shared = next(
+            definition_id for definition_id in stock_ids if definition_id != momentum
         )
         context = context_ids[0]
-        requested = [context, stock_only, shared, "not.a.real.factor"]
+        requested = [context, momentum, shared, "not.a.real.factor"]
         response = client.post(
             "/api/v2/current/factor-selections/resolve",
             json={"asset_type": "etf", "definition_ids": requested},
@@ -115,8 +116,12 @@ def test_factor_selection_resolution_is_ordered_exact_and_asset_aware() -> None:
     assert response.status_code == 200
     payload = response.json()
     assert payload["requested_definition_ids"] == requested
-    assert [item["definition_id"] for item in payload["items"]] == [context, shared]
-    assert payload["missing_definition_ids"] == [stock_only, "not.a.real.factor"]
+    assert [item["definition_id"] for item in payload["items"]] == [
+        context,
+        momentum,
+        shared,
+    ]
+    assert payload["missing_definition_ids"] == ["not.a.real.factor"]
     assert len(payload["library_fingerprint"]) == 64
 
 

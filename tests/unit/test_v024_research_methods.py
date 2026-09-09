@@ -36,11 +36,15 @@ def test_strategy_population_rules_are_explicit_and_name_independent() -> None:
     etf = by_key["cross_section_rank_top_k_etf"]
     stock = by_key["cross_section_rank_top_k_large_cap"]
 
-    assert required_strategy_population(etf, target_k=3, formal=True) == 6
+    assert required_strategy_population(etf, target_k=1, formal=True) == 4
+    assert required_strategy_population(etf, target_k=2, formal=True) == 4
+    assert required_strategy_population(etf, target_k=3, formal=True) == 4
+    assert etf.execution_policy.formal_population.maximum_target_fraction_of_rankable == 0.75
+    assert etf.execution_policy.formal_population.minimum_rankable_fraction_of_eligible == 0.0
     assert required_strategy_population(stock, target_k=20, formal=True) == 100
     assert required_strategy_population(stock, target_k=20, formal=False) == 20
     renamed = etf.model_copy(update={"variant_key": "renamed_strategy"})
-    assert required_strategy_population(renamed, target_k=3, formal=True) == 6
+    assert required_strategy_population(renamed, target_k=3, formal=True) == 4
 
     runtime = (ROOT / "src/style_rotation/strategy/runtime.py").read_text(encoding="utf-8")
     compilation = (ROOT / "src/style_rotation/experiment/compilation.py").read_text(

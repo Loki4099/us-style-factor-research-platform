@@ -672,6 +672,7 @@ class StrategyFormalPopulationPolicySeed(StrictModel):
     minimum_eligible_count: int = Field(ge=1)
     minimum_eligible_multiple_of_target_k: int = Field(ge=1)
     maximum_target_fraction_of_rankable: float = Field(gt=0.0, le=1.0)
+    minimum_rankable_fraction_of_eligible: float = Field(ge=0.0, le=1.0)
 
 
 class StrategyExecutionPolicySeed(StrictModel):

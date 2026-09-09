@@ -119,7 +119,7 @@ export const api = {
     })}`,
   ),
   factorPage: (input: {
-    assetType: "stock" | "etf";
+    assetType?: "stock" | "etf";
     scope?: "asset" | "context";
     namespace?: "core" | "qlib_alpha158_no_vwap_v0_9_7" | "xs" | "context";
     search?: string;
@@ -127,19 +127,19 @@ export const api = {
     limit?: number;
   }) => {
     const query = new URLSearchParams({
-      asset_type: input.assetType,
       scope: input.scope ?? "asset",
       search: input.search ?? "",
       offset: String(input.offset ?? 0),
       limit: String(input.limit ?? 40),
     });
+    if (input.assetType) query.set("asset_type", input.assetType);
     if (input.namespace) query.set("namespace", input.namespace);
     return requestJson<FactorLibraryPage>(`/api/v2/current/factor-library?${query}`);
   },
-  factorFacets: (assetType: "stock" | "etf") => requestJson<FactorLibraryFacets>(
-    `/api/v2/current/factor-library/facets?${new URLSearchParams({
-      asset_type: assetType,
-    })}`,
+  factorFacets: (assetType?: "stock" | "etf") => requestJson<FactorLibraryFacets>(
+    `/api/v2/current/factor-library/facets${assetType
+      ? `?${new URLSearchParams({ asset_type: assetType })}`
+      : ""}`,
   ),
   factorDetail: (definitionId: string) => requestJson<FactorDefinitionDetail>(
     `/api/v2/current/factor-library/${encodeURIComponent(definitionId)}`,

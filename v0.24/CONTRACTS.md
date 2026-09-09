@@ -103,9 +103,13 @@ OHLC_adj_t = OHLC_provider_split_normalized_t * factor_t
 
 ## 因子契约边界
 
-因子注册表是 v0.24 唯一的公式权威，统一定义 216 个因子、53 个算子和 9 个因子包。数量只从实际列表计算，不再在同一文件中保存一份容易漂移的 `count_attestation`；发布清单负责锁定文件字节，注册表本身不再重复保存另一套组件哈希。
+因子注册表是 v0.24 唯一的公式权威，统一定义 216 个因子、53 个算子和 8 个因子包。数量只从实际列表计算，不再在同一文件中保存一份容易漂移的 `count_attestation`；发布清单负责锁定文件字节，注册表本身不再重复保存另一套组件哈希。
 
 因子公式是用途无关的：研究与生产使用完全相同的公式、算子版本和输入语义，区别只在所绑定的 `research_backtest` 或 `production_current` 资产池发布及其质量凭证。因子层不得重新清洗数据、扩大人群或用另一 profile 的数据替代。定义中的 `research_status` 只表达研究成熟度；旧的 `research_only` 部署标签已删除，尚未正式验证的定义统一标作 `exploratory`，能否进入某个产品由后续方法和产品准入决定。
+
+当前 196 个 Security 面板因子统一适用于能够提供相同规范化日线输入语义的 `stock`、`adr`、`etf` 与 `etp`，不得因为公式最初在哪类资产上研究而建立运行门禁。唯一完整研究包是 `ohlcv_research_196`；旧的股票 196 与 ETF 185 双包已直接删除。Core、Qlib 与 XS 子包只是资产类型无关的选择宏。经济意义、历史验证市场和研究成熟度属于只读研究资料，不得冒充数据准入规则。
+
+相对“本地市场”的资产因子读取 `market_benchmark` 角色，由已注册实验环境解析为 SPY、510300 或未来市场的明确基准。名称中明确包含 SPY、RSP、VIX 或 DGS 的上下文保留固定外部参考身份，不得用本地基准静默替换。固定外部上下文可以被其他市场人工研究，但只有资产池存在该固定参考的独立合法绑定时才能运行；缺失时必须返回具体数据依赖阻断。RSP/SPY63 防御仍是仅适用于 `us_sp500_pit` 的策略规则，不反向限制 RSP/SPY63 因子本身。
 
 长期持久化的最小单位是“一个因子定义的日频序列 revision”，不是一次实验选中的因子组合。稳定 Series 身份固定 usage profile、`universe_definition_id`、因子定义及其完整语义指纹；每个不可变 Series revision 再固定 `asset_pool_revision_id`、`data_binding_set_id`、`quality_gate_id` 以及该因子实际依赖的 Dataset revisions。这样普通数据刷新只推进同一 Series 的 revision，资产池方法或因子语义真正变化才创建新 Series。完整语义指纹覆盖表达式、分数变换、算子语义版本、派生输入、数值与可用时间语义、相对历史要求、实体轴和适用资产类型。全局 Factor Registry 指纹只是发布 lineage；新增或修改一个无关因子不得使其他因子序列失效。
 

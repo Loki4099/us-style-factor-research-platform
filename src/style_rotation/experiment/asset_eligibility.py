@@ -202,7 +202,10 @@ def _readiness_counts(
     selected = set(security_sids)
     if not selected or len(selected) != len(security_sids):
         raise AssetEligibilityError("asset_eligibility_security_ids_are_invalid")
-    availability_by_security = {
+    factor_availability_by_security = {
+        security_sid: [False] * len(sessions) for security_sid in security_sids
+    }
+    tradability_by_security = {
         security_sid: [False] * len(sessions) for security_sid in security_sids
     }
     expected_delta = [0] * (len(sessions) + 1)
@@ -215,7 +218,13 @@ def _readiness_counts(
             if state.effective_to is None
             else bisect_left(sessions, state.effective_to)
         )
-        availability_by_security[state.security_sid][start:stop] = [True] * (stop - start)
+        factor_availability_by_security[state.security_sid][start:stop] = [True] * (
+            stop - start
+        )
+        if state.is_tradable:
+            tradability_by_security[state.security_sid][start:stop] = [True] * (
+                stop - start
+            )
     membership_intervals = pool.membership_intervals
     if membership_intervals:
         for interval in membership_intervals:
@@ -230,14 +239,25 @@ def _readiness_counts(
 
     active = [0] * len(sessions)
     ready = [0] * len(sessions)
-    for availability in availability_by_security.values():
-        usable_history_count = 0
-        for index, is_available in enumerate(availability):
-            if not is_available:
+    for security_sid, availability in factor_availability_by_security.items():
+        consecutive_history_count = 0
+        tradability = tradability_by_security[security_sid]
+        for index, factor_available in enumerate(availability):
+            if not factor_available:
+                # Factor expressions are evaluated on the complete session
+                # grid.  A missing market observation breaks a rolling window,
+                # so pre-gap observations cannot be counted as contiguous
+                # warm-up after the Security returns.
+                consecutive_history_count = 0
                 continue
-            usable_history_count += 1
+            consecutive_history_count += 1
+            if not tradability[index]:
+                # A suspension can retain a valid valuation Bar.  It excludes
+                # the Security from today's executable cross-section without
+                # discarding otherwise valid Factor history.
+                continue
             active[index] += 1
-            if usable_history_count > factor_history_sessions:
+            if consecutive_history_count > factor_history_sessions:
                 ready[index] += 1
     expected: list[int] = []
     expected_count = 0
